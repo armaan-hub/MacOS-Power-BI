@@ -196,3 +196,74 @@ def test_small_multiples_render_a_grid_with_one_shared_axis(studio, v_type) -> N
     assert len(xs) == 2 and len(ys) == 2
     assert not _items_named(card, "smallMultiplesMore")[0].isVisible()
     run.clear()
+
+
+# ------------------------------------------------------------------ Part D: a Date axis on a large table
+
+def _large_dates_csv(path: Path, first: str, days: int, rows: int = 1500) -> list[tuple[str, float]]:
+    """Synthetic table above the (patched) large-file threshold; returns (iso day, amount) per row."""
+    import csv
+    import datetime
+    import random
+
+    rnd = random.Random(7)
+    start = datetime.date.fromisoformat(first)
+    data = []
+    with open(path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["id", "region", "product", "amount", "qty", "order_date", "is_paid"])
+        for i in range(rows):
+            day = (start + datetime.timedelta(days=rnd.randrange(days))).isoformat()
+            amount = rnd.randrange(1, 500)
+            data.append((day, float(amount)))
+            writer.writerow([i + 1, "N", "P", amount, 1, day, "TRUE"])
+    return data
+
+
+def _store_column_chart(tmp_path: Path, first: str, days: int):
+    from tests.test_controller_dax_route_app import import_store_controller
+
+    QApplication.instance() or QApplication(["ux4 store dates"])
+    csv_path = tmp_path / "sales.csv"
+    data = _large_dates_csv(csv_path, first, days)
+    controller, _store = import_store_controller(csv_path, tmp_path)
+    assert controller.create_measure("Sum Amount", "SUM(sales[amount])")
+    assert controller.create_measure("Avg Amount", "AVERAGE(sales[amount])")
+    return controller, data
+
+
+def _plot(controller, title: str, measure: str) -> list[dict]:
+    controller.add_visual("column", title, 0, 0, 300, 200)
+    controller.add_field_to_well("X-axis", "order_date")
+    controller.add_field_to_well("Y-axis", f"__dax_measure__:{measure}")
+    controller._report_filter_context_cache.clear()
+    return controller.visualSeries(title)
+
+
+def test_large_table_date_axis_groups_by_year(tmp_path: Path) -> None:
+    controller, data = _store_column_chart(tmp_path, "2022-01-01", 900)
+    series = _plot(controller, "years", "Sum Amount")
+    years = sorted({day[:4] for day, _ in data})
+    assert len(years) > 1
+    assert [row["label"] for row in series] == years  # one bar per Year, no daily points
+    for row in series:
+        assert row["value"] == sum(a for day, a in data if day[:4] == row["label"])
+    # a measure that is not a sum is asked again for each year (an average of day totals would be wrong)
+    averages = _plot(controller, "years avg", "Avg Amount")
+    for row in averages:
+        amounts = [a for day, a in data if day[:4] == row["label"]]
+        assert abs(row["value"] - sum(amounts) / len(amounts)) < 1e-6
+    controller._close_project_store()
+
+
+def test_large_table_date_axis_in_one_year_groups_by_month_in_calendar_order(tmp_path: Path) -> None:
+    controller, data = _store_column_chart(tmp_path, "2024-01-01", 300)
+    series = _plot(controller, "months", "Sum Amount")
+    names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    expected = {}
+    for day, amount in data:
+        month = names[int(day[5:7]) - 1]
+        expected[month] = expected.get(month, 0) + amount
+    assert [row["label"] for row in series] == [m for m in names if m in expected]
+    assert {row["label"]: row["value"] for row in series} == expected
+    controller._close_project_store()

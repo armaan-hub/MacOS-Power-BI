@@ -2933,12 +2933,62 @@ class StudioController(QObject):
             self._store_visual_batch_deadline = route.refresh_deadline(route.DEFAULT_VISUAL_REFRESH_BUDGET_S)
         return self._store_visual_batch_deadline
 
+    @staticmethod
+    def _store_date_grouped(
+        route: Any, project: Any, measure_name: str, table_name: str, column: str, **call: Any,
+    ) -> Any:
+        """UX4.3: a Date axis on a large table groups by year, or by month when every day is in one year, as the
+        in-memory path does (_date_axis_groups). Each group is the measure asked again for the group's days
+        (CALCULATE with a date range), so a non-additive measure is right too.
+
+        Returns a StoreAnswer of kind "grouped_date" (rows in calendar order, labels "2024" or "Jan"), a canceled
+        RouteRefusal, or None when the days cannot be grouped (no dates, or the store refuses a step): the caller then
+        draws one point per day. `call` is what route_measure takes besides the expression (store, context, budget).
+        """
+        def epoch_day(answer: Any) -> date | None:
+            value = getattr(answer, "value", None)
+            if isinstance(answer, route.RouteRefusal) or not isinstance(value, Decimal):
+                return None
+            return date(1899, 12, 30) + timedelta(days=int(value))
+
+        col = route._dax_column(table_name, column)
+        first = route.route_measure(project, f"MIN({col})", **call)
+        if isinstance(first, route.RouteRefusal) and first.code == route.CODE_CANCELED:
+            return first
+        last = route.route_measure(project, f"MAX({col})", **call)
+        if isinstance(last, route.RouteRefusal) and last.code == route.CODE_CANCELED:
+            return last
+        low, high = epoch_day(first), epoch_day(last)
+        if low is None or high is None:
+            return None
+        if low.year != high.year:
+            groups = [(str(year), date(year, 1, 1), date(year + 1, 1, 1)) for year in range(low.year, high.year + 1)]
+        else:
+            groups = [
+                (_MONTH_ABBREVIATIONS[month - 1], date(low.year, month, 1),
+                 date(low.year + (month == 12), month % 12 + 1, 1))
+                for month in range(low.month, high.month + 1)
+            ]
+        name = measure_name.replace("]", "]]")
+        rows: list[tuple[str, Any]] = []
+        for label, start, end in groups:
+            expression = (
+                f"CALCULATE([{name}], {col} >= DATE({start.year}, {start.month}, {start.day}), "
+                f"{col} < DATE({end.year}, {end.month}, {end.day}))"
+            )
+            answer = route.route_measure(project, expression, **call)
+            if isinstance(answer, route.RouteRefusal):
+                return answer if answer.code == route.CODE_CANCELED else None
+            rows.append((label, answer.value))
+        return route.StoreAnswer("grouped_date", None, rows, 0.0, table_name)
+
     def _store_ordered_rows(
         self,
         rows: list[tuple[str, Any]],
         model_table_id: str,
         column: str,
         row_context_table_id: str,
+        keep_order: bool = False,
     ) -> list[dict[str, object]]:
         """The series of a grouped store answer in the app's order, blank values dropped.
 
@@ -2948,6 +2998,10 @@ class StudioController(QObject):
         """
         # key order: app casefold order applied after the store returns; Power BI answer check pending (is the
         # visual order in Power BI by the label, by the value, or by the sort-by column?)
+        if keep_order:  # UX4.3: Year or Month groups arrive in calendar order
+            return [
+                {"label": _report_cell_text(label), "value": float(value)} for label, value in rows if value is not None
+            ]
         values = {cell_key(label): label for label, _ in rows}
         by_key = {cell_key(label): value for label, value in rows}
         order = self._active_model_column_sort_order(model_table_id, column, row_context_table_id, values)
@@ -3073,20 +3127,29 @@ class StudioController(QObject):
             return self._store_ordered_rows(
                 [(label, Decimal(1)) for label in labels], spec["x_table_id"], column, spec["bound_table_id"]
             )
-        answer = route.route_grouped(
-            self._project, spec["measure_name"], (spec["table_name"], column), project_store=project_store,
-            filter_context=spec["context"], deadline=deadline, candidates=self._loaded_candidates,
-        )
+        answer = None
+        if spec["column_type"] == "date":
+            answer = self._store_date_grouped(
+                route, self._project, spec["measure_name"], spec["table_name"], column, project_store=project_store,
+                filter_context=spec["context"], deadline=deadline, candidates=self._loaded_candidates,
+            )
+        if answer is None:
+            answer = route.route_grouped(
+                self._project, spec["measure_name"], (spec["table_name"], column), project_store=project_store,
+                filter_context=spec["context"], deadline=deadline, candidates=self._loaded_candidates,
+            )
         if isinstance(answer, route.RouteRefusal):
             self._notice_silent_message(answer.message)
             return []
         rows = [(route.label_for_key(key, spec["column_type"]), value) for key, value in answer.rows]
-        return self._store_ordered_rows(rows, spec["x_table_id"], column, spec["bound_table_id"])
+        return self._store_ordered_rows(
+            rows, spec["x_table_id"], column, spec["bound_table_id"], keep_order=answer.kind == "grouped_date",
+        )
 
     @staticmethod
     def _store_visual_compute(
         snapshot: Any, project_store: Any, vtype: str, table_name: str, column: str, measure_name: str | None,
-        context: tuple[str, ...], reader: Any, cancel: Any,
+        context: tuple[str, ...], reader: Any, cancel: Any, column_type: str = "text",
     ) -> Any:
         """The worker function of a visual: plain arguments only, never the controller. Runs on the request thread."""
         route = StudioController._dax_route()
@@ -3095,6 +3158,13 @@ class StudioController(QObject):
                 snapshot, table_name, column, project_store=project_store, filter_context=context,
                 budget_s=route.BACKGROUND_BUDGET_S, deadline=None, reader=reader, cancel=cancel,
             )
+        if column_type == "date":
+            grouped = StudioController._store_date_grouped(
+                route, snapshot, str(measure_name), table_name, column, project_store=project_store,
+                filter_context=context, budget_s=route.BACKGROUND_BUDGET_S, deadline=None, reader=reader, cancel=cancel,
+            )
+            if grouped is not None:
+                return grouped
         return route.route_grouped(
             snapshot, str(measure_name), (table_name, column), project_store=project_store, filter_context=context,
             budget_s=route.BACKGROUND_BUDGET_S, deadline=None, reader=reader, cancel=cancel,
@@ -3551,11 +3621,12 @@ class StudioController(QObject):
             snapshot = self._store_snapshot()
             compute = self._store_visual_compute
             vtype, table_name, column = spec["vtype"], spec["table_name"], spec["column"]
-            measure_name, context = spec["measure_name"], spec["context"]
+            measure_name, context, column_type = spec["measure_name"], spec["context"], spec["column_type"]
             self._store_submit(
                 slot, key,
                 lambda reader, cancel: compute(
-                    snapshot, project_store, vtype, table_name, column, measure_name, context, reader, cancel
+                    snapshot, project_store, vtype, table_name, column, measure_name, context, reader, cancel,
+                    column_type,
                 ),
             )
             return []
@@ -3613,7 +3684,9 @@ class StudioController(QObject):
             rows = [(label, Decimal(1)) for label in answer]
         else:
             rows = [(route.label_for_key(key, spec["column_type"]), value) for key, value in answer.rows]
-        series = self._store_ordered_rows(rows, spec["x_table_id"], column, spec["bound_table_id"])  # app key order: here, never on the worker
+        series = self._store_ordered_rows(
+            rows, spec["x_table_id"], column, spec["bound_table_id"], keep_order=answer.kind == "grouped_date",
+        )  # app key order: here, never on the worker
         return {"series": series, "text": "", "code": ""}
 
     def _apply_store_preview(self, answer: Any) -> None:
