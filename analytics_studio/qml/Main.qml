@@ -4348,9 +4348,12 @@ ApplicationWindow {
                                             id: visualWellDelegate
                                             required property var modelData
                                             property string wellName: String(modelData.name)
+                                            // UX4.3: an empty Small multiples well shows its name inside the box (no separate label row), so the pane keeps its height
+                                            property bool compactEmpty: wellName === "Small multiples" && modelData.fields.length === 0
                                             Layout.fillWidth: true
                                             spacing: 1.5
                                             Text {
+                                                visible: !visualWellDelegate.compactEmpty
                                                 text: String(modelData.label || modelData.name)
                                                 color: "#202020"
                                                 font.pixelSize: 11
@@ -4362,7 +4365,7 @@ ApplicationWindow {
                                                 id: visualWellDropTarget
                                                 objectName: "visualFieldDrop_" + visualWellDelegate.wellName.replace(/[^A-Za-z0-9]/g, "_")
                                                 Layout.fillWidth: true
-                                                Layout.preferredHeight: Math.max(27, modelData.fields.length * 30)
+                                                Layout.preferredHeight: visualWellDelegate.compactEmpty ? 22 : Math.max(27, modelData.fields.length * 30)
                                                 color: mainWindow.fieldDragOverItem(visualWellDropTarget) ? "#e6f2f0" : "#fafafa"
                                                 Component.onCompleted: mainWindow.registerVisualWellDropTarget(visualWellDelegate.wellName, visualWellDropTarget)
                                                 Component.onDestruction: mainWindow.unregisterVisualWellDropTarget(visualWellDropTarget)
@@ -4388,13 +4391,13 @@ ApplicationWindow {
                                                     // Placeholder
                                                     Item {
                                                         width: parent.width
-                                                        height: 25
+                                                        height: visualWellDelegate.compactEmpty ? 20 : 25
                                                         visible: modelData.fields.length === 0
                                                         Text {
                                                             anchors.fill: parent
                                                             anchors.leftMargin: 9
                                                             verticalAlignment: Text.AlignVCenter
-                                                            text: "Add data fields here"
+                                                            text: visualWellDelegate.compactEmpty ? String(modelData.label || modelData.name) + ": add a field here" : "Add data fields here"
                                                             color: "#4a5156"
                                                             font.pixelSize: 10
                                                         }
