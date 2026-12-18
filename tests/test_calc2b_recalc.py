@@ -378,7 +378,9 @@ class CalculatedColumnRecalcTests(unittest.TestCase):
             {"extra": "whole_number"},
         ), controller.statusMessage)
         both = self.source_id(controller, "Both")
-        other_path.write_text("extra2\n1\n2\n", encoding="utf-8")
+        # Append now unions columns by name (Table.Combine, from docs, not measured), so a renamed column no
+        # longer breaks it; a file that is gone still does.
+        other_path.unlink()
         reopened = self.reopen(controller, "project")
         both = self.source_id(reopened, "Both")
         self.assertIn(both, reopened._source_load_errors)
