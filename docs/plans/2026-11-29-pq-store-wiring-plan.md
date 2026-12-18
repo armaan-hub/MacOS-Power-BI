@@ -1380,3 +1380,7 @@ Open: store Changed Type pattern rejects `12,34`/`1,5`/`1,2,3` (store/pq_plan.py
 ## 13.217 UX4.2 data transfer sweep round 2 (2026-12-18, iteration 535)
 Sweep c01..c35 PASS 157 / GAP 15 -> PASS 172 / GAP 11 / CRASH 0; fixed DT-013 (Excel date-time, rules 2), DT-014 (Append unions columns), DT-015 (CSV file origin); gate PASS (117047 passed, DIFF 0); Thinker PASS.
 Open: DT-011/012 nested JSON and XML (need Record/List/Table cells, planner decision), DT-016/017/018/019/020 (docs/audits/ux3-data-transfer-gaps.md).
+
+## 13.218 UX4.3 charts (2026-12-18, iteration 536)
+Stacked / 100% charts with a category and 2+ values (segments + default legend), Small multiples for column / bar / line, store-path Date axis by Year or Month, j06 combo and matrix steps draw; chart tool well_missing 13 -> 10, gate PASS (117084 passed, DIFF 0), Thinker PASS.
+Open: NEW-9 pie Legend date + text, NEW-11 scatter ticks, Small multiples on other types and large tables, stacked combo value axis (docs/plans UX4 section 15).
