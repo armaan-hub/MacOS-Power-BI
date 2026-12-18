@@ -1372,3 +1372,7 @@ Open: light baselines need the user's OK (Q_UX3_7b); DT-004/006/008/009/010; UI-
 ## 13.214 UX3.7b light journey baselines (2026-12-18, iteration 533)
 23 of 27 light baselines created for j02 (2), j06 (19), j07 (2) after the user's OK; Thinker read all 27, 4 wrong and not accepted (j02 advanced_editor_text 'Column2' vs 'Column 2'; j06 chart_lineStackedColumn_drawn, chart_lineClusteredColumn_drawn, chart_matrix_drawn empty visuals). Verify run 69 PASS, 4 FAIL (no baseline).
 Open: fix those 4 journey steps then accept; gate light list (parity_check.py:411-416) not changed.
+
+## 13.216 UX4.1 number types and documented transfer rows (2026-12-18, iteration 534)
+Import rules 2 per imported source (grouped numbers, Name_1 repeated headers h0128, all-blank column `any`); rules-1 records unchanged; format_version 99 only for rules-2 projects. Sweep 117 PASS / 0 GAP; gate PASS (117037 passed); Thinker PASS.
+Open: store Changed Type pattern rejects `12,34`/`1,5`/`1,2,3` (store/pq_plan.py:153); `any` shows the text icon; DT-009/010 KEPT from docs, not measured (Q_UX4_P).
