@@ -1745,11 +1745,11 @@ def e2e_cases() -> list[dict[str, Any]]:
     out.append({
         "family": "split", "title": "split, merge, extract", "source": "messy", "table": "messy",
         "steps": lambda e: (e.select("Code"), e.dedicated("split_column", {"splitDelimiterCombo": "--custom--", "splitCustomDelimiterEdit": "-", "splitAtEachRadio": True}),
-                            e.select("Date ISO"), e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0"),
+                            e.select("Date Mon"), e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0"),
                             e.select("Region", "Code.1"), e.form("merge_columns", checks=["Region", "Code.1"], delimiter_edit=" ", value_edit="RegionCode"),
                             e.select("Qty"), e.datatype("whole_number")),
         "cells": {"RegionCode": [f"{r['Region']} {c.split('-')[0]}" for r, c in zip(rows, codes)], "Code.2": [c.split("-")[1] if "-" in c else None for c in codes],
-                  "Date ISO": ["03"] * 12}, "rows": 12,
+                  "Date Mon": ["Mar"] * 12}, "rows": 12,
         "chart": ("RegionCode", "Qty", totals([f"{r['Region']} {c.split('-')[0]}" for r, c in zip(rows, codes)], [int(r["Qty"]) for r in rows])),
     })
     # 5 reshape
@@ -1771,6 +1771,14 @@ def e2e_cases() -> list[dict[str, Any]]:
         "cells": {"Index": list(range(1, 13)), "Zone": ["N" if r["Region"] == "North" else "S" for r in rows], "Name - Copy": [r["Name"].rstrip("".join(chr(i) for i in range(33))) for r in rows],  # the model-load rule drops trailing U+0000..U+0020 (VertiPaq; store/text_rules.py)
                   "Label": [f"{r['Region'].upper()}-{r['Code']}" for r in rows]}, "rows": 12,
         "chart": ("Zone", "Qty", totals(["N" if r["Region"] == "North" else "S" for r in rows], [int(r["Qty"]) for r in rows])),
+    })
+    # 7 a text command on a column the import typed (the case that ended in an error box at Close & Apply)
+    out.append({
+        "family": "typed", "title": "text command on an import-typed date column, then Close & Apply", "source": "messy", "table": "messy",
+        "steps": lambda e: (e.select("Date ISO"), e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0"),
+                            e.select("Qty"), e.datatype("whole_number")),
+        "cells": {"Date ISO": ["#ERROR"] * 12, "Qty": [int(r["Qty"]) for r in rows]}, "rows": 12,
+        "chart": ("Region", "Qty", totals([r["Region"] for r in rows], [int(r["Qty"]) for r in rows])),
     })
     return out
 
