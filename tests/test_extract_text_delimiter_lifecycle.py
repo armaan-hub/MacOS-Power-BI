@@ -94,7 +94,7 @@ class ExtractTextDelimiterLifecycleTests(unittest.TestCase):
             {"Before": "left|middle", "After": "down", "Id": "4"},
         ])
 
-    def test_extract_reports_a_missing_requested_delimiter(self) -> None:
+    def test_extract_gives_empty_text_for_a_missing_requested_delimiter(self) -> None:
         raw = ImportCandidate("csv", ["Value"], [{"Value": "no separator"}], {}, [])
         dialog = TransformDataDialog(raw)
         dialog.operation_combo.setCurrentIndex(
@@ -107,8 +107,9 @@ class ExtractTextDelimiterLifecycleTests(unittest.TestCase):
 
         dialog._add_step()
 
-        self.assertEqual(dialog._steps, [])
-        self.assertIn("row 1 of column 'Value'", dialog.error_label.text())
+        # Power BI: Text.AfterDelimiter with a missing delimiter is "" (measured, tests/pq_text2_answers.json tx2_83, tx2_112)
+        self.assertEqual([step["op"] for step in dialog._steps], ["extract_text_by_delimiter"])
+        self.assertEqual([row["Value"] for row in dialog._preview_candidate.rows], [""])
         dialog.deleteLater()
 
 
