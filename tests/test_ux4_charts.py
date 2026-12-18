@@ -93,6 +93,55 @@ def test_category_and_two_values_render_two_segments_per_bar_and_a_legend(studio
     run.clear()
 
 
+# ------------------------------------------------------------------ UX4.3 r2: the legend is on by default for two values
+
+@pytest.mark.parametrize("v_type", STACKED)
+def test_stacked_legend_is_on_by_default_with_two_values_and_follows_the_wells(studio, v_type) -> None:  # noqa: F811
+    run, _ = studio
+    run.clear()
+    title = f"UX43 legend {v_type}"
+    run.controller.add_visual(v_type, title, 40, 40, CELL[0], CELL[1])
+    _settle(run.app, 0.2)
+    run.controller.add_field_to_well("X-axis", "Region")
+    run.controller.add_field_to_well("Y-axis", "Sales")
+    visual = next(v for v in run.controller._active_page()["visuals"] if v.get("title") == title)
+    assert visual.get("show_legend") is False  # one value, no Legend field
+    run.controller.add_field_to_well("Y-axis", "Cost")  # no set_visual_property("show_legend", ...) call anywhere
+    _settle(run.app, 0.6)
+    assert visual["show_legend"] is True
+    card, plot, image, scale = _canvas_image(run, title)
+    entries = [dict(e) for e in _list_property(card, "legendEntries") if isinstance(e, dict)]
+    assert [e["text"] for e in entries] == ["Sales", "Cost"], entries
+    run.controller.remove_field_from_well("Y-axis", "Cost")
+    assert visual["show_legend"] is False
+    run.controller.add_field_to_well("Y-axis", "Cost")
+    assert visual["show_legend"] is True
+    run.controller.set_visual_property("show_legend", False)  # the user's own toggle wins, also over a later add
+    run.controller.remove_field_from_well("Y-axis", "Cost")
+    run.controller.add_field_to_well("Y-axis", "Cost")
+    assert visual["show_legend"] is False and visual["show_legend_user_set"] is True
+    run.clear()
+
+
+@pytest.mark.parametrize("v_type", STACKED)
+def test_blank_category_is_labelled_blank_in_a_stacked_chart(tmp_path: Path, v_type: str) -> None:
+    controller = _controller(tmp_path, "Region,Sales,Cost\nA,10,4\n,5,2\n")
+    controller.add_visual(v_type, "blank cat", 40, 40, 360, 240)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_field_to_well("Y-axis", "Cost")
+    assert sorted(row["label"] for row in controller.visualSeries("blank cat")) == ["(Blank)", "A"]  # (from docs, not measured)
+
+
+def test_blank_small_multiples_panel_is_titled_blank(tmp_path: Path) -> None:
+    controller = _controller(tmp_path, "Region,Product,Sales\nA,P1,10\n,P1,5\n")
+    controller.add_visual("column", "blank panel", 40, 40, 360, 240)
+    controller.add_field_to_well("X-axis", "Product")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_field_to_well("Small multiples", "Region")
+    assert sorted(p["label"] for p in controller.visualPanels("blank panel")["panels"]) == ["(Blank)", "A"]
+
+
 # ------------------------------------------------------------------ NEW-8: two values, no category
 
 @pytest.mark.parametrize("v_type", ["stackedColumn", "stackedBar"])

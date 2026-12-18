@@ -613,6 +613,7 @@ _SMALL_MULTIPLE_MAX_PANELS = 9
 # UX3.3: the stacked and 100% types draw one stack (a segment per value) when values have no axis
 _STACKED_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})
 # UX4.3: the four stacked and 100% bar and column types draw one segment per value for each category
+_PIE_LEGEND_SYNC_TYPES = frozenset({"pie", "donut", "stackedColumn", "stackedBar", "bar100", "column100"})  # UX4.3 r2
 _STACKED_CATEGORY_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100"})
 _VISUAL_FIELD_AGGREGATIONS = {
     "sum": "Sum",
@@ -4995,7 +4996,7 @@ class StudioController(QObject):
         panels = []
         for key in keys[:_SMALL_MULTIPLE_MAX_PANELS]:
             series = self._generate_dynamic_visual_series(visual_name, small_value=key)
-            panels.append({"label": _report_cell_text(values[key]), "series": [dict(item) for item in series]})
+            panels.append({"label": _report_cell_text(values[key]) or BLANK_MEMBER_LABEL, "series": [dict(item) for item in series]})
         return {"panels": panels, "more": max(0, len(keys) - _SMALL_MULTIPLE_MAX_PANELS)}
 
     def _visual_has_cell_errors(
@@ -21915,7 +21916,7 @@ class StudioController(QObject):
     def _sync_pie_values_legend(visual: dict[str, Any]) -> None:
         """UX3.4: a pie or donut that draws one slice per value (two or more Values fields, no Legend field) shows its
         legend by default, since the slice names are the value names; the user's own toggle always wins."""
-        if visual.get("type") not in {"pie", "donut"} or visual.get("show_legend_user_set"):
+        if visual.get("type") not in _PIE_LEGEND_SYNC_TYPES or visual.get("show_legend_user_set"):
             return
         fields = visual.get("fields", {})
         visual["show_legend"] = bool(fields.get("Legend")) or len(fields.get("Y-axis") or []) >= 2
@@ -24657,7 +24658,7 @@ class StudioController(QObject):
                     value = value / counts[column][key] if counts[column].get(key) else Decimal(0)
                 segments.append({"label": column, "value": float(value)})
             series.append({
-                "label": _report_cell_text(category_values[key]),
+                "label": _report_cell_text(category_values[key]) or BLANK_MEMBER_LABEL,
                 "value": float(sum((Decimal(str(s["value"])) for s in segments), Decimal(0))),
                 "segments": segments,
             })
