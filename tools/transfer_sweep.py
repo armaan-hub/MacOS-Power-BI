@@ -1,4 +1,4 @@
-"""UX3.1 data-transfer sweep: 15 synthetic file cases through the real import path, one report row per case x check.
+"""UX3.1 / UX4.2 data-transfer sweep: 35 synthetic cases (c01..c15 files, c16..c35 other sources, refresh, edits, merge, append) through the real import path, one report row per case x check.
 
     QT_QPA_PLATFORM=offscreen PYTHONPATH=. python3 tools/transfer_sweep.py [--data DIR] [--out DIR] [--only c01,c05]
                                                                            [--no-ui] [--palettes dark,light]
@@ -1320,6 +1320,7 @@ UI_CASES = {
     "c01": ("csv", None), "c02": ("csv", None), "c03": ("csv", None), "c04": ("csv", None),
     "c05": ("excel", "Costs"), "c06": ("excel", "Sheet1"), "c07": ("excel", "Dates"), "c13": ("excel", "Sheet1"),
     "c14": ("excel", "Sheet1"), "c15": ("excel", "Sheet1"),
+    "c33": ("excel", "Events"), "c34": ("csv", None),
 }
 
 
@@ -1381,7 +1382,7 @@ def ui_pass(files: dict[str, Path], out: Path, palettes: list[str], report: Repo
 def write_report(report: Report, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps({"counts": report.counts(), "rows": report.rows}, indent=2), encoding="utf-8")
-    lines = [f"# UX3.1 transfer sweep", "", f"Counts: {report.counts()}", "",
+    lines = [f"# transfer sweep", "", f"Counts: {report.counts()}", "",
              f"Power BI column is {DOCS} (the Power BI answer check on the VM is parked).", "",
              "| case | check | status | what the app shows | what Power BI does |", "|---|---|---|---|---|"]
     for row in report.rows:

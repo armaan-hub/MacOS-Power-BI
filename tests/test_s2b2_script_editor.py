@@ -646,7 +646,10 @@ class S2b2ScriptEditorTests(unittest.TestCase):
         self.assertEqual(controller._project, before)
 
     # 19. A script edit that adds a column to an append's parent is refused at Done: the append needs the same columns.
-    def test_adding_a_column_to_an_append_parent_is_refused_with_the_append_message(self) -> None:
+    def test_adding_a_column_to_an_append_parent_is_no_longer_refused(self) -> None:
+        # UX4.2 DT-014: an append of tables with different columns is valid (Table.Combine keeps every column, null where a table has none;
+        # from docs, not measured), so the script that adds column B to one parent is accepted; it was refused with "An append needs
+        # the same columns in the same order."
         controller = self.controller()
         alpha_id, beta_id, both_id = self.append_setup(controller)
         before = deepcopy(controller._project)
@@ -654,8 +657,8 @@ class S2b2ScriptEditorTests(unittest.TestCase):
             controller, alpha_id, script="let S = #table(type table [A = number, B = number], {{1, 2}}) in S",
             apply=False,
         )
-        self.assertEqual(seen["done_message"], "An append needs the same columns in the same order.")
-        self.assertEqual(controller._project, before)
+        self.assertEqual(seen["done_message"], "✓ The query returns a table.")
+        self.assertEqual(controller._project, before)  # apply=False: nothing is staged
 
     # 20. Two CSV parents of an append, refreshed after their files change on disk, with no script edit: applies.
     def test_refreshing_both_file_parents_of_an_append_after_file_changes_applies(self) -> None:

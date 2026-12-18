@@ -132,11 +132,8 @@ class DialogReasonTest(unittest.TestCase):
         self.assertBlocked(dialog.create_button, contains="name")
         dialog.query_name_edit.setText("Both")
         dialog.second_combo.setCurrentIndex(1)
-        self.assertBlocked(dialog.create_button, contains="column")  # Sales and Targets have different columns
-        merged = ImportCandidate("inline", ["Region", "Amount"], [{"Region": "East", "Amount": "5"}], {}, [])
-        dialog._candidates["targets"] = merged
-        dialog.second_combo.setCurrentIndex(0)
-        dialog.second_combo.setCurrentIndex(1)
+        # UX4.2 DT-014: Sales and Targets have different columns; the append keeps every column and fills null (Table.Combine, from
+        # docs, not measured), so it is allowed. It was blocked with a "column" reason.
         self.assertAllowed(dialog.create_button)
         _discard(dialog)
 
