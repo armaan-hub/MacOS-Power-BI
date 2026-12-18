@@ -33,3 +33,30 @@ def test_stacked_area_draws_a_value_axis_with_numbers(studio, v_type) -> None:
     if v_type == "area100":
         assert ticks[0] == "0%" and ticks[-1] == "100%", ticks
     run.clear()
+
+
+def test_chart_sweep_lists_every_skipped_type_shape_pair_with_a_reason() -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    import chart_sweep
+
+    cases = chart_sweep.build_cases()
+    rows = chart_sweep.na_combinations(cases)
+    built = {(c.type_id, c.shape) for c in cases}
+    assert len(rows) + len(built) == len(chart_sweep.ALL_TYPES) * len(chart_sweep.SHAPE_IDS)
+    assert all(row["reason"].strip() and (row["type"], row["shape"]) not in built for row in rows)
+    assert any(row["type"] == "map" and row["shape"] == "S02" for row in rows)
+
+
+def test_chart_sweep_ui_content_fails_a_slicer_that_lists_numbers() -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    import chart_sweep
+
+    case = next(c for c in chart_sweep.build_cases() if c.id == "slicer_S01")
+    rows = chart_sweep.file_rows(case.file_id)
+    assert chart_sweep.ui_expected_names(case, rows) == ["East", "North", "South", "West"]
+    card = next(c for c in chart_sweep.build_cases() if c.id == "card_S01")
+    report = chart_sweep.Report()
+    report.case = card
+    chart_sweep.ui_content(card, 'QQuickText "3,605" @1,1 2x2\n', Path("unused.png"), report)
+    chart_sweep.ui_content(card, 'QQuickText "99" @1,1 2x2\n', Path("unused.png"), report)
+    assert [row["status"] for row in report.rows] == ["PASS", "GAP"]

@@ -24,6 +24,8 @@ import datetime
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -904,7 +906,7 @@ def check_slicer_filter(env: Env, case: Case, r: Report, title: str) -> None:
     env.settle(0.2)
     c.toggle_cross_filter("Region slicer", "North")
     env.settle(0.4)
-    app = series_totals(c.visualSeries(title)) if t not in ("pie", "donut") or True else {}
+    app = series_totals(c.visualSeries(title))
     want = expected_for(env, case, where=lambda row: row["Region"] == "North")
     r.check("slicer", same_totals(app, want or {}), f"after the slicer picks North: {fmt_pairs(app)}; expected {fmt_pairs(want or {})}",
             "a slicer filters every other visual of the page to the picked value")
@@ -1164,12 +1166,75 @@ def ui_case(d, case: Case, r: Report, folder: Path, enabled: set[str], common, j
                 f"ink {measured['ink'] * 100:.2f} %" + ("; the card shows an empty-state message (No data is available yet / Add fields to display rows)." if empty_text else ""), "the visual draws its marks")
         clipped = common.findings(d, f"name={card}", "clipped_text")
         r.check("ui_clipped", not clipped, f"{len(clipped)} clipped text item(s)", "no label is clipped at the card edge")
+        if not empty_text:  # an empty card is already a ui_not_empty GAP; a second row for the same card would only repeat it
+            ui_content(case, card_text, png, r)
         if case.shape == "S01" and palette == "dark":
             ui_click_and_resize(d, case, r, folder, card, png, common, j06)
     except DriveError as exc:
         r.add("ui_drive", "GAP", f"{exc}"[:300], f"the field can be dragged into the well ({DOCS})")
     except Exception as exc:  # noqa: BLE001
         r.crash("ui_no_exception", exc)
+
+
+def ocr_text(png: Path) -> str | None:
+    """The text of a card PNG read by tesseract (3x, grey). The slicer paints its items on a canvas, so the snapshot has no text for it.
+    None when tesseract or PIL is not installed (the caller says so in an N/A row)."""
+    exe = shutil.which("tesseract")
+    if not exe:
+        return None
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    with tempfile.TemporaryDirectory(prefix="chart_sweep_ocr_") as tmp:
+        big = Path(tmp) / "big.png"
+        image = Image.open(png).convert("L")
+        image.resize((image.width * 3, image.height * 3), Image.LANCZOS).save(big)
+        done = subprocess.run([exe, str(big), "-", "--psm", "6"], capture_output=True, text=True, timeout=60, check=False)
+    return done.stdout
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def ui_expected_names(case: Case, rows: list[dict[str, Any]]) -> list[str] | None:
+    """The category names the card must show, from the synthetic rows (plain Python); None when the names have no fixed text (dates)."""
+    column = (case.expect.get("fields") or [None])[0] if case.type_id == "table" else case.expect.get("cat")
+    if column in (None, "OrderDate"):
+        return None
+    return sorted({str(row[column]) for row in rows if str(row[column]).strip() != ""})
+
+
+def ui_content(case: Case, card_text: str, png: Path, r: Report) -> None:
+    """A PNG with the wrong content cannot be PASS (UX5.2 r3: slicer_S01 listed 109, 120, 124... and passed on ink alone).
+    slicer: the names read from the PNG by OCR; table and matrix: the cell text of the snapshot; card: the value text against the plain-Python total."""
+    t = case.type_id
+    if t not in ("slicer", "table", "matrix", "card"):
+        return
+    rows = file_rows(case.file_id)
+    if t == "card":
+        want = measure_total(rows)
+        shown = [x for x in re.findall(r'QQuickText "(-?[\d,]+(?:\.\d+)?)([KMB]?)"', card_text)]
+        values = [float(n.replace(",", "")) * {"": 1, "K": 1e3, "M": 1e6, "B": 1e9}[u] for n, u in shown]
+        ok = any(abs(v - want) <= 0.01 * max(1.0, abs(want)) for v in values)
+        return r.check("ui_content", ok, f"the card shows {[n + u for n, u in shown]}; the sum of Sales in the rows is {want:g}", "a card shows the sum of the field")
+    names = ui_expected_names(case, rows)
+    if names is None:
+        return r.na("ui_content", "the names are dates: the card's date text format is not fixed, so no plain-Python text to compare")
+    if t == "slicer":
+        text = ocr_text(png)
+        if text is None:
+            return r.na("ui_content", "tesseract or PIL is not installed: the slicer items are painted on a canvas and cannot be read from the snapshot")
+        source = "the PNG (OCR)"
+    else:
+        text, source = card_text, "the card text"
+    haystack = _norm(text)
+    seen = [n for n in names if _norm(n)[:14] and _norm(n)[:14] in haystack]
+    need = len(names) if len(names) <= 12 else min(3, len(names))  # up to 12 names must all show; of 600 the first screen shows some
+    r.check("ui_content", len(seen) >= need, f"{len(seen)} of {len(names)} expected names found in {source}; expected e.g. {names[:4]}; read: {' '.join(text.split())[:90]!r}",
+            "the visual lists the values of the field that was dropped in the well")
+
 
 
 def ui_click_and_resize(d, case: Case, r: Report, folder: Path, card: str, png: Path, common, j06) -> None:
@@ -1218,11 +1283,74 @@ def add_missing_visuals(report: Report) -> None:
     report.engine = "in-process"
 
 
+SHAPE_IDS = list(SHAPES)  # S01..S13
+UI_NOT_RUN = {"S09": "the field is a DAX measure, created through the Model view measure dialog (no journey drives it, not cheap to add)",
+              "S10": "the case needs a second visual (a slicer) and a visual-level filter on the page",
+              "S11": "the case needs Power Query cleaning steps (Trim, Replace Values) before the visual",
+              "S12": "it is a type switch on a card that already exists (set_visual_type), not a drag into wells"}
+
+
+def na_reason(t: str, shape: str) -> str:
+    """Why build_cases() builds no case for this type x shape (every reason follows the applies() logic and the per-type shape lists in build_cases)."""
+    if shape == "S11" and t not in S11_TYPES:
+        return f"S11 (after a cleaning step) is built only for the types that show a text category column ({', '.join(S11_TYPES)}); applies() skips {t}"
+    if t in PIE_TYPES and shape == "S02":
+        return "a pie takes one value field; Power BI refuses more (build_cases skips S02 on pie and donut)"
+    if t == "scatter":
+        return {"S01": "a scatter takes two numbers (X-axis, Y-axis); S01 is one text category + one number",
+                "S03": "a scatter takes numbers on both axes; a date axis does not apply",
+                "S08": "a scatter has no text category axis; labels of 60+ characters do not apply (only the optional Details field has text)",
+                "S09": "the scatter cases bind plain columns on both axes; a measure on X and Y is not built",
+                "S10": "the slicer + filter check needs a category chart (`check_slicer_filter` returns N/A without `cat`)"}.get(shape, "not built")
+    if t == "card":
+        return {"S02": "a card shows one field", "S03": "a card has no axis, so a date axis does not apply", "S07": "a card has no category axis, 600 categories do not apply",
+                "S08": "a card has no category labels", "S13": "a card has no Legend well"}.get(shape, "not built")
+    if t == "kpi":
+        return {"S01": "a KPI needs a Trend axis; the sweep runs it on the date shapes (S03) and one row (S06)", "S02": "a KPI takes one Indicator field",
+                "S04": "not built: the KPI list in build_cases takes the date shape S03 plus S06 and S09 (a trend axis needs dates)",
+                "S05": "not built: the KPI list in build_cases takes the date shape S03 plus S06 and S09 (a trend axis needs dates)",
+                "S07": "a KPI has no category axis, 600 categories do not apply", "S08": "a KPI has no category labels",
+                "S10": "a KPI is not a category chart (`check_slicer_filter` returns N/A)", "S13": "a KPI has no Legend well"}.get(shape, "not built")
+    if t == "gauge":
+        return {"S02": "a gauge takes one Value field", "S03": "a gauge has no axis, so a date axis does not apply", "S05": "blanks are not built for the gauge (one Value + Target)",
+                "S07": "a gauge has no category axis, 600 categories do not apply", "S08": "a gauge has no category labels", "S10": "a gauge is not a category chart (`check_slicer_filter` returns N/A)",
+                "S13": "a gauge has no Legend well"}.get(shape, "not built")
+    if t in MAP_TYPES:
+        return {"S02": "a map takes a Location column; S02 two numbers does not apply", "S03": "a map takes a Location column; a date axis does not apply",
+                "S04": "a map takes a Location column; negative values are not built ((guess) a bubble size needs positive numbers)",
+                "S07": "the synthetic Country column has 4 values; 600 categories do not apply", "S08": "the map cases blank the Country column in the long-label file (no Location to plot)",
+                "S09": "a map takes a Location column and a plain Size/Values field; a measure is not built", "S10": "a map is not a category chart (`check_slicer_filter` returns N/A)",
+                "S13": "a map takes a Location column; Legend is not built"}.get(shape, "not built")
+    if t == "slicer":
+        return {"S02": "a slicer takes one field", "S04": "a slicer lists a category column; negative values are a value shape", "S06": "one row gives a one-item slicer, not built",
+                "S09": "a slicer takes a column, not a measure", "S10": "a slicer is the filter itself; the slicer + filter check does not apply to it",
+                "S13": "a slicer takes one field; it has no Legend well"}.get(shape, "not built")
+    if t == "matrix":
+        return {"S04": "not built: the matrix list in build_cases leaves out S04; the matrix shares TableCard.qml with the table, which has S04 (a sweep gap, not an N/A of Power BI)",
+                "S10": "not built: the matrix list in build_cases leaves out S10; the matrix shares TableCard.qml with the table, which has S10 (a sweep gap)"}.get(shape, "not built")
+    return "not built"
+
+
+def na_combinations(cases: list[Case]) -> list[dict[str, str]]:
+    """Every type x shape (28 x 13) that has no case, with its reason; a pair with no reason string raises."""
+    built = {(c.type_id, c.shape) for c in cases}
+    out = []
+    for t in ALL_TYPES:
+        for shape in SHAPE_IDS:
+            if (t, shape) not in built:
+                reason = na_reason(t, shape)
+                if reason == "not built":
+                    raise AssertionError(f"no reason for the skipped pair {t} x {shape}: add it to na_reason()")
+                out.append({"type": t, "shape": shape, "reason": reason})
+    return out
+
+
 def write_report(report: Report, out: Path, args: dict[str, Any], elapsed: float) -> None:
     out.mkdir(parents=True, exist_ok=True)
     counts = report.counts()
+    na_rows = na_combinations(build_cases())
     (out / "report.json").write_text(json.dumps({"counts": counts, "by_type": report.counts("type"), "by_shape": report.counts("shape"),
-                                                 "args": args, "elapsed_s": round(elapsed), "rows": report.rows}, indent=1), encoding="utf-8")
+                                                 "args": args, "elapsed_s": round(elapsed), "na_combinations": na_rows, "rows": report.rows}, indent=1), encoding="utf-8")
     lines = ["# chart sweep", "", f"Counts: {counts}  (run time {elapsed / 60:.1f} min)", "",
              f"Power BI column is {DOCS} (the Power BI answer check on the VM is parked). Expected values are plain Python on the synthetic rows.", ""]
     for title, key in (("Counts per type", "type"), ("Counts per shape", "shape")):
@@ -1243,6 +1371,15 @@ def write_report(report: Report, out: Path, args: dict[str, Any], elapsed: float
             engine = row["engine"] + (f" {row['palette']}" if row["palette"] else "")
             cells = [row["case"], engine, row["check"], row["app"], row["power_bi"]]
             lines.append("| " + " | ".join(str(c).replace("|", "\\|").replace("\n", " ") for c in cells) + " |")
+    built = len(ALL_TYPES) * len(SHAPE_IDS) - len(na_rows)
+    lines += ["", "## N/A type x shape combinations", "",
+              f"{len(ALL_TYPES)} types x {len(SHAPE_IDS)} shapes = {len(ALL_TYPES) * len(SHAPE_IDS)} pairs: {built} have a case, the {len(na_rows)} below have none (reason from `applies()` and the per-type shape lists in `build_cases`).", "",
+              "| type | shape | reason |", "|---|---|---|"]
+    lines += [f"| {x['type']} | {x['shape']} | {x['reason'].replace('|', chr(92) + '|')} |" for x in na_rows]
+    lines += ["", "## Shapes with no UI PNGs", "",
+              "The UI pass (the real app through studio_drive) drags plain columns into wells, so it runs S01-S08 and S13 only (`UI_SHAPES`). In-process only:", ""]
+    lines += [f"- {shape} ({SHAPES[shape]}): {UI_NOT_RUN[shape]}" for shape in ("S09", "S10", "S11", "S12")]
+    lines += ["", "The UI pass also reads the content of slicer (OCR of the PNG, tesseract), table and matrix (cell text) and card (value text) against the plain-Python expectation (`ui_content`).", ""]
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
