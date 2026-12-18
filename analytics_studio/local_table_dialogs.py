@@ -6816,7 +6816,13 @@ class TransformDataDialog(QDialog):
                 command("Text Before/After Delimiter", "extract_text_by_delimiter", "Extract text around a selected delimiter occurrence.", slot=(2, 1, 1, 1)),
                 command("Text Between Delimiters", "extract_text_between_delimiters", "Extract text between matching delimiters.", slot=(3, 1, 1, 1)),
             ], "office"),
-            ("Text Functions", [
+            ("Rows", [
+                command("Filter Rows", "filter_rows", "Filter one column with a supported comparison.", slot=(0, 0, 1, 1)),
+                command("Advanced Filter", "filter_rows_advanced", "Build an AND/OR filter across columns.", slot=(1, 0, 1, 1)),
+                command("Sort Rows", "sort_rows", "Sort the selected column ascending or descending.", slot=(2, 0, 1, 1)),
+                command("Sort by Columns", "sort_rows_by_columns", "Set multiple column sort priorities.", slot=(3, 0, 1, 1)),
+            ], "office"),
+            ("Column Functions", [
                 action(
                     "Extract",
                     "Replace the column with its length, first or last characters, or a range of characters.",
@@ -6825,6 +6831,16 @@ class TransformDataDialog(QDialog):
                     size="small",
                     slot=(0, 0, 1, 1),
                     menu_items=self._column_command_menu_items("extract", add_column=False),
+                    menu_state=self._column_command_menu_state,
+                ),
+                action(
+                    "Date",
+                    "Replace a date column with its year, month, quarter, day or a start or end of month.",
+                    lambda: None,
+                    object_name="powerQueryTransformDateButton",
+                    size="small",
+                    slot=(1, 0, 1, 1),
+                    menu_items=self._column_command_menu_items("date", add_column=False),
                     menu_state=self._column_command_menu_state,
                 ),
                 action(
@@ -6837,34 +6853,16 @@ class TransformDataDialog(QDialog):
                     menu_items=self._column_command_menu_items("format", add_column=False),
                     menu_state=self._column_command_menu_state,
                 ),
-            ], "office"),
-            ("Date and Number Columns", [
-                action(
-                    "Date",
-                    "Replace a date column with its year, month, quarter, day or a start or end of month.",
-                    lambda: None,
-                    object_name="powerQueryTransformDateButton",
-                    size="small",
-                    slot=(0, 0, 1, 1),
-                    menu_items=self._column_command_menu_items("date", add_column=False),
-                    menu_state=self._column_command_menu_state,
-                ),
                 action(
                     "Rounding",
                     "Round the values of a number column.",
                     lambda: None,
                     object_name="powerQueryTransformRoundingButton",
                     size="small",
-                    slot=(0, 1, 1, 1),
+                    slot=(1, 1, 1, 1),
                     menu_items=self._column_command_menu_items("rounding", add_column=False),
                     menu_state=self._column_command_menu_state,
                 ),
-            ], "office"),
-            ("Rows", [
-                command("Filter Rows", "filter_rows", "Filter one column with a supported comparison.", slot=(0, 0, 1, 1)),
-                command("Advanced Filter", "filter_rows_advanced", "Build an AND/OR filter across columns.", slot=(1, 0, 1, 1)),
-                command("Sort Rows", "sort_rows", "Sort the selected column ascending or descending.", slot=(2, 0, 1, 1)),
-                command("Sort by Columns", "sort_rows_by_columns", "Set multiple column sort priorities.", slot=(3, 0, 1, 1)),
             ], "office"),
         ]
         index_column_menu_items: list[tuple[str, Any, bool, str | None, str | None, str | tuple[str, ...] | None]] = [
@@ -7416,15 +7414,19 @@ class TransformDataDialog(QDialog):
             )
             mirrors.append((action, member, member.isCheckable()))
 
+        def refresh_command_menus() -> None:
+            # UX5.4: the column-command menus grey their items by the selected column's type, when the menu opens
+            for member, entry in group_buttons:
+                if entry.get("menu_state") and member.menu() is not None:
+                    entry["menu_state"](member.menu())
+
         def sync_states() -> None:
-            for _member, entry in group_buttons:
-                if entry.get("menu_state") and _member.menu() is not None:
-                    entry["menu_state"](_member.menu())
             for action, member, checkable in mirrors:
                 action.setEnabled(member.isEnabled())
                 if checkable:
                     action.setChecked(member.isChecked())
 
+        menu.aboutToShow.connect(refresh_command_menus)
         menu.aboutToShow.connect(sync_states)
         sync_states()
         menu.setToolTipsVisible(True)
