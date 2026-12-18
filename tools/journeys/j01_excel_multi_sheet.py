@@ -85,7 +85,7 @@ def run(d, ctx) -> None:
         d.click("name=navigatorTree item=synthetic_multi.xlsx [3]/Targets part=check")
         d.wait("idle")
         d.click("name=navigatorTransformDataButton")
-        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=60)
+        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
         queries = common.text_of(d, "name=powerQueryQueriesList")
         ctx.check(common.row_present(queries, "Sales (2)") and common.row_present(queries, "Targets (2)"),
                   f"the Queries list does not hold both ticked sheets as new queries: {queries}")

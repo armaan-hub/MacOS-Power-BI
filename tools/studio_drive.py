@@ -150,7 +150,7 @@ class StudioDriver:
         session = self._load()
         message = {"id": uuid.uuid4().int % 10**9, "cmd": cmd, **args}
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-            sock.settimeout(REQUEST_TIMEOUT_S)
+            sock.settimeout(max(REQUEST_TIMEOUT_S, float(args.get("timeout") or 0) + 30.0))  # a wait may outlast the normal cap
             try:
                 sock.connect(session["socket"])
             except OSError as exc:

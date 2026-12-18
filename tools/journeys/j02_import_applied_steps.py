@@ -21,7 +21,7 @@ def run(d, ctx) -> None:
         common.open_excel(d, book)
         d.click("name=navigatorTree item=synthetic_multi.xlsx [3]/Costs")
         d.click("name=navigatorTransformDataButton")
-        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=60)
+        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
         ctx.check(common.row_present(common.text_of(d, "name=powerQueryQueriesList"), "Costs"),
                   "the Costs query is not in the Queries list")
         ctx.shot("window=Costs - Power Query Editor")

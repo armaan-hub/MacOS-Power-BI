@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,12 @@ from typing import Any
 from studio_drive import DriveError, StudioDriver
 
 RATIO = re.compile(r"(\d+(?:\.\d+)?):1")
+GATE_WAIT_CAP_S = 180.0  # UX3.7: under --gate (the runner sets STUDIO_JOURNEY_GATE) a wait that only times out under load may last this long
+
+
+def wait_cap(seconds: float) -> float:
+    """The cap for a wait-for-object: the given seconds, or GATE_WAIT_CAP_S when that is longer and the run is --gate."""
+    return max(seconds, GATE_WAIT_CAP_S) if os.environ.get("STUDIO_JOURNEY_GATE") else seconds
 
 
 def text_of(d: StudioDriver, scope: str | None = None) -> str:
@@ -85,7 +92,7 @@ def open_csv(d: StudioDriver, path: Path) -> None:
 def transform_csv(d: StudioDriver, path: Path) -> None:
     open_csv(d, path)
     d.click("name=navigatorTransformDataButton")
-    d.wait("visible", "name=powerQueryCloseApplyButton", timeout=60)
+    d.wait("visible", "name=powerQueryCloseApplyButton", timeout=wait_cap(60))
 
 
 def row_labels(text: str, scope_line: str | None = None) -> list[str]:

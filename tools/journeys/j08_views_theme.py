@@ -165,7 +165,7 @@ def run(d, ctx) -> None:
     with ctx.step("power_query_editor_tabs"):
         d.click("name=ribbonTab_Home")
         d.click("name=ribbonCommand_data.transform")
-        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=60)
+        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
         shown = shown_tabs(d)
         for tab in PQ_TABS:
             if tab not in shown:

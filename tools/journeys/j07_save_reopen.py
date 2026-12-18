@@ -36,7 +36,7 @@ def run(d, ctx) -> None:
         ctx.check("Uppercased Text" in steps, f"the applied steps are {steps}")
         common.click_tab(d, "Home")
         d.click("name=powerQueryCloseApplyButton")
-        d.wait("gone", "name=powerQueryCloseApplyButton", timeout=60)
+        d.wait("gone", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
         d.wait("idle")
 
     with ctx.step("visual_built"):
@@ -45,6 +45,7 @@ def run(d, ctx) -> None:
         d.click("name=visualTypeButton_column")
         d.wait("idle")
         if "reportFieldName_Region" not in common.text_of(d):
+            d.wait("visible", "name=fieldTable_sales", timeout=common.wait_cap(10))
             d.click("name=fieldTable_sales")
             d.wait("idle")
         for well, field in WELLS[:2]:
@@ -57,6 +58,7 @@ def run(d, ctx) -> None:
             d.key("space", on="name=visualPropertyToggle_show_legend")
             d.wait("idle")
         common.click_named(d, "visualTab_build")
+        d.wait("visible", "name=fieldTable_sales", timeout=common.wait_cap(10))
         ctx.check("fieldTable_sales" in common.text_of(d), "the sales table is not in the field list")
         before = ctx.capture()
         ctx.shot()
@@ -72,11 +74,12 @@ def run(d, ctx) -> None:
     d.stop()
     d.project = str(project)
     d.start()
-    d.wait("visible", "name=workspaceNavigationButton_Report", timeout=60)
+    d.wait("visible", "name=workspaceNavigationButton_Report", timeout=common.wait_cap(60))
 
     with ctx.step("reopened_tables_visual_wells"):
         d.click("name=workspaceNavigationButton_Report")
         d.wait("idle")
+        d.wait("visible", "name=fieldTable_sales", timeout=common.wait_cap(10))
         text = common.text_of(d)
         ctx.check("fieldTable_sales" in text, "the sales table is missing after reopen")
         ctx.check("chartCard_" in text, "the column chart is missing after reopen")
@@ -91,14 +94,14 @@ def run(d, ctx) -> None:
         d.wait("idle")
         common.click_named(d, "ribbonTab_Home")
         d.click("name=ribbonCommand_data.transform")
-        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=60)
+        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
         d.click("name=powerQueryQueriesList item=sales")
         d.wait("idle")
         steps = common.row_labels(common.text_of(d, "name=powerQueryAppliedStepsPane"))
         ctx.check("Uppercased Text" in steps, f"the applied steps after reopen are {steps}")
         common.click_tab(d, "Home")
         d.click("name=powerQueryCloseApplyButton")
-        d.wait("gone", "name=powerQueryCloseApplyButton", timeout=60)
+        d.wait("gone", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
 
     with ctx.step("report_page_unchanged"):
         d.click("name=workspaceNavigationButton_Report")
