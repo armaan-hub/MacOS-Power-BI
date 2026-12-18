@@ -1808,6 +1808,7 @@ def run_e2e(qt, files: dict[str, Path], data: Path, out: Path, report: Report, f
     folder = out / "e2e"
     folder.mkdir(parents=True, exist_ok=True)
     cases = e2e_cases()
+    e2e_tables: dict[str, dict[str, Any]] = {}
     for number, spec in enumerate(cases, start=1):
         cid = f"e2e{number}"
         if only and cid not in only:
@@ -1844,6 +1845,7 @@ def run_e2e(qt, files: dict[str, Path], data: Path, out: Path, report: Report, f
                 report.add("close_apply", "CRASH", f"Close & Apply refused with an error box: {h.messages[-1:] or seen.get('error')}; steps {seen.get('steps')}"[:480],
                            f"Close & Apply loads the cleaned table ({DOCS})", via="e2e")
                 continue
+            e2e_tables[cid] = table
             exp = Expect(headers=spec.get("headers"), cells=spec["cells"], rows=spec["rows"], types=spec.get("types"))
             diff, _ = compare(exp, table["headers"], table["rows"], table["types"])
             report.add("data_view_cells", "PASS" if not diff else "GAP", "; ".join(diff)[:400] if diff else f"{len(table['rows'])} rows, columns {table['headers']}",
@@ -1890,19 +1892,80 @@ def run_e2e(qt, files: dict[str, Path], data: Path, out: Path, report: Report, f
                     d.click("name=workspaceNavigationButton_Data")
                     d.wait("idle")
                     d.shot(folder / f"{cid}_data__{palette}.png")
-                    text = common.text_of(d)
-                    first = [v for v in common.row_labels(text)]
+                    grid = data_view_grid(d)
                     d.click("name=workspaceNavigationButton_Report")
                     d.wait("idle")
                     d.shot(folder / f"{cid}_chart__{palette}.png")
-                    if first:
-                        report.add("ui_data_view", "PASS", f"the Data view lists {len(first)} text rows: {first[:6]}", "the Data view shows the cleaned cells", via="ui")
+                    tab = e2e_tables.get(cid)
+                    if not grid or tab is None:
+                        report.add("ui_data_view", "UNCHECKED", f"the Data view grid could not be read (grid rows: {len(grid)}); the Data view PNG was taken",
+                                   "the Data view shows the cleaned cells", via="ui")
+                        continue
+                    shown_cols = min(len(r) for r in grid)
+                    problems: list[str] = []
+                    compared = 0
+                    if len(grid) != min(len(tab["rows"]), len(grid)) or len(grid) < min(len(tab["rows"]), 10):
+                        problems.append(f"the Data view shows {len(grid)} rows, the table has {len(tab['rows'])}")
+                    for column, want in spec["cells"].items():
+                        if column not in tab["headers"]:
+                            problems.append(f"column {column} is not in the table {tab['headers']}")
+                            continue
+                        pos = tab["headers"].index(column)
+                        if pos >= shown_cols:
+                            continue  # outside the viewport (the grid is virtualised)
+                        compared += 1
+                        got = [r[pos] for r in grid]
+                        exp = [shown_text(w) for w in want[:len(grid)]]
+                        if got != exp:
+                            problems.append(f"{column}: the Data view shows {got[:6]} != expected {exp[:6]}")
+                    note = f"the Data view shows {len(grid)} rows x {shown_cols} columns; {compared} expected column(s) in view compared cell by cell"
+                    if problems:
+                        report.add("ui_data_view", "GAP", "; ".join(problems)[:420], "the Data view shows the cleaned cells (computed in Python from the rows)", via="ui")
+                    elif compared == 0:
+                        report.add("ui_data_view", "UNCHECKED", note + "; no expected column is in the viewport", "the Data view shows the cleaned cells", via="ui")
                     else:
-                        report.add("ui_data_view", "UNCHECKED", "the driver snapshot exposes no Data view cell text (QML grid); the Data view PNG was taken",
-                                   "the Data view shows the cleaned cells (read from the model in the data_view_cells row)", via="ui")
+                        report.add("ui_data_view", "PASS", note, "the Data view shows the cleaned cells (computed in Python from the rows)", via="ui")
             except Exception as exc:  # noqa: BLE001
                 last = traceback.extract_tb(exc.__traceback__)[-1]
                 report.add("ui_data_view", "CRASH", f"{type(exc).__name__}: {str(exc)[:200]} at {Path(last.filename).name}:{last.lineno}", "the app shows the Data view", via="ui")
+
+
+
+def data_view_grid(d) -> list[list[str]]:
+    """The cells the Data view shows (the QML TableView `dataViewTable`), read from the driver snapshot tree: every delegate Text with its
+    window geometry, grouped into rows by y and ordered by x. The grid is virtualised, so only the columns and rows in the viewport are
+    there; the caller compares the leftmost columns (UX5.1 round 2: this replaces the UNCHECKED row 'the snapshot has no cell text')."""
+    snap = d.snapshot(scope="name=dataViewTable", all=True, json=True)
+    texts: list[tuple[int, int, str]] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            if node.get("class") == "QQuickRectangle":  # one grid cell: the position is the cell's, not the text's (a two-line text sits lower)
+                geo = node.get("geometry") or [0, 0, 0, 0]
+                for child in node.get("children", []) or []:
+                    if isinstance(child, dict) and child.get("class") == "QQuickText":
+                        texts.append((int(geo[1]), int(geo[0]), str(child.get("text", ""))))
+                return
+            for child in node.get("children", []) or []:
+                walk(child)
+        elif isinstance(node, list):
+            for child in node:
+                walk(child)
+
+    walk(snap.get("tree", []))
+    rows: dict[int, list[tuple[int, str]]] = {}
+    for y, x, text in texts:
+        rows.setdefault(y, []).append((x, text))
+    return [[t for _, t in sorted(cells)] for _, cells in sorted(rows.items())]
+
+
+def shown_text(value: Any) -> str:
+    """How the Data view prints a cell, computed from the expected Python value (not from the app): None is blank, a whole number has no decimals."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value == int(value):
+        return str(int(value))
+    return str(value)
 
 
 # ------------------------------------------------------------------ one case run
