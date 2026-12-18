@@ -411,3 +411,17 @@ def test_date_commands_on_a_date_time_column_show_their_m(app) -> None:
             assert fragment in text
     finally:
         dialog.reject()
+
+
+@pytest.mark.parametrize("key,args,fragment", [
+    ("last_characters", [3], 'each Text.End([Code], 3), type text)'),
+    ("text_range", [1, 2], 'each Text.Middle([Code], 1, 2), type text)'),
+    ("date_month_name", [], 'each Date.MonthName([When]), type text)'),
+])
+def test_add_column_text_commands_write_the_bare_call(key, args, fragment) -> None:
+    command = pcc.COMMANDS[key]
+    column = "[When]" if command.input_kind == "date" else "[Code]"
+    step = {"op": "add_custom_column", "name": command.new_column_name, "expression": pcc.expression(key, column, args)}
+    script = steps_to_m_script([TYPED, step] if command.input_kind == "date" else [step], "Source")
+    assert fragment in script and "Text.From" not in script
+    assert parse_m_script(script, "Source")[-1] == step

@@ -3103,7 +3103,11 @@ def _step_to_m_call(
         expression = step["expression"]
         output_type = step.get("output_type", "text")
         if output_type == "text" and _unwrap_text_from(expression) == expression:
-            expression = f"Text.From({expression})"
+            from analytics_studio import pq_column_commands as pcc
+
+            # Power BI writes the bare call for the Extract / Date commands (from docs, not measured).
+            if pcc.formula_output_type(expression, None) != "text":
+                expression = f"Text.From({expression})"
         return (
             f"Table.AddColumn({previous}, {_m_string(step['name'])}, "
             f"each {expression}, {_m_type(output_type)})"
