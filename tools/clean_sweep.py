@@ -295,10 +295,11 @@ class Expect:
 
     def __init__(self, headers: list[str] | None = None, cells: dict[str, list[Any]] | None = None, rows: int | None = None,
                  types: dict[str, str] | None = None, rule: str = "rows", full: list[dict[str, Any]] | None = None,
-                 unchecked: str | None = None, robust: bool = False) -> None:
+                 unchecked: str | None = None, robust: bool = False, refused: str | None = None) -> None:
         self.headers, self.cells, self.rows, self.types, self.rule, self.full = headers, cells or {}, rows, types or {}, rule, full
         self.unchecked = unchecked
         self.robust = robust
+        self.refused = refused  # the editor refuses the command: its error text holds this, the table stays as it was, no step is added
 
 
 def compare(exp: Expect, headers: list[str], rows: list[dict[str, Any]], types: dict[str, str]) -> tuple[list[str], list[str]]:
@@ -1097,22 +1098,28 @@ def _shape_cases() -> None:
         ("w17", "Count Rows (error column)", lambda e: (typed(e), e.ribbon("count_rows")), lambda: Expect(rows=1), "count_rows"),
         ("w18", "Add Index Column (error column)", lambda e: (typed(e), e.tool_menu("add_index_column", "From 1")), lambda: Expect(cells={"Index": [1, 2, 3, 4, 5]}, rows=5), "add_index_column"),
     ]
-    # text commands on a column that is not text: the editor shows a result, but Close & Apply (column_types_after_steps) refuses
+    # text commands on a column that is not text. UX5.1 round 2: the editor refuses the step when it is added (the engine's own sentence,
+    # column_types_after_steps), the table stays as it was and no step is added. In Power BI the Transform > Format / Extract commands are
+    # greyed out for a number or date column (from docs, not measured; guess), so "not offered / refused, table unchanged" is the expectation,
+    # not an error column (the round 1 expectation '#ERROR' was wrong: Power BI never lets the user add the step).
+    REFUSED = "requires a text-typed column"
+    why = ("Transform > Format and Extract are greyed out for a non-text column, the step cannot be added (from docs, not measured; guess); "
+           "the app refuses with its engine sentence and keeps the table unchanged")
     for i, (op, label, rule) in enumerate(text_ops[1:] , start=1):  # clean, lower, upper, proper, reverse
         case(f"q{i:02d}", "shapes", f"{label} on a whole-number column", "text command on a typed column", "messy",
              lambda e, op=op: (e.select("Qty"), e.datatype("whole_number"), e.select("Qty"), e.ribbon(op)),
-             lambda: Expect(cells={"Qty": ["#ERROR"] * 12}, rows=12), op=op, rule="Text functions raise 'We cannot convert the value 1 to type Text' on a number (Power Query M Text.Lower/Upper/Proper/Clean pages, from docs, not measured)")
+             lambda: Expect(cells={"Qty": [int(r["Qty"]) for r in M]}, rows=12, refused=REFUSED), op=op, step_name="Changed Type", rule=why)
     for i, (op, label, rule) in enumerate(text_ops[1:], start=6):
         case(f"q{i:02d}", "shapes", f"{label} on a date column", "text command on a typed column", "messy",
              lambda e, op=op: (e.select("Date ISO"), e.datatype("date"), e.select("Date ISO"), e.ribbon(op)),
-             lambda: Expect(cells={"Date ISO": ["#ERROR"] * 12}, rows=12), op=op, rule="Text functions raise 'We cannot convert the value #date(...) to type Text' on a date (Power Query M Text pages, from docs, not measured)")
+             lambda: Expect(cells={"Date ISO": [r["Date ISO"] for r in M]}, rows=12, refused=REFUSED), op=op, step_name="Changed Type", rule=why)
     case("q11", "shapes", "Text Before Delimiter on a date column", "text command on a typed column", "messy",
          lambda e: (e.select("Date ISO"), e.datatype("date"), e.select("Date ISO"), e.form("extract_text_by_delimiter", option_combo="before", delimiter_edit="-", value_edit="0")),
-         lambda: Expect(cells={"Date ISO": ["#ERROR"] * 12}, rows=12), op="extract_text_by_delimiter", rule="Text.BeforeDelimiter on a date raises a conversion error (Power Query M Text pages, from docs, not measured)")
+         lambda: Expect(cells={"Date ISO": [r["Date ISO"] for r in M]}, rows=12, refused=REFUSED), op="extract_text_by_delimiter", step_name="Changed Type", rule=why)
     case("q12", "shapes", "Text Between Delimiters on a date column", "text command on a typed column", "messy",
          lambda e: (e.select("Date ISO"), e.datatype("date"), e.select("Date ISO"),
                     e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0")),
-         lambda: Expect(cells={"Date ISO": ["#ERROR"] * 12}, rows=12), op="extract_text_between_delimiters", rule="Text.BetweenDelimiters on a date raises a conversion error (Power Query M Text pages, from docs, not measured)")
+         lambda: Expect(cells={"Date ISO": [r["Date ISO"] for r in M]}, rows=12, refused=REFUSED), op="extract_text_between_delimiters", step_name="Changed Type", rule=why)
     for cid, label, drive, expect, op in err_ops:
         case(cid, "shapes", label, "an error cell (Changed Type makes 'x' an error)", "errors", drive, expect, op=op, rule="rows")
 
@@ -1746,11 +1753,11 @@ def e2e_cases() -> list[dict[str, Any]]:
         "family": "split", "title": "split, merge, extract", "source": "messy", "table": "messy",
         "steps": lambda e: (e.select("Code"), e.dedicated("split_column", {"splitDelimiterCombo": "--custom--", "splitCustomDelimiterEdit": "-", "splitAtEachRadio": True}),
                             e.select("Date Mon"), e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0"),
-                            e.select("Region", "Code.1"), e.form("merge_columns", checks=["Region", "Code.1"], delimiter_edit=" ", value_edit="RegionCode"),
+                            e.select("Code.1", "Region"), e.form("merge_columns", checks=["Code.1", "Region"], delimiter_edit=" ", value_edit="RegionCode"),  # displayed order: Power BI's order when the selection order differs from the displayed one is unmeasured (CL-009)
                             e.select("Qty"), e.datatype("whole_number")),
-        "cells": {"RegionCode": [f"{r['Region']} {c.split('-')[0]}" for r, c in zip(rows, codes)], "Code.2": [c.split("-")[1] if "-" in c else None for c in codes],
+        "cells": {"RegionCode": [f"{c.split('-')[0]} {r['Region']}" for r, c in zip(rows, codes)], "Code.2": [c.split("-")[1] if "-" in c else None for c in codes],
                   "Date Mon": ["Mar"] * 12}, "rows": 12,
-        "chart": ("RegionCode", "Qty", totals([f"{r['Region']} {c.split('-')[0]}" for r, c in zip(rows, codes)], [int(r["Qty"]) for r in rows])),
+        "chart": ("RegionCode", "Qty", totals([f"{c.split('-')[0]} {r['Region']}" for r, c in zip(rows, codes)], [int(r["Qty"]) for r in rows])),
     })
     # 5 reshape
     wr = wide_rows()
@@ -1774,10 +1781,10 @@ def e2e_cases() -> list[dict[str, Any]]:
     })
     # 7 a text command on a column the import typed (the case that ended in an error box at Close & Apply)
     out.append({
-        "family": "typed", "title": "text command on an import-typed date column, then Close & Apply", "source": "messy", "table": "messy",
+        "family": "typed", "title": "text command on an import-typed date column (refused), then Close & Apply", "source": "messy", "table": "messy",
         "steps": lambda e: (e.select("Date ISO"), e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0"),
                             e.select("Qty"), e.datatype("whole_number")),
-        "cells": {"Date ISO": ["#ERROR"] * 12, "Qty": [int(r["Qty"]) for r in rows]}, "rows": 12,
+        "cells": {"Date ISO": [r["Date ISO"] for r in rows], "Qty": [int(r["Qty"]) for r in rows]}, "rows": 12,  # the editor refuses the text command on the typed date column: the cells stay as they were
         "chart": ("Region", "Qty", totals([r["Region"] for r in rows], [int(r["Qty"]) for r in rows])),
     })
     return out
@@ -1944,7 +1951,12 @@ def run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, A
         unchecked = sum(1 for want in expected.cells.values() for w in want if w is UNK)
         if unchecked:
             rule += f" [{unchecked} cell(s) have no Power BI rule (unmeasured, not in docs) and are not compared (UNCHECKED)]"
-        if err and not diff:
+        if expected.refused is not None:
+            if expected.refused not in err:
+                diff.append(f"the editor did not refuse with '{expected.refused}' (error text: {err!r})")
+            report.add("table", "PASS" if not diff else "GAP", "; ".join(diff)[:500] if diff else f"refused as expected ('{err[:120]}'); {len(rows)} rows unchanged"[:300],
+                       rule, via=editor.via, error=err)
+        elif err and not diff:
             report.add("table", "GAP", f"editor shows an error: {err}", f"no error. {rule}", via=editor.via)
         else:
             report.add("table", "PASS" if not diff else "GAP", "; ".join(diff)[:500] if diff else f"{len(rows)} rows, columns {headers}"[:300],
