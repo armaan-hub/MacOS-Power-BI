@@ -1396,3 +1396,7 @@ Open: UX5.3 (class V rows CL-001/002/006/016/017/018), UX5.4 (class M: CL-007/00
 ## 13.222 UX5.2 chart sweep (2026-12-19, iteration 539)
 `tools/chart_sweep.py` + `docs/audits/ux5-chart-gaps.md` (CG-001..CG-018): 28 types x 13 shapes, PASS 2820 / GAP 172 / CRASH 0 / N/A 489 / MISSING 25; one app fix (CG-004 value axis on stacked and 100% area), j06 stackedArea and area100 baselines re-accepted (dark, light). Two sweep checks corrected, `ui_content` (OCR) added.
 Open: the class D groups CG-001/002/003/007/008/009/010/018 (next: a chart-fix task), CG-005/011/013..017 class L, S09 UI pass, gauge target clip check.
+
+## 13.223 UX5.3 cleaning wrong values (2026-12-19, iteration 540)
+CL-001 (Text Before / After / Between Delimiter with a missing delimiter: no refusal; measured tx2_84/83/112/365) and CL-002 (a new Custom Column keeps its inferred number/date/boolean type; M check follows Changed Type) fixed; class V sweep GAP 3 -> 0, total PASS 577 / GAP 4 / CRASH 0; old-project fixture tests/fixtures/ux53_old_project.npa unchanged; j04 column_added re-accepted (dark, light), gate PASS: pytest 117110 passed / 246 skipped / 54 xfailed in 1515 s, 831798 Power BI answers replayed DIFF 0 CRASH 0, journeys in the gate PASS.
+Open: CL-003 (Power BI probe), q01-q12, SHOULD: saved decimal_number Custom Column on a whole column shows 'M formula unavailable' (power_query_m.py:4246-4250).
