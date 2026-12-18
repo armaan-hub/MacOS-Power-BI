@@ -4493,7 +4493,7 @@ ApplicationWindow {
                                                                 }
                                                                 ToolButton {
                                                                     text: "×"
-                                                                    objectName: "visualFieldRemove_" + visualWellDelegate.wellName + "_" + fieldName
+                                                                    objectName: "visualFieldRemove_" + visualWellDelegate.wellName.replace(/[^A-Za-z0-9]/g, "_") + "_" + fieldName  // UX4.3: no space in the name (the drop target is named the same way)
                                                                     Accessible.name: "Remove " + fieldName + " from " + visualWellDelegate.wellName
                                                                     onClicked: mainWindow.studioController.remove_field_from_well(visualWellDelegate.wellName, fieldBinding)
                                                                     contentItem: Text { text: "×"; color: "#45515a"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
