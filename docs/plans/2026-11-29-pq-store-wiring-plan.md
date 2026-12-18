@@ -1368,3 +1368,7 @@ Open: light baselines need the user's OK (Q_UX3_7b); SHOULD: j07 fieldTable_sale
 ## 13.213 UX3.8 close-out: sweep, re-render, audit lists marked, .dmg, check list (2026-12-18, iteration 532)
 Sweep 106/7/0; UI counts clipped 0, missing_icon 0, no_default_button 5; charts well_missing 13 (Small multiples only); journeys 257 PASS, 27 FAIL (all no light baseline); frozen app 142 PASS; audits: UI 24 FIXED/5 CHANGED/2 OPEN, charts 14/5/0, transfer gaps 5 FIXED/5 OPEN; NEW-8..NEW-11; .dmg built, check list /Users/armaan/pbi_scratch/UX3_USER_CHECKLIST.md.
 Open: light baselines need the user's OK (Q_UX3_7b); DT-004/006/008/009/010; UI-024, UI-031; Small multiples.
+
+## 13.214 UX3.7b light journey baselines (2026-12-18, iteration 533)
+23 of 27 light baselines created for j02 (2), j06 (19), j07 (2) after the user's OK; Thinker read all 27, 4 wrong and not accepted (j02 advanced_editor_text 'Column2' vs 'Column 2'; j06 chart_lineStackedColumn_drawn, chart_lineClusteredColumn_drawn, chart_matrix_drawn empty visuals). Verify run 69 PASS, 4 FAIL (no baseline).
+Open: fix those 4 journey steps then accept; gate light list (parity_check.py:411-416) not changed.
