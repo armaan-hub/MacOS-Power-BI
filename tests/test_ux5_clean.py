@@ -145,7 +145,9 @@ def test_custom_column_output_type_inference_keeps_text_when_unknown() -> None:
     from analytics_studio.power_query_m import infer_custom_column_output_type as infer
 
     types = {"Qty": "whole_number", "Name": "text", "When": "date"}
-    assert infer("[Qty] * 2", types) == "decimal_number"
+    assert infer("[Qty] * 2", types) == "whole_number"      # whole * whole literal stays whole (Table.AddColumn / M arithmetic page, from docs, not measured)
+    assert infer("[Qty] * 2.5", types) == "decimal_number"
+    assert infer("[Qty] / 2", types) == "decimal_number"
     assert infer("[Qty] > 5", types) == "boolean"
     assert infer("Date.Year([When])", types) == "whole_number"
     assert infer('[Name] & "x"', types) == "text"
@@ -179,3 +181,79 @@ def test_old_project_opens_with_the_same_cell_values(app, tmp_path) -> None:
     step_ops = [step["op"] for step in controller._project["data_sources"][0]["transform_steps"]]
     assert step_ops == ["transform_column_types", "extract_text_by_delimiter", "extract_text_between_delimiters", "add_custom_column"]
     assert "output_type" not in controller._project["data_sources"][0]["transform_steps"][-1]
+
+
+# ---- UX5.3 round 2 (Thinker MUST 1): the M check must follow a Changed Type after Promoted Headers ----
+
+def _promoted_qty_steps(expression: str, output_type: str, column_type: str = "whole_number") -> list[dict]:
+    return [
+        {"op": "promote_headers"},
+        {"op": "transform_column_types", "columns": [["Qty", column_type]]},
+        {"op": "add_custom_column", "name": "Double", "expression": expression, "output_type": output_type},
+    ]
+
+
+@pytest.mark.parametrize("expression,column_type,expected_type", [
+    ("[Qty] * 2", "whole_number", "whole_number"),
+    ("[Qty] * 2.5", "whole_number", "decimal_number"),
+    ("[Qty] > 5", "whole_number", "boolean"),
+    ("Date.From([Qty]) = Date.From([Qty])", "date", "boolean"),
+    ("Date.From([Qty])", "date", "date"),
+])
+def test_custom_column_after_changed_type_has_a_valid_m_formula(expression, column_type, expected_type) -> None:
+    """The editor types the new column from the live column types (infer_custom_column_output_type); the M check must follow the Changed Type
+    that comes after Promoted Headers too, or the formula bar says "M formula unavailable ... its inferred type is unknown"."""
+    from analytics_studio.power_query_m import infer_custom_column_output_type, m_compatibility_issues, steps_to_m_script
+
+    steps = _promoted_qty_steps(expression, expected_type, column_type)
+    inferred = infer_custom_column_output_type(expression, {"Qty": column_type})
+    assert inferred == expected_type
+    assert m_compatibility_issues(steps, initial_column_types={"Name": "text", "Qty": "text"}, query_name="Q") == []
+    assert "Table.AddColumn" in steps_to_m_script(steps, "Q", initial_column_types={"Name": "text", "Qty": "text"})
+
+
+def test_custom_column_after_promoted_headers_and_changed_type_shows_m_in_the_editor(app, monkeypatch) -> None:
+    """MUST 1, the real editor: Promoted Headers + Changed Type + Custom Column `[Qty] * 2` -> the formula bar holds M, the column is numeric,
+    and the combo shows the type without clipping."""
+    from PySide6.QtWidgets import QDialog
+
+    import analytics_studio.local_table_dialogs as ltd
+
+    class FakeCustomColumnDialog:
+        def __init__(self, *args, **kwargs) -> None:
+            self.column = ("Double", "[Qty] * 2")
+
+        def exec(self):
+            return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(ltd, "CustomColumnDialog", FakeCustomColumnDialog)
+    candidate = ImportCandidate(
+        "inline", ["Column1", "Column2"],
+        [{"Column1": "Name", "Column2": "Qty"}, {"Column1": "a", "Column2": "1"}, {"Column1": "b", "Column2": "12"}], {}, [],
+    )
+    dialog = TransformDataDialog(candidate)
+    dialog.resize(1200, 700)
+    dialog.show()
+    app.processEvents()
+    assert dialog._add_step({"op": "promote_headers"})
+    assert dialog._add_step({"op": "transform_column_types", "columns": [["Qty", "whole_number"]]})
+    assert dialog._launch_custom_column_dialog()
+    app.processEvents()
+    step = dialog._steps[-1]
+    assert step["op"] == "add_custom_column" and step["output_type"] == "whole_number"
+    shown = dialog.formula_bar.text()
+    assert "Table.AddColumn" in shown, (shown, dialog.formula_bar.placeholderText())
+    assert "unavailable" not in dialog.formula_bar.placeholderText()
+    result = apply_transformations(candidate, dialog._steps)
+    assert [float(row["Double"]) for row in result.rows] == [2, 24]
+    assert all(not isinstance(row["Double"], str) for row in result.rows)
+    dialog.reject()
+
+
+def test_output_type_combo_is_wide_enough_for_its_longest_item(app) -> None:
+    dialog = _dialog(app)
+    combo = dialog.custom_output_type_combo
+    widest = max(combo.fontMetrics().horizontalAdvance(combo.itemText(i)) for i in range(combo.count()))
+    assert combo.minimumWidth() >= widest
+    assert combo.sizeHint().width() >= widest
+    dialog.reject()

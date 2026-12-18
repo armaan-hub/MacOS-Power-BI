@@ -4109,6 +4109,13 @@ def _m_expression_type(
                 return True
         return False
 
+    def whole_operand(node: tuple[Any, ...], inferred: Any) -> bool:
+        """A whole-number column, or a literal written without a decimal part (2, not 2.0)."""
+        if node[0] == "literal":
+            value = node[1]
+            return isinstance(value, Decimal) and value == value.to_integral_value() and value.as_tuple().exponent >= 0
+        return inferred == "whole_number"
+
     def infer(node: tuple[Any, ...]) -> Any:
         kind = node[0]
         if kind == "literal":
@@ -4128,7 +4135,9 @@ def _m_expression_type(
                 prefix.endswith(".*") and column.startswith(prefix[:-1])
                 for prefix in explicitly_text_columns
             )
-            if schema_uncertain and not explicitly_text:
+            if schema_uncertain and not explicitly_text and column not in nontext_columns:
+                # UX5.3 CL-002: a column a Changed Type (or a typed custom column) gave a number / date / True-False type after the
+                # headers were promoted is known too; only a column nothing has typed stays unknown after a reshaping step.
                 return None
             column_type = column_types.get(column, "text")
             if column in nontext_columns and column_type == "text":
@@ -4234,7 +4243,11 @@ def _m_expression_type(
             if operator in {"+", "-", "*", "/"}:
                 if left is None or right is None:
                     return None
-                return "decimal_number" if left in numeric_types and right in numeric_types else type_error
+                if left not in numeric_types or right not in numeric_types:
+                    return type_error
+                if operator != "/" and whole_operand(node[2], left) and whole_operand(node[3], right):
+                    return "whole_number"  # whole +, -, * whole stays whole (Power BI; from docs, not measured)
+                return "decimal_number"
         return None
 
     result = infer(expression)
