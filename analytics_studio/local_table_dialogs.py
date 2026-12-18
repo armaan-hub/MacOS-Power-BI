@@ -144,6 +144,7 @@ from analytics_studio.measures import (
     normalize_calculated_table_expression,
 )
 from analytics_studio.query_engine import (
+    append_output_type,
     QueryError,
     append_candidates,
     calculated_columns_note,
@@ -9725,12 +9726,7 @@ class TransformDataDialog(QDialog):
             return {header: "text" for header in headers}
         first_types = dict(parents[0].get("column_types", {}))
         second_types = dict(parents[1].get("column_types", {}))
-        return {
-            header: first_types.get(header, "text")
-            if first_types.get(header, "text") == second_types.get(header, "text")
-            else "text"
-            for header in headers
-        }
+        return {header: append_output_type(first_types, second_types, header) for header in headers}
 
     def _combined_source_types(
         self,

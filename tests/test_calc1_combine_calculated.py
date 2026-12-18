@@ -303,7 +303,9 @@ class AppendCreationTests(CalcCombineBase):
         self.assertEqual([row[3] for row in rows], ["20", "6", "40"])
         self.assertEqual(self.warnings, [])
 
-    def test_append_refused_for_a_schema_mismatch_names_the_calculated_column(self) -> None:
+    def test_append_of_a_different_schema_unions_the_columns_and_names_the_calculated_column(self) -> None:
+        # UX4.2 DT-014: a schema mismatch is no longer refused. Power Query's Table.Combine keeps every column and fills the missing
+        # ones with null (from docs, not measured); the dialog still names the calculated column it leaves out.
         controller = self.controller("refused.ini")
         north = self.import_table(controller, "North.csv", NORTH)
         self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
@@ -319,8 +321,8 @@ class AppendCreationTests(CalcCombineBase):
         dialog.first_combo.setCurrentIndex(dialog.first_combo.findData(north))
         dialog.second_combo.setCurrentIndex(dialog.second_combo.findData(other))
         dialog._refresh_preview()
-        self.assertIn("different ordered column schema", dialog.error_label.text())
-        self.assertIn("Calculated columns are not included: Double.", dialog.error_label.text())
+        self.assertEqual(dialog.error_label.text(), "")
+        self.assertIn("Calculated columns are not included: Double.", dialog.count_label.text())
         dialog.deleteLater()
 
 
@@ -501,7 +503,7 @@ class EditorPathTests(CalcCombineBase):
         self.assertIn("Calculated columns are not included: Double.", seen["note"])
         self.assertEqual(self.warnings, [])
 
-    def test_editor_append_schema_mismatch_names_the_calculated_column(self) -> None:
+    def test_editor_append_of_a_different_schema_names_the_calculated_column(self) -> None:  # UX4.2 DT-014: no longer refused
         controller = self.controller("editor-refused.ini")
         north = self.import_table(controller, "North.csv", NORTH)
         self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
@@ -513,6 +515,7 @@ class EditorPathTests(CalcCombineBase):
             dialog.second_combo.setCurrentIndex(dialog.second_combo.findData(other))
             dialog._refresh_preview()
             seen["error"] = dialog.error_label.text()
+            seen["note"] = dialog.count_label.text()
             return QDialog.DialogCode.Rejected
 
         def accept_editor(dialog: TransformDataDialog) -> QDialog.DialogCode:
@@ -524,8 +527,8 @@ class EditorPathTests(CalcCombineBase):
 
         with patch.object(TransformDataDialog, "exec", new=accept_editor):
             controller.transform_data_dialog()
-        self.assertIn("different ordered column schema", seen["error"])
-        self.assertIn("Calculated columns are not included: Double.", seen["error"])
+        self.assertEqual(seen["error"], "")
+        self.assertIn("Calculated columns are not included: Double.", seen["note"])
         self.assertEqual(self.warnings, [])
 
 

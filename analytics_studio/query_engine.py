@@ -26,28 +26,42 @@ JOIN_KINDS = {
 }
 
 
+def append_output_type(first_types: dict[str, str], second_types: dict[str, str], header: str) -> str:
+    """Type of an appended column: the shared type, the type of the one table that has the column (UX4.2 DT-014), else text."""
+    if header in first_types and header not in second_types:
+        return first_types[header]
+    if header in second_types and header not in first_types:
+        return second_types[header]
+    return first_types.get(header, "text") if first_types.get(header, "text") == second_types.get(header, "text") else "text"
+
+
 def append_candidates(candidates: Sequence[ImportCandidate]) -> ImportCandidate:
-    """Append two or more tables with identical ordered schemas."""
+    """Append two or more tables: the columns of all of them in first-seen order, null where a table has no such column.
+
+    UX4.2 DT-014: Power Query's Table.Combine keeps every column of every table and fills the missing ones with null (from docs,
+    not measured). Tables with identical ordered columns append exactly as before."""
     if len(candidates) < 2:
         raise QueryError("Append queries needs at least two source tables.")
     first = candidates[0]
     if not isinstance(first, ImportCandidate) or not first.headers:
         raise QueryError("The first append source is not a loaded table.")
     headers = list(first.headers)
-    rows = []
     for index, candidate in enumerate(candidates, 1):
         if not isinstance(candidate, ImportCandidate):
             raise QueryError(f"Append source {index} is not a loaded table.")
-        if candidate.headers != headers:
-            raise QueryError(
-                f"Append source {index} has a different ordered column schema. "
-                "Rename or reorder its columns before appending."
-            )
-        if len(rows) + len(candidate.rows) > MAX_DATA_ROWS:
-            raise QueryError(f"The appended table exceeds the {MAX_DATA_ROWS:,}-row limit.")
-        rows.extend(deepcopy(candidate.rows))
+        known = set(headers)
+        headers.extend(header for header in candidate.headers if header not in known and not known.add(header))
     if len(headers) > MAX_COLUMNS:
         raise QueryError(f"The appended table exceeds the {MAX_COLUMNS:,}-column limit.")
+    rows = []
+    for candidate in candidates:
+        if len(rows) + len(candidate.rows) > MAX_DATA_ROWS:
+            raise QueryError(f"The appended table exceeds the {MAX_DATA_ROWS:,}-row limit.")
+        missing = [header for header in headers if header not in candidate.headers]
+        for row in deepcopy(candidate.rows):
+            for header in missing:
+                row[header] = None
+            rows.append(row)
     if len(rows) * len(headers) > MAX_CELLS:
         raise QueryError(f"The appended table exceeds the {MAX_CELLS:,}-cell limit.")
     return ImportCandidate(

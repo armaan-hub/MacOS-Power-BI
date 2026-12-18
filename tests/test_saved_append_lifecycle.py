@@ -76,15 +76,19 @@ class SavedAppendLifecycleTests(unittest.TestCase):
         ])
         dialog.deleteLater()
 
-        mismatched = dict(candidates)
-        mismatched["right"] = ImportCandidate(
+        # UX4.2 DT-014: the same columns in another order are matched by name, no longer refused (Table.Combine, from docs, not measured).
+        reordered = dict(candidates)
+        reordered["right"] = ImportCandidate(
             "csv", ["amount", "id"], [{"amount": "20", "id": "S1"}], {}, []
         )
-        rejected = AppendQueriesDialog(tables, mismatched)
-        self.assertFalse(rejected.create_button.isEnabled())
-        self.assertIsNone(rejected.candidate)
-        self.assertIn("different ordered column schema", rejected.error_label.text())
-        rejected.deleteLater()
+        accepted = AppendQueriesDialog(tables, reordered)
+        self.assertTrue(accepted.create_button.isEnabled())
+        self.assertEqual(accepted.error_label.text(), "")
+        accepted.query_name_edit.setText("Reordered")
+        accepted._accept_query()
+        self.assertEqual(accepted.candidate.headers, ["id", "amount"])
+        self.assertEqual(accepted.candidate.rows, [{"id": "N1", "amount": "10"}, {"id": "S1", "amount": "20"}])
+        accepted.deleteLater()
 
     def test_saved_append_reopens_and_refreshes_after_both_inputs_change(self) -> None:
         controller = self.controller("settings.ini")

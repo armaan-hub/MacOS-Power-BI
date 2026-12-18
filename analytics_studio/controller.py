@@ -155,6 +155,7 @@ from analytics_studio.measure_tasks import (
     create_measure_thread_pool,
 )
 from analytics_studio.query_engine import (
+    append_output_type,
     QueryError,
     append_candidates,
     calculated_column_names,
@@ -13830,9 +13831,7 @@ class StudioController(QObject):
         first_types = tables_by_source.get(source_ids[0], {}).get("column_types", {})
         second_types = tables_by_source.get(source_ids[1], {}).get("column_types", {})
         output_types = {
-            header: first_types.get(header, "text")
-            if first_types.get(header, "text") == second_types.get(header, "text")
-            else "text"
+            header: append_output_type(first_types, second_types, header)
             for header in dialog.candidate.headers
         }
         return self._create_saved_query(

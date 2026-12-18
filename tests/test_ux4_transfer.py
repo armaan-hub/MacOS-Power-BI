@@ -14,15 +14,18 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import openpyxl
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDialog, QToolButton
 
-from analytics_studio.file_import import IMPORT_RULES_CURRENT, parse_file
+from analytics_studio.file_import import IMPORT_RULES_CURRENT, ImportCandidate, parse_file
+from analytics_studio.local_table_dialogs import AppendQueriesDialog, TransformDataDialog
+from analytics_studio.query_engine import QueryError, append_candidates, append_output_type
 from transfer_sweep import Harness, tables
 
 
@@ -68,6 +71,76 @@ class ExcelDateTimeTests(TransferBase):
         self.assertEqual(legacy.rows[0]["Stamp"], datetime.date(2024, 3, 1))
         current = parse_file(path, options={"sheet_name": "Events", "header_row": 1}, import_rules=IMPORT_RULES_CURRENT)
         self.assertEqual(current.rows[0]["Stamp"], datetime.datetime(2024, 3, 1, 9, 30, 15))
+
+
+class AppendDifferentColumnsTests(TransferBase):
+    def _csv(self, name: str, text: str) -> Path:
+        path = self.root / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_append_unions_the_columns_and_fills_null(self) -> None:
+        first = ImportCandidate("csv", ["Region", "Units"], [{"Region": "North", "Units": "1"}], {}, [])
+        second = ImportCandidate("csv", ["Region", "Units", "Extra"], [{"Region": "East", "Units": "3", "Extra": "x"}], {}, [])
+        result = append_candidates([first, second])
+        self.assertEqual(result.headers, ["Region", "Units", "Extra"])
+        self.assertEqual(result.rows, [{"Region": "North", "Units": "1", "Extra": None}, {"Region": "East", "Units": "3", "Extra": "x"}])
+        # the other way round: the extra column of the first table is null in the rows of the second
+        flipped = append_candidates([second, first])
+        self.assertEqual(flipped.headers, ["Region", "Units", "Extra"])
+        self.assertEqual(flipped.rows[1], {"Region": "North", "Units": "1", "Extra": None})
+
+    def test_append_matches_columns_by_name_not_by_position(self) -> None:
+        first = ImportCandidate("csv", ["id", "amount"], [{"id": "N1", "amount": "10"}], {}, [])
+        second = ImportCandidate("csv", ["amount", "id"], [{"amount": "20", "id": "S1"}], {}, [])
+        result = append_candidates([first, second])
+        self.assertEqual(result.headers, ["id", "amount"])
+        self.assertEqual(result.rows, [{"id": "N1", "amount": "10"}, {"id": "S1", "amount": "20"}])
+
+    def test_identical_schemas_append_as_before(self) -> None:
+        one = ImportCandidate("csv", ["a", "b"], [{"a": "1", "b": "2"}], {}, [])
+        two = ImportCandidate("csv", ["a", "b"], [{"a": "3", "b": "4"}], {}, [])
+        self.assertEqual(append_candidates([one, two]).rows, [{"a": "1", "b": "2"}, {"a": "3", "b": "4"}])
+        with self.assertRaises(QueryError):
+            append_candidates([one])
+
+    def test_a_column_of_one_table_keeps_that_tables_type(self) -> None:
+        self.assertEqual(append_output_type({"Units": "whole_number"}, {"Units": "whole_number", "Extra": "decimal_number"}, "Extra"), "decimal_number")
+        self.assertEqual(append_output_type({"Units": "whole_number"}, {"Units": "text"}, "Units"), "text")
+        self.assertEqual(append_output_type({"Units": "whole_number"}, {"Units": "whole_number"}, "Units"), "whole_number")
+
+    def test_the_append_dialog_in_the_editor_creates_the_query_and_it_survives_refresh(self) -> None:
+        controller = self.harness.controller()
+        first = self._csv("first.csv", "Region,Units\nNorth,1\nSouth,2\n")
+        second = self._csv("second.csv", "Region,Units,Extra\nEast,3,x\nWest,4,y\n")
+        for path in (first, second):
+            self.assertTrue(self.harness.run(controller, path, kind="csv", action="load").get("result"), self.harness.messages)
+        ids = {name: table["source_id"] for name, table in tables(controller).items()}
+
+        def accept_append(dialog: AppendQueriesDialog) -> QDialog.DialogCode:
+            dialog.first_combo.setCurrentIndex(dialog.first_combo.findData(ids["first"]))
+            dialog.second_combo.setCurrentIndex(dialog.second_combo.findData(ids["second"]))
+            dialog.query_name_edit.setText("Appended")
+            dialog._accept_query()
+            self.assertEqual(dialog.error_label.text(), "")
+            return QDialog.DialogCode.Accepted if dialog.candidate is not None else QDialog.DialogCode.Rejected
+
+        def editor(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            button = dialog.findChild(QToolButton, "powerQueryAppendQueriesButton")
+            with patch.object(AppendQueriesDialog, "exec", new=accept_append):
+                button.click()
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(TransformDataDialog, "exec", new=editor):
+            self.assertTrue(controller.transform_data_dialog(), controller.statusMessage)
+        appended = tables(controller)["Appended"]
+        self.assertEqual(appended["headers"], ["Region", "Units", "Extra"])
+        self.assertEqual([row["Extra"] for row in appended["rows"]], [None, None, "x", "y"])
+        self.assertEqual(appended["types"]["Units"], "whole_number")
+        controller.refresh_all_sources()
+        self.app.processEvents()
+        self.assertEqual(tables(controller)["Appended"]["headers"], ["Region", "Units", "Extra"])
 
 
 if __name__ == "__main__":
