@@ -152,3 +152,30 @@ def test_custom_column_output_type_inference_keeps_text_when_unknown() -> None:
     assert infer("[Name] * 2", types) == "text"      # text * number is invalid
     assert infer("[Nope] * 2", {}) == "text"          # an untyped column is text
     assert infer("[Qty] +", types) == "text"          # a syntax error
+
+
+def test_old_project_opens_with_the_same_cell_values(app, tmp_path) -> None:
+    """UX5.3 part B. tests/fixtures/ux53_old_project.npa was written by fix37 code (before the UX5.3 commits; synthetic, 3 rows) with a
+    Changed Type, Text Before Delimiter, Text Between Delimiters and a Custom Column `[Qty] * 2` saved without an output type. It must
+    open on this branch with the cells fix37 gave (tests/fixtures/ux53_old_expected.json, written by that run): the old custom column stays
+    text ('6', '8', '24'); only a column created after this change is typed from its formula (test above)."""
+    import json
+    import shutil
+    from pathlib import Path
+
+    from analytics_studio.controller import StudioController
+
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    for name in ("ux53_old_project.npa", "ux53_old_source.csv"):
+        shutil.copy(fixtures / name, tmp_path / name)
+    expected = json.loads((fixtures / "ux53_old_expected.json").read_text(encoding="utf-8"))
+    controller = StudioController()
+    assert controller.open_project_path(tmp_path / "ux53_old_project.npa"), controller.statusMessage
+    table = controller._project["model"]["tables"][0]
+    candidate = controller._loaded_candidates[table["source_id"]]
+    assert list(candidate.headers) == expected["headers"]
+    assert [{h: row[h] for h in candidate.headers} for row in candidate.rows] == expected["rows"]
+    assert table["column_types"] == expected["types"]
+    step_ops = [step["op"] for step in controller._project["data_sources"][0]["transform_steps"]]
+    assert step_ops == ["transform_column_types", "extract_text_by_delimiter", "extract_text_between_delimiters", "add_custom_column"]
+    assert "output_type" not in controller._project["data_sources"][0]["transform_steps"][-1]

@@ -1,0 +1,39 @@
+{
+ "headers": [
+  "Id",
+  "Code",
+  "Tag",
+  "Qty",
+  "Double"
+ ],
+ "rows": [
+  {
+   "Id": "1",
+   "Code": "AB",
+   "Tag": "one",
+   "Qty": 3,
+   "Double": "6"
+  },
+  {
+   "Id": "2",
+   "Code": "CD",
+   "Tag": "two",
+   "Qty": 4,
+   "Double": "8"
+  },
+  {
+   "Id": "3",
+   "Code": "EF",
+   "Tag": "three",
+   "Qty": 12,
+   "Double": "24"
+  }
+ ],
+ "types": {
+  "Id": "text",
+  "Code": "text",
+  "Tag": "text",
+  "Qty": "whole_number",
+  "Double": "text"
+ }
+}
