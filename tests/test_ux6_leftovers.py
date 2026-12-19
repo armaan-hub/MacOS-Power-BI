@@ -415,3 +415,29 @@ def test_table_of_only_number_columns_is_one_row_of_sums(tmp_path) -> None:
     data = _table(tmp_path, ["Sales", "Units"])
     assert data["total_rows"] == 1
     assert data["rows"][0]["values"] == ["260", "11"]
+
+
+# ---- CG-004: a ribbon chart has a value axis with tick numbers ----
+
+def test_ribbon_draws_a_value_axis_over_its_tallest_column(app) -> None:
+    """CG-004. A ribbon chart draws a value axis with tick numbers (Power BI draws one by default; from docs, not measured); the sweep saw
+    no tick text on 11 shapes. The columns are absolute stacks, so the axis reaches the tallest column (200 here), not 100%.
+    Expected: plain Python on the series below."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_ux3_charts_wells import _bare_card, _list_property
+
+    series = [
+        {"label": "A", "value": 100.0, "segments": [{"label": "p", "value": 60.0}, {"label": "q", "value": 40.0}]},
+        {"label": "B", "value": 200.0, "segments": [{"label": "p", "value": 150.0}, {"label": "q", "value": 50.0}]},
+    ]
+    view, root = _bare_card("ribbon", {"series": series, "showLegend": False})
+    try:
+        ticks = [str(text) for text in _list_property(root, "valueTickTexts")]
+        assert ticks and ticks[0] == "0", ticks
+        assert max(float(text) for text in ticks) >= max(sum(s["value"] for s in row["segments"]) for row in series), ticks
+        assert all("%" not in text for text in ticks), ticks
+    finally:
+        view.close()

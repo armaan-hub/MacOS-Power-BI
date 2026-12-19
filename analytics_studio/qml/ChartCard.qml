@@ -2909,6 +2909,17 @@ Rectangle {
                     const highlightBottomBySegment = []
                     const labelBySegment = []
                     root.drawStackLegend(ctx, width, values, padLeft)
+                    // UX6.1 CG-004: a value axis with tick numbers over the tallest column (a ribbon's columns are absolute stacks, as in
+                    // Power BI; from docs, not measured), drawn like the stacked area's axis
+                    let tallest = 0
+                    for (let t = 0; t < values.length; ++t) {
+                        tallest = Math.max(tallest, (values[t].segments || []).reduce(function(total, segment) {
+                            return total + Math.max(0, Number(segment.value) || 0)
+                        }, 0))
+                    }
+                    const ribbonAxis = root.stackedAxis(tallest, 0, false)
+                    const ribbonScale = ribbonAxis.max > 0 ? ribbonAxis.max : 1
+                    root.drawStackedAxis(ctx, { padLeft: padLeft, padTop: padTop, plotW: plotW, plotH: plotH }, ribbonAxis, false)
                     for (let j = 0; j < segmentLabels.length; ++j) {
                         topBySegment.push([])
                         bottomBySegment.push([])
@@ -2932,8 +2943,8 @@ Rectangle {
                             if (segmentIndex < 0)
                                 continue
                             const rawValue = Math.max(0, Number(segment.value) || 0)
-                            const height = rowTotal > 0 ? plotH * rawValue / rowTotal : 0
-                            const bottomY = padTop + plotH - plotH * cumulative / (rowTotal || 1)
+                            const height = rowTotal > 0 ? plotH * rawValue / ribbonScale : 0
+                            const bottomY = padTop + plotH - plotH * cumulative / ribbonScale
                             const topY = bottomY - height
                             topBySegment[segmentIndex][i] = { x: x, y: topY }
                             bottomBySegment[segmentIndex][i] = { x: x, y: bottomY }
@@ -2944,7 +2955,7 @@ Rectangle {
                             const highlighted = root.highlightedSegmentValue(values[i].label, segment.label)
                             const highlightedHeight = highlighted === null || rowTotal <= 0
                                     ? 0
-                                    : plotH * Math.min(highlighted, rawValue) / rowTotal
+                                    : plotH * Math.min(highlighted, rawValue) / ribbonScale
                             highlightTopBySegment[segmentIndex][i] = {
                                 x: x, y: bottomY - highlightedHeight,
                             }
