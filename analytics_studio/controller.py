@@ -618,7 +618,7 @@ _PIE_LEGEND_SYNC_TYPES = frozenset({
 })
 # UX5.5 CG-001: these types sort a text axis by the first value field, largest first (bar, funnel, treemap did already, but a
 # measure on them was sorted by label)
-_VALUE_SORTED_TYPES = frozenset({"column", "stackedColumn", "stackedBar", "bar100", "column100", "bar", "funnel", "treemap"})
+_VALUE_SORTED_TYPES = frozenset({"column", "stackedColumn", "stackedBar", "bar100", "column100", "bar", "funnel", "treemap", "pie", "donut"})  # UX6.1: pie, donut (a measure on them was sorted by label)
 # UX4.6: the visual types whose rows follow the saved "sort_by" / "sort_order" (Sort axis menu in the visual header)
 _USER_SORTABLE_TYPES = frozenset({"column", "bar", "line", "area", "pie", "donut", "stackedColumn", "stackedBar", "bar100", "column100"})
 _SORT_BY_CHOICES = frozenset({"value", "category"})
@@ -24631,7 +24631,13 @@ class StudioController(QObject):
             return series
         fields = visual.get("fields", {})
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
-        x_binding = _visual_well_binding(fields.get("X-axis", []), bound_table_id)
+        if visual.get("type") in {"pie", "donut"}:
+            if fields.get("Details"):
+                return series  # UX2.2: slices of a Legend + Details pie stay grouped by the Legend (they share a colour)
+            axis_well = "Legend"
+        else:
+            axis_well = "X-axis"
+        x_binding = _visual_well_binding(fields.get(axis_well, []), bound_table_id)
         if not x_binding or _visual_measure_name(x_binding[1]) is not None:
             return series
         if self._model_column_type(x_binding[0], x_binding[1]) in {"date", "datetime"}:

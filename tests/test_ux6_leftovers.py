@@ -240,3 +240,27 @@ def test_combine_files_stays_greyed_for_a_file_source(app, tmp_path) -> None:
         assert not button.isEnabled() and "needs a Folder source" in button.toolTip()
     finally:
         dialog.reject()
+
+
+# ---- CG-001 (rest): a measure on a pie or donut is sorted largest first ----
+
+@pytest.mark.parametrize("v_type", ["pie", "donut"])
+def test_pie_with_a_measure_is_sorted_largest_first(tmp_path, v_type) -> None:
+    """CG-001. A pie or donut with a Legend field and a measure: slices largest first (Learn, "Change how a chart is sorted in a Power BI
+    report", from docs, not measured). The measure path listed them alphabetically. Expected totals: plain Python on the synthetic rows."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from analytics_studio.controller import _visual_measure_binding
+    from test_ux2_chart_axis_wells import _chart, _controller
+
+    csv_text = "Region,Sales\nEast,10\nEast,5\nNorth,100\nSouth,40\nWest,20\nWest,25\n"
+    controller = _controller(tmp_path, csv_text)
+    series = _chart(controller, v_type, f"CG001 {v_type}", [("Legend", "Region"), ("Y-axis", _visual_measure_binding("Total Sales"))])
+    totals: dict[str, float] = {}
+    for line in csv_text.splitlines()[1:]:
+        region, sales = line.split(",")
+        totals[region] = totals.get(region, 0.0) + float(sales)
+    assert [(row["label"], row["value"]) for row in series] == sorted(totals.items(), key=lambda item: -item[1])
+    assert [row["label"] for row in series] != sorted(totals)
