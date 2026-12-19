@@ -6850,7 +6850,7 @@ class TransformDataDialog(QDialog):
                     lambda: None,
                     object_name="powerQueryTransformTimeButton",
                     size="small",
-                    slot=(4, 1, 1, 1),
+                    slot=(3, 1, 1, 1),
                     menu_items=self._column_command_menu_items("time", add_column=False),
                     menu_state=self._column_command_menu_state,
                 ),
@@ -6870,7 +6870,7 @@ class TransformDataDialog(QDialog):
                     lambda: None,
                     object_name="powerQueryTransformRoundingButton",
                     size="small",
-                    slot=(3, 1, 1, 1),
+                    slot=(0, 2, 1, 1),  # UX6.1: Time took the 4th row of column 1 (a 5th row made the ribbon 23 px taller)
                     menu_items=self._column_command_menu_items("rounding", add_column=False),
                     menu_state=self._column_command_menu_state,
                 ),
