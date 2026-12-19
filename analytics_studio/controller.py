@@ -100,7 +100,9 @@ from analytics_studio.power_query_values import (
     cell_key,
     cell_to_text,
     is_cell_error,
+    is_nested_cell,
     is_supported_cell_value,
+    nested_model_text,
     model_text_normalizer,
 )
 from analytics_studio.date_table_dialog import DateTableDialog
@@ -311,6 +313,18 @@ def _format_store_cell(
     return str(val)
 
 
+def _nested_columns_hint(candidate: ImportCandidate) -> str:
+    """UX6.3: the hint after a load that left nested (Record / List / Table) columns (the text is a guess; never blocks)."""
+    names = [
+        header for header in candidate.headers
+        if any(is_nested_cell(row.get(header)) for row in candidate.rows)
+    ]
+    if not names:
+        return ""
+    shown = ", ".join(names[:3]) + (" and more" if len(names) > 3 else "")
+    return f". Column {shown} holds nested values; expand it in Transform Data."
+
+
 def _model_candidate_with_format_errors_as_blank(
     candidate: ImportCandidate,
 ) -> ImportCandidate:
@@ -329,6 +343,7 @@ def _model_candidate_with_format_errors_as_blank(
             key: (
                 None
                 if is_cell_error(value)  # FIX23: every error reason loads as blank (Power BI, measured 2026-12-09)
+                else nested_model_text(value) if is_nested_cell(value)  # UX6.3: [Record] / [List] / [Table] (guess)
                 else normalizers[key](value) if key in normalizers else value
             )
             for key, value in row.items()
@@ -11074,7 +11089,8 @@ class StudioController(QObject):
         self._refresh_model_view()
         self._refresh_report()
         self.stateChanged.emit()
-        self._set_status(f"Loaded {path.name} · {parsed.row_count:,} rows")
+        nested_hint = _nested_columns_hint(query_candidate)
+        self._set_status(f"Loaded {path.name} · {parsed.row_count:,} rows{nested_hint}")
         self.activeSourceReady.emit()
         try:
             self._recent_source_store.add(
@@ -11082,7 +11098,7 @@ class StudioController(QObject):
             )
         except (OSError, TypeError, ValueError) as exc:
             self._set_status(
-                f"Loaded {path.name} · {parsed.row_count:,} rows; recent history could not be saved: {exc}"
+                f"Loaded {path.name} · {parsed.row_count:,} rows{nested_hint}; recent history could not be saved: {exc}"
             )
         else:
             self.stateChanged.emit()
