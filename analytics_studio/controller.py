@@ -6472,19 +6472,45 @@ class StudioController(QObject):
             }
 
         if not any(measure_names.values()):
-            rows = [
-                {
+            # UX6.1 CG-009: like Power BI, one row per distinct combination of the text (non-number) columns, the number columns
+            # summed (the default aggregation; from docs, not measured: table visual). A table of only number columns is one row.
+            # The saved model keeps no "Don't summarize" choice for a Table field, so every table groups.
+            model_types = next((
+                item.get("column_types", {}) for item in self._project.get("model", {}).get("tables", [])
+                if item.get("id") == bound_table_id
+            ), {})
+            model_types = model_types if isinstance(model_types, dict) else {}
+            numeric_columns = [column for column in bindings if model_types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES]
+            text_columns = [column for column in bindings if column not in numeric_columns]
+            row_groups: dict[tuple[Any, ...], dict[str, Any]] = {}
+            for row in source_rows:
+                key = tuple(cell_key(row.get(column)) for column in text_columns)
+                group = row_groups.get(key)
+                if group is None:
+                    group = row_groups[key] = {"row": row, "sums": {column: [] for column in numeric_columns}}
+                for column in numeric_columns:
+                    number = _report_number(row.get(column))
+                    if number is not None:
+                        group["sums"][column].append(number)
+            rows = []
+            for group in list(row_groups.values())[:50]:
+                shown: dict[str, Any] = {}
+                for column in bindings:
+                    if column in numeric_columns:
+                        numbers = group["sums"][column]
+                        shown[column] = sum(numbers, Decimal(0)) if numbers else None
+                    else:
+                        shown[column] = group["row"].get(column)
+                rows.append({
                     "values": [
-                        self._visual_column_text(visual, field_binding, column, row.get(column, ""))
+                        self._visual_column_text(visual, field_binding, column, "" if shown[column] is None else shown[column])
                         for field_binding, column in zip(field_bindings, bindings)
                     ],
-                    "category": _report_cell_text(row.get(category_column, "")),
-                    "highlighted": cell_key(row.get(category_column)) in highlighted_categories,
-                    "raw": [_conditional_format_number(row.get(column)) for column in bindings],
-                }
-                for row in source_rows[:50]
-            ]
-            return {"columns": columns, "rows": rows, "total_rows": len(source_rows)}
+                    "category": _report_cell_text(shown.get(category_column, "")),
+                    "highlighted": cell_key(shown.get(category_column)) in highlighted_categories,
+                    "raw": [_conditional_format_number(shown[column]) for column in bindings],
+                })
+            return {"columns": columns, "rows": rows, "total_rows": len(row_groups)}
 
         grouped_rows: dict[tuple[tuple[Any, ...], ...], dict[str, Any]] = {}
         group_values: dict[tuple[tuple[Any, ...], ...], tuple[Any, ...]] = {}

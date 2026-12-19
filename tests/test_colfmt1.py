@@ -488,8 +488,11 @@ def test_a_single_table_visual_shows_the_format_and_a_raw_category(app: QApplica
     controller.add_field_to_well("Fields", "Amount")
     data = controller.visualTableData("Amounts")
     assert "error" not in data, data
-    assert data["rows"][0]["values"] == ["1,250.00"]
-    assert data["rows"][0]["category"] == "1250"  # the category drives sort and cross-filter: raw
+    # UX6.1 CG-009: a table of one number column is one row, the numbers summed (from docs, not measured: table visual)
+    want = sum(float(line.split(",")[1]) for line in CSV_TEXT.splitlines()[1:])  # 1250 + 25.5 + 12, plain Python
+    assert len(data["rows"]) == 1
+    assert data["rows"][0]["values"] == [f"{want:,.2f}"]
+    assert float(data["rows"][0]["category"]) == want  # the category drives sort and cross-filter: raw
 
 
 def test_a_grouped_table_visual_formats_the_column_values_and_keeps_the_category_raw(app: QApplication, tmp_path: Path) -> None:

@@ -72,12 +72,12 @@ def test_table_visual_binds_displays_filters_and_persists(tmp_path: Path) -> Non
         controller.add_field_to_well("Fields", "Amount")
         assert controller.visualTableData("Table") == {
             "columns": ["Category", "Amount"],
+            # UX6.1 CG-009: one row per distinct Category, Amount summed (A = 10 + 12; from docs, not measured: table visual)
             "rows": [
-                {"values": ["A", "10"], "category": "A", "highlighted": False},
+                {"values": ["A", "22"], "category": "A", "highlighted": False},
                 {"values": ["B", "25"], "category": "B", "highlighted": False},
-                {"values": ["A", "12"], "category": "A", "highlighted": False},
             ],
-            "total_rows": 3,
+            "total_rows": 2,
         }
         app.processEvents()
         QTest.qWait(50)
@@ -86,7 +86,7 @@ def test_table_visual_binds_displays_filters_and_persists(tmp_path: Path) -> Non
             if item.objectName() == "tableCard_Table"
         )
         assert table_card.property("columns") == ["Category", "Amount"]
-        assert table_card.property("totalRows") == 3
+        assert table_card.property("totalRows") == 2
         table_row = next(
             item for item in _items(table_card)
             if item.objectName() == "tableRow_Table_0"
@@ -115,7 +115,7 @@ def test_table_visual_binds_displays_filters_and_persists(tmp_path: Path) -> Non
         controller.set_visual_interaction("Highlight source", "Table", "highlight")
         controller.toggle_cross_filter("Highlight source", "B")
         highlighted_rows = controller.visualTableData("Table")["rows"]
-        assert [row["highlighted"] for row in highlighted_rows] == [False, True, False]
+        assert [row["highlighted"] for row in highlighted_rows] == [False, True]
         controller.toggle_cross_filter("Highlight source", "B")
 
         project_path = tmp_path / "table-visual.npa"
@@ -131,7 +131,7 @@ def test_table_visual_binds_displays_filters_and_persists(tmp_path: Path) -> Non
         assert saved["type"] == "table"
         assert saved["fields"] == {"Fields": ["Category", "Amount"]}
         assert reopened.visualTableData("Table")["columns"] == ["Category", "Amount"]
-        assert reopened.visualTableData("Table")["total_rows"] == 3
+        assert reopened.visualTableData("Table")["total_rows"] == 2
 
         source_path.write_text("Category,Amount\nC,7\nA,42\n", encoding="utf-8")
         reopened.refresh_source()

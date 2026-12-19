@@ -301,8 +301,9 @@ def test_table_last_row_is_reachable_and_the_scrollbar_is_visible(studio) -> Non
     title = "UX33 table"
     run.controller.add_visual("table", title, 40, 40, CELL[0], CELL[1])
     _settle(run.app, 0.2)
-    for role, field in COMBOS["table"][0][1]:
-        run.controller.add_field_to_well(ui_charts.well_for("table", role), field)
+    # UX6.1 CG-009: a table groups by its text columns, so the Region table has 4 rows; OrderDate gives more than 50 rows to scroll
+    for field in ("OrderDate", "Sales"):
+        run.controller.add_field_to_well("Fields", field)
     _settle(run.app, 0.6)
     card = _find_card(run.window, title)
     assert card is not None
@@ -344,7 +345,7 @@ def _overlap(a, b) -> bool:
 
 def test_table_few_columns_shows_only_the_vertical_bar(studio) -> None:
     run, _ = studio
-    card, flick, vbar, hbar = _table_card(run, "UX33 narrow", ["Region", "Sales"])
+    card, flick, vbar, hbar = _table_card(run, "UX33 narrow", ["OrderDate", "Sales"])  # UX6.1 CG-009: 50+ rows, grouped by date
     assert flick.property("contentHeight") > flick.height()
     assert flick.property("contentWidth") <= flick.width() + 0.5
     assert vbar.isVisible() and vbar.property("opacity") > 0.99

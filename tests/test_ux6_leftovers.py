@@ -371,3 +371,47 @@ def test_map_has_one_bubble_per_distinct_location(tmp_path) -> None:
         want[(city, float(lat), float(lon))] = want.get((city, float(lat), float(lon)), 0.0) + float(sales)
     assert {(p["label"], p["latitude"], p["longitude"]): p["size"] for p in points} == want
     assert len(points) == 3
+
+
+# ---- CG-009: a table groups by its text columns and sums its number columns ----
+
+_TABLE_CSV = "Region,Channel,Sales,Units\nEast,Online,100,2\nEast,Online,50,1\nEast,Store,30,3\nWest,Online,70,4\nWest,Online,10,1\n"
+
+
+def _table(tmp_path, fields):
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, _TABLE_CSV)
+    controller.add_visual("table", "CG009 table", 40, 40, 400, 240)
+    for field in fields:
+        controller.add_field_to_well("Fields", field)
+    return controller.visualTableData("CG009 table")
+
+
+def test_table_of_text_and_number_columns_has_one_row_per_text_combination(tmp_path) -> None:
+    """CG-009. Text columns + a number column: one row per distinct text combination, the number summed (from docs, not measured: table
+    visual). The app listed one row per source row. Expected: plain Python on the synthetic rows."""
+    data = _table(tmp_path, ["Region", "Channel", "Sales", "Units"])
+    want: dict[tuple[str, str], list[float]] = {}
+    for region, channel, sales, units in (line.split(",") for line in _TABLE_CSV.splitlines()[1:]):
+        entry = want.setdefault((region, channel), [0.0, 0.0])
+        entry[0] += float(sales)
+        entry[1] += float(units)
+    assert data["total_rows"] == len(want) == 3
+    assert [tuple(row["values"]) for row in data["rows"]] == [(r, c, f"{s:g}", f"{u:g}") for (r, c), (s, u) in want.items()]
+
+
+def test_table_of_only_text_columns_has_one_row_per_distinct_combination(tmp_path) -> None:
+    data = _table(tmp_path, ["Region", "Channel"])
+    assert [tuple(row["values"]) for row in data["rows"]] == [("East", "Online"), ("East", "Store"), ("West", "Online")]
+
+
+def test_table_of_only_number_columns_is_one_row_of_sums(tmp_path) -> None:
+    """CG-009: with no text column there is one row (from docs, not measured)."""
+    data = _table(tmp_path, ["Sales", "Units"])
+    assert data["total_rows"] == 1
+    assert data["rows"][0]["values"] == ["260", "11"]
