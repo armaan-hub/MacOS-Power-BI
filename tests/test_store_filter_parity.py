@@ -428,7 +428,7 @@ def test_blank_and_null_text_cells_on_store_grid(qapp: QApplication, tmp_path: P
         assert sm.replace_data("bn", headers, ctypes, "bn")
 
         assert _col_cells(cm, "txt") == _col_cells(sm, "txt") == [
-            "(null)", "", "", "", "a", "a", "(null)",
+            "", "", "", "", "a", "a", "",   # UX6.1 CL-016: a null cell is an empty cell in the Data view (Power BI, from docs, not measured; planner decision)
         ]
         assert cm.columnFilterValues("txt", "") == sm.columnFilterValues("txt", "")
 

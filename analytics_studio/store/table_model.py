@@ -2048,7 +2048,7 @@ class StoreTableModel(QAbstractTableModel):
         header = self._headers[index.column()]
         value = self._rows[index.row()].get(header, "")
         if value is None:
-            return "(null)"
+            return ""  # UX6.1 CL-016: a null cell is an empty cell in the Data view (from docs, not measured)
         converted = self._convert_date_val(value, header)
         if isinstance(converted, datetime):
             # CL-017: same Data view text as CsvTableModel (a space, no `T`; display only)

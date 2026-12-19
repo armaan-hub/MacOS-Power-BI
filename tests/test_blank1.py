@@ -512,15 +512,15 @@ class BlankMemberReportTests(unittest.TestCase):
         self.bar("Other legend", "Name", v_type="stackedBar")
         self.foreign_binding("Other legend", "Legend", "Sales", "Qty")
         self.assertEqual(self.series("Other legend"), [
-            {"label": "Alpha", "value": 30.0, "segments": [{"label": "(null)", "value": 30.0}]},
-            {"label": "Beta", "value": 5.0, "segments": [{"label": "(null)", "value": 5.0}]},
+            {"label": "Alpha", "value": 30.0, "segments": [{"label": "(Blank)", "value": 30.0}]},
+            {"label": "Beta", "value": 5.0, "segments": [{"label": "(Blank)", "value": 5.0}]},
         ])
 
     def test_axis_outside_the_visuals_table_draws_as_before(self) -> None:
         self.products_sales(active="Sales")
         self.bar("Foreign axis", "Qty")
         self.foreign_binding("Foreign axis", "X-axis", "Products", "Name")
-        self.assertEqual(self.series("Foreign axis"), [{"label": "(null)", "value": 45.0}])
+        self.assertEqual(self.series("Foreign axis"), [{"label": "(Blank)", "value": 45.0}])  # UX6.1 CL-016: a null category is "(Blank)" on a chart axis (from docs, not measured)
 
     def test_empty_name_on_a_one_to_one_link_draws_as_before(self) -> None:
         # no one-to-many link, so no (Blank) member: the "" bar keeps the unmatched 3 with its own 4

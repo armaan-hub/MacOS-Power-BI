@@ -99,3 +99,16 @@ def test_merge_columns_ticked_in_displayed_order_is_unchanged(app) -> None:
     assert dialog._steps[-1]["columns"] == ["Code", "Region"]
     assert [row["M"] for row in dialog._selected_preview_candidate().rows] == ["A1-North", "B2-South"]
     dialog.reject()
+
+
+# ---- CL-016: a null cell is empty in the Data view and "(Blank)" on a chart axis ----
+
+def test_data_view_shows_a_null_cell_as_empty_in_both_table_models(app) -> None:
+    """CL-016. Power BI's Data view shows an empty cell for null (from docs, not measured; planner decision 2026-12-18); the text cell
+    '' and the number 0 are not null and keep their own text."""
+    from analytics_studio.controller import CsvTableModel
+
+    model = CsvTableModel()
+    model.replace_data(["Id", "Name", "Qty"], [{"Id": "1", "Name": None, "Qty": None}, {"Id": "2", "Name": "", "Qty": 0}], "t", {"Qty": "whole_number"})
+    cells = [[model.data(model.index(r, c)) for c in range(3)] for r in range(2)]
+    assert cells == [["1", "", ""], ["2", "", "0"]]

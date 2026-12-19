@@ -1853,6 +1853,14 @@ def _report_cell_text(value: Any) -> str:
     return "(null)" if value is None else cell_to_text(value)
 
 
+def _chart_category_text(value: Any) -> str:
+    """A chart category or legend label: a null member is `(Blank)` like Power BI's chart axis (UX6.1 CL-016, from docs, not measured).
+
+    Empty text stays empty (the BLANK1 rule, CG-005); only a null gets the label.
+    """
+    return BLANK_MEMBER_LABEL if value is None else cell_to_text(value)
+
+
 def _shape_join_key(value: Any) -> str:
     if value is None or is_cell_error(value):
         return ""
@@ -2498,7 +2506,7 @@ class CsvTableModel(QAbstractTableModel):
         header = self._headers[index.column()]
         value = self._rows[index.row()].get(header, "")
         if value is None:
-            return "(null)"
+            return ""  # UX6.1 CL-016: a null cell is an empty cell in the Data view (from docs, not measured)
         pattern = self._column_formats.get(header)
         if pattern is None and isinstance(value, datetime):
             # CL-017: a date-time shows `YYYY-MM-DD HH:MM:SS` (a space, no `T`); Power BI shows a
@@ -24465,10 +24473,10 @@ class StudioController(QObject):
             categories = [BLANK_MEMBER_KEY, *categories]  # BLANK1: blank member first
 
         def _category_label(key: tuple[Any, ...]) -> str:
-            return BLANK_MEMBER_LABEL if key == BLANK_MEMBER_KEY else _report_cell_text(category_values[key])
+            return BLANK_MEMBER_LABEL if key == BLANK_MEMBER_KEY else _chart_category_text(category_values[key])
 
         def _legend_label(key: tuple[Any, ...]) -> str:
-            return BLANK_MEMBER_LABEL if key == BLANK_MEMBER_KEY else _report_cell_text(legend_values[key])
+            return BLANK_MEMBER_LABEL if key == BLANK_MEMBER_KEY else _chart_category_text(legend_values[key])
 
         format_string = self._measure_format(measure_name)  # FMT2: "text" keys only for a formatted measure
         if not stacked or not legend_column:
@@ -24921,14 +24929,14 @@ class StudioController(QObject):
                 segment_rows: list[dict[str, object]] = []
                 for segment in segments:
                     segment_row: dict[str, object] = {
-                        "label": _report_cell_text(segment_values[segment]),
+                        "label": _chart_category_text(segment_values[segment]),
                         "value": float(grouped.get((category, segment), Decimal(0))),
                     }
                     if clustered and (category, segment) not in grouped:
                         segment_row["empty"] = True  # UX2.1: no rows for this category and legend value
                     segment_rows.append(segment_row)
                 series_rows.append({
-                    "label": _report_cell_text(category_values[category]),
+                    "label": _chart_category_text(category_values[category]),
                     "value": float(totals[category]),
                     "segments": segment_rows,
                 })
@@ -25003,7 +25011,7 @@ class StudioController(QObject):
                     ),
                 )
             series = [
-                {"label": _report_cell_text(category_values[key]), "value": float(value)}
+                {"label": _chart_category_text(category_values[key]), "value": float(value)}
                 for key, value in ordered_values
             ]
         elif model_order is not None:
@@ -25015,12 +25023,12 @@ class StudioController(QObject):
                 )
             ]
             series = [
-                {"label": _report_cell_text(category_values[key]), "value": float(value)}
+                {"label": _chart_category_text(category_values[key]), "value": float(value)}
                 for key, value in ordered_values
             ]
         else:
             series = [
-                {"label": _report_cell_text(category_values[key]), "value": float(value)}
+                {"label": _chart_category_text(category_values[key]), "value": float(value)}
                 for key, value in sorted(aggregated.items(), key=lambda item: item[1], reverse=True)
             ]
 
@@ -25089,7 +25097,7 @@ class StudioController(QObject):
                     value = value / counts[column][key] if counts[column].get(key) else Decimal(0)
                 segments.append({"label": column, "value": float(value)})
             series.append({
-                "label": _report_cell_text(category_values[key]) or BLANK_MEMBER_LABEL,
+                "label": _chart_category_text(category_values[key]) or BLANK_MEMBER_LABEL,
                 "value": float(sum((Decimal(str(s["value"])) for s in segments), Decimal(0))),
                 "segments": segments,
             })

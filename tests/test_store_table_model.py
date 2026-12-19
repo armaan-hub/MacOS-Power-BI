@@ -1028,7 +1028,8 @@ def test_n1_text_store_value_filter_is_case_sensitive_and_blank_aware(tmp_path, 
         assert {sm.data(sm.index(r, 0)) for r in range(sm.rowCount())} == {"a"}
         sm.setColumnValueFilter("txt", True, key_a)
         shown = [sm.data(sm.index(r, 0)) for r in range(sm.rowCount())]
-        assert "(null)" in shown and "b" in shown and "É" in shown and "é" in shown and "a" not in shown
+        # UX6.1 CL-016: a null cell shows as an empty cell in the Data view (from docs, not measured; planner decision)
+        assert "" in shown and "(null)" not in shown and "b" in shown and "É" in shown and "é" in shown and "a" not in shown
         key_e = [v["key"] for v in cm.columnFilterValues("txt", "")["values"] if v["label"] == "É"]
         sm.setColumnValueFilter("txt", False, key_e)
         assert {sm.data(sm.index(r, 0)) for r in range(sm.rowCount())} == {"É"}
