@@ -3007,7 +3007,7 @@ ApplicationWindow {
                 visible: mainWindow.studioController.currentView === "Report" && mainWindow.inspectorVisible
                 Layout.preferredWidth: visible ? ((mainWindow.filtersExpanded ? 176 : 32)
                                                   + (mainWindow.visualizationsVisible ? 172 : 24)
-                                                  + (mainWindow.dataPaneExpanded ? 172 : 33)) : 0
+                                                  + (mainWindow.dataPaneExpanded ? 160 : 33)) : 0
                 Layout.fillHeight: true
                 color: "#ffffff"
                 border.color: "#d4d9dd"
@@ -5096,7 +5096,7 @@ ApplicationWindow {
                     }
 
                     Item {
-                        Layout.preferredWidth: mainWindow.dataPaneExpanded ? 172 : 33
+                        Layout.preferredWidth: mainWindow.dataPaneExpanded ? 160 : 33
                         Layout.fillHeight: true
                         Rectangle {
                             anchors.fill: parent
@@ -5307,7 +5307,7 @@ ApplicationWindow {
                                         RowLayout {
                                             visible: !reportNodeDelegate.isTableNode
                                             Layout.fillWidth: true
-                                            Layout.leftMargin: 18
+                                            Layout.leftMargin: 6
                                             spacing: 2
 
                                             CheckBox {
@@ -5352,6 +5352,8 @@ ApplicationWindow {
                                                 objectName: !reportNodeDelegate.isTableNode ? (reportNodeDelegate.isCurrentTable || reportNodeDelegate.tableId === "" || String(reportNodeDelegate.bindingName).indexOf("__dax_measure__:") === 0 ? ("reportFieldSelect_" + reportNodeDelegate.bindingName) : ("reportFieldSelect_" + reportNodeDelegate.tableId + "_" + reportNodeDelegate.bindingName)) : ""
                                                 Layout.fillWidth: true
                                                 Layout.preferredHeight: 28
+                                                leftPadding: 3
+                                                rightPadding: 2
                                                 hoverEnabled: true
                                                 focusPolicy: Qt.StrongFocus
                                                 Accessible.name: "Select " + reportNodeDelegate.displayName
@@ -5375,10 +5377,10 @@ ApplicationWindow {
                                                     border.width: mainWindow.selectedFieldBinding === reportNodeDelegate.bindingName || parent.activeFocus ? 1 : 0
                                                 }
                                                 contentItem: RowLayout {
-                                                    spacing: 5
+                                                    spacing: 3
                                                     FieldIcon {
                                                         kind: reportNodeDelegate.node.dataType !== undefined ? reportNodeDelegate.node.dataType : mainWindow.fieldDataType(reportNodeDelegate.bindingName)
-                                                        Layout.preferredWidth: 22
+                                                        Layout.preferredWidth: 18
                                                         Layout.preferredHeight: 20
                                                     }
                                                     Text {
@@ -5441,7 +5443,7 @@ ApplicationWindow {
                                                            : "Select a report visual first.")
                                                 ToolTip.visible: hovered
                                                 ToolTip.text: Accessible.description
-                                                implicitWidth: 24
+                                                implicitWidth: 20
                                                 implicitHeight: 25
                                                 background: Rectangle {
                                                     radius: 4
