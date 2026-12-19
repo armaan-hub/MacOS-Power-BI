@@ -1404,3 +1404,7 @@ Open: CL-003 (Power BI probe), q01-q12, SHOULD: saved decimal_number Custom Colu
 ## 13.224 UX5.4 cleaning missing commands (2026-12-19, iteration 541)
 Extract, Date, Rounding, Format commands (one table, pq_column_commands.py) on Transform and Add Column, five Split Column items enabled; sweep PASS 577 -> 582, MISSING 53 -> 43; Thinker round 2 PASS, gate PASS (pytest 117197, 831798 Power BI answers DIFF 0 CRASH 0); no baseline re-accepted.
 Open: Statistics, CL-009 Standard/Scientific/Trigonometry/Information, Date Age/Week/Quarter/Year starts, End of Month on date/time, CL-006/013/014/020; names from docs, not measured.
+
+## 13.225 UX5.5 charts drawn wrong or empty (2026-12-19, iteration 542)
+Class D fixes CG-001, 002, 003, 004 (line/stacked column), 006 (switches), 007, 008, 013, 018; sweep GAP 172 -> 67, PASS 2820 -> 2935, CRASH 0; Thinker round 3 PASS; gate PASS, pytest 117239 passed / 246 skipped / 54 xfailed in 1519 s (the first gate run had 4 failing tests that pinned the old alphabetical order, fixed in efb56cfe and ac31ee09), 831798 Power BI answers replayed DIFF 0 CRASH 0, journeys in the gate PASS; j06 and j07 baselines re-accepted dark and light (16 files, intended); old-project fixture tests/fixtures/ux55_visuals_project.npa.
+Open: pie/donut order with a measure, ribbon axis, CG-009/010/011/012/014/015/016/017, large-table path draws the first value field only (a notice was reverted: it refused old projects); defaults from docs, not measured.
