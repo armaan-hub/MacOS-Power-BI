@@ -338,7 +338,7 @@ class Harness:
         def navigator(dialog) -> int:
             dialog.show()
             wait(dialog)
-            if kind == "excel" and sheets:
+            if kind in {"excel", "sqlite"} and sheets:
                 dialog.navigator_select_multiple.setChecked(True)
                 root = dialog.navigator_tree.topLevelItem(0)
                 from PySide6.QtCore import Qt
@@ -989,7 +989,7 @@ def case_c19(h: Harness, r: Report, files: dict) -> None:
 
 def case_c20(h: Harness, r: Report, files: dict) -> None:
     c = h.controller()
-    seen = h.run(c, files["c20"], kind="sqlite", action="load")
+    seen = h.run(c, files["c20"], kind="sqlite", action="load", sheets=["customers", "orders"])
     listed = sorted(seen.get("nav_tables") or seen.get("nav_tree") or [])
     r.check("navigator_lists_both_tables", listed == ["customers", "orders"], f"{listed}; tree={seen.get('nav_tree')}",
             "the Navigator lists both tables (customers, orders) as a tree with check boxes")

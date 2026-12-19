@@ -362,7 +362,7 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
     defaults = default_options(kind)
     allowed = set(defaults)
     if kind == "excel":
-        allowed.add("raw_rows")
+        allowed.update({"raw_rows", "range_ref", "range_name", "range_kind"})
     unknown = sorted(map(str, set(supplied) - allowed))
     if unknown:
         raise FileImportError(f"Unsupported {kind.upper()} import option(s): {', '.join(map(str, unknown))}.")
@@ -405,6 +405,24 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
             result["raw_rows"] = True
         else:
             result.pop("raw_rows", None)
+        # UX6.4 DT-017: an Excel Table or a defined name loads one range of its sheet (the first row is the header row).
+        range_ref = result.get("range_ref")
+        if range_ref is None:
+            for key in ("range_ref", "range_name", "range_kind"):
+                result.pop(key, None)
+        else:
+            if (
+                not isinstance(range_ref, str)
+                or _parse_excel_range(range_ref) is None
+                or not isinstance(result.get("range_name"), str)
+                or not result["range_name"].strip()
+                or result.get("range_kind") not in {"Table", "DefinedName"}
+            ):
+                raise FileImportError("The Excel Table or named range option is not valid.")
+            if raw_rows:
+                raise FileImportError("Raw worksheet rows cannot be combined with an Excel Table or named range.")
+            if sheet_name is None:
+                raise FileImportError("An Excel Table or named range needs its worksheet name.")
     elif kind == "sqlite":
         table_name = result["table_name"]
         if table_name is not None and (
@@ -1017,6 +1035,120 @@ def inspect_excel_options(
         ValueError, IndexError, EOFError, zlib.error, NotImplementedError,
     ) as exc:
         raise FileImportError("This is not a readable Excel .xlsx/.xlsm workbook.") from exc
+
+
+_RANGE_RE = re.compile(r"^\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$")
+_QUALIFIED_RANGE_RE = re.compile(r"^(?:'((?:[^']|'')+)'|([^'!]+))!(.+)$")
+
+
+def _column_number(letters: str) -> int:
+    column = 0
+    for letter in letters:
+        column = column * 26 + ord(letter) - ord("A") + 1
+    return column
+
+
+def _parse_excel_range(reference: str) -> tuple[int, int, int, int] | None:
+    """(first row, first column, last row, last column), 1-based, of an A1 or A1:C9 reference, or None."""
+    match = _RANGE_RE.match(str(reference).strip().upper())
+    if not match:
+        return None
+    first_col = _column_number(match.group(1))
+    first_row = int(match.group(2))
+    last_col = _column_number(match.group(3)) if match.group(3) else first_col
+    last_row = int(match.group(4)) if match.group(4) else first_row
+    if first_row < 1 or last_row < first_row or last_col < first_col or last_row > 1_048_576 or last_col > 16_384:
+        return None
+    return first_row, first_col, last_row, last_col
+
+
+def list_excel_ranges(
+    path: str | Path,
+    *,
+    cancel_event: threading.Event | None = None,
+) -> list[dict[str, str]]:
+    """Excel Tables (xl/tables/tableN.xml) and workbook defined names a workbook holds (UX6.4 DT-017).
+
+    Each item is {"kind": "Table" | "DefinedName", "name", "sheet", "ref"}. Only .xlsx / .xlsm files have them. A Table without
+    a header row is skipped; a defined name is kept only when it is one area of one sheet (a formula, a constant, a union,
+    a hidden name, an ``_xlnm.*`` name or a name local to one sheet is skipped). The Navigator of Power BI lists Tables and
+    defined names beside the sheets (from docs, not measured)."""
+    source_path = Path(path).expanduser()
+    if source_path.suffix.casefold() not in {".xlsx", ".xlsm"}:
+        return []
+    control = _ImportControl(cancel_event, None)
+    found: list[dict[str, str]] = []
+    try:
+        with zipfile.ZipFile(source_path) as workbook:
+            names, sheets = _read_excel_sheet_index(workbook, source_path.name, control)
+            main_ns = f"{{{EXCEL_MAIN_NS}}}"
+            sheet_names = {name for name, _ in sheets}
+            for sheet_name, sheet_path in sheets:
+                control.check_cancelled()
+                rels_path = posixpath.join(
+                    posixpath.dirname(sheet_path), "_rels", posixpath.basename(sheet_path) + ".rels"
+                )
+                if rels_path not in names:
+                    continue
+                rels_root = ElementTree.fromstring(
+                    _read_zip_part_bounded(workbook, workbook.getinfo(rels_path))
+                )
+                for rel in rels_root.findall(f"{{{PACKAGE_REL_NS}}}Relationship"):
+                    if not str(rel.attrib.get("Type", "")).endswith("/table"):
+                        continue
+                    if rel.attrib.get("TargetMode", "Internal").casefold() == "external":
+                        continue
+                    target = rel.attrib.get("Target", "")
+                    table_path = (
+                        posixpath.normpath(target.lstrip("/"))
+                        if target.startswith("/")
+                        else posixpath.normpath(posixpath.join(posixpath.dirname(sheet_path), target))
+                    )
+                    if table_path.startswith("../") or table_path not in names:
+                        continue
+                    table_root = ElementTree.fromstring(
+                        _read_zip_part_bounded(workbook, workbook.getinfo(table_path))
+                    )
+                    table_name = (table_root.attrib.get("displayName") or table_root.attrib.get("name") or "").strip()
+                    ref = table_root.attrib.get("ref", "")
+                    if not table_name or _parse_excel_range(ref) is None:
+                        continue
+                    if str(table_root.attrib.get("headerRowCount", "1")) == "0":
+                        continue
+                    found.append({"kind": "Table", "name": table_name, "sheet": sheet_name, "ref": ref.replace("$", "")})
+            workbook_root = ElementTree.fromstring(
+                _read_zip_part_bounded(workbook, workbook.getinfo("xl/workbook.xml"))
+            )
+            taken = {item["name"].casefold() for item in found}
+            for node in workbook_root.findall(f"{main_ns}definedNames/{main_ns}definedName"):
+                control.check_cancelled()
+                name = (node.attrib.get("name") or "").strip()
+                if (
+                    not name
+                    or name.startswith("_xlnm.")
+                    or node.attrib.get("hidden", "0").casefold() in {"1", "true"}
+                    or "localSheetId" in node.attrib
+                    or name.casefold() in taken
+                ):
+                    continue
+                match = _QUALIFIED_RANGE_RE.match((node.text or "").strip())
+                if not match:
+                    continue
+                target_sheet = (match.group(1) or match.group(2) or "").replace("''", "'")
+                area = match.group(3).replace("$", "")
+                parsed = _parse_excel_range(area)
+                if target_sheet not in sheet_names or parsed is None or parsed[0] == parsed[2]:
+                    continue
+                found.append({"kind": "DefinedName", "name": name, "sheet": target_sheet, "ref": area.upper()})
+                taken.add(name.casefold())
+    except FileImportError:
+        raise
+    except (
+        zipfile.BadZipFile, KeyError, ElementTree.ParseError, OSError, RuntimeError,
+        ValueError, IndexError, EOFError, zlib.error, NotImplementedError,
+    ):
+        return []
+    return found
 
 
 def _open_legacy_excel(
@@ -2049,6 +2181,10 @@ def _parse_excel(
     if path.suffix.casefold() not in {".xlsx", ".xlsm"}:
         raise FileImportError("Choose an .xls, .xlsx, or .xlsm workbook.")
     notices: list[str] = []
+    # UX6.4 DT-017: a Table or defined name reads one range; its first row is the header row.
+    range_box = _parse_excel_range(options["range_ref"]) if options.get("range_ref") else None
+    if range_box is not None:
+        options = {**options, "header_row": range_box[0]}
     try:
         if control is not None:
             control.check_cancelled()
@@ -2170,6 +2306,8 @@ def _parse_excel(
                                     f"Worksheet {sheet_name!r} contains an invalid row number."
                                 )
                             current_values = {} if raw_rows or header_row is None or current_row_number >= header_row else None
+                            if range_box is not None and current_row_number > range_box[2]:
+                                current_values = None
                             next_column = 0
                         stack.append(element)
                         continue
@@ -2197,9 +2335,14 @@ def _parse_excel(
                             formula_seen = True
                             if value is None or value.text is None:
                                 formula_cache_missing = True
-                        current_values[column] = _excel_cell_value(
-                            element, shared_strings, date_styles, time_styles, date_1904, main_ns
-                        )
+                        if range_box is None:
+                            current_values[column] = _excel_cell_value(
+                                element, shared_strings, date_styles, time_styles, date_1904, main_ns
+                            )
+                        elif range_box[1] - 1 <= column <= range_box[3] - 1:
+                            current_values[column - (range_box[1] - 1)] = _excel_cell_value(
+                                element, shared_strings, date_styles, time_styles, date_1904, main_ns
+                            )
                         element.clear()
                     elif (
                         element.tag == cell_tag
@@ -2313,12 +2456,16 @@ def _parse_excel(
         padded = record + [None] * (width - len(record))
         rows.append(dict(zip(headers, padded)))
 
-    if header_row is not None and header_row > 1:
+    if header_row is not None and header_row > 1 and range_box is None:
         notices.insert(
             0,
             f"Using worksheet row {header_row} as column names; rows 1–{header_row - 1} are excluded from the imported table.",
         )
     normalized_options = {"sheet_name": sheet_name, "header_row": options["header_row"]}
+    if range_box is not None:
+        normalized_options.update(
+            range_ref=options["range_ref"], range_name=options["range_name"], range_kind=options["range_kind"]
+        )
     if raw_rows:
         normalized_options["raw_rows"] = True
     if raw_rows:

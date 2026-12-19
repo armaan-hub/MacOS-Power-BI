@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QHeaderView,
     QLineEdit,
     QMenu,
     QProgressBar,
@@ -49,6 +50,7 @@ from analytics_studio.file_import import (
     detect_csv_encoding,
     inspect_excel_options,
     kind_for_path,
+    list_excel_ranges,
     list_sqlite_tables,
     normalize_options,
     parse_file,
@@ -192,7 +194,7 @@ class _SourceOptionsTask(QRunnable):
         try:
             if self.kind == "excel":
                 self.signals.progress.emit(self.request_id, "Checking workbook contents…")
-                result = inspect_excel_options(
+                sheets, recommended = inspect_excel_options(
                     self.path,
                     preferred_sheet=self.options.get("sheet_name"),
                     cancel_event=self.cancel_event,
@@ -200,6 +202,13 @@ class _SourceOptionsTask(QRunnable):
                         self.request_id, message
                     ),
                 )
+                try:
+                    ranges = list_excel_ranges(self.path, cancel_event=self.cancel_event)
+                except ImportCancelledError:
+                    raise
+                except Exception:
+                    ranges = []  # the sheets stay usable when the Tables and names cannot be read
+                result = (sheets, recommended, ranges)
             elif self.kind == "sqlite":
                 self.signals.progress.emit(self.request_id, "Listing SQLite tables and views…")
                 result = list_sqlite_tables(
@@ -381,6 +390,8 @@ class FileImportPreviewDialog(QDialog):
         self._active_options_id: int | None = None
         self._next_options_id = 0
         self._source_options_pending = False
+        # UX6.4 DT-017: the Excel Table or defined name the Navigator has selected (None: a worksheet or a SQLite table).
+        self._selected_range: dict[str, str] | None = None
 
         self.setWindowTitle(
             "Edit source settings" if self.source_editing else "Import data"
@@ -597,28 +608,68 @@ class FileImportPreviewDialog(QDialog):
         layout.addWidget(self.buttons)
 
     @property
-    def checked_sheets(self) -> list[str]:
-        if self._kind != "excel":
+    def checked_items(self) -> list[dict[str, str]]:
+        """The Navigator items Load / Transform Data will import: the ticked ones (Select multiple items) or the selected one.
+
+        Each item is {"kind": "Sheet" | "Table" | "DefinedName" | "SqliteTable", "name", "sheet", "ref"} (sheet and ref only for
+        a Table or defined name)."""
+        if self._kind not in {"excel", "sqlite"}:
             return []
         root = self.navigator_tree.topLevelItem(0) if self.navigator_tree.topLevelItemCount() > 0 else None
         if root is not None and root.childCount() > 0:
             if self.navigator_select_multiple.isChecked():
-                checked = []
-                for i in range(root.childCount()):
-                    child = root.child(i)
-                    if child.checkState(0) == Qt.CheckState.Checked:
-                        checked.append(child.text(0))
-                return checked
+                return [
+                    self._item_info(root.child(i))
+                    for i in range(root.childCount())
+                    if root.child(i).checkState(0) == Qt.CheckState.Checked
+                ]
             cur = self.navigator_tree.currentItem()
             if cur and cur != root:
-                return [cur.text(0)]
+                return [self._item_info(cur)]
+        if self._kind == "sqlite":
+            name = self.table_combo.currentData() if hasattr(self, "table_combo") else None
+            return [{"kind": "SqliteTable", "name": str(name)}] if name else []
         curr_sheet = self.sheet_combo.currentText().strip() if hasattr(self, "sheet_combo") else ""
-        return [curr_sheet] if curr_sheet else []
+        return [{"kind": "Sheet", "name": curr_sheet}] if curr_sheet else []
+
+    @property
+    def checked_sheets(self) -> list[str]:
+        return [item["name"] for item in self.checked_items]
+
+    @staticmethod
+    def _item_info(item: QTreeWidgetItem) -> dict[str, str]:
+        info = item.data(0, Qt.ItemDataRole.UserRole)
+        if isinstance(info, dict):
+            return dict(info)
+        return {"kind": "Sheet", "name": item.text(0)}
+
+    def options_for_item(self, item: dict[str, str]) -> dict[str, Any]:
+        """Parser options that import one Navigator item with the header settings the dialog shows (UX6.4)."""
+        options = dict(self._base_options)
+        if self._kind == "sqlite":
+            options["table_name"] = item["name"]
+            return options
+        for key in ("range_ref", "range_name", "range_kind", "raw_rows"):
+            options.pop(key, None)
+        if item.get("kind") in {"Table", "DefinedName"}:
+            first_row = int("".join(ch for ch in item["ref"].split(":")[0] if ch.isdigit()))
+            options.update(
+                sheet_name=item["sheet"],
+                header_row=first_row,
+                range_ref=item["ref"],
+                range_name=item["name"],
+                range_kind=item["kind"],
+            )
+        else:
+            options.update(
+                sheet_name=item["name"],
+                header_row=None if self.header_auto_checkbox.isChecked() else self.header_row_spin.value(),
+            )
+        return options
 
     def _set_action_buttons_enabled(self, enabled: bool) -> None:
-        if self._kind == "excel":
-            checked = self.checked_sheets
-            has_selection = len(checked) > 0
+        if self._kind in {"excel", "sqlite"}:
+            has_selection = len(self.checked_items) > 0
             self.import_button.setEnabled(enabled and has_selection)
             self.transform_button.setEnabled(enabled and self.allow_transform and has_selection)
             self.transform_button.setToolTip("")
@@ -651,7 +702,7 @@ class FileImportPreviewDialog(QDialog):
             self.count_label.setText("No preview is available.")
             return
 
-        if self._kind == "excel":
+        if self._kind == "excel" or (self._kind == "sqlite" and not self.source_editing):
             self.setWindowTitle("Navigator")
             self.heading.setVisible(False)
             self.file_label.setVisible(False)
@@ -699,6 +750,7 @@ class FileImportPreviewDialog(QDialog):
         self.table_combo.addItem("Reading tables…", None)
         self.table_combo.setEnabled(False)
         self.options_form.addRow("Table or view", self.table_combo)
+        self.options_form.setRowVisible(self.table_combo, self.source_editing)
         self._start_background_options_discovery()
         return True
 
@@ -838,6 +890,20 @@ class FileImportPreviewDialog(QDialog):
                     else self.header_row_spin.value()
                 ),
             )
+            options.pop("range_ref", None)
+            options.pop("range_name", None)
+            options.pop("range_kind", None)
+            if self._selected_range is not None:
+                # UX6.4 DT-017: a Table or defined name reads its own range; its first row is the header row.
+                chosen = self._selected_range
+                options.pop("raw_rows", None)
+                options.update(
+                    sheet_name=chosen["sheet"],
+                    header_row=int("".join(ch for ch in chosen["ref"].split(":")[0] if ch.isdigit())),
+                    range_ref=chosen["ref"],
+                    range_name=chosen["name"],
+                    range_kind=chosen["kind"],
+                )
         elif self._kind == "sqlite":
             options.update(
                 table_name=self.table_combo.currentData(),
@@ -887,8 +953,8 @@ class FileImportPreviewDialog(QDialog):
         self._set_preview_busy(False)
         self.options_group.setEnabled(True)
         if self._kind == "excel":
-            sheets, recommended_sheet = result
-            self._apply_excel_options(sheets, recommended_sheet)
+            sheets, recommended_sheet, *rest = result
+            self._apply_excel_options(sheets, recommended_sheet, rest[0] if rest else [])
         elif self._kind == "sqlite":
             self._apply_sqlite_options(result)
         self._refresh_preview()
@@ -916,7 +982,9 @@ class FileImportPreviewDialog(QDialog):
         self,
         sheets: list[str],
         recommended_sheet: str | None,
+        ranges: list[dict[str, str]] | None = None,
     ) -> None:
+        ranges = list(ranges or [])
         self.sheet_combo.blockSignals(True)
         self.sheet_combo.clear()
         self.sheet_combo.addItems(sheets)
@@ -932,8 +1000,17 @@ class FileImportPreviewDialog(QDialog):
         # Build Navigator tree
         self.navigator_tree.blockSignals(True)
         self.navigator_tree.clear()
-        root_title = f"{self.path.name} [{len(sheets)}]"
+        root_title = f"{self.path.name} [{len(sheets) + len(ranges)}]"
         root_item = QTreeWidgetItem([root_title])
+        self.navigator_tree.setColumnCount(2 if ranges else 1)
+        if ranges:
+            self.navigator_tree.setHeaderLabels(["Name", "Kind"])
+        self.navigator_tree.setHeaderHidden(not ranges)
+        if ranges:
+            header = self.navigator_tree.header()
+            header.setStretchLastSection(False)
+            header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+            header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         root_item.setIcon(0, self.style().standardIcon(QStyle.StandardPixmap.SP_DriveHDIcon))
         self.navigator_tree.addTopLevelItem(root_item)
 
@@ -943,14 +1020,34 @@ class FileImportPreviewDialog(QDialog):
         current_sheet_name = self.sheet_combo.currentText()
 
         for sheet in sheets:
-            child = QTreeWidgetItem([sheet])
+            child = QTreeWidgetItem([sheet, "Sheet"] if ranges else [sheet])
             child.setIcon(0, file_icon)
+            child.setData(0, Qt.ItemDataRole.UserRole, {"kind": "Sheet", "name": sheet})
             if multi:
                 child.setFlags(child.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 child.setCheckState(0, Qt.CheckState.Unchecked)
             root_item.addChild(child)
             if sheet == current_sheet_name:
                 current_child = child
+        saved_range_name = self._base_options.get("range_name")
+        selected_range: dict[str, str] | None = None
+        for entry in ranges:
+            child = QTreeWidgetItem([entry["name"], entry["kind"]])
+            child.setIcon(0, file_icon)
+            child.setData(0, Qt.ItemDataRole.UserRole, dict(entry))
+            child.setToolTip(0, f"{entry['kind']} · {entry['sheet']}!{entry['ref']}")
+            if multi:
+                child.setFlags(child.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                child.setCheckState(0, Qt.CheckState.Unchecked)
+            root_item.addChild(child)
+            if saved_range_name and entry["name"] == saved_range_name and entry["kind"] == self._base_options.get("range_kind"):
+                current_child = child
+                selected_range = dict(entry)
+        self._selected_range = selected_range
+        if selected_range is not None:
+            self.sheet_combo.blockSignals(True)
+            self.sheet_combo.setCurrentText(selected_range["sheet"])
+            self.sheet_combo.blockSignals(False)
 
         self.navigator_tree.expandAll()
         if current_child is not None:
@@ -969,10 +1066,11 @@ class FileImportPreviewDialog(QDialog):
         if self._kind == "excel":
             self.navigator_item_title.setText(sheet)
             root = self.navigator_tree.topLevelItem(0) if self.navigator_tree.topLevelItemCount() > 0 else None
+            self._selected_range = None
             if root is not None:
                 for i in range(root.childCount()):
                     child = root.child(i)
-                    if child.text(0) == sheet:
+                    if child.text(0) == sheet and self._item_info(child).get("kind") == "Sheet":
                         if self.navigator_tree.currentItem() != child:
                             self.navigator_tree.blockSignals(True)
                             self.navigator_tree.setCurrentItem(child)
@@ -984,10 +1082,29 @@ class FileImportPreviewDialog(QDialog):
         root = self.navigator_tree.topLevelItem(0) if self.navigator_tree.topLevelItemCount() > 0 else None
         if item == root or item is None:
             return
-        sheet_name = item.text(0)
-        self.navigator_item_title.setText(sheet_name)
-        if self.sheet_combo.currentText() != sheet_name:
-            self.sheet_combo.setCurrentText(sheet_name)
+        info = self._item_info(item)
+        name = info["name"]
+        self.navigator_item_title.setText(name)
+        if self._kind == "sqlite":
+            index = self.table_combo.findData(name)
+            if index >= 0 and self.table_combo.currentIndex() != index:
+                self.table_combo.setCurrentIndex(index)
+            else:
+                self._set_action_buttons_enabled(self._preview_candidate is not None)
+            return
+        if info.get("kind") in {"Table", "DefinedName"}:
+            self._selected_range = {key: str(info[key]) for key in ("kind", "name", "sheet", "ref")}
+            self.sheet_combo.blockSignals(True)
+            self.sheet_combo.setCurrentText(info["sheet"])
+            self.sheet_combo.blockSignals(False)
+            self._refresh_preview()
+            return
+        had_range = self._selected_range is not None
+        self._selected_range = None
+        if self.sheet_combo.currentText() != name:
+            self.sheet_combo.setCurrentText(name)
+        elif had_range:
+            self._refresh_preview()
         else:
             self._set_action_buttons_enabled(self._preview_candidate is not None)
 
@@ -1059,7 +1176,53 @@ class FileImportPreviewDialog(QDialog):
             )
         self.table_combo.setEnabled(bool(table_names))
         self.table_combo.blockSignals(False)
-        self.table_combo.currentIndexChanged.connect(self._refresh_preview)
+        self.table_combo.currentIndexChanged.connect(self._on_table_combo_changed)
+
+        if self.source_editing:
+            return  # editing one saved table keeps the Table or view drop-down
+        # UX6.4 DT-016: the tables and views are a Navigator tree with a tick box each (Select multiple items), as for Excel.
+        self.navigator_tree.blockSignals(True)
+        self.navigator_tree.clear()
+        root_item = QTreeWidgetItem([f"{self.path.name} [{self.table_combo.count()}]"])
+        root_item.setIcon(0, self.style().standardIcon(QStyle.StandardPixmap.SP_DriveHDIcon))
+        self.navigator_tree.addTopLevelItem(root_item)
+        file_icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon)
+        multi = self.navigator_select_multiple.isChecked()
+        current_child: QTreeWidgetItem | None = None
+        for index in range(self.table_combo.count()):
+            name = str(self.table_combo.itemData(index) or "")
+            if not name:
+                continue
+            child = QTreeWidgetItem([self.table_combo.itemText(index)])
+            child.setIcon(0, file_icon)
+            child.setData(0, Qt.ItemDataRole.UserRole, {"kind": "SqliteTable", "name": name})
+            if multi:
+                child.setFlags(child.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                child.setCheckState(0, Qt.CheckState.Unchecked)
+            root_item.addChild(child)
+            if index == self.table_combo.currentIndex():
+                current_child = child
+        self.navigator_tree.expandAll()
+        if current_child is not None:
+            self.navigator_tree.setCurrentItem(current_child)
+            self.navigator_item_title.setText(current_child.text(0))
+        self.navigator_tree.blockSignals(False)
+        self._filter_tree_items()
+
+    def _on_table_combo_changed(self, *_args: Any) -> None:
+        root = self.navigator_tree.topLevelItem(0) if self.navigator_tree.topLevelItemCount() > 0 else None
+        name = self.table_combo.currentData()
+        if root is not None and name:
+            for i in range(root.childCount()):
+                child = root.child(i)
+                if self._item_info(child).get("name") == name:
+                    if self.navigator_tree.currentItem() != child:
+                        self.navigator_tree.blockSignals(True)
+                        self.navigator_tree.setCurrentItem(child)
+                        self.navigator_tree.blockSignals(False)
+                    self.navigator_item_title.setText(child.text(0))
+                    break
+        self._refresh_preview()
 
     def _refresh_preview(self, *_args: Any) -> None:
         if self._source_options_pending:
@@ -1339,7 +1502,7 @@ class FileImportPreviewDialog(QDialog):
             self._accepted_action = "load"
             super().accept()
             return
-        if action == "transform" and self._kind == "excel":
+        if action == "transform" and self._kind == "excel" and self._selected_range is None:
             transform_options = self._current_options()
             transform_options["raw_rows"] = self.transform_raw_rows_checkbox.isChecked()
             if transform_options["raw_rows"]:

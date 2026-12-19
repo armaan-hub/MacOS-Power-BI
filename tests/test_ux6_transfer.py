@@ -1,0 +1,391 @@
+"""UX6.4: data transfer leftovers DT-016 .. DT-020 (real controller and dialogs, offscreen, synthetic files in a temp folder).
+
+Power BI rules named here (all "from docs, not measured"; the Power BI answer check on the VM is parked):
+- the Navigator of a SQLite database is a tree with a tick box per table or view; Load imports every ticked item (DT-016);
+- the Navigator of an Excel workbook lists the sheets, the Excel Tables and the defined names (Kind = Sheet, Table,
+  DefinedName); a Table or a name loads its own range with the first row as the header row (DT-017);
+- a refresh whose source lost a typed column fails with "The column '<x>' of the table wasn't found." and keeps the last good data (DT-018);
+- Web.Contents accepts an http:// address; this app allows it only for localhost (DT-019, planner decision for security);
+- Parquet, JSON, XML and SQLite queries start with Source and Navigation steps (DT-020).
+Expected values are computed here by plain Python from the same synthetic lists the files are written from.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+import sys
+import tempfile
+import time
+from pathlib import Path
+from unittest.mock import patch
+
+import openpyxl
+import pytest
+from openpyxl.workbook.defined_name import DefinedName
+from openpyxl.worksheet.table import Table
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QStyle, QStyleOptionViewItem  # noqa: E402
+
+from analytics_studio.file_import import (  # noqa: E402
+    IMPORT_RULES_CURRENT,
+    list_excel_ranges,
+    parse_file,
+)
+
+SHOT_DIR = Path("/Users/armaan/pbi_scratch/ux6_shots/ux6_4_ui")
+
+REGIONS = ["North", "South", "East", "West"]
+SALES = [[REGIONS[i % 4], i + 1] for i in range(6)]  # source list of the Table SalesTable (A1:B7 of "Data")
+CODES = ["x", "y"]  # source list of the name CodeList (D1:D3 of "Data", header "Code")
+OFFSET = [["Item", "Qty", "Cost"], ["pen", 3, 1.5], ["cup", 4, 2.5], ["pad", 5, 3.5]]  # Table "Offset" at C3:E6 of "Other"
+CUSTOMERS = [[1, "Ann"], [2, "Ben"], [3, "Cy"]]
+ORDERS = [[10, 1, 99], [11, 2, 45]]
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    return QApplication.instance() or QApplication(["ux6 transfer tests"])
+
+
+@pytest.fixture()
+def root():
+    with tempfile.TemporaryDirectory() as folder:
+        yield Path(folder)
+
+
+def _book(root: Path) -> Path:
+    path = root / "book.xlsx"
+    book = openpyxl.Workbook()
+    data = book.active
+    data.title = "Data"
+    data.append(["Region", "Units"])
+    for row in SALES:
+        data.append(row)
+    data.add_table(Table(displayName="SalesTable", ref="A1:B7"))
+    data["D1"] = "Code"
+    for index, code in enumerate(CODES):
+        data.cell(row=index + 2, column=4, value=code)
+    book.defined_names["CodeList"] = DefinedName("CodeList", attr_text="Data!$D$1:$D$3")
+    book.defined_names["TwoAreas"] = DefinedName("TwoAreas", attr_text="Data!$A$1:$A$2,Data!$D$1:$D$2")  # not a single area
+    book.defined_names["Rate"] = DefinedName("Rate", attr_text="0.05")  # a constant, not a range
+    other = book.create_sheet("My Sheet")
+    other["A1"], other["B1"] = "noise", "noise"
+    for row_index, row in enumerate(OFFSET):
+        for column_index, value in enumerate(row):
+            other.cell(row=row_index + 3, column=column_index + 3, value=value)
+    other["G3"] = "outside right"
+    other["C8"] = "outside below"
+    other.add_table(Table(displayName="Offset", ref="C3:E6"))
+    book.defined_names["Quoted"] = DefinedName("Quoted", attr_text="'My Sheet'!$C$3:$D$5")
+    other.print_area = "C3:E6"  # an _xlnm.Print_Area name, never listed
+    book.save(path)
+    return path
+
+
+def _sqlite(root: Path) -> Path:
+    path = root / "two.sqlite"
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE customers (id INTEGER, name TEXT)")
+    con.executemany("INSERT INTO customers VALUES (?, ?)", CUSTOMERS)
+    con.execute("CREATE TABLE orders (id INTEGER, customer_id INTEGER, amount INTEGER)")
+    con.executemany("INSERT INTO orders VALUES (?, ?, ?)", ORDERS)
+    con.commit()
+    con.close()
+    return path
+
+
+def _controller(qapp, root: Path):
+    from PySide6.QtCore import QSettings
+
+    from analytics_studio.controller import StudioController
+
+    return StudioController(qapp, QSettings(str(root / "settings.ini"), QSettings.Format.IniFormat))
+
+
+def _tables(controller) -> dict[str, dict]:
+    out = {}
+    for table in controller._project["model"]["tables"]:
+        cand = controller._loaded_candidates.get(table.get("source_id") or table.get("id"))
+        out[table["name"]] = {"headers": list(cand.headers), "rows": [dict(r) for r in cand.rows]}
+    return out
+
+
+def _spin(qapp, n: int = 5) -> None:
+    for _ in range(n):
+        qapp.processEvents()
+
+
+def _wait_ready(qapp, dialog) -> None:
+    deadline = time.monotonic() + 15
+    while not dialog.import_button.isEnabled() and time.monotonic() < deadline:
+        qapp.processEvents()
+        time.sleep(0.005)
+    _spin(qapp)
+
+
+def _item(dialog, name: str, kind: str | None = None):
+    root = dialog.navigator_tree.topLevelItem(0)
+    for i in range(root.childCount()):
+        child = root.child(i)
+        info = dialog._item_info(child)
+        if child.text(0) == name and (kind is None or info.get("kind") == kind):
+            return child
+    raise AssertionError(f"{name!r} ({kind}) is not in the Navigator")
+
+
+def _row_rect(qapp, dialog, item):
+    dialog.navigator_tree.scrollToItem(item)
+    _spin(qapp, 2)
+    return dialog.navigator_tree.visualItemRect(item)
+
+
+def _click_name(qapp, dialog, name: str, kind: str | None = None) -> None:
+    item = _item(dialog, name, kind)
+    QTest.mouseClick(
+        dialog.navigator_tree.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+        _row_rect(qapp, dialog, item).center(),
+    )
+    _spin(qapp)
+    _wait_ready(qapp, dialog)
+
+
+def _click_tick(qapp, dialog, name: str, kind: str | None = None) -> None:
+    item = _item(dialog, name, kind)
+    option = QStyleOptionViewItem()
+    option.rect = _row_rect(qapp, dialog, item)
+    option.features = QStyleOptionViewItem.ViewItemFeature.HasCheckIndicator
+    rect = dialog.navigator_tree.style().subElementRect(
+        QStyle.SubElement.SE_ItemViewItemCheckIndicator, option, dialog.navigator_tree
+    )
+    QTest.mouseClick(dialog.navigator_tree.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, rect.center())
+    _spin(qapp, 3)
+
+
+def _click_select_multiple(qapp, dialog) -> None:
+    box = dialog.navigator_select_multiple
+    QTest.mouseClick(box, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(8, box.height() // 2))
+    _spin(qapp, 3)
+
+
+def _shot(dialog, name: str) -> None:
+    SHOT_DIR.mkdir(parents=True, exist_ok=True)
+    assert dialog.grab().save(str(SHOT_DIR / f"{name}_light.png"))
+
+
+def _import(qapp, controller, path: Path, drive, action: str = "load", expected_kind: str | None = None):
+    """Run the real _import_file_path; ``drive(dialog)`` clicks the real widgets, then Load or Transform Data is clicked."""
+    from analytics_studio.import_preview_dialog import FileImportPreviewDialog
+
+    seen: dict = {}
+
+    def navigator(dialog) -> int:
+        dialog.show()
+        _wait_ready(qapp, dialog)
+        seen["dialog"] = dialog
+        drive(dialog)
+        button = dialog.import_button if action == "load" else dialog.transform_button
+        assert button.isEnabled()
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        deadline = time.monotonic() + 20
+        while dialog.result() != QDialog.DialogCode.Accepted and time.monotonic() < deadline:
+            qapp.processEvents()
+            time.sleep(0.005)
+        return int(dialog.result())
+
+    messages: list[str] = []
+    boxes = [
+        patch("analytics_studio.controller.QMessageBox.warning", new=lambda *a, **k: messages.append(str(a[2])) or 0),
+        patch("analytics_studio.controller.QMessageBox.critical", new=lambda *a, **k: messages.append(str(a[2])) or 0),
+    ]
+    with patch.object(FileImportPreviewDialog, "exec", new=navigator):
+        for box in boxes:
+            box.start()
+        try:
+            seen["result"] = controller._import_file_path(path, expected_kind=expected_kind)
+        finally:
+            for box in boxes:
+                box.stop()
+    _spin(qapp)
+    seen["messages"] = messages
+    return seen
+
+
+# ------------------------------------------------------------------ DT-017: Tables and defined names (file level)
+
+
+def test_list_excel_ranges_finds_tables_and_names_and_skips_the_rest(root):
+    found = list_excel_ranges(_book(root))
+    by_name = {item["name"]: item for item in found}
+    assert set(by_name) == {"SalesTable", "Offset", "CodeList", "Quoted"}
+    assert by_name["SalesTable"] == {"kind": "Table", "name": "SalesTable", "sheet": "Data", "ref": "A1:B7"}
+    assert by_name["Offset"] == {"kind": "Table", "name": "Offset", "sheet": "My Sheet", "ref": "C3:E6"}
+    assert by_name["CodeList"] == {"kind": "DefinedName", "name": "CodeList", "sheet": "Data", "ref": "D1:D3"}
+    assert by_name["Quoted"] == {"kind": "DefinedName", "name": "Quoted", "sheet": "My Sheet", "ref": "C3:D5"}
+
+
+def test_list_excel_ranges_other_files_have_none(root):
+    csv = root / "a.csv"
+    csv.write_text("a,b\n1,2\n", encoding="utf-8")
+    assert list_excel_ranges(_sqlite(root)) == []
+    plain = root / "plain.xlsx"
+    book = openpyxl.Workbook()
+    book.active.append(["h"])
+    book.save(plain)
+    assert list_excel_ranges(plain) == []
+
+
+def _range_options(item: dict) -> dict:
+    first_row = int("".join(ch for ch in item["ref"].split(":")[0] if ch.isdigit()))
+    return {
+        "sheet_name": item["sheet"], "header_row": first_row,
+        "range_ref": item["ref"], "range_name": item["name"], "range_kind": item["kind"],
+    }
+
+
+def test_a_table_and_a_name_load_exactly_their_range_with_the_first_row_as_header(root):
+    path = _book(root)
+    items = {item["name"]: item for item in list_excel_ranges(path)}
+    sales = parse_file(path, options=_range_options(items["SalesTable"]), import_rules=IMPORT_RULES_CURRENT)
+    assert sales.headers == ["Region", "Units"]
+    assert [[r["Region"], r["Units"]] for r in sales.rows] == [[a, b] for a, b in SALES]
+    codes = parse_file(path, options=_range_options(items["CodeList"]), import_rules=IMPORT_RULES_CURRENT)
+    assert codes.headers == ["Code"]
+    assert [r["Code"] for r in codes.rows] == CODES
+    # a Table that starts at C3 reads only C3:E6: the noise in A1:B1, G3 and C8 is not part of it
+    offset = parse_file(path, options=_range_options(items["Offset"]), import_rules=IMPORT_RULES_CURRENT)
+    assert offset.headers == OFFSET[0]
+    assert [[r[h] for h in offset.headers] for r in offset.rows] == OFFSET[1:]
+    quoted = parse_file(path, options=_range_options(items["Quoted"]), import_rules=IMPORT_RULES_CURRENT)
+    assert quoted.headers == ["Item", "Qty"]
+    assert [[r["Item"], r["Qty"]] for r in quoted.rows] == [[row[0], row[1]] for row in OFFSET[1:3]]
+    assert offset.options["range_kind"] == "Table" and quoted.options["range_kind"] == "DefinedName"
+
+
+def test_a_sheet_import_has_no_range_keys_and_still_reads_the_whole_sheet(root):
+    path = _book(root)
+    sheet = parse_file(path, options={"sheet_name": "Data", "header_row": 1}, import_rules=IMPORT_RULES_CURRENT)
+    assert "range_ref" not in sheet.options and "range_name" not in sheet.options
+    assert sheet.headers[:2] == ["Region", "Units"] and len(sheet.rows) == len(SALES)
+
+
+# ------------------------------------------------------------------ DT-017: the real Navigator and Load
+
+
+def test_navigator_lists_sheets_tables_and_names_with_their_kind_and_loads_them(qapp, root):
+    path = _book(root)
+    controller = _controller(qapp, root)
+
+    def drive(dialog):
+        tree = dialog.navigator_tree
+        top = tree.topLevelItem(0)
+        listed = {(top.child(i).text(0), top.child(i).text(1)) for i in range(top.childCount())}
+        assert listed == {
+            ("Data", "Sheet"), ("My Sheet", "Sheet"),
+            ("SalesTable", "Table"), ("Offset", "Table"),
+            ("CodeList", "DefinedName"), ("Quoted", "DefinedName"),
+        }
+        assert not tree.isHeaderHidden()
+        _click_name(qapp, dialog, "Offset", "Table")
+        assert list(dialog._preview_candidate.headers) == OFFSET[0]
+        assert dialog.navigator_item_title.text() == "Offset"
+        _shot(dialog, "dt017_navigator_offset_table")
+        _click_select_multiple(qapp, dialog)
+        assert dialog.navigator_select_multiple.isChecked()
+        _click_tick(qapp, dialog, "SalesTable", "Table")
+        _click_tick(qapp, dialog, "CodeList", "DefinedName")
+        _click_tick(qapp, dialog, "Data", "Sheet")
+        assert {i["name"] for i in dialog.checked_items} == {"Data", "SalesTable", "CodeList"}
+        _shot(dialog, "dt017_navigator_ticked")
+
+    seen = _import(qapp, controller, path, drive, expected_kind="excel")
+    assert seen["result"] is True, seen["messages"]
+    tables = _tables(controller)
+    assert set(tables) == {"Data", "SalesTable", "CodeList"}
+    assert [[r["Region"], r["Units"]] for r in tables["SalesTable"]["rows"]] == [[a, b] for a, b in SALES]
+    assert [r["Code"] for r in tables["CodeList"]["rows"]] == CODES
+    assert len(tables["Data"]["rows"]) == len(SALES)  # the whole sheet, not the range
+    # a second import of the same Table replaces its source, it does not add a table
+    sources_before = len(controller._project["data_sources"])
+    again = _import(qapp, controller, path, lambda d: _click_name(qapp, d, "SalesTable", "Table"), expected_kind="excel")
+    assert again["result"] is True
+    assert len(controller._project["data_sources"]) == sources_before
+
+
+def test_a_loaded_table_keeps_its_range_options_so_a_refresh_reads_the_same_range(qapp, root):
+    path = _book(root)
+    controller = _controller(qapp, root)
+    _import(qapp, controller, path, lambda d: _click_name(qapp, d, "Offset", "Table"), expected_kind="excel")
+    source = next(s for s in controller._project["data_sources"] if s["parser_options"].get("range_name") == "Offset")
+    assert source["parser_options"]["range_ref"] == "C3:E6" and source["parser_options"]["header_row"] == 3
+    reparsed = parse_file(path, options=source["parser_options"], import_rules=IMPORT_RULES_CURRENT)
+    assert [[r[h] for h in reparsed.headers] for r in reparsed.rows] == OFFSET[1:]
+
+
+# ------------------------------------------------------------------ DT-016: SQLite tick tree
+
+
+def test_sqlite_navigator_is_a_tick_tree_and_load_imports_every_ticked_table(qapp, root):
+    path = _sqlite(root)
+    controller = _controller(qapp, root)
+
+    def drive(dialog):
+        top = dialog.navigator_tree.topLevelItem(0)
+        assert sorted(top.child(i).text(0) for i in range(top.childCount())) == ["customers", "orders"]
+        assert dialog.windowTitle() == "Navigator"
+        _click_select_multiple(qapp, dialog)
+        _click_tick(qapp, dialog, "customers")
+        _click_tick(qapp, dialog, "orders")
+        assert sorted(dialog.checked_sheets) == ["customers", "orders"]
+        _shot(dialog, "dt016_sqlite_ticked")
+
+    seen = _import(qapp, controller, path, drive, expected_kind="sqlite")
+    assert seen["result"] is True, seen["messages"]
+    tables = _tables(controller)
+    assert set(tables) == {"customers", "orders"}
+    assert [[r["id"], r["name"]] for r in tables["customers"]["rows"]] == [[a, b] for a, b in CUSTOMERS]
+    assert [[r["id"], r["customer_id"], r["amount"]] for r in tables["orders"]["rows"]] == [[a, b, c] for a, b, c in ORDERS]
+
+
+def test_sqlite_single_click_import_still_loads_the_selected_table_only(qapp, root):
+    path = _sqlite(root)
+    controller = _controller(qapp, root)
+    seen = _import(qapp, controller, path, lambda d: _click_name(qapp, d, "orders"), expected_kind="sqlite")
+    assert seen["result"] is True, seen["messages"]
+    assert set(_tables(controller)) == {"orders"}
+
+
+def test_sqlite_ticking_two_tables_then_transform_data_stages_both(qapp, root):
+    path = _sqlite(root)
+    controller = _controller(qapp, root)
+    staged: dict = {}
+
+    def fake_transform(self, pending_source=None, pending_sources=None, **kwargs):
+        staged["sources"] = pending_sources
+        return True
+
+    def drive(dialog):
+        _click_select_multiple(qapp, dialog)
+        _click_tick(qapp, dialog, "customers")
+        _click_tick(qapp, dialog, "orders")
+
+    with patch.object(type(controller), "transform_data_dialog", new=fake_transform):
+        seen = _import(qapp, controller, path, drive, action="transform", expected_kind="sqlite")
+    assert seen["result"] is True, seen["messages"]
+    assert sorted(record["parser_options"]["table_name"] for _cand, record in staged["sources"]) == ["customers", "orders"]
+
+
+def test_sqlite_source_settings_keep_the_table_drop_down(qapp, root):
+    from analytics_studio.import_preview_dialog import FileImportPreviewDialog
+
+    path = _sqlite(root)
+    dialog = FileImportPreviewDialog(path, replacing=False, initial_options={"table_name": "orders"}, source_editing=True)
+    _wait_ready(qapp, dialog)
+    assert dialog.windowTitle() == "Edit source settings"
+    assert dialog.table_combo.currentData() == "orders"
+    assert dialog.checked_sheets == ["orders"]

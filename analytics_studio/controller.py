@@ -10791,7 +10791,7 @@ class StudioController(QObject):
         desired_name = (
             str(candidate.options.get("table_name", "")).strip()
             if candidate.kind == "sqlite"
-            else str(candidate.options.get("sheet_name", "")).strip()
+            else str(candidate.options.get("range_name") or candidate.options.get("sheet_name", "")).strip()
             if candidate.kind == "excel"
             else path.stem
         ) or path.stem or "New Source"
@@ -10879,25 +10879,40 @@ class StudioController(QObject):
             return self._import_large(path, dialog.large_request)
         if dialog.candidate is None:
             return False
-        checked_sheets = getattr(dialog, "checked_sheets", [])
+        checked_items = getattr(dialog, "checked_items", None)
+        if not isinstance(checked_items, list):
+            checked_items = [{"kind": "Sheet", "name": name} for name in getattr(dialog, "checked_sheets", [])]
+        multi_kind = source_kind in {"excel", "sqlite"}
+
+        def item_matches_candidate(item: dict[str, str]) -> bool:
+            options = dialog.candidate.options
+            if source_kind == "sqlite":
+                return item["name"] == str(options.get("table_name", ""))
+            if item.get("kind") in {"Table", "DefinedName"}:
+                return options.get("range_name") == item["name"] and options.get("range_kind") == item["kind"]
+            return item["name"] == str(options.get("sheet_name", "")) and not options.get("range_ref")
+
+        def candidate_for_item(item: dict[str, str]) -> ImportCandidate:
+            if item_matches_candidate(item):
+                return deepcopy(dialog.candidate)
+            if hasattr(dialog, "options_for_item"):
+                opts = dialog.options_for_item(item)
+            elif source_kind == "sqlite":
+                opts = {**dialog.candidate.options, "table_name": item["name"]}
+            else:
+                opts = {**dialog.candidate.options, "sheet_name": item["name"]}
+            return parse_file(path, options=opts, import_rules=dialog.candidate.import_rules)
+
         if dialog.selected_action == "transform":
-            candidate_sheet = str(dialog.candidate.options.get("sheet_name", ""))
-            ticked_other_sheet = len(checked_sheets) == 1 and checked_sheets[0] != candidate_sheet
-            if source_kind == "excel" and (len(checked_sheets) > 1 or ticked_other_sheet):
+            ticked_other = len(checked_items) == 1 and not item_matches_candidate(checked_items[0])
+            if multi_kind and (len(checked_items) > 1 or ticked_other):
                 pending_sources = []
                 errors = []
-                for name in checked_sheets:
+                for item in checked_items:
                     try:
-                        if name == candidate_sheet:
-                            cand = deepcopy(dialog.candidate)
-                        else:
-                            cand = parse_file(
-                                path, options={**dialog.candidate.options, "sheet_name": name},
-                                import_rules=dialog.candidate.import_rules,
-                            )
-                        pending_sources.append(self._stage_transform_import(path, cand))
+                        pending_sources.append(self._stage_transform_import(path, candidate_for_item(item)))
                     except Exception as exc:
-                        errors.append(f"{name}: {exc}")
+                        errors.append(f"{item['name']}: {exc}")
                 if errors:
                     QMessageBox.warning(None, "Some items were not loaded", "\n".join(errors))
                     return False
@@ -10908,19 +10923,18 @@ class StudioController(QObject):
             return self.transform_data_dialog(
                 pending_source=(candidate, staged_source)
             )
-        if source_kind == "excel":
-            if not checked_sheets:
+        if source_kind == "excel" or (
+            source_kind == "sqlite"
+            and (len(checked_items) > 1 or (len(checked_items) == 1 and not item_matches_candidate(checked_items[0])))
+        ):
+            if not checked_items:
                 return True
             success = True
             errors: list[str] = []
-            candidate_sheet = str(dialog.candidate.options.get("sheet_name", ""))
-            for name in checked_sheets:
+            for item in checked_items:
+                name = item["name"]
                 try:
-                    if name == candidate_sheet:
-                        cand = dialog.candidate
-                    else:
-                        opts = {**dialog.candidate.options, "sheet_name": name}
-                        cand = parse_file(path, options=opts, import_rules=dialog.candidate.import_rules)
+                    cand = dialog.candidate if item_matches_candidate(item) else candidate_for_item(item)
                     if not self._commit_import(path, cand):
                         success = False
                         errors.append(f"{name}: Could not commit table import")
@@ -10960,7 +10974,7 @@ class StudioController(QObject):
         if parsed.kind == "sqlite":
             desired_table_name = str(parsed.options.get("table_name", "")).strip()
         elif parsed.kind == "excel":
-            desired_table_name = str(parsed.options.get("sheet_name", "")).strip()
+            desired_table_name = str(parsed.options.get("range_name") or parsed.options.get("sheet_name", "")).strip()
         else:
             desired_table_name = path.stem
         table_name = (
@@ -18090,8 +18104,11 @@ class StudioController(QObject):
             return None
         if source.get("kind") == "excel":
             sheet = options.get("sheet_name")
-            if options.get("raw_rows") is True or options.get("header_row") != 1 or not isinstance(sheet, str) or not sheet:
-                return None
+            if (
+                options.get("raw_rows") is True or options.get("header_row") != 1
+                or not isinstance(sheet, str) or not sheet or options.get("range_ref")
+            ):
+                return None  # a Table or defined name reads its own range (UX6.4)
             return {"sheet_name": sheet, "raw_rows": True, "header_row": None}
         if source.get("kind") == "csv" and options.get("has_header") is True:
             return {**options, "has_header": False}
@@ -21681,6 +21698,11 @@ class StudioController(QObject):
             elif kind == "excel" and parser_options is not None:
                 existing_options = source.get("parser_options", {})
                 if existing_options.get("sheet_name") != parser_options.get("sheet_name"):
+                    continue
+                # UX6.4: an Excel Table or defined name is its own source, apart from its sheet and from other ranges.
+                if existing_options.get("range_ref") != parser_options.get("range_ref") or existing_options.get(
+                    "range_name"
+                ) != parser_options.get("range_name"):
                     continue
                 # Raw worksheet rows and header-promoted rows are distinct
                 # sources even when both store automatic header selection.
