@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import dataclasses
 import re
@@ -6397,6 +6398,15 @@ class TransformDataDialog(QDialog):
         self.preview_tabs.addTab(self.schema_table, "Schema")
         self.profile_scope_combo.currentIndexChanged.connect(self._refresh_column_profiles)
         editor.addWidget(self.preview_tabs, 1)
+        # UX6.3: the cell preview pane shows the content of a selected Record / List / Table cell (hidden otherwise).
+        self.cell_preview = QPlainTextEdit()
+        self.cell_preview.setObjectName("powerQueryCellPreview")
+        self.cell_preview.setReadOnly(True)
+        self.cell_preview.setMaximumHeight(110)
+        self.cell_preview.setAccessibleName("Selected cell content")
+        self.cell_preview.setVisible(False)
+        editor.addWidget(self.cell_preview)
+        self.preview.selectionModel().currentChanged.connect(self._refresh_cell_preview)
 
         self.settings_steps_splitter = QSplitter(Qt.Orientation.Vertical, self)
         self.settings_steps_splitter.setObjectName("powerQuerySettingsStepsSplitter")
@@ -10776,6 +10786,27 @@ class TransformDataDialog(QDialog):
             return
         menu = self._build_header_context_menu(logical_index)
         menu.exec(pos)
+
+    def _refresh_cell_preview(self, current: Any = None, _previous: Any = None) -> None:
+        """UX6.3: show the content of the selected nested cell under the grid."""
+        text = ""
+        try:
+            candidate = self._selected_preview_candidate()
+            if current is not None and current.isValid() and candidate is not None and self._selected_binding() is None:
+                value = candidate.rows[current.row()].get(candidate.headers[current.column()])
+                if is_nested_cell(value):
+                    def plain(item: Any) -> Any:
+                        if isinstance(item, dict):
+                            return {key: plain(inner) for key, inner in item.items()}
+                        if isinstance(item, list):
+                            return [plain(inner) for inner in item]
+                        return item
+
+                    text = f"{nested_kind(value)}\n" + json.dumps(plain(value), indent=2, default=str, ensure_ascii=False)
+        except (IndexError, AttributeError):
+            text = ""
+        self.cell_preview.setPlainText(text)
+        self.cell_preview.setVisible(bool(text))
 
     def _show_expand_dialog(self, logical_index: int) -> None:
         """UX6.3: the Expand dialog of a Record / List / Table column; OK adds the step "Expanded <column>"."""
