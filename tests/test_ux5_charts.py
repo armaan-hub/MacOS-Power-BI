@@ -338,7 +338,7 @@ def test_old_project_with_visuals_draws_the_series_fix37_drew(tmp_path) -> None:
     """UX5.5 part B. tests/fixtures/ux55_visuals_project.npa (15 visuals, synthetic, written by fix37 code before the UX5.5 commits) must open
     and draw what fix37 drew (ux55_visuals_expected_fix37.json, written by that run). Two named changes: CG-001 (a text axis of column,
     stacked, 100%, bar and funnel is sorted largest first: the fix37 rows re-sorted in plain Python) and CG-013 (a gauge with no Max ends at
-    twice the value, it ended at the value)."""
+    twice the value, it ended at the value). The .npa was written by fix37 code (head cfd169c1) and is not regenerated."""
     import json
     import shutil
 

@@ -1,0 +1,420 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 95,
+  "project_id": "894c911d-bef2-4447-b99d-a1d0e7949ccd",
+  "name": "ux55_visuals_project",
+  "created_at": "2026-12-19T01:00:03Z",
+  "modified_at": "2026-12-19T01:00:03Z",
+  "active_view": "Report",
+  "active_source_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+  "data_sources": [
+    {
+      "id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+      "name": "ux55_visuals_source.csv",
+      "kind": "csv",
+      "path": "ux55_visuals_source.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": []
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "34d6c18d-a91c-4d3b-bd63-19285b914e40",
+        "name": "Overview",
+        "visuals": [
+          {
+            "id": "485bac1a-f847-40f4-afa5-837afa0020e5",
+            "type": "column",
+            "title": "col",
+            "x": 20,
+            "y": 20,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "e1de52d1-c840-473d-a4d2-103ffd148243",
+            "type": "bar",
+            "title": "bar",
+            "x": 320,
+            "y": 20,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "ac416881-97a4-49c1-8e87-a9a292282d55",
+            "type": "line",
+            "title": "line",
+            "x": 620,
+            "y": 20,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "4bc03cef-e532-40ba-bbf2-a9518d59de08",
+            "type": "area",
+            "title": "area",
+            "x": 920,
+            "y": 20,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Cost"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Cost": "sum"
+            }
+          },
+          {
+            "id": "ef66df1a-068e-45d1-806c-4425bbe9886c",
+            "type": "stackedColumn",
+            "title": "stk",
+            "x": 20,
+            "y": 240,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": true,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ],
+              "Legend": [
+                "Channel"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "6d52fd31-3459-4e7e-b6d9-a22d12f241de",
+            "type": "stackedBar",
+            "title": "stkbar",
+            "x": 320,
+            "y": 240,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": true,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ],
+              "Legend": [
+                "Channel"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "2acf033a-9b58-4f87-bea3-964e38c976b2",
+            "type": "column100",
+            "title": "col100",
+            "x": 620,
+            "y": 240,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": true,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ],
+              "Legend": [
+                "Channel"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "56dbbb8f-b10c-46c8-a820-9a71828b224b",
+            "type": "stackedArea",
+            "title": "stkarea",
+            "x": 920,
+            "y": 240,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": true,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ],
+              "Legend": [
+                "Channel"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "a78b2920-8361-486e-bc1f-3ee7cb0833fd",
+            "type": "pie",
+            "title": "pie",
+            "x": 20,
+            "y": 460,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": true,
+            "fields": {
+              "Legend": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "a2c50c8c-aa48-43ba-a363-15205f5aff24",
+            "type": "donut",
+            "title": "donut",
+            "x": 320,
+            "y": 460,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": true,
+            "fields": {
+              "Legend": [
+                "Channel"
+              ],
+              "Y-axis": [
+                "Units"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Units": "sum"
+            }
+          },
+          {
+            "id": "4baa6eb0-f712-4b33-b8b3-219fa6b8617e",
+            "type": "funnel",
+            "title": "funnel",
+            "x": 620,
+            "y": 460,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "a9c84040-2854-4d67-b44d-95b9a9175b94",
+            "type": "lineClusteredColumn",
+            "title": "combo",
+            "x": 920,
+            "y": 460,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Column Y-axis": [
+                "Sales"
+              ],
+              "Line Y-axis": [
+                "Cost"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Sales": "sum",
+              "Cost": "sum"
+            }
+          },
+          {
+            "id": "91f3f611-0c92-4d09-9060-54281a21c6e8",
+            "type": "card",
+            "title": "card",
+            "x": 20,
+            "y": 520,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Fields": [
+                "Sales"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "0561bf0f-a1ec-49e7-bbd7-80878485549b",
+            "type": "slicer",
+            "title": "slicer",
+            "x": 320,
+            "y": 520,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Fields": [
+                "Region"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94"
+          },
+          {
+            "id": "a4fd75b7-9701-40f9-ad65-db89f60ff298",
+            "type": "gauge",
+            "title": "gauge",
+            "x": 620,
+            "y": 520,
+            "width": 280,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Value": [
+                "Cost"
+              ]
+            },
+            "table_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+            "field_aggregations": {
+              "Cost": "sum"
+            }
+          }
+        ],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "34d6c18d-a91c-4d3b-bd63-19285b914e40",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+        "name": "ux55_visuals_source",
+        "source_id": "238a2373-bc13-4279-9406-8be9e7fffe94",
+        "column_types": {
+          "Region": "text",
+          "Channel": "text",
+          "Sales": "whole_number",
+          "Cost": "whole_number",
+          "Units": "whole_number"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}
