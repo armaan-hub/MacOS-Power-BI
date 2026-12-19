@@ -230,7 +230,7 @@ class ParameterFormatVersionTests(unittest.TestCase):
         return document
 
     def test_the_newest_version_is_98(self) -> None:
-        self.assertEqual(MAX_FORMAT_VERSION, 99)
+        self.assertEqual(MAX_FORMAT_VERSION, 100)  # UX4.7
         self.assertEqual(FORMAT_VERSION, 95)
 
     def test_a_script_that_reads_a_parameter_is_written_at_98(self) -> None:
@@ -247,7 +247,7 @@ class ParameterFormatVersionTests(unittest.TestCase):
         self.assertLess(validate_project(deepcopy(document))["format_version"], 98)
         document["format_version"] = 98
         validate_project(deepcopy(document))
-        document["format_version"] = 100
+        document["format_version"] = 101  # UX4.7: 100 is now the newest version this build reads
         with self.assertRaises(ProjectFileError):
             validate_project(deepcopy(document))
 

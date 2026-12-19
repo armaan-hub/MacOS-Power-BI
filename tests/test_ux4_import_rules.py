@@ -122,7 +122,7 @@ class ImportRulesTests(unittest.TestCase):
         self.assertEqual(source["import_rules"], IMPORT_RULES_CURRENT)
         raw = controller._raw_candidates[source["id"]]
         self.assertEqual(raw.import_rules, IMPORT_RULES_CURRENT)
-        self.assertEqual(controller._project["format_version"], MAX_FORMAT_VERSION)
+        self.assertEqual(controller._project["format_version"], 99)  # rules 2 is written at 99 (UX4.7 moved the newest readable version to 100)
 
     def test_a_decimal_comma_column_stays_text_under_rules_2(self) -> None:
         # DT-010 KEPT (from docs, not measured): under en-US `12,50` is not a decimal.
@@ -164,7 +164,7 @@ class ImportRulesTests(unittest.TestCase):
         source = controller._project["data_sources"][0]
         self.assertEqual(source["import_rules"], IMPORT_RULES_CURRENT)
         self.assertEqual(controller._project["model"]["tables"][0]["column_types"]["Amount"], "decimal_number")
-        self.assertEqual(controller._project["format_version"], MAX_FORMAT_VERSION)
+        self.assertEqual(controller._project["format_version"], 99)  # rules 2 is written at 99 (UX4.7 moved the newest readable version to 100)
         self.assertEqual(self._table(controller)[1], ["Region", "Amount", "Name", "Name_1", "Blank"])
 
     # ------------------------------------------------------------------ A: a saved (rules 1) project never re-types
@@ -218,7 +218,7 @@ class ImportRulesTests(unittest.TestCase):
         types = {t["name"]: t["column_types"] for t in controller._project["model"]["tables"]}
         self.assertEqual(types["ux4_rules1_source"]["Amount"], "text")
         self.assertEqual(types["extra"]["Amount"], "decimal_number")
-        self.assertEqual(controller._project["format_version"], MAX_FORMAT_VERSION)
+        self.assertEqual(controller._project["format_version"], 99)  # rules 2 is written at 99 (UX4.7 moved the newest readable version to 100)
 
     # ------------------------------------------------------------------ A: the version bump and the older build
     def test_saving_a_rules_2_project_writes_the_bumped_format_version(self) -> None:
@@ -227,7 +227,7 @@ class ImportRulesTests(unittest.TestCase):
         self.assertTrue(controller._save_to(out), controller.statusMessage)
         document = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(document["format_version"], 99)
-        self.assertEqual(MAX_FORMAT_VERSION, 99)
+        self.assertEqual(MAX_FORMAT_VERSION, 100)  # UX4.7 raised the newest readable version
         self.assertEqual(document["data_sources"][0]["import_rules"], 2)
 
     def test_an_older_build_refuses_a_rules_2_project_with_its_newer_version_message(self) -> None:
@@ -328,7 +328,7 @@ class ImportRulesTests(unittest.TestCase):
         with patch("analytics_studio.controller.QMessageBox.critical", new=self._no_box):
             self.assertTrue(controller._commit_store_import(path, result2, project_store), controller.statusMessage)
         self.assertEqual(controller._project["data_sources"][0]["import_rules"], 2)
-        self.assertEqual(controller._project["format_version"], MAX_FORMAT_VERSION)
+        self.assertEqual(controller._project["format_version"], 99)  # rules 2 is written at 99 (UX4.7 moved the newest readable version to 100)
 
     # ------------------------------------------------------------------ C: a column with no value is any
     def test_an_all_blank_column_is_any_under_rules_2_and_text_under_rules_1(self) -> None:
