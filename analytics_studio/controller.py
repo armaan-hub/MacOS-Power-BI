@@ -5169,6 +5169,11 @@ class StudioController(QObject):
                 str(visual.get("table_id") or self._active_model_table_id()),
             ):
                 return "Add a field to the Location well."
+        if visual.get("type") == "map":
+            map_wells = visual.get("fields", {})
+            if map_wells.get("Location") and not (map_wells.get("Latitude") and map_wells.get("Longitude")):
+                # UX5.6 CG-011: a location name needs a place lookup over the network, which this app does not do
+                return "Could not place the locations: add a Latitude and a Longitude field (locations are not looked up by name offline)."
         rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
         if self._visual_has_cell_errors(visual, rows_by_table):
             return "Power Query errors are present in this visual's data."
@@ -22014,8 +22019,8 @@ class StudioController(QObject):
                 visual.setdefault("field_aggregations", {}).setdefault(
                     field_name, aggregation
                 )
-        if well_name == "Legend" and not visual.get("show_legend_user_set"):
-            visual["show_legend"] = True  # UX2.1: a legend split needs its legend shown
+        if well_name in {"Legend", "Column legend"} and not visual.get("show_legend_user_set"):
+            visual["show_legend"] = True  # UX2.1: a legend split needs its legend shown; UX5.6 CG-014: also the combo's Column legend
         self._sync_pie_values_legend(visual)
         self._dirty = True
         self._refresh_report()
@@ -22046,7 +22051,7 @@ class StudioController(QObject):
             return
         field_name = _visual_field_column(field_binding)
         well_fields.remove(field_binding)
-        if well_name == "Legend" and not well_fields and not visual.get("show_legend_user_set"):
+        if well_name in {"Legend", "Column legend"} and not well_fields and not visual.get("show_legend_user_set"):
             visual["show_legend"] = False  # UX2.1: back to the default, unless the user chose the toggle
         self._sync_pie_values_legend(visual)
         if well_name in {

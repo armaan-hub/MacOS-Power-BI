@@ -26,9 +26,8 @@ def test_bar_chart_bottom_value_ticks_stay_inside_the_card_and_never_overlap(csv
     first = csv_text.splitlines()[0].split(",")[0]
     with open_studio(csv_text) as studio:
         studio.add("bar", "UX56 bar", [("X-axis", first), ("Y-axis", "Sales")])
-        card = studio.card("UX56 bar")
         for width in (420, 300, 240):
-            studio.resize(card, width, 300)
+            card = studio.resize("UX56 bar", width, 300)
             ticks = _rects(card, "lastDrawnTickRects")
             assert ticks, f"no tick at width {width}"
             assert all(t["left"] >= 0 and t["right"] <= t["canvas"] for t in ticks), (width, ticks)
@@ -75,3 +74,73 @@ def test_pie_of_600_slices_still_draws_its_colours() -> None:
                 if max(pixel.red(), pixel.green(), pixel.blue()) - min(pixel.red(), pixel.green(), pixel.blue()) > 40:
                     coloured += 1
         assert coloured / total > 0.2, coloured / total  # a disc of colour fills about 40 % of this window; a white pie about 0 %
+
+
+def _labels_overlap_or_leave(card) -> list[str]:
+    """Problems of the category labels a card reports (lastCategoryLabels: text, centre x, width): a label outside the canvas, or two
+    labels closer than 4 px."""
+    labels = sorted((dict(item) for item in _list_property(card, "lastCategoryLabels")), key=lambda item: item["x"])
+    canvas = float(card.property("width"))
+    problems = [f"{l['text']} outside" for l in labels if l["x"] - l["w"] / 2 < -0.5 or l["x"] + l["w"] / 2 > canvas + 0.5]
+    problems += [f"{a['text']} / {b['text']} overlap" for a, b in zip(labels, labels[1:]) if a["x"] + a["w"] / 2 + 4 > b["x"] - b["w"] / 2]
+    return problems
+
+
+@pytest.mark.parametrize("v_type", ["column", "line", "area", "stackedColumn"])
+@pytest.mark.parametrize("csv_text,cat", [(many_categories_csv(600), "Product"), (long_labels_csv(), "Region")], ids=["600 categories", "60 char labels"])
+def test_category_axis_labels_do_not_overlap_and_stay_in_the_card_after_a_resize(v_type, csv_text, cat) -> None:
+    """The bottom category labels of column, line, area and stacked column charts: none overlaps another and none leaves the card, at
+    three card widths, for 600 categories and 60+ character names. Power BI thins or truncates crowded labels (from docs, not measured)."""
+    with open_studio(csv_text) as studio:
+        studio.add(v_type, "UX56 labels", [("X-axis", cat), ("Y-axis", "Sales")], size=(420, 300))
+        for width in (420, 260, 180):
+            card = studio.resize("UX56 labels", width, 300)
+            shown = list(_list_property(card, "lastDrawnAxisLabels"))
+            assert shown, (v_type, width)
+            assert not _labels_overlap_or_leave(card), (v_type, width, _labels_overlap_or_leave(card))
+
+
+def test_line_chart_with_four_long_names_shows_all_four_cut_names() -> None:
+    """A line chart of four 60+ character names labels every point with a cut name, like the column chart (it showed 2 of 4)."""
+    with open_studio(long_labels_csv()) as studio:
+        studio.add("line", "UX56 line", [("X-axis", "Region"), ("Y-axis", "Sales")], size=(420, 300))
+        assert len(list(_list_property(studio.card("UX56 line"), "lastDrawnAxisLabels"))) == 4  # plain Python: 4 rows in long_labels_csv
+
+
+GEO_CSV = "City,Lat,Lon,Sales\nBerlin,52.5,13.4,10\nParis,48.9,2.35,20\n"
+
+
+def test_map_with_a_location_only_says_it_could_not_place_the_locations(tmp_path) -> None:
+    """CG-011: a map with a Location and no Latitude / Longitude says why it is empty (Power BI looks the names up over the network
+    and says when it cannot; from docs, not measured). It drew nothing and no message."""
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, GEO_CSV)
+    controller.add_visual("map", "CG011", 40, 40, 360, 240)
+    controller.add_field_to_well("Location", "City")
+    assert "Could not place the locations" in controller.visualErrorMessage("CG011")
+    controller.add_field_to_well("Latitude", "Lat")
+    controller.add_field_to_well("Longitude", "Lon")
+    assert controller.visualErrorMessage("CG011") == ""
+    assert len(controller.visualMapData("CG011")) == 2  # plain Python: 2 rows with coordinates in GEO_CSV
+
+
+@pytest.mark.parametrize("well", ["Legend", "Column legend"])
+def test_a_legend_field_turns_the_legend_on_and_removing_it_turns_it_off(tmp_path, well) -> None:
+    """CG-014: a Legend field (and a combo chart's Column legend field) shows the legend by default, like Power BI (from docs, not
+    measured); the Column legend field of lineClusteredColumn / lineStackedColumn left it off. The user's own toggle still wins."""
+    from test_ux2_chart_axis_wells import _controller
+
+    v_type = "column" if well == "Legend" else "lineClusteredColumn"
+    controller = _controller(tmp_path, "Region,Channel,Sales,Cost\nEast,Online,1,1\nEast,Store,2,1\nWest,Online,3,1\n")
+    controller.add_visual(v_type, "CG014", 40, 40, 360, 240)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Column Y-axis" if well == "Column legend" else "Y-axis", "Sales")
+    visual = next(v for v in controller.activeVisualObjects if v["title"] == "CG014")
+    assert not visual["show_legend"]
+    controller.add_field_to_well(well, "Channel")
+    visual = next(v for v in controller.activeVisualObjects if v["title"] == "CG014")
+    assert visual["show_legend"]
+    controller.remove_field_from_well(well, controller._active_page()["visuals"][0]["fields"][well][0])
+    visual = next(v for v in controller.activeVisualObjects if v["title"] == "CG014")
+    assert not visual["show_legend"]
