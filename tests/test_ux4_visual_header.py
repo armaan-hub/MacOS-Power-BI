@@ -154,6 +154,135 @@ class SaveReopenTest(unittest.TestCase):
                 validate_project(project)
 
 
+class SourceTest(unittest.TestCase):
+    def test_the_header_object_names_exist_in_main_qml(self) -> None:
+        source = (QML / "Main.qml").read_text(encoding="utf-8")
+        for name in ("visualHeader_focus", "visualHeader_more", "visualHeader_back", "visualHeader_showAsTable",
+                     "visualHeader_sortDesc", "visualHeader_sortAsc", "visualHeader_table"):
+            self.assertRegex(source, rf'objectName: "{name}"')
+        for label in ("Focus mode", "More options", "Back to report"):
+            self.assertRegex(source, rf'Accessible\.name: "{label}"')
+        self.assertRegex(source, r'sequence: "Escape"')
+
+    def test_focus_and_table_state_is_not_saved_with_the_project(self) -> None:
+        source = (ROOT / "analytics_studio" / "controller.py").read_text(encoding="utf-8")
+        self.assertNotRegex(source, r"headerMode|focus_mode|showAsTable")
+
+
+class RealAppTest(unittest.TestCase):
+    """The real Analytics Studio, offscreen: header buttons, Focus mode, Show as table, Sort axis, Escape."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        from studio_drive import StudioDriver
+
+        from journeys import common
+        from journeys.synthetic import write_sales_csv
+
+        cls.common = common
+        cls.tmp = tempfile.TemporaryDirectory(prefix="ux46_app_")
+        out = Path(cls.tmp.name)
+        csv_path = out / "sales.csv"
+        write_sales_csv(csv_path)
+        cls.driver = StudioDriver(palette="light", out=out)
+        cls.driver.start()
+        cls.driver.resize(1280, 800)
+        common.open_csv(cls.driver, csv_path)
+        cls.driver.click("name=navigatorLoadButton")
+        cls.driver.wait("idle")
+        cls.driver.click("name=workspaceNavigationButton_Report")
+        cls.driver.wait("idle")
+        cls.driver.click("name=visualTypeButton_column")
+        cls.driver.wait("idle")
+        if "reportFieldName_Region" not in common.text_of(cls.driver):
+            cls.driver.click("name=fieldTable_sales")
+            cls.driver.wait("idle")
+        cls.driver.drag("name=reportFieldName_Region", "name=visualFieldDrop_X_axis")
+        cls.driver.wait("idle")
+        cls.driver.drag("name=reportFieldName_Sales", "name=visualFieldDrop_Y_axis")
+        cls.driver.wait("idle")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        from studio_drive import DriveError
+
+        try:
+            cls.driver.stop()
+        except DriveError:
+            pass
+        cls.tmp.cleanup()
+
+    def _text(self) -> str:
+        return self.common.text_of(self.driver)
+
+    def _leave(self) -> None:
+        if "visualHeader_backBar" in self._text():
+            self.driver.key("Escape")
+            self.driver.wait("idle")
+
+    def test_a_selected_chart_shows_two_named_header_buttons(self) -> None:
+        self._leave()
+        text = self._text()
+        self.assertIn("#visualHeader_focus", text)
+        self.assertIn('#visualHeader_more "..."', text)
+        self.assertNotIn("visualHeader_backBar", text)
+
+    def test_focus_mode_fills_the_canvas_and_back_and_escape_return(self) -> None:
+        self._leave()
+        before = re.search(r"#reportVisual_\S+ @(\d+),(\d+) (\d+)x(\d+)", self._text())
+        self.driver.click("name=visualHeader_focus")
+        self.driver.wait("idle")
+        text = self._text()
+        self.assertIn("#visualHeader_back ", text)
+        self.assertNotIn("#visualHeader_focus", text)
+        focused = re.search(r"#reportVisual_\S+ @(\d+),(\d+) (\d+)x(\d+)", text)
+        self.assertGreater(int(focused.group(3)), 2 * int(before.group(3)))
+        self.driver.click("name=visualHeader_back")
+        self.driver.wait("idle")
+        self.assertNotIn("visualHeader_backBar", self._text())
+        self.driver.click("name=visualHeader_focus")
+        self.driver.wait("idle")
+        self.driver.key("Escape")
+        self.driver.wait("idle")
+        text = self._text()
+        self.assertNotIn("visualHeader_backBar", text)
+        again = re.search(r"#reportVisual_\S+ @(\d+),(\d+) (\d+)x(\d+)", text)
+        self.assertEqual(again.groups(), before.groups())
+
+    def test_show_as_table_lists_the_rows_of_the_same_series_and_back_returns(self) -> None:
+        self._leave()
+        self.driver.click("name=visualHeader_more")
+        self.driver.wait("idle")
+        self.driver.click("name=visualHeader_showAsTable")
+        self.driver.wait("idle")
+        text = self._text()
+        self.assertIn("#visualHeader_table", text)
+        self.assertIn("#visualHeader_back ", text)
+        self.driver.click("name=visualHeader_back")
+        self.driver.wait("idle")
+        self.assertNotIn("#visualHeader_table", self._text())  # hidden again
+
+    def test_sort_menu_items_exist_and_a_choice_is_kept_on_the_visual(self) -> None:
+        self._leave()
+        self.driver.click("name=visualHeader_more")
+        self.driver.wait("idle")
+        text = self._text()
+        for name in ("showAsTable", "sortDesc", "sortAsc", "sortByValue", "sortByCategory"):
+            self.assertIn(f"#visualHeader_{name} ", text)
+        self.driver.click("name=visualHeader_sortByValue")
+        self.driver.wait("idle")
+        self.driver.click("name=visualHeader_more")
+        self.driver.wait("idle")
+        self.driver.click("name=visualHeader_sortAsc")
+        self.driver.wait("idle")
+        self.driver.click("name=visualHeader_more")
+        self.driver.wait("idle")
+        text = self._text()
+        self.assertRegex(text, r"#visualHeader_sortAsc \"Sort ascending\" checked")
+        self.assertRegex(text, r"#visualHeader_sortByValue \"Sort by value\" checked")
+        self.driver.key("Escape")
+        self.driver.wait("idle")
+
 
 if __name__ == "__main__":
     unittest.main()

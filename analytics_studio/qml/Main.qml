@@ -14,6 +14,13 @@ ApplicationWindow {
     title: mainWindow.studioController.windowTitle
     color: "#f1f2f3"
     required property var studioController
+    // UX4.6: Esc also leaves Focus mode / Show as table when a focused control passes the key up
+    contentItem.Keys.onEscapePressed: function(event) {
+        if (mainWindow.activeHeaderMode !== "") {
+            mainWindow.backToReport()
+            event.accepted = true
+        }
+    }
     property string ribbonTabName: "Home"
     property string lastWorkspaceView: ""
     property bool navigationVisible: true
@@ -29,6 +36,57 @@ ApplicationWindow {
     property string activeFormatSubTab: "Visual"
     property bool fitZoom: true
     property real reportZoom: 0.7
+    // UX4.6: visual header. Focus mode and Show as table are view state only (Power BI does not save focus mode).
+    property string headerMode: ""        // "", "focus" or "table"
+    property string headerVisualId: ""
+    readonly property var headerSelectedVisual: {
+        const visuals = mainWindow.studioController.activeVisualObjects || []
+        if (mainWindow.studioController.selectedVisualIds.length !== 1)
+            return null
+        const id = String(mainWindow.studioController.selectedVisualIds[0])
+        return visuals.find(function(item) { return String(item.id) === id }) || null
+    }
+    // the mode is active only while its visual is still on the active page (a page change ends it)
+    readonly property string activeHeaderMode: {
+        const visuals = mainWindow.studioController.activeVisualObjects || []
+        return headerMode !== "" && visuals.some(function(item) { return String(item.id) === headerVisualId })
+            ? headerMode : ""
+    }
+    function visualHasHeader(visual) {
+        if (!visual)
+            return false
+        const type = String(visual.type)
+        return type !== "button" && type !== "text_box" && type !== "image" && type !== "shape"
+            && type.indexOf("shape:") !== 0
+    }
+    function visualSupportsTableView(visual) {
+        return Boolean(visual) && ["column", "bar", "line", "area", "pie", "donut", "stackedColumn", "stackedBar",
+                                   "bar100", "column100", "stackedArea", "area100", "funnel", "treemap", "waterfall",
+                                   "ribbon", "lineClusteredColumn", "lineStackedColumn"].indexOf(String(visual.type)) >= 0
+    }
+    function visualSupportsSort(visual) {
+        return Boolean(visual) && ["column", "bar", "line", "area", "pie", "donut", "stackedColumn", "stackedBar",
+                                   "bar100", "column100"].indexOf(String(visual.type)) >= 0
+    }
+    function enterVisualMode(mode, visualId) {
+        headerVisualId = String(visualId)
+        headerMode = mode
+    }
+    function backToReport() {
+        headerMode = ""
+        headerVisualId = ""
+    }
+    function applyVisualSort(by, order) {
+        const visual = mainWindow.headerSelectedVisual
+        if (!visual)
+            return
+        mainWindow.studioController.set_visual_property("sort_order", order || String(visual.sort_order || "desc"))
+        mainWindow.studioController.set_visual_property("sort_by", by || String(visual.sort_by || "value"))
+    }
+    function reportVisualItem(visualId) {
+        const target = reportCanvasDropTargets.find(function(entry) { return entry.visualId === String(visualId) })
+        return target ? target.item : null
+    }
     property string fieldSearchQuery: ""
     property string selectedFieldBinding: ""
     property string expandedMeasureName: ""
@@ -1350,6 +1408,11 @@ ApplicationWindow {
         }
     }
 
+    Shortcut {  // UX4.6: Esc leaves Focus mode and Show as table
+        sequence: "Escape"
+        enabled: mainWindow.activeHeaderMode !== ""
+        onActivated: mainWindow.backToReport()
+    }
     Shortcut {
         sequences: [StandardKey.Delete]
         onActivated: {
@@ -1823,16 +1886,258 @@ ApplicationWindow {
                                             }
                                         }
 
+                                        // UX4.6: the visual header of the selected visual (Power BI: Focus mode and More options at the top right)
+                                        Rectangle {
+                                            id: visualHeaderBar
+                                            objectName: "visualHeader"
+                                            readonly property var target: mainWindow.headerSelectedVisual
+                                            visible: mainWindow.activeHeaderMode === "" && mainWindow.visualHasHeader(target)
+                                                     && !mainWindow.reportPdfExporting
+                                            z: 500
+                                            width: visualHeaderRow.implicitWidth + 8
+                                            height: 26
+                                            x: target ? Math.max(0, Number(target.x) + Number(target.width) - width - 4) : 0
+                                            y: target ? Number(target.y) + 3 : 0
+                                            transformOrigin: Item.TopRight
+                                            scale: Math.min(2, 1 / Math.max(0.15, mainWindow.reportZoom))  // at most 2x: a tiny page zoom must not let it cover the visual
+                                            radius: 4
+                                            color: "#f8f8f8"
+                                            border.color: "#c8c6c4"
+                                            border.width: 1
+                                            Row {
+                                                id: visualHeaderRow
+                                                anchors.centerIn: parent
+                                                spacing: 2
+                                                ToolButton {
+                                                    objectName: "visualHeader_focus"
+                                                    width: 24
+                                                    height: 22
+                                                    hoverEnabled: true
+                                                    Accessible.name: "Focus mode"
+                                                    Accessible.description: "Show this visual full size. Press Escape to go back to the report."
+                                                    ToolTip.visible: hovered
+                                                    ToolTip.text: "Focus mode"
+                                                    contentItem: Rectangle {
+                                                        implicitWidth: 12
+                                                        implicitHeight: 12
+                                                        color: "transparent"
+                                                        border.color: "#323130"
+                                                        border.width: 1
+                                                        Rectangle { x: 6; y: 0; width: 6; height: 6; color: "#323130" }
+                                                    }
+                                                    onClicked: mainWindow.enterVisualMode("focus", String(visualHeaderBar.target.id))
+                                                }
+                                                ToolButton {
+                                                    id: visualMoreButton
+                                                    objectName: "visualHeader_more"
+                                                    width: 24
+                                                    height: 22
+                                                    hoverEnabled: true
+                                                    text: "..."
+                                                    font.pixelSize: 14
+                                                    font.bold: true
+                                                    Accessible.name: "More options"
+                                                    Accessible.description: "Show as table and Sort axis."
+                                                    ToolTip.visible: hovered
+                                                    ToolTip.text: "More options"
+                                                    onClicked: visualMoreMenu.popup(visualMoreButton, 0, visualMoreButton.height)
+                                                }
+                                            }
+                                            Menu {
+                                                id: visualMoreMenu
+                                                objectName: "visualHeader_menu"
+                                                readonly property var target: visualHeaderBar.target
+                                                MenuItem {
+                                                    objectName: "visualHeader_showAsTable"
+                                                    text: "Show as table"
+                                                    enabled: mainWindow.visualSupportsTableView(visualMoreMenu.target)
+                                                    onTriggered: mainWindow.enterVisualMode("table", String(visualMoreMenu.target.id))
+                                                }
+                                                MenuSeparator {}
+                                                MenuItem {
+                                                    objectName: "visualHeader_sortDesc"
+                                                    text: "Sort descending"
+                                                    enabled: mainWindow.visualSupportsSort(visualMoreMenu.target)
+                                                    checkable: true
+                                                    checked: Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_order === "desc"
+                                                    onTriggered: mainWindow.applyVisualSort("", "desc")
+                                                }
+                                                MenuItem {
+                                                    objectName: "visualHeader_sortAsc"
+                                                    text: "Sort ascending"
+                                                    enabled: mainWindow.visualSupportsSort(visualMoreMenu.target)
+                                                    checkable: true
+                                                    checked: Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_order === "asc"
+                                                    onTriggered: mainWindow.applyVisualSort("", "asc")
+                                                }
+                                                MenuSeparator {}
+                                                MenuItem {
+                                                    objectName: "visualHeader_sortByValue"
+                                                    text: "Sort by value"
+                                                    enabled: mainWindow.visualSupportsSort(visualMoreMenu.target)
+                                                    checkable: true
+                                                    checked: Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_by === "value"
+                                                    onTriggered: mainWindow.applyVisualSort("value", "")
+                                                }
+                                                MenuItem {
+                                                    objectName: "visualHeader_sortByCategory"
+                                                    text: "Sort by category"
+                                                    enabled: mainWindow.visualSupportsSort(visualMoreMenu.target)
+                                                    checkable: true
+                                                    checked: Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_by === "category"
+                                                    onTriggered: mainWindow.applyVisualSort("category", "")
+                                                }
+                                            }
+                                        }
+
+                                        // UX4.6: "Back to report" bar, shown in Focus mode and Show as table
+                                        Rectangle {
+                                            objectName: "visualHeader_backBar"
+                                            visible: mainWindow.activeHeaderMode !== ""
+                                            z: 600
+                                            x: 0
+                                            y: 0
+                                            width: 1280
+                                            height: 56
+                                            color: "#f3f2f1"
+                                            Button {
+                                                objectName: "visualHeader_back"
+                                                x: 8
+                                                y: 4
+                                                height: 28
+                                                text: "Back to report"
+                                                font.pixelSize: 12
+                                                transformOrigin: Item.TopLeft
+                                                scale: 1 / Math.max(0.15, mainWindow.reportZoom)
+                                                Accessible.name: "Back to report"
+                                                onClicked: mainWindow.backToReport()
+                                            }
+                                        }
+
+                                        // UX4.6: Show as table: the rows of the visual's own series below the visual
+                                        Rectangle {
+                                            id: visualTableView
+                                            objectName: "visualHeader_table"
+                                            visible: mainWindow.activeHeaderMode === "table"
+                                            z: 150
+                                            x: 0
+                                            y: 368
+                                            width: 1280
+                                            height: 344
+                                            color: "#ffffff"
+                                            border.color: "#d9e0e6"
+                                            readonly property var visualInfo: {
+                                                const visuals = mainWindow.studioController.activeVisualObjects || []
+                                                return visuals.find(function(item) { return String(item.id) === mainWindow.headerVisualId }) || null
+                                            }
+                                            readonly property var rows: visible && visualInfo
+                                                ? mainWindow.studioController.visualSeries(String(visualInfo.title)) : []
+                                            readonly property var segmentLabels: {
+                                                const labels = []
+                                                for (let r = 0; r < rows.length; ++r) {
+                                                    const segments = rows[r].segments || []
+                                                    for (let s = 0; s < segments.length; ++s)
+                                                        if (labels.indexOf(String(segments[s].label)) < 0)
+                                                            labels.push(String(segments[s].label))
+                                                }
+                                                return labels
+                                            }
+                                            readonly property string categoryTitle: {
+                                                const wells = visualInfo ? (visualInfo.fields || {}) : ({})
+                                                const names = wells["X-axis"] || wells["Legend"] || []
+                                                return names.length ? mainWindow.studioController.visualFieldLabel(String(names[0])) : "Category"
+                                            }
+                                            readonly property string valueTitle: {
+                                                const wells = visualInfo ? (visualInfo.fields || {}) : ({})
+                                                const names = wells["Y-axis"] || wells["Column Y-axis"] || wells["Values"] || []
+                                                return names.length ? mainWindow.studioController.visualFieldLabel(String(names[0])) : "Value"
+                                            }
+                                            function cell(row, segmentLabel) {
+                                                const delegateItem = mainWindow.reportVisualItem(mainWindow.headerVisualId)
+                                                if (segmentLabel === "") {
+                                                    return delegateItem ? String(delegateItem.labelFor(Number(row.value), row)) : String(row.value)
+                                                }
+                                                const segments = row.segments || []
+                                                const match = segments.find(function(item) { return String(item.label) === segmentLabel })
+                                                if (!match)
+                                                    return ""
+                                                return delegateItem ? String(delegateItem.labelFor(Number(match.value), match)) : String(match.value)
+                                            }
+                                            // one column for the category, then one per legend value (or a single value column)
+                                            readonly property var columnTitles: [categoryTitle].concat(segmentLabels.length ? segmentLabels : [valueTitle])
+                                            ColumnLayout {
+                                                anchors.fill: parent
+                                                anchors.margins: 6
+                                                spacing: 0
+                                                Row {
+                                                    objectName: "visualHeader_tableHeader"
+                                                    Layout.fillWidth: true
+                                                    Repeater {
+                                                        model: visualTableView.columnTitles
+                                                        delegate: Text {
+                                                            width: Math.min(260, (visualTableView.width - 12) / Math.max(1, visualTableView.columnTitles.length))
+                                                            height: 26
+                                                            text: String(modelData)
+                                                            font.pixelSize: 12
+                                                            font.bold: true
+                                                            color: "#252423"
+                                                            verticalAlignment: Text.AlignVCenter
+                                                            elide: Text.ElideRight
+                                                            horizontalAlignment: index === 0 ? Text.AlignLeft : Text.AlignRight
+                                                        }
+                                                    }
+                                                }
+                                                ListView {
+                                                    objectName: "visualHeader_tableRows"
+                                                    Layout.fillWidth: true
+                                                    Layout.fillHeight: true
+                                                    clip: true
+                                                    model: visualTableView.rows
+                                                    delegate: Row {
+                                                        readonly property var rowData: modelData
+                                                        Text {
+                                                            width: Math.min(260, (visualTableView.width - 12) / Math.max(1, visualTableView.columnTitles.length))
+                                                            height: 24
+                                                            text: String(rowData.label)
+                                                            font.pixelSize: 12
+                                                            color: "#252423"
+                                                            verticalAlignment: Text.AlignVCenter
+                                                            elide: Text.ElideRight
+                                                        }
+                                                        Repeater {
+                                                            model: visualTableView.segmentLabels.length ? visualTableView.segmentLabels : [""]
+                                                            delegate: Text {
+                                                                width: Math.min(260, (visualTableView.width - 12) / Math.max(1, visualTableView.columnTitles.length))
+                                                                height: 24
+                                                                text: visualTableView.cell(rowData, String(modelData))
+                                                                font.pixelSize: 12
+                                                                color: "#252423"
+                                                                horizontalAlignment: Text.AlignRight
+                                                                verticalAlignment: Text.AlignVCenter
+                                                                elide: Text.ElideRight
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
                                         Repeater {
                                             model: mainWindow.studioController.activeVisualObjects
                                             delegate: Item {
                                                 id: reportVisualDelegate
                                                 objectName: "reportVisual_" + String(modelData.id)
                                                 property bool resizing: false
-                                                x: Number(modelData.x)
-                                                y: Number(modelData.y)
-                                                width: Number(modelData.width)
-                                                height: Number(modelData.height)
+                                                // UX4.6: Focus mode fills the canvas below the Back bar; Show as table keeps the visual on top
+                                                readonly property bool headerShown: mainWindow.activeHeaderMode !== ""
+                                                    && mainWindow.headerVisualId === String(modelData.id)
+                                                function labelFor(number, item) { return reportChartCard.labelFor(number, item) }
+                                                x: headerShown ? 0 : Number(modelData.x)
+                                                y: headerShown ? 60 : Number(modelData.y)
+                                                width: headerShown ? 1280 : Number(modelData.width)
+                                                height: headerShown ? (mainWindow.activeHeaderMode === "table" ? 300 : 652) : Number(modelData.height)
+                                                visible: mainWindow.activeHeaderMode === "" || headerShown
+                                                z: headerShown ? 100 : 0
                                                 Component.onCompleted: mainWindow.registerReportCanvasDropTarget(
                                                     String(modelData.id), String(modelData.title), reportVisualDelegate
                                                 )
@@ -1841,6 +2146,7 @@ ApplicationWindow {
                                                 )
 
                                                 ChartCard {
+                                                    id: reportChartCard
                                                     objectName: "chartCard_" + String(modelData.title)
                                                     visible: modelData.type !== "button" && modelData.type !== "text_box" && modelData.type !== "image" && modelData.type !== "table" && modelData.type !== "matrix" && modelData.type !== "card" && String(modelData.type).indexOf("shape:") !== 0 && modelData.type !== "shape"
                                                     anchors.fill: parent
@@ -2349,7 +2655,7 @@ ApplicationWindow {
 
                                                 DragHandler {
                                                     target: parent
-                                                    enabled: !reportVisualDelegate.resizing
+                                                    enabled: !reportVisualDelegate.resizing && mainWindow.activeHeaderMode === ""
                                                     onActiveChanged: {
                                                         if (!active) {
                                                             mainWindow.studioController.move_visual(String(modelData.id), Math.round(parent.x / 10) * 10, Math.round(parent.y / 10) * 10);
@@ -2367,7 +2673,8 @@ ApplicationWindow {
                                                     anchors.bottom: parent.bottom
                                                     color: "transparent"
                                                     visible: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1
-                                                    
+                                                             && mainWindow.activeHeaderMode === ""
+
                                                     Canvas {
                                                         anchors.fill: parent
                                                         onPaint: {
