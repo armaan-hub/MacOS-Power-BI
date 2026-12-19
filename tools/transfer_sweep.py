@@ -149,20 +149,29 @@ def _refresh_book(path: Path, *, extra_rows: int = 0, extra_col: bool = False, r
     _xlsx(path, {name: book[name] for name in sheets})
 
 
+def c16_source_rows() -> list[dict]:
+    """The records that are written to c16_records.json; the expected tables of case c16 are built from this same list."""
+    return [{"id": i + 1, "name": f"cust{i + 1}", "address": {"city": f"City{i + 1}", "zip": 1000 + i}} for i in range(6)]
+
+
+def c17_source_orders() -> list[dict]:
+    """The orders written to c17_orders.xml; the expected tables of case c17 are built from this same list."""
+    return [{"id": str(i + 1), "customer": f"cust{i + 1}", "items": [f"a{i + 1}", f"b{i + 1}"]} for i in range(4)]
+
+
 def write_cases2(data: Path, files: dict[str, Path]) -> None:
     import sqlite3
 
     regions = ["North", "South", "East", "West"]
     files["c16"] = data / "c16_records.json"
-    files["c16"].write_text(json.dumps([{"id": i + 1, "name": f"cust{i + 1}", "address": {"city": f"City{i + 1}", "zip": 1000 + i}}
-                                        for i in range(6)]), encoding="utf-8")
+    files["c16"].write_text(json.dumps(c16_source_rows()), encoding="utf-8")
     files["c16f"] = data / "c16_flat.json"
     files["c16f"].write_text(json.dumps([{"id": i + 1, "name": f"cust{i + 1}", "amount": (i + 1) * 2.5, "active": i % 2 == 0}
                                          for i in range(6)]), encoding="utf-8")
     files["c17"] = data / "c17_orders.xml"
     files["c17"].write_text("<orders>" + "".join(
-        f'<order id="{i + 1}"><customer>cust{i + 1}</customer><item>a{i + 1}</item><item>b{i + 1}</item></order>' for i in range(4))
-        + "</orders>", encoding="utf-8")
+        f'<order id="{o["id"]}"><customer>{o["customer"]}</customer>' + "".join(f"<item>{x}</item>" for x in o["items"]) + "</order>"
+        for o in c17_source_orders()) + "</orders>", encoding="utf-8")
     files["c17f"] = data / "c17_flat.xml"
     files["c17f"].write_text("<rows>" + "".join(f"<row><name>n{i + 1}</name><qty>{i + 1}</qty></row>" for i in range(4)) + "</rows>",
                              encoding="utf-8")
@@ -836,8 +845,51 @@ def case_c16(h: Harness, r: Report, files: dict) -> None:
     t = next(iter(tables(c).values()), {"headers": [], "rows": [], "types": {}})
     r.check("nested_object_loads", bool(seen.get("result")) and len(t["rows"]) == 6, _blocked(seen, c),
             "a JSON array of records with a nested object loads: the nested column is a Record column, expandable in Power Query")
-    r.check("nested_object_expandable_columns", {"address.city", "address.zip"} <= set(t["headers"]) or "address" in t["headers"],
-            t["headers"], "the nested object is kept: a Record column `address` (Expand gives address.city, address.zip)")
+    # Expected tables come from plain Python on the same list of dicts that wrote the file (no value is taken from the app).
+    source = c16_source_rows()
+    seen = h.run(h.controller(), files["c16"], kind="json", action="transform")
+    q = next(iter(seen["queries"].values()))
+    r.check("nested_object_headers", q["headers"] == ["id", "name", "address"], q["headers"],
+            "in Transform Data, before Expand, the table has the columns id, name, address (the nested object stays one Record column)")
+    r.check("nested_object_cells_before_expand",
+            _same_cells(q["preview_rows"], [{"id": d["id"], "name": d["name"], "address": d["address"]} for d in source], record_columns={"address"}),
+            f"{len(q['preview_rows'])} rows; address cells = {[type(x.get('address')).__name__ for x in q['preview_rows']]}",
+            "6 rows; id and name equal the source; every address cell is a Record whose fields equal the source dict (city, zip)")
+    r.check("nested_object_model_text", [row.get("address") for row in c._rows] == ["[Record]"] * len(source),
+            [row.get("address") for row in c._rows], "loaded into the model without expanding, the address column reads [Record] in each of the 6 rows (guess: the text Power BI shows is [Record])")
+    from analytics_studio.transformations import apply_transformations
+    from analytics_studio.file_import import parse_file
+    cand = parse_file(files["c16"])
+    expanded = apply_transformations(cand, [{"op": "expand_record_column", "column": "address", "fields": ["city", "zip"],
+                                             "new_names": ["address.city", "address.zip"]}])
+    want = [{"id": d["id"], "name": d["name"], "address.city": d["address"]["city"], "address.zip": d["address"]["zip"]} for d in source]
+    r.check("nested_object_expand_headers", list(expanded.headers) == ["id", "name", "address.city", "address.zip"], list(expanded.headers),
+            "after Expand (city, zip ticked, original name as prefix) the columns are id, name, address.city, address.zip")
+    r.check("nested_object_expand_cells", _same_cells(expanded.rows, want),
+            f"{len(expanded.rows)} rows; first={dict(expanded.rows[0]) if expanded.rows else None}",
+            "6 rows; every cell equals the plain-Python table: (i+1, cust{i+1}, City{i+1}, 1000+i)")
+
+
+def _same_cells(rows: list, expected: list[dict], record_columns: set[str] = frozenset(), table_columns: set[str] = frozenset()) -> bool:
+    """Cell by cell comparison with an expected table made by plain Python; a Record / Table cell is checked by its class and fields."""
+    from analytics_studio.power_query_values import NestedRecord, NestedTable
+
+    if len(rows) != len(expected):
+        return False
+    for row, want in zip(rows, expected):
+        if list(row.keys()) != list(want.keys()):
+            return False
+        for key, value in want.items():
+            cell = row[key]
+            if key in record_columns:
+                if not isinstance(cell, NestedRecord) or dict(cell) != value:
+                    return False
+            elif key in table_columns:
+                if not isinstance(cell, NestedTable) or [dict(x) for x in cell] != value:
+                    return False
+            elif cell != value or isinstance(cell, bool) != isinstance(value, bool):
+                return False
+    return True
 
 
 def case_c17(h: Harness, r: Report, files: dict) -> None:
@@ -851,7 +903,29 @@ def case_c17(h: Harness, r: Report, files: dict) -> None:
     t = next(iter(tables(c).values()), {"headers": [], "rows": [], "types": {}})
     r.check("attribute_and_repeated_elements_load", bool(seen.get("result")) and len(t["rows"]) == 4, _blocked(seen, c),
             "Xml.Tables loads the order table: attribute columns (Attribute:id), customer, and a nested table for the repeated item elements")
-    r.check("attribute_column_kept", any("id" in x for x in t["headers"]), t["headers"], "the attribute id is a column")
+    # Expected tables come from plain Python on the same list of orders that wrote the XML file (no value is taken from the app).
+    orders = c17_source_orders()
+    r.check("attribute_column_kept", "Attribute:id" in t["headers"], t["headers"], "the attribute id is a column named Attribute:id")
+    r.check("xml_headers", sorted(t["headers"]) == sorted(["customer", "item", "Attribute:id"]), t["headers"],
+            "columns: customer, item (repeated elements) and Attribute:id (tests/pq_xml_tables_answers.json: elements first, attributes after)")
+    want = [{"customer": o["customer"], "item": [{"Element:Text": x} for x in o["items"]], "Attribute:id": o["id"]} for o in orders]
+    seen = h.run(h.controller(), files["c17"], kind="xml", action="transform")
+    q = next(iter(seen["queries"].values()))
+    r.check("xml_cells_4_rows", _same_cells(q["preview_rows"], [{k: w[k] for k in q["headers"]} for w in want], table_columns={"item"}),
+            f"{len(q['preview_rows'])} rows; first={q['preview_rows'][0] if q['preview_rows'] else None}",
+            "4 rows; Attribute:id is text '1'..'4' (answer key: Attribute:id:text); customer cust1..cust4; "
+            "item is a Table cell per row holding 2 rows {Element:Text: a_i}, {Element:Text: b_i} in source order")
+    from analytics_studio.transformations import apply_transformations
+    from analytics_studio.file_import import parse_file
+    cand = parse_file(files["c17"])
+    expanded = apply_transformations(cand, [{"op": "expand_table_column", "column": "item", "fields": ["Element:Text"],
+                                             "new_names": ["item.Element:Text"]}])
+    flat = [{"customer": o["customer"], "item.Element:Text": x, "Attribute:id": o["id"]} for o in orders for x in o["items"]]
+    headers = [h for h in cand.headers]
+    flat = [{("item.Element:Text" if h == "item" else h): row[("item.Element:Text" if h == "item" else h)] for h in headers} for row in flat]
+    r.check("xml_expand_item_cells_8_rows", len(expanded.rows) == 8 and _same_cells(expanded.rows, flat),
+            f"{len(expanded.rows)} rows; headers={list(expanded.headers)}",
+            "after Expand of item to new rows: 8 rows, item values a1,b1,a2,b2,... in source order, the order id and customer repeated")
 
 
 def case_c18(h: Harness, r: Report, files: dict) -> None:
