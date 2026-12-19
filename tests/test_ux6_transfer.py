@@ -389,3 +389,68 @@ def test_sqlite_source_settings_keep_the_table_drop_down(qapp, root):
     assert dialog.windowTitle() == "Edit source settings"
     assert dialog.table_combo.currentData() == "orders"
     assert dialog.checked_sheets == ["orders"]
+
+
+# ------------------------------------------------------------------ DT-018: a refresh that loses a typed column
+
+
+def _refresh_book(path: Path, header: list[str], rows: list[list]) -> None:
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = "Sales"
+    sheet.append(header)
+    for row in rows:
+        sheet.append(row)
+    book.save(path)
+
+
+def _refresh_all(qapp, controller) -> list[str]:
+    messages: list[str] = []
+    with patch("analytics_studio.controller.QMessageBox.critical", new=lambda *a, **k: messages.append(str(a[2])) or 0), patch(
+        "analytics_studio.controller.QMessageBox.warning", new=lambda *a, **k: messages.append(str(a[2])) or 0
+    ):
+        controller.refresh_all_sources()
+        _spin(qapp, 20)
+    return messages
+
+
+def _load_sales(qapp, root: Path):
+    path = root / "refresh.xlsx"
+    rows = [[REGIONS[i % 4], i + 1] for i in range(4)]
+    _refresh_book(path, ["Region", "Units"], rows)
+    controller = _controller(qapp, root)
+    seen = _import(qapp, controller, path, lambda d: None, expected_kind="excel")
+    assert seen["result"] is True, seen["messages"]
+    return controller, path, rows
+
+
+def test_refresh_that_renames_a_typed_column_fails_with_the_column_named_and_keeps_the_last_good_data(qapp, root):
+    controller, path, rows = _load_sales(qapp, root)
+    before = _tables(controller)["Sales"]
+    assert before["headers"] == ["Region", "Units"]
+    _refresh_book(path, ["Area", "Units"], rows)  # the header Region is renamed on disk
+    messages = _refresh_all(qapp, controller)
+    assert any("The column 'Region' of the table wasn't found." in m for m in messages), messages
+    after = _tables(controller)["Sales"]
+    assert after["headers"] == ["Region", "Units"]
+    assert [[r["Region"], r["Units"]] for r in after["rows"]] == [[a, b] for a, b in rows]
+    # the error stays on the source: a later good file refreshes it again
+    _refresh_book(path, ["Region", "Units"], rows + [["North", 99]])
+    assert _refresh_all(qapp, controller) == []
+    assert len(_tables(controller)["Sales"]["rows"]) == len(rows) + 1
+
+
+def test_refresh_that_adds_a_column_still_works_for_a_new_import(qapp, root):
+    controller, path, rows = _load_sales(qapp, root)
+    _refresh_book(path, ["Region", "Units", "Notes"], [row + ["n"] for row in rows])
+    assert _refresh_all(qapp, controller) == []
+    assert _tables(controller)["Sales"]["headers"] == ["Region", "Units", "Notes"]
+
+
+def test_a_saved_project_without_import_rules_refreshes_a_renamed_header_as_before(qapp, root):
+    controller, path, rows = _load_sales(qapp, root)
+    for source in controller._project["data_sources"]:
+        source.pop("import_rules", None)  # a project saved before UX4.1: rules 1
+    _refresh_book(path, ["Area", "Units"], rows)
+    assert _refresh_all(qapp, controller) == []
+    assert _tables(controller)["Sales"]["headers"] == ["Area", "Units"]

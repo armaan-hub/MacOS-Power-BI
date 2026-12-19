@@ -21781,6 +21781,20 @@ class StudioController(QObject):
         ]
         self._refresh_sources(roots, refresh_all=True)
 
+    def _require_typed_columns_kept(self, source: dict[str, Any], refreshed: ImportCandidate) -> None:
+        """UX6.4 DT-018: a table imported under rules 2 or later has every column typed by its Changed Type step; a refresh
+        whose file lost one of them fails with "The column '<x>' of the table wasn't found." and the last good data stays
+        (from docs, not measured). A source without the rules-2 key (an old project) refreshes as before."""
+        if _source_import_rules(source) < IMPORT_RULES_CURRENT:
+            return
+        previous = self._raw_candidates.get(str(source.get("id", "")))
+        if previous is None:
+            return
+        present = set(refreshed.headers)
+        for header in previous.headers:
+            if header not in present:
+                raise ValueError(f"The column '{header}' of the table wasn't found.")
+
     def _refresh_sources(self, root_ids: list[str], *, refresh_all: bool) -> None:
         sources = self._project.get("data_sources", [])
         sources_by_id = {str(source["id"]): source for source in sources}
@@ -21905,6 +21919,7 @@ class StudioController(QObject):
                         expected_kind=kind,
                         import_rules=_source_import_rules(source),
                     )
+                    self._require_typed_columns_kept(source, raw)
                 if kind != "query":
                     raw.set_source_identity(
                         source_id,
