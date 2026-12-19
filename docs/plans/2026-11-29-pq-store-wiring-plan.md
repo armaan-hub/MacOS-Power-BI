@@ -1400,3 +1400,7 @@ Open: the class D groups CG-001/002/003/007/008/009/010/018 (next: a chart-fix t
 ## 13.223 UX5.3 cleaning wrong values (2026-12-19, iteration 540)
 CL-001 (Text Before / After / Between Delimiter with a missing delimiter: no refusal; measured tx2_84/83/112/365) and CL-002 (a new Custom Column keeps its inferred number/date/boolean type; M check follows Changed Type) fixed; class V sweep GAP 3 -> 0, total PASS 577 / GAP 4 / CRASH 0; old-project fixture tests/fixtures/ux53_old_project.npa unchanged; j04 column_added re-accepted (dark, light), gate PASS: pytest 117110 passed / 246 skipped / 54 xfailed in 1515 s, 831798 Power BI answers replayed DIFF 0 CRASH 0, journeys in the gate PASS.
 Open: CL-003 (Power BI probe), q01-q12, SHOULD: saved decimal_number Custom Column on a whole column shows 'M formula unavailable' (power_query_m.py:4246-4250).
+
+## 13.224 UX5.4 cleaning missing commands (2026-12-19, iteration 541)
+Extract, Date, Rounding, Format commands (one table, pq_column_commands.py) on Transform and Add Column, five Split Column items enabled; sweep PASS 577 -> 582, MISSING 53 -> 43; Thinker round 2 PASS, gate PASS (pytest 117197, 831798 Power BI answers DIFF 0 CRASH 0); no baseline re-accepted.
+Open: Statistics, CL-009 Standard/Scientific/Trigonometry/Information, Date Age/Week/Quarter/Year starts, End of Month on date/time, CL-006/013/014/020; names from docs, not measured.
