@@ -542,9 +542,9 @@ class FileImportTests(unittest.TestCase):
             {"id": None, "name": "", "active": False},
         ])
 
-    def test_json_rejects_nested_values_duplicate_keys_and_non_array_root(self) -> None:
+    def test_json_rejects_duplicate_keys_and_non_array_root(self) -> None:
+        # UX6.3: nested values are Record / List cells now (tests/test_ux6_nested.py); the other refusals stay.
         for name, payload in (
-            ("nested.json", '[{"id":1,"meta":{"x":2}}]'),
             ("duplicate.json", '[{"id":1,"id":2}]'),
             ("object.json", '{"id":1}'),
             ("mixed.json", '[{"id":1}, 2]'),
@@ -595,10 +595,9 @@ class FileImportTests(unittest.TestCase):
             {"id": "1", "name": "Ada"}, {"id": "2", "name": "Lin"},
         ])
 
-    def test_xml_rejects_attributes_nested_mixed_irregular_and_ambiguous_groups(self) -> None:
+    def test_xml_rejects_mixed_irregular_and_ambiguous_groups(self) -> None:
+        # UX6.3: attributes and nested elements are columns now (Xml.Tables, tests/pq_xml_tables_answers.json).
         invalid_xml = {
-            "attributes.xml": "<root><record id='1'><name>Ada</name></record></root>",
-            "nested.xml": "<root><record><id><value>1</value></id></record></root>",
             "mixed.xml": "<root><record><id>1</id>text</record></root>",
             "irregular.xml": (
                 "<root><record><id>1</id><name>A</name></record>"

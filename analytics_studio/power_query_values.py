@@ -33,6 +33,84 @@ def is_cell_error(value: Any) -> bool:
     return isinstance(value, PowerQueryCellError)
 
 
+# UX6.3: nested cells of a JSON / XML source (Power Query: Record, List, Table; from docs, not measured). The three kinds
+# are subclasses of the plain Python containers so a cell stays readable by plain code; the class says which M kind it is.
+MAX_NESTED_DEPTH = 64
+
+
+class NestedRecord(dict):
+    """An M Record cell: field name -> scalar or nested value."""
+
+
+class NestedList(list):
+    """An M List cell: scalars or nested values."""
+
+
+class NestedTable(list):
+    """An M Table cell: a list of NestedRecord rows."""
+
+
+NESTED_LABELS = {NestedRecord: "Record", NestedList: "List", NestedTable: "Table"}
+
+
+def is_nested_cell(value: Any) -> bool:
+    return isinstance(value, (NestedRecord, NestedList, NestedTable))
+
+
+def nested_kind(value: Any) -> str | None:
+    """"Record", "List" or "Table" for a nested cell, else None."""
+    if isinstance(value, NestedRecord):
+        return "Record"
+    if isinstance(value, NestedTable):
+        return "Table"
+    if isinstance(value, NestedList):
+        return "List"
+    return None
+
+
+def nested_cell_text(value: Any) -> str:
+    """The text of a nested cell in the editor grid: the kind word (Power Query shows Record / List / Table)."""
+    return nested_kind(value) or ""
+
+
+def nested_model_text(value: Any) -> str:
+    """The text a nested cell takes when the table is loaded into the model: [Record] / [List] / [Table]."""
+    return f"[{nested_kind(value)}]"
+
+
+def to_nested(value: Any, depth: int = 0) -> Any:
+    """Convert a decoded JSON value: dict -> NestedRecord, list -> NestedList, scalars unchanged."""
+    if depth > MAX_NESTED_DEPTH:
+        raise ValueError("The nested values go deeper than the supported depth.")
+    if isinstance(value, dict) and not isinstance(value, NestedRecord):
+        return NestedRecord((key, to_nested(item, depth + 1)) for key, item in value.items())
+    if isinstance(value, list) and not isinstance(value, (NestedList, NestedTable)):
+        return NestedList(to_nested(item, depth + 1) for item in value)
+    return value
+
+
+def _is_scalar_cell_value(value: Any) -> bool:
+    if value is None or isinstance(value, (str, bool, int, date, datetime, time)):
+        return True
+    if isinstance(value, Decimal):
+        return value.is_finite()
+    if isinstance(value, float):
+        return value == value and value not in {float("inf"), float("-inf")}
+    return False
+
+
+def _is_supported_nested(value: Any, depth: int = 0) -> bool:
+    if depth > MAX_NESTED_DEPTH:
+        return False
+    if isinstance(value, NestedRecord):
+        return all(isinstance(key, str) and _is_supported_nested(item, depth + 1) for key, item in value.items())
+    if isinstance(value, NestedTable):
+        return all(isinstance(row, NestedRecord) and _is_supported_nested(row, depth + 1) for row in value)
+    if isinstance(value, NestedList):
+        return all(_is_supported_nested(item, depth + 1) for item in value)
+    return _is_scalar_cell_value(value)
+
+
 def cell_to_text(value: Any, *, null_text: str = "") -> str:
     """Render a supported scalar at a text boundary without erasing its source value."""
     if value is None:
@@ -47,11 +125,15 @@ def cell_to_text(value: Any, *, null_text: str = "") -> str:
         return str(value)
     if isinstance(value, (str, int, float)):
         return str(value)
+    if is_nested_cell(value):
+        return nested_model_text(value)
     raise TypeError(f"Unsupported table cell value: {type(value).__name__}.")
 
 
 def is_supported_cell_value(value: Any) -> bool:
     """Return whether a cell uses the JSON-like scalar, temporal, or error contract."""
+    if is_nested_cell(value):
+        return _is_supported_nested(value)
     if value is None or isinstance(value, (str, bool, int, date, datetime, time)):
         return True
     if isinstance(value, Decimal):
@@ -96,6 +178,8 @@ def cell_key(value: Any) -> tuple[Any, ...]:
             value.target_type, value.culture, value.row,
             value.source_rows, value.source_rows_truncated,
         )
+    if is_nested_cell(value):
+        return ("nested", nested_kind(value), repr(value))
     if isinstance(value, bool):
         return ("boolean", value)
     if isinstance(value, (int, float, Decimal)):

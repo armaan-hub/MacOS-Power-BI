@@ -31,9 +31,13 @@ import zlib
 from xml.etree import ElementTree
 
 from analytics_studio.power_query_values import (
+    MAX_NESTED_DEPTH,
     MAX_SOURCE_LINEAGE_ROWS,
+    NestedRecord,
+    NestedTable,
     PowerQueryCellError,
     cell_to_text,
+    to_nested,
 )
 
 
@@ -1728,7 +1732,7 @@ def _parse_json(
                 control.check_cancelled()
             _check_row_limit(row_index)
             if not isinstance(record, dict):
-                raise FileImportError(f"JSON row {row_index} must be an object with scalar values.")
+                raise FileImportError(f"JSON row {row_index} must be an object.")
             for key, value in record.items():
                 if not isinstance(key, str):
                     raise FileImportError(f"JSON row {row_index} has an invalid column name.")
@@ -1744,9 +1748,13 @@ def _parse_json(
                     headers.append(header)
                     _check_column_limit(len(headers))
                 if not _is_json_scalar(value):
-                    raise FileImportError(
-                        f"JSON row {row_index}, field {key!r} is nested; only scalar values are supported."
-                    )
+                    # UX6.3: a nested object is a Record cell, an array a List cell (Power Query, from docs, not measured).
+                    if not isinstance(value, (dict, list)):
+                        raise FileImportError(f"JSON row {row_index}, field {key!r} has an unsupported value.")
+                    try:
+                        record[key] = to_nested(value)
+                    except ValueError as exc:
+                        raise FileImportError(f"JSON row {row_index}, field {key!r}: {exc}") from exc
             _check_cell_limit(row_index, len(headers))
             rows.append({header_by_key[key]: value for key, value in record.items()})
             if control is not None and row_index % _PROGRESS_ROW_INTERVAL == 0:
@@ -1763,7 +1771,7 @@ def _parse_json(
     if not rows:
         raise FileImportError("JSON import requires a non-empty top-level array of objects.")
     if not headers:
-        raise FileImportError("JSON records must contain at least one scalar field.")
+        raise FileImportError("JSON records must contain at least one field.")
     for row_index, row in enumerate(rows, 1):
         if control is not None:
             control.check_cancelled()
@@ -1899,11 +1907,7 @@ def _parse_xml(
             if event == "start":
                 parent = stack[-1] if stack else None
                 if parent is None:
-                    root = element
-                    if root.attrib:
-                        raise FileImportError(
-                            "XML attributes are not supported; use scalar child elements for fields."
-                        )
+                    root = element  # UX6.3: attributes of the root element are not part of the record table
                 elif parent is root:
                     if record_tag is None:
                         record_tag = element.tag
@@ -1911,25 +1915,8 @@ def _parse_xml(
                         raise FileImportError(
                             "XML contains multiple record groups; use one repeated record tag under the root."
                         )
-                    if element.attrib:
-                        raise FileImportError(
-                            f"XML record {len(rows) + 1} has attributes; attributes are not supported."
-                        )
-                elif len(stack) == 2:
-                    unsupported_attributes = set(element.attrib) - {xsi_nil}
-                    if unsupported_attributes:
-                        raise FileImportError(
-                            f"XML field {_local_name(element.tag)!r} has attributes; attributes are not supported."
-                        )
-                    nil_value = element.attrib.get(xsi_nil)
-                    if nil_value is not None and nil_value.casefold() not in {"true", "1", "false", "0"}:
-                        raise FileImportError(
-                            f"XML field {_local_name(element.tag)!r} has an invalid xsi:nil value."
-                        )
-                else:
-                    raise FileImportError(
-                        "XML nested fields are not supported; use scalar child elements."
-                    )
+                elif len(stack) > MAX_NESTED_DEPTH:
+                    raise FileImportError("XML nesting exceeds the supported depth.")
                 stack.append(element)
                 continue
 
@@ -1937,17 +1924,12 @@ def _parse_xml(
             if parent is root:
                 row_index = len(rows) + 1
                 _check_row_limit(row_index)
-                fields = list(element)
-                if not fields:
-                    raise FileImportError(f"XML record {row_index} has no scalar child fields.")
-                if (element.text or "").strip() or any((field.tail or "").strip() for field in fields):
+                if (element.text or "").strip() or any((field.tail or "").strip() for field in element):
                     raise FileImportError(f"XML record {row_index} contains mixed content.")
-
-                field_names = [_local_name(field.tag) for field in fields]
-                if len(set(field_names)) != len(field_names):
-                    raise FileImportError(
-                        f"XML record {row_index} has field names that collide after namespace removal."
-                    )
+                values = _xml_instance_cells(element, xsi_nil, 0, f"XML record {row_index}")
+                if not values:
+                    raise FileImportError(f"XML record {row_index} has no fields.")
+                field_names = list(values)
                 if headers is None:
                     headers = field_names
                     _check_column_limit(len(headers))
@@ -1955,15 +1937,6 @@ def _parse_xml(
                     raise FileImportError(
                         f"XML record {row_index} has a different ordered field structure."
                     )
-
-                values: dict[str, Any] = {}
-                for header, field in zip(headers, fields):
-                    nil_value = field.attrib.get(xsi_nil, "false").casefold() in {"true", "1"}
-                    if nil_value and ((field.text or "").strip() or len(field)):
-                        raise FileImportError(
-                            f"XML field {header!r} is marked nil but contains a value."
-                        )
-                    values[header] = None if nil_value else field.text or ""
                 rows.append(values)
                 _check_cell_limit(len(rows), len(headers))
                 if control is not None and row_index % _PROGRESS_ROW_INTERVAL == 0:
@@ -1990,6 +1963,56 @@ def _parse_xml(
             })
         rows = normalized_rows
     return ImportCandidate("xml", normalized_headers, rows, options, [])
+
+
+def _xml_instance_cells(
+    element: ElementTree.Element,
+    xsi_nil: str,
+    depth: int,
+    where: str,
+) -> dict[str, Any]:
+    """The cells of one XML element as Xml.Tables shapes them (rules measured in tests/pq_xml_tables_answers.json).
+
+    One column per child-name group (a group of one simple leaf is a text cell; any other group is a nested Table of
+    its instances), then one ``Attribute:<name>`` column per attribute. An element with no child elements gets an
+    ``Element:Text`` column (null when the text is blank).
+    """
+    if depth > MAX_NESTED_DEPTH:
+        raise FileImportError("XML nesting exceeds the supported depth.")
+    cells: dict[str, Any] = {}
+    children = list(element)
+    groups: dict[str, list[ElementTree.Element]] = {}
+    for child in children:
+        groups.setdefault(_local_name(child.tag), []).append(child)
+    attributes = [(name, value) for name, value in element.attrib.items() if name != xsi_nil]
+    if not children and ((element.text or "").strip() or not attributes):
+        cells["Element:Text"] = element.text if (element.text or "").strip() else None
+    for name, instances in groups.items():
+        first = instances[0]
+        if len(instances) == 1 and not len(first) and not (set(first.attrib) - {xsi_nil}):
+            nil_text = first.attrib.get(xsi_nil)
+            if nil_text is not None and nil_text.casefold() not in {"true", "1", "false", "0"}:
+                raise FileImportError(f"XML field {name!r} has an invalid xsi:nil value.")
+            is_nil = nil_text is not None and nil_text.casefold() in {"true", "1"}
+            if is_nil and (first.text or "").strip():
+                raise FileImportError(f"XML field {name!r} is marked nil but contains a value.")
+            cells[name] = None if is_nil else first.text or ""
+            continue
+        table_rows = [_xml_instance_cells(instance, xsi_nil, depth + 1, where) for instance in instances]
+        columns: list[str] = []
+        for table_row in table_rows:
+            columns.extend(key for key in table_row if key not in columns)
+        cells[name] = NestedTable(
+            NestedRecord((key, table_row.get(key)) for key in columns) for table_row in table_rows
+        )
+    seen_attributes: set[str] = set()
+    for name, value in attributes:
+        column = f"Attribute:{_local_name(name)}"
+        if column in seen_attributes:
+            raise FileImportError(f"{where} has attribute names that collide after namespace removal.")
+        seen_attributes.add(column)
+        cells[column] = value
+    return cells
 
 
 def _reject_unsafe_xml_markup(content: bytes, part_name: str) -> None:

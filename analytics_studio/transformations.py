@@ -215,6 +215,7 @@ from analytics_studio.power_query_values import (
     cell_key,
     cell_to_text,
     is_cell_error,
+    is_nested_cell,
     is_supported_cell_value,
 )
 
@@ -2026,6 +2027,9 @@ def infer_column_types(
     inferred = {header: "text" for header in headers}
     sample = rows[:sample_size]
     for header in headers:
+        if any(is_nested_cell(row.get(header)) for row in rows):
+            inferred[header] = "any"  # UX6.3: a column of Record / List / Table cells (Power Query: type any, from docs)
+            continue
         sample_cells = [
             row.get(header, "") for row in sample
             if row.get(header, "") not in (None, "")
