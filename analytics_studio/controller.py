@@ -3420,6 +3420,10 @@ class StudioController(QObject):
             return answer.message if isinstance(answer, route.RouteRefusal) else ""
         if well_name in self._STORE_VALUE_WELLS:
             return "A visual of a large table needs a DAX measure in its value well, not a column."
+        if well_name == "Small multiples":
+            # UX6.2: the large-table engine answers one group per measure, so a panel per value would need a second grouping field
+            return (f"{title}: Small multiples are not available on a large table yet "
+                    "(the large-table engine groups by one field, and the panels would be a second one).")
         pie_category = vtype in {"pie", "donut"} and well_name == "Legend"  # UX2.2: a pie's category is its Legend
         if well_name in self._STORE_LEGEND_WELLS and not pie_category:
             return f"{title} uses more than one grouping field, which large tables do not support yet."
@@ -6717,6 +6721,17 @@ class StudioController(QObject):
 
         rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
         source_rows = rows_by_table.get(bound_table_id, [])
+        date_members: dict[tuple[Any, ...], set[Any]] | None = None
+        date_order: dict[tuple[Any, ...], tuple[str, tuple]] | None = None
+        if (
+            row_binding and row_binding[0] == bound_table_id and not _visual_measure_name(row_field)
+            and self._model_column_type(bound_table_id, row_field) in {"date", "datetime"}
+        ):
+            # UX6.2 CG-008: a Date field in Rows groups by year, or by month when every day is in one year, as a chart's Date axis does
+            # (Power BI's date hierarchy shows the Year level first; from docs, not measured)
+            grouped_dates = _date_axis_groups(source_rows, row_field)
+            if grouped_dates is not None:
+                source_rows, date_members, date_order = grouped_dates
 
         from collections import defaultdict
         from decimal import Decimal
@@ -6773,6 +6788,8 @@ class StudioController(QObject):
                     counts[key] += 1
             if measure_name:
                 for key, (row_raw_values, column_raw_values) in raw_values_by_cell.items():
+                    if date_members is not None:  # the group's own days, not the group label
+                        row_raw_values = set().union(*(date_members.get(cell_key(value), {value}) for value in row_raw_values))
                     filters = {row_field: row_raw_values}
                     if column_field:
                         filters[column_field] = column_raw_values
@@ -6793,7 +6810,7 @@ class StudioController(QObject):
             value_cells[value_field] = dict(grouped)
             error_cells[value_field] = errors
 
-        row_model_order = self._active_model_column_sort_order(
+        row_model_order = date_order if date_order is not None else self._active_model_column_sort_order(
             row_binding[0] if row_binding else "", row_field, bound_table_id, row_values,
         )
         column_model_order = self._active_model_column_sort_order(
@@ -6836,8 +6853,9 @@ class StudioController(QObject):
             highlight_rows, _, _ = self._report_filter_context(
                 visual_name, include_highlights=True
             )
+            day_group = {raw: key for key, raws in (date_members or {}).items() for raw in raws}  # a day's group key
             highlighted_categories = {
-                cell_key(row.get(row_field))
+                day_group.get(row.get(row_field), cell_key(row.get(row_field)))
                 for row in highlight_rows.get(bound_table_id, [])
             }
 

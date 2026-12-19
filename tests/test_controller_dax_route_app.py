@@ -1390,6 +1390,23 @@ def test_whole_number_group_by_two_fields_and_too_many_groups_are_refused(
         visual_store.remove_visual(visual["id"])
 
 
+def test_small_multiples_on_a_large_table_is_refused_with_its_own_name(
+    visual_pages: dict[str, Any], visual_store: StudioController
+) -> None:
+    """UX6.2: the store groups by one field, so the Small multiples well names the limit (it said 'more than one grouping field')."""
+    for visual_type in ("column", "stackedColumn", "bar", "line"):
+        title = f"SM {visual_type}"
+        visual_store.add_visual(visual_type, title, 0, 0, 300, 200)
+        visual = _visual_of(visual_store, title)
+        try:
+            visual_store.add_field_to_well("Small multiples", "region")
+            assert visual_store.statusMessage.startswith(f"{title}: Small multiples are not available on a large table yet")
+            assert not visual.get("fields", {}).get("Small multiples")
+            assert visual_store.visualPanels(title) == {"panels": [], "more": 0}
+        finally:
+            visual_store.remove_visual(visual["id"])
+
+
 def test_add_field_to_well_rules_for_a_large_table(
     visual_pages: dict[str, Any], visual_store: StudioController
 ) -> None:

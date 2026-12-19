@@ -344,3 +344,45 @@ def test_a_saved_pie_with_two_legend_fields_opens_with_the_same_slices(tmp_path:
     for region, _product, sales, _cost in ROWS:
         want[region] = want.get(region, 0.0) + sales
     assert slices == want and visual["fields"]["Legend"] == ["Region", "Product"]
+
+
+# ---- CG-008: a Date field in a matrix's Rows groups by year ----
+
+def test_matrix_with_a_date_in_rows_groups_by_year_and_by_month_within_one_year(tmp_path: Path) -> None:
+    """The sweep's matrix_S03 listed 72 rows for 2 years. A Date in Rows groups like a chart's Date axis: by year, or by month when every day is
+    in one year (Power BI's date hierarchy shows Year first; from docs, not measured). Expected sums are plain Python on the rows."""
+    days = [("2024-03-05", 10), ("2024-07-01", 5), ("2025-01-20", 7), ("2025-01-21", 3), ("2025-11-02", 1)]
+    csv_text = "When,Sales\n" + "".join(f"{d},{n}\n" for d, n in days)
+    controller = _controller_from(tmp_path, csv_text)
+    controller.add_visual("matrix", "dates", 40, 40, 360, 240)
+    controller.add_field_to_well("Rows", "When")
+    controller.add_field_to_well("Values", "Sales")
+    data = controller.visualMatrixData("dates")
+    want = {}
+    for day, amount in days:
+        want[day[:4]] = want.get(day[:4], 0) + amount
+    texts = [[str(c) for c in row["values"]] for row in data["rows"]]
+    assert [r[0] for r in texts] == ["2024", "2025"] and data["total_rows"] == 2
+    assert {r[0]: float(r[1].replace(",", "")) for r in texts} == {k: float(v) for k, v in want.items()}
+
+
+def test_matrix_with_a_date_in_one_year_groups_by_month(tmp_path: Path) -> None:
+    days = [("2024-03-05", 10), ("2024-03-20", 5), ("2024-07-01", 7)]
+    csv_text = "When,Sales\n" + "".join(f"{d},{n}\n" for d, n in days)
+    controller = _controller_from(tmp_path, csv_text)
+    controller.add_visual("matrix", "months", 40, 40, 360, 240)
+    controller.add_field_to_well("Rows", "When")
+    controller.add_field_to_well("Values", "Sales")
+    rows = controller.visualMatrixData("months")["rows"]
+    texts = [[str(c) for c in row["values"]] for row in rows]
+    assert {r[0]: float(r[1].replace(",", "")) for r in texts} == {"Mar": 15.0, "Jul": 7.0}
+    assert [r[0] for r in texts] == ["Mar", "Jul"]  # calendar order
+
+
+def _controller_from(tmp_path: Path, csv_text: str) -> StudioController:
+    app = QApplication.instance() or QApplication(["ux6 charts"])
+    source = tmp_path / "dates.csv"
+    source.write_text(csv_text, encoding="utf-8")
+    controller = StudioController(app, QSettings(str(tmp_path / "d.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(source, parse_file(source))
+    return controller
