@@ -155,7 +155,8 @@ def test_gauge_value_minimum_and_target_text_default_maximum_has_none(app: QAppl
     assert data["value"] == 47.0 and data["value_text"] == "47.00"
     assert data["minimum"] == 10.0 and data["minimum_text"] == "10"
     assert data["target"] == 25.0 and data["target_text"] == "25"
-    assert data["maximum"] == 47.0 and "maximum_text" not in data  # default maximum: raw label
+    # UX5.5 CG-013: with no Max the gauge maximum is twice the value (Learn, gauge charts; from docs, not measured)
+    assert data["maximum"] == 94.0 and "maximum_text" not in data  # default maximum: raw label
 
 
 def test_gauge_without_a_format_has_no_text_keys(app: QApplication, tmp_path: Path) -> None:

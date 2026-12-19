@@ -5284,7 +5284,7 @@ class StudioController(QObject):
         result = {
             "value": float(value),
             "minimum": float(minimum) if minimum is not None else 0.0,
-            "maximum": float(maximum) if maximum is not None else float(max(Decimal(1), value)),
+            "maximum": float(maximum) if maximum is not None else float(max(Decimal(1), value * 2)),  # UX5.5 CG-013: no Max = twice the value
             "target": float(target) if target is not None else None,
             "has_value": True,
         }

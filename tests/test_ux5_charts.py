@@ -249,3 +249,16 @@ def test_type_switch_to_slicer_lists_the_regions_and_card_shows_the_total(tmp_pa
     visual = _switch(controller, "card")
     expected = sum(_plain_totals(MULTI_CSV, "Region", "Sales").values())
     assert float(controller.visualCardData(visual["title"])["value"].replace(",", "")) == expected
+
+
+def test_gauge_without_a_maximum_ends_at_twice_the_value(tmp_path) -> None:
+    """CG-013: with no Max field the gauge maximum is twice the value (Learn, gauge charts; from docs, not measured); the app
+    set the maximum equal to the value, so the needle sat at the end."""
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    controller.add_visual("gauge", "CG013", 40, 40, 360, 240)
+    controller.add_field_to_well("Value", "Sales")
+    total = sum(_plain_totals(MULTI_CSV, "Region", "Sales").values())
+    data = controller.visualGaugeData("CG013")
+    assert data["value"] == total and data["maximum"] == 2 * total
