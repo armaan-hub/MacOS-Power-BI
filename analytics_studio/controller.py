@@ -24691,8 +24691,8 @@ class StudioController(QObject):
         fields = visual.get("fields", {})
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         if visual.get("type") in {"pie", "donut"}:
-            if fields.get("Details"):
-                return series  # UX2.2: slices of a Legend + Details pie stay grouped by the Legend (they share a colour)
+            # UX6.1 CG-001: a Legend + Details pie is sorted by value too (largest slice first; from docs, not measured). A slice keeps
+            # its Legend colour through its own colorIndex, so the slices of one Legend value share a colour wherever they sit.
             axis_well = "Legend"
         else:
             axis_well = "X-axis"

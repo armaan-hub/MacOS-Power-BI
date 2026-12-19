@@ -441,3 +441,29 @@ def test_ribbon_draws_a_value_axis_over_its_tallest_column(app) -> None:
         assert all("%" not in text for text in ticks), ticks
     finally:
         view.close()
+
+
+# ---- CG-001 (S13): a Legend + Details pie or donut is sorted largest first, slices keep their Legend colour ----
+
+@pytest.mark.parametrize("v_type", ["pie", "donut"])
+def test_pie_with_legend_and_details_is_sorted_largest_first(tmp_path, v_type) -> None:
+    """CG-001. A pie or donut split by a Legend and Details field: slices largest first (Learn, "Change how a chart is sorted in a Power BI
+    report", from docs, not measured). They were listed by Legend then Details. A slice keeps the colour of its Legend value."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_ux2_chart_axis_wells import _chart, _controller
+
+    csv_text = "Region,Channel,Sales\nEast,Online,10\nEast,Store,50\nNorth,Online,100\nNorth,Store,5\nWest,Online,20\nWest,Store,25\n"
+    controller = _controller(tmp_path, csv_text)
+    series = _chart(controller, v_type, f"CG001 {v_type} details", [("Legend", "Region"), ("Details", "Channel"), ("Y-axis", "Sales")])
+    totals: dict[str, float] = {}
+    colour_of_region: dict[str, set[object]] = {}
+    for region, channel, sales in (line.split(",") for line in csv_text.splitlines()[1:]):
+        totals[f"{region} / {channel}"] = float(sales)
+    assert [(row["label"], row["value"]) for row in series] == sorted(totals.items(), key=lambda item: -item[1])
+    for row in series:
+        colour_of_region.setdefault(str(row["label"]).split(" / ")[0], set()).add(row["colorIndex"])
+    assert all(len(indexes) == 1 for indexes in colour_of_region.values()), colour_of_region
+    assert len({next(iter(i)) for i in colour_of_region.values()}) == 3
