@@ -28,6 +28,8 @@ from analytics_studio.web_import import (
     fetch_web_payload,
     parse_web_payload,
     read_web_source,
+    NOT_ENCRYPTED_NOTE,
+    is_local_http_url,
     validate_web_url,
 )
 
@@ -77,6 +79,15 @@ class WebImportDialog(QDialog):
             self.url_edit.setText(str(initial_connection.get("url", "")))
         form.addRow("URL", self.url_edit)
         layout.addLayout(form)
+
+        # UX6.4 DT-019: an http:// address on this computer is allowed; the dialog says it is not encrypted.
+        self.insecure_label = QLabel(NOT_ENCRYPTED_NOTE)
+        self.insecure_label.setObjectName("webNotEncryptedNote")
+        self.insecure_label.setStyleSheet("color: #8a5a00; padding: 2px 0;")
+        self.insecure_label.setVisible(False)
+        layout.addWidget(self.insecure_label)
+        self.url_edit.textChanged.connect(self._update_insecure_note)
+        self._update_insecure_note()
 
         self.connection_note = QLabel(
             "Supports anonymous HTTPS GET for CSV, JSON, XML, Excel, Parquet, and static HTML tables. "
@@ -185,6 +196,9 @@ class WebImportDialog(QDialog):
             self.transform_button,
             reason if self.allow_transform else "Transform data is not offered when editing this source.",
         )
+
+    def _update_insecure_note(self, *_args) -> None:
+        self.insecure_label.setVisible(is_local_http_url(self.url_edit.text()))
 
     def _connect(self) -> None:
         if self._busy:

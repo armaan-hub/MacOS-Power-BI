@@ -2613,6 +2613,16 @@ def _source_import_rules(source: dict[str, Any]) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 1 else 1
 
 
+def _import_steps_entry(candidate: ImportCandidate) -> dict[str, bool]:
+    """UX6.4 DT-020: a new Parquet, JSON, XML or SQLite import (rules 2 or later) shows Source and Navigation in Transform Data.
+    A source record without the key (a saved query) keeps its step list."""
+    from analytics_studio.import_steps import IMPORT_STEPS_KINDS
+
+    if candidate.kind in IMPORT_STEPS_KINDS and candidate.import_rules >= IMPORT_RULES_CURRENT:
+        return {"import_steps": True}
+    return {}
+
+
 def _import_rules_entry(rules: int) -> dict[str, int]:
     """The ``import_rules`` key a record carries: only a table imported under rules 2 or later writes it."""
     return {"import_rules": int(rules)} if rules and int(rules) >= IMPORT_RULES_CURRENT else {}
@@ -10804,6 +10814,7 @@ class StudioController(QObject):
             "parser_options": dict(candidate.options),
             "transform_steps": [],
             **_import_rules_entry(candidate.import_rules),
+            **_import_steps_entry(candidate),
         }
 
     def _import_file_path(
@@ -10990,6 +11001,7 @@ class StudioController(QObject):
             "parser_options": dict(parsed.options),
             "transform_steps": transform_steps,
             **_import_rules_entry(parsed.import_rules),
+            **(_import_steps_entry(parsed) if existing_source is None or "import_steps" in existing_source else {}),
         }
         updated_sources = []
         source_replaced = False

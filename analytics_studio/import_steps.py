@@ -18,6 +18,7 @@ from analytics_studio.transformations import (
 
 SOURCE_ROW_NAME = "Source"
 NAVIGATION_ROW_NAME = "Navigation"
+IMPORT_STEPS_KINDS = frozenset({"parquet", "json", "xml", "sqlite"})
 GENERATED_ROW_TOOLTIP = (
     "Generated from the data source. It cannot be deleted, renamed or moved."
 )
@@ -88,6 +89,21 @@ def import_display_rows(source_record: Any) -> list[tuple[str, str]]:
                 NAVIGATION_ROW_NAME,
                 f'Source{{[Item={_m_text(sheet)},Kind="Sheet"]}}[Data]',
             ))
+        return rows
+    if kind in IMPORT_STEPS_KINDS and source_record.get("import_steps") is True:
+        # UX6.4 DT-020: a new Parquet, JSON, XML or SQLite import starts with Source and Navigation, as Power BI shows them
+        # (the M text is from docs, not measured). A saved query without the key keeps its list.
+        location = f"File.Contents({_m_text(path)})"
+        if kind == "parquet":
+            return [(SOURCE_ROW_NAME, f"Parquet.Document({location})"), (NAVIGATION_ROW_NAME, "Source")]
+        if kind == "json":
+            return [(SOURCE_ROW_NAME, f"Json.Document({location})"), (NAVIGATION_ROW_NAME, "Table.FromRecords(Source)")]
+        if kind == "xml":
+            return [(SOURCE_ROW_NAME, f"Xml.Tables({location})"), (NAVIGATION_ROW_NAME, "Source{0}[Table]")]
+        table = str(options.get("table_name") or "").strip()
+        rows = [(SOURCE_ROW_NAME, f"Sqlite.Database({location}, [CreateNavigationProperties=true])")]
+        if table:
+            rows.append((NAVIGATION_ROW_NAME, f'Source{{[Name={_m_text(table)},Kind="Table"]}}[Data]'))
         return rows
     if kind == "csv" and options.get("has_header") is False:
         delimiter = str(options.get("delimiter", ","))

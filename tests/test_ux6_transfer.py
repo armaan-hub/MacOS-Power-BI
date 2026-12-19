@@ -454,3 +454,215 @@ def test_a_saved_project_without_import_rules_refreshes_a_renamed_header_as_befo
     _refresh_book(path, ["Area", "Units"], rows)
     assert _refresh_all(qapp, controller) == []
     assert _tables(controller)["Sales"]["headers"] == ["Area", "Units"]
+
+
+# ------------------------------------------------------------------ DT-019: http:// for the local machine only
+
+CSV_ROWS = [[REGIONS[i % 4], i + 1] for i in range(5)]
+
+
+def _serve_csv(root: Path):
+    import functools
+    import http.server
+    import threading
+
+    (root / "served.csv").write_text("Region,Units\n" + "".join(f"{a},{b}\n" for a, b in CSV_ROWS), encoding="utf-8")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root))
+    handler.log_message = lambda *a, **k: None  # type: ignore[attr-defined]
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def test_http_is_accepted_for_localhost_only_and_never_with_credentials():
+    from analytics_studio.web_import import WebImportError, is_local_http_url, validate_web_url
+
+    assert validate_web_url("http://127.0.0.1:8080/a.csv") == "http://127.0.0.1:8080/a.csv"
+    assert validate_web_url("http://localhost/a.csv?x=1") == "http://localhost/a.csv?x=1"
+    assert validate_web_url("http://[::1]:9/a.csv") == "http://[::1]:9/a.csv"
+    assert validate_web_url("https://data.example.test/a.csv") == "https://data.example.test/a.csv"
+    for bad in (
+        "http://data.example.test/a.csv",
+        "http://127.0.0.1.evil.test/a.csv",
+        "http://192.168.1.5/a.csv",
+        "http://user:pw@127.0.0.1/a.csv",
+        "http://127.0.0.1/a.csv#frag",
+        "ftp://127.0.0.1/a.csv",
+    ):
+        with pytest.raises(WebImportError):
+            validate_web_url(bad)
+    assert is_local_http_url("http://localhost:3/x") and not is_local_http_url("https://localhost/x")
+    assert not is_local_http_url("http://example.test/x")
+
+
+def test_a_redirect_never_leaves_a_local_http_address_for_a_remote_http_one_nor_comes_from_a_remote_one():
+    from urllib.request import Request
+
+    from analytics_studio import web_import
+
+    handler = web_import._HttpsOnlyRedirectHandler()
+    with pytest.raises(web_import.WebImportError):
+        handler.redirect_request(Request("http://127.0.0.1:5/a"), None, 302, "Found", {}, "http://data.example.test/b")
+    with pytest.raises(web_import.WebImportError):
+        handler.redirect_request(Request("https://data.example.test/a"), None, 302, "Found", {}, "http://127.0.0.1:5/b")
+    assert handler.redirect_request(Request("http://127.0.0.1:5/a"), None, 302, "Found", {}, "http://127.0.0.1:5/b") is not None
+
+
+def test_web_dialog_loads_a_local_http_csv_and_says_it_is_not_encrypted(qapp, root):
+    from analytics_studio.web_import_dialog import WebImportDialog
+
+    server = _serve_csv(root)
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/served.csv"
+        dialog = WebImportDialog()
+        dialog.show()
+        assert not dialog.insecure_label.isVisible()
+        QTest.keyClicks(dialog.url_edit, url)
+        _spin(qapp)
+        assert dialog.insecure_label.isVisible()
+        assert dialog.insecure_label.text() == "This address is not encrypted (local only)"
+        QTest.mouseClick(dialog.connect_button, Qt.MouseButton.LeftButton)
+        _spin(qapp, 20)
+        assert dialog.object_combo.count() == 1, dialog.status_label.text()
+        assert dialog.preview_model.rowCount() == len(CSV_ROWS)
+        SHOT_DIR.mkdir(parents=True, exist_ok=True)
+        assert dialog.grab().save(str(SHOT_DIR / "dt019_web_local_http_light.png"))
+        QTest.mouseClick(dialog.import_button, Qt.MouseButton.LeftButton)
+        _spin(qapp, 20)
+        assert dialog.result() == QDialog.DialogCode.Accepted
+        assert dialog.url == url
+        assert [[r["Region"], r["Units"]] for r in dialog.candidate.rows] == [[a, str(b)] for a, b in CSV_ROWS]  # a CSV cell is text
+        dialog.url_edit.setText("https://data.example.test/a.csv")
+        _spin(qapp)
+        assert not dialog.insecure_label.isVisible()
+    finally:
+        server.shutdown()
+
+
+def test_web_dialog_refuses_a_remote_http_address_with_the_https_message(qapp):
+    from analytics_studio.web_import_dialog import WebImportDialog
+
+    dialog = WebImportDialog()
+    dialog.url_edit.setText("http://data.example.test/a.csv")
+    dialog._connect()
+    assert "HTTPS" in dialog.status_label.text()
+    assert dialog.object_combo.count() == 0
+
+
+# ------------------------------------------------------------------ DT-020: Source and Navigation for Parquet, JSON, XML, SQLite
+
+import json  # noqa: E402
+
+DT20_ROWS = [{"Region": REGIONS[i % 4], "Units": i + 1} for i in range(3)]
+
+
+def _dt20_files(root: Path) -> dict[str, Path]:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    files = {"parquet": root / "t.parquet", "json": root / "t.json", "xml": root / "t.xml", "sqlite": root / "t.sqlite"}
+    pq.write_table(pa.table({"Region": [r["Region"] for r in DT20_ROWS], "Units": [r["Units"] for r in DT20_ROWS]}), files["parquet"])
+    files["json"].write_text(json.dumps(DT20_ROWS), encoding="utf-8")
+    files["xml"].write_text(
+        "<rows>" + "".join(f"<row><Region>{r['Region']}</Region><Units>{r['Units']}</Units></row>" for r in DT20_ROWS) + "</rows>",
+        encoding="utf-8",
+    )
+    con = sqlite3.connect(files["sqlite"])
+    con.execute("CREATE TABLE sales (Region TEXT, Units INTEGER)")
+    con.executemany("INSERT INTO sales VALUES (?, ?)", [(r["Region"], r["Units"]) for r in DT20_ROWS])
+    con.commit()
+    con.close()
+    return files
+
+
+def _expected_m(kind: str, path: Path) -> list[tuple[str, str]]:
+    quoted = '"' + str(path.resolve()).replace('"', '""') + '"'
+    return {
+        "parquet": [("Source", f"Parquet.Document(File.Contents({quoted}))"), ("Navigation", "Source")],
+        "json": [("Source", f"Json.Document(File.Contents({quoted}))"), ("Navigation", "Table.FromRecords(Source)")],
+        "xml": [("Source", f"Xml.Tables(File.Contents({quoted}))"), ("Navigation", "Source{0}[Table]")],
+        "sqlite": [
+            ("Source", f"Sqlite.Database(File.Contents({quoted}), [CreateNavigationProperties=true])"),
+            ("Navigation", 'Source{[Name="sales",Kind="Table"]}[Data]'),
+        ],
+    }[kind]
+
+
+def _editor_labels(controller) -> tuple[list[str], str]:
+    """Open Transform Data on the loaded table; return the step list and the Advanced Editor text (Done applied unchanged)."""
+    from analytics_studio.local_table_dialogs import TransformDataDialog
+    from analytics_studio.power_query_m import PowerQueryMEditorDialog
+
+    out: dict = {}
+
+    def editor_exec(dialog) -> int:
+        out["labels"] = [dialog.step_list.item(i).text() for i in range(dialog.step_list.count())]
+
+        def advanced_exec(editor) -> int:
+            out["m"] = editor.editor.toPlainText()
+            editor.done_button.click()
+            out["advanced_result"] = int(editor.result())
+            return int(editor.result())
+
+        with patch.object(PowerQueryMEditorDialog, "exec", advanced_exec):
+            dialog._open_advanced_editor()
+        out["labels_after"] = [dialog.step_list.item(i).text() for i in range(dialog.step_list.count())]
+        out["steps_after"] = list(dialog._steps)
+        return int(QDialog.DialogCode.Rejected)
+
+    with patch.object(TransformDataDialog, "exec", new=editor_exec), patch(
+        "analytics_studio.controller.QMessageBox.warning", new=lambda *a, **k: 0
+    ), patch("analytics_studio.controller.QMessageBox.critical", new=lambda *a, **k: 0):
+        controller.transform_data_dialog()
+    return out["labels"], out
+
+
+@pytest.mark.parametrize("kind", ["parquet", "json", "xml", "sqlite"])
+def test_a_new_import_shows_source_and_navigation_and_the_advanced_editor_applies_them_unchanged(qapp, root, kind):
+    pytest.importorskip("pyarrow")
+    path = _dt20_files(root)[kind]
+    controller = _controller(qapp, root)
+    seen = _import(qapp, controller, path, lambda d: None, expected_kind=kind)
+    assert seen["result"] is True, seen["messages"]
+    labels, out = _editor_labels(controller)
+    assert labels == ["Source", "Navigation"]
+    expected = _expected_m(kind, path)
+    for name, rhs in expected:
+        assert f"    {name} = {rhs}" in out["m"], out["m"]
+    assert out["labels_after"] == ["Source", "Navigation"] and out["steps_after"] == []
+    table = _tables(controller)[next(iter(_tables(controller)))]
+    assert [(r["Region"], int(r["Units"])) for r in table["rows"]] == [(r["Region"], r["Units"]) for r in DT20_ROWS]
+
+
+@pytest.mark.parametrize("kind", ["parquet", "json", "xml", "sqlite"])
+def test_a_saved_query_without_the_key_keeps_its_step_list_and_a_new_one_keeps_it_after_save_and_reopen(qapp, root, kind):
+    pytest.importorskip("pyarrow")
+    path = _dt20_files(root)[kind]
+    controller = _controller(qapp, root)
+    _import(qapp, controller, path, lambda d: None, expected_kind=kind)
+    saved = root / "p.npa"
+    assert controller._save_to(saved)
+    reopened = _controller(qapp, root)
+    assert reopened.open_project_path(saved)
+    assert _editor_labels(reopened)[0] == ["Source", "Navigation"]
+    # a project saved before this change has no import_steps key: the query shows no generated rows, as before
+    old = _controller(qapp, root)
+    _import(qapp, old, path, lambda d: None, expected_kind=kind)
+    for source in old._project["data_sources"]:
+        source.pop("import_steps", None)
+    assert old._save_to(root / "old.npa")
+    old_reopened = _controller(qapp, root)
+    assert old_reopened.open_project_path(root / "old.npa")
+    assert _editor_labels(old_reopened)[0] == []
+    assert _tables(old_reopened) == _tables(old)
+
+
+def test_transform_path_import_gets_source_and_navigation_for_parquet(qapp, root):
+    pytest.importorskip("pyarrow")
+    from transfer_sweep import Harness
+
+    path = _dt20_files(root)["parquet"]
+    harness = Harness()
+    seen = harness.run(harness.controller(), path, kind="parquet", action="transform")
+    labels = next(iter(seen["queries"].values()))["labels"]
+    assert labels == ["Source", "Navigation"]

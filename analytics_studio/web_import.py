@@ -13,7 +13,7 @@ import tempfile
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener, HTTPSHandler
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener, HTTPSHandler
 import ssl
 
 from analytics_studio.file_import import (
@@ -82,7 +82,8 @@ def validate_web_url(value: Any) -> str:
             "Web URLs with token-like query parameters cannot be saved in a project. "
             "Use an anonymous URL without credentials."
         )
-    return urlunsplit(("https", parts.netloc, parts.path or "/", parts.query, ""))
+    scheme = "http" if parts.scheme.casefold() == "http" else "https"
+    return urlunsplit((scheme, parts.netloc, parts.path or "/", parts.query, ""))
 
 
 def validate_web_source(
@@ -165,10 +166,13 @@ def validate_web_source(
 def fetch_web_payload(url: str) -> WebPayload:
     """Fetch one anonymous HTTPS response without cookies, auth, or request bodies."""
     normalized_url = validate_web_url(url)
-    opener = build_opener(
+    handlers: list[Any] = [
         _HttpsOnlyRedirectHandler(),
         HTTPSHandler(context=ssl.create_default_context()),
-    )
+    ]
+    if is_local_http_url(normalized_url):
+        handlers.append(ProxyHandler({}))  # an address on this computer never goes through a proxy
+    opener = build_opener(*handlers)
     request = Request(
         normalized_url,
         headers={
@@ -611,6 +615,8 @@ class _HttpsOnlyRedirectHandler(HTTPRedirectHandler):
         try:
             parts = urlsplit(newurl)
             _validate_https_url(parts)
+            if parts.scheme.casefold() == "http" and not is_local_http_url(req.full_url):
+                raise WebImportError("A remote address cannot redirect to a plain http:// address.")
         except WebImportError as exc:
             raise WebImportError("The web source redirected to an insecure or invalid URL.") from exc
         return super().redirect_request(req, fp, code, msg, headers, newurl)
@@ -697,15 +703,36 @@ def _csv_encoding(charset: str | None) -> str:
     }.get(value, "utf-8-sig")
 
 
+LOCAL_HTTP_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+NOT_ENCRYPTED_NOTE = "This address is not encrypted (local only)"
+
+
+def is_local_http_url(value: str) -> bool:
+    """True for an http:// address whose host is localhost, 127.0.0.1 or ::1 (UX6.4 DT-019)."""
+    try:
+        parts = urlsplit(str(value).strip())
+        return parts.scheme.casefold() == "http" and (parts.hostname or "").casefold() in LOCAL_HTTP_HOSTS
+    except ValueError:
+        return False
+
+
 def _validate_https_url(parts) -> None:
+    # UX6.4 DT-019: Web.Contents accepts an http:// address (from docs, not measured). This app allows it only for the local
+    # machine (planner decision, security): a remote address stays HTTPS only, and an address never carries credentials.
+    scheme = parts.scheme.casefold()
+    if scheme == "http" and (parts.hostname or "").casefold() in LOCAL_HTTP_HOSTS:
+        scheme = "https"  # the checks below are the same for a local http address
     if (
-        parts.scheme.casefold() != "https"
+        scheme != "https"
         or not parts.netloc
         or not parts.hostname
         or parts.username is not None
         or parts.password is not None
     ):
-        raise WebImportError("The Web connector supports HTTPS URLs without embedded credentials.")
+        raise WebImportError(
+            "The Web connector supports HTTPS URLs without embedded credentials; "
+            "a plain http:// address is allowed only for localhost, 127.0.0.1 and ::1."
+        )
     try:
         port = parts.port
     except ValueError as exc:
