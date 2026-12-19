@@ -97,7 +97,11 @@ SHAPES = {
     "S12": "type switch from a clustered column", "S13": "with a Legend field (Channel, 3 values)",
 }
 FILE_OF = {"S01": "base", "S02": "base", "S03": "dates", "S04": "negatives", "S05": "blanks", "S06": "one_row", "S07": "many", "S08": "long",
-           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy"}
+           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base"}
+# UX6.2 S14: a Small multiples field (Region) on every type that has the well; one row per type, not part of the 13-shape grid (SHAPES), no UI pass
+SM_SHAPE = "S14"
+SM_TYPES = ["column", "bar", "line", "stackedColumn", "stackedBar", "column100", "bar100", "area", "stackedArea", "area100",
+            "lineClusteredColumn", "lineStackedColumn", "ribbon", "scatter"]
 TABLE = "Orders"  # every file is Orders.csv in its own folder, so the table is Orders and DAX reads Orders[Sales]
 MEASURE = "Total Sales"
 
@@ -250,6 +254,14 @@ def build_cases() -> list[Case]:
         if shape in ("S13", "S11"):
             binds.append(("Columns", "Channel"))
         cases.append(Case("matrix", shape, binds, cat=_cat_for(shape), vals=values(shape), legend="Channel" if shape == "S13" else None))
+    for t in SM_TYPES:  # S14 (UX6.2): the same chart split by Region
+        if t == "scatter":
+            binds = [("X-axis", "Sales"), ("Y-axis", "Cost"), ("Details", "Product")]
+        elif t in COMBO_TYPES:
+            binds = [("X-axis", "Product"), ("Column Y-axis", "Sales"), ("Line Y-axis", "Cost")]
+        else:
+            binds = [("X-axis", "Product"), ("Y-axis", "Sales")]
+        cases.append(Case(t, SM_SHAPE, binds + [("Small multiples", "Region")], variant="", small="Region"))
     for t in ALL_TYPES:  # S12: type switch from a clustered column of S01
         cases.append(Case(t, "S12", [], variant="switch"))
     return cases
@@ -1008,6 +1020,8 @@ def run_inprocess(files: dict[str, Path], cases: list[Case], report: Report, tmp
                     case_switch(env, report, case, ui_charts.MESSAGES)
                 elif case.shape == "S11":
                     case_s11(env, case, report)
+                elif case.shape == SM_SHAPE:
+                    case_small_multiples(env, case, report)
                 else:
                     check_case_inprocess(env, case, report, ui_charts.MESSAGES, cross=case.shape in ("S01", "S13", "S03", "S05", "S07") or case.type_id in ("slicer", "card"))
             except Exception as exc:  # noqa: BLE001 - a sweep reports, it does not stop
@@ -1016,6 +1030,57 @@ def run_inprocess(files: dict[str, Path], cases: list[Case], report: Report, tmp
         report.case = None
         env.close()
         print(f"{file_id}: {len(file_cases)} cases, {time.monotonic() - started:.0f}s", flush=True)
+
+
+# ------------------------------------------------------------------ S14: Small multiples (UX6.2)
+
+def case_small_multiples(env: Env, case: Case, r: Report) -> None:
+    """One panel per Region (alphabetical, no model sort order), each panel holding the sums of ITS rows (plain Python on the CSV rows), drawn
+    in the card, with the panel grid inside the card. Power BI: a Small multiples field splits a chart into one panel per value (from docs, not measured)."""
+    import ui_charts
+
+    c, t = env.controller, case.type_id
+    env.clear()
+    title, _offered, refused = env.add(case)
+    r.check("small_multiples_well", not refused, "; ".join(refused) or "the Small multiples well took Region",
+            "the chart type offers a Small multiples well and takes one column")
+    result = c.visualPanels(title)
+    panels = result["panels"]
+    want_regions = sorted({row["Region"] for row in env.rows})
+    r.check("small_multiples_panels", [p["label"] for p in panels] == want_regions and result["more"] == 0,
+            f"panels {[p['label'] for p in panels]}", f"one panel per Region value, {want_regions}")
+    bad: list[str] = []
+    for panel in panels:
+        mine = [row for row in env.rows if row["Region"] == panel["label"]]
+        if t == "scatter":
+            want = {product: (sum(float(row["Sales"]) for row in mine if row["Product"] == product),
+                              sum(float(row["Cost"]) for row in mine if row["Product"] == product)) for product in {row["Product"] for row in mine}}
+            got = {pt["label"]: (pt["x"], pt["y"]) for pt in panel.get("scatterPoints", [])}
+            if got != want:
+                bad.append(f"{panel['label']}: points {got} want {want}")
+            continue
+        want_series = group_totals(mine, "Product", "Sales")
+        got_series = series_totals(panel["series"])
+        if not same_totals(got_series, want_series):
+            bad.append(f"{panel['label']}: sums {fmt_pairs(got_series)} want {fmt_pairs(want_series)}")
+        if t in COMBO_TYPES:
+            want_line = group_totals(mine, "Product", "Cost")
+            got_line = series_totals(panel.get("lineSeries", []))
+            if not same_totals(got_line, want_line):
+                bad.append(f"{panel['label']}: line {fmt_pairs(got_line)} want {fmt_pairs(want_line)}")
+    r.check("small_multiples_totals", not bad and bool(panels), "; ".join(bad)[:400] or "every panel holds the sums of its own rows",
+            "each panel draws only the rows of its Small multiples value")
+    card = env.card(title)
+    if card is None:
+        r.add("small_multiples_drawn", "GAP", "no visible card object", f"the panels are drawn ({DOCS})")
+        return
+    loaders = [i for i in ui_charts._items(card) if str(i.objectName()).startswith("smallMultiplePanel_")]
+    cards = [loader.property("item") for loader in loaders]
+    pix = env.measure(card)
+    picture = "" if pix["ink"] > ink_floor(t) else env.save_crop(case.id)
+    r.check("small_multiples_drawn", len(loaders) == len(want_regions) and all(x is not None for x in cards) and pix["ink"] > ink_floor(t),
+            f"{len(loaders)} panels; ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""),
+            "a grid of panels, each drawn, inside the card")
 
 
 # ------------------------------------------------------------------ S11: the cleaning step changes the table

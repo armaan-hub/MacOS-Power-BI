@@ -205,7 +205,10 @@ def test_small_multiples_pages_after_nine_panels(tmp_path: Path) -> None:
     assert len(result["panels"]) == 9 and result["more"] == 3
 
 
-@pytest.mark.parametrize("v_type", ["stackedColumn", "stackedBar", "column100", "bar100", "area", "pie", "scatter"])
+# UX6.2 changes the UX4.3 expectation (it pinned a refusal on the stacked, 100%, area and scatter types): Power BI offers the Small
+# multiples well on bar, column, line, area and combo charts, and the plan asks for ribbon and scatter too (Learn, "Create small
+# multiples in Power BI"; from docs, not measured). Only the types without an axis keep the refusal.
+@pytest.mark.parametrize("v_type", ["pie", "donut", "treemap", "funnel", "waterfall"])
 def test_other_types_keep_the_small_multiples_refusal(tmp_path: Path, v_type: str) -> None:
     controller = _controller(tmp_path, TWO_BY_CATEGORY_CSV)
     controller.add_visual(v_type, "other", 40, 40, 360, 240)

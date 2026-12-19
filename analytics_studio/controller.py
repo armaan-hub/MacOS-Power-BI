@@ -608,7 +608,12 @@ _MULTI_VALUE_TYPES = frozenset({
     "stackedArea", "area100", "pie", "donut",
 })
 # UX4.3: these types split into a grid of small charts, one per value of the Small multiples well
-_SMALL_MULTIPLE_TYPES = frozenset({"column", "bar", "line"})
+# UX6.2: and the stacked / 100% bar and column, area, stacked and 100% area, the two line-and-column combos, ribbon and scatter
+# (Power BI lists column, bar, line, area and combo charts for Small multiples; ribbon and scatter are asked for by the plan, from docs, not measured)
+_SMALL_MULTIPLE_TYPES = frozenset({
+    "column", "bar", "line", "stackedColumn", "stackedBar", "column100", "bar100", "area", "stackedArea", "area100",
+    "lineClusteredColumn", "lineStackedColumn", "ribbon", "scatter",
+})
 _SMALL_MULTIPLE_MAX_PANELS = 9
 # UX3.3: the stacked and 100% types draw one stack (a segment per value) when values have no axis
 _STACKED_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})
@@ -5099,7 +5104,7 @@ class StudioController(QObject):
         return [dict(item) for item in series]
 
     def _small_multiples_column(self, visual: dict[str, Any], bound_table_id: str) -> str | None:
-        """UX4.3: the plain column on the Small multiples well of a column, bar or line chart (None when there is none)."""
+        """UX4.3: the plain column on the Small multiples well of a chart that splits into panels (None when there is none)."""
         if visual.get("type") not in _SMALL_MULTIPLE_TYPES:
             return None
         binding = _visual_well_binding(visual.get("fields", {}).get("Small multiples", []), bound_table_id)
@@ -5137,9 +5142,19 @@ class StudioController(QObject):
             lambda key: (_report_cell_text(values[key]).casefold(), _report_cell_text(values[key]), repr(key)),
         )
         panels = []
+        visual_type = str(visual.get("type"))
         for key in keys[:_SMALL_MULTIPLE_MAX_PANELS]:
+            label = _report_cell_text(values[key]) or BLANK_MEMBER_LABEL
+            if visual_type == "scatter":  # UX6.2: a scatter panel draws the points of its own rows
+                points = self._scatter_data(visual_name, small_value=key)
+                panels.append({"label": label, "series": [], "scatterPoints": [dict(item) for item in points]})
+                continue
             series = self._generate_dynamic_visual_series(visual_name, small_value=key)
-            panels.append({"label": _report_cell_text(values[key]) or BLANK_MEMBER_LABEL, "series": [dict(item) for item in series]})
+            panel: dict[str, object] = {"label": label, "series": [dict(item) for item in series]}
+            if visual_type in {"lineClusteredColumn", "lineStackedColumn"}:  # UX6.2: the combo's line is split too
+                line = self._generate_dynamic_visual_series(visual_name, value_well="Line Y-axis", small_value=key)
+                panel["lineSeries"] = [dict(item) for item in line]
+            panels.append(panel)
         return {"panels": panels, "more": max(0, len(keys) - _SMALL_MULTIPLE_MAX_PANELS)}
 
     def _visual_has_cell_errors(
@@ -5728,6 +5743,11 @@ class StudioController(QObject):
     def visualScatterData(
         self, visual_name: str, include_highlights: bool = False
     ) -> list[dict[str, object]]:  # noqa: N802
+        return self._scatter_data(visual_name, include_highlights=include_highlights)
+
+    def _scatter_data(
+        self, visual_name: str, include_highlights: bool = False, small_value: tuple[Any, ...] | None = None,
+    ) -> list[dict[str, object]]:
         if self._store_tables_loaded():
             self._notice_silent_refusal("Report visual data")
             return []
@@ -5765,6 +5785,10 @@ class StudioController(QObject):
         rows = rows_by_table.get(bound_table_id, [])
         if self._visual_has_cell_errors(visual, rows_by_table):
             return []
+        if small_value is not None:  # UX6.2: one panel of a Small multiples scatter draws only its rows
+            small_column = self._small_multiples_column(visual, bound_table_id)
+            if small_column:
+                rows = [row for row in rows if cell_key(row.get(small_column)) == small_value]
         # UX6.1 CG-010: Power BI sums the X, Y and Size numbers by default, one point per distinct Details
         # value and Legend value (one point when neither is set), not one point per source row
         # (from docs, not measured: scatter chart "aggregate" vs "Don't summarize" default).

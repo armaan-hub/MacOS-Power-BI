@@ -2223,11 +2223,13 @@ ApplicationWindow {
                                                         return mainWindow.studioController.visualSeries(String(visual.title))
                                                     }
 
-                                                    // UX4.3: a column, bar or line chart with a Small multiples field is a grid of panels
+                                                    // UX4.3: a chart with a Small multiples field is a grid of panels (UX6.2: for every axis type that has the well)
                                                     readonly property var panelData: {
                                                         const type = String(modelData.type)
                                                         const wells = modelData.fields || {}
-                                                        return (type === "column" || type === "bar" || type === "line")
+                                                        return ["column", "bar", "line", "stackedColumn", "stackedBar", "column100", "bar100", "area",
+                                                                "stackedArea", "area100", "lineClusteredColumn", "lineStackedColumn", "ribbon",
+                                                                "scatter"].indexOf(type) !== -1
                                                             && (wells["Small multiples"] || []).length
                                                             ? mainWindow.studioController.visualPanels(String(modelData.title))
                                                             : ({ panels: [], more: 0 })

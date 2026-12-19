@@ -25,6 +25,9 @@ Rectangle {
                 for (let k = 0; k < pieces.length; ++k)
                     out.push(Number(pieces[k].value))
             }
+            const lines = list[i].lineSeries || []  // UX6.2: a combo's line shares the value axis with its columns
+            for (let j = 0; j < lines.length; ++j)
+                out.push(Number(lines[j].value))
         }
         return out
     }
@@ -2054,6 +2057,9 @@ Rectangle {
                         Binding { target: panelLoader.item; property: "visualName"; value: root.visualName + "::" + String(panelLoader.panel.label); when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "chartType"; value: root.chartType; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "series"; value: panelLoader.panel.series; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "lineSeries"; value: panelLoader.panel.lineSeries || []; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "lineSeriesLabel"; value: root.lineSeriesLabel; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "scatterPoints"; value: panelLoader.panel.scatterPoints || []; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "sharedAxisValues"; value: root.panelAxisValues; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "seriesColor"; value: root.seriesColor; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "showLegend"; value: index === 0 && root.showLegend; when: panelLoader.item !== null }
