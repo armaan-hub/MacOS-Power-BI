@@ -35,6 +35,24 @@ def test_stacked_area_draws_a_value_axis_with_numbers(studio, v_type) -> None:
     run.clear()
 
 
+def test_line_and_stacked_column_draws_a_value_axis_with_numbers(studio) -> None:
+    """CG-004 (rest): a line and stacked column chart has a value axis with tick numbers like the clustered one (from docs,
+    not measured); the sweep saw category labels and no tick numbers."""
+    run, _ = studio
+    run.clear()
+    title = "UX55 lineStackedColumn"
+    run.controller.add_visual("lineStackedColumn", title, 40, 40, CELL[0], CELL[1])
+    _settle(run.app, 0.2)
+    run.controller.add_field_to_well("X-axis", "Region")
+    run.controller.add_field_to_well("Column Y-axis", "Sales")
+    run.controller.add_field_to_well("Line Y-axis", "Cost")
+    _settle(run.app, 0.6)
+    card = _find_card(run.window, title)
+    ticks = [str(t) for t in _list_property(card, "valueTickTexts")]
+    assert ticks and ticks[0] == "0", ticks
+    run.clear()
+
+
 def test_chart_sweep_lists_every_skipped_type_shape_pair_with_a_reason() -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
     import chart_sweep

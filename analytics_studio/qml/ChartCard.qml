@@ -100,7 +100,7 @@ Rectangle {
         return true
     }
 
-    readonly property bool hasLeftValueAxis: (chartType === "column" || chartType === "line" || chartType === "area" || chartType === "lineClusteredColumn") && showYAxis
+    readonly property bool hasLeftValueAxis: (chartType === "column" || chartType === "line" || chartType === "area" || chartType === "lineClusteredColumn" || chartType === "lineStackedColumn") && showYAxis  // UX5.5 CG-004
     readonly property bool hasBottomValueAxis: chartType === "bar" && showXAxis
 
     function niceTicks(minValue, maxValue, targetCount) {
@@ -1246,7 +1246,7 @@ Rectangle {
     // CLICK1: the value-axis family (column, line, area, combo, bar) paints and hit-tests with these same paddings.
     function isValueAxisFamily() {
         return root.chartType === "column" || root.chartType === "line"
-            || root.chartType === "area" || root.chartType === "lineClusteredColumn"
+            || root.chartType === "area" || root.chartType === "lineClusteredColumn" || root.chartType === "lineStackedColumn"
             || root.chartType === "bar"
     }
     function paintPadLeft(canvasWidth) {
@@ -2144,7 +2144,7 @@ Rectangle {
                 }
 
                 const isValueAxisFamily = (root.chartType === "column" || root.chartType === "line"
-                    || root.chartType === "area" || root.chartType === "lineClusteredColumn"
+                    || root.chartType === "area" || root.chartType === "lineClusteredColumn" || root.chartType === "lineStackedColumn"
                     || root.chartType === "bar")
                 const valueTicks = isValueAxisFamily ? root.computeValueTicks(root.chartType, values, lineValues) : []
                 const valueAxisUnit = isValueAxisFamily ? root.chooseAxisUnit(valueTicks) : { scale: 1, suffix: "" }
