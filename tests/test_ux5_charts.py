@@ -130,3 +130,55 @@ def test_one_value_field_keeps_a_plain_series(tmp_path) -> None:
     controller = _controller(tmp_path, MULTI_CSV)
     series = _chart(controller, "column", "CG002 one", [("X-axis", "Region"), ("Y-axis", "Sales")])
     assert all("segments" not in row for row in series)
+
+
+def _matrix(controller, title, fields):
+    controller.add_visual("matrix", title, 40, 40, 360, 240)
+    for well, field in fields:
+        controller.add_field_to_well(well, field)
+    return controller.visualMatrixData(title)
+
+
+def test_matrix_with_rows_and_values_only_has_a_row_per_member(tmp_path) -> None:
+    """CG-008: a Matrix needs Rows and Values; Columns is optional (Power BI, from docs, not measured). The app drew
+    "Add fields to display rows." and 0 rows until a Columns field was dropped."""
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    data = _matrix(controller, "CG008 one", [("Rows", "Region"), ("Values", "Sales")])
+    sales = _plain_totals(MULTI_CSV, "Region", "Sales")
+    assert data["columns"] == ["Region", "Sales"]
+    assert {row["values"][0]: float(row["values"][1].replace(",", "")) for row in data["rows"]} == sales
+
+
+def test_matrix_takes_several_values_fields(tmp_path) -> None:
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    data = _matrix(controller, "CG008 two", [("Rows", "Region"), ("Values", "Sales"), ("Values", "Cost")])
+    sales, cost = _plain_totals(MULTI_CSV, "Region", "Sales"), _plain_totals(MULTI_CSV, "Region", "Cost")
+    assert data["columns"] == ["Region", "Sales", "Cost"]
+    got = {row["values"][0]: [float(v.replace(",", "")) for v in row["values"][1:]] for row in data["rows"]}
+    assert got == {region: [sales[region], cost[region]] for region in sales}
+
+
+def test_matrix_with_columns_and_two_values_has_a_column_per_member_and_value(tmp_path) -> None:
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    data = _matrix(controller, "CG008 cols", [
+        ("Rows", "Region"), ("Columns", "Channel"), ("Values", "Sales"), ("Values", "Units"),
+    ])
+    assert data["columns"] == ["Region", "Online - Sales", "Online - Units", "Store - Sales", "Store - Units"]
+    east = next(row["values"] for row in data["rows"] if row["values"][0] == "East")
+    assert east[1:] == ["100", "2", "50", "1"]
+
+
+def test_matrix_with_rows_columns_and_one_value_is_unchanged(tmp_path) -> None:
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    data = _matrix(controller, "CG008 old", [("Rows", "Region"), ("Columns", "Channel"), ("Values", "Sales")])
+    assert data["columns"] == ["Region", "Online", "Store"]
+    west = next(row["values"] for row in data["rows"] if row["values"][0] == "West")
+    assert west[1:] == ["30", "70"]

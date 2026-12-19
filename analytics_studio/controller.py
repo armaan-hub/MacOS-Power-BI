@@ -6323,91 +6323,94 @@ class StudioController(QObject):
         fields = visual.get("fields", {})
         row_binding = _visual_well_binding(fields.get("Rows", []), bound_table_id)
         column_binding = _visual_well_binding(fields.get("Columns", []), bound_table_id)
-        value_binding = _visual_well_binding(fields.get("Values", []), bound_table_id)
+        # UX5.5 CG-008: Rows and Values are needed, Columns is optional, and Values may hold several fields
+        value_bindings = [
+            binding for binding in (_visual_well_binding([item], bound_table_id) for item in fields.get("Values", []))
+            if binding
+        ]
         row_field = row_binding[1] if row_binding else ""
         column_field = column_binding[1] if column_binding else ""
-        value_field = value_binding[1] if value_binding else ""
-        if not row_field or not column_field or not value_field:
+        value_fields = [binding[1] for binding in value_bindings]
+        if not row_field or not value_fields:
             return {"columns": [], "rows": [], "total_rows": 0}
 
         rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
         source_rows = rows_by_table.get(bound_table_id, [])
-        measure_name = _visual_measure_name(value_field)
-        aggregation = str(visual.get("field_aggregations", {}).get(value_field, "sum")).casefold()
-        if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
-            aggregation = "sum"
 
         from collections import defaultdict
         from decimal import Decimal
 
-        grouped: defaultdict[tuple[tuple[Any, ...], tuple[Any, ...]], Decimal | None] = defaultdict(Decimal)
-        counts: defaultdict[tuple[tuple[Any, ...], tuple[Any, ...]], int] = defaultdict(int)
-        error_cells: dict[tuple[tuple[Any, ...], tuple[Any, ...]], str] = {}
         row_values: dict[tuple[Any, ...], Any] = {}
         column_values: dict[tuple[Any, ...], Any] = {}
         row_displays: dict[tuple[Any, ...], str] = {}
         column_displays: dict[tuple[Any, ...], str] = {}
-        raw_values_by_cell: dict[
-            tuple[tuple[Any, ...], tuple[Any, ...]], tuple[set[Any], set[Any]]
-        ] = {}
+        value_cells: dict[str, dict[tuple[tuple[Any, ...], tuple[Any, ...]], Any]] = {}  # per value field: cell -> number
+        error_cells: dict[str, dict[tuple[tuple[Any, ...], tuple[Any, ...]], str]] = {}
         for row in source_rows:
             row_value = row.get(row_field)
-            column_value = row.get(column_field)
-            row_key, column_key = cell_key(row_value), cell_key(column_value)
-            key = (row_key, column_key)
+            column_value = row.get(column_field) if column_field else None
+            row_key = cell_key(row_value)
+            column_key = cell_key(column_value) if column_field else ()
             row_values.setdefault(row_key, row_value)
-            column_values.setdefault(column_key, column_value)
             row_displays.setdefault(row_key, _report_cell_text(row_value))
-            column_displays.setdefault(column_key, _report_cell_text(column_value))
-            if measure_name:
-                row_raw_values, column_raw_values = raw_values_by_cell.setdefault(
-                    key, (set(), set())
-                )
-                row_raw_values.add(row_value)
-                column_raw_values.add(column_value)
-            else:
-                raw_value = row.get(value_field)
-                if is_cell_error(raw_value):
-                    error_cells[key] = "Error"
-                    continue
-                if aggregation == "count":
-                    if raw_value is None or raw_value == "":
-                        continue
-                    amount = Decimal(1)
+            if column_field:
+                column_values.setdefault(column_key, column_value)
+                column_displays.setdefault(column_key, _report_cell_text(column_value))
+        for value_field in value_fields:
+            measure_name = _visual_measure_name(value_field)
+            aggregation = str(visual.get("field_aggregations", {}).get(value_field, "sum")).casefold()
+            if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
+                aggregation = "sum"
+            grouped: defaultdict[tuple[tuple[Any, ...], tuple[Any, ...]], Decimal | None] = defaultdict(Decimal)
+            counts: defaultdict[tuple[tuple[Any, ...], tuple[Any, ...]], int] = defaultdict(int)
+            errors: dict[tuple[tuple[Any, ...], tuple[Any, ...]], str] = {}
+            raw_values_by_cell: dict[
+                tuple[tuple[Any, ...], tuple[Any, ...]], tuple[set[Any], set[Any]]
+            ] = {}
+            for row in source_rows:
+                row_value = row.get(row_field)
+                column_value = row.get(column_field) if column_field else None
+                key = (cell_key(row_value), cell_key(column_value) if column_field else ())
+                if measure_name:
+                    row_raw_values, column_raw_values = raw_values_by_cell.setdefault(key, (set(), set()))
+                    row_raw_values.add(row_value)
+                    column_raw_values.add(column_value)
                 else:
-                    amount = _report_number(raw_value)
-                    if amount is None:
+                    raw_value = row.get(value_field)
+                    if is_cell_error(raw_value):
+                        errors[key] = "Error"
                         continue
-                grouped[key] += amount
-                counts[key] += 1
-        if measure_name:
-            for key, (row_raw_values, column_raw_values) in raw_values_by_cell.items():
-                try:
-                    grouped[key] = self._measure_value_for_visual_group(
-                        measure_name,
-                        measure_context,
-                        filter_table_ids,
-                        {
-                            row_field: row_raw_values,
-                            column_field: column_raw_values,
-                        },
-                        bound_table_id,
-                    )
-                    counts[key] = 1
-                except LargeTableError as exc:
-                    error_cells[key] = str(exc).strip() or "table is stored in the large-data store"
-                except (MeasureError, KeyError, TypeError, ValueError):
-                    error_cells[key] = "Error"
-
-        if aggregation == "average" and not measure_name:
-            grouped = defaultdict(
-                Decimal,
-                {
-                    key: total / counts[key]
-                    for key, total in grouped.items()
-                    if counts[key]
-                },
-            )
+                    if aggregation == "count":
+                        if raw_value is None or raw_value == "":
+                            continue
+                        amount = Decimal(1)
+                    else:
+                        amount = _report_number(raw_value)
+                        if amount is None:
+                            continue
+                    grouped[key] += amount
+                    counts[key] += 1
+            if measure_name:
+                for key, (row_raw_values, column_raw_values) in raw_values_by_cell.items():
+                    filters = {row_field: row_raw_values}
+                    if column_field:
+                        filters[column_field] = column_raw_values
+                    try:
+                        grouped[key] = self._measure_value_for_visual_group(
+                            measure_name, measure_context, filter_table_ids, filters, bound_table_id,
+                        )
+                        counts[key] = 1
+                    except LargeTableError as exc:
+                        errors[key] = str(exc).strip() or "table is stored in the large-data store"
+                    except (MeasureError, KeyError, TypeError, ValueError):
+                        errors[key] = "Error"
+            if aggregation == "average" and not measure_name:
+                grouped = defaultdict(
+                    Decimal,
+                    {key: total / counts[key] for key, total in grouped.items() if counts[key]},
+                )
+            value_cells[value_field] = dict(grouped)
+            error_cells[value_field] = errors
 
         row_model_order = self._active_model_column_sort_order(
             row_binding[0] if row_binding else "", row_field, bound_table_id, row_values,
@@ -6415,18 +6418,29 @@ class StudioController(QObject):
         column_model_order = self._active_model_column_sort_order(
             column_binding[0] if column_binding else "", column_field,
             bound_table_id, column_values,
-        )
+        ) if column_field else None
         sorted_rows = self._ordered_category_keys(
             list(row_values), row_model_order,
             lambda key: (row_displays[key].casefold(), row_displays[key], repr(key)),
         )
-        sorted_columns = self._ordered_category_keys(
+        sorted_columns: list[tuple[Any, ...]] = self._ordered_category_keys(
             list(column_values), column_model_order,
             lambda key: (
                 column_displays[key].casefold(), column_displays[key], repr(key),
             ),
-        )
-        columns = [row_field, *(column_displays[key] for key in sorted_columns)]
+        ) if column_field else [()]
+        # one output column per (Columns member, value field); a single value keeps the member name as the header
+        matrix_columns: list[tuple[tuple[Any, ...], str]] = [
+            (column_key, value_field) for column_key in sorted_columns for value_field in value_fields
+        ]
+
+        def matrix_header(column_key: tuple[Any, ...], value_field: str) -> str:
+            value_name = _visual_measure_name(value_field) or value_field
+            if not column_field:
+                return value_name
+            return column_displays[column_key] if len(value_fields) == 1 else f"{column_displays[column_key]} - {value_name}"
+
+        columns = [row_field, *(matrix_header(column_key, value_field) for column_key, value_field in matrix_columns)]
         highlighted_categories: set[tuple[Any, ...]] = set()
         has_highlight = any(
             selected
@@ -6449,18 +6463,21 @@ class StudioController(QObject):
         matrix_rows = []
         for row_key in sorted_rows:
             values = [row_displays[row_key]]
-            for column_key in sorted_columns:
+            for column_key, value_field in matrix_columns:
                 data_key = (row_key, column_key)
-                if data_key in error_cells:
-                    values.append(error_cells[data_key])
-                elif data_key not in grouped:
+                measure_name = _visual_measure_name(value_field)
+                grouped_cells = value_cells[value_field]
+                aggregation = str(visual.get("field_aggregations", {}).get(value_field, "sum")).casefold()
+                if data_key in error_cells[value_field]:
+                    values.append(error_cells[value_field][data_key])
+                elif data_key not in grouped_cells:
                     values.append("")
-                elif grouped[data_key] is None:
+                elif grouped_cells[data_key] is None:
                     values.append("")
                 elif not measure_name and aggregation == "count":
-                    values.append(f"{int(grouped[data_key]):,}")
+                    values.append(f"{int(grouped_cells[data_key]):,}")
                 else:
-                    values.append(_format_report_number(grouped[data_key], self._measure_format(measure_name) if measure_name else None))
+                    values.append(_format_report_number(grouped_cells[data_key], self._measure_format(measure_name) if measure_name else None))
             matrix_rows.append({
                 "values": values,
                 "category": row_displays[row_key],
@@ -21803,8 +21820,8 @@ class StudioController(QObject):
         if visual.get("type") == "card" and well_name == "Fields" and well_fields:
             self._set_status("A Card visual uses one field. Remove the current field to replace it.")
             return
-        if visual.get("type") == "matrix" and well_name in {"Rows", "Columns", "Values"} and well_fields:
-            self._set_status("This Matrix visual supports one field in each row, column, and value well.")
+        if visual.get("type") == "matrix" and well_name in {"Rows", "Columns"} and well_fields:  # UX5.5: Values takes several
+            self._set_status("This Matrix visual supports one field in each row and column well.")
             return
         if visual.get("type") == "scatter" and well_name in {"X-axis", "Y-axis", "Legend", "Size", "Details"} and well_fields:
             self._set_status("This Scatter chart supports one field in each axis, legend, size, and details well.")
