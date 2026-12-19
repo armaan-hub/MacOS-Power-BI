@@ -1,0 +1,393 @@
+{
+ "area": [
+  {
+   "label": "East",
+   "value": 60.0
+  },
+  {
+   "label": "North",
+   "value": 5.0
+  },
+  {
+   "label": "South",
+   "value": 25.0
+  },
+  {
+   "label": "West",
+   "value": 45.0
+  }
+ ],
+ "bar": [
+  {
+   "label": "East",
+   "value": 150.0
+  },
+  {
+   "label": "West",
+   "value": 100.0
+  },
+  {
+   "label": "South",
+   "value": 60.0
+  },
+  {
+   "label": "North",
+   "value": 10.0
+  }
+ ],
+ "card": "320",
+ "col": [
+  {
+   "label": "East",
+   "value": 150.0
+  },
+  {
+   "label": "North",
+   "value": 10.0
+  },
+  {
+   "label": "South",
+   "value": 60.0
+  },
+  {
+   "label": "West",
+   "value": 100.0
+  }
+ ],
+ "col100": [
+  {
+   "label": "East",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 100.0
+    },
+    {
+     "label": "Store",
+     "value": 50.0
+    }
+   ],
+   "value": 150.0
+  },
+  {
+   "label": "North",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 10.0
+    },
+    {
+     "label": "Store",
+     "value": 0.0
+    }
+   ],
+   "value": 10.0
+  },
+  {
+   "label": "South",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 0.0
+    },
+    {
+     "label": "Store",
+     "value": 60.0
+    }
+   ],
+   "value": 60.0
+  },
+  {
+   "label": "West",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 30.0
+    },
+    {
+     "label": "Store",
+     "value": 70.0
+    }
+   ],
+   "value": 100.0
+  }
+ ],
+ "combo": [
+  {
+   "label": "East",
+   "value": 150.0
+  },
+  {
+   "label": "North",
+   "value": 10.0
+  },
+  {
+   "label": "South",
+   "value": 60.0
+  },
+  {
+   "label": "West",
+   "value": 100.0
+  }
+ ],
+ "donut": [
+  {
+   "label": "Store",
+   "value": 7.0
+  },
+  {
+   "label": "Online",
+   "value": 6.0
+  }
+ ],
+ "funnel": [
+  {
+   "label": "East",
+   "value": 150.0
+  },
+  {
+   "label": "West",
+   "value": 100.0
+  },
+  {
+   "label": "South",
+   "value": 60.0
+  },
+  {
+   "label": "North",
+   "value": 10.0
+  }
+ ],
+ "gauge": {
+  "maximum": 135.0,
+  "value": 135.0
+ },
+ "line": [
+  {
+   "label": "East",
+   "value": 150.0
+  },
+  {
+   "label": "North",
+   "value": 10.0
+  },
+  {
+   "label": "South",
+   "value": 60.0
+  },
+  {
+   "label": "West",
+   "value": 100.0
+  }
+ ],
+ "pie": [
+  {
+   "label": "East",
+   "value": 150.0
+  },
+  {
+   "label": "West",
+   "value": 100.0
+  },
+  {
+   "label": "South",
+   "value": 60.0
+  },
+  {
+   "label": "North",
+   "value": 10.0
+  }
+ ],
+ "slicer": [
+  {
+   "label": "East",
+   "value": 1.0
+  },
+  {
+   "label": "North",
+   "value": 1.0
+  },
+  {
+   "label": "South",
+   "value": 1.0
+  },
+  {
+   "label": "West",
+   "value": 1.0
+  }
+ ],
+ "stk": [
+  {
+   "label": "East",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 100.0
+    },
+    {
+     "label": "Store",
+     "value": 50.0
+    }
+   ],
+   "value": 150.0
+  },
+  {
+   "label": "North",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 10.0
+    },
+    {
+     "label": "Store",
+     "value": 0.0
+    }
+   ],
+   "value": 10.0
+  },
+  {
+   "label": "South",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 0.0
+    },
+    {
+     "label": "Store",
+     "value": 60.0
+    }
+   ],
+   "value": 60.0
+  },
+  {
+   "label": "West",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 30.0
+    },
+    {
+     "label": "Store",
+     "value": 70.0
+    }
+   ],
+   "value": 100.0
+  }
+ ],
+ "stkarea": [
+  {
+   "label": "East",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 100.0
+    },
+    {
+     "label": "Store",
+     "value": 50.0
+    }
+   ],
+   "value": 150.0
+  },
+  {
+   "label": "North",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 10.0
+    },
+    {
+     "label": "Store",
+     "value": 0.0
+    }
+   ],
+   "value": 10.0
+  },
+  {
+   "label": "South",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 0.0
+    },
+    {
+     "label": "Store",
+     "value": 60.0
+    }
+   ],
+   "value": 60.0
+  },
+  {
+   "label": "West",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 30.0
+    },
+    {
+     "label": "Store",
+     "value": 70.0
+    }
+   ],
+   "value": 100.0
+  }
+ ],
+ "stkbar": [
+  {
+   "label": "East",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 100.0
+    },
+    {
+     "label": "Store",
+     "value": 50.0
+    }
+   ],
+   "value": 150.0
+  },
+  {
+   "label": "North",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 10.0
+    },
+    {
+     "label": "Store",
+     "value": 0.0
+    }
+   ],
+   "value": 10.0
+  },
+  {
+   "label": "South",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 0.0
+    },
+    {
+     "label": "Store",
+     "value": 60.0
+    }
+   ],
+   "value": 60.0
+  },
+  {
+   "label": "West",
+   "segments": [
+    {
+     "label": "Online",
+     "value": 30.0
+    },
+    {
+     "label": "Store",
+     "value": 70.0
+    }
+   ],
+   "value": 100.0
+  }
+ ]
+}

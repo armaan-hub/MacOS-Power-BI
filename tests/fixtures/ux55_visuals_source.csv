@@ -1,0 +1,7 @@
+Region,Channel,Sales,Cost,Units
+East,Online,100,40,2
+East,Store,50,20,1
+West,Online,30,10,3
+West,Store,70,35,4
+North,Online,10,5,1
+South,Store,60,25,2

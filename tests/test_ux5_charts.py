@@ -283,3 +283,38 @@ def test_a_date_axis_keeps_its_ascending_order(tmp_path) -> None:
     controller = _controller(tmp_path, "OrderDate,Region,Sales,Cost\n2024-01-05,A,1,1\n2025-02-01,A,9,1\n")
     series = _chart(controller, "column", "CG001 date", [("X-axis", "OrderDate"), ("Y-axis", "Sales")])
     assert [row["label"] for row in series] == ["2024", "2025"]  # the 2025 year is larger: a date axis stays ascending
+
+
+def test_old_project_with_visuals_draws_the_series_fix37_drew(tmp_path) -> None:
+    """UX5.5 part B. tests/fixtures/ux55_visuals_project.npa (15 visuals, synthetic, written by fix37 code before the UX5.5 commits) must open
+    and draw what fix37 drew (ux55_visuals_expected_fix37.json, written by that run). Two named changes: CG-001 (a text axis of column,
+    stacked, 100%, bar and funnel is sorted largest first: the fix37 rows re-sorted in plain Python) and CG-013 (a gauge with no Max ends at
+    twice the value, it ended at the value)."""
+    import json
+    import shutil
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from analytics_studio.controller import StudioController
+
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    for name in ("ux55_visuals_project.npa", "ux55_visuals_source.csv"):
+        shutil.copy(fixtures / name, tmp_path / name)
+    expected = json.loads((fixtures / "ux55_visuals_expected_fix37.json").read_text(encoding="utf-8"))
+    app = QApplication.instance() or QApplication(["ux55 fixture"])
+    controller = StudioController(app, QSettings(str(tmp_path / "fx.ini"), QSettings.Format.IniFormat))
+    assert controller.open_project_path(tmp_path / "ux55_visuals_project.npa"), controller.statusMessage
+    visuals = {v["title"]: v["type"] for v in controller.activeVisualObjects}
+    assert set(visuals) == set(expected)
+    sorted_types = {"column", "bar", "stackedColumn", "stackedBar", "column100", "funnel"}
+    for title, want in expected.items():
+        vtype = visuals[title]
+        if vtype == "card":
+            assert controller.visualCardData(title)["value"] == want, title
+        elif vtype == "gauge":
+            got = controller.visualGaugeData(title)
+            assert got["value"] == want["value"] and got["maximum"] == 2 * want["maximum"], title  # CG-013
+        else:
+            rows = sorted(want, key=lambda row: -row["value"]) if vtype in sorted_types else want  # CG-001
+            assert controller.visualSeries(title) == rows, title
