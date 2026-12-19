@@ -24652,7 +24652,7 @@ class StudioController(QObject):
                 # these types come out of the engine largest first, so the category order is made here (a column with a
                 # model sort order keeps that order, as the engine already gives it)
                 bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
-                axis_well = "Legend" if visual.get("type") in {"pie", "donut"} else "X-axis"
+                axis_well = "Legend" if visual.get("type") in {"pie", "donut"} and fields.get("Legend") else "X-axis"
                 binding = _visual_well_binding(fields.get(axis_well, []), bound_table_id)
                 if not binding or self._column_sort_orders.get((binding[0], binding[1])) is None:
                     base.sort(key=lambda row: (str(row.get("label", "")).casefold(), str(row.get("label", ""))))
@@ -24693,7 +24693,9 @@ class StudioController(QObject):
         if visual.get("type") in {"pie", "donut"}:
             # UX6.1 CG-001: a Legend + Details pie is sorted by value too (largest slice first; from docs, not measured). A slice keeps
             # its Legend colour through its own colorIndex, so the slices of one Legend value share a colour wherever they sit.
-            axis_well = "Legend"
+            # (UX6.1 r4: whichever well holds the category, Legend or X-axis, and however many measures the Values well has,
+            # the order is largest first by the FIRST value field)
+            axis_well = "Legend" if fields.get("Legend") else "X-axis"
         else:
             axis_well = "X-axis"
         x_binding = _visual_well_binding(fields.get(axis_well, []), bound_table_id)

@@ -2077,7 +2077,8 @@ def test_filter_value_case_differs_by_design(
         with _quiet(visual_twin):
             assert _read(visual_twin, title) == []
         got = _read(visual_store, title)
-        assert [item["label"] for item in got] == ["FALSE", "TRUE"] and all(item["value"] > 0 for item in got)
+        # CG-001: a pie is sorted largest first by the first value field (from docs, not measured), so TRUE comes before FALSE
+        assert [item["label"] for item in got] == ["TRUE", "FALSE"] and all(item["value"] > 0 for item in got)
     finally:
         for controller in (visual_store, visual_twin):
             assert controller._remove_filter("report", 0)
