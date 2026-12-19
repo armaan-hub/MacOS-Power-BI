@@ -264,3 +264,34 @@ def test_pie_with_a_measure_is_sorted_largest_first(tmp_path, v_type) -> None:
         totals[region] = totals.get(region, 0.0) + float(sales)
     assert [(row["label"], row["value"]) for row in series] == sorted(totals.items(), key=lambda item: -item[1])
     assert [row["label"] for row in series] != sorted(totals)
+
+
+# ---- Part C: an old project opens with the same values ----
+
+def test_old_project_opens_with_the_same_cell_values(app, tmp_path) -> None:
+    """tests/fixtures/ux61_old_project.npa was written by fix37 code before the UX6.1 commits (synthetic, 3 rows): Changed Type, Merge Columns
+    (Region, Tag), Split Column by Positions, Text After Delimiter on a value with and without the delimiter. It must open on this branch
+    with the cells fix37 gave (ux61_old_expected.json, written by that run): the saved Merge Columns step keeps its saved column order
+    (Region, Tag), and every saved step still has an M text (CL-006 probe change)."""
+    import json
+    import shutil
+    from pathlib import Path
+
+    from analytics_studio.controller import StudioController
+    from analytics_studio.power_query_m import m_compatibility_issues
+
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    for name in ("ux61_old_project.npa", "ux61_old_source.csv"):
+        shutil.copy(fixtures / name, tmp_path / name)
+    expected = json.loads((fixtures / "ux61_old_expected.json").read_text(encoding="utf-8"))
+    controller = StudioController()
+    assert controller.open_project_path(tmp_path / "ux61_old_project.npa"), controller.statusMessage
+    table = controller._project["model"]["tables"][0]
+    candidate = controller._loaded_candidates[table["source_id"]]
+    assert list(candidate.headers) == expected["headers"]
+    assert [{h: row[h] for h in candidate.headers} for row in candidate.rows] == expected["rows"]
+    assert table["column_types"] == expected["types"]
+    steps = controller._project["data_sources"][0]["transform_steps"]
+    assert [s["op"] for s in steps] == ["transform_column_types", "merge_columns", "split_column_by_positions", "extract_text_by_delimiter"]
+    assert steps[1]["columns"] == ["Region", "Tag"]
+    assert m_compatibility_issues(steps, initial_column_types={h: "text" for h in ["Id", "Region", "Code", "Qty", "Tag", "When"]}, query_name="Q") == []
