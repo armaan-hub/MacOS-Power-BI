@@ -122,7 +122,15 @@ from analytics_studio.power_query_m import (
     VOLATILE_SCRIPT_REFUSAL,
 )
 from analytics_studio.m_engine.values import volatile_call_count
-from analytics_studio.power_query_values import cell_key, cell_to_text, is_cell_error
+from analytics_studio.power_query_values import (
+    NestedRecord,
+    NestedTable,
+    cell_key,
+    cell_to_text,
+    is_cell_error,
+    is_nested_cell,
+    nested_kind,
+)
 from analytics_studio.query_dependencies_dialog import QueryDependenciesDialog
 from analytics_studio.query_parameters import (
     QUERY_PARAMETER_TYPES,
@@ -846,6 +854,7 @@ class _PowerQueryProfileHeader(QHeaderView):
     filterRequested = Signal(int)
     contextMenuRequested = Signal(int, QPoint)
     typeIconClicked = Signal(int)
+    expandRequested = Signal(int)  # UX6.3: the expand icon of a Record / List / Table column
 
     _HEADER_ROW_HEIGHT = 27
     # Quality block: 3 text lines of _QUALITY_LINE_HEIGHT under the name row, then the bars (UX2.5, UI-016).
@@ -920,6 +929,20 @@ class _PowerQueryProfileHeader(QHeaderView):
             self._FILTER_BUTTON_SIZE.width(),
             self._FILTER_BUTTON_SIZE.height(),
         )
+
+    def _expand_icon_rect(self, logical_index: int) -> QRect:
+        """UX6.3: the expand icon of a nested column, left of the sort and filter button."""
+        return QRect(
+            self.sectionViewportPosition(logical_index)
+            + self.sectionSize(logical_index)
+            - self._FILTER_BUTTON_SIZE.width() - 6 - 6 - 22,
+            3,
+            22,
+            self._FILTER_BUTTON_SIZE.height(),
+        )
+
+    def _is_nested_column(self, logical_index: int) -> bool:
+        return 0 <= logical_index < len(self._profiles) and bool(self._profiles[logical_index].get("nested"))
 
     def _type_icon_rect(self, logical_index: int) -> QRect:
         return QRect(
@@ -1091,6 +1114,10 @@ class _PowerQueryProfileHeader(QHeaderView):
                     self.typeIconClicked.emit(logical_index)
                     event.accept()
                     return
+                if self._is_nested_column(logical_index) and self._expand_icon_rect(logical_index).contains(pos):
+                    self.expandRequested.emit(logical_index)
+                    event.accept()
+                    return
         super().mousePressEvent(event)
 
     def event(self, event: QEvent) -> bool:
@@ -1162,12 +1189,26 @@ class _PowerQueryProfileHeader(QHeaderView):
             QRect(
                 name_left,
                 rect.top() + 1,
-                max(0, header.right() - 25 - name_left),
+                max(0, header.right() - 25 - (26 if profile.get("nested") else 0) - name_left),
                 self._HEADER_ROW_HEIGHT,
             ),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
             str(profile.get("name", "")),
         )
+        if profile.get("nested"):
+            expand_box = QRect(
+                rect.right() - 28 - 4 - 22, rect.top() + 3, 22, 21
+            )
+            painter.fillRect(expand_box, QColor("#ffffff"))
+            painter.setPen(QPen(QColor(LIGHT_TOKENS["accent"]), 1))
+            painter.drawRect(expand_box)
+            centre_y = expand_box.center().y() + 1
+            left_x, right_x = expand_box.left() + 5, expand_box.right() - 5
+            painter.drawLine(left_x, centre_y, right_x, centre_y)  # a double arrow: expand the nested values
+            painter.drawLine(left_x, centre_y, left_x + 3, centre_y - 3)
+            painter.drawLine(left_x, centre_y, left_x + 3, centre_y + 3)
+            painter.drawLine(right_x, centre_y, right_x - 3, centre_y - 3)
+            painter.drawLine(right_x, centre_y, right_x - 3, centre_y + 3)
         filter_active = bool(profile.get("filter_active", False))
         dropdown = QRect(rect.right() - 28, rect.top() + 3, 23, 21)
         painter.fillRect(
@@ -4875,6 +4916,137 @@ def _changed_parameter_value_names(old: list[dict[str, Any]], new: list[dict[str
     }
 
 
+class ExpandNestedColumnDialog(QDialog):
+    """UX6.3: expand a Record, Table or List column (Power Query Expand dialog).
+
+    Record / Table: tick the fields to take (read from the first 1000 rows), "Use original column name as prefix" is
+    ticked at first (-> ``address.city``). List: Expand to New Rows, or Extract Values with a delimiter.
+    """
+
+    SAMPLE_ROWS = 1000
+
+    def __init__(self, column: str, rows: list[dict[str, Any]], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("expandNestedColumnDialog")
+        self._column = column
+        sample = [row.get(column) for row in rows[: self.SAMPLE_ROWS]]
+        kinds = {nested_kind(value) for value in sample if is_nested_cell(value)}
+        self._kind = next(iter(kinds)) if len(kinds) == 1 else None
+        self.setWindowTitle(f"Expand {column}")
+        self.setMinimumWidth(360)
+        layout = QVBoxLayout(self)
+        self.field_list: QListWidget | None = None
+        self.select_all: QCheckBox | None = None
+        self.prefix_check: QCheckBox | None = None
+        self.rows_radio: QRadioButton | None = None
+        self.values_radio: QRadioButton | None = None
+        self.delimiter_edit: QLineEdit | None = None
+        self.message = QLabel("")
+        self.message.setObjectName("expandNestedMessage")
+        self.message.setWordWrap(True)
+        if self._kind == "List":
+            self.rows_radio = QRadioButton("Expand to New Rows")
+            self.rows_radio.setObjectName("expandListToRowsRadio")
+            self.rows_radio.setChecked(True)
+            self.values_radio = QRadioButton("Extract Values…")
+            self.values_radio.setObjectName("expandListExtractRadio")
+            self.delimiter_edit = QLineEdit(",")
+            self.delimiter_edit.setObjectName("expandListDelimiterEdit")
+            self.delimiter_edit.setEnabled(False)
+            self.values_radio.toggled.connect(self.delimiter_edit.setEnabled)
+            layout.addWidget(QLabel(f"Expand the list in {column}"))
+            layout.addWidget(self.rows_radio)
+            layout.addWidget(self.values_radio)
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Delimiter"))
+            row.addWidget(self.delimiter_edit)
+            layout.addLayout(row)
+        elif self._kind in {"Record", "Table"}:
+            fields: list[str] = []
+            for value in sample:
+                if isinstance(value, NestedRecord):
+                    names = list(value)
+                elif isinstance(value, NestedTable):
+                    names = [key for nested in value for key in nested]
+                else:
+                    continue
+                fields.extend(name for name in names if name not in fields)
+            self.select_all = QCheckBox("(Select All Columns)")
+            self.select_all.setObjectName("expandSelectAllCheck")
+            self.select_all.setChecked(True)
+            self.field_list = QListWidget()
+            self.field_list.setObjectName("expandFieldList")
+            for name in fields:
+                item = QListWidgetItem(name)
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(Qt.CheckState.Checked)
+                self.field_list.addItem(item)
+            self.prefix_check = QCheckBox("Use original column name as prefix")
+            self.prefix_check.setObjectName("expandPrefixCheck")
+            self.prefix_check.setChecked(True)
+            layout.addWidget(QLabel(f"Expand the {self._kind.lower()} in {column}"))
+            layout.addWidget(self.select_all)
+            layout.addWidget(self.field_list, 1)
+            layout.addWidget(self.prefix_check)
+            self.select_all.toggled.connect(self._select_all_toggled)
+            self.field_list.itemChanged.connect(self._refresh_ok)
+        else:
+            self.message.setText(
+                f"Column {column} does not hold only Record, List or Table values; it cannot be expanded."
+            )
+        layout.addWidget(self.message)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, parent=self
+        )
+        self.ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.ok_button.setObjectName("expandNestedOkButton")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self._refresh_ok()
+
+    def _select_all_toggled(self, checked: bool) -> None:
+        if self.field_list is None:
+            return
+        self.field_list.blockSignals(True)
+        for index in range(self.field_list.count()):
+            self.field_list.item(index).setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+        self.field_list.blockSignals(False)
+        self._refresh_ok()
+
+    def _checked_fields(self) -> list[str]:
+        if self.field_list is None:
+            return []
+        return [
+            self.field_list.item(index).text()
+            for index in range(self.field_list.count())
+            if self.field_list.item(index).checkState() == Qt.CheckState.Checked
+        ]
+
+    def _refresh_ok(self, *_args: Any) -> None:
+        if self._kind == "List":
+            self.ok_button.setEnabled(True)
+        else:
+            self.ok_button.setEnabled(bool(self._checked_fields()))
+
+    def step(self) -> dict[str, Any] | None:
+        """The step this dialog makes, or None when the column cannot be expanded."""
+        if self._kind == "List":
+            if self.values_radio is not None and self.values_radio.isChecked():
+                return {"op": "extract_list_values", "column": self._column, "delimiter": self.delimiter_edit.text()}
+            return {"op": "expand_list_to_rows", "column": self._column}
+        fields = self._checked_fields()
+        if self._kind not in {"Record", "Table"} or not fields:
+            return None
+        prefix = f"{self._column}." if self.prefix_check is not None and self.prefix_check.isChecked() else ""
+        return {
+            "op": "expand_record_column" if self._kind == "Record" else "expand_table_column",
+            "column": self._column,
+            "fields": fields,
+            "new_names": [f"{prefix}{name}" for name in fields],
+        }
+
+
 class TransformDataDialog(QDialog):
     """Build and preview an ordered, replayable local transformation sequence."""
 
@@ -6163,6 +6335,7 @@ class TransformDataDialog(QDialog):
         self.preview_header.typeIconClicked.connect(
             self._show_change_type_menu
         )
+        self.preview_header.expandRequested.connect(self._show_expand_dialog)
         self.preview.setHorizontalHeader(self.preview_header)
         self.preview.horizontalHeader().setStretchLastSection(False)
         self.preview.horizontalHeader().setDefaultSectionSize(198)
@@ -10604,6 +10777,22 @@ class TransformDataDialog(QDialog):
         menu = self._build_header_context_menu(logical_index)
         menu.exec(pos)
 
+    def _show_expand_dialog(self, logical_index: int) -> None:
+        """UX6.3: the Expand dialog of a Record / List / Table column; OK adds the step "Expanded <column>"."""
+        if self._selected_binding() is not None:
+            return
+        candidate = self._selected_preview_candidate()
+        if candidate is None or not 0 <= logical_index < len(candidate.headers):
+            return
+        column = candidate.headers[logical_index]
+        dialog = ExpandNestedColumnDialog(column, candidate.rows, self)
+        self.expand_dialog = dialog  # kept so a test can reach the open dialog
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        self.expand_dialog = None
+        step = dialog.step() if accepted else None
+        if step is not None:
+            self._insert_step_after_selection(step)
+
     def _show_change_type_menu(self, logical_index: int) -> None:
         if self._selected_binding() is not None:
             return
@@ -14606,6 +14795,9 @@ class TransformDataDialog(QDialog):
                 "unique": unique_count,
                 "frequencies": frequencies,
                 "filter_active": column in active_filter_columns,
+                "nested": next(
+                    (nested_kind(row.get(column)) for row in rows if is_nested_cell(row.get(column))), None
+                ),
             })
             profile_values = (
                 column,

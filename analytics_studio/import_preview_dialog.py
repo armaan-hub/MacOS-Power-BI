@@ -15,6 +15,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
+from PySide6.QtGui import QBrush, QColor, QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -54,7 +55,8 @@ from analytics_studio.file_import import (
     parse_head,
     IMPORT_RULES_CURRENT,
 )
-from analytics_studio.power_query_values import cell_to_text
+from analytics_studio.app_theme import LIGHT_TOKENS
+from analytics_studio.power_query_values import cell_to_text, is_nested_cell, nested_cell_text
 from analytics_studio.transformations import infer_column_types
 
 
@@ -288,11 +290,24 @@ class ImportPreviewTableModel(QAbstractTableModel):
         index: QModelIndex,
         role: int = Qt.ItemDataRole.DisplayRole,
     ) -> Any:
-        if not index.isValid() or role != Qt.ItemDataRole.DisplayRole:
+        if not index.isValid() or role not in (
+            Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ForegroundRole, Qt.ItemDataRole.FontRole,
+        ):
             return None
         if index.row() >= len(self._rows) or index.column() >= len(self._headers):
             return None
         value = self._rows[index.row()].get(self._headers[index.column()], "")
+        if is_nested_cell(value):
+            # UX6.3: a nested cell shows its kind word (Record / List / Table), italic, in the accent colour.
+            if role == Qt.ItemDataRole.ForegroundRole:
+                return QBrush(QColor(LIGHT_TOKENS["accent"]))
+            if role == Qt.ItemDataRole.FontRole:
+                font = QFont()
+                font.setItalic(True)
+                return font
+            return nested_cell_text(value)
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
         return "(null)" if value is None else cell_to_text(value)
 
     def headerData(
@@ -656,13 +671,13 @@ class FileImportPreviewDialog(QDialog):
             source_options_pending = self._build_excel_options()
         elif self._kind == "json":
             self.format_note.setText(
-                "JSON import expects a top-level array of flat records. "
-                "Nested objects and arrays are not supported."
+                "JSON import expects a top-level array of records. "
+                "A nested object shows as Record and an array as List; expand them in Transform Data."
             )
         elif self._kind == "xml":
             self.format_note.setText(
-                "XML import expects one repeated group of records with scalar fields. "
-                "Nested fields and attributes are not supported."
+                "XML import expects one repeated group of records. Attributes become Attribute:<name> columns; "
+                "repeated or nested elements show as Table columns; expand them in Transform Data."
             )
         elif self._kind == "parquet":
             self.format_note.setText(

@@ -224,3 +224,196 @@ def test_expand_steps_write_m_and_parse_it_back(steps, text):
     assert text in script
     assert parse_m_script(script, "Q") == steps
     assert "Expanded" in script or "Extracted Values" in script
+
+
+# ---------------------------------------------------------------- Part B / C: the real editor and the real load path
+
+import os  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+SHOT_DIR = Path("/Users/armaan/pbi_scratch/ux6_shots/ux6_3_ui")
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication(["ux6 nested tests"])
+
+
+def _shot(widget, name):
+    SHOT_DIR.mkdir(parents=True, exist_ok=True)
+    widget.grab().save(str(SHOT_DIR / f"{name}_light.png"))
+
+
+def _controller(qapp, root, name="settings.ini"):
+    from PySide6.QtCore import QSettings
+
+    from analytics_studio.controller import StudioController
+
+    return StudioController(qapp, QSettings(str(root / name), QSettings.Format.IniFormat))
+
+
+def _click_header_expand(dialog, column_name):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    header = dialog.preview_header
+    index = dialog._selected_preview_candidate().headers.index(column_name)
+    centre = header._expand_icon_rect(index).center()
+    QTest.mouseClick(header.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(centre.x(), centre.y()))
+
+
+def test_editor_shows_kind_words_header_icon_and_expands_a_record(qapp, tmp_path):
+    from PySide6.QtCore import QTimer, Qt
+    from PySide6.QtTest import QTest
+
+    from analytics_studio.local_table_dialogs import TransformDataDialog
+
+    records = [{"id": i + 1, "name": f"cust{i + 1}", "address": {"city": f"City{i + 1}", "zip": 1000 + i}} for i in range(6)]
+    raw = parse_file(_write(tmp_path, "c16.json", json.dumps(records)))
+    dialog = TransformDataDialog(raw)
+    dialog.resize(1100, 640)
+    dialog.show()
+    qapp.processEvents()
+    model = dialog.preview.model()
+    address_column = raw.headers.index("address")
+    # cell text: the kind word, italic, accent colour
+    shown = model.index(0, address_column)
+    assert model.data(shown, Qt.ItemDataRole.DisplayRole) == "Record"
+    assert model.data(shown, Qt.ItemDataRole.FontRole).italic()
+    assert model.data(shown, Qt.ItemDataRole.ForegroundRole).color().name() == "#106ebe"
+    assert model.data(model.index(0, 0), Qt.ItemDataRole.DisplayRole) == "1"
+    # only the nested column has the expand icon
+    profiles = dialog.preview_header._profiles
+    assert [bool(p.get("nested")) for p in profiles] == [False, False, True]
+    _shot(dialog, "editor_record_before")
+
+    seen = {}
+
+    def drive():
+        expand = dialog.expand_dialog
+        seen["fields"] = expand._checked_fields()
+        seen["prefix"] = expand.prefix_check.isChecked()
+        seen["title"] = expand.windowTitle()
+        _shot(expand, "expand_dialog_record")
+        QTest.mouseClick(expand.ok_button, Qt.MouseButton.LeftButton)
+
+    QTimer.singleShot(50, drive)
+    _click_header_expand(dialog, "address")
+    qapp.processEvents()
+    assert seen == {"fields": ["city", "zip"], "prefix": True, "title": "Expand address"}
+    assert dialog._steps == [{
+        "op": "expand_record_column", "column": "address", "fields": ["city", "zip"],
+        "new_names": ["address.city", "address.zip"],
+    }]
+    assert dialog._preview_candidate.headers == ["id", "name", "address.city", "address.zip"]
+    assert [row["address.city"] for row in dialog._preview_candidate.rows] == [f"City{i + 1}" for i in range(6)]
+    assert [row["address.zip"] for row in dialog._preview_candidate.rows] == [1000 + i for i in range(6)]
+    qapp.processEvents()
+    _shot(dialog, "editor_record_after")
+    dialog.deleteLater()
+
+
+def test_expand_a_table_and_a_list_through_the_dialog(qapp, tmp_path):
+    from PySide6.QtCore import QTimer, Qt
+    from PySide6.QtTest import QTest
+
+    from analytics_studio.local_table_dialogs import TransformDataDialog
+
+    xml = "<orders>" + "".join(
+        f'<order id="{i + 1}"><customer>c{i + 1}</customer><item>a{i + 1}</item><item>b{i + 1}</item></order>' for i in range(3)
+    ) + "</orders>"
+    dialog = TransformDataDialog(parse_file(_write(tmp_path, "o.xml", xml)))
+    dialog.show()
+    qapp.processEvents()
+    model = dialog.preview.model()
+    assert model.data(model.index(0, 1), Qt.ItemDataRole.DisplayRole) == "Table"
+    # untick the prefix: the new column keeps its own name
+    def drive():
+        expand = dialog.expand_dialog
+        assert expand._checked_fields() == ["Element:Text"]
+        expand.prefix_check.setChecked(False)
+        _shot(expand, "expand_dialog_table")
+        QTest.mouseClick(expand.ok_button, Qt.MouseButton.LeftButton)
+
+    QTimer.singleShot(50, drive)
+    _click_header_expand(dialog, "item")
+    assert dialog._steps[-1] == {
+        "op": "expand_table_column", "column": "item", "fields": ["Element:Text"], "new_names": ["Element:Text"],
+    }
+    assert len(dialog._preview_candidate.rows) == 6
+    dialog.deleteLater()
+
+    path = _write(tmp_path, "l.json", json.dumps([{"id": 1, "tags": ["a", "b"]}, {"id": 2, "tags": ["c"]}]))
+    dialog = TransformDataDialog(parse_file(path))
+    dialog.show()
+    qapp.processEvents()
+
+    def drive_list():
+        expand = dialog.expand_dialog
+        assert expand.rows_radio.isChecked() and not expand.delimiter_edit.isEnabled()
+        expand.values_radio.setChecked(True)
+        expand.delimiter_edit.setText(";")
+        _shot(expand, "expand_dialog_list")
+        QTest.mouseClick(expand.ok_button, Qt.MouseButton.LeftButton)
+
+    QTimer.singleShot(50, drive_list)
+    _click_header_expand(dialog, "tags")
+    assert dialog._steps[-1] == {"op": "extract_list_values", "column": "tags", "delimiter": ";"}
+    assert [(row["id"], row["tags"]) for row in dialog._preview_candidate.rows] == [(1, "a;b"), (2, "c")]
+    dialog.deleteLater()
+
+
+def test_close_and_apply_save_reopen_replays_the_expand_step(qapp, tmp_path):
+    from analytics_studio.local_table_dialogs import TransformDataDialog
+
+    source = _write(tmp_path, "c16.json", json.dumps(
+        [{"id": i + 1, "address": {"city": f"City{i + 1}", "zip": 1000 + i}} for i in range(3)]
+    ))
+    controller = _controller(qapp, tmp_path)
+    raw = parse_file(source)
+    assert controller._commit_import(source, raw)
+    source_id = controller.activeTableId
+    dialog = TransformDataDialog(raw)
+    assert dialog._insert_step_after_selection({
+        "op": "expand_record_column", "column": "address", "fields": ["city", "zip"],
+        "new_names": ["address.city", "address.zip"],
+    })
+    dialog._accept_candidate()
+    assert controller._commit_transform_steps(source_id, dialog.steps, dialog.candidate, previewed_source=raw)
+    dialog.deleteLater()
+    assert controller._rows == [
+        {"id": i + 1, "address.city": f"City{i + 1}", "address.zip": 1000 + i} for i in range(3)
+    ]
+    project = tmp_path / "p.npa"
+    assert controller._save_to(project)
+    # the source changes on disk: the reopened project recomputes the values from the source
+    source.write_text(json.dumps([{"id": 9, "address": {"city": "Z", "zip": 7}}]), encoding="utf-8")
+    reopened = _controller(qapp, tmp_path, "reopened.ini")
+    assert reopened.open_project_path(project)
+    assert reopened._rows == [{"id": 9, "address.city": "Z", "address.zip": 7}]
+
+
+def test_load_with_a_nested_column_left_shows_text_placeholder_and_hint(qapp, tmp_path):
+    source = _write(tmp_path, "c16.json", json.dumps(
+        [{"id": i + 1, "address": {"city": f"City{i + 1}"}, "tags": ["a"]} for i in range(3)]
+    ))
+    controller = _controller(qapp, tmp_path)
+    assert controller._commit_import(source, parse_file(source))
+    assert controller._rows == [{"id": i + 1, "address": "[Record]", "tags": "[List]"} for i in range(3)]
+    assert "address" in controller.statusMessage and "expand it in Transform Data" in controller.statusMessage
+    project = tmp_path / "n.npa"
+    assert controller._save_to(project)
+    reopened = _controller(qapp, tmp_path, "r2.ini")
+    assert reopened.open_project_path(project)
+    assert reopened._rows == [{"id": i + 1, "address": "[Record]", "tags": "[List]"} for i in range(3)]
+
+
+def test_step_names_follow_power_bi(qapp):
+    from analytics_studio.power_query_step_names import power_bi_step_name
+
+    assert power_bi_step_name({"op": "expand_record_column", "column": "address"}) == "Expanded address"
+    assert power_bi_step_name({"op": "extract_list_values", "column": "tags"}) == "Extracted Values"
