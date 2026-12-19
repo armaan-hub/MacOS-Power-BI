@@ -417,7 +417,7 @@ ApplicationWindow {
                 verticalAlignment: Text.AlignVCenter
                 text: fieldDragProxy.fieldLabel
                 color: "#244c49"
-                font.pixelSize: 10
+                font.pixelSize: ThemeTokens.smallSize
                 elide: Text.ElideRight
             }
         }
@@ -1346,7 +1346,7 @@ ApplicationWindow {
             anchors.bottomMargin: 1
             text: ribbonGroup.caption
             color: "#4a5157"
-            font.pixelSize: 10
+            font.pixelSize: ThemeTokens.smallSize
         }
     }
 
@@ -1533,7 +1533,7 @@ ApplicationWindow {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             color: "#4c5054"
-                            font.pixelSize: 10
+                            font.pixelSize: ThemeTokens.smallSize
                         }
                     }
                 }
@@ -1606,7 +1606,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     text: mainWindow.studioController.sourceWarning
                     color: "#5b4e36"
-                    font.pixelSize: 10
+                    font.pixelSize: ThemeTokens.smallSize
                     elide: Text.ElideRight
                     Accessible.name: "Data source recovery warning"
                 }
@@ -1614,7 +1614,7 @@ ApplicationWindow {
                     objectName: "relinkDataSourceButton"
                     text: "Relink data source"
                     background: Rectangle { radius: 3; color: parent.hovered ? "#f2ead8" : "#f8f3e9"; border.color: "#e0d2b5" }
-                    contentItem: Text { text: parent.text; color: "#5d4e32"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: Text { text: parent.text; color: "#5d4e32"; font.pixelSize: ThemeTokens.smallSize; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     onClicked: mainWindow.runCommand("data.importFile")
                 }
             }
@@ -2513,7 +2513,7 @@ ApplicationWindow {
                                 Text {
                                     text: "Table"
                                     color: "#44525e"
-                                    font.pixelSize: 9
+                                    font.pixelSize: ThemeTokens.smallSize
                                 }
                                 ComboBox {
                                     id: dataPaneTableSelector
@@ -2546,7 +2546,7 @@ ApplicationWindow {
                                         rightPadding: dataPaneTableSelector.indicator.width + 4
                                         text: dataPaneTableSelector.displayText || "No loaded tables"
                                         color: dataPaneTableSelector.enabled ? "#40515e" : "#7b878f"
-                                        font.pixelSize: 9
+                                        font.pixelSize: ThemeTokens.smallSize
                                         verticalAlignment: Text.AlignVCenter
                                         elide: Text.ElideRight
                                     }
@@ -2558,7 +2558,7 @@ ApplicationWindow {
                                         contentItem: Text {
                                             text: displayName
                                             color: "#40515e"
-                                            font.pixelSize: 9
+                                            font.pixelSize: ThemeTokens.smallSize
                                             elide: Text.ElideRight
                                             verticalAlignment: Text.AlignVCenter
                                         }
@@ -2577,7 +2577,7 @@ ApplicationWindow {
                                 Layout.topMargin: 8
                                 text: mainWindow.studioController.sourceLoaded ? "Linked data · " + mainWindow.studioController.sourceName : "No linked data source"
                                 color: mainWindow.studioController.sourceLoaded ? "#4f5f6b" : "#5f6b74"
-                                font.pixelSize: 9
+                                font.pixelSize: ThemeTokens.smallSize
                                 elide: Text.ElideRight
                                 Accessible.name: text
                             }
@@ -2591,7 +2591,7 @@ ApplicationWindow {
                                       ? mainWindow.studioController.rowCount + " rows · " + mainWindow.studioController.columnCount + " source fields"
                                       : "Browse fields from the linked data file. Saved table metadata is in Model view."
                                 color: "#495156"
-                                font.pixelSize: 8
+                                font.pixelSize: ThemeTokens.smallSize
                                 wrapMode: Text.Wrap
                             }
                             Text {
@@ -2601,7 +2601,7 @@ ApplicationWindow {
                                 Layout.bottomMargin: 5
                                 text: "Select a field to inspect its column profile or DAX."
                                 color: "#485157"
-                                font.pixelSize: 8
+                                font.pixelSize: ThemeTokens.smallSize
                                 wrapMode: Text.Wrap
                             }
                             TextField {
@@ -2614,7 +2614,7 @@ ApplicationWindow {
                                 objectName: "dataPaneSearchFields"
                                 placeholderText: "Search fields"
                                 enabled: mainWindow.studioController.sourceLoaded
-                                font.pixelSize: 9
+                                font.pixelSize: ThemeTokens.smallSize
                                 color: "#40515e"
                                 onTextChanged: {
                                     if (mainWindow.fieldSearchQuery !== text)
@@ -2762,7 +2762,7 @@ ApplicationWindow {
                                                     // Measure rows show the measure's own name; other rows keep the base label.
                                                     text: dataNodeDelegate.daxName !== "" ? dataNodeDelegate.daxName : dataNodeDelegate.displayName
                                                     color: "#344553"
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     // Right elision here: middle elision made names that differ only in the
                                                     // middle (LY / PY) read the same in this view.
                                                     elide: Text.ElideRight
@@ -2794,7 +2794,7 @@ ApplicationWindow {
                                             text: mainWindow.measureExpressionForBinding(dataNodeDelegate.bindingName)
                                             color: "#334b5d"
                                             font.family: "monospace"
-                                            font.pixelSize: 9
+                                            font.pixelSize: ThemeTokens.smallSize
                                             wrapMode: Text.WrapAnywhere
                                             maximumLineCount: 6
                                             elide: Text.ElideRight
@@ -2818,7 +2818,7 @@ ApplicationWindow {
                                     visible: mainWindow.studioController.fieldTreeFlatNodes.length === 0
                                     text: mainWindow.studioController.sourceLoaded ? "No matching fields." : "Import a CSV, Excel, JSON, XML, or Parquet file to browse its source fields."
                                     color: "#495157"
-                                    font.pixelSize: 9
+                                    font.pixelSize: ThemeTokens.smallSize
                                     wrapMode: Text.Wrap
                                     horizontalAlignment: Text.AlignHCenter
                                 }
@@ -2833,7 +2833,7 @@ ApplicationWindow {
                                     ToolTip.visible: hovered
                                     ToolTip.text: "Choose a supported CSV, Excel, JSON, XML, or Parquet file to browse its source fields."
                                     background: Rectangle { radius: 3; color: parent.hovered ? "#e7f1f8" : "#f4f8fb"; border.color: "#cbdde9" }
-                                    contentItem: Text { text: parent.text; color: "#2c546e"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    contentItem: Text { text: parent.text; color: "#2c546e"; font.pixelSize: ThemeTokens.smallSize; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                     onClicked: mainWindow.runCommand("data.importFile")
                                 }
                             }
@@ -2874,23 +2874,23 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Layout.margins: 12
                                 spacing: 10
-                                Text { text: "Model"; color: "#3a4c59"; font.pixelSize: 10; font.weight: Font.DemiBold }
-                                Text { Layout.fillWidth: true; text: "Data source"; color: "#475158"; font.pixelSize: 9 }
+                                Text { text: "Model"; color: "#3a4c59"; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold }
+                                Text { Layout.fillWidth: true; text: "Data source"; color: "#475158"; font.pixelSize: ThemeTokens.smallSize }
                                 TextField {
                                     objectName: "modelDataSourceField"
                                     Layout.fillWidth: true
                                     text: mainWindow.studioController.sourceLoaded ? mainWindow.studioController.sourceName : "No data source"
                                     readOnly: true
-                                    font.pixelSize: 10
+                                    font.pixelSize: ThemeTokens.smallSize
                                     color: "#475258"
                                     background: Rectangle { radius: 3; color: "#f7f8f9"; border.color: "#d6dce0" }
                                 }
-                                Text { text: "Tables"; color: "#475158"; font.pixelSize: 9 }
+                                Text { text: "Tables"; color: "#475158"; font.pixelSize: ThemeTokens.smallSize }
                                 Text { text: String(mainWindow.studioController.modelTables.length); color: "#334653"; font.pixelSize: 11 }
-                                Text { text: "Relationships"; color: "#475158"; font.pixelSize: 9 }
+                                Text { text: "Relationships"; color: "#475158"; font.pixelSize: ThemeTokens.smallSize }
                                 Text { text: String(mainWindow.studioController.modelRelationships.length); color: "#334653"; font.pixelSize: 11 }
                                 Item { Layout.fillHeight: true }
-                                Text { Layout.fillWidth: true; text: "Use Modeling to manage relationships and calculated columns. Open a table card to inspect its rows."; color: "#4b5156"; font.pixelSize: 9; wrapMode: Text.Wrap }
+                                Text { Layout.fillWidth: true; text: "Use Modeling to manage relationships and calculated columns. Open a table card to inspect its rows."; color: "#4b5156"; font.pixelSize: ThemeTokens.smallSize; wrapMode: Text.Wrap }
                             }
                         }
                     }
@@ -2912,7 +2912,7 @@ ApplicationWindow {
                                     anchors.rightMargin: 10
                                     Icon { name: "data"; color: "#64798a"; implicitWidth: 16; implicitHeight: 16 }
                                     Text { Layout.fillWidth: true; text: "Data"; color: "#344553"; font.pixelSize: 11; font.weight: Font.DemiBold }
-                                    Text { text: String(mainWindow.studioController.modelTables.length); color: ThemeTokens.text; font.pixelSize: 9; font.weight: Font.DemiBold }
+                                    Text { text: String(mainWindow.studioController.modelTables.length); color: ThemeTokens.text; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold }
                                 }
                             }
                             Rectangle { Layout.fillWidth: true; height: 1; color: "#dce1e4" }
@@ -2941,7 +2941,7 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             text: String(modelData.name)
                                             color: "#3f505d"
-                                            font.pixelSize: 10
+                                            font.pixelSize: ThemeTokens.smallSize
                                             elide: Text.ElideRight
                                         }
                                     }
@@ -2953,7 +2953,7 @@ ApplicationWindow {
                                         Layout.leftMargin: 26
                                         text: "Source unavailable"
                                         color: "#6f4800"
-                                        font.pixelSize: 9
+                                        font.pixelSize: ThemeTokens.smallSize
                                         Accessible.name: "Source unavailable for " + String(modelData.name)
                                     }
                                     Repeater {
@@ -2974,7 +2974,7 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 text: String(modelData)
                                                 color: "#465259"
-                                                font.pixelSize: 9
+                                                font.pixelSize: ThemeTokens.smallSize
                                                 elide: Text.ElideRight
                                             }
                                         }
@@ -2993,7 +2993,7 @@ ApplicationWindow {
                 visible: mainWindow.studioController.currentView === "Report" && mainWindow.inspectorVisible
                 Layout.preferredWidth: visible ? ((mainWindow.filtersExpanded ? 176 : 32)
                                                   + (mainWindow.visualizationsVisible ? 172 : 24)
-                                                  + (mainWindow.dataPaneExpanded ? 160 : 33)) : 0
+                                                  + (mainWindow.dataPaneExpanded ? 172 : 33)) : 0
                 Layout.fillHeight: true
                 color: "#ffffff"
                 border.color: "#d4d9dd"
@@ -3033,7 +3033,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     Layout.margins: 8
                                     spacing: 7
-                                    Text { text: "Report filters"; color: "#475158"; font.pixelSize: 9; font.weight: Font.DemiBold }
+                                    Text { text: "Report filters"; color: "#475158"; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold }
                                     Rectangle {
                                         objectName: "reportRegionFilterCard"
                                         Layout.fillWidth: true
@@ -3045,7 +3045,7 @@ ApplicationWindow {
                                             anchors.fill: parent
                                             anchors.margins: 8
                                             spacing: 6
-                                            Text { text: "Region"; color: "#42525e"; font.pixelSize: 10; font.weight: Font.DemiBold }
+                                            Text { text: "Region"; color: "#42525e"; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold }
                                             ComboBox {
                                                 id: regionCombo
                                                 objectName: "filterRegionCombo"
@@ -3066,7 +3066,7 @@ ApplicationWindow {
                                                     text: regionCombo.displayText
                                                     color: regionCombo.enabled ? "#455661" : "#66737c"
                                                     clip: true
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     verticalAlignment: Text.AlignVCenter
                                                     elide: Text.ElideRight
                                                 }
@@ -3077,7 +3077,7 @@ ApplicationWindow {
                                                     contentItem: Text {
                                                         text: String(modelData)
                                                         color: "#42525c"
-                                                        font.pixelSize: 10
+                                                        font.pixelSize: ThemeTokens.smallSize
                                                         verticalAlignment: Text.AlignVCenter
                                                         elide: Text.ElideRight
                                                     }
@@ -3093,7 +3093,7 @@ ApplicationWindow {
                                         ToolTip.visible: hovered && !enabled
                                         ToolTip.text: disabledReason
                                         background: Rectangle { radius: 3; color: parent.enabled ? "#f3f5f6" : "#f7f8f9"; border.color: "#d7dde1" }
-                                        contentItem: Text { text: parent.text; color: parent.enabled ? "#445762" : "#98a1a8"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                        contentItem: Text { text: parent.text; color: parent.enabled ? "#445762" : "#98a1a8"; font.pixelSize: ThemeTokens.smallSize; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                         onClicked: mainWindow.runCommand("filter.clear")
                                     }
                                     Rectangle {
@@ -3120,7 +3120,7 @@ ApplicationWindow {
                                                          ? String(mainWindow.studioController.selectedVisual) + " filters"
                                                          : "Visual filters"))
                                                 color: "#495b68"
-                                                font.pixelSize: 10
+                                                font.pixelSize: ThemeTokens.smallSize
                                                 font.weight: Font.DemiBold
                                             }
                                             ComboBox {
@@ -3137,7 +3137,7 @@ ApplicationWindow {
                                                     text: filterScopeCombo.displayText
                                                     color: "#42525c"
                                                     clip: true
-                                                    font.pixelSize: 9
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     verticalAlignment: Text.AlignVCenter
                                                     elide: Text.ElideRight
                                                 }
@@ -3145,7 +3145,7 @@ ApplicationWindow {
                                                     width: filterScopeCombo.width
                                                     text: String(modelData)
                                                     background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                    contentItem: Text { text: String(modelData); color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
+                                                    contentItem: Text { text: String(modelData); color: "#42525c"; font.pixelSize: ThemeTokens.smallSize; verticalAlignment: Text.AlignVCenter }
                                                 }
                                             }
                                             ComboBox {
@@ -3167,7 +3167,7 @@ ApplicationWindow {
                                                     text: visualFilterTargetCombo.displayText || "Choose a visual"
                                                     clip: true
                                                     color: visualFilterTargetCombo.enabled ? "#455661" : "#66737c"
-                                                    font.pixelSize: 9
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     verticalAlignment: Text.AlignVCenter
                                                     elide: Text.ElideRight
                                                 }
@@ -3175,7 +3175,7 @@ ApplicationWindow {
                                                     width: visualFilterTargetCombo.width
                                                     text: String(modelData)
                                                     background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                    contentItem: Text { text: String(modelData); color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
+                                                    contentItem: Text { text: String(modelData); color: "#42525c"; font.pixelSize: ThemeTokens.smallSize; verticalAlignment: Text.AlignVCenter }
                                                 }
                                             }
                                             Text {
@@ -3186,7 +3186,7 @@ ApplicationWindow {
                                                          ? "Filter this page with one or two conditions per field. Conditions follow active relationships."
                                                          : "Conditions here affect only the chosen visual and follow active relationships.")
                                                 color: "#4b5156"
-                                                font.pixelSize: 8
+                                                font.pixelSize: ThemeTokens.smallSize
                                                 wrapMode: Text.Wrap  // VIEW2: help text wraps inside the pane
                                             }
                                             ScrollView {
@@ -3217,7 +3217,7 @@ ApplicationWindow {
                                                                 Layout.fillWidth: true
                                                                 text: String(modelData.tableName) + " · " + String(modelData.column) + " " + String(modelData.displayValue)
                                                                 color: "#43525b"
-                                                                font.pixelSize: 8
+                                                                font.pixelSize: ThemeTokens.smallSize
                                                                 elide: Text.ElideRight
                                                                 ToolTip.visible: filterRowMouse.containsMouse
                                                                 ToolTip.text: String(modelData.tableName) + " · " + String(modelData.column) + " " + String(modelData.displayValue)
@@ -3257,7 +3257,7 @@ ApplicationWindow {
                                                          ? "No page filters set."
                                                          : "No filters on this visual.")
                                                 color: "#4b5156"
-                                                font.pixelSize: 8
+                                                font.pixelSize: ThemeTokens.smallSize
                                             }
                                             ComboBox {
                                                 id: pageFilterFieldCombo
@@ -3290,7 +3290,7 @@ ApplicationWindow {
                                                     text: pageFilterFieldCombo.displayText || "Field"
                                                     clip: true
                                                     color: pageFilterFieldCombo.enabled ? "#455661" : "#66737c"
-                                                    font.pixelSize: 9
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     verticalAlignment: Text.AlignVCenter
                                                     elide: Text.ElideRight
                                                 }
@@ -3299,7 +3299,7 @@ ApplicationWindow {
                                                     width: pageFilterFieldCombo.width
                                                     text: label
                                                     background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                    contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                                                    contentItem: Text { text: label; color: "#42525c"; font.pixelSize: ThemeTokens.smallSize; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
                                                 }
                                             }
                                             Rectangle {
@@ -3317,7 +3317,7 @@ ApplicationWindow {
                                                     horizontalAlignment: Text.AlignHCenter
                                                     text: "Drop a field here"
                                                     color: "#3f535f"
-                                                    font.pixelSize: 8
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     wrapMode: Text.Wrap
                                                 }
                                             }
@@ -3376,7 +3376,7 @@ ApplicationWindow {
                                                     text: pageFilterOperatorCombo.displayText || "Condition"
                                                     clip: true
                                                     color: pageFilterOperatorCombo.enabled ? "#455661" : "#66737c"
-                                                    font.pixelSize: 9
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     verticalAlignment: Text.AlignVCenter
                                                     elide: Text.ElideRight
                                                 }
@@ -3385,7 +3385,7 @@ ApplicationWindow {
                                                     width: pageFilterOperatorCombo.width
                                                     text: label
                                                     background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                    contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
+                                                    contentItem: Text { text: label; color: "#42525c"; font.pixelSize: ThemeTokens.smallSize; verticalAlignment: Text.AlignVCenter }
                                                 }
                                             }
                                             Flow {  // VIEW2: the three controls wrap to one per line, so the row never runs past the pane
@@ -3407,14 +3407,14 @@ ApplicationWindow {
                                                         text: relativeDateDirectionCombo.displayText
                                                         color: "#42525c"
                                                         clip: true
-                                                        font.pixelSize: 9
+                                                        font.pixelSize: ThemeTokens.smallSize
                                                         verticalAlignment: Text.AlignVCenter
                                                     }
                                                     delegate: ItemDelegate {
                                                         width: relativeDateDirectionCombo.width
                                                         text: String(modelData)
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                        contentItem: Text { text: String(modelData); color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
+                                                        contentItem: Text { text: String(modelData); color: "#42525c"; font.pixelSize: ThemeTokens.smallSize; verticalAlignment: Text.AlignVCenter }
                                                     }
                                                 }
                                                 SpinBox {
@@ -3455,7 +3455,7 @@ ApplicationWindow {
                                                         text: relativeDateUnitCombo.displayText
                                                         color: "#42525c"
                                                         clip: true
-                                                        font.pixelSize: 9
+                                                        font.pixelSize: ThemeTokens.smallSize
                                                         verticalAlignment: Text.AlignVCenter
                                                         elide: Text.ElideRight
                                                     }
@@ -3464,7 +3464,7 @@ ApplicationWindow {
                                                         width: relativeDateUnitCombo.width
                                                         text: label
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                        contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                                                        contentItem: Text { text: label; color: "#42525c"; font.pixelSize: ThemeTokens.smallSize; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
                                                     }
                                                 }
                                             }
@@ -3473,7 +3473,7 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 text: "Relative-time windows use UTC; values without a timezone are treated as UTC."
                                                 color: "#4b5156"
-                                                font.pixelSize: 8
+                                                font.pixelSize: ThemeTokens.smallSize
                                                 wrapMode: Text.Wrap
                                             }
                                             RowLayout {
@@ -3499,7 +3499,7 @@ ApplicationWindow {
                                                         text: topNDirectionCombo.displayText
                                                         color: "#42525c"
                                                         clip: true
-                                                        font.pixelSize: 9
+                                                        font.pixelSize: ThemeTokens.smallSize
                                                         verticalAlignment: Text.AlignVCenter
                                                     }
                                                     delegate: ItemDelegate {
@@ -3507,7 +3507,7 @@ ApplicationWindow {
                                                         width: topNDirectionCombo.width
                                                         text: label
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                        contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
+                                                        contentItem: Text { text: label; color: "#42525c"; font.pixelSize: ThemeTokens.smallSize; verticalAlignment: Text.AlignVCenter }
                                                     }
                                                 }
                                                 SpinBox {
@@ -3535,7 +3535,7 @@ ApplicationWindow {
                                                         text: topNOrderByCombo.displayText || "By"
                                                         clip: true
                                                         color: topNOrderByCombo.enabled ? "#455661" : "#66737c"
-                                                        font.pixelSize: 9
+                                                        font.pixelSize: ThemeTokens.smallSize
                                                         verticalAlignment: Text.AlignVCenter
                                                         elide: Text.ElideRight
                                                     }
@@ -3544,7 +3544,7 @@ ApplicationWindow {
                                                         width: topNOrderByCombo.width
                                                         text: label
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                        contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                                                        contentItem: Text { text: label; color: "#42525c"; font.pixelSize: ThemeTokens.smallSize; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
                                                     }
                                                 }
                                             }
@@ -3553,7 +3553,7 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 text: "Top N ranks Region categories by the sum of the selected numeric field."
                                                 color: "#4b5156"
-                                                font.pixelSize: 8
+                                                font.pixelSize: ThemeTokens.smallSize
                                                 wrapMode: Text.Wrap
                                             }
                                             CheckBox {
@@ -3573,7 +3573,7 @@ ApplicationWindow {
                                                     elide: Text.ElideRight
                                                     clip: true
                                                     color: "#43525b"
-                                                    font.pixelSize: 8
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     verticalAlignment: Text.AlignVCenter
                                                 }
                                             }
@@ -3614,7 +3614,7 @@ ApplicationWindow {
                                                     autoScroll: activeFocus  // VIEW2: a long value scrolls only while it is being typed in
                                                     onActiveFocusChanged: if (!activeFocus) cursorPosition = 0  // and starts at its beginning otherwise
                                                     color: pageFilterValueCombo.enabled ? "#455661" : "#66737c"
-                                                    font.pixelSize: 9
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     verticalAlignment: TextInput.AlignVCenter
                                                     readOnly: !pageFilterValueCombo.editable
                                                     selectByMouse: true
@@ -3625,7 +3625,7 @@ ApplicationWindow {
                                                     width: pageFilterValueCombo.width
                                                     text: label
                                                     background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                    contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                                                    contentItem: Text { text: label; color: "#42525c"; font.pixelSize: ThemeTokens.smallSize; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
                                                 }
                                             }
                                             TextField {
@@ -3636,7 +3636,7 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 placeholderText: "Search values"
                                                 selectByMouse: true
-                                                font.pixelSize: 9
+                                                font.pixelSize: ThemeTokens.smallSize
                                                 color: "#42525c"
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: filterValueSearch.activeFocus ? "#718da1" : "#ccd4da" }
                                             }
@@ -3668,7 +3668,7 @@ ApplicationWindow {
                                                         width: parent.width
                                                         clip: true
                                                         color: "#43525b"
-                                                        font.pixelSize: 8
+                                                        font.pixelSize: ThemeTokens.smallSize
                                                         verticalAlignment: Text.AlignVCenter
                                                         elide: Text.ElideRight
                                                     }
@@ -3688,7 +3688,7 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 text: mainWindow.selectedReportFilterValues.length + " selected"
                                                 color: "#4b5156"
-                                                font.pixelSize: 8
+                                                font.pixelSize: ThemeTokens.smallSize
                                             }
                                             CheckBox {
                                                 id: secondConditionCheck
@@ -3718,7 +3718,7 @@ ApplicationWindow {
                                                         anchors.centerIn: parent
                                                         text: "✓"
                                                         color: "#ffffff"
-                                                        font.pixelSize: 9
+                                                        font.pixelSize: ThemeTokens.smallSize
                                                         font.weight: Font.Bold
                                                     }
                                                 }
@@ -3729,7 +3729,7 @@ ApplicationWindow {
                                                     elide: Text.ElideRight
                                                     clip: true
                                                     color: "#43525b"
-                                                    font.pixelSize: 8
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     verticalAlignment: Text.AlignVCenter
                                                 }
                                             }
@@ -3751,14 +3751,14 @@ ApplicationWindow {
                                                         text: filterLogicCombo.displayText
                                                         color: "#42525c"
                                                         clip: true
-                                                        font.pixelSize: 9
+                                                        font.pixelSize: ThemeTokens.smallSize
                                                         verticalAlignment: Text.AlignVCenter
                                                     }
                                                     delegate: ItemDelegate {
                                                         width: filterLogicCombo.width
                                                         text: String(modelData)
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                        contentItem: Text { text: String(modelData); color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
+                                                        contentItem: Text { text: String(modelData); color: "#42525c"; font.pixelSize: ThemeTokens.smallSize; verticalAlignment: Text.AlignVCenter }
                                                     }
                                                 }
                                                 ComboBox {
@@ -3792,7 +3792,7 @@ ApplicationWindow {
                                                         text: secondFilterOperatorCombo.displayText
                                                         color: "#42525c"
                                                         clip: true
-                                                        font.pixelSize: 9
+                                                        font.pixelSize: ThemeTokens.smallSize
                                                         verticalAlignment: Text.AlignVCenter
                                                         elide: Text.ElideRight
                                                     }
@@ -3801,7 +3801,7 @@ ApplicationWindow {
                                                         width: secondFilterOperatorCombo.width
                                                         text: label
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                        contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                                                        contentItem: Text { text: label; color: "#42525c"; font.pixelSize: ThemeTokens.smallSize; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
                                                     }
                                                 }
                                             }
@@ -3814,7 +3814,7 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 placeholderText: "Second condition value"
                                                 selectByMouse: true
-                                                font.pixelSize: 9
+                                                font.pixelSize: ThemeTokens.smallSize
                                                 color: "#42525c"
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: secondFilterValue.activeFocus ? "#718da1" : "#ccd4da" }
                                             }
@@ -3870,7 +3870,7 @@ ApplicationWindow {
                                                 ToolTip.visible: hovered && !enabled
                                                 ToolTip.text: disabledReason
                                                 background: Rectangle { radius: 3; color: parent.enabled ? "#e8f2f0" : "#f7f8f9"; border.color: parent.enabled ? "#c0d9d4" : "#d7dde1" }
-                                                contentItem: Text { text: parent.text; color: parent.enabled ? "#17665d" : "#98a1a8"; font.pixelSize: 9; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                                contentItem: Text { text: parent.text; color: parent.enabled ? "#17665d" : "#98a1a8"; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                                 onClicked: {
                                                     const fields = mainWindow.studioController.pageFilterFields
                                                     const field = fields[pageFilterFieldCombo.currentIndex]
@@ -3988,7 +3988,7 @@ ApplicationWindow {
                                                 visible: mainWindow.studioController.filterContextError.length > 0
                                                 text: mainWindow.studioController.filterContextError
                                                 color: "#7e3c2b"
-                                                font.pixelSize: 8
+                                                font.pixelSize: ThemeTokens.smallSize
                                                 wrapMode: Text.Wrap
                                             }
                                         }
@@ -4016,7 +4016,7 @@ ApplicationWindow {
                                     contentItem: Item {
                                         Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 10; name: "collapseLeft"; color: "#45515a"; implicitWidth: 16; implicitHeight: 16 }
                                         Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 39; name: "filterRail"; color: "#624d14"; implicitWidth: 16; implicitHeight: 16 }
-                                        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 67; text: "Filters"; rotation: -90; color: "#42525e"; font.pixelSize: 9 }
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 67; text: "Filters"; rotation: -90; color: "#42525e"; font.pixelSize: ThemeTokens.smallSize }
                                         Rectangle {
                                             visible: mainWindow.studioController.filterActive
                                             anchors.horizontalCenter: parent.horizontalCenter
@@ -4400,7 +4400,7 @@ ApplicationWindow {
                                                             verticalAlignment: Text.AlignVCenter
                                                             text: visualWellDelegate.compactEmpty ? String(modelData.label || modelData.name) + ": add a field here" : "Add data fields here"
                                                             color: "#4a5156"
-                                                            font.pixelSize: 10
+                                                            font.pixelSize: ThemeTokens.smallSize
                                                         }
                                                     }
                                                     
@@ -4426,7 +4426,7 @@ ApplicationWindow {
                                                                     Layout.fillWidth: true
                                                                     text: mainWindow.wellFieldText(fieldBinding)
                                                                     color: "#202020"
-                                                                    font.pixelSize: 10
+                                                                    font.pixelSize: ThemeTokens.smallSize
                                                                     elide: Text.ElideRight
                                                                     HoverHandler { id: wellFieldNameHover }
                                                                     ToolTip.visible: wellFieldNameHover.hovered && wellFieldNameText.truncated
@@ -4561,7 +4561,7 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 text: String(modelData.title)
                                                 color: "#45525b"
-                                                font.pixelSize: 10
+                                                font.pixelSize: ThemeTokens.smallSize
                                                 elide: Text.ElideMiddle
                                                 HoverHandler { id: interactionTitleHover }
                                                 ToolTip.visible: interactionTitleHover.hovered && interactionTitleText.truncated
@@ -4688,7 +4688,7 @@ ApplicationWindow {
                                         Layout.preferredHeight: 24
                                         Layout.leftMargin: 7
                                         Layout.rightMargin: 17
-                                        Text { Layout.fillWidth: true; text: "Cross-report"; color: "#303030"; font.pixelSize: 10 }
+                                        Text { Layout.fillWidth: true; text: "Cross-report"; color: "#303030"; font.pixelSize: ThemeTokens.smallSize }
                                         Item {
                                             Layout.preferredWidth: 30
                                             Layout.preferredHeight: 16
@@ -4714,7 +4714,7 @@ ApplicationWindow {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: "Off"
                                                     color: "#4b5155"
-                                                    font.pixelSize: 7
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     font.weight: Font.DemiBold
                                                 }
                                             }
@@ -4725,7 +4725,7 @@ ApplicationWindow {
                                         Layout.preferredHeight: 24
                                         Layout.leftMargin: 7
                                         Layout.rightMargin: 17
-                                        Text { Layout.fillWidth: true; text: "Keep all filters"; color: "#303030"; font.pixelSize: 10 }
+                                        Text { Layout.fillWidth: true; text: "Keep all filters"; color: "#303030"; font.pixelSize: ThemeTokens.smallSize }
                                         Item {
                                             Layout.preferredWidth: 30
                                             Layout.preferredHeight: 16
@@ -4749,7 +4749,7 @@ ApplicationWindow {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: "On"
                                                     color: "#ffffff"
-                                                    font.pixelSize: 7
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     font.weight: Font.DemiBold
                                                 }
                                             }
@@ -4768,7 +4768,7 @@ ApplicationWindow {
                                             verticalAlignment: Text.AlignVCenter
                                             text: "Add drill-through fields here"
                                             color: "#4a5156"
-                                            font.pixelSize: 9
+                                            font.pixelSize: ThemeTokens.smallSize
                                             elide: Text.ElideRight
                                         }
                                         Canvas {
@@ -4913,7 +4913,7 @@ ApplicationWindow {
 
                                                                         Text {
                                                                             text: formatGroupCard.cardExpanded ? "▾" : "▸"
-                                                                            font.pixelSize: 10
+                                                                            font.pixelSize: ThemeTokens.smallSize
                                                                             color: "#514f4e"
                                                                         }
 
@@ -4981,7 +4981,7 @@ ApplicationWindow {
                                                                                 anchors.leftMargin: 12
                                                                                 anchors.verticalCenter: parent.verticalCenter
                                                                                 text: String(modelData.label)
-                                                                                font.pixelSize: 10
+                                                                                font.pixelSize: ThemeTokens.smallSize
                                                                                 color: "#514f4e"
                                                                             }
                                                                             
@@ -4994,7 +4994,7 @@ ApplicationWindow {
                                                                                 width: parent.width / 2
                                                                                 height: 24
                                                                                 text: String(modelData.value)
-                                                                                font.pixelSize: 10
+                                                                                font.pixelSize: ThemeTokens.smallSize
                                                                                 function applyVisualProperty() {
                                                                                     let val = text
                                                                                     if (modelData.type === "number") val = Number(text)
@@ -5082,7 +5082,7 @@ ApplicationWindow {
                     }
 
                     Item {
-                        Layout.preferredWidth: mainWindow.dataPaneExpanded ? 160 : 33
+                        Layout.preferredWidth: mainWindow.dataPaneExpanded ? 172 : 33
                         Layout.fillHeight: true
                         Rectangle {
                             anchors.fill: parent
@@ -5142,7 +5142,7 @@ ApplicationWindow {
                                         rightPadding: reportTableSelector.indicator.width + 3
                                         text: reportTableSelector.displayText || "No loaded tables"
                                         color: reportTableSelector.enabled ? "#40515e" : "#7b878f"
-                                        font.pixelSize: 9
+                                        font.pixelSize: ThemeTokens.bodySize
                                         verticalAlignment: Text.AlignVCenter
                                         elide: Text.ElideRight
                                     }
@@ -5151,7 +5151,7 @@ ApplicationWindow {
                                         width: reportTableSelector.width
                                         text: displayName
                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                        contentItem: Text { text: displayName; color: "#40515e"; font.pixelSize: 9; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter }
+                                        contentItem: Text { text: displayName; color: "#40515e"; font.pixelSize: ThemeTokens.bodySize; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter }
                                     }
                                     onActivated: function(index) {
                                         const selected = model[index]
@@ -5169,7 +5169,7 @@ ApplicationWindow {
                                     objectName: "reportFieldSearch"
                                     placeholderText: "Search fields"
                                     enabled: mainWindow.studioController.sourceLoaded
-                                    font.pixelSize: 10
+                                    font.pixelSize: ThemeTokens.bodySize
                                     color: "#40515e"
                                     onTextChanged: {
                                         if (mainWindow.fieldSearchQuery !== text)
@@ -5187,7 +5187,7 @@ ApplicationWindow {
                                     Layout.rightMargin: 7
                                     text: mainWindow.studioController.rowCount + " rows · " + mainWindow.studioController.columnCount + " fields"
                                     color: "#3e5260"
-                                    font.pixelSize: 8
+                                    font.pixelSize: ThemeTokens.smallSize
                                     elide: Text.ElideRight
                                     Accessible.name: text
                                 }
@@ -5201,7 +5201,7 @@ ApplicationWindow {
                                             ? "Select a field, then use + to add it."
                                             : "Select a visual first, then use + to add fields."
                                     color: "#475156"
-                                    font.pixelSize: 8
+                                    font.pixelSize: ThemeTokens.smallSize
                                     wrapMode: Text.Wrap
                                     Accessible.name: text
                                 }
@@ -5324,7 +5324,7 @@ ApplicationWindow {
                                                         anchors.centerIn: parent
                                                         text: "✓"
                                                         color: parent.parent.enabled ? "#ffffff" : "#8a9aa5"
-                                                        font.pixelSize: 10
+                                                        font.pixelSize: ThemeTokens.smallSize
                                                         font.weight: Font.Bold
                                                     }
                                                 }
@@ -5372,7 +5372,7 @@ ApplicationWindow {
                                                         Layout.fillWidth: true
                                                         text: reportNodeDelegate.daxName !== "" ? reportNodeDelegate.daxName : reportNodeDelegate.displayName
                                                         color: "#344553"
-                                                        font.pixelSize: 9
+                                                        font.pixelSize: ThemeTokens.smallSize
                                                         elide: reportNodeDelegate.daxName !== "" ? Text.ElideMiddle : Text.ElideRight
                                                         HoverHandler { id: reportFieldNameHover }
                                                         ToolTip.visible: reportFieldNameHover.hovered && reportFieldNameText.truncated
@@ -5481,7 +5481,7 @@ ApplicationWindow {
                                                 text: mainWindow.measureExpressionForBinding(reportNodeDelegate.bindingName)
                                                 color: "#334b5d"
                                                 font.family: "monospace"
-                                                font.pixelSize: 8
+                                                font.pixelSize: ThemeTokens.smallSize
                                                 wrapMode: Text.WrapAnywhere
                                                 maximumLineCount: 6
                                                 elide: Text.ElideRight
@@ -5503,7 +5503,7 @@ ApplicationWindow {
                                         visible: mainWindow.studioController.fieldTreeFlatNodes.length === 0
                                         text: mainWindow.studioController.sourceLoaded ? "No matching fields" : "Import a CSV, Excel, JSON, XML, or Parquet file to browse its fields."
                                         color: "#495157"
-                                        font.pixelSize: 9
+                                        font.pixelSize: ThemeTokens.smallSize
                                         wrapMode: Text.Wrap
                                     }
                                     Button {
@@ -5515,7 +5515,7 @@ ApplicationWindow {
                                         text: "Import data"
                                         Accessible.name: "Import data from Data pane"
                                         background: Rectangle { radius: 3; color: parent.hovered ? "#e7f1f8" : "#f4f8fb"; border.color: "#cbdde9" }
-                                        contentItem: Text { text: parent.text; color: "#2c546e"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                        contentItem: Text { text: parent.text; color: "#2c546e"; font.pixelSize: ThemeTokens.smallSize; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                         onClicked: mainWindow.runCommand("data.importFile")
                                     }
                                 }
@@ -5541,7 +5541,7 @@ ApplicationWindow {
                                     }
                                     contentItem: Item {
                                         Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 10; name: "collapseLeft"; color: "#45515a"; implicitWidth: 16; implicitHeight: 16 }
-                                        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 50; text: "Data"; rotation: -90; color: "#42525e"; font.pixelSize: 10 }
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 50; text: "Data"; rotation: -90; color: "#42525e"; font.pixelSize: ThemeTokens.smallSize }
                                     }
                                     onClicked: mainWindow.dataPaneExpanded = true
                                 }
@@ -5595,7 +5595,7 @@ ApplicationWindow {
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                                 color: modelData.hidden ? "#5f6d78" : "#3d4c59"
-                                font.pixelSize: 10
+                                font.pixelSize: ThemeTokens.smallSize
                                 font.italic: modelData.hidden
                                 visible: !pageEditor.visible
                             }
@@ -5606,7 +5606,7 @@ ApplicationWindow {
                                 anchors.margins: -4
                                 visible: false
                                 text: String(modelData.name)
-                                font.pixelSize: 10
+                                font.pixelSize: ThemeTokens.smallSize
                                 background: Rectangle { color: "white"; border.color: "#0078d4" }
                                 onEditingFinished: {
                                     visible = false;
@@ -5673,7 +5673,7 @@ ApplicationWindow {
                     onClicked: mainWindow.runCommand("report.addPage")
                 }
                 Item { Layout.fillWidth: true }
-                Text { text: mainWindow.studioController.activePageName; color: "#485158"; font.pixelSize: 9; Layout.rightMargin: 10 }
+                Text { text: mainWindow.studioController.activePageName; color: "#485158"; font.pixelSize: ThemeTokens.smallSize; Layout.rightMargin: 10 }
             }
             Item { visible: mainWindow.studioController.currentView !== "Report"; Layout.fillWidth: true }
             Rectangle { visible: reportDock.visible; Layout.preferredWidth: reportDock.width; Layout.fillHeight: true; color: "#ffffff"; border.color: "#d4d9dd" }
@@ -5698,14 +5698,14 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     text: mainWindow.studioController.statusMessage
                     color: "#465158"
-                    font.pixelSize: 9
+                    font.pixelSize: ThemeTokens.smallSize
                     elide: Text.ElideRight
                     // P2: the full status text on hover when the narrow line elides it (no layout change)
                     HoverHandler { id: statusLineHover }
                     ToolTip.visible: statusLineHover.hovered && statusLineText.truncated
                     ToolTip.text: mainWindow.studioController.statusMessage
                 }
-                Text { text: mainWindow.studioController.currentView + " view"; color: "#4a5156"; font.pixelSize: 9 }
+                Text { text: mainWindow.studioController.currentView + " view"; color: "#4a5156"; font.pixelSize: ThemeTokens.smallSize }
                 Rectangle { width: 1; Layout.fillHeight: true; color: "#d9dee2" }
                 ToolButton {
                     id: zoomOutButton
@@ -5768,10 +5768,10 @@ ApplicationWindow {
                     text: Math.round(mainWindow.reportZoom * 100) + "%"
                     flat: true
                     padding: 2
-                    font.pixelSize: 9
+                    font.pixelSize: ThemeTokens.smallSize
                     Accessible.name: "Zoom percentage; activate to fit page"
                     background: Rectangle { color: "transparent" }
-                    contentItem: Text { text: parent.text; color: "#46525a"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: Text { text: parent.text; color: "#46525a"; font.pixelSize: ThemeTokens.smallSize; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     onClicked: mainWindow.runCommand("view.zoomFit")
                 }
             }

@@ -812,7 +812,7 @@ Item {
                         objectName: "modelWorkspaceFilterGuidance"
                         text: "Relationships & properties · Data = preview filter; Transform = saved"
                         color: "#44515d"
-                        font.pixelSize: 10
+                        font.pixelSize: ThemeTokens.smallSize
                         elide: Text.ElideRight
                         Accessible.name: text
                     }
@@ -829,7 +829,7 @@ Item {
                         anchors.centerIn: parent
                         text: "Local measures"
                         color: ThemeTokens.tealText
-                        font.pixelSize: 10
+                        font.pixelSize: ThemeTokens.smallSize
                     }
                 }
                 ModelButton {
@@ -951,7 +951,7 @@ Item {
                                     Accessible.name: "Import data into the model"
                                     Accessible.description: "Choose a CSV, Excel, JSON, XML, or Parquet file to link to this project."
                                     background: Rectangle { radius: 4; color: parent.hovered ? "#edf2f5" : "#f7f9fa"; border.color: "#cfd9df" }
-                                    contentItem: Text { text: parent.text; color: "#3d5360"; font.pixelSize: 10; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    contentItem: Text { text: parent.text; color: "#3d5360"; font.pixelSize: ThemeTokens.smallSize; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                     onClicked: root.importRequested()
                                 }
                             }
@@ -1025,7 +1025,7 @@ Item {
                                         font.pixelSize: 12
                                         font.weight: Font.DemiBold
                                     }
-                                    Text { text: String(root.measures.length); color: "#44515d"; font.pixelSize: 10 }
+                                    Text { text: String(root.measures.length); color: "#44515d"; font.pixelSize: ThemeTokens.smallSize }
                                 }
 
                                 Rectangle { Layout.fillWidth: true; height: 1; color: "#e2e6e9" }
@@ -1057,7 +1057,7 @@ Item {
                                                 visible: Boolean(modelData.is_hidden)
                                                 text: "Hidden"
                                                 color: "#704700"
-                                                font.pixelSize: 9
+                                                font.pixelSize: ThemeTokens.smallSize
                                             }
                                             Text {
                                                 text: String(modelData.value || "—")
@@ -1089,7 +1089,7 @@ Item {
                                             Layout.fillWidth: true
                                             text: "Folder: " + String(modelData.display_folder || "")
                                             color: "#425160"
-                                            font.pixelSize: 9
+                                            font.pixelSize: ThemeTokens.smallSize
                                             wrapMode: Text.Wrap
                                         }
                                         Text {
@@ -1097,14 +1097,14 @@ Item {
                                             Layout.fillWidth: true
                                             text: String(modelData.description || "")
                                             color: "#425160"
-                                            font.pixelSize: 9
+                                            font.pixelSize: ThemeTokens.smallSize
                                             wrapMode: Text.Wrap
                                         }
                                         Text {
                                             Layout.fillWidth: true
                                             text: String(modelData.expression)
                                             color: "#44515d"
-                                            font.pixelSize: 10
+                                            font.pixelSize: ThemeTokens.smallSize
                                             wrapMode: Text.Wrap
                                         }
                                         Text {
@@ -1112,7 +1112,7 @@ Item {
                                             Layout.fillWidth: true
                                             text: String(modelData.error || "")
                                             color: "#972328"
-                                            font.pixelSize: 10
+                                            font.pixelSize: ThemeTokens.smallSize
                                             wrapMode: Text.Wrap
                                         }
                                         Rectangle { Layout.fillWidth: true; height: 1; color: "#e9edef" }
@@ -1124,7 +1124,7 @@ Item {
                                     Layout.fillWidth: true
                                     text: "No measures yet. Select New DAX measure to create one."
                                     color: "#44515d"
-                                    font.pixelSize: 10
+                                    font.pixelSize: ThemeTokens.smallSize
                                     wrapMode: Text.Wrap
                                 }
                             }
@@ -1171,7 +1171,7 @@ Item {
                                             Layout.fillWidth: true
                                             text: String(tableData.displayName)
                                             color: "#425261"
-                                            font.pixelSize: 10
+                                            font.pixelSize: ThemeTokens.smallSize
                                             font.weight: Font.DemiBold
                                         }
                                         Repeater {
@@ -1184,14 +1184,14 @@ Item {
                                                     Layout.fillWidth: true
                                                     text: String(modelData.name)
                                                     color: "#344251"
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     font.weight: Font.DemiBold
                                                 }
                                                 Text {
                                                     Layout.fillWidth: true
                                                     text: String(modelData.expression)
                                                     color: "#44515d"
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     wrapMode: Text.Wrap
                                                 }
                                             }
@@ -1231,13 +1231,13 @@ Item {
                                 Text {
                                     text: Number(root.appController.rowCount).toLocaleString(Qt.locale(), 'f', 0) + " rows"
                                     color: "#45515b"
-                                    font.pixelSize: 10
+                                    font.pixelSize: ThemeTokens.smallSize
                                     Accessible.name: Number(root.appController.rowCount).toLocaleString(Qt.locale(), 'f', 0) + " source rows"
                                 }
                                 Text {
                                     text: root.appController.columnCount + " columns"
                                     color: "#45515b"
-                                    font.pixelSize: 10
+                                    font.pixelSize: ThemeTokens.smallSize
                                     Accessible.name: root.appController.columnCount + " source columns"
                                 }
                             }
@@ -1274,7 +1274,7 @@ Item {
                                     Text {
                                         text: root.appController.columnCount + " columns"
                                         color: "#45515b"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                     }
                                 }
 
@@ -1304,7 +1304,7 @@ Item {
                                                 anchors.rightMargin: Math.min(9, parent.width / 4)
                                                 text: String(modelData)
                                                 color: "#425261"
-                                                font.pixelSize: 10
+                                                font.pixelSize: ThemeTokens.smallSize
                                                 Accessible.name: "Field " + String(modelData)
                                                 elide: Text.ElideRight
                                                 clip: true
@@ -1612,7 +1612,7 @@ Item {
                                                     text: Number(tableRecord.rowCount).toLocaleString(Qt.locale(), 'f', 0)
                                                           + " rows · " + Number(tableRecord.columnCount) + " columns"
                                                     color: "#44515d"
-                                                    font.pixelSize: 9
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                 }
                                                 ListView {
                                                     visible: tableRecord.loaded
@@ -1724,7 +1724,7 @@ Item {
                                                                 Layout.fillWidth: true
                                                                 text: columnName
                                                                 color: "#425261"
-                                                                font.pixelSize: 9
+                                                                font.pixelSize: ThemeTokens.smallSize
                                                                 elide: Text.ElideRight
                                                             }
                                                         }
@@ -1735,7 +1735,7 @@ Item {
                                                     Layout.fillWidth: true
                                                     text: "Source unavailable"
                                                     color: "#44515d"
-                                                    font.pixelSize: 9
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     wrapMode: Text.Wrap
                                                 }
                                             }
@@ -1747,7 +1747,7 @@ Item {
                                         anchors.centerIn: parent
                                         text: "Add or load model tables to show them here."
                                         color: "#44515d"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                     }
                                 }
 
@@ -1757,7 +1757,7 @@ Item {
                                     text: String(root.diagramUnmappedRelationshipCount)
                                           + " saved relationship(s) have legacy or unavailable endpoints and are listed below."
                                     color: "#664b14"
-                                    font.pixelSize: 9
+                                    font.pixelSize: ThemeTokens.smallSize
                                     wrapMode: Text.Wrap
                                 }
 
@@ -1769,7 +1769,7 @@ Item {
                                         Layout.fillWidth: true
                                         text: "Solid: active · dashed: inactive · 1 / *: cardinality · arrows: filter direction"
                                         color: "#44515d"
-                                        font.pixelSize: 9
+                                        font.pixelSize: ThemeTokens.smallSize
                                         wrapMode: Text.Wrap
                                     }
                                     ModelButton {
@@ -1791,7 +1791,7 @@ Item {
                                         Layout.fillWidth: true
                                         text: root.appController.manageRelationshipsDisabledReason
                                         color: "#44515d"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         wrapMode: Text.Wrap
                                     }
                                 }
@@ -1852,7 +1852,7 @@ Item {
                                                       : (modelData.kind === "query" ? "Derived query" : "Table")
                                                       )
                                                 color: "#44515d"
-                                                font.pixelSize: 9
+                                                font.pixelSize: ThemeTokens.smallSize
                                             }
                                         }
 
@@ -1864,7 +1864,7 @@ Item {
                                             text: Number(modelData.rowCount).toLocaleString(Qt.locale(), 'f', 0)
                                                   + " rows  ·  " + Number(modelData.columnCount) + " columns"
                                             color: "#45515b"
-                                            font.pixelSize: 10
+                                            font.pixelSize: ThemeTokens.smallSize
                                         }
 
                                         RowLayout {
@@ -1875,7 +1875,7 @@ Item {
                                                 text: modelData.sourceId === root.appController.activeTableId
                                                       ? "Active table" : ""
                                                 color: ThemeTokens.tealText
-                                                font.pixelSize: 9
+                                                font.pixelSize: ThemeTokens.smallSize
                                             }
                                             ModelButton {
                                                 objectName: "openModelTableDataButton"
@@ -1894,7 +1894,7 @@ Item {
                                             Layout.fillWidth: true
                                             text: String(modelData.queryExpression)
                                             color: "#44515d"
-                                            font.pixelSize: 9
+                                            font.pixelSize: ThemeTokens.smallSize
                                             wrapMode: Text.Wrap
                                             maximumLineCount: 2
                                             elide: Text.ElideRight
@@ -1905,7 +1905,7 @@ Item {
                                             Layout.fillWidth: true
                                             text: "Date table: " + String(modelData.dateColumn)
                                             color: "#0c5c2f"
-                                            font.pixelSize: 9
+                                            font.pixelSize: ThemeTokens.smallSize
                                             elide: Text.ElideRight
                                             Accessible.name: "Marked date column " + String(modelData.dateColumn)
                                         }
@@ -1965,7 +1965,7 @@ Item {
                                                         Layout.fillWidth: true
                                                         text: parent.parent.columnName
                                                         color: "#425261"
-                                                        font.pixelSize: 10
+                                                        font.pixelSize: ThemeTokens.smallSize
                                                         elide: Text.ElideRight
                                                     }
                                                 }
@@ -1977,7 +1977,7 @@ Item {
                                             Layout.fillWidth: true
                                             text: "Saved table metadata; its source is not currently loaded."
                                             color: "#44515d"
-                                            font.pixelSize: 10
+                                            font.pixelSize: ThemeTokens.smallSize
                                             wrapMode: Text.Wrap
                                         }
                                     }
@@ -1993,7 +1993,7 @@ Item {
                                         text: "No tables or columns match \""
                                               + root.modelTableSearchText + "\"."
                                         color: "#44515d"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         wrapMode: Text.Wrap
                                         Accessible.name: text
                                     }
@@ -2036,7 +2036,7 @@ Item {
                                               ? String(root.selectedModelTable.displayName)
                                               : "Select a field")
                                         color: "#425261"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         wrapMode: Text.Wrap
                                     }
                                     Text {
@@ -2050,7 +2050,7 @@ Item {
                                         Layout.fillWidth: true
                                         text: "The selected table card is hidden by this search. Its column properties remain available here; clear search to show the card."
                                         color: "#44515d"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         wrapMode: Text.Wrap
                                         Accessible.name: text
                                     }
@@ -2058,7 +2058,7 @@ Item {
                                         Layout.fillWidth: true
                                         text: "Key column"
                                         color: "#344251"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         font.weight: Font.DemiBold
                                     }
                                     ComboBox {
@@ -2108,28 +2108,28 @@ Item {
                                         Layout.fillWidth: true
                                         text: "The table key is used by relationship autodetection."
                                         color: "#44515d"
-                                        font.pixelSize: 9
+                                        font.pixelSize: ThemeTokens.smallSize
                                         wrapMode: Text.Wrap
                                     }
                                     Text {
                                         Layout.fillWidth: true
                                         text: "Column: " + (root.selectedModelColumn || "—")
                                         color: "#425261"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         wrapMode: Text.Wrap
                                     }
                                     Text {
                                         Layout.fillWidth: true
                                         text: "Type: " + (root.selectedModelColumnType || "—")
                                         color: "#425261"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         wrapMode: Text.Wrap
                                     }
                                     Text {
                                         Layout.fillWidth: true
                                         text: "Default summarization"
                                         color: "#344251"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         font.weight: Font.DemiBold
                                     }
                                     ComboBox {
@@ -2168,7 +2168,7 @@ Item {
                                         Layout.fillWidth: true
                                         text: root.selectedModelColumnDescription
                                         color: "#44515d"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         wrapMode: Text.Wrap
                                         Accessible.name: "Column summarization availability"
                                     }
@@ -2176,7 +2176,7 @@ Item {
                                         Layout.fillWidth: true
                                         text: "Sort by column"
                                         color: "#344251"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         font.weight: Font.DemiBold
                                     }
                                     ComboBox {
@@ -2231,7 +2231,7 @@ Item {
                                                     )
                                             color: Boolean(root.selectedModelColumnSortStatus.active)
                                                    ? "#107c71" : "#8a4b08"
-                                            font.pixelSize: 9
+                                            font.pixelSize: ThemeTokens.smallSize
                                             wrapMode: Text.Wrap
                                             Accessible.name: "Sort rule status for "
                                                              + root.selectedModelColumn + " in "
@@ -2268,7 +2268,7 @@ Item {
                                         visible: !root.selectedModelColumnHasSortRule
                                         text: root.selectedModelSortDescription
                                         color: "#44515d"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         wrapMode: Text.Wrap
                                         Accessible.name: "Sort by column availability"
                                         Accessible.description: text
@@ -2277,14 +2277,14 @@ Item {
                                         Layout.fillWidth: true
                                         text: "Group by columns"
                                         color: "#344251"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         font.weight: Font.DemiBold
                                     }
                                     Text {
                                         Layout.fillWidth: true
                                         text: root.selectedModelColumnGroupBySummary
                                         color: "#425261"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         wrapMode: Text.Wrap
                                         Accessible.name: "Group by columns for "
                                                          + (root.selectedModelColumn || "selected column")
@@ -2340,7 +2340,7 @@ Item {
                                     Text {
                                         text: String(root.savedModelSortRules.length)
                                         color: "#44515d"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         Accessible.name: String(root.savedModelSortRules.length)
                                                        + " saved sort rules"
                                     }
@@ -2351,7 +2351,7 @@ Item {
                                     Layout.fillWidth: true
                                     text: "No saved sort rules yet."
                                     color: "#44515d"
-                                    font.pixelSize: 10
+                                    font.pixelSize: ThemeTokens.smallSize
                                     Accessible.name: text
                                 }
 
@@ -2386,7 +2386,7 @@ Item {
                                                           + String(modelData.target) + " → "
                                                           + String(modelData.sortColumn)
                                                     color: "#425261"
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     wrapMode: Text.Wrap
                                                     Accessible.name: String(modelData.tableName)
                                                                    + ", " + String(modelData.target)
@@ -2397,7 +2397,7 @@ Item {
                                                     Layout.fillWidth: true
                                                     text: String(modelData.status)
                                                     color: modelData.active ? "#107c71" : "#8a4b08"
-                                                    font.pixelSize: 9
+                                                    font.pixelSize: ThemeTokens.smallSize
                                                     wrapMode: Text.Wrap
                                                     Accessible.name: String(modelData.status)
                                                 }
@@ -2480,7 +2480,7 @@ Item {
                                     Text {
                                         text: String(root.relationships.length)
                                         color: "#44515d"
-                                        font.pixelSize: 10
+                                        font.pixelSize: ThemeTokens.smallSize
                                         Accessible.name: String(root.relationships.length) + " saved relationships"
                                     }
                                 }
@@ -2506,7 +2506,7 @@ Item {
                                     Layout.fillWidth: true
                                     text: "No relationships yet. Use Modeling → Manage relationships to connect columns from loaded tables. Active relationships can filter qualified measures; built-in charts and general visual filters still use the active table."
                                     color: "#44515d"
-                                    font.pixelSize: 10
+                                    font.pixelSize: ThemeTokens.smallSize
                                     wrapMode: Text.Wrap
                                     Accessible.name: text
                                 }
