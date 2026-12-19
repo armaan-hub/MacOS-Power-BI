@@ -16,7 +16,7 @@ from uuid import uuid4
 
 FORMAT_ID = "com.analytics-studio.project"
 FORMAT_VERSION = 95  # the version new and unformatted projects are written at
-MAX_FORMAT_VERSION = 99  # the newest version this build reads (UX4.1: a source imported under import rules 2)
+MAX_FORMAT_VERSION = 100  # the newest version this build reads (UX4.1: import rules 2 is 99; UX4.7: conditional formats is 100)
 MAX_IMPORT_RULES = 2  # UX4.1: the newest import-rules version a source may carry (a source without the key is rules 1)
 IMPORT_RULES_SOURCE_KINDS = {"csv", "excel", "json", "xml", "parquet", "sqlite"}
 MAX_M_SCRIPT_LENGTH = 32_000
@@ -883,6 +883,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v97_to_v98(value)
         elif version == 98:
             value = _migrate_v98_to_v99(value)
+        elif version == 99:
+            value = _migrate_v99_to_v100(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -1584,6 +1586,14 @@ def validate_project(value: Any) -> dict[str, Any]:
             if "legend_position" in visual:
                 if visual["legend_position"] not in {"top", "bottom"}:
                     raise ProjectFileError("Report visual legend_position must be top or bottom.")
+            if "conditional_formats" in visual:
+                if visual.get("type") not in {"table", "matrix"}:
+                    raise ProjectFileError("Only a table or matrix visual can carry conditional_formats.")
+                from analytics_studio.conditional_format import validate_conditional_formats
+
+                cf_problem = validate_conditional_formats(visual["conditional_formats"])
+                if cf_problem:
+                    raise ProjectFileError(cf_problem)
             if "sort_by" in visual and visual["sort_by"] not in {"value", "category"}:
                 raise ProjectFileError("Report visual sort_by must be value or category.")
             if "sort_order" in visual and visual["sort_order"] not in {"desc", "asc"}:
@@ -1828,6 +1838,14 @@ def validate_project(value: Any) -> dict[str, Any]:
         for source in value.get("data_sources", [])
     ):
         value["format_version"] = 99
+    # UX4.7: a project with a table or matrix that carries conditional formats is written at 100, so an older build refuses it
+    # with its normal "newer version" message instead of dropping the colours; every other project keeps its version.
+    if any(
+        isinstance(visual, dict) and visual.get("conditional_formats")
+        for page in value.get("report", {}).get("pages", []) if isinstance(page, dict)
+        for visual in page.get("visuals", []) if isinstance(page.get("visuals"), list)
+    ):
+        value["format_version"] = 100
     return deepcopy(value)
 
 
@@ -2844,6 +2862,14 @@ def _check_query_files(source: dict[str, Any]) -> None:
         if entry["script_path"] in seen:
             raise ProjectFileError(f"The query {source['id']!r} lists the script path {entry['script_path']!r} twice.")
         seen.add(entry["script_path"])
+
+
+def _migrate_v99_to_v100(value: dict[str, Any]) -> dict[str, Any]:
+    """Version 100 lets a table or matrix visual carry ``conditional_formats`` (UX4.7): per value field a background colour, a
+    font colour and data bars. A visual without the key draws as before, so only the version moves."""
+    migrated = deepcopy(value)
+    migrated["format_version"] = 100
+    return migrated
 
 
 def _migrate_v98_to_v99(value: dict[str, Any]) -> dict[str, Any]:
