@@ -1412,3 +1412,7 @@ Open: pie/donut order with a measure, ribbon axis, CG-009/010/011/012/014/015/01
 ## 13.226 UX5.6 chart looks and end-to-end rows (2026-12-19, iteration 543)
 Class L fixes: bar last tick, line markers on a crowded axis, pie of hundreds of slices, line/area label layout, Column legend auto-show, map placement message, table/matrix hover tooltip, funnel 600 categories, shape map message, CL-017 date-time text; chart sweep GAP 67 -> 51 (PASS 2951), clean sweep GAP 4 -> 3 (PASS 583), CRASH 0; Thinker PASS (0 MUST, 3 SHOULD); gate PASS (second run; pytest 117263 passed).
 Open: CL-022 (always-on scroll bar needs a j08 re-accept), CG-005 (blank label, locked BLANK1 tests, planner decision), CG-015, ribbon axis / ribbon_S09, table/matrix_S13 resize clip, CL-016, CL-018; Thinker SHOULDs: area markers, columnHoldsDateTime first row only, tick clamp overlap; Power BI rules from docs, not measured.
+
+## 13.227 UX5.7 close-out: sweeps, gap lists, check list (2026-12-19, iteration 544)
+Full re-run, offscreen, synthetic data: clean PASS 583 / GAP 3 / CRASH 0, charts PASS 2951 / GAP 51 / CRASH 0, journeys 282 PASS / 2 FAIL (j06 chart_matrix_drawn lost the app connection; 128 of 128 PASS when j06 runs alone). Gap lists re-marked: CL fixed 7 / open 13 / partly 2, CG fixed 8 / open 5 / partly 5; no gate (docs only); check list `/Users/armaan/pbi_scratch/UX5_USER_CHECKLIST.md`.
+Open: the list for UX6.1 is in the HANDOFF.md status line (CL/CG ids, NEW-UX5-1..4).
