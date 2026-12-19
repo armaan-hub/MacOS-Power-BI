@@ -1416,3 +1416,7 @@ Open: CL-022 (always-on scroll bar needs a j08 re-accept), CG-005 (blank label, 
 ## 13.227 UX5.7 close-out: sweeps, gap lists, check list (2026-12-19, iteration 544)
 Full re-run, offscreen, synthetic data: clean PASS 583 / GAP 3 / CRASH 0, charts PASS 2951 / GAP 51 / CRASH 0, journeys 282 PASS / 2 FAIL (j06 chart_matrix_drawn lost the app connection; 128 of 128 PASS when j06 runs alone). Gap lists re-marked: CL fixed 7 / open 13 / partly 2, CG fixed 8 / open 5 / partly 5; no gate (docs only); check list `/Users/armaan/pbi_scratch/UX5_USER_CHECKLIST.md`.
 Open: the list for UX6.1 is in the HANDOFF.md status line (CL/CG ids, NEW-UX5-1..4).
+
+## 13.228 UX4.5 Report view chrome: type scale, pane headers, chevrons (2026-12-19, iteration 545)
+Type scale tokens 12/11 px, equal pane headers, one chevron on table selectors, Get Data placeholder size, Small multiples hint fit; Data pane kept at 160 px so chart cards keep their size (j06 unchanged); baselines j01, j07, j08 re-accepted. Gate PASS (pytest 117270 passed, 831798 Power BI answers DIFF 0, journeys 240 PASS).
+Open: Arrange ribbon group then hide the in-window bar on macOS, Model button ribbon style (UI-028), Sum button size, Data view chevrons, Data pane name elision, Rows group at 800 px.
