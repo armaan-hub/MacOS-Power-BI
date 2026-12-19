@@ -1818,6 +1818,30 @@ def _report_number(value: Any) -> Decimal | None:
     return -number if negative else number
 
 
+def _visual_measure_binding_name_is_measure(visual: dict[str, Any], name: str) -> bool:
+    """UX4.7: whether a table or matrix value field of this name is a measure (not a plain column)."""
+    fields = visual.get("fields", {}) if isinstance(visual.get("fields"), dict) else {}
+    well = fields.get("Values" if visual.get("type") == "matrix" else "Fields", [])
+    return any(
+        _visual_measure_name(_visual_field_column(binding)) == name
+        for binding in well if isinstance(well, list) and _visual_field_column(binding)
+    )
+
+
+def _conditional_format_number(value: Any) -> float | None:
+    """UX4.7: the number a table or matrix cell holds, for conditional formats (None for a blank, text or error cell)."""
+    if isinstance(value, bool):
+        return None
+    number = value if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool) else _report_number(value)
+    if number is None:
+        return None
+    try:
+        result = float(number)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return result if math.isfinite(result) else None
+
+
 BLANK_MEMBER_LABEL = "(Blank)"
 # BLANK1: the chart category of the relationship-generated blank member (fact rows whose key matches no row of the axis table)
 BLANK_MEMBER_KEY: tuple[Any, ...] = ("blank-member",)
@@ -2630,6 +2654,7 @@ class StudioController(QObject):
         self._field_tree_flat_key: Any = None
         self._current_region: str | None = None
         self._selected_visual = ""
+        self._cf_picked_field: dict[str, str] = {}  # UX4.7: visual title -> the value field its Cell elements section edits
         self._selected_visual_ids: list[str] = []
         self._creating_visual = False
         self._clipboard_visual_config: dict[str, Any] | None = None
@@ -4349,7 +4374,7 @@ class StudioController(QObject):
             return visual_tab_groups + general_tab_groups
 
         # Non-chart visuals: put under General, keep type-specific group and existing properties
-        groups = [
+        groups = (self._conditional_format_groups(visual) if v_type in {"table", "matrix"} else []) + [
             {
                 "tab": "General",
                 "name": "General",
@@ -6153,21 +6178,166 @@ class StudioController(QObject):
                 }
 
             values: list[str] = []
+            raw_numbers: list[float | None] = []  # UX4.7: the numbers behind the text, for conditional formats
             for binding in field_bindings:
                 column = _visual_field_column(binding)
                 if _visual_measure_name(column) is not None:
                     values.append("" if value is None else _format_report_number(value, self._measure_format(measure_name)))
+                    raw_numbers.append(_conditional_format_number(value))
                 else:
                     values.append(self._visual_column_text(visual, binding, column, grouped_rows[key].get(column)))
+                    raw_numbers.append(_conditional_format_number(grouped_rows[key].get(column)))
             rows.append({
                 "values": values,
                 "category": _report_cell_text(group_values[key]),
                 "highlighted": cell_key(group_values[key]) in highlighted_categories,
+                "raw": raw_numbers,
             })
         return {"columns": columns, "rows": rows, "total_rows": len(grouped_rows)}
 
+    def _conditional_format_fields(self, visual: dict[str, Any]) -> list[str]:
+        """UX4.7: the value fields of a table or matrix that a conditional format can be set on, in well order."""
+        fields = visual.get("fields", {}) if isinstance(visual.get("fields"), dict) else {}
+        well = fields.get("Values" if visual.get("type") == "matrix" else "Fields", [])
+        names: list[str] = []
+        for binding in well if isinstance(well, list) else []:
+            column = _visual_field_column(binding)
+            name = (_visual_measure_name(column) or column) if column else ""
+            if name and name not in names:
+                names.append(name)
+        return names
+
+    def _attach_cell_formats(self, visual_name: str, data: dict[str, object], kind: str) -> dict[str, object]:
+        """UX4.7: add ``formats`` (one entry per column, None or a dict of colours / bar fractions) to each row of a table or
+        matrix data map when the visual has conditional formats; always drop the helper numbers so a plain visual's data is
+        exactly what it was."""
+        rows = data.get("rows")
+        column_fields = data.pop("column_fields", None) if isinstance(data, dict) else None
+        if not isinstance(rows, list):
+            return data
+        page = self._active_page()
+        visual = next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == visual_name
+        ), None)
+        formats = visual.get("conditional_formats") if isinstance(visual, dict) else None
+        if not formats:
+            for row in rows:
+                if isinstance(row, dict):
+                    row.pop("raw", None)
+            return data
+        from analytics_studio.conditional_format import cell_formats
+
+        columns = list(data.get("columns", []))
+        names = column_fields if kind == "matrix" and isinstance(column_fields, list) else columns
+        per_column: dict[int, list[dict[str, Any] | None]] = {}
+        for index, name in enumerate(names):
+            rules = formats.get(name) if isinstance(name, str) else None
+            if rules:
+                per_column[index] = cell_formats(
+                    [row.get("raw", [])[index] if index < len(row.get("raw", [])) else None for row in rows], rules,
+                )
+        for row_index, row in enumerate(rows):
+            row.pop("raw", None)
+            row["formats"] = [
+                per_column[index][row_index] if index in per_column else None for index in range(len(columns))
+            ]
+        return data
+
+    def _conditional_format_state(self, visual: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """UX4.7: the field the Cell elements section is editing (the first value field until another is picked) and its rules."""
+        names = self._conditional_format_fields(visual)
+        picked = self._cf_picked_field.get(str(visual.get("title", "")), "")
+        measures = [name for name in names if _visual_measure_binding_name_is_measure(visual, name)]
+        # default: the first measure, else the last field (a value column usually follows the category columns)
+        field = picked if picked in names else (measures[0] if measures else (names[-1] if names else ""))
+        rules = visual.get("conditional_formats", {}).get(field, {}) if field else {}
+        return field, rules if isinstance(rules, dict) else {}
+
+    def _conditional_format_groups(self, visual: dict[str, Any]) -> list[dict[str, object]]:
+        """UX4.7: the "Cell elements" Format card of a table or matrix (Visual tab)."""
+        field, rules = self._conditional_format_state(visual)
+        names = self._conditional_format_fields(visual)
+        properties: list[dict[str, object]] = [
+            {"key": "cf_field", "label": "Apply settings to", "type": "choice", "value": field, "options": names},
+        ]
+        from analytics_studio.conditional_format import default_rule
+
+        for rule_key, label, kind, color_keys in (
+            ("cf_background", "Background color", "background", (("min_color", "Lowest value"), ("max_color", "Highest value"))),
+            ("cf_font", "Font color", "font", (("min_color", "Lowest value"), ("max_color", "Highest value"))),
+            ("cf_databars", "Data bars", "data_bars", (("positive_color", "Positive bar"), ("negative_color", "Negative bar"))),
+        ):
+            rule = rules.get(kind)
+            properties.append({"key": rule_key, "label": label, "type": "boolean", "value": isinstance(rule, dict)})
+            if isinstance(rule, dict):
+                for color_key, color_label in color_keys:
+                    properties.append({
+                        "key": f"{rule_key}_{color_key}", "label": f"  {color_label}", "type": "color",
+                        "value": rule.get(color_key, default_rule(kind)[color_key]),
+                    })
+        return [{"tab": "Visual", "name": "Cell elements", "toggleKey": None, "toggleValue": False, "properties": properties}]
+
+    def _set_conditional_format_property(self, visual: dict[str, Any], property_key: str, value: object) -> None:
+        """UX4.7: set one Cell elements control (cf_field, cf_background, cf_font, cf_databars or a colour of one of them)."""
+        from analytics_studio.conditional_format import default_rule, is_hex_color
+
+        if visual.get("type") not in {"table", "matrix"}:
+            self._set_status("Conditional formatting is available on a table or matrix.")
+            return
+        title = str(visual.get("title", ""))
+        if property_key == "cf_field":
+            if str(value) not in self._conditional_format_fields(visual):
+                self._set_status("Choose one of the value fields of this visual.")
+                return
+            self._cf_picked_field[title] = str(value)
+            self.stateChanged.emit()
+            return
+        field, _rules = self._conditional_format_state(visual)
+        if not field:
+            self._set_status("Add a value field before setting a conditional format.")
+            return
+        kinds = {"cf_background": "background", "cf_font": "font", "cf_databars": "data_bars"}
+        base = property_key if property_key in kinds else next((key for key in kinds if property_key.startswith(key + "_")), "")
+        if not base:
+            self._set_status("This visual property is unavailable.")
+            return
+        kind = kinds[base]
+        formats = deepcopy(visual.get("conditional_formats") or {})
+        rules = formats.setdefault(field, {})
+        if property_key == base:
+            if type(value) is not bool:
+                self._set_status("Choose whether to show this visual element.")
+                return
+            if value:
+                rules.setdefault(kind, default_rule(kind))
+            else:
+                rules.pop(kind, None)
+        else:
+            color_key = property_key[len(base) + 1:]
+            if color_key not in default_rule(kind) or not is_hex_color(str(value)):
+                self._set_status("Enter a color in #RRGGBB format.")
+                return
+            rule = rules.setdefault(kind, default_rule(kind))
+            rule[color_key] = str(value)
+        if not rules:
+            formats.pop(field, None)
+        if formats == (visual.get("conditional_formats") or {}):
+            return
+        if formats:
+            visual["conditional_formats"] = formats
+        else:
+            visual.pop("conditional_formats", None)  # no format left: the project is written at its old version again
+        self._report_filter_context_cache.clear()
+        self._refresh_report()
+        self._dirty = True
+        self.stateChanged.emit()
+
     @Slot(str, result="QVariantMap")
     def visualTableData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
+        return self._attach_cell_formats(visual_name, self._visual_table_data_core(visual_name), "table")
+
+    def _visual_table_data_core(self, visual_name: str) -> dict[str, object]:
         if self._store_tables_loaded():
             self._notice_silent_refusal("Report visual data")
             return {"columns": [], "rows": [], "total_rows": 0}
@@ -6269,6 +6439,7 @@ class StudioController(QObject):
                     ],
                     "category": _report_cell_text(row.get(category_column, "")),
                     "highlighted": cell_key(row.get(category_column)) in highlighted_categories,
+                    "raw": [_conditional_format_number(row.get(column)) for column in bindings],
                 }
                 for row in source_rows[:50]
             ]
@@ -6291,11 +6462,13 @@ class StudioController(QObject):
         for key in group_keys[:50]:
             group_filters = dict(zip(dimension_columns, group_values[key], strict=True))
             row_values: list[str] = []
+            row_raw: list[float | None] = []  # UX4.7: the numbers behind the text, for conditional formats
             for binding in bindings:
                 measure_name = measure_names[binding]
                 if measure_name is None:
                     raw_value = grouped_rows[key].get(binding)
                     row_values.append(self._visual_column_text(visual, binding_of_column[binding], binding, raw_value))
+                    row_raw.append(_conditional_format_number(raw_value))
                     continue
                 try:
                     value = self._measure_value_for_visual_group(
@@ -6323,6 +6496,7 @@ class StudioController(QObject):
                 row_values.append(
                     "" if value is None else _format_report_number(value, self._measure_format(measure_name))
                 )
+                row_raw.append(_conditional_format_number(value))
 
             category = _report_cell_text(group_values[key][0]) if key else ""
             rows.append({
@@ -6332,6 +6506,7 @@ class StudioController(QObject):
                     cell_key(group_values[key][0]) in highlighted_categories
                     if key else False
                 ),
+                "raw": row_raw,
             })
         return {"columns": columns, "rows": rows, "total_rows": len(group_keys)}
 
@@ -6419,6 +6594,9 @@ class StudioController(QObject):
 
     @Slot(str, result="QVariantMap")
     def visualMatrixData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
+        return self._attach_cell_formats(visual_name, self._visual_matrix_data_core(visual_name), "matrix")
+
+    def _visual_matrix_data_core(self, visual_name: str) -> dict[str, object]:
         if self._store_tables_loaded():
             self._notice_silent_refusal("Report visual data")
             return {"columns": [], "rows": [], "total_rows": 0}
@@ -6574,8 +6752,13 @@ class StudioController(QObject):
         matrix_rows = []
         for row_key in sorted_rows:
             values = [row_displays[row_key]]
+            raw_cells: list[float | None] = [None]  # UX4.7: the numbers behind the text, for conditional formats
             for column_key, value_field in matrix_columns:
                 data_key = (row_key, column_key)
+                raw_cells.append(
+                    None if data_key in error_cells[value_field]
+                    else _conditional_format_number(value_cells[value_field].get(data_key))
+                )
                 measure_name = _visual_measure_name(value_field)
                 grouped_cells = value_cells[value_field]
                 aggregation = str(visual.get("field_aggregations", {}).get(value_field, "sum")).casefold()
@@ -6593,11 +6776,13 @@ class StudioController(QObject):
                 "values": values,
                 "category": row_displays[row_key],
                 "highlighted": row_key in highlighted_categories,
+                "raw": raw_cells,
             })
         return {
             "columns": columns,
             "rows": matrix_rows,
             "total_rows": len(matrix_rows),
+            "column_fields": [None, *(_visual_measure_name(value_field) or value_field for _key, value_field in matrix_columns)],
         }
 
     @Slot(str, result="QVariantMap")
@@ -22240,6 +22425,9 @@ class StudioController(QObject):
             if isinstance(item, dict) and item.get("title") == self._selected_visual
         ), None)
         if visual is None:
+            return
+        if property_key.startswith("cf_"):  # UX4.7: Cell elements (conditional formats) of a table or matrix
+            self._set_conditional_format_property(visual, property_key, value)
             return
         if property_key == "title":
             normalized: object = str(value).strip()

@@ -185,19 +185,34 @@ Rectangle {
                             Repeater {
                                 model: root.columns
                                 delegate: Rectangle {
+                                    id: dataCell
                                     required property int index
+                                    // UX4.7: conditional format of this cell (Power BI Cell elements, from docs, not measured):
+                                    // background colour, font colour and a data bar from the controller's per-cell result
+                                    readonly property var cellFormat: (tableRow.rowData.formats && tableRow.rowData.formats[index])
+                                            ? tableRow.rowData.formats[index] : null
+                                    objectName: "tableCell_" + root.visualName + "_" + tableRow.index + "_" + index
                                     width: tableView.widthOf(index)
                                     height: 26
-                                    color: "transparent"
+                                    color: cellFormat && cellFormat.background ? cellFormat.background : "transparent"
                                     border.width: 0.5
                                     border.color: "#e7ebef"
+                                    Rectangle {
+                                        objectName: "cellDataBar"
+                                        visible: dataCell.cellFormat !== null && dataCell.cellFormat.bar_color !== undefined
+                                        color: visible ? dataCell.cellFormat.bar_color : "transparent"
+                                        x: visible ? 2 + (dataCell.width - 4) * dataCell.cellFormat.bar_start : 0
+                                        y: 2
+                                        height: dataCell.height - 4
+                                        width: visible ? (dataCell.width - 4) * (dataCell.cellFormat.bar_end - dataCell.cellFormat.bar_start) : 0
+                                    }
                                     Text {
                                         anchors.fill: parent
                                         anchors.leftMargin: 8
                                         anchors.rightMargin: 6 + (index === root.columns.length - 1 ? tableView.vBarRoom : 0)
                                         verticalAlignment: Text.AlignVCenter
                                         text: String(tableRow.rowData.values[index] || "")
-                                        color: "#344251"
+                                        color: dataCell.cellFormat && dataCell.cellFormat.font ? dataCell.cellFormat.font : "#344251"
                                         font.pixelSize: 11
                                         elide: Text.ElideRight
                                         // UX5.6: a cut value shows its full text in a tooltip on hover (Power BI: truncated text, full text on hover; from docs, not measured)
