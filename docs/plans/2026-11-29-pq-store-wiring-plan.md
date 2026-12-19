@@ -1420,3 +1420,7 @@ Open: the list for UX6.1 is in the HANDOFF.md status line (CL/CG ids, NEW-UX5-1.
 ## 13.228 UX4.5 Report view chrome: type scale, pane headers, chevrons (2026-12-19, iteration 545)
 Type scale tokens 12/11 px, equal pane headers, one chevron on table selectors, Get Data placeholder size, Small multiples hint fit; Data pane kept at 160 px so chart cards keep their size (j06 unchanged); baselines j01, j07, j08 re-accepted. Gate PASS (pytest 117270 passed, 831798 Power BI answers DIFF 0, journeys 240 PASS).
 Open: Arrange ribbon group then hide the in-window bar on macOS, Model button ribbon style (UI-028), Sum button size, Data view chevrons, Data pane name elision, Rows group at 800 px.
+
+## 13.229 UX4.6 Visual header: Focus mode, Show as table, Sort (2026-12-19, iteration 546)
+Selected chart shows Focus mode and More options; Focus mode with Back to report (Esc), Show as table from the chart's own series, Sort descending/ascending saved on the visual (old projects unchanged); j06 baselines re-accepted (header replaces the Selected label). Gate PASS (pytest 117285 passed, 831798 Power BI answers DIFF 0, journeys 240 PASS).
+Open: header on hover, Sort by another field and table sort, Show as table for map/scatter/gauge/KPI, More options menu theming and active-sort mark, headerMode reset on page change, plain-run j06 matrix step flake.
