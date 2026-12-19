@@ -758,3 +758,111 @@ the sweep only adds cases they do not cover.
 ### 16.5 Open list carried (not planned in UX5)
 The 11 placeholder visuals and other missing visuals (MISSING rows), Column From Examples, Invoke Custom Function, Trigonometry/Scientific/Information
 columns, the parked Power BI answer check (UX4.P), every CG/CL row UX5.7 still lists as OPEN, and the UX4.5-UX4.8 tasks that the head chains after this queue.
+
+## 17. Stage UX6: what UX4 and UX5 leave open, three everyday feature gaps, a full sweep re-run, close-out (plan 13.232, Team-Planner, 2026-12-18)
+Input: the user (2026-12-18): "please use the opus to planning things too make it faster" (plan beside the running work, no gap between stages) and, from UX5,
+"test everything, errors first". Written while UX5.1 runs (branch ux5-1-clean-sweep, round 3: cleaning sweep PASS 572 / GAP 7 / CRASH 0 / MISSING 53 /
+UNCHECKED 16, CL-001..CL-022) and before UX5.2-UX5.7 and UX4.5-UX4.8 have run. So UX6.1 does not trust this snapshot: it re-reads the FINAL UX5 gap lists.
+Order: (1) leftover UX5 gaps, (2) the open lists of UX3/UX4 (charts, data transfer, nested JSON/XML), (3) three feature gaps of plan 11.2, (4) every sweep
+re-run, (5) close-out with a fresh .dmg and a check list. Queue: `briefs/queue_ux6.txt` (9 tasks, one fresh Sonnet Runner each), chained by the head after
+UX4.8. Parked, not queued: `briefs/Q_UX6_P_answer_check.md`. No question to the user anywhere; every decision is taken below and in the briefs.
+
+### 17.1 Budgets and deadlines (if the queue starts 2026-12-20 12:00 +04, right after UX4.8, and each task uses its full budget)
+| Task | What the user will see | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|
+| UX6.1 UX5 leftovers (every OPEN CL/CG row of the final lists) | cleaned tables with the Power BI value, the missing cleaning commands that are left, charts that draw right; class V > M > D > L | 5 h | Dec 20 12:00 | 17:00 | class L rows, Low rows |
+| UX6.2 Chart leftovers + report chrome leftovers | Small multiples on every axis chart and large tables, combo stacked value axis, pie with date+text legend (NEW-9), round scatter ticks (NEW-11), UI-024 rest | 4 h | 17:00 | 21:00 | large-table Small multiples, UI-024 rest |
+| UX6.3 Nested JSON / XML cells (DT-011, DT-012) | a nested JSON / XML file loads; Record / List / Table cells in the editor; Expand dialog; old projects unchanged | 5 h | 21:00 | Dec 21 02:00 | cell preview pane, List "Extract Values" |
+| UX6.4 Transfer leftovers (DT-016..DT-020) | SQLite tick boxes, Excel Tables and named ranges, Refresh that loses a column fails and keeps data, http on localhost, Source/Navigation steps | 4 h | 02:00 | 06:00 | DT-020, DT-019 |
+| UX6.5 Slicer styles (P1) | slicer as Vertical list / Tile / Dropdown, Single select, Select all, Search; numeric and date Between with a range slider | 4 h | 06:00 | 10:00 | Search, Tile, date Between on the store path |
+| UX6.6 Drill down / up (P5) | date hierarchy Year > Quarter > Month > Day, drill mode, Go to next level, Expand next level, Drill up, saved | 4 h | 10:00 | 14:00 | Expand next level, text hierarchies of 3+ fields |
+| UX6.7 Analytics lines (P3) | Analytics tab: Constant, Average, Min, Max, Median, Trend line on line / column / bar / scatter, saved | 4 h | 14:00 | 18:00 | Median, Trend on bar, store path |
+| UX6.8 Sweep re-run + CRASH/regression fixes | transfer, cleaning, chart sweeps and UI screens re-run on the UX6 code; every CRASH and every PASS->GAP fixed | 5 h | 18:00 | 23:00 | light UI pass, new GAP rows below High (logged, not fixed) |
+| UX6.9 Close-out, .dmg, check list | re-marked lists, fresh .dmg, frozen-app journeys, `UX6_USER_CHECKLIST.md`; `RESULT: REPLAN` on purpose | 3 h | 23:00 | Dec 22 02:00 | frozen-app light journeys |
+| UX6.P Power BI answer check (PARKED) | the "(from docs, not measured)" rules of UX4/UX5/UX6 measured | 3 h | after the user clears the VM | - | - |
+Total 38 h in the queue. A late start shifts every row; a task never extends (briefs/RUNNER_PROCEDURE.md DEADLINE RULE). If UX6.1-UX6.4 overrun, cut UX6.7
+first, then UX6.6, then UX6.5; never cut UX6.1, UX6.8 or UX6.9 (errors first; the user tests the .dmg).
+
+### 17.2 Code facts checked for this plan (fix37 7ff7180b and branch ux5-1-clean-sweep 16ef40de, read only; UX5/UX4.5-4.8 run first, re-find drifted lines)
+- UX5.1 list (`docs/audits/ux5-cleaning-gaps.md` on ux5-1-clean-sweep): OPEN V rows CL-001 (Text Before/After Delimiter refuses a row without the delimiter;
+  **measured** tx2_83, tx2_84, tx2_112 in tests/pq_text2_answers.json say "never refuses"), CL-002 (Custom Column `[Qty] * 2` is written as text,
+  `transformations.py:3150`, `power_query_m.py:3100-3103`), CL-003 (Merge Columns in displayed order, not selection order); M rows CL-006/CL-020 (formula bar
+  "M formula unavailable" after Changed Type, `power_query_m.py:1107-1142`), CL-007..CL-014 (missing / greyed commands; UX5.4 builds part), CL-019 (Combine
+  Files always disabled, `local_table_dialogs.py:6697-6698`); L rows CL-016 ("(null)" in the Data view, `controller.py:2381`), CL-017 (date-time with a `T`),
+  CL-018 (step name "Split Column by Positions"), CL-021/022 (clipped axis labels, wide Data view). No chart gaps list exists yet (UX5.2 has not run).
+- Charts (UX4.3 RESULT, partial): Small multiples only on column / bar / line; not on the other axis charts nor the large-table (store) path; stacked combo value
+  axis open; NEW-9 (pie with Legend = date + text shows only the years, `docs/audits/ux1-chart-audit.md:52`), NEW-11 (scatter ticks -148.45, 262.99, :54).
+  `controller.py:4958` `_small_multiples_column`; store chart types `controller.py:2836-2838`.
+- UI: UI-031 is counted 0 after UX4.4 (`no_default_button` 5 -> 0, RESULT line in briefs/queue_run_ux4.log): re-mark only. UI-024 (two Files, 9 px text) is the
+  UX4.5 task; UX6.2 takes what UX4.5 leaves open.
+- Data transfer (`docs/audits/ux3-data-transfer-gaps.md`): DT-011 nested JSON refused at `file_import.py:1728`, DT-012 XML attributes refused at `:1898/:1904`,
+  notes at `import_preview_dialog.py:653/:658`. The M engine already evaluates Table.ExpandRecordColumn / ExpandListColumn / ExpandTableColumn
+  (`m_engine/table_fns.py`, `power_query_m.py`); the loaded table holds scalars only. DT-016 SQLite one table per import (`import_preview_dialog.py:677`
+  QComboBox, multi-table commit for Excel only `controller.py:10338`); DT-017 Navigator lists sheets only (`:916-926`); DT-018 Refresh accepts a renamed
+  header (`controller.py:21188` `_refresh_sources`); DT-019 http refused (`web_import.py:700`); DT-020 no Source/Navigation steps for Parquet/JSON/XML/SQLite
+  (`controller.py:10195`). DT-006 and DT-008 FIXED in UX4.1 (DT-006 measured h0128, DT-008 from docs), DT-009 / DT-010 KEPT from docs: no code work, measuring
+  stays parked (UX6.P).
+- Feature gaps, checked with `git grep` on fix37: slicer has one style (a list, `Main.qml:2251-2313`, `toggle_cross_filter`); no Dropdown, Tile, Between or
+  Single select. No drill down / up / expand next level in any .py/.qml (only the "Drill through" well text `Main.qml:4680`); the date axis groups in memory
+  (`controller.py:871` `_date_axis_groups`) and by Year/Month on the store path (UX4.3). The Visualizations pane has an "Analytics" tab marked inactive
+  (`Main.qml:4103`); no constant / average / trend line anywhere. Bookmarks, Selection, Sync slicers, Gridlines, Snap to grid, Lock objects, Performance
+  analyzer are `disabled.*` ribbon items (`Main.qml:661-670`). Themes: 4 built-in, no import of a theme JSON. Export data exists (`controller.py:7227`,
+  `:22607`). UX4.6 builds the visual header (Focus mode, Show as table, Sort) and UX4.7 conditional formatting before UX6.
+
+### 17.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+- Coder: the Sonnet fixer writes code from round 1 for every UX6 coding task (CODER OVERRIDE, assumed continuation of the 2026-12-16 speed decision); the old
+  order (Antigravity, OpenCode `-m anthropic/claude-haiku-5-5` only, Haiku via team-run) stays written in each brief for when the head reverts it.
+- UX6.1 order: class V (wrong value) > M (missing or crashing command) > D (chart draws wrong or empty) > L (looks), High before Med before Low, cleaning and
+  chart rows mixed by that order. Rules for rows UX5 may leave open "for the planner":
+  CL-001: follow the measured keys (Before: whole text, After: empty text, never refuse) for every step, old and new: the old behaviour was a refusal, so no
+  saved project holds such a step; the three tests that assert the refusal change and cite the keys. Text Between Delimiters: empty text when a delimiter is
+  missing (from docs, not measured). CL-002: a new Custom Column gets the type of its values when every non-null value has one type (number -> `type number`,
+  date -> `type date`, else `type any` loaded as text); M shows the type; old saved custom columns keep `text` (step `rules` key, like UX4.1 import_rules).
+  CL-003: new Merge Columns steps follow the selection order (from docs, not measured); old steps keep the displayed order. CL-016: an empty cell in the Data
+  view and "(Blank)" on a chart axis (from docs, not measured). CL-017: en-US date-time `3/5/2024 2:30:00 PM` in the Data view (from docs, not measured).
+  CL-018: `Split Column by Position` (guess; cut first). MISSING rows UX5 left: build Date / Time / Duration groups first (High), then Combine Files for a
+  Folder of CSVs (CL-019), then the rest; Column From Examples, Invoke Custom Function, Trigonometry, Scientific, Information stay MISSING (UX5 decision).
+- DT-011 / DT-012 nested cells (the design): the in-memory table may hold a **Record** (dict), **List** (list) or **Table** (small list of row dicts) cell; the
+  Power Query editor shows it as the word `Record` / `List` / `Table` in the accent colour, italic, and an expand icon in the column header opens an Expand
+  dialog (tick fields from the first 1000 rows, "Use original column name as prefix" ticked, OK writes `Table.ExpandRecordColumn` / `Table.ExpandTableColumn`;
+  a List column offers Expand to New Rows `Table.ExpandListColumn` and Extract Values with a delimiter). JSON: an array of records gives one row per record,
+  top-level fields as columns, a nested object a Record column, an array a List column (Power BI expands only the top level, from docs, not measured). XML
+  (`Xml.Tables` rules, from docs, not measured): attributes are columns named `Attribute:<name>`, text-only children are columns, repeated children are a
+  Table column. Load (Navigator or Close & Apply) with a nested column still present: the model gets the text `[Record]` / `[List]` / `[Table]` and the
+  Navigator / editor shows one line "Column <x> holds nested values; expand it in Transform Data" (guess at Power BI's load result; never blocks a Load).
+  Nested cells never reach the large-table store (JSON/XML use the small-table path); Expand produces scalars. Saved projects: nested values are recomputed
+  from the source on open; if the project format must store one, bump to MAX_FORMAT_VERSION + 1 as UX4.1 did. Flat JSON/XML imports keep today's result.
+- DT-016: a tick-box tree for SQLite like Excel, Load imports every ticked table (multi-table commit shared with Excel). DT-017: the Navigator lists Excel
+  Tables (`xl/tables/*.xml`) and workbook defined names next to the sheets (Kind Table / DefinedName; from docs, not measured). DT-018: for rules-2 imports
+  the import keeps its typed-column list; a Refresh that loses one fails with "The column '<x>' of the table wasn't found." and the model keeps its last good
+  data (from docs, not measured); rules-1 tables keep today's behaviour. DT-019: allow `http://` only for loopback hosts (localhost, 127.0.0.1, ::1) with a
+  visible "not encrypted" note; remote http stays refused (security choice taken by the planner, reversible). DT-020: new Parquet / JSON / XML / SQLite imports
+  get Source and Navigation steps; old saved queries keep their step list. DT-006 / DT-008 / DT-009 / DT-010: no code; listed in UX6.P for measuring.
+- Feature gaps chosen by what a daily report user meets first (guess, ranked from plan 11.4 item 2 and what the app already has): (1) slicer styles (P1:
+  every page with a slicer; today only a list), (2) drill down / up on the date hierarchy (P5 and CH-002: every date axis), (3) analytics lines (P3: average /
+  constant / trend lines on everyday line and column charts). Not chosen now: bookmarks + selection pane (P4, authoring of stories), theme JSON import, field /
+  what-if parameters (P6), multi-row and new cards (P1), gridlines / snap to grid, report page tooltips, drill through (rest of P5), export to PDF.
+- Feature rules: additive only (old projects open unchanged, a test in each brief), saved in the project (new keys; format bump only if a new key is required
+  to read the visual right), both the in-memory and the large-table (store) path or a clear refusal message on the store path, one sweep row per feature in
+  `tools/chart_sweep.py` (added by the feature task), driven-app PNGs dark and light. The visual header from UX4.6 hosts the drill buttons; if UX4.6 did not
+  merge, the drill buttons go into the visual's "More options" menu.
+- Baselines: the Runner may re-accept our OWN existing journey baselines (dark and light) only for journeys a brief names, after the Thinker read
+  old/new/diff (STANDING OK, assumed for UX6): UX6.1: j02, j03, j04, j05, j06, j07; UX6.2/6.5/6.6/6.7: j06, j07; UX6.3/6.4: j01, j02. No new journey or
+  journey step (sweep rows, value tests and driven-app PNGs prove the work).
+- Gate: always `PARITY_WORKERS=6 PARITY_REPLAY_WORKERS=4`, alone, once per task at the end; no step runs two gates or a gate beside journeys or a sweep.
+- Screens and data go to /Users/armaan/pbi_scratch/ux6_shots and /Users/armaan/pbi_scratch/ux6_data (never into the repo).
+
+### 17.4 Strongest objection and answer
+Objection: the user asked for errors first, yet three of nine tasks are features, and UX6 is planned before UX5's chart sweep has even run, so the real
+leftover list is unknown and may be larger than one 5 h task. Answer: the four error tasks come first and are never cut; the three feature tasks are cut
+first (UX6.7, then UX6.6, then UX6.5) if the error tasks overrun; UX6.1 re-reads the final lists instead of this snapshot and logs whatever it cannot fix
+with its id, and UX6.8 re-runs every sweep so anything still open is counted, not hidden. Second objection: the nested-cell design and DT-018/DT-019 change
+what Load and Refresh do on rules taken "from docs". Answer: each applies to new imports only (rules 2 key), a flat file loads as before, a nested column
+never blocks a Load (it loads as text with a hint), DT-019 only opens loopback http, and UX6.P lists every docs rule for the Power BI answer check. Third:
+9 tasks / 38 h is long. Answer: no task exceeds 5 h and each ends with a merge of what passed, so the user gets working parts even if the queue is cut.
+
+### 17.5 Open list carried (not planned in UX6)
+UX6.P Power BI answer check (VM not cleared), bookmarks / selection / sync slicers (P4), theme JSON import, field and what-if parameters (P6), multi-row and
+new cards and the 11 placeholder visuals (P1), drill through and report page tooltips (rest of P5), gridlines / snap to grid / lock objects, export to PDF,
+DAX query view / TMDL (P7), .pbix (P8), Column From Examples, Invoke Custom Function, Trigonometry / Scientific / Information columns, CH-012/013 ribbon,
+CH-018 scatter halo, hover tooltips not screenshotted, and every CL / CG / DT row UX6.9 still lists as OPEN.
