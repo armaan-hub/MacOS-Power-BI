@@ -318,7 +318,8 @@ def test_column_to_scatter_keeps_the_region_as_details_and_the_value_as_y(tmp_pa
     got = {well: [i if isinstance(i, str) else i.get("name", i) for i in items] for well, items in visual["fields"].items() if items}
     assert got == {"Details": ["Region"], "Y-axis": ["Sales"], "X-axis": ["Sales"]}, got  # X-axis = the one value (a scatter needs two numbers)
     points = controller.visualScatterData(visual["title"])
-    assert sorted(p["label"] for p in points) == sorted(line.split(",")[0] for line in MULTI_CSV.splitlines()[1:]), points  # one point per row (the scatter does not aggregate)
+    assert sorted(p["label"] for p in points) == sorted({line.split(",")[0] for line in MULTI_CSV.splitlines()[1:]}), points  # UX6.1 CG-010: one point per Details value (Power BI sums by default; from docs, not measured)
+    assert sorted(p["x"] for p in points) == [10.0, 100.0, 150.0], points  # East 100+50, West 30+70, North 10
 
 
 def test_gauge_without_a_maximum_ends_at_twice_the_value(tmp_path) -> None:

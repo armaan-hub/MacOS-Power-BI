@@ -5535,6 +5535,8 @@ class StudioController(QObject):
         size_field = field_name("Size")
         legend_field = field_name("Legend")
         points: list[dict[str, object]] = []
+        points_by_id: dict[str, dict[str, Any]] = {}
+        sized_ids: set[str] = set()
         for row in rows:
             latitude = _report_number(row.get(latitude_field))
             longitude = _report_number(row.get(longitude_field))
@@ -5549,14 +5551,27 @@ class StudioController(QObject):
             size = _report_number(row.get(size_field)) if size_field else None
             legend_value = row.get(legend_field) if legend_field else None
             group = _report_cell_text(legend_value) if legend_field else ""
-            points.append({
-                "id": f"{label}|{latitude}|{longitude}|{group}",
+            # UX6.1 CG-010: one bubble per distinct location (and legend value); the Size numbers are summed
+            # (from docs, not measured: map visual, the default aggregation is Sum).
+            point_id = f"{label}|{latitude}|{longitude}|{group}"
+            existing = points_by_id.get(point_id)
+            if existing is not None:
+                if size is not None:
+                    existing["size"] = (existing["size"] if point_id in sized_ids else 0.0) + max(0.0, float(size))
+                    sized_ids.add(point_id)
+                continue
+            point = {
+                "id": point_id,
                 "label": label,
                 "latitude": float(latitude),
                 "longitude": float(longitude),
                 "size": max(0.0, float(size)) if size is not None else 1.0,
                 "group": group,
-            })
+            }
+            if size is not None:
+                sized_ids.add(point_id)
+            points_by_id[point_id] = point
+            points.append(point)
         return points
 
     @Slot(str, bool, result="QVariantList")
@@ -5750,19 +5765,39 @@ class StudioController(QObject):
         rows = rows_by_table.get(bound_table_id, [])
         if self._visual_has_cell_errors(visual, rows_by_table):
             return []
-        points: list[dict[str, object]] = []
+        # UX6.1 CG-010: Power BI sums the X, Y and Size numbers by default, one point per distinct Details
+        # value and Legend value (one point when neither is set), not one point per source row
+        # (from docs, not measured: scatter chart "aggregate" vs "Don't summarize" default).
+        groups: dict[tuple[str, str], dict[str, Any]] = {}
         for row in rows:
-            x_value = _report_number(row.get(x_field))
-            y_value = _report_number(row.get(y_field))
-            if x_value is None or y_value is None:
-                continue
             legend_value = row.get(legend_field) if legend_field else None
-            group = _report_cell_text(legend_value) if legend_field else "Series"
-            category_value = row.get(details_field) if details_field else (
-                legend_value if legend_field else row.get(x_field)
+            details_value = row.get(details_field) if details_field else None
+            key = (
+                cell_key(details_value) if details_field else "",
+                cell_key(legend_value) if legend_field else "",
             )
-            label = _report_cell_text(category_value)
-            x_number, y_number = float(x_value), float(y_value)
+            bucket = groups.get(key)
+            if bucket is None:
+                group = _report_cell_text(legend_value) if legend_field else "Series"
+                category_value = details_value if details_field else (legend_value if legend_field else None)
+                label = _report_cell_text(category_value) if (details_field or legend_field) else x_field
+                bucket = groups[key] = {
+                    "label": label, "group": group,
+                    "x": [], "y": [], "size": [],
+                }
+            for name, field in (("x", x_field), ("y", y_field), ("size", size_field)):
+                if not field:
+                    continue
+                number = _report_number(row.get(field))
+                if number is not None:
+                    bucket[name].append(number)
+        points: list[dict[str, object]] = []
+        for bucket in groups.values():
+            if not bucket["x"] or not bucket["y"]:
+                continue
+            x_number = float(sum(bucket["x"], Decimal(0)))
+            y_number = float(sum(bucket["y"], Decimal(0)))
+            label, group = bucket["label"], bucket["group"]
             point: dict[str, object] = {
                 "id": f"{label}|{group}|{x_number}|{y_number}",
                 "label": label,
@@ -5770,10 +5805,8 @@ class StudioController(QObject):
                 "x": x_number,
                 "y": y_number,
             }
-            if size_field:
-                size_value = _report_number(row.get(size_field))
-                if size_value is not None:
-                    point["size"] = float(size_value)
+            if bucket["size"]:
+                point["size"] = float(sum(bucket["size"], Decimal(0)))
             points.append(point)
         return points
 

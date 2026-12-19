@@ -323,11 +323,15 @@ def test_scatter_without_size_keeps_one_radius(qapp) -> None:
 
 def test_the_controller_offers_the_size_well_and_passes_the_size_to_the_points(studio) -> None:
     run, _ = studio
-    _open(studio, "scatter", "UX34 scatter size", [("X-axis", "Sales"), ("Y-axis", "Cost"), ("Size", "Units")])
+    # UX6.1 CG-010: one point per Details value, the Size numbers summed (Power BI sums by default; from docs, not measured)
+    _open(studio, "scatter", "UX34 scatter size", [("X-axis", "Sales"), ("Y-axis", "Cost"), ("Size", "Units"), ("Details", "Product")])
     assert "Size" in [str(well["name"]) for well in run.controller.activeVisualWells]
     points = run.controller.visualScatterData("UX34 scatter size", False)
-    assert len(points) == len(run.rows)
-    assert sorted({point["size"] for point in points}) == sorted({float(row["Units"]) for row in run.rows})
+    want: dict[str, float] = {}
+    for row in run.rows:
+        want[row["Product"]] = want.get(row["Product"], 0.0) + float(row["Units"])
+    assert len(points) == len(want)
+    assert sorted(point["size"] for point in points) == pytest.approx(sorted(want.values()))
 
 
 # ----------------------------------------------------------------------------------------- ribbon

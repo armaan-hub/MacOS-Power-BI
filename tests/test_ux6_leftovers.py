@@ -295,3 +295,79 @@ def test_old_project_opens_with_the_same_cell_values(app, tmp_path) -> None:
     assert [s["op"] for s in steps] == ["transform_column_types", "merge_columns", "split_column_by_positions", "extract_text_by_delimiter"]
     assert steps[1]["columns"] == ["Region", "Tag"]
     assert m_compatibility_issues(steps, initial_column_types={h: "text" for h in ["Id", "Region", "Code", "Qty", "Tag", "When"]}, query_name="Q") == []
+
+
+# ---- CG-010: a scatter and a map aggregate like Power BI (sums by default) ----
+
+_SCATTER_CSV = "Region,Channel,Sales,Cost\nEast,Online,100,40\nEast,Store,50,20\nWest,Online,30,10\nWest,Store,70,35\nNorth,Online,10,5\n"
+
+
+def _scatter_points(tmp_path, fields):
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, _SCATTER_CSV)
+    controller.add_visual("scatter", "CG010 scatter", 40, 40, 360, 240)
+    for well, field in fields:
+        controller.add_field_to_well(well, field)
+    return controller.visualScatterData("CG010 scatter")
+
+
+def _rows():
+    return [line.split(",") for line in _SCATTER_CSV.splitlines()[1:]]
+
+
+def test_scatter_without_details_or_legend_is_one_point_of_sums(tmp_path) -> None:
+    """CG-010. Power BI sums X and Y by default; with no Details and no Legend the scatter is ONE point (from docs, not measured: scatter
+    chart, aggregation). The app drew one point per source row. Expected: plain Python sums of the synthetic rows."""
+    points = _scatter_points(tmp_path, [("X-axis", "Sales"), ("Y-axis", "Cost")])
+    assert len(points) == 1
+    assert points[0]["x"] == sum(float(r[2]) for r in _rows())
+    assert points[0]["y"] == sum(float(r[3]) for r in _rows())
+
+
+def test_scatter_with_details_has_one_point_per_details_value(tmp_path) -> None:
+    """CG-010. One point per distinct Details value, X and Y summed per value (from docs, not measured). A saved scatter whose Details
+    values are unique keeps one point per row."""
+    points = _scatter_points(tmp_path, [("X-axis", "Sales"), ("Y-axis", "Cost"), ("Details", "Region")])
+    want: dict[str, list[float]] = {}
+    for region, _, sales, cost in _rows():
+        entry = want.setdefault(region, [0.0, 0.0])
+        entry[0] += float(sales)
+        entry[1] += float(cost)
+    assert {p["label"]: (p["x"], p["y"]) for p in points} == {k: tuple(v) for k, v in want.items()}
+    assert len(points) == len(want) == 3
+
+
+def test_scatter_with_a_legend_has_one_point_per_legend_value(tmp_path) -> None:
+    """CG-010. One point per Legend value (from docs, not measured)."""
+    points = _scatter_points(tmp_path, [("X-axis", "Sales"), ("Y-axis", "Cost"), ("Legend", "Channel")])
+    want: dict[str, float] = {}
+    for _, channel, sales, _ in _rows():
+        want[channel] = want.get(channel, 0.0) + float(sales)
+    assert {p["group"]: p["x"] for p in points} == want
+
+
+def test_map_has_one_bubble_per_distinct_location(tmp_path) -> None:
+    """CG-010. A map with Latitude and Longitude draws one bubble per distinct location, Size summed (from docs, not measured: map visual).
+    The app drew one bubble per source row."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_ux2_chart_axis_wells import _controller
+
+    csv_text = "City,Lat,Lon,Sales\nA,10,20,5\nA,10,20,7\nB,30,40,1\nB,30,40,2\nC,50,60,4\n"
+    controller = _controller(tmp_path, csv_text)
+    controller.add_visual("map", "CG010 map", 40, 40, 360, 240)
+    for well, field in [("Location", "City"), ("Latitude", "Lat"), ("Longitude", "Lon"), ("Size", "Sales")]:
+        controller.add_field_to_well(well, field)
+    points = controller.visualMapData("CG010 map")
+    want: dict[tuple[str, float, float], float] = {}
+    for city, lat, lon, sales in (line.split(",") for line in csv_text.splitlines()[1:]):
+        want[(city, float(lat), float(lon))] = want.get((city, float(lat), float(lon)), 0.0) + float(sales)
+    assert {(p["label"], p["latitude"], p["longitude"]): p["size"] for p in points} == want
+    assert len(points) == 3
