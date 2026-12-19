@@ -57,3 +57,10 @@ Combos (from `report.json`): A = category + value. B = category Region + value S
 Evidence: `ux4_shots/ux4_8_final/charts/report.json` (121 renders, 17 types; `well_missing` 10, `empty_plot` 0; all other serious-flag names 0), `ux4_8_journeys`, driven app.
 Counts: 14 FIXED, 0 OPEN, 5 CHANGED (CH-008, 012, 013, 018, 019).
 NEW items: NEW-4 and NEW-8 FIXED for the stacked column (`stacked_column__D.png` shows a legend, Sales and Cost, and a "(Blank)" category label; `stacked_area__D` not read); NEW-7 FIXED (`clipped_text` 0); NEW-10 FIXED (one chevron); NEW-9 still OPEN (`pie__C_legend_on.png` shows only 2024 and 2025; 4 `fewer_colours_than_legend_values` flags); NEW-11 still OPEN (scatter ticks unrounded); NEW-5 and NEW-6 not re-read (unchecked).
+
+## Status after UX6.2 (chart leftovers, 2026-12-19)
+- Small multiples now on column, bar, line, stacked and 100% column and bar, area, stacked and 100% area, both line-and-column combos, ribbon and scatter (a panel per value of the field; scatter panels keep their own axes). A large table refuses the Small multiples well with its own message (the store groups by one field; per-panel filter contexts would be the way to build it, not built).
+- Stacked combo value axis FIXED: the axis spans the stack of positive parts, the stack of negative parts and the line (test `test_stacked_combo_axis_spans_the_stack_not_the_net_total`).
+- NEW-9 FIXED: a pie or donut Legend takes one field; a second replaces the first and the status line says so (test `test_a_pie_legend_takes_one_field_and_the_second_replaces_the_first`). Planner guess confirmed only from docs, not measured.
+- NEW-11 FIXED: scatter ticks are round steps from 0 when no value is negative (test `test_scatter_axes_have_round_ticks`).
+- UI-024: the menu bar already uses the 11 px body token in the code (`Main.qml` `inWindowMenuBar`); no change made. The Data pane search and the first-icon highlight were not re-read.
