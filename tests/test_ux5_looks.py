@@ -180,3 +180,32 @@ def test_shape_map_without_a_boundary_file_paints_its_message_inside_the_card() 
                 if image.pixelColor(x, y).red() < 200:
                     dark += 1
         assert dark > 100, dark  # the message text (an empty card has 0 dark pixels there)
+
+
+def _coloured_pixels(image) -> int:
+    count = 0
+    for y in range(image.height()):
+        for x in range(image.width()):
+            pixel = image.pixelColor(x, y)
+            if max(pixel.red(), pixel.green(), pixel.blue()) - min(pixel.red(), pixel.green(), pixel.blue()) > 40:
+                count += 1
+    return count
+
+
+def test_funnel_of_600_categories_draws_its_tiers_and_a_short_funnel_keeps_its_labels() -> None:
+    """funnel_S07: 600 tiers drew a white card (each 5 px tier was hidden by the white edge of the next, 0.4 px below it). Dense tiers now touch
+    and carry no white edge, and only every k-th tier is labelled; a funnel with room (30 tiers in 300 px) still draws one label per tier. Counts are plain Python."""
+    from tools.ui_charts import _grab_item
+
+    with open_studio(many_categories_csv(600)) as studio:
+        card = studio.add("funnel", "UX56 funnel600", [("X-axis", "Product"), ("Y-axis", "Sales")], size=(420, 300))
+        studio.settle(0.4)
+        image = _grab_item(card, studio.window.grabWindow(), studio.window.devicePixelRatio())
+        area = image.width() * image.height()
+        coloured = _coloured_pixels(image)
+        assert coloured > area * 0.05, (coloured, area)  # before the fix: 0 coloured pixels
+        labels = _list_property(card, "lastDrawnFunnelLabels")
+        assert 1 <= len(labels) <= 25, len(labels)  # one label per 12 px at most: the card is under 300 px, so under 25 labels
+    with open_studio(many_categories_csv(30)) as studio:
+        card = studio.add("funnel", "UX56 funnel30", [("X-axis", "Product"), ("Y-axis", "Sales")], size=(420, 500))
+        assert len(_list_property(card, "lastDrawnFunnelLabels")) == 30  # 30 rows in many_categories_csv(30)

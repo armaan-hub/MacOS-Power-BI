@@ -2824,7 +2824,10 @@ Rectangle {
                     }
                 } else if (root.chartType === "funnel") {
                     const step = plotH / values.length
-                    const segmentHeight = Math.max(5, step * 0.76)
+                    // UX5.6 (funnel_S07): 600 tiers in a 250 px card gave 5 px tiers 0.4 px apart, each hidden by the next one's white edge (a white card).
+                    // A tier under 4 px apart is dense: tiers touch (at least 1 px tall), no white edge, and only every k-th tier is labelled (k = 12 px / step).
+                    const dense = step < 4
+                    const segmentHeight = dense ? Math.max(1, step) : Math.max(5, step * 0.76)
                     root.lastDrawnFunnelLabels = []
                     root.drawStackLegend(ctx, width, values, padLeft)
                     for (let i = 0; i < values.length; ++i) {
@@ -2834,7 +2837,7 @@ Rectangle {
                                 : Math.max(0, Number(values[i - 1].value) || 0)
                         const topWidth = plotW * previousValue / maxValue
                         const bottomWidth = plotW * value / maxValue
-                        const top = padTop + i * step + (step - segmentHeight) / 2
+                        const top = dense ? padTop + i * step : padTop + i * step + (step - segmentHeight) / 2
                         const highlighted = root.highlightedValue(values[i].label) !== null
                         ctx.globalAlpha = hasHighlights && !highlighted ? 0.3 : 1
                         if (root.isSegmentedFunnel()) {
@@ -2849,11 +2852,16 @@ Rectangle {
                             ctx.closePath()
                             ctx.fillStyle = root.pieColor(i)
                             ctx.fill()
-                            ctx.strokeStyle = "#ffffff"
-                            ctx.lineWidth = 1.5
-                            ctx.stroke()
+                            if (!dense) {
+                                ctx.strokeStyle = "#ffffff"
+                                ctx.lineWidth = 1.5
+                                ctx.stroke()
+                            }
                         }
                         ctx.globalAlpha = 1
+                        // dense: one label per 12 px of height (a name every k-th tier), not one on top of another
+                        if (dense && i % Math.max(1, Math.ceil(12 / step)) !== 0)
+                            continue
 
                         ctx.fillStyle = "#ffffff"
                         ctx.font = "10px sans-serif"
