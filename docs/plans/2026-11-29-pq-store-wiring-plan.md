@@ -1424,3 +1424,7 @@ Open: Arrange ribbon group then hide the in-window bar on macOS, Model button ri
 ## 13.229 UX4.6 Visual header: Focus mode, Show as table, Sort (2026-12-19, iteration 546)
 Selected chart shows Focus mode and More options; Focus mode with Back to report (Esc), Show as table from the chart's own series, Sort descending/ascending saved on the visual (old projects unchanged); j06 baselines re-accepted (header replaces the Selected label). Gate PASS (pytest 117285 passed, 831798 Power BI answers DIFF 0, journeys 240 PASS).
 Open: header on hover, Sort by another field and table sort, Show as table for map/scatter/gauge/KPI, More options menu theming and active-sort mark, headerMode reset on page change, plain-run j06 matrix step flake.
+
+## 13.230 UX4.7 Table and matrix conditional formatting (2026-12-19, iteration 547)
+conditional_formats on a table or matrix visual (Background color, Font color, Data bars), Cell elements Format card, format_version 100 only when a visual carries one; Thinker PASS with sampled colours and bar widths; gate PASS second run: pytest 117306 passed / 246 skipped / 54 xfailed in 1498 s, 831798 Power BI answers replayed DIFF 0 CRASH 0, journeys in the gate 240 PASS / 0 FAIL; gate 16:43-17:08 (failed on 2 test names), re-run 17:09-17:34.
+Open: matrix scale across the whole field, table scale over all rows, default contrast and bar colour, rules / field value / icons / Web URL styles.
