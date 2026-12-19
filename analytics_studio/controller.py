@@ -614,7 +614,7 @@ _SMALL_MULTIPLE_MAX_PANELS = 9
 _STACKED_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})
 # UX4.3: the four stacked and 100% bar and column types draw one segment per value for each category
 _PIE_LEGEND_SYNC_TYPES = frozenset({"pie", "donut", "stackedColumn", "stackedBar", "bar100", "column100"})  # UX4.3 r2
-_STACKED_CATEGORY_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100"})
+_STACKED_CATEGORY_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})  # UX5.5 CG-003
 _VISUAL_FIELD_AGGREGATIONS = {
     "sum": "Sum",
     "count": "Count",

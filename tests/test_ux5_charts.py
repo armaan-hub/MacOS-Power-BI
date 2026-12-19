@@ -60,3 +60,44 @@ def test_chart_sweep_ui_content_fails_a_slicer_that_lists_numbers() -> None:
     chart_sweep.ui_content(card, 'QQuickText "3,605" @1,1 2x2\n', Path("unused.png"), report)
     chart_sweep.ui_content(card, 'QQuickText "99" @1,1 2x2\n', Path("unused.png"), report)
     assert [row["status"] for row in report.rows] == ["PASS", "GAP"]
+
+
+# ---- UX5.5: class D groups (draws wrong or empty). Power BI rules are from docs, not measured. ----
+MULTI_CSV = (
+    "Region,Channel,Sales,Cost,Units\n"
+    "East,Online,100,40,2\n"
+    "East,Store,50,20,1\n"
+    "West,Online,30,10,3\n"
+    "West,Store,70,35,4\n"
+    "North,Online,10,5,1\n"
+)
+
+
+def _plain_totals(csv_text: str, category: str, value: str) -> dict[str, float]:
+    """Plain Python on the synthetic rows: the expected sum of `value` per `category`."""
+    import csv
+    import io
+
+    totals: dict[str, float] = {}
+    for row in csv.DictReader(io.StringIO(csv_text)):
+        totals[row[category]] = totals.get(row[category], 0.0) + float(row[value])
+    return totals
+
+
+@pytest.mark.parametrize("v_type", ["stackedArea", "area100"])
+def test_stacked_area_with_two_value_fields_has_one_part_per_field(tmp_path, v_type) -> None:
+    """CG-003: a category and several value fields on a stacked area: one stack part per field, stack total = their sum
+    (Power BI: one area per value field, from docs, not measured). The app drew the first field only."""
+    from test_ux2_chart_axis_wells import _chart, _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    series = _chart(controller, v_type, f"CG003 {v_type}", [
+        ("X-axis", "Region"), ("Y-axis", "Sales"), ("Y-axis", "Cost"),
+    ])
+    sales, cost = _plain_totals(MULTI_CSV, "Region", "Sales"), _plain_totals(MULTI_CSV, "Region", "Cost")
+    assert {row["label"] for row in series} == set(sales)
+    for row in series:
+        assert [(s["label"], s["value"]) for s in row["segments"]] == [
+            ("Sales", sales[row["label"]]), ("Cost", cost[row["label"]]),
+        ]
+        assert row["value"] == sales[row["label"]] + cost[row["label"]]
