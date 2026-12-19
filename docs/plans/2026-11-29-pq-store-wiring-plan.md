@@ -1436,3 +1436,7 @@ Open: see HANDOFF.md iteration 548 (DT-011/012, DT-016..020, Small multiples on 
 ## 13.233 UX6.1 UX5 leftovers (2026-12-19, iteration 549)
 Cleaning sweep PASS 586 / GAP 1 / CRASH 0 (was 583 / 3), chart sweep GAP 51 -> 50 full at round 1, about 24 after rounds 2-4 (slice verified); gate PASSED (117360 pytest, 240 journeys), Thinker PASS, j06 ribbon/scatter/table baselines re-accepted.
 Open: e15 sweep expectation (ticked order), CL-009/010/012/013/014/015/022, CG-005/012/015, matrix_S03, table_S13/matrix_S13 resize; details in HANDOFF.md iteration 549.
+
+## 13.234 UX6.2 Chart leftovers (2026-12-20, iteration 550)
+Small multiples on 11 more chart types (sweep S14 62 PASS with plain-Python panel totals, S15 stacked-combo axis, NEW-9, NEW-11), combo axis spans stack + line, NEW-9 pie Legend one field, NEW-11 scatter round ticks, CG-008 matrix Date rows; gate PASSED on the second run (117383 pytest, 240 journeys; the first run failed on 8 combo tests, fixed in round 2), Thinker PASS, j06 pie/donut/scatter baselines re-accepted.
+Open: large-table Small multiples (refusal message only), separate combo secondary axis, scatter panel tick thinning, CG-008 fixture test, UI-024 rest; details in HANDOFF.md iteration 550.
