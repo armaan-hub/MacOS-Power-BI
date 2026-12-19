@@ -126,6 +126,8 @@ def run_type(d, ctx, visual: str) -> None:
             d.drag("name=reportFieldName_Sales", "name=visualFieldDrop_X_axis")
             d.drag("name=reportFieldName_Cost", "name=visualFieldDrop_Y_axis")
             d.drag("name=reportFieldName_Region", "name=visualFieldDrop_Legend")
+            # UX6.1 CG-010: a scatter has one point per Details/Legend value, so Details (a per-row field) keeps many points
+            d.drag("name=reportFieldName_OrderDate", "name=visualFieldDrop_Details")
             d.wait("idle")
             set_legend_on(d)
         elif visual in LINE_COLUMN_TYPES:
