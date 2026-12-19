@@ -392,9 +392,9 @@ Dialog {
                             if (source.iconName === "csv")
                                 return "Text/CSV is ready. Choose a CSV file, set delimiter, encoding, and header options, then preview before import."
                             if (source.iconName === "json")
-                                return "JSON is ready for flat arrays of objects with scalar values. Choose a .json file and preview before import."
+                                return "JSON is ready for arrays of objects. Nested objects and arrays load as Record and List columns that you expand in Transform Data. Choose a .json file and preview before import."
                             if (source.iconName === "xml")
-                                return "XML is ready for one regular collection of records with scalar fields. Choose an .xml file and preview before import."
+                                return "XML is ready for a collection of records. Attributes load as columns and repeated elements as Table columns that you expand in Transform Data. Choose an .xml file and preview before import."
                             if (source.iconName === "folder")
                                 return "Choose a file type, filter folder contents, select a sample file, preview the combined rows, then import or refresh the folder table."
                             return "This connector is ready. Choose a file to continue."
