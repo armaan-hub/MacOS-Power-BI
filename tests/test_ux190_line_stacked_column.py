@@ -72,7 +72,7 @@ def test_line_stacked_column_fields_series_and_lifecycle(tmp_path: Path) -> None
         assert visual["title"] == chart_title
         assert controller.selectedChartType == "lineStackedColumn"
         assert [well["name"] for well in controller.activeVisualWells] == [
-            "X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Tooltips",
+            "X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Small multiples", "Tooltips",  # UX6.2 Part A
         ]
 
         # 1. Fill fields: X-axis = Category, Column y-axis = Units, Column legend = Region, Line y-axis = Revenue
