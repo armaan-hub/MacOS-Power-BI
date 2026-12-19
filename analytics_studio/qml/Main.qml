@@ -2912,7 +2912,7 @@ ApplicationWindow {
                                     anchors.leftMargin: 10
                                     anchors.rightMargin: 10
                                     Icon { name: "data"; color: "#64798a"; implicitWidth: 16; implicitHeight: 16 }
-                                    Text { Layout.fillWidth: true; text: "Data"; color: "#344553"; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                    Text { Layout.fillWidth: true; text: "Data"; color: "#354755"; font.pixelSize: ThemeTokens.paneHeaderSize; font.weight: Font.DemiBold }
                                     Text { text: String(mainWindow.studioController.modelTables.length); color: ThemeTokens.text; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold }
                                 }
                             }
@@ -4049,11 +4049,10 @@ ApplicationWindow {
                                 RowLayout {
                                     visible: mainWindow.visualizationsVisible
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 16
+                                    Layout.preferredHeight: 29
                                     Layout.leftMargin: 8
                                     Layout.rightMargin: 2
-                                    transform: Translate { y: 2 }
-                                    Text { Layout.fillWidth: true; text: "Visualizations"; color: "#202020"; font.pixelSize: ThemeTokens.paneHeaderSize; font.weight: Font.DemiBold }
+                                    Text { Layout.fillWidth: true; text: "Visualizations"; color: "#354755"; font.pixelSize: ThemeTokens.paneHeaderSize; font.weight: Font.DemiBold }
                                     ToolButton {
                                         padding: 0
                                         implicitWidth: 24
