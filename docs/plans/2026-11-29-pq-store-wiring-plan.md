@@ -1428,3 +1428,7 @@ Open: header on hover, Sort by another field and table sort, Show as table for m
 ## 13.230 UX4.7 Table and matrix conditional formatting (2026-12-19, iteration 547)
 conditional_formats on a table or matrix visual (Background color, Font color, Data bars), Cell elements Format card, format_version 100 only when a visual carries one; Thinker PASS with sampled colours and bar widths; gate PASS second run: pytest 117306 passed / 246 skipped / 54 xfailed in 1498 s, 831798 Power BI answers replayed DIFF 0 CRASH 0, journeys in the gate 240 PASS / 0 FAIL; gate 16:43-17:08 (failed on 2 test names), re-run 17:09-17:34.
 Open: matrix scale across the whole field, table scale over all rows, default contrast and bar colour, rules / field value / icons / Web URL styles.
+
+## 13.231 UX4.8 Close-out (2026-12-19, iteration 548)
+Sweep 172 PASS / 11 GAP / 0 CRASH, journeys 282 PASS / 2 FAIL (j06 chart_matrix_drawn flake), audit lists marked after UX4 (UI 26 FIXED / 5 CHANGED, chart 14 FIXED / 5 CHANGED, transfer 11 FIXED / 7 OPEN / 2 KEPT; commit d4142c98), .dmg built, frozen app 141 PASS / 1 FAIL (same flake), user check list written.
+Open: see HANDOFF.md iteration 548 (DT-011/012, DT-016..020, Small multiples on 8 types, NEW-9, NEW-11, NEW-12, NEW-13, j06 flake). Docs only, no gate.
