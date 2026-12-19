@@ -39,3 +39,63 @@ def test_group_by_after_changed_type_has_an_m_formula(aggregation) -> None:
     types = {"Region": "text", "Qty": "text"}
     assert m_compatibility_issues(steps, initial_column_types=types, query_name="Q") == []
     assert "Table.Group" in steps_to_m_script(steps, "Q", initial_column_types=types)
+
+
+# ---- CL-003: Merge Columns merges in the order the columns were ticked ----
+
+def _merge_dialog(app):
+    from analytics_studio.file_import import ImportCandidate
+    from analytics_studio.local_table_dialogs import TransformDataDialog
+
+    rows = [{"Code": "A1", "Region": "North"}, {"Code": "B2", "Region": "South"}]
+    dialog = TransformDataDialog(ImportCandidate("inline", ["Code", "Region"], rows, {}, []))
+    dialog.resize(1200, 700)
+    dialog.show()
+    app.processEvents()
+    return dialog
+
+
+def _tick(dialog, *names) -> None:
+    from PySide6.QtCore import Qt
+
+    lst = dialog.keep_columns_list
+    for name in names:
+        for index in range(lst.count()):
+            if lst.item(index).text() == name:
+                lst.item(index).setCheckState(Qt.CheckState.Checked)
+
+
+def test_merge_columns_follows_the_order_the_columns_were_ticked(app) -> None:
+    """CL-003. Region is ticked first, then Code, which sits left of it: the merged text is `North A1`, not `A1 North`.
+    Power BI merges in the order the columns were selected ((from docs, not measured))."""
+    dialog = _merge_dialog(app)
+    dialog._select_ribbon_operation("merge_columns")
+    app.processEvents()
+    sub = dialog._operation_dialog
+    assert sub is not None
+    _tick(dialog, "Region", "Code")
+    dialog.delimiter_edit.setText(" ")
+    dialog.value_edit.setText("Merged")
+    sub.ok_button.click()
+    app.processEvents()
+    step = dialog._steps[-1]
+    assert step["op"] == "merge_columns" and step["columns"] == ["Region", "Code"]
+    assert "Table.CombineColumns" in dialog.formula_bar.text() and '{"Region", "Code"}' in dialog.formula_bar.text()
+    candidate = dialog._selected_preview_candidate()
+    assert [row["Merged"] for row in candidate.rows] == ["North A1", "South B2"]   # plain Python on the two input rows
+    dialog.reject()
+
+
+def test_merge_columns_ticked_in_displayed_order_is_unchanged(app) -> None:
+    dialog = _merge_dialog(app)
+    dialog._select_ribbon_operation("merge_columns")
+    app.processEvents()
+    sub = dialog._operation_dialog
+    _tick(dialog, "Code", "Region")
+    dialog.delimiter_edit.setText("-")
+    dialog.value_edit.setText("M")
+    sub.ok_button.click()
+    app.processEvents()
+    assert dialog._steps[-1]["columns"] == ["Code", "Region"]
+    assert [row["M"] for row in dialog._selected_preview_candidate().rows] == ["A1-North", "B2-South"]
+    dialog.reject()

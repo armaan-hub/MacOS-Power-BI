@@ -675,8 +675,11 @@ class Editor:
         from PySide6.QtCore import Qt
 
         for i in range(d.keep_columns_list.count()):
-            item = d.keep_columns_list.item(i)
-            item.setCheckState(Qt.CheckState.Checked if item.text() in columns else Qt.CheckState.Unchecked)
+            d.keep_columns_list.item(i).setCheckState(Qt.CheckState.Unchecked)
+        for name in columns:  # ticked in the order given (UX6.1 CL-003: Merge Columns follows the tick order)
+            for i in range(d.keep_columns_list.count()):
+                if d.keep_columns_list.item(i).text() == name:
+                    d.keep_columns_list.item(i).setCheckState(Qt.CheckState.Checked)
 
     def close(self) -> None:
         from PySide6.QtCore import QEvent
@@ -1977,13 +1980,13 @@ def e2e_cases() -> list[dict[str, Any]]:
         "family": "split", "title": "split, merge, extract", "source": "messy", "table": "messy",
         "steps": lambda e: (e.select("Code"), e.dedicated("split_column", {"splitDelimiterCombo": "--custom--", "splitCustomDelimiterEdit": "-", "splitAtEachRadio": True}),
                             e.select("Date Mon"), e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0"),
-                            e.select("Code.1", "Region"), e.form("merge_columns", checks=["Code.1", "Region"], delimiter_edit=" ", value_edit="RegionCode"),  # selected in displayed order: Power BI's order when the selection order differs from the displayed one is unmeasured (CL-003)
+                            e.select("Code.1", "Region"), e.form("merge_columns", checks=["Region", "Code.1"], delimiter_edit=" ", value_edit="RegionCode"),  # ticked Region first although Code.1 is displayed first: merged in the order ticked (UX6.1 CL-003; Power BI order from docs, not measured)
                             e.select("Qty"), e.datatype("whole_number")),
-        "cells": {"RegionCode": [f"{c.split('-')[0]} {r['Region']}" for r, c in zip(rows, codes)], "Code.2": [c.split("-")[1] if "-" in c else None for c in codes],
+        "cells": {"RegionCode": [f"{r['Region']} {c.split('-')[0]}" for r, c in zip(rows, codes)], "Code.2": [c.split("-")[1] if "-" in c else None for c in codes],
                   "Date Mon": ["Mar"] * 12}, "rows": 12,
-        "chart": ("RegionCode", "Qty", totals([f"{c.split('-')[0]} {r['Region']}" for r, c in zip(rows, codes)], [int(r["Qty"]) for r in rows])),
-        "unchecked": [("merge_order", "Merge Columns merges in the displayed (table) order, not the order the columns were selected in (app side from the code: local_table_dialogs.py:6820 and :11361, not driven here)",
-                       "CL-003: order of selection unmeasured (guess: Power BI merges in the order the columns were selected)")],
+        "chart": ("RegionCode", "Qty", totals([f"{r['Region']} {c.split('-')[0]}" for r, c in zip(rows, codes)], [int(r["Qty"]) for r in rows])),
+        "unchecked": [("merge_order", "Merge Columns merges in the order the columns were ticked (UX6.1 CL-003); the cells above are checked, the Power BI order is from docs, not measured",
+                       "CL-003: order of selection not measured on Power BI Desktop")],
     })
     # 5 reshape
     wr = wide_rows()

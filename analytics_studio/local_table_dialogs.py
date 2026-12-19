@@ -5976,6 +5976,9 @@ class TransformDataDialog(QDialog):
         self.keep_columns_list = QListWidget()
         self.keep_columns_list.setObjectName("keepTransformColumnsList")
         self.keep_columns_list.setMaximumHeight(90)
+        # UX6.1 CL-003: the order the user ticked the columns in (Merge Columns merges in that order, from docs, not measured)
+        self._column_tick_order: list[str] = []
+        self.keep_columns_list.itemChanged.connect(self._note_column_tick)
         self.keep_columns_label = QLabel("Columns to keep")
         self.attribute_name_edit = QLineEdit("Attribute")
         self.attribute_name_edit.setObjectName("unpivotAttributeNameEdit")
@@ -6885,7 +6888,7 @@ class TransformDataDialog(QDialog):
                 action("Manage Functions", "Create and reuse safe typed scalar M functions in custom-column formulas.", self._manage_query_functions, object_name="managePowerQueryFunctionsButton", size="medium", slot=(0, 4, 3, 1)),
             ], "office"),
             ("From Text", [
-                command("Merge Columns", "merge_columns", "Combine selected columns in their displayed order.", size="medium", slot=(0, 0, 3, 1)),
+                command("Merge Columns", "merge_columns", "Combine the selected columns in the order they were selected.", size="medium", slot=(0, 0, 3, 1)),
                 command("Text Before/After Delimiter", "extract_text_by_delimiter", "Extract text around a selected delimiter occurrence.", slot=(0, 1, 1, 1)),
                 command("Text Between Delimiters", "extract_text_between_delimiters", "Extract text between matching delimiters.", slot=(1, 1, 1, 1)),
                 action(
@@ -11675,6 +11678,7 @@ class TransformDataDialog(QDialog):
         self.keep_columns_list.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.keep_columns_list.setMaximumHeight(220 if reorder_columns else 90)
         self.keep_columns_list.clear()
+        self._column_tick_order = []
         for header in base_candidate.headers:
             item = QListWidgetItem(header)
             if reorder_columns:
@@ -11732,7 +11736,7 @@ class TransformDataDialog(QDialog):
                 "All columns are selected by default; output row order is preserved."
             ),
             "merge_columns": (
-                "Selected columns are combined in displayed order, then replaced by the new text column."
+                "Selected columns are combined in the order they were ticked, then replaced by the new text column."
             ),
             "fill_down": "Blank cells receive the preceding non-empty value; leading blanks remain blank.",
             "fill_up": "Blank cells receive the following non-empty value; trailing blanks remain blank.",
@@ -12290,6 +12294,8 @@ class TransformDataDialog(QDialog):
                     if item.text() in selected_columns
                     else Qt.CheckState.Unchecked
                 )
+            # an edited step keeps the column order it was saved with
+            self._column_tick_order = [column for column in step["columns"] if column in selected_columns]
         self._render_group_aggregations()
         self._clear_error()
         self._update_step_controls()
@@ -12400,11 +12406,14 @@ class TransformDataDialog(QDialog):
                 ) from exc
             return {"op": op, "column": column, "positions": positions}
         if op == "merge_columns":
-            columns = [
+            checked = [
                 self.keep_columns_list.item(index).text()
                 for index in range(self.keep_columns_list.count())
                 if self.keep_columns_list.item(index).checkState() == Qt.CheckState.Checked
             ]
+            # UX6.1 CL-003: merged in the order the columns were ticked, then any ticked column the order list lacks (displayed order)
+            columns = [name for name in self._column_tick_order if name in checked]
+            columns += [name for name in checked if name not in columns]
             return {
                 "op": op,
                 "columns": columns,
@@ -12878,6 +12887,15 @@ class TransformDataDialog(QDialog):
             detail += f" → {aggregate['new_name']}"
             self.group_aggregations_list.addItem(QListWidgetItem(detail))
         self._update_group_aggregation_controls()
+
+    def _note_column_tick(self, item: QListWidgetItem) -> None:
+        """Remember the order the user ticked the columns in (UX6.1 CL-003)."""
+        name = item.text()
+        if item.checkState() == Qt.CheckState.Checked:
+            if name not in self._column_tick_order:
+                self._column_tick_order.append(name)
+        elif name in self._column_tick_order:
+            self._column_tick_order.remove(name)
 
     def _add_group_aggregation(self) -> None:
         if self._current_binding() is not None:
