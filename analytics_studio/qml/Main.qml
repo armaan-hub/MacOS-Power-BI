@@ -1413,7 +1413,20 @@ ApplicationWindow {
     }
 
     // The menu bar has no File menu: the ribbon File tab is the one File entry (UX2.5, UI-024).
+    // UX4.5: the bar stays on every platform because the Arrange commands (bring forward, send backward, group, ungroup)
+    // exist only here, not on any ribbon tab, so hiding it on macOS would remove them. A native macOS global bar
+    // (Qt.labs.platform) was not built: it cannot be tested offscreen. The bar now uses the body size token and a
+    // compact strip instead of the platform's larger default type.
     menuBar: MenuBar {
+        objectName: "inWindowMenuBar"
+        implicitHeight: 24
+        delegate: MenuBarItem {
+            implicitHeight: 24
+            padding: 0
+            leftPadding: 10
+            rightPadding: 10
+            font.pixelSize: ThemeTokens.bodySize
+        }
         Menu {
             title: "View"
             MenuItem { text: "Report"; onTriggered: mainWindow.runCommand("view.report") }
