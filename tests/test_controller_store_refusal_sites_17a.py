@@ -88,10 +88,10 @@ CLASSIFIED: dict[str, str] = {
     "visualGaugeData": "refuse",
     "visualKpiData": "refuse",
     "visualMapData": "refuse",
-    "visualMatrixData": "refuse",
+    "_visual_matrix_data_core": "refuse",
     "visualScatterData": "refuse",
     "visualShapeMapData": "refuse",
-    "visualTableData": "refuse",
+    "_visual_table_data_core": "refuse",
     "visualTableTotals": "refuse",
 }
 
@@ -250,10 +250,10 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "visualGaugeData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualKpiData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualMapData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
-    "visualMatrixData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_visual_matrix_data_core": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualScatterData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualShapeMapData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
-    "visualTableData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_visual_table_data_core": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualTableTotals": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
 }
 
