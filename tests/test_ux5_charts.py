@@ -251,6 +251,55 @@ def test_type_switch_to_slicer_lists_the_regions_and_card_shows_the_total(tmp_pa
     assert float(controller.visualCardData(visual["title"])["value"].replace(",", "")) == expected
 
 
+def _scatter_then_switch(controller, target):
+    controller.add_visual("scatter", "scat", 40, 40, 360, 240)
+    controller.add_field_to_well("X-axis", "Sales")
+    controller.add_field_to_well("Y-axis", "Cost")
+    controller.add_field_to_well("Details", "Region")
+    controller.set_visual_type("scat", target)
+    return next(v for v in controller._active_page()["visuals"] if v["type"] == target)
+
+
+def test_scatter_to_slicer_lists_the_regions_and_keeps_no_axis_well(tmp_path) -> None:
+    """CG-018 r2: a scatter (X-axis Sales, Y-axis Cost, Details Region) switched to a slicer keeps only the Fields well, with the
+    Region (the slicer listed the X-axis numbers 109, 120, 124 and kept a hidden X-axis the user could not clear)."""
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    visual = _scatter_then_switch(controller, "slicer")
+    held = {well: items for well, items in visual["fields"].items() if items}
+    assert list(held) == ["Fields"], held
+    assert sorted(row["label"] for row in controller.visualSeries(visual["title"])) == sorted(_plain_totals(MULTI_CSV, "Region", "Sales"))
+
+
+@pytest.mark.parametrize("target,wells", [
+    ("card", {"Fields": ["Cost"]}),
+    ("gauge", {"Value": ["Cost"]}),
+    ("table", {"Fields": ["Region", "Cost"]}),
+    ("matrix", {"Rows": ["Region"], "Values": ["Cost"]}),
+    ("column", {"X-axis": ["Region"], "Y-axis": ["Cost"]}),
+])
+def test_scatter_switch_moves_details_and_y_axis_to_the_new_wells(tmp_path, target, wells) -> None:
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    visual = _scatter_then_switch(controller, target)
+    got = {well: [i if isinstance(i, str) else i.get("name", i) for i in items] for well, items in visual["fields"].items() if items}
+    assert got == wells, got
+
+
+def test_column_to_scatter_keeps_the_region_as_details_and_the_value_as_y(tmp_path) -> None:
+    """scatter_S12: a clustered column of Region and Sales switched to a scatter has Details Region and Y-axis Sales, and the number Sales again as X-axis (no text X-axis), so the scatter draws."""
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    visual = _switch(controller, "scatter")
+    got = {well: [i if isinstance(i, str) else i.get("name", i) for i in items] for well, items in visual["fields"].items() if items}
+    assert got == {"Details": ["Region"], "Y-axis": ["Sales"], "X-axis": ["Sales"]}, got  # X-axis = the one value (a scatter needs two numbers)
+    points = controller.visualScatterData(visual["title"])
+    assert sorted(p["label"] for p in points) == sorted(line.split(",")[0] for line in MULTI_CSV.splitlines()[1:]), points  # one point per row (the scatter does not aggregate)
+
+
 def test_gauge_without_a_maximum_ends_at_twice_the_value(tmp_path) -> None:
     """CG-013: with no Max field the gauge maximum is twice the value (Learn, gauge charts; from docs, not measured); the app
     set the maximum equal to the value, so the needle sat at the end."""

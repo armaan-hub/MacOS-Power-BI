@@ -643,7 +643,11 @@ _TYPE_ROLE_WELLS: dict[str, dict[str, str]] = {
     "table": {"category": "Fields", "value": "Fields"},
     "matrix": {"category": "Rows", "value": "Values"},
     "slicer": {"category": "Fields"},
+    # UX5.5 CG-018 r2: as a target a scatter gets the category as Details and the value as Y-axis (X-axis wants a number);
+    # as a source its Details / Legend / X-axis is the category and its Y-axis the value (see _remap_wells_for_type_switch)
+    "scatter": {"category": "Details", "value": "Y-axis"},
 }
+_SCATTER_WELLS = ("X-axis", "Y-axis", "Legend", "Size", "Details")
 # the wells that hold one field only
 _SINGLE_FIELD_WELLS = frozenset({
     "Fields:card", "Value:gauge", "Indicator:kpi", "Trend axis:kpi", "Location:map", "Size:map",
@@ -666,12 +670,21 @@ def _remap_wells_for_type_switch(visual: dict[str, Any], new_type: str) -> None:
     if old_type == "table":  # a table lists its columns in one well: the first is the category, the others the values
         listed = list(fields.get("Fields") or [])
         category, values = listed[:1], listed[1:]
+    elif old_type == "scatter":  # the text field of a scatter (Details, else Legend, else X-axis) is the category, Y-axis the value
+        category = list(fields.get("Details") or fields.get("Legend") or fields.get("X-axis") or [])[:1]
+        values = list(fields.get("Y-axis") or [])
     else:
         category = list(fields.get(old_roles["category"]) or []) if "category" in old_roles else []
         values = list(fields.get(old_roles["value"]) or []) if "value" in old_roles else []
         values2 = list(fields.get(old_roles["value2"]) or []) if "value2" in old_roles else []
-    for well in set(old_roles.values()) - set(new_roles.values()):
+    old_wells = set(_SCATTER_WELLS) if old_type == "scatter" else set(old_roles.values())
+    for well in old_wells - set(new_roles.values()):
         fields.pop(well, None)
+    if new_type == "scatter":
+        fields.pop("X-axis", None)  # the old category (text) cannot be the X-axis of a scatter; it is the Details
+        picked = values or values2
+        if picked:  # a scatter draws only with a number on both axes: the second value (else the same one) is the X-axis (guess)
+            fields["X-axis"] = [picked[1] if len(picked) > 1 else picked[0]]
     if old_type == "table":
         fields.pop("Fields", None)
     if old_type in {"pie", "donut"} and "Details" in fields and new_type not in {"pie", "donut"}:
