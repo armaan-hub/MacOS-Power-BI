@@ -214,7 +214,10 @@ def test_scatter_left_room_fits_the_widest_y_tick(app: QApplication) -> None:
     try:
         canvas_w, canvas_h = _canvas_size(root)
         layout = _call(root, "scatterLayout", points, canvas_w, canvas_h)
-        widest = float(_call(root, "tickTextWidth", "1,234,567.89"))
+        # UX6.2 NEW-11: the ticks are round numbers, so the widest is the widest of the layout's own tick texts
+        values = _call(root, "scatterTickValues", layout["minY"], layout["maxY"], True)
+        texts = _call(root, "scatterTickTexts", values)
+        widest = max(float(_call(root, "tickTextWidth", str(text))) for text in texts)
         assert float(layout["plotLeft"]) - 5 - widest >= 0
     finally:
         view.close()

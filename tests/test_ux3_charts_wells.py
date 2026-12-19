@@ -277,8 +277,10 @@ def test_waterfall_total_bar_is_the_sum_and_reaches_the_axis(qapp) -> None:
 
 def test_scatter_markers_are_one_filled_circle_without_a_white_ring(qapp) -> None:
     view, root = _bare_card("scatter", {"scatterPoints": [
-        {"id": "a", "label": "a", "group": "Series", "x": 1.0, "y": 1.0},
-        {"id": "b", "label": "b", "group": "Series", "x": 9.0, "y": 9.0}]})
+        # UX6.2 NEW-11: the axes are round numbers from 0, so the two markers sit on the corners of a 0 to 10 plot (they were 1 and 9, the
+        # corners of the old min-to-max axis); the pixel counts below are unchanged
+        {"id": "a", "label": "a", "group": "Series", "x": 0.0, "y": 0.0},
+        {"id": "b", "label": "b", "group": "Series", "x": 10.0, "y": 10.0}]})
     try:
         image = view.grabWindow()
         # two markers of radius 4.5: about 63 px each, a thin darker border and no white ring (the old halo)

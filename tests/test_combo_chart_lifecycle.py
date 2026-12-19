@@ -54,7 +54,7 @@ def test_combo_chart_fields_interaction_render_and_lifecycle(tmp_path: Path) -> 
         assert visual["title"] == combo_title
         assert controller.selectedChartType == "lineClusteredColumn"
         assert [well["name"] for well in controller.activeVisualWells] == [
-            "X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Tooltips",
+            "X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Small multiples", "Tooltips",  # UX6.2: a Small multiples well (Power BI offers it on column, bar, line, area and combo charts; from docs, not measured)
         ]
 
         controller.add_field_to_well("X-axis", "Category")

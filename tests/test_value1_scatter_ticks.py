@@ -83,7 +83,9 @@ def _points(xs: list[float], ys: list[float]) -> list[dict]:
 def test_the_largest_x_tick_is_drawn(app: QApplication, width: int) -> None:
     view, root = _scatter(_points([1.5, 87.3], [2, 9]), width=width, height=360)
     try:
-        assert "87.30" in _as_list(root.property("lastDrawnTickLabels"))
+        # UX6.2 NEW-11: the axis runs 0 to 100 in steps of 25 (round steps, min 0 when no value is negative; Power BI's axis uses round
+        # steps, from docs, not measured), so the largest tick drawn is 100 and holds 87.3; it was 87.30 on the old min-to-max axis
+        assert _as_list(root.property("lastDrawnTickLabels")) == ["0", "25", "50", "75", "100"]
     finally:
         view.close()
 
@@ -131,7 +133,8 @@ def test_last_x_tick_is_centred_on_the_plot_right_edge_and_the_max_point_is_clic
 def test_scatter_tick_texts_gain_decimals_until_they_differ(app: QApplication) -> None:
     view, root = _scatter(_points([0.001, 0.004], [1, 2]), width=640, height=360)
     try:
-        assert _as_list(root.property("lastDrawnTickLabels")) == ["0.0010", "0.0018", "0.0025", "0.0032", "0.0040"]
+        # UX6.2 NEW-11: round steps from 0 (0.001 apart), still with as many decimals as it takes to tell the ticks apart (from docs, not measured)
+        assert _as_list(root.property("lastDrawnTickLabels")) == ["0", "0.001", "0.002", "0.003", "0.004"]
     finally:
         view.close()
 

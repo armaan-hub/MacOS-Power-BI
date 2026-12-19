@@ -156,7 +156,7 @@ def test_wells_per_type(tmp_path: Path) -> None:
     expected = {
         "pie": ["Legend", "Details", "Y-axis", "Tooltips"],
         "donut": ["Legend", "Details", "Y-axis", "Tooltips"],
-        "lineClusteredColumn": ["X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Tooltips"],
+        "lineClusteredColumn": ["X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Small multiples", "Tooltips"],  # UX6.2: a Small multiples well (Power BI offers it on column, bar, line, area and combo charts; from docs, not measured)
     }
     for visual_type, wells in expected.items():
         controller.add_visual(visual_type, f"wells {visual_type}", 40, 40, 360, 240)

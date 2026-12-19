@@ -87,7 +87,7 @@ def test_stacked_chart_families_group_legend_data_and_persist(tmp_path: Path) ->
             assert visual["type"] == chart_type
             assert visual["title"] == title
             assert [well["name"] for well in controller.activeVisualWells] == [
-                "X-axis", "Y-axis", "Legend", "Tooltips",
+                "X-axis", "Y-axis", "Legend", "Small multiples", "Tooltips",  # UX6.2: a Small multiples well (Power BI offers it on column, bar, line, area and combo charts; from docs, not measured)
             ]
             controller.add_field_to_well("X-axis", "Category")
             controller.add_field_to_well("Y-axis", "Amount")

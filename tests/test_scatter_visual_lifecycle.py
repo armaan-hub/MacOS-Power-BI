@@ -63,7 +63,7 @@ def test_scatter_points_selection_highlighting_and_persistence(tmp_path: Path) -
         assert visual["type"] == "scatter"
         assert visual["title"] == "Scatter chart"
         assert [well["name"] for well in controller.activeVisualWells] == [
-            "X-axis", "Y-axis", "Legend", "Size", "Details", "Tooltips",  # UX3.4: Size well
+            "X-axis", "Y-axis", "Legend", "Size", "Details", "Small multiples", "Tooltips",  # UX3.4: Size well; UX6.2: Small multiples (from docs, not measured)
         ]
         controller.add_field_to_well("X-axis", "Spend")
         controller.add_field_to_well("Y-axis", "Revenue")
@@ -86,13 +86,13 @@ def test_scatter_points_selection_highlighting_and_persistence(tmp_path: Path) -
         )
         assert canvas.width() > 0 and canvas.height() > 0
 
-        plot_left = 48
+        plot_left = 48  # UX6.2 NEW-11: the axes start at 0 (round ticks; from docs, not measured): X 0 to 40, Y 0 to 80
         plot_top = 29
         plot_width = canvas.width() - 60
         plot_height = canvas.height() - 63
         scene_point = canvas.mapToScene(QPointF(
-            plot_left + plot_width * (30 - 10) / (40 - 10),
-            plot_top + plot_height - plot_height * (50 - 20) / (80 - 20),
+            plot_left + plot_width * (30 - 0) / (40 - 0),
+            plot_top + plot_height - plot_height * (50 - 0) / (80 - 0),
         ))
         QTest.mouseClick(
             window,

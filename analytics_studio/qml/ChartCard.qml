@@ -202,6 +202,13 @@ Rectangle {
             const pieces = (root.isClusteredLegend() || root.isClusteredColumnLine()) ? (seriesData[i].segments || []) : [seriesData[i]]
             for (let j = 0; j < pieces.length; ++j)
                 vals.push(pieces[j])
+            if (type === "lineStackedColumn" && (seriesData[i].segments || []).length) {
+                // UX6.2: a stacked combo's axis spans the stack of its positive parts and the stack of its negative parts,
+                // not the net total (a +100 and a -100 part net to 0 but draw a 100-high stack up and down)
+                const parts = root.signedParts(seriesData[i], false)
+                vals.push({ value: parts.pos })
+                vals.push({ value: parts.neg })
+            }
         }
         const shared = root.sharedAxisValues || []
         for (let i = 0; i < shared.length; ++i)
@@ -1128,6 +1135,25 @@ Rectangle {
             values.push(descending ? maximum - (maximum - minimum) * tick / 4 : minimum + (maximum - minimum) * tick / 4)
         return values
     }
+    // UX6.2 NEW-11: a scatter axis has five ticks (four equal parts) at round numbers: the part is 1, 2, 2.5, 5 or 10 times a power of ten
+    // (Power BI's axis uses round steps; from docs, not measured), and the axis starts at 0 when no value is below 0. It begins at a
+    // multiple of the part and is the smallest such range that holds every value.
+    function scatterNiceRange(minimum, maximum) {
+        const low = minimum >= 0 ? 0 : minimum
+        const span = Math.max(maximum - low, 1e-12)
+        let power = Math.pow(10, Math.floor(Math.log10(span / 4)) - 1)
+        const fractions = [1, 2, 2.5, 5, 10]
+        for (let guard = 0; guard < 40; ++guard) {
+            for (let f = 0; f < fractions.length; ++f) {
+                const part = fractions[f] * power
+                const start = Math.floor(low / part + 1e-9) * part
+                if (start + 4 * part >= maximum - 1e-9 * part)
+                    return { min: Number(start.toPrecision(12)), max: Number((start + 4 * part).toPrecision(12)) }
+            }
+            power *= 10
+        }
+        return { min: minimum, max: maximum }
+    }
     // VALUE1 fix: an axis whose ticks are all integers below 1000 keeps the base layout and drawing (base pixels).
     function isBaseTickAxis(values) {
         for (let i = 0; i < values.length; ++i) {
@@ -1507,6 +1533,14 @@ Rectangle {
                 bottom = Math.min(bottom, selected)
             }
         }
+        if (root.chartType === "lineStackedColumn" && rows.length) {
+            // UX6.2: the columns, the line and the axis labels share one scale: the nice tick range of computeValueTicks
+            const comboTicks = root.computeValueTicks(root.chartType, rows, root.lineSeries || [])
+            if (comboTicks.length) {
+                top = Math.max(top, comboTicks[comboTicks.length - 1])
+                bottom = Math.min(bottom, comboTicks[0])
+            }
+        }
         let axis = null
         if (root.stackedAxisType()) {
             // UX3.3: with no negative number the scale is the nice tick range, so the longest stack ends inside the
@@ -1836,6 +1870,9 @@ Rectangle {
         }
         if (minX === maxX) { minX -= 0.5; maxX += 0.5 }
         if (minY === maxY) { minY -= 0.5; maxY += 0.5 }
+        const niceX = root.scatterNiceRange(minX, maxX)  // UX6.2 NEW-11: round ticks
+        const niceY = root.scatterNiceRange(minY, maxY)
+        minX = niceX.min; maxX = niceX.max; minY = niceY.min; maxY = niceY.max
         // VALUE1 fix: the left room holds the widest Y tick (drawn 5 px left of the plot) with 3 px to spare; at least 48 px,
         // at most 40% of the width. A base axis (integers below 1000) keeps the base 48 px.
         const yValues = root.scatterTickValues(minY, maxY, true)

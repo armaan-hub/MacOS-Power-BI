@@ -73,7 +73,7 @@ def test_ribbon_ranking_legend_interaction_and_persistence(tmp_path: Path) -> No
         assert visual["type"] == "ribbon"
         assert visual["title"] == "Ribbon chart"
         assert [well["name"] for well in controller.activeVisualWells] == [
-            "X-axis", "Y-axis", "Legend", "Tooltips",
+            "X-axis", "Y-axis", "Legend", "Small multiples", "Tooltips",  # UX6.2: a Small multiples well (Power BI offers it on column, bar, line, area and combo charts; from docs, not measured)
         ]
         controller.add_field_to_well("X-axis", "Period")
         controller.add_field_to_well("Y-axis", "Amount")

@@ -97,9 +97,10 @@ SHAPES = {
     "S12": "type switch from a clustered column", "S13": "with a Legend field (Channel, 3 values)",
 }
 FILE_OF = {"S01": "base", "S02": "base", "S03": "dates", "S04": "negatives", "S05": "blanks", "S06": "one_row", "S07": "many", "S08": "long",
-           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base"}
+           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base"}
 # UX6.2 S14: a Small multiples field (Region) on every type that has the well; one row per type, not part of the 13-shape grid (SHAPES), no UI pass
 SM_SHAPE = "S14"
+PB_SHAPE = "S15"  # UX6.2 Part B rows: stacked combo axis, pie legend with two fields (NEW-9), scatter round ticks (NEW-11)
 SM_TYPES = ["column", "bar", "line", "stackedColumn", "stackedBar", "column100", "bar100", "area", "stackedArea", "area100",
             "lineClusteredColumn", "lineStackedColumn", "ribbon", "scatter"]
 TABLE = "Orders"  # every file is Orders.csv in its own folder, so the table is Orders and DAX reads Orders[Sales]
@@ -179,7 +180,7 @@ class Case:
 
     @property
     def file_id(self) -> str:
-        return FILE_OF[self.shape]
+        return self.expect.get("file") or FILE_OF[self.shape]
 
 
 def _cat_for(shape: str) -> str:
@@ -262,6 +263,11 @@ def build_cases() -> list[Case]:
         else:
             binds = [("X-axis", "Product"), ("Y-axis", "Sales")]
         cases.append(Case(t, SM_SHAPE, binds + [("Small multiples", "Region")], variant="", small="Region"))
+    cases.append(Case("lineStackedColumn", PB_SHAPE, [("X-axis", "Region"), ("Column Y-axis", "Sales"), ("Line Y-axis", "Cost"), ("Column legend", "Channel")],
+                      variant="stack_axis", file="negatives"))
+    for t in PIE_TYPES:
+        cases.append(Case(t, PB_SHAPE, [("Legend", "Region"), ("Y-axis", "Sales"), ("Legend", "Channel")], variant="legend_two"))
+    cases.append(Case("scatter", PB_SHAPE, [("X-axis", "Sales"), ("Y-axis", "Cost"), ("Details", "Product")], variant="round_ticks"))
     for t in ALL_TYPES:  # S12: type switch from a clustered column of S01
         cases.append(Case(t, "S12", [], variant="switch"))
     return cases
@@ -1022,6 +1028,8 @@ def run_inprocess(files: dict[str, Path], cases: list[Case], report: Report, tmp
                     case_s11(env, case, report)
                 elif case.shape == SM_SHAPE:
                     case_small_multiples(env, case, report)
+                elif case.shape == PB_SHAPE:
+                    case_part_b(env, case, report)
                 else:
                     check_case_inprocess(env, case, report, ui_charts.MESSAGES, cross=case.shape in ("S01", "S13", "S03", "S05", "S07") or case.type_id in ("slicer", "card"))
             except Exception as exc:  # noqa: BLE001 - a sweep reports, it does not stop
@@ -1081,6 +1089,67 @@ def case_small_multiples(env: Env, case: Case, r: Report) -> None:
     r.check("small_multiples_drawn", len(loaders) == len(want_regions) and all(x is not None for x in cards) and pix["ink"] > ink_floor(t),
             f"{len(loaders)} panels; ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""),
             "a grid of panels, each drawn, inside the card")
+
+
+# ------------------------------------------------------------------ S15: UX6.2 Part B
+
+def nice_axis(values: list[float]) -> list[float]:
+    """Five round ticks (1-2-2.5-5-10 times a power of ten; from 0 when nothing is negative) holding every value; written here, not read from the app."""
+    low = 0.0 if min(values) >= 0 else min(values)
+    high = max(values)
+    base = 10.0 ** (len(str(int(abs(high - low)))) - 4)
+    while True:
+        for fraction in (1, 2, 2.5, 5, 10):
+            part = fraction * base
+            start = (low // part) * part
+            if start + 4 * part >= high - 1e-9:
+                return [round(start + part * i, 9) for i in range(5)]
+        base *= 10
+
+
+def tick_numbers(texts: list[Any]) -> list[float]:
+    out = []
+    for text in texts:
+        text = str(text).replace(",", "").replace("%", "")
+        out.append(float(text.rstrip("KM")) * (1000.0 if text.endswith("K") else 1e6 if text.endswith("M") else 1.0))
+    return out
+
+
+def case_part_b(env: Env, case: Case, r: Report) -> None:
+    import ui_charts
+
+    c, t = env.controller, case.type_id
+    env.clear()
+    env.status.clear()
+    title, _offered, refused = env.add(case)
+    if case.variant == "legend_two":
+        held = [str(f) for w in c.activeVisualWells if w["name"] == "Legend" for f in w.get("fields") or []]
+        r.check("legend_one_field", held == ["Channel"] and any("replaces Region" in m for m in env.status),
+                f"Legend holds {held}; status {env.status[-1:] }", "a pie's Legend well takes one field; a second field replaces the first and the app says so")
+        want = group_totals(env.rows, "Channel", "Sales")
+        got = series_totals(c.visualSeries(title))
+        r.check("legend_slices", same_totals(got, want), f"slices {fmt_pairs(got)}; expected {fmt_pairs(want)}", "one slice per Legend value, summed over its rows")
+        return
+    card = env.card(title)
+    if card is None:
+        r.add("axis", "GAP", "no visible card object", f"the visual is drawn ({DOCS})")
+        return
+    if case.variant == "stack_axis":
+        per: dict[str, dict[str, float]] = {}
+        for row in env.rows:
+            per.setdefault(row["Region"], {}).setdefault(row["Channel"], 0.0)
+            per[row["Region"]][row["Channel"]] += float(row["Sales"])
+        top = max(sum(v for v in parts.values() if v > 0) for parts in per.values())
+        bottom = min(sum(v for v in parts.values() if v < 0) for parts in per.values())
+        line_totals = group_totals(env.rows, "Region", "Cost")
+        ticks = tick_numbers([str(x) for x in ui_charts._list_property(card, "valueTickTexts")])
+        ok = bool(ticks) and ticks[0] <= bottom and ticks[-1] >= max(top, max(line_totals.values())) and 0 in ticks
+        r.check("stack_axis", ok, f"ticks {ticks}; stacks run from {bottom:g} to {top:g}; line up to {max(line_totals.values()):g}",
+                "the value axis spans the stack of positive parts, the stack of negative parts and the line")
+        return
+    want = nice_axis(list(group_totals(env.rows, "Product", "Sales").values()))
+    got = tick_numbers([str(x) for x in ui_charts._list_property(card, "lastDrawnTickLabels")])
+    r.check("round_ticks", got == want, f"x ticks {got}; expected {want}", "scatter ticks are round steps, from 0 when no value is negative")
 
 
 # ------------------------------------------------------------------ S11: the cleaning step changes the table

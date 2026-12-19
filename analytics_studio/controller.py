@@ -5743,14 +5743,15 @@ class StudioController(QObject):
     def visualScatterData(
         self, visual_name: str, include_highlights: bool = False
     ) -> list[dict[str, object]]:  # noqa: N802
+        if self._store_tables_loaded():
+            self._notice_silent_refusal("Report visual data")
+            return []
         return self._scatter_data(visual_name, include_highlights=include_highlights)
 
     def _scatter_data(
         self, visual_name: str, include_highlights: bool = False, small_value: tuple[Any, ...] | None = None,
     ) -> list[dict[str, object]]:
-        if self._store_tables_loaded():
-            self._notice_silent_refusal("Report visual data")
-            return []
+        """The points of a scatter (the whole visual, or one Small multiples panel); the store check is made by the callers."""
         page = self._active_page()
         visual = next((
             item for item in (page.get("visuals", []) if page else [])
@@ -22210,6 +22211,16 @@ class StudioController(QObject):
         if visual.get("type") == "matrix" and well_name in {"Rows", "Columns"} and well_fields:  # UX5.5: Values takes several
             self._set_status("This Matrix visual supports one field in each row and column well.")
             return
+        if visual.get("type") in {"pie", "donut"} and well_name == "Legend" and well_fields:
+            # UX6.2 NEW-9: a pie's Legend well takes ONE field (Power BI: Legend takes one field, Details splits a slice further, Learn
+            # "Pie charts in Power BI"; from docs, not measured). A second field used to sit unused behind the first (a date plus a text
+            # field drew only the years), so it now replaces the first and the status line says so.
+            replaced = _visual_field_column(well_fields[0])
+            well_fields.clear()
+            self._set_status(
+                f"A {'donut' if visual.get('type') == 'donut' else 'pie'} chart's Legend takes one field: {field_name} replaces {replaced}. "
+                "Use Details to split the slices further."
+            )
         if visual.get("type") == "scatter" and well_name in {"X-axis", "Y-axis", "Legend", "Size", "Details"} and well_fields:
             self._set_status("This Scatter chart supports one field in each axis, legend, size, and details well.")
             return

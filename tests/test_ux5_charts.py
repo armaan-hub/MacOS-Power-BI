@@ -59,7 +59,7 @@ def test_chart_sweep_lists_every_skipped_type_shape_pair_with_a_reason() -> None
 
     cases = chart_sweep.build_cases()
     rows = chart_sweep.na_combinations(cases)
-    built = {(c.type_id, c.shape) for c in cases}
+    built = {(c.type_id, c.shape) for c in cases if c.shape in chart_sweep.SHAPE_IDS}  # UX6.2: the S14 rows are not part of the 13-shape grid
     assert len(rows) + len(built) == len(chart_sweep.ALL_TYPES) * len(chart_sweep.SHAPE_IDS)
     assert all(row["reason"].strip() and (row["type"], row["shape"]) not in built for row in rows)
     assert any(row["type"] == "map" and row["shape"] == "S02" for row in rows)
