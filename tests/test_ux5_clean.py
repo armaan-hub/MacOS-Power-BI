@@ -275,3 +275,53 @@ def test_data_view_date_time_cell_has_a_space_not_a_t_and_stored_value_is_unchan
     assert model.columnHoldsDateTime(1) is True and model.columnHoldsDateTime(0) is False
     assert model._rows[0]["Stamp"] is stamp
     assert cell_to_text(stamp) == "2024-03-05T14:30:00"
+
+
+def test_data_view_datetime_typed_text_column_is_wide_enough_for_19_characters(app) -> None:
+    """CL-017 (e2e6 PNG): a column typed Date/time whose cells are text ("2024-03-05 14:30:00") was cut ("2024-03-05 14:3...") at 120 px.
+    The model reports it as a date-time column so the Data view gives it at least 160 px (19 characters at 12 px = about 130 px + 18 px margins)."""
+    from analytics_studio.controller import CsvTableModel
+
+    model = CsvTableModel()
+    model.replace_data(["Stamp", "Id"], [{"Stamp": "2024-03-05 14:30:00", "Id": "1"}], column_types={"Stamp": "datetime", "Id": "text"})
+    assert model.columnHoldsDateTime(0) is True and model.columnHoldsDateTime(1) is False
+    assert model.data(model.index(0, 0)) == "2024-03-05 14:30:00"
+
+
+def test_data_view_with_16_columns_shows_a_horizontal_scroll_bar_and_reaches_the_last_column(tmp_path) -> None:
+    """CL-022 (e2e6 PNG): 16 columns do not fit a 1000 px page; 4 sat past the right edge with no scroll bar drawn.
+    Power BI's data grid scrolls sideways (from docs, not measured). Expected: the bar is always shown when the content is wider than the
+    page, its size is the visible share (page / content) computed here in plain Python, and scrolling to the end shows the last column."""
+    from PySide6.QtCore import QObject, QSettings, QUrl
+    from PySide6.QtQml import QQmlComponent, QQmlEngine
+
+    from analytics_studio.controller import StudioController
+    from analytics_studio.file_import import parse_file
+
+    app = QApplication.instance() or QApplication(["ux5 clean"])
+    headers = [f"Column number {i + 1}" for i in range(16)]
+    csv = tmp_path / "wide.csv"
+    csv.write_text(",".join(headers) + "\n" + ",".join(str(i) for i in range(16)) + "\n", encoding="utf-8")
+    controller = StudioController(app, QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(csv, parse_file(csv))
+    engine = QQmlEngine()
+    from pathlib import Path
+
+    component = QQmlComponent(engine)
+    component.loadUrl(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "DataView.qml")))
+    assert not component.isError(), [e.toString() for e in component.errors()]
+    view = component.createWithInitialProperties({"appController": controller, "width": 1000, "height": 700})
+    app.processEvents()
+    table = view.findChild(QObject, "dataViewTable")
+    bar = view.findChild(QObject, "dataViewHorizontalScrollBar")
+    assert table is not None and bar is not None
+    page_width = float(table.property("width"))
+    content_width = float(table.property("contentWidth"))
+    assert content_width > page_width, (content_width, page_width)  # 16 columns of at least 120 px + spacing
+    assert content_width >= 16 * 120
+    assert bar.property("alwaysShown") is True  # policy ScrollBar.AlwaysOn
+    assert abs(float(bar.property("size")) - page_width / content_width) < 0.02
+    table.setProperty("contentX", content_width - page_width)
+    app.processEvents()
+    assert abs(float(table.property("contentX")) - (content_width - page_width)) < 1.0
+    assert float(bar.property("position")) + float(bar.property("size")) > 0.98  # the last column is in view

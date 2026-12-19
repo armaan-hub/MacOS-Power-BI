@@ -2058,10 +2058,12 @@ class StoreTableModel(QAbstractTableModel):
     @Slot(int, result=bool)
     def columnHoldsDateTime(self, column: int) -> bool:  # noqa: N802
         """True when the first row's value in this column is a datetime (the Data view widens it to fit 19 characters)."""
-        if not self._rows or not 0 <= column < len(self._headers):
+        if not 0 <= column < len(self._headers):
             return False
         header = self._headers[column]
-        return isinstance(self._convert_date_val(self._rows[0].get(header), header), datetime)
+        if self._column_types.get(header) == "datetime":
+            return True
+        return bool(self._rows) and isinstance(self._convert_date_val(self._rows[0].get(header), header), datetime)
 
     def headerData(
         self,

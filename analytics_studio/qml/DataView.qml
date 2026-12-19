@@ -1592,7 +1592,12 @@ Item {
                         columnSpacing: 1
                         rowSpacing: 1
                         boundsBehavior: Flickable.StopAtBounds
-                        ScrollBar.horizontal: ScrollBar {}
+                        // CL-022: a table wider than the page always shows its horizontal scroll bar, so the columns past the right edge are reachable
+                        ScrollBar.horizontal: ScrollBar {
+                            objectName: "dataViewHorizontalScrollBar"
+                            readonly property bool alwaysShown: policy === ScrollBar.AlwaysOn
+                            policy: tableView.contentWidth > tableView.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                        }
                         ScrollBar.vertical: ScrollBar {}
                         // CL-017: a date-time column is at least 160 px so "2024-03-05 14:30:00" is not cut
                         columnWidthProvider: function(column) {
