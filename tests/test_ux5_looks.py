@@ -45,3 +45,33 @@ def test_line_chart_draws_a_marker_per_point_only_when_the_points_are_apart() ->
     with open_studio(long_labels_csv()) as studio:
         studio.add("line", "UX56 few", [("X-axis", "Region"), ("Y-axis", "Sales")])
         assert int(studio.card("UX56 few").property("lastLineMarkerCount")) == 4  # plain Python: 4 rows in long_labels_csv
+
+
+def test_pie_legend_names_are_cut_with_an_ellipsis_inside_the_card() -> None:
+    """60+ character pie legend names end inside the card (the Qt build ignores fillText maxWidth, so they ran past the edge);
+    the legend keeps one entry per slice. Power BI truncates long legend text with an ellipsis (from docs, not measured)."""
+    with open_studio(long_labels_csv()) as studio:
+        card = studio.add("pie", "UX56 pie", [("Legend", "Region"), ("Y-axis", "Sales")], size=(307, 231))
+        rects = _rects(card, "lastPieLegendRects")
+        assert len(rects) == 4  # plain Python: 4 rows in long_labels_csv
+        assert all(r["right"] <= r["canvas"] for r in rects), rects
+        assert all(r["text"].endswith("…") for r in rects), rects  # every name is longer than the room
+
+
+def test_pie_of_600_slices_still_draws_its_colours() -> None:
+    """With 600 slices the white slice edges covered the fills and the pie drew white; the pie now keeps colour in its disc."""
+    from tools.ui_charts import _grab_item
+
+    with open_studio(many_categories_csv(600)) as studio:
+        card = studio.add("pie", "UX56 pie600", [("Legend", "Product"), ("Y-axis", "Sales")], size=(307, 231))
+        studio.settle(0.4)
+        image = _grab_item(card, studio.window.grabWindow(), studio.window.devicePixelRatio())
+        width, height = image.width(), image.height()
+        coloured = total = 0
+        for y in range(int(height * 0.25), int(height * 0.9)):
+            for x in range(int(width * 0.05), int(width * 0.5)):  # the left half holds the pie, the legend is on the right
+                pixel = image.pixelColor(x, y)
+                total += 1
+                if max(pixel.red(), pixel.green(), pixel.blue()) - min(pixel.red(), pixel.green(), pixel.blue()) > 40:
+                    coloured += 1
+        assert coloured / total > 0.2, coloured / total  # a disc of colour fills about 40 % of this window; a white pie about 0 %

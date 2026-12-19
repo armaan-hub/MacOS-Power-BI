@@ -284,6 +284,7 @@ Rectangle {
     // UX5.6: a line marker (3 px radius) is drawn only when the categories are at least 6 px apart; with hundreds of categories
     // the markers would merge into a thick band over the line (Power BI draws a plain line for a crowded axis; from docs, not measured).
     readonly property real lineMarkerMinStep: 6
+    property var lastPieLegendRects: []  // UX5.6: {text, right, canvas} of each pie legend name drawn (read by tests)
     property var lastLineMarkerCount: -1  // UX5.6: markers drawn in the last line paint (read by tests)
     // One axis label fill: sets the state it needs (a data label may have left textBaseline "bottom").
     function drawAxisText(ctx, text, x, y) {
@@ -2107,6 +2108,7 @@ Rectangle {
                 root.lastDrawnTickLabels = []  // AXIS2: bottom value ticks drawn
                 root.lastDrawnTickRects = []
                 root.lastLineMarkerCount = 0
+                root.lastPieLegendRects = []
                 root.valueTickTexts = []  // UX3.3: value-axis tick texts drawn (left or bottom)
                 root.legendEntries = []  // UX3.4: legend items drawn in this paint
                 root.lastDrawnTickCentres = []  // VALUE1 fix: scatter X tick centres drawn
@@ -2765,9 +2767,13 @@ Rectangle {
                         ctx.fillStyle = root.pieColor(slices[i].colour)
                         ctx.fill()
                         ctx.globalAlpha = 1
-                        ctx.strokeStyle = "#ffffff"
-                        ctx.lineWidth = 1.5
-                        ctx.stroke()
+                        // UX5.6: the white 1.5 px edge is drawn only on a slice whose rim is at least 4 px long; with hundreds of
+                        // slices the edges covered the fills and the pie drew white
+                        if (fraction * Math.PI * 2 * geometry.radius >= 4) {
+                            ctx.strokeStyle = "#ffffff"
+                            ctx.lineWidth = 1.5
+                            ctx.stroke()
+                        }
 
                         if (root.showDataLabels && fraction >= 0.06) {
                             const middleAngle = startAngle + (endAngle - startAngle) / 2
@@ -2805,7 +2811,11 @@ Rectangle {
                             ctx.fillRect(geometry.legendX, y + 2, 8, 8)
                             root.noteLegend(slices[i].label, root.pieColor(slices[i].colour))
                             ctx.fillStyle = "#647382"
-                            ctx.fillText(slices[i].label, geometry.legendX + 13, y + 6, Math.max(1, width - geometry.legendX - 15))
+                            // UX5.6: this Qt build ignores fillText maxWidth, so a long name is cut with an ellipsis to the room left
+                            const legendMeasure = function(text) { return ctx.measureText(text).width }
+                            const legendText = root.fitText(slices[i].label, Math.max(1, width - geometry.legendX - 15), legendMeasure)
+                            ctx.fillText(legendText, geometry.legendX + 13, y + 6)
+                            root.lastPieLegendRects = root.lastPieLegendRects.concat([{ text: legendText, right: geometry.legendX + 13 + legendMeasure(legendText), canvas: width }])
                         }
                         if (slices.length > maxRows) {
                             ctx.fillStyle = "#647382"
