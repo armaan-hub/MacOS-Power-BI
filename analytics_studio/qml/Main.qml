@@ -2536,6 +2536,7 @@ ApplicationWindow {
                                     enabled: count > 1
                                     Accessible.name: "Select loaded table for data fields"
                                     Accessible.description: "Choose which loaded model table appears in the fields list."
+                                    indicator: FilterChevron { }
                                     background: Rectangle {
                                         radius: 3
                                         color: dataPaneTableSelector.enabled ? "#ffffff" : "#f3f5f6"
@@ -5028,6 +5029,7 @@ ApplicationWindow {
                                                                                 width: parent.width / 2
                                                                                 height: 24
                                                                                 model: modelData.options || []
+                                                                                indicator: FilterChevron { }
                                                                                 currentIndex: {
                                                                                     const opts = modelData.options || []
                                                                                     return opts.indexOf(String(modelData.value))
@@ -5136,6 +5138,7 @@ ApplicationWindow {
                                     enabled: count > 1
                                     Accessible.name: "Select table for report fields"
                                     Accessible.description: "Choose a loaded model table to browse. Table visuals can use fields from directly related tables."
+                                    indicator: FilterChevron { }
                                     background: Rectangle { radius: 3; color: reportTableSelector.enabled ? "#ffffff" : "#f3f5f6"; border.color: reportTableSelector.activeFocus ? "#6b91aa" : "#cfd7dd" }
                                     contentItem: Text {
                                         leftPadding: 6
