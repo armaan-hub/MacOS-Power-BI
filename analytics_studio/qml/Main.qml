@@ -2223,7 +2223,8 @@ ApplicationWindow {
 
                                                 Rectangle {
                                                     objectName: "reportShape_" + String(modelData.id)
-                                                    property bool isShapeVisual: String(modelData.type).indexOf("shape") === 0
+                                                    // CG-017: a drawn shape is "shape" or "shape:<name>"; the "shapeMap" chart type also starts with "shape" and was covered by a blank glyph + mouse area
+                                                    property bool isShapeVisual: String(modelData.type) === "shape" || String(modelData.type).indexOf("shape:") === 0
                                                     visible: isShapeVisual
                                                     anchors.fill: parent
                                                     color: "transparent"
@@ -2420,7 +2421,7 @@ ApplicationWindow {
                                                     id: visualBusyOverlay
                                                     objectName: "visualBusyOverlay_" + String(modelData.id)
                                                     anchors.fill: parent
-                                                    visible: mainWindow.studioController.reportBusy && (modelData.type !== "button" && modelData.type !== "text_box" && modelData.type !== "image" && String(modelData.type).indexOf("shape") !== 0)
+                                                    visible: mainWindow.studioController.reportBusy && (modelData.type !== "button" && modelData.type !== "text_box" && modelData.type !== "image" && String(modelData.type) !== "shape" && String(modelData.type).indexOf("shape:") !== 0)
                                                     color: "#80FFFFFF"
                                                     radius: 4
                                                     z: 999

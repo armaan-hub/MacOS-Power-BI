@@ -158,3 +158,25 @@ def test_table_and_matrix_cut_text_carries_its_full_text_for_the_hover_tooltip(v
         assert cut, "no cell text is cut at this card width"
         assert all(item.property("tooltipText") == item.property("text") and item.property("text") for item in cut)
         assert any("region of the synthetic territory" in str(item.property("tooltipText")) for item in cut)  # the long names, not only headers
+
+
+def test_shape_map_without_a_boundary_file_paints_its_message_inside_the_card() -> None:
+    """CG-017: the card was blank: the report's drawn-shape item matched every type starting with "shape" (so "shapeMap" too) and covered the chart
+    with an empty glyph. A drawn shape is only "shape" or "shape:<name>". Expected: the shape item is hidden for a shape map, the card carries
+    the controller's own sentence, and the card shows ink (the message text) in its middle (from docs, not measured: Power BI asks for a map)."""
+    from tools.ui_charts import _grab_item
+
+    with open_studio("Region,Sales\nNorth,10\nSouth,20\n") as studio:
+        card = studio.add("shapeMap", "UX56 shapemap", [("Location", "Region"), ("Values", "Sales")], size=(420, 300))
+        studio.settle(0.6)
+        assert card.property("emptyMessage") == "Choose a local GeoJSON or TopoJSON boundary file."
+        shape_item = next(c for c in card.parentItem().childItems() if str(c.objectName()).startswith("reportShape_"))
+        assert shape_item.property("visible") is False
+        image = _grab_item(card, studio.window.grabWindow(), studio.window.devicePixelRatio())
+        width, height = image.width(), image.height()
+        dark = 0
+        for y in range(int(height * 0.35), int(height * 0.65)):  # the centred message sits in the middle band
+            for x in range(int(width * 0.1), int(width * 0.9)):
+                if image.pixelColor(x, y).red() < 200:
+                    dark += 1
+        assert dark > 100, dark  # the message text (an empty card has 0 dark pixels there)
