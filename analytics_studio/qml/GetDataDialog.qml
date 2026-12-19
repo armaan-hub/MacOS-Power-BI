@@ -177,6 +177,7 @@ Dialog {
                 Layout.preferredWidth: Math.min(350, root.width * 0.4)
                 Layout.preferredHeight: 34
                 placeholderText: "Search data sources"
+                font.pixelSize: ThemeTokens.bodySize  // UX4.5 (UI-029): the placeholder and the typed text use the body size, like the other text
                 Accessible.name: "Search data sources"
                 onTextChanged: {
                     root.searchText = text

@@ -38,7 +38,7 @@ Item {
         contentItem: Text {
             text: parent.text
             color: parent.enabled ? "#3d5360" : "#5f6c75"
-            font.pixelSize: 11
+            font.pixelSize: ThemeTokens.smallSize
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
