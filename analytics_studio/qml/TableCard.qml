@@ -149,6 +149,12 @@ Rectangle {
                                     font.pixelSize: 11
                                     font.weight: Font.DemiBold
                                     elide: Text.ElideRight
+                                    // UX5.6: a cut value shows its full text in a tooltip on hover (Power BI: truncated text, full text on hover; from docs, not measured)
+                                    readonly property string tooltipText: truncated ? text : ""
+                                    HoverHandler { id: cutTextHover }
+                                    ToolTip.visible: cutTextHover.hovered && truncated
+                                    ToolTip.text: text
+                                    ToolTip.delay: 400
                                 }
                             }
                         }
@@ -194,6 +200,12 @@ Rectangle {
                                         color: "#344251"
                                         font.pixelSize: 11
                                         elide: Text.ElideRight
+                                        // UX5.6: a cut value shows its full text in a tooltip on hover (Power BI: truncated text, full text on hover; from docs, not measured)
+                                        readonly property string tooltipText: truncated ? text : ""
+                                        HoverHandler { id: cutTextHover }
+                                        ToolTip.visible: cutTextHover.hovered && truncated
+                                        ToolTip.text: text
+                                        ToolTip.delay: 400
                                     }
                                 }
                             }
@@ -263,6 +275,12 @@ Rectangle {
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
                                 elide: Text.ElideRight
+                                // UX5.6: a cut value shows its full text in a tooltip on hover (Power BI: truncated text, full text on hover; from docs, not measured)
+                                readonly property string tooltipText: truncated ? text : ""
+                                HoverHandler { id: cutTextHover }
+                                ToolTip.visible: cutTextHover.hovered && truncated
+                                ToolTip.text: text
+                                ToolTip.delay: 400
                             }
                         }
                     }

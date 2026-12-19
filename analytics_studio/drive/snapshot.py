@@ -307,7 +307,9 @@ class _Builder:
             content_w = float(qml_prop(item, "contentWidth", 0) or 0)
             content_h = float(qml_prop(item, "contentHeight", 0) or 0)
             one_line_overflow = content_w > item.width() + 1 and content_h <= item.height() + 1
-            if truncated or one_line_overflow:
+            # UX5.6: a text cut with an ellipsis whose full text is the hover tooltip (it declares tooltipText) is not clipped text
+            reachable = truncated and str(qml_prop(item, "tooltipText", "") or "") == text
+            if (truncated or one_line_overflow) and not reachable:
                 # UX3.6 NEW-7: name what is clipped (objectName and text are on the finding; the path names the
                 # nearest named ancestor) and give the width the text needs against the width it is shown in.
                 clipped = {"needed_px": content_w, "available_px": item.width(), "visible_px": item.width(),

@@ -144,3 +144,17 @@ def test_a_legend_field_turns_the_legend_on_and_removing_it_turns_it_off(tmp_pat
     controller.remove_field_from_well(well, controller._active_page()["visuals"][0]["fields"][well][0])
     visual = next(v for v in controller.activeVisualObjects if v["title"] == "CG014")
     assert not visual["show_legend"]
+
+
+@pytest.mark.parametrize("v_type,binds", [("table", [("Fields", "Region"), ("Fields", "Sales")]), ("matrix", [("Rows", "Region"), ("Values", "Sales")])])
+def test_table_and_matrix_cut_text_carries_its_full_text_for_the_hover_tooltip(v_type, binds) -> None:
+    """A 60+ character value cut with an ellipsis in a table or matrix cell shows its full text in a tooltip on hover (the cells had none:
+    the full name could not be read). Power BI shows the full text of a truncated cell (from docs, not measured)."""
+    from ux56_harness import _items
+
+    with open_studio(long_labels_csv()) as studio:
+        card = studio.add(v_type, "UX56 cells", binds, size=(307, 231))
+        cut = [item for item in _items(card) if item.property("truncated") is True]
+        assert cut, "no cell text is cut at this card width"
+        assert all(item.property("tooltipText") == item.property("text") and item.property("text") for item in cut)
+        assert any("region of the synthetic territory" in str(item.property("tooltipText")) for item in cut)  # the long names, not only headers
