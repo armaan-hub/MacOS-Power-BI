@@ -1390,6 +1390,24 @@ def test_whole_number_group_by_two_fields_and_too_many_groups_are_refused(
         visual_store.remove_visual(visual["id"])
 
 
+def test_a_second_value_field_on_a_large_table_says_it_is_not_drawn(
+    visual_pages: dict[str, Any], visual_store: StudioController
+) -> None:
+    """UX5.5 r2: the store path draws one value field; a second one is no longer dropped silently."""
+    _build_visual(visual_store, "column", "V two values", "region", "Sum Amount")
+    visual = _visual_of(visual_store, "V two values")
+    try:
+        assert _read(visual_store, "V two values")  # one value field: the series is drawn
+        visual["fields"]["Y-axis"] = [*visual["fields"]["Y-axis"], "__dax_measure__:Sum Qty"]
+        visual_store._reset_silent_refusal_notice()
+        assert _read(visual_store, "V two values") == []
+        assert visual_store.statusMessage == (
+            "V two values: the large-table path draws one value field; remove the others or load the table into memory."
+        )
+    finally:
+        visual_store.remove_visual(visual["id"])
+
+
 def test_add_field_to_well_rules_for_a_large_table(
     visual_pages: dict[str, Any], visual_store: StudioController
 ) -> None:
