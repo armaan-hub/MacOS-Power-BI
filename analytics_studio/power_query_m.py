@@ -1707,7 +1707,7 @@ def _parse_table_call(
     if function == "Table.ExpandListColumn":
         _expect_count(function, arguments, 2)
         column = _parse_string(arguments[1])
-        if _parse_name(arguments[0].strip()).casefold() == previous_name.casefold() and not _CALL.fullmatch(arguments[0].strip()):
+        if not _CALL.fullmatch(arguments[0].strip()) and _parse_name(arguments[0].strip()).casefold() == previous_name.casefold():
             return [{"op": "expand_list_to_rows", "column": column}]  # UX6.3: a List column of a nested source
         return [_parse_split_to_rows(arguments[0], previous_name, column)]
     if not function.startswith("Table."):
