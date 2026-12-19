@@ -3146,9 +3146,6 @@ class StudioController(QObject):
         ]
         if len(grouping) > 1:
             return None, f"{visual_name} uses more than one grouping field, which large tables do not support yet."
-        if vtype != "slicer" and len(y_axis) > 1:  # UX5.5 r2: the second value field was dropped without a word
-            return None, (f"{visual_name}: the large-table path draws one value field; remove the others or load the table "
-                          "into memory.")
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         x_binding = _visual_well_binding(x_axis, bound_table_id)
         if x_binding is None or _visual_measure_name(x_binding[1]) is not None:
