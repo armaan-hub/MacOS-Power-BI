@@ -34,3 +34,14 @@ def test_bar_chart_bottom_value_ticks_stay_inside_the_card_and_never_overlap(csv
             assert all(t["left"] >= 0 and t["right"] <= t["canvas"] for t in ticks), (width, ticks)
             ordered = sorted(ticks, key=lambda t: t["left"])
             assert all(a["right"] <= b["left"] for a, b in zip(ordered, ordered[1:])), (width, ordered)
+
+
+def test_line_chart_draws_a_marker_per_point_only_when_the_points_are_apart() -> None:
+    """A line chart of 600 categories draws a plain line (no marker per point, they merged into a band); one of 4 keeps its 4 markers.
+    Power BI draws a plain line for a crowded axis (from docs, not measured)."""
+    with open_studio(many_categories_csv(600)) as studio:
+        studio.add("line", "UX56 many", [("X-axis", "Product"), ("Y-axis", "Sales")])
+        assert int(studio.card("UX56 many").property("lastLineMarkerCount")) == 0
+    with open_studio(long_labels_csv()) as studio:
+        studio.add("line", "UX56 few", [("X-axis", "Region"), ("Y-axis", "Sales")])
+        assert int(studio.card("UX56 few").property("lastLineMarkerCount")) == 4  # plain Python: 4 rows in long_labels_csv

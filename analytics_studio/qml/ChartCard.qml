@@ -281,6 +281,10 @@ Rectangle {
             keep -= 1
         return full.slice(0, keep) + ellipsis
     }
+    // UX5.6: a line marker (3 px radius) is drawn only when the categories are at least 6 px apart; with hundreds of categories
+    // the markers would merge into a thick band over the line (Power BI draws a plain line for a crowded axis; from docs, not measured).
+    readonly property real lineMarkerMinStep: 6
+    property var lastLineMarkerCount: -1  // UX5.6: markers drawn in the last line paint (read by tests)
     // One axis label fill: sets the state it needs (a data label may have left textBaseline "bottom").
     function drawAxisText(ctx, text, x, y) {
         ctx.textAlign = "center"
@@ -787,7 +791,10 @@ Rectangle {
                     const v = Number(segment.value) || 0
                     const y = padTop + plotH - plotH * (zeroFrac + v / maxValue)
                     ctx.fillStyle = hasHighlights ? "#b8c2cc" : root.pieColor(j)
-                    ctx.beginPath(); ctx.arc(xs[i], y, 3, 0, Math.PI * 2); ctx.fill()
+                    if (plotW / Math.max(1, values.length) >= root.lineMarkerMinStep) {
+                        ctx.beginPath(); ctx.arc(xs[i], y, 3, 0, Math.PI * 2); ctx.fill()
+                        root.lastLineMarkerCount += 1
+                    }
                     if (root.showDataLabels) {
                         ctx.fillStyle = root.dataLabelColor
                         ctx.textBaseline = "bottom"
@@ -2099,6 +2106,7 @@ Rectangle {
                 root.lastDrawnAxisLabelWidths = []  // AXIS2: KPI trend label widths as laid out
                 root.lastDrawnTickLabels = []  // AXIS2: bottom value ticks drawn
                 root.lastDrawnTickRects = []
+                root.lastLineMarkerCount = 0
                 root.valueTickTexts = []  // UX3.3: value-axis tick texts drawn (left or bottom)
                 root.legendEntries = []  // UX3.4: legend items drawn in this paint
                 root.lastDrawnTickCentres = []  // VALUE1 fix: scatter X tick centres drawn
@@ -3340,7 +3348,10 @@ Rectangle {
                     for (let i = 0; i < values.length; ++i) {
                         const x = padLeft + plotW * (i + 0.5) / values.length
                         const y = padTop + plotH - plotH * (zeroFrac + (Number(values[i].value) || 0) / maxValue)
-                        ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill()
+                        if (plotW / values.length >= root.lineMarkerMinStep) {
+                            ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill()
+                            root.lastLineMarkerCount += 1
+                        }
                         if (root.showDataLabels) {
                             ctx.fillStyle = "#425466"
                             ctx.font = "10px sans-serif"
