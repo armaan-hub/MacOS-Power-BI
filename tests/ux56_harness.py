@@ -39,10 +39,12 @@ class Studio:
         self.settle(0.8)
         return self.card(title)
 
-    def resize(self, card, width: int, height: int) -> None:
-        card.setWidth(width)
-        card.setHeight(height)
+    def resize(self, title: str, width: int, height: int):
+        """Resize through the controller (what a user's drag does); returns the card, found again."""
+        visual_id = next(str(v["id"]) for v in self.controller.activeVisualObjects if v.get("title") == title)
+        self.controller.resize_visual(visual_id, width, height)
         self.settle(0.8)
+        return self.card(title)
 
 
 @contextlib.contextmanager

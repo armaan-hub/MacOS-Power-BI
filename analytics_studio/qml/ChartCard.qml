@@ -850,7 +850,7 @@ Rectangle {
     function drawClusteredXAxis(ctx, values, xs, plotW, width, y) {
         if (!root.showXAxis)
             return
-        const bottomLabels = root.layoutBottomAxisLabels(ctx, values, xs, plotW, width)
+        const bottomLabels = root.layoutCategoryAxisLabels(ctx, values, xs, plotW, width)
         ctx.fillStyle = "#647382"
         for (let k = 0; k < bottomLabels.length; ++k)
             root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, y)
@@ -2994,7 +2994,7 @@ Rectangle {
                     }
 
                     ctx.fillStyle = "#647382"
-                    const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
+                    const bottomLabels = root.layoutCategoryAxisLabels(ctx, values,
                         values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                     for (let k = 0; k < bottomLabels.length; ++k)
                         root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
@@ -3054,7 +3054,7 @@ Rectangle {
 
                     ctx.fillStyle = "#647382"
                     const axisValues = values.concat([{ label: "Total", value: model.total }])
-                    const bottomLabels = root.layoutBottomAxisLabels(ctx, axisValues,
+                    const bottomLabels = root.layoutCategoryAxisLabels(ctx, axisValues,
                         axisValues.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                     for (let k = 0; k < bottomLabels.length; ++k)
                         root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
@@ -3161,7 +3161,7 @@ Rectangle {
                     }
 
                     ctx.fillStyle = "#647382"
-                    const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
+                    const bottomLabels = root.layoutCategoryAxisLabels(ctx, values,
                         values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                     for (let k = 0; k < bottomLabels.length; ++k)
                         root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
@@ -3383,7 +3383,7 @@ Rectangle {
                     }
                     if (root.showXAxis) {
                         const step = plotW / values.length
-                        const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
+                        const bottomLabels = root.layoutCategoryAxisLabels(ctx, values,
                             values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                         ctx.fillStyle = "#647382"
                         for (let k = 0; k < bottomLabels.length; ++k)
@@ -3487,7 +3487,7 @@ Rectangle {
                         }
                     }
                     if (root.showXAxis) {
-                        const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
+                        const bottomLabels = root.layoutCategoryAxisLabels(ctx, values,
                             points.map(function(point) { return point.x }), plotW, width)
                         ctx.fillStyle = "#647382"
                         for (let k = 0; k < bottomLabels.length; ++k)
