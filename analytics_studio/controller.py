@@ -321,8 +321,12 @@ def _nested_columns_hint(candidate: ImportCandidate) -> str:
     ]
     if not names:
         return ""
-    shown = ", ".join(names[:3]) + (" and more" if len(names) > 3 else "")
-    return f". Column {shown} holds nested values; expand it in Transform Data."
+    if len(names) == 1:
+        return f". Column {names[0]} holds nested values; expand it in Transform Data."
+    shown = ", ".join(names[:-1]) if len(names) <= 3 else ", ".join(names[:3]) + ", and more"
+    if len(names) <= 3:
+        shown += f" and {names[-1]}"
+    return f". Columns {shown} hold nested values; expand them in Transform Data."
 
 
 def _model_candidate_with_format_errors_as_blank(
@@ -19948,7 +19952,7 @@ class StudioController(QObject):
         self._refresh_model_view()
         self._refresh_report()
         self.stateChanged.emit()
-        self._set_status(f"Applied {len(validated_steps)} transformation step(s)")
+        self._set_status(f"Applied {len(validated_steps)} transformation step(s){_nested_columns_hint(confirmed)}")
         return True
 
     def _script_texts_for_parameter_check(
@@ -21606,8 +21610,10 @@ class StudioController(QObject):
                 f"Deleted {len(deleted_query_ids)} quer{'y' if len(deleted_query_ids) == 1 else 'ies'}"
             )
         else:
+            active_query = dependent_query_candidates.get(str(self._active_source_id or ""))
+            nested_hint = _nested_columns_hint(active_query) if active_query is not None else ""
             self._set_status(
-                f"Applied Power Query changes to {len(changes)} quer{'y' if len(changes) == 1 else 'ies'}"
+                f"Applied Power Query changes to {len(changes)} quer{'y' if len(changes) == 1 else 'ies'}{nested_hint}"
             )
         if rebuild_failures:
             self._set_status(self._rebuild_failure_status(rebuild_failures))

@@ -404,7 +404,7 @@ def test_load_with_a_nested_column_left_shows_text_placeholder_and_hint(qapp, tm
     controller = _controller(qapp, tmp_path)
     assert controller._commit_import(source, parse_file(source))
     assert controller._rows == [{"id": i + 1, "address": "[Record]", "tags": "[List]"} for i in range(3)]
-    assert "address" in controller.statusMessage and "expand it in Transform Data" in controller.statusMessage
+    assert "Columns address and tags hold nested values; expand them in Transform Data." in controller.statusMessage
     project = tmp_path / "n.npa"
     assert controller._save_to(project)
     reopened = _controller(qapp, tmp_path, "r2.ini")
@@ -438,3 +438,24 @@ def test_projects_saved_before_ux6_3_open_with_the_same_rows_and_types(qapp, tmp
     assert controller.open_project_path(tmp_path / "flat.xml.npa")
     assert controller._rows == [{"name": f"n{i + 1}", "qty": str(i + 1)} for i in range(4)]
     assert controller._project["model"]["tables"][0]["column_types"] == {"name": "text", "qty": "whole_number"}
+
+
+def test_nested_hint_wording_and_it_shows_after_close_and_apply(qapp, tmp_path):
+    from analytics_studio.local_table_dialogs import TransformDataDialog
+
+    source = _write(tmp_path, "h.json", json.dumps(
+        [{"id": i + 1, "address": {"city": "C"}, "phones": ["1"], "tags": ["t"]} for i in range(2)]
+    ))
+    controller = _controller(qapp, tmp_path)
+    raw = parse_file(source)
+    assert controller._commit_import(source, raw)
+    assert "Columns address, phones and tags hold nested values; expand them in Transform Data." in controller.statusMessage
+    source_id = controller.activeTableId
+    dialog = TransformDataDialog(raw)
+    assert dialog._insert_step_after_selection({
+        "op": "expand_list_to_rows", "column": "phones",
+    })
+    dialog._accept_candidate()
+    assert controller._commit_transform_steps(source_id, dialog.steps, dialog.candidate, previewed_source=raw)
+    dialog.deleteLater()
+    assert "Columns address and tags hold nested values; expand them in Transform Data." in controller.statusMessage
