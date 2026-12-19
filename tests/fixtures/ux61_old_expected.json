@@ -1,0 +1,44 @@
+{
+ "headers": [
+  "Id",
+  "Merged.1",
+  "Merged.2",
+  "Code",
+  "Qty",
+  "When"
+ ],
+ "rows": [
+  {
+   "Id": "1",
+   "Merged.1": "Nor",
+   "Merged.2": "th|aa",
+   "Code": "123",
+   "Qty": 3,
+   "When": "2024-03-05"
+  },
+  {
+   "Id": "2",
+   "Merged.1": "Sou",
+   "Merged.2": "th|bb",
+   "Code": "45",
+   "Qty": 4,
+   "When": "2024-03-06"
+  },
+  {
+   "Id": "3",
+   "Merged.1": "Nor",
+   "Merged.2": "th|cc",
+   "Code": "",
+   "Qty": 12,
+   "When": "2024-04-07"
+  }
+ ],
+ "types": {
+  "Id": "text",
+  "Merged.1": "text",
+  "Merged.2": "text",
+  "Code": "text",
+  "Qty": "whole_number",
+  "When": "date"
+ }
+}
