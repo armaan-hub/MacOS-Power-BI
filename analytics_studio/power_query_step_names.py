@@ -50,7 +50,7 @@ _STEP_NAMES: dict[str, str] = {
     "split_column": "Split Column by Delimiter",
     "split_column_by_each_delimiter": "Split Column by Delimiter",
     "split_column_to_rows": "Split Column by Delimiter",
-    "split_column_by_positions": "Split Column by Positions",
+    "split_column_by_positions": "Split Column by Position",
     "split_column_by_characters": "Split Column by Position",
     "merge_columns": "Merged Columns",
     "trim_text": "Trimmed Text",

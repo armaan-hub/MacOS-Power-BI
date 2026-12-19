@@ -112,3 +112,13 @@ def test_data_view_shows_a_null_cell_as_empty_in_both_table_models(app) -> None:
     model.replace_data(["Id", "Name", "Qty"], [{"Id": "1", "Name": None, "Qty": None}, {"Id": "2", "Name": "", "Qty": 0}], "t", {"Qty": "whole_number"})
     cells = [[model.data(model.index(r, c)) for c in range(3)] for r in range(2)]
     assert cells == [["1", "", ""], ["2", "", "0"]]
+
+
+# ---- CL-018: the applied step of Split Column by Positions is named like Power BI's ----
+
+def test_split_column_by_positions_step_is_named_split_column_by_position() -> None:
+    """CL-018. The applied step is `Split Column by Position` (Power BI step list; (guess), from docs, not measured); the dialog title keeps
+    `Split Column by Positions` (tests/test_ux207_ribbon_cleanup.py)."""
+    from analytics_studio.power_query_step_names import power_bi_step_name
+
+    assert power_bi_step_name({"op": "split_column_by_positions", "column": "Code", "positions": [0, 4]}) == "Split Column by Position"
