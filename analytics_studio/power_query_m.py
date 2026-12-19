@@ -1137,7 +1137,7 @@ def m_compatibility_issues(
                 query_functions=query_functions,
                 initial_column_types=probe_initial_types,
             )
-            if _canonical_m_steps(parsed) != _canonical_m_steps(expected_steps):
+            if _probe_canonical_m_steps(parsed) != _probe_canonical_m_steps(expected_steps):
                 raise PowerQueryMScriptError(
                     "The editor would change this step while translating it to M."
                 )
@@ -1162,7 +1162,7 @@ def m_compatibility_issues(
                 query_functions=query_functions,
                 initial_column_types=initial_column_types,
             )
-            if _canonical_m_steps(parsed) != _canonical_m_steps(validated):
+            if _probe_canonical_m_steps(parsed) != _probe_canonical_m_steps(validated):
                 raise PowerQueryMScriptError(
                     "The complete sequence would change while translating it to M."
                 )
@@ -1217,6 +1217,23 @@ def _canonical_m_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
             step = simple_filter
         canonical.append(step)
     return canonical
+
+
+def _probe_canonical_m_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """_canonical_m_steps for the round-trip probe: a Group By ``m_type`` is not compared.
+
+    UX6.1 CL-006 / CL-020: the writer derives the third element (``type number``) from the input column type when no
+    ``m_type`` is stored (Group By after a Changed Type), so the parsed step carries an ``m_type`` the saved step lacks. A
+    stored ``m_type`` is always written exactly, so ignoring it here hides no real change; the step itself is untouched.
+    """
+    result = _canonical_m_steps(steps)
+    for step in result:
+        if step.get("op") == "group_by":
+            step["aggregations"] = [
+                {key: value for key, value in aggregate.items() if key != "m_type"}
+                for aggregate in step["aggregations"]
+            ]
+    return result
 
 
 def canonical_step_op(step: dict[str, Any]) -> str:
