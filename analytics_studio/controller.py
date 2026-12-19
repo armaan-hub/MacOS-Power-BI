@@ -613,8 +613,12 @@ _SMALL_MULTIPLE_MAX_PANELS = 9
 # UX3.3: the stacked and 100% types draw one stack (a segment per value) when values have no axis
 _STACKED_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})
 # UX4.3: the four stacked and 100% bar and column types draw one segment per value for each category
-_PIE_LEGEND_SYNC_TYPES = frozenset({"pie", "donut", "stackedColumn", "stackedBar", "bar100", "column100"})  # UX4.3 r2
+_PIE_LEGEND_SYNC_TYPES = frozenset({
+    "pie", "donut", "stackedColumn", "stackedBar", "bar100", "column100", "column", "bar", "line", "area",  # UX4.3 r2, UX5.5
+})
 _STACKED_CATEGORY_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})  # UX5.5 CG-003
+# UX5.5 CG-002: these clustered types draw one series per value field (a category and two or more Y-axis fields)
+_CLUSTERED_CATEGORY_VALUE_TYPES = frozenset({"column", "bar", "line", "area"})
 _VISUAL_FIELD_AGGREGATIONS = {
     "sum": "Sum",
     "count": "Count",
@@ -24347,7 +24351,7 @@ class StudioController(QObject):
 
         if (
             x_col and legend_col is None and value_well == "Y-axis"
-            and visual.get("type") in _STACKED_CATEGORY_VALUE_TYPES and len(y_bindings) >= 2
+            and visual.get("type") in (_STACKED_CATEGORY_VALUE_TYPES | _CLUSTERED_CATEGORY_VALUE_TYPES) and len(y_bindings) >= 2
             and x_binding and x_binding[0] == bound_table_id and not _visual_measure_name(x_col)
             and all(binding is not None and binding[0] == bound_table_id and not _visual_measure_name(binding[1])
                     for binding in y_bindings)

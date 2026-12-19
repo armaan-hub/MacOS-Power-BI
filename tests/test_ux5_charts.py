@@ -101,3 +101,32 @@ def test_stacked_area_with_two_value_fields_has_one_part_per_field(tmp_path, v_t
             ("Sales", sales[row["label"]]), ("Cost", cost[row["label"]]),
         ]
         assert row["value"] == sales[row["label"]] + cost[row["label"]]
+
+
+@pytest.mark.parametrize("v_type", ["column", "bar", "line", "area"])
+def test_clustered_chart_with_three_value_fields_has_one_series_per_field(tmp_path, v_type) -> None:
+    """CG-002: a category and several value fields on a column, bar, line or area chart: one series per field, each with its
+    own sum per category (Power BI, from docs, not measured). The app drew the first field and dropped Cost and Units."""
+    from test_ux2_chart_axis_wells import _chart, _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    series = _chart(controller, v_type, f"CG002 {v_type}", [
+        ("X-axis", "Region"), ("Y-axis", "Sales"), ("Y-axis", "Cost"), ("Y-axis", "Units"),
+    ])
+    expected = {f: _plain_totals(MULTI_CSV, "Region", f) for f in ("Sales", "Cost", "Units")}
+    assert {row["label"] for row in series} == set(expected["Sales"])
+    for row in series:
+        assert [(s["label"], s["value"]) for s in row["segments"]] == [
+            (field, expected[field][row["label"]]) for field in ("Sales", "Cost", "Units")
+        ]
+    # the legend names the series (Power BI shows it for several values, from docs, not measured)
+    visual = next(v for v in controller._active_page()["visuals"] if v["title"] == f"CG002 {v_type}")
+    assert visual["show_legend"] is True
+
+
+def test_one_value_field_keeps_a_plain_series(tmp_path) -> None:
+    from test_ux2_chart_axis_wells import _chart, _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    series = _chart(controller, "column", "CG002 one", [("X-axis", "Region"), ("Y-axis", "Sales")])
+    assert all("segments" not in row for row in series)

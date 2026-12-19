@@ -52,14 +52,17 @@ def test_category_and_two_values_give_a_segment_per_value_per_category(tmp_path:
     assert [row["value"] for row in series] == [17.0, 7.0, 10.0]
 
 
-def test_clustered_column_with_category_and_two_values_is_not_changed(tmp_path: Path) -> None:
+def test_clustered_column_with_category_and_two_values_draws_a_series_per_value(tmp_path: Path) -> None:
+    """UX5.5 CG-002 changes the UX4.3 expectation (it pinned one series): Power BI draws one clustered series per value
+    field, each with its own sum per category (Learn, clustered column charts; from docs, not measured)."""
     controller = _controller(tmp_path, TWO_BY_CATEGORY_CSV)
     controller.add_visual("column", "clustered", 40, 40, 360, 240)
     controller.add_field_to_well("X-axis", "Region")
     controller.add_field_to_well("Y-axis", "Sales")
     controller.add_field_to_well("Y-axis", "Cost")
     series = controller.visualSeries("clustered")
-    assert not any(row.get("segments") for row in series)
+    assert [[(s["label"], s["value"]) for s in row["segments"]] for row in series] == [
+        [("Sales", 12.0), ("Cost", 5.0)], [("Sales", 5.0), ("Cost", 2.0)], [("Sales", 7.0), ("Cost", 3.0)]]
 
 
 @pytest.mark.parametrize("v_type", STACKED)
