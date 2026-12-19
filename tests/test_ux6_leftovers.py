@@ -167,3 +167,76 @@ def test_time_menu_in_the_editor_with_a_real_header_click(app) -> None:
         assert dialog.grab().save(str(out / "ux6_1_time_editor.png"))
     finally:
         dialog.reject()
+
+
+# ---- CL-019: Combine Files is on for a Folder source ----
+
+def _folder_editor(app, tmp_path, kind="folder"):
+    from analytics_studio.file_import import ImportCandidate
+    from analytics_studio.folder_import import default_folder_options, parse_folder
+    from analytics_studio.local_table_dialogs import TransformDataDialog
+
+    folder = tmp_path / "monthly"
+    folder.mkdir()
+    (folder / "north.csv").write_text("id,amount\nN1,10\nN2,20\n", encoding="utf-8")
+    (folder / "south.csv").write_text("id,amount\nS1,30\n", encoding="utf-8")
+    options = default_folder_options()
+    options.update(name_contains="north", sample_file="north.csv")
+    candidate = parse_folder(folder, options)
+    record = {"id": "src1", "name": "monthly", "query_name": "monthly", "kind": kind, "path": str(folder),
+              "parser_options": dict(candidate.options), "transform_steps": []}
+    calls: list[dict] = []
+
+    def edit_source(source_record):
+        calls.append(source_record)
+        both = dict(options, name_contains="")   # the user widens the file filter in the combine dialog
+        combined = parse_folder(folder, both)
+        return combined, {**source_record, "parser_options": dict(combined.options)}
+
+    from analytics_studio.transformations import source_column_types as source_types_of_candidate
+
+    types = source_types_of_candidate(candidate)
+    queries = [{"id": "src1", "name": "monthly", "display_name": "monthly", "candidate": candidate, "source_candidate": candidate,
+                "source_column_types": types, "column_types": dict(types), "steps": [], "is_new_query": False, "is_new_source": False, "source_record": record}]
+    def refresh(query_id, states, _parameters):   # the controller re-reads the folder with the staged options; the stub hands back the staged table
+        return states[query_id]["source_candidate"], dict(types), {}
+
+    dialog = TransformDataDialog(candidate, [], query_name="monthly", queries=queries, active_query_id="src1",
+                                 edit_source_candidate=edit_source, refresh_candidate=refresh)
+    dialog.resize(1280, 760)
+    dialog.show()
+    app.processEvents()
+    return dialog, calls
+
+
+def test_combine_files_is_enabled_for_a_folder_source_and_appends_the_files(app, tmp_path) -> None:
+    """CL-019. Home > Combine Files on a Folder query opens the folder's combine recipe; after the user widens the filter the two files are
+    appended with a Source.Name column (Power BI: Combine Files on a folder query, from docs, not measured). Rows are plain-Python expectations."""
+    from PySide6.QtTest import QTest
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QToolButton
+
+    dialog, calls = _folder_editor(app, tmp_path)
+    try:
+        button = dialog.findChild(QToolButton, "powerQueryCombineFilesButton")
+        assert button.isEnabled() and "Source.Name" in button.toolTip()
+        assert dialog._preview_candidate.headers == ["Source.Name", "id", "amount"]
+        assert [r["Source.Name"] for r in dialog._preview_candidate.rows] == ["north.csv", "north.csv"]
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        app.processEvents()
+        assert len(calls) == 1, dialog.error_label.text()
+        rows = [(r["Source.Name"], r["id"], r["amount"]) for r in dialog._preview_candidate.rows]
+        assert sorted(rows) == [("north.csv", "N1", "10"), ("north.csv", "N2", "20"), ("south.csv", "S1", "30")]
+    finally:
+        dialog.reject()
+
+
+def test_combine_files_stays_greyed_for_a_file_source(app, tmp_path) -> None:
+    from PySide6.QtWidgets import QToolButton
+
+    dialog, _calls = _folder_editor(app, tmp_path, kind="csv")
+    try:
+        button = dialog.findChild(QToolButton, "powerQueryCombineFilesButton")
+        assert not button.isEnabled() and "needs a Folder source" in button.toolTip()
+    finally:
+        dialog.reject()

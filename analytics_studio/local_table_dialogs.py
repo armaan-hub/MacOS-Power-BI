@@ -6727,7 +6727,7 @@ class TransformDataDialog(QDialog):
                 action(
                     "Combine Files",
                     "Combine Files is unavailable for this source type.",
-                    lambda: None,
+                    self._edit_source_settings,
                     object_name="powerQueryCombineFilesButton",
                     size="small",
                     slot=(2, 0, 1, 1),
@@ -7715,12 +7715,35 @@ class TransformDataDialog(QDialog):
                 "and use cached sources for excluded queries."
             )
 
+    def _update_combine_files_button(self) -> None:
+        """UX6.1 CL-019: Combine Files is on for a Folder source; it opens the folder's combine recipe (file type, name filter, sample file,
+        the Source.Name column) and appends the matching files. Power BI: Combine Files on a folder query (from docs, not measured)."""
+        button = self.findChild(QToolButton, "powerQueryCombineFilesButton")
+        if button is None:
+            return
+        query = self._query_states.get(self._active_query_id, {})
+        source = query.get("source_record")
+        is_folder = isinstance(source, dict) and source.get("kind") == "folder"
+        enabled = bool(
+            is_folder
+            and self._edit_source_candidate_callback is not None
+            and not query.get("is_unavailable")
+            and not query.get("is_duplicate")
+        )
+        button.setEnabled(enabled)
+        button.setToolTip(
+            "Choose the file type, name filter and sample file, then append the matching files of this folder "
+            "into one table with a Source.Name column."
+            if enabled else "Combine Files is unavailable for this source type (it needs a Folder source)."
+        )
+
     def _update_edit_source_settings_button(self) -> None:
         button = self.findChild(
             QToolButton, "powerQueryEditSourceSettingsButton"
         )
         if button is None:
             return
+        self._update_combine_files_button()
         query = self._query_states.get(self._active_query_id, {})
         source = query.get("source_record")
         supported = isinstance(source, dict) and source.get("kind") in {
