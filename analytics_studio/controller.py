@@ -619,6 +619,78 @@ _PIE_LEGEND_SYNC_TYPES = frozenset({
 _STACKED_CATEGORY_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})  # UX5.5 CG-003
 # UX5.5 CG-002: these clustered types draw one series per value field (a category and two or more Y-axis fields)
 _CLUSTERED_CATEGORY_VALUE_TYPES = frozenset({"column", "bar", "line", "area"})
+# UX5.5 CG-007: the category / value wells of each type, so a type switch keeps the fields (Power BI maps the wells by role
+# on a switch, from docs, not measured). Types missing here (scatter, shape, text box, image) keep their fields as they are.
+_AXIS_ROLE_TYPES = (
+    "column", "bar", "line", "area", "stackedBar", "stackedColumn", "bar100", "column100", "stackedArea", "area100",
+    "funnel", "ribbon", "waterfall", "treemap",
+)
+_TYPE_ROLE_WELLS: dict[str, dict[str, str]] = {
+    **{t: {"category": "X-axis", "value": "Y-axis"} for t in _AXIS_ROLE_TYPES},
+    "pie": {"category": "Legend", "value": "Y-axis"},
+    "donut": {"category": "Legend", "value": "Y-axis"},
+    "lineClusteredColumn": {"category": "X-axis", "value": "Column Y-axis", "value2": "Line Y-axis"},
+    "lineStackedColumn": {"category": "X-axis", "value": "Column Y-axis", "value2": "Line Y-axis"},
+    "card": {"value": "Fields"},
+    "kpi": {"category": "Trend axis", "value": "Indicator"},
+    "gauge": {"value": "Value"},
+    "map": {"category": "Location", "value": "Size"},
+    "filledMap": {"category": "Location", "value": "Values"},
+    "shapeMap": {"category": "Location", "value": "Values"},
+    "table": {"category": "Fields", "value": "Fields"},
+    "matrix": {"category": "Rows", "value": "Values"},
+    "slicer": {"category": "Fields"},
+}
+# the wells that hold one field only
+_SINGLE_FIELD_WELLS = frozenset({
+    "Fields:card", "Value:gauge", "Indicator:kpi", "Trend axis:kpi", "Location:map", "Size:map",
+    "Location:filledMap", "Values:filledMap", "Location:shapeMap", "Values:shapeMap", "Rows:matrix",
+})
+
+
+def _remap_wells_for_type_switch(visual: dict[str, Any], new_type: str) -> None:
+    """UX5.5 CG-007/CG-018: move the category and value fields from the wells of the old type to the wells of the new one
+    (only when the two types use different wells), so the visual keeps what it showed and no old well is left behind
+    for the new type to misread."""
+    old_type = str(visual.get("type", ""))
+    old_roles, new_roles = _TYPE_ROLE_WELLS.get(old_type), _TYPE_ROLE_WELLS.get(new_type)
+    if not old_roles or not new_roles or old_roles == new_roles:
+        return
+    fields = visual.setdefault("fields", {})
+    category: list[Any] = []
+    values: list[Any] = []
+    values2: list[Any] = []
+    if old_type == "table":  # a table lists its columns in one well: the first is the category, the others the values
+        listed = list(fields.get("Fields") or [])
+        category, values = listed[:1], listed[1:]
+    else:
+        category = list(fields.get(old_roles["category"]) or []) if "category" in old_roles else []
+        values = list(fields.get(old_roles["value"]) or []) if "value" in old_roles else []
+        values2 = list(fields.get(old_roles["value2"]) or []) if "value2" in old_roles else []
+    for well in set(old_roles.values()) - set(new_roles.values()):
+        fields.pop(well, None)
+    if old_type == "table":
+        fields.pop("Fields", None)
+    if old_type in {"pie", "donut"} and "Details" in fields and new_type not in {"pie", "donut"}:
+        fields.pop("Details", None)  # the Details well of a pie has no place on the new type
+    if new_type == "table":
+        fields["Fields"] = (category + values)
+        return
+    targets = {role: new_roles[role] for role in ("category", "value") if role in new_roles}
+    if "category" in targets and category:
+        well = targets["category"]
+        if new_type in {"pie", "donut"} and fields.get("Legend"):
+            well = "Details" if not fields.get("Details") else ""  # the Legend is taken: the category becomes the Details
+        if well:
+            fields[well] = category[:1] if f"{well}:{new_type}" in _SINGLE_FIELD_WELLS else category
+    if "value" in targets and (values or (values2 and old_type != new_type)):
+        well = targets["value"]
+        merged = values if values else values2
+        fields[well] = merged[:1] if f"{well}:{new_type}" in _SINGLE_FIELD_WELLS else merged
+    if "value2" in new_roles and values2 and "value" in targets:
+        fields[new_roles["value2"]] = values2[:1]
+
+
 _VISUAL_FIELD_AGGREGATIONS = {
     "sum": "Sum",
     "count": "Count",
@@ -22042,7 +22114,9 @@ class StudioController(QObject):
                         self._cross_filters[new_title] = self._cross_filters.pop(title)
                     if title in self._cross_filter_sources:  # keep the recorded source so the type change still drops the click
                         self._cross_filter_sources[new_title] = self._cross_filter_sources.pop(title)
+                _remap_wells_for_type_switch(visual, v_type)  # UX5.5 CG-007: the fields move to the new type's wells
                 visual["type"] = v_type
+                self._sync_pie_values_legend(visual)
                 dropped = self._drop_stale_cross_filters()  # XFILTER1: a type change clears the click
                 self._report_filter_context_cache.clear()
                 self._dirty = True

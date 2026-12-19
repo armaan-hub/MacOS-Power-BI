@@ -200,3 +200,52 @@ def test_matrix_with_rows_columns_and_one_value_is_unchanged(tmp_path) -> None:
     assert data["columns"] == ["Region", "Online", "Store"]
     west = next(row["values"] for row in data["rows"] if row["values"][0] == "West")
     assert west[1:] == ["30", "70"]
+
+
+def _switch(controller, target):
+    controller.add_visual("column", "switch", 40, 40, 360, 240)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.set_visual_type("switch", target)
+    page = controller._active_page()
+    return next(v for v in page["visuals"] if v["type"] == target)
+
+
+@pytest.mark.parametrize("target,wells", [
+    ("card", {"Fields": ["Sales"]}),
+    ("kpi", {"Trend axis": ["Region"], "Indicator": ["Sales"]}),
+    ("gauge", {"Value": ["Sales"]}),
+    ("map", {"Location": ["Region"], "Size": ["Sales"]}),
+    ("filledMap", {"Location": ["Region"], "Values": ["Sales"]}),
+    ("shapeMap", {"Location": ["Region"], "Values": ["Sales"]}),
+    ("table", {"Fields": ["Region", "Sales"]}),
+    ("matrix", {"Rows": ["Region"], "Values": ["Sales"]}),
+    ("slicer", {"Fields": ["Region"]}),
+    ("pie", {"Legend": ["Region"], "Y-axis": ["Sales"]}),
+    ("lineClusteredColumn", {"X-axis": ["Region"], "Column Y-axis": ["Sales"]}),
+    ("lineStackedColumn", {"X-axis": ["Region"], "Column Y-axis": ["Sales"]}),
+    ("stackedColumn", {"X-axis": ["Region"], "Y-axis": ["Sales"]}),
+])
+def test_type_switch_keeps_the_category_and_value_fields(tmp_path, target, wells) -> None:
+    """CG-007 / CG-018: the switch moves the fields to the wells of the new type (Power BI maps the wells by role on a switch,
+    from docs, not measured). Every well was empty after a switch to card, kpi, gauge, map, table, matrix, and a slicer listed
+    the numbers of the old Y-axis."""
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    visual = _switch(controller, target)
+    got = {well: [item if isinstance(item, str) else item.get("name", item) for item in items]
+           for well, items in visual["fields"].items() if items}
+    assert got == wells, got
+
+
+def test_type_switch_to_slicer_lists_the_regions_and_card_shows_the_total(tmp_path) -> None:
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    visual = _switch(controller, "slicer")
+    assert sorted(row["label"] for row in controller.visualSeries(visual["title"])) == sorted(_plain_totals(MULTI_CSV, "Region", "Sales"))
+    controller = _controller(tmp_path / "b" if (tmp_path / "b").mkdir() is None else tmp_path, MULTI_CSV)
+    visual = _switch(controller, "card")
+    expected = sum(_plain_totals(MULTI_CSV, "Region", "Sales").values())
+    assert float(controller.visualCardData(visual["title"])["value"].replace(",", "")) == expected
