@@ -272,6 +272,27 @@ def test_scatter_to_slicer_lists_the_regions_and_keeps_no_axis_well(tmp_path) ->
     assert sorted(row["label"] for row in controller.visualSeries(visual["title"])) == sorted(_plain_totals(MULTI_CSV, "Region", "Sales"))
 
 
+def test_scatter_without_details_to_slicer_has_empty_fields_then_lists_the_regions(tmp_path) -> None:
+    """UX5.5 r3: a scatter with only X-axis Sales and Y-axis Cost switched to a slicer keeps no X-axis / Y-axis and an empty
+    Fields well (X-axis is a number, never the category); the Region dropped in afterwards is the slicer's first field and the
+    slicer lists the regions, not numbers (it listed -10.84, -101.25, ... when X-axis was taken as the category)."""
+    from test_ux2_chart_axis_wells import _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    controller.add_visual("scatter", "scat", 40, 40, 360, 240)
+    controller.add_field_to_well("X-axis", "Sales")
+    controller.add_field_to_well("Y-axis", "Cost")
+    controller.set_visual_type("scat", "slicer")
+    visual = next(v for v in controller._active_page()["visuals"] if v["type"] == "slicer")
+    assert {well: items for well, items in visual["fields"].items() if items} == {}, visual["fields"]
+    controller.add_field_to_well("Fields", "Region")
+    visual = next(v for v in controller._active_page()["visuals"] if v["type"] == "slicer")
+    held = {well: items for well, items in visual["fields"].items() if items}
+    assert list(held) == ["Fields"] and len(held["Fields"]) == 1, held
+    expected = sorted({line.split(",")[0] for line in MULTI_CSV.splitlines()[1:]})
+    assert sorted(row["label"] for row in controller.visualSeries(visual["title"])) == expected
+
+
 @pytest.mark.parametrize("target,wells", [
     ("card", {"Fields": ["Cost"]}),
     ("gauge", {"Value": ["Cost"]}),

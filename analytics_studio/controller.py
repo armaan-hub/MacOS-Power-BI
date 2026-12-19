@@ -670,9 +670,9 @@ def _remap_wells_for_type_switch(visual: dict[str, Any], new_type: str) -> None:
     if old_type == "table":  # a table lists its columns in one well: the first is the category, the others the values
         listed = list(fields.get("Fields") or [])
         category, values = listed[:1], listed[1:]
-    elif old_type == "scatter":  # the text field of a scatter (Details, else Legend, else X-axis) is the category, Y-axis the value
-        category = list(fields.get("Details") or fields.get("Legend") or fields.get("X-axis") or [])[:1]
-        values = list(fields.get("Y-axis") or [])
+    elif old_type == "scatter":  # UX5.5 r3: the category of a scatter is its Details, else Legend (X-axis is a number, never a category)
+        category = list(fields.get("Details") or fields.get("Legend") or [])[:1]
+        values = list(fields.get("Y-axis") or fields.get("X-axis") or [])  # the numbers map to value wells only
     else:
         category = list(fields.get(old_roles["category"]) or []) if "category" in old_roles else []
         values = list(fields.get(old_roles["value"]) or []) if "value" in old_roles else []
