@@ -159,6 +159,19 @@ def _nice_top(top: float) -> float:
     return round(math.ceil(top / step) * step, 8)
 
 
+def _nice_range(lo: float, hi: float) -> tuple[float, float]:
+    """UX6.2: a stacked combo's value axis is the nice tick range of the stack and the line (from docs, not measured).
+    ChartCard.niceTicks(lo, hi, 5) written out again for the check: 1-2-2.5-5-10 steps, first and last tick."""
+    if hi - lo <= 0:
+        return 0.0, 1.0
+    raw_step = (hi - lo) / 5
+    power = 10 ** math.floor(math.log10(raw_step))
+    fraction = raw_step / power
+    nice = 1 if fraction <= 1 else 2 if fraction <= 2 else 2.5 if fraction <= 2.5 else 5 if fraction <= 5 else 10
+    step = nice * power
+    return round(math.floor(lo / step + 1e-9) * step, 8), round(math.ceil(hi / step - 1e-9) * step, 8)
+
+
 def _model(chart_type: str, data, line=None):
     """Rectangles, scale and line points as the rules give them. data: segment lists, or totals for lineStackedColumn."""
     hundred = chart_type in HUNDRED
@@ -191,6 +204,8 @@ def _model(chart_type: str, data, line=None):
     if negative:
         top = max([0.0] + [c[1] for c in cats] + [v for v in line if v > 0])
         bottom = min([0.0] + [c[2] for c in cats] + [v for v in line if v < 0])
+        if chart_type == "lineStackedColumn":
+            bottom, top = _nice_range(bottom, top)
     elif hundred:
         top, bottom = 100.0, 0.0
     else:
@@ -397,7 +412,7 @@ def test_line_overlay_below_zero_stays_inside_the_plot_on_the_same_scale(app) ->
         model = _model("lineStackedColumn", totals, line=line)
         rects = _rects(model, geo, len(totals))
         pad_left, pad_top, plot_w, plot_h = geo
-        assert model["bottom"] == -20.0 and model["top"] == 15.0
+        assert model["bottom"] == -20.0 and model["top"] == 20.0  # UX6.2: nice range of 15 and -20
         for rc in rects:
             assert _pixel(image, canvas, rc["x"] + rc["w"] / 2, rc["y"] + rc["h"] / 2) == SERIES
         step = plot_w / len(totals)

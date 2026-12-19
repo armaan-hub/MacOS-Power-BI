@@ -6,6 +6,7 @@ rectangles are written out here from the padding and stacking rules (see test_cl
 """
 from __future__ import annotations
 
+import math
 import time
 from pathlib import Path
 
@@ -129,7 +130,20 @@ def _geometry(root: QObject, chart_type: str, width: int, height: int, labels: b
     return pad_left, pad_top, plot_w, plot_h
 
 
-def _model(chart_type: str, data):
+def _nice_range(lo: float, hi: float) -> tuple[float, float]:
+    """UX6.2: a stacked combo's value axis is the nice tick range of the stack and the line (from docs, not measured).
+    ChartCard.niceTicks(lo, hi, 5) written out again for the check: 1-2-2.5-5-10 steps, first and last tick."""
+    if hi - lo <= 0:
+        return 0.0, 1.0
+    raw_step = (hi - lo) / 5
+    power = 10 ** math.floor(math.log10(raw_step))
+    fraction = raw_step / power
+    nice = 1 if fraction <= 1 else 2 if fraction <= 2 else 2.5 if fraction <= 2.5 else 5 if fraction <= 5 else 10
+    step = nice * power
+    return round(math.floor(lo / step + 1e-9) * step, 8), round(math.ceil(hi / step - 1e-9) * step, 8)
+
+
+def _model(chart_type: str, data, line=None):
     """Scale and part rectangles of signed stacks. data rows: segment lists (plain totals for plain lineStackedColumn)."""
     hundred = chart_type in HUNDRED
     cats = []  # (parts, positive sum, negative sum); a part is (series, value, lo, hi, raw)
@@ -149,8 +163,11 @@ def _model(chart_type: str, data):
                 neg += v
         cats.append((parts, pos, neg))
         totals.append(sum(vals))
-    top = max([0.0] + [c[1] for c in cats])
-    bottom = min([0.0] + [c[2] for c in cats])
+    line = list(line or [])
+    top = max([0.0] + [c[1] for c in cats] + [v for v in line if v > 0])
+    bottom = min([0.0] + [c[2] for c in cats] + [v for v in line if v < 0])
+    if chart_type == "lineStackedColumn":
+        bottom, top = _nice_range(bottom, top)
     span = top - bottom if top - bottom > 0 else 1.0
     return {"cats": cats, "top": top, "bottom": bottom, "span": span, "horizontal": chart_type in HORIZONTAL,
             "totals": totals}
@@ -256,7 +273,7 @@ def _plain_labels(root: QObject) -> list[dict]:
 
 
 def test_plain_negative_bar_label_moves_inside_the_bar_end_when_it_would_overprint_the_axis(app) -> None:
-    totals = [14.0, 9.0, -15.0, 12.0, -4.0]
+    totals = [14.0, 9.0, -20.0, 12.0, -4.0]  # UX6.2: -20 is the bottom tick of the nice range -20..20
     labels = ["North", "South", "East", "West", "Mid"]
     series = [{"label": labels[i], "value": v} for i, v in enumerate(totals)]
     # a line overlay is needed: without lineSeries the chart shows its empty message (no bars, no labels)
@@ -266,7 +283,7 @@ def test_plain_negative_bar_label_moves_inside_the_bar_end_when_it_would_overpri
         geo = _geometry(root, "lineStackedColumn", *_size(canvas), labels=True)
         pad_left, pad_top, plot_w, plot_h = geo
         plot_bottom = pad_top + plot_h
-        model = _model("lineStackedColumn", [[v] for v in totals])
+        model = _model("lineStackedColumn", [[v] for v in totals], line=[5.0, 4.0, 3.0, 2.0, 1.0])
         top, bottom, span = model["top"], model["bottom"], model["span"]
         recorded = _plain_labels(root)
         assert len(recorded) == len(totals), recorded
@@ -287,7 +304,7 @@ def test_plain_negative_bar_label_moves_inside_the_bar_end_when_it_would_overpri
                 assert abs(rec["y"] - max(10, end - 3)) < 0.5, (i, rec, end)
         # the case under test is really present: the most negative bar is the one moved inside
         assert any(v < 0 and pad_top + plot_h * (top - v) / span + 13 > plot_bottom for v in totals)
-        assert bottom == -15.0 and top == 14.0
+        assert bottom == -20.0 and top == 20.0  # UX6.2: nice range of -20 and 14
     finally:
         view.close()
 
@@ -318,11 +335,11 @@ def test_highlighted_line_values_outside_the_range_are_drawn_on_the_plot(app) ->
 LABEL = "#425466"
 
 
-def _open_plain(totals, labels, *, props=None):
+def _open_plain(totals, labels, *, props=None, height=HEIGHT):
     series = [{"label": labels[i], "value": v} for i, v in enumerate(totals)]
     # the line runs at mid height, clear of the negative bar's label
     line = [{"label": labels[i], "value": max(totals) / 2} for i in range(len(totals))]
-    view, root, canvas, image = _open("lineStackedColumn", series, labels=True, line=line)
+    view, root, canvas, image = _open("lineStackedColumn", series, labels=True, line=line, height=height)
     if props:
         for key, value in props.items():
             root.setProperty(key, value)
@@ -333,8 +350,9 @@ def _open_plain(totals, labels, *, props=None):
 def _most_negative(root, canvas, totals):
     """The record of the lowest bar, with the bar's length from the zero line and the zero line position."""
     _, pad_top, _, plot_h = _geometry(root, "lineStackedColumn", *_size(canvas), labels=True)
-    top, bottom = max(0.0, 1.0, *totals), min(0.0, *totals)
-    low = totals.index(bottom)
+    # UX6.2: a stacked combo's value axis is the nice tick range of the stack and the line (from docs, not measured)
+    bottom, top = _nice_range(min(0.0, *totals), max(0.0, 1.0, *totals, max(totals) / 2))
+    low = totals.index(min(totals))
     rec = _plain_labels(root)[low]
     zero = pad_top + plot_h * top / (top - bottom)
     assert rec["baseline"] == "bottom", rec  # the case under test: the label was moved inside the bar end
@@ -349,7 +367,7 @@ def _label_pixels(image, canvas, rec, y_from: float, y_to: float):
 
 
 def test_plain_negative_bar_label_inside_a_long_bar_is_white(app) -> None:
-    totals = [14.0, 9.0, -15.0, 12.0, -4.0]
+    totals = [14.0, 9.0, -20.0, 12.0, -4.0]  # UX6.2: -20 is the bottom tick of the nice range -20..20
     labels = ["North", "South", "East", "West", "Mid"]
     view, root, canvas, image = _open_plain(totals, labels)
     try:
@@ -366,12 +384,16 @@ def test_plain_negative_bar_label_inside_a_long_bar_is_white(app) -> None:
 
 
 def test_plain_negative_bar_label_over_a_short_bar_keeps_the_label_colour(app) -> None:
-    totals = [100.0, 60.0, -1.0, 80.0]
+    # UX6.2: the bar must end on the bottom tick of the nice range to be moved inside, so the short bar (-1 of -1..4,
+    # tick step 1) needs a small chart: its length is a fifth of the plot height, under 13
+    totals = [4.0, 2.0, -1.0, 3.0]
     labels = ["North", "South", "East", "West"]
-    view, root, canvas, image = _open_plain(totals, labels)
+    view, root, canvas, image = _open_plain(totals, labels, height=150)
     try:
         rec, length, zero = _most_negative(root, canvas, totals)
-        assert length < 13 and rec["y"] < zero, (length, rec, zero)  # text baseline above the zero line
+        # UX6.2: the bar cannot be shorter than a fifth of the plot on the nice range, so the baseline is inside the
+        # bar (a few px under the zero line) and the top of the 11 px text is above the zero line
+        assert length < 13 and rec["y"] - 11 < zero, (length, rec, zero)
         assert rec["color"] == LABEL, rec
         # the part of the text above the zero line sits on white and is still visible
         pixels = _label_pixels(image, canvas, rec, rec["y"] - 11, zero - 2)
@@ -385,7 +407,7 @@ def test_plain_negative_bar_label_over_a_short_bar_keeps_the_label_colour(app) -
     {"seriesColor": "#FFC000"},  # light bar: the label colour reads better than white
 ], ids=["highlighted", "light_series_colour"])
 def test_plain_negative_bar_label_on_a_pale_bar_keeps_the_label_colour(app, props) -> None:
-    totals = [14.0, 9.0, -15.0, 12.0]
+    totals = [14.0, 9.0, -20.0, 12.0]  # UX6.2: -20 is the bottom tick of the nice range -20..20
     labels = ["North", "South", "East", "West"]
     view, root, canvas, _ = _open_plain(totals, labels, props=props)
     try:
