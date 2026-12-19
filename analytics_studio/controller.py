@@ -2471,9 +2471,21 @@ class CsvTableModel(QAbstractTableModel):
         value = self._rows[index.row()].get(header, "")
         if value is None:
             return "(null)"
-        text = cell_to_text(value)
         pattern = self._column_formats.get(header)
+        if pattern is None and isinstance(value, datetime):
+            # CL-017: a date-time shows `YYYY-MM-DD HH:MM:SS` (a space, no `T`); Power BI shows a
+            # locale date-time (from docs, not measured). Display only: stored values, CSV export
+            # and M text keep `isoformat()` through `cell_to_text`.
+            return value.isoformat(sep=" ", timespec="seconds") if value.microsecond == 0 else value.isoformat(sep=" ")
+        text = cell_to_text(value)
         return text if pattern is None else _column_format_cell_text(text, pattern)
+
+    @Slot(int, result=bool)
+    def columnHoldsDateTime(self, column: int) -> bool:  # noqa: N802
+        """True when the first row's value in this column is a datetime (the Data view widens it to fit 19 characters)."""
+        if not self._rows or not 0 <= column < len(self._headers):
+            return False
+        return isinstance(self._rows[0].get(self._headers[column]), datetime)
 
     def headerData(
         self,

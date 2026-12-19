@@ -2050,7 +2050,18 @@ class StoreTableModel(QAbstractTableModel):
         if value is None:
             return "(null)"
         converted = self._convert_date_val(value, header)
+        if isinstance(converted, datetime):
+            # CL-017: same Data view text as CsvTableModel (a space, no `T`; display only)
+            return converted.isoformat(sep=" ", timespec="seconds") if converted.microsecond == 0 else converted.isoformat(sep=" ")
         return cell_to_text(converted)
+
+    @Slot(int, result=bool)
+    def columnHoldsDateTime(self, column: int) -> bool:  # noqa: N802
+        """True when the first row's value in this column is a datetime (the Data view widens it to fit 19 characters)."""
+        if not self._rows or not 0 <= column < len(self._headers):
+            return False
+        header = self._headers[column]
+        return isinstance(self._convert_date_val(self._rows[0].get(header), header), datetime)
 
     def headerData(
         self,

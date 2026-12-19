@@ -257,3 +257,21 @@ def test_output_type_combo_is_wide_enough_for_its_longest_item(app) -> None:
     assert combo.minimumWidth() >= widest
     assert combo.sizeHint().width() >= widest
     dialog.reject()
+
+
+def test_data_view_date_time_cell_has_a_space_not_a_t_and_stored_value_is_unchanged(app) -> None:
+    """CL-017: the Data view prints `YYYY-MM-DD HH:MM:SS` for a date-time (Power BI shows a locale date-time, from docs, not measured;
+    the space form is the safe step). Expected text is written out in plain Python; the stored value and cell_to_text keep isoformat."""
+    from datetime import datetime
+
+    from analytics_studio.controller import CsvTableModel
+    from analytics_studio.power_query_values import cell_to_text
+
+    model = CsvTableModel()
+    stamp = datetime(2024, 3, 5, 14, 30, 0)
+    model.replace_data(["Id", "Stamp"], [{"Id": "1", "Stamp": stamp}])
+    assert model.data(model.index(0, 1)) == "2024-03-05 14:30:00"
+    assert model.data(model.index(0, 0)) == "1"
+    assert model.columnHoldsDateTime(1) is True and model.columnHoldsDateTime(0) is False
+    assert model._rows[0]["Stamp"] is stamp
+    assert cell_to_text(stamp) == "2024-03-05T14:30:00"

@@ -1594,7 +1594,11 @@ Item {
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.horizontal: ScrollBar {}
                         ScrollBar.vertical: ScrollBar {}
-                        columnWidthProvider: function(column) { return Math.max(120, Math.min(260, width / Math.max(1, root.appController.columnCount))) }
+                        // CL-017: a date-time column is at least 160 px so "2024-03-05 14:30:00" is not cut
+                        columnWidthProvider: function(column) {
+                            var base = Math.max(120, Math.min(260, width / Math.max(1, root.appController.columnCount)))
+                            return root.appController.dataModel.columnHoldsDateTime(column) ? Math.max(160, base) : base
+                        }
                         rowHeightProvider: function(row) { return 30 }
                         delegate: Rectangle {
                             implicitWidth: 150
