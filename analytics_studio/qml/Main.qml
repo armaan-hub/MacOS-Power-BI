@@ -4411,9 +4411,10 @@ ApplicationWindow {
                                                             anchors.fill: parent
                                                             anchors.leftMargin: 9
                                                             verticalAlignment: Text.AlignVCenter
-                                                            text: visualWellDelegate.compactEmpty ? String(modelData.label || modelData.name) + ": add a field here" : "Add data fields here"
+                                                            text: visualWellDelegate.compactEmpty ? String(modelData.label || modelData.name) + ": add field" : "Add data fields here"
                                                             color: "#4a5156"
                                                             font.pixelSize: ThemeTokens.smallSize
+                                                            elide: Text.ElideRight
                                                         }
                                                     }
                                                     

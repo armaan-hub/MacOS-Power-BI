@@ -125,6 +125,27 @@ class RealAppTest(unittest.TestCase):
                 if re.search(r"#page(Field|Operator|Value)Combo", line) and "@" in line]
         self.assertEqual(len(tops), len(set(tops)), f"two page-filter combos share a line: {tops}")
 
+    def test_visualizations_pane_has_no_clipped_text_for_a_column_chart(self) -> None:
+        self.driver.click("name=visualTypeButton_column")
+        self.driver.wait("idle")
+        for size in ((1280, 800), (1000, 700)):
+            self.driver.resize(*size)
+            self.driver.wait("idle")
+            nodes = [node for root in self.driver.snapshot(json=True)["tree"] for node in _walk(root)]
+            hints = [node for node in nodes if node.get("class") == "QQuickText"
+                     and str(node.get("text", "")).startswith("Small multiples: add")]
+            self.assertEqual(len(hints), 1, f"{size}: the Small multiples hint is not shown")
+            self.assertIsNone(hints[0].get("clipped"), f"{size}: {hints[0]}")
+            hint_texts = [node for node in nodes if node.get("class") == "QQuickText"
+                          and ("Add data fields here" in str(node.get("text", "")) or node is hints[0])]
+            self.assertTrue(hint_texts)
+            for node in hint_texts:
+                self.assertIsNone(node.get("clipped"), f"{size}: {node}")
+            findings = self.driver.snapshot()["findings"]
+            clipped = [row for row in findings if row["kind"] == "clipped_text"
+                       and "Ribbon" not in row["path"]]  # the ribbon at 1000 px is a separate, older finding
+            self.assertEqual(clipped, [], f"{size}: {clipped}")
+
 
 if __name__ == "__main__":
     unittest.main()
