@@ -1165,7 +1165,7 @@ def ui_case(d, case: Case, r: Report, folder: Path, enabled: set[str], common, j
         r.check("ui_not_empty", measured["ink"] > ink_floor(case.type_id) and not empty_text,
                 f"ink {measured['ink'] * 100:.2f} %" + ("; the card shows an empty-state message (No data is available yet / Add fields to display rows)." if empty_text else ""), "the visual draws its marks")
         clipped = common.findings(d, f"name={card}", "clipped_text")
-        r.check("ui_clipped", not clipped, f"{len(clipped)} clipped text item(s)", "no label is clipped at the card edge")
+        r.check("ui_clipped", not clipped, f"{len(clipped)} clipped text item(s)" + (f": {[str(c.get('text', c))[:80] + ' ' + str(c.get('detail', c))[-160:] for c in clipped[:2]]}" if clipped else ""), "no label is clipped at the card edge")
         if not empty_text:  # an empty card is already a ui_not_empty GAP; a second row for the same card would only repeat it
             ui_content(case, card_text, png, r)
         if case.shape == "S01" and palette == "dark":

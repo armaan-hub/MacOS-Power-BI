@@ -69,6 +69,7 @@ Rectangle {
     property var lastCategoryBaseLabels: []  // VIEW2: {index, text} of each label base's layout would draw
     property bool lastCategoryBaseDistinct: true  // VIEW2: false when base's own cut texts would repeat for different names
     property var lastDrawnAxisLabelWidths: []  // AXIS2 KPI: canvas width of each trend label drawn (same order)
+    property var lastDrawnTickRects: []  // UX5.6: {text, left, right} of each bottom value tick drawn, in canvas px (read by tests)
     property var lastDrawnTickLabels: []  // AXIS2: bottom value tick labels drawn (ticks skipped for overlap are absent)
     property var legendEntries: []  // UX3.4: {text, colour} of each legend item the last paint drew (read-only, read by tools/ui_charts.py)
     property var valueTickTexts: []  // UX3.3: value-axis tick texts drawn in the last paint (read by tools/ui_charts.py)
@@ -2097,6 +2098,7 @@ Rectangle {
                 root.lastDrawnAxisLabelXs = []  // AXIS2: KPI trend label centres
                 root.lastDrawnAxisLabelWidths = []  // AXIS2: KPI trend label widths as laid out
                 root.lastDrawnTickLabels = []  // AXIS2: bottom value ticks drawn
+                root.lastDrawnTickRects = []
                 root.valueTickTexts = []  // UX3.3: value-axis tick texts drawn (left or bottom)
                 root.legendEntries = []  // UX3.4: legend items drawn in this paint
                 root.lastDrawnTickCentres = []  // VALUE1 fix: scatter X tick centres drawn
@@ -2218,12 +2220,15 @@ Rectangle {
                         const gx = padLeft + plotW * frac
                         const lbl = root.axisValueLabel(valueTicks[g], valueAxisUnit, valueAxisStep)
                         const halfTick = ctx.measureText(lbl).width / 2
-                        if (gx - halfTick < lastTickRight)
+                        // UX5.6: the last tick sits on the plot's right end; keep its text inside the card (it was cut at the edge)
+                        const tickX = Math.min(gx, width - halfTick - 2)
+                        if (tickX - halfTick < lastTickRight)
                             continue
-                        ctx.fillText(lbl, gx, padTop + plotH + 5)
+                        ctx.fillText(lbl, tickX, padTop + plotH + 5)
                         root.lastDrawnTickLabels = root.lastDrawnTickLabels.concat([lbl])
                         root.valueTickTexts = root.valueTickTexts.concat([lbl])
-                        lastTickRight = gx + halfTick
+                        root.lastDrawnTickRects = root.lastDrawnTickRects.concat([{ text: lbl, left: tickX - halfTick, right: tickX + halfTick, canvas: width }])
+                        lastTickRight = tickX + halfTick
                     }
                 }
 
