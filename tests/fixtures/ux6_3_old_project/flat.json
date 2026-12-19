@@ -1,0 +1,1 @@
+[{"id": 1, "name": "cust1", "amount": 2.5, "active": true}, {"id": 2, "name": "cust2", "amount": 5.0, "active": false}, {"id": 3, "name": "cust3", "amount": 7.5, "active": true}, {"id": 4, "name": "cust4", "amount": 10.0, "active": false}, {"id": 5, "name": "cust5", "amount": 12.5, "active": true}]

@@ -568,6 +568,7 @@ def run_transform(rec: Recorder, ws: Workspace) -> None:
 def _build_factory() -> dict:
     from analytics_studio.calculated_column_dialog import CalculatedColumnDialog
     from analytics_studio.calendar_table_dialog import CalendarTableDialog
+    from analytics_studio.power_query_values import NestedRecord
     from analytics_studio.conditional_column_dialog import ConditionalColumnDialog
     from analytics_studio.date_table_dialog import DateTableDialog
     from analytics_studio.folder_import_dialog import FolderImportDialog
@@ -583,7 +584,7 @@ def _build_factory() -> dict:
     from analytics_studio.web_import_dialog import WebImportDialog
     from analytics_studio.local_table_dialogs import (
         AddIndexColumnDialog, AppendQueriesDialog, CalculatedTableDialog, ChooseColumnsDialog, CustomColumnDialog,
-        EnterDataDialog, GroupByDialog, ManageQueryFunctionsDialog, ManageQueryParametersDialog,
+        EnterDataDialog, ExpandNestedColumnDialog, GroupByDialog, ManageQueryFunctionsDialog, ManageQueryParametersDialog,
         MergeQueriesDialog, PivotColumnDialog, QueryFunctionDefinitionDialog, QueryParameterDefinitionDialog,
         ReplaceErrorsDialog, ReplaceValuesDialog, SplitColumnByDelimiterDialog, _PowerQueryConditionDialog,
         _PowerQueryValueFilterDialog,
@@ -601,6 +602,10 @@ def _build_factory() -> dict:
         "CustomColumnDialog_error": simple(lambda ws: _custom_column_error_dialog(ws)),
         "DateTableDialog": simple(lambda ws: DateTableDialog(ws.table_list, ws.candidates)),
         "EnterDataDialog": simple(lambda ws: EnterDataDialog(replacing=False, initial_text="Region\nNorth")),
+        "ExpandNestedColumnDialog": simple(lambda ws: ExpandNestedColumnDialog("address", [
+            {"address": NestedRecord([("city", "Paris"), ("zip", 75001)])},
+            {"address": NestedRecord([("city", "Rome"), ("zip", 100)])},
+        ])),
         "FileImportPreviewDialog": simple(lambda ws: FileImportPreviewDialog(ws.xlsx, replacing=False)),
         "FolderImportDialog": simple(lambda ws: FolderImportDialog(ws.folder, replacing=False)),
         "GroupByColumnsDialog": simple(lambda ws: GroupByColumnsDialog("Sales", "Region", ws.headers, ["Region"])),

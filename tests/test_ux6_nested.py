@@ -417,3 +417,24 @@ def test_step_names_follow_power_bi(qapp):
 
     assert power_bi_step_name({"op": "expand_record_column", "column": "address"}) == "Expanded address"
     assert power_bi_step_name({"op": "extract_list_values", "column": "tags"}) == "Extracted Values"
+
+
+def test_projects_saved_before_ux6_3_open_with_the_same_rows_and_types(qapp, tmp_path):
+    """Fixtures written by the build before UX6.3 (format 95): a flat JSON and a flat XML source, opened unchanged."""
+    import shutil
+
+    fixture = Path(__file__).parent / "fixtures" / "ux6_3_old_project"
+    for item in fixture.iterdir():
+        shutil.copy(item, tmp_path / item.name)
+    controller = _controller(qapp, tmp_path)
+    assert controller.open_project_path(tmp_path / "flat.json.npa")
+    assert controller._rows == [
+        {"id": i + 1, "name": f"cust{i + 1}", "amount": Decimal(str((i + 1) * 2.5)), "active": i % 2 == 0} for i in range(5)
+    ]
+    table = controller._project["model"]["tables"][0]
+    assert table["column_types"] == {"id": "whole_number", "name": "text", "amount": "decimal_number", "active": "boolean"}
+    assert controller._project["format_version"] == 95 or controller._project["format_version"] > 95
+    controller = _controller(qapp, tmp_path, "x.ini")
+    assert controller.open_project_path(tmp_path / "flat.xml.npa")
+    assert controller._rows == [{"name": f"n{i + 1}", "qty": str(i + 1)} for i in range(4)]
+    assert controller._project["model"]["tables"][0]["column_types"] == {"name": "text", "qty": "whole_number"}
