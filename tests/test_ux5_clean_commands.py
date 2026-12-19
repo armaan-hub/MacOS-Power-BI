@@ -45,6 +45,7 @@ def _candidate() -> ImportCandidate:
 
 
 TYPED = {"op": "transform_column_types", "columns": [["When", "date"], ["Amount", "decimal_number"]]}
+TYPED_DATETIME = {"op": "transform_column_types", "columns": [["When", "datetime"], ["Amount", "decimal_number"]]}  # UX6.1: the Time commands need a time or date/time column
 
 
 def _column(steps, name):
@@ -80,6 +81,14 @@ DATE_CASES = [
     ("date_day_name", lambda d: d.strftime("%A")),
     ("date_start_of_month", lambda d: d.replace(day=1)),
     ("date_end_of_month", lambda d: (d.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)),
+    # UX6.1 (plain Python; Power BI weeks start on Sunday and week 1 holds January 1, DayOfWeek 0 = Sunday)
+    ("date_week_of_year", lambda d: (d.timetuple().tm_yday - 1 + (d.replace(month=1, day=1).weekday() + 1) % 7) // 7 + 1),
+    ("date_day_of_week", lambda d: (d.weekday() + 1) % 7),
+    ("date_day_of_year", lambda d: d.timetuple().tm_yday),
+    ("date_start_of_quarter", lambda d: d.replace(month=3 * ((d.month - 1) // 3) + 1, day=1)),
+    ("date_end_of_quarter", lambda d: (d.replace(month=3 * ((d.month - 1) // 3) + 3, day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)),
+    ("date_start_of_year", lambda d: d.replace(month=1, day=1)),
+    ("date_end_of_year", lambda d: d.replace(month=12, day=31)),
 ]
 
 
@@ -303,13 +312,17 @@ COMMAND_ARGS = {
     "add_prefix": ["ID-"], "add_suffix": ["!"],
 }
 ROUND_DIGITS = (2, 0, -1)  # digits > 0 gives a decimal column; 0 and below give whole numbers
-COLUMN_FOR_KIND = {"text": 0, "date": 1, "number": 2}
+COLUMN_FOR_KIND = {"text": 0, "date": 1, "number": 2, "time": 1}
 EXPECTED_M_FRAGMENT = {  # the M function each command writes (plain text, not asked of the app)
     "text_length": "Text.Length", "first_characters": "Text.Start", "last_characters": "Text.End", "text_range": "Text.Middle",
     "date_year": "Date.Year", "date_month": "Date.Month", "date_month_name": "Date.MonthName", "date_quarter": "Date.QuarterOfYear",
     "date_day": "Date.Day", "date_day_name": "Date.DayOfWeekName", "date_start_of_month": "Date.StartOfMonth",
     "date_end_of_month": "Date.EndOfMonth", "round": "Number.Round", "round_up": "Number.RoundUp", "round_down": "Number.RoundDown",
     "add_prefix": "&", "add_suffix": "&",
+    "date_week_of_year": "Date.WeekOfYear", "date_day_of_week": "Date.DayOfWeek", "date_day_of_year": "Date.DayOfYear",
+    "date_start_of_quarter": "Date.StartOfQuarter", "date_end_of_quarter": "Date.EndOfQuarter",
+    "date_start_of_year": "Date.StartOfYear", "date_end_of_year": "Date.EndOfYear",
+    "time_hour": "Time.Hour", "time_minute": "Time.Minute", "time_second": "Time.Second",
 }
 
 
@@ -340,7 +353,7 @@ def test_every_command_shows_its_m_in_the_formula_bar_and_advanced_editor(app, k
     command = pcc.COMMANDS[key]
     dialog = _dialog(app)
     try:
-        assert dialog._add_step(dict(TYPED))
+        assert dialog._add_step(dict(TYPED_DATETIME if command.input_kind == "time" else TYPED))
         dialog.preview.selectColumn(COLUMN_FOR_KIND[command.input_kind])
         assert dialog._run_column_command(key, add_column=add_column, args=list(COMMAND_ARGS.get(key, [])))
         fragment = EXPECTED_M_FRAGMENT[key]
@@ -366,8 +379,12 @@ def test_all_add_column_commands_together_keep_the_full_step_list(app) -> None:
         assert dialog._add_step(dict(TYPED))
         keys = [key for key, add_column in _command_cases() if add_column]
         assert len(keys) == len([c for c in pcc.COMMANDS.values() if c.new_column_name is not None])
-        for key in keys:
+        retyped = False
+        for key in sorted(keys, key=lambda k: pcc.COMMANDS[k].input_kind == "time"):  # the Time commands last, on a date/time column
             command = pcc.COMMANDS[key]
+            if command.input_kind == "time" and not retyped:
+                assert dialog._add_step({"op": "transform_column_types", "columns": [["When", "datetime"]]})
+                retyped = True
             dialog.preview.selectColumn(COLUMN_FOR_KIND[command.input_kind])
             assert dialog._run_column_command(key, add_column=True, args=list(COMMAND_ARGS.get(key, []))), key
         text = _editor_m_text(dialog)
@@ -425,3 +442,25 @@ def test_add_column_text_commands_write_the_bare_call(key, args, fragment) -> No
     script = steps_to_m_script([TYPED, step] if command.input_kind == "date" else [step], "Source")
     assert fragment in script and "Text.From" not in script
     assert parse_m_script(script, "Source")[-1] == step
+
+
+# ---- UX6.1: Time commands (Hour, Minute, Second of a date/time column)
+@pytest.mark.parametrize("key,expected", [
+    ("time_hour", lambda t: t.hour), ("time_minute", lambda t: t.minute), ("time_second", lambda t: t.second),
+])
+def test_time_commands_in_place_and_as_new_column(key, expected) -> None:
+    stamps = ["2024-03-05 14:30:07", "2024-12-31 00:00:00", "2023-02-28 23:59:59", None]
+    candidate = ImportCandidate("inline", ["When"], [{"When": v} for v in stamps], {}, [])
+    typed = {"op": "transform_column_types", "columns": [["When", "datetime"]]}
+    want = [None if v is None else expected(dt.datetime.fromisoformat(v)) for v in stamps]
+    command = pcc.COMMANDS[key]
+    got = [r["When"] for r in apply_transformations(candidate, [typed, {"op": "transform_column_function", "column": "When", "function": key, "args": []}]).rows]
+    assert [None if v is None else int(v) for v in got] == want
+    step = {"op": "add_custom_column", "name": command.new_column_name, "expression": pcc.expression(key, "[When]", []), "output_type": "whole_number"}
+    got_new = [r[command.new_column_name] for r in apply_transformations(candidate, [typed, step]).rows]
+    assert [None if v is None else int(v) for v in got_new] == want
+
+
+def test_time_commands_are_greyed_on_a_text_column_with_a_reason() -> None:
+    assert pcc.disabled_reason("time_hour", "text", column_name="Code") == "Hour needs a time or date/time column; column 'Code' is text."
+    assert pcc.disabled_reason("time_hour", "datetime") is None and pcc.disabled_reason("time_hour", "time") is None

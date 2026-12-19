@@ -122,3 +122,48 @@ def test_split_column_by_positions_step_is_named_split_column_by_position() -> N
     from analytics_studio.power_query_step_names import power_bi_step_name
 
     assert power_bi_step_name({"op": "split_column_by_positions", "column": "Code", "positions": [0, 4]}) == "Split Column by Position"
+
+
+# ---- Time and Date commands in the real editor (real input on the real widgets) ----
+
+def test_time_menu_in_the_editor_with_a_real_header_click(app) -> None:
+    """Click a cell of the column with the mouse, open the Transform > Time menu, run Hour: the column holds the plain-Python hours, the formula
+    bar shows Time.Hour, and the Time menu is greyed on a text column. Saves a PNG of the editor (ux6_shots/ux6_1_time_editor.png)."""
+    from pathlib import Path
+
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QToolButton
+
+    from analytics_studio.file_import import ImportCandidate
+    from analytics_studio.local_table_dialogs import TransformDataDialog
+
+    stamps = ["2024-03-05 14:30:07", "2024-12-31 00:15:00", "2023-02-28 23:59:59"]
+    rows = [{"Name": n, "When": s} for n, s in zip(["a", "b", "c"], stamps)]
+    dialog = TransformDataDialog(ImportCandidate("inline", ["Name", "When"], rows, {}, []))
+    dialog.resize(1280, 760)
+    dialog.show()
+    app.processEvents()
+    try:
+        assert dialog._add_step({"op": "transform_column_types", "columns": [["When", "datetime"]]})
+        for column in (0, 1):
+            rect = dialog.preview.visualRect(dialog.preview.model().index(0, column))
+            QTest.mouseClick(dialog.preview.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+            app.processEvents()
+            assert dialog._selected_preview_columns() == [["Name", "When"][column]]
+            button = dialog.findChild(QToolButton, "powerQueryTransformTimeButton")
+            assert button is not None
+            dialog._column_command_menu_state(button.menu())
+            hour = next(a for a in button.menu().actions() if a.objectName() == "pqColumnCommand_transform_time_hour")
+            assert hour.isEnabled() == (column == 1)
+        hour.trigger()
+        app.processEvents()
+        assert [row["When"] for row in dialog._preview_candidate.rows] == [14, 0, 23]
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        app.processEvents()
+        assert "Time.Hour" in dialog.formula_bar.text()
+        out = Path("/Users/armaan/pbi_scratch/ux6_shots")
+        out.mkdir(parents=True, exist_ok=True)
+        assert dialog.grab().save(str(out / "ux6_1_time_editor.png"))
+    finally:
+        dialog.reject()

@@ -26,14 +26,15 @@ INPUT_TYPES: dict[str, tuple[str, ...]] = {
     "text": ("text",),
     "date": ("date", "datetime"),
     "number": ("whole_number", "decimal_number"),
+    "time": ("time", "datetime"),
 }
-INPUT_KIND_WORDS = {"text": "text", "date": "date or date/time", "number": "number"}
+INPUT_KIND_WORDS = {"text": "text", "date": "date or date/time", "number": "number", "time": "time or date/time"}
 
 
 @dataclass(frozen=True)
 class ColumnCommand:
     key: str
-    group: str                    # "extract" | "date" | "rounding" | "format"
+    group: str                    # "extract" | "date" | "time" | "rounding" | "format"
     label: str                    # menu text
     input_kind: str               # "text" | "date" | "number"
     template: str                 # M with {c} for the column and {0} {1} for the arguments
@@ -71,6 +72,28 @@ _COMMAND_LIST = (
                   "Start of Month", "Inserted Start of Month", "Calculated Start of Month"),
     ColumnCommand("date_end_of_month", "date", "End of Month", "date", "Date.EndOfMonth({c})", "same", (),
                   "End of Month", "Inserted End of Month", "Calculated End of Month"),
+    # UX6.1: more Date commands (the engine evaluates all of these; names and step names from docs, not measured)
+    ColumnCommand("date_week_of_year", "date", "Week of Year", "date", "Date.WeekOfYear({c})", "whole_number", (),
+                  "Week of Year", "Inserted Week of Year", "Extracted Week of Year"),
+    ColumnCommand("date_day_of_week", "date", "Day of Week", "date", "Date.DayOfWeek({c})", "whole_number", (),
+                  "Day of Week", "Inserted Day of Week", "Extracted Day of Week"),
+    ColumnCommand("date_day_of_year", "date", "Day of Year", "date", "Date.DayOfYear({c})", "whole_number", (),
+                  "Day of Year", "Inserted Day of Year", "Extracted Day of Year"),
+    ColumnCommand("date_start_of_quarter", "date", "Start of Quarter", "date", "Date.StartOfQuarter({c})", "same", (),
+                  "Start of Quarter", "Inserted Start of Quarter", "Calculated Start of Quarter"),
+    ColumnCommand("date_end_of_quarter", "date", "End of Quarter", "date", "Date.EndOfQuarter({c})", "same", (),
+                  "End of Quarter", "Inserted End of Quarter", "Calculated End of Quarter"),
+    ColumnCommand("date_start_of_year", "date", "Start of Year", "date", "Date.StartOfYear({c})", "same", (),
+                  "Start of Year", "Inserted Start of Year", "Calculated Start of Year"),
+    ColumnCommand("date_end_of_year", "date", "End of Year", "date", "Date.EndOfYear({c})", "same", (),
+                  "End of Year", "Inserted End of Year", "Calculated End of Year"),
+    # Time (time, date/time): UX6.1
+    ColumnCommand("time_hour", "time", "Hour", "time", "Time.Hour({c})", "whole_number", (),
+                  "Hour", "Inserted Hour", "Extracted Hour"),
+    ColumnCommand("time_minute", "time", "Minute", "time", "Time.Minute({c})", "whole_number", (),
+                  "Minute", "Inserted Minute", "Extracted Minute"),
+    ColumnCommand("time_second", "time", "Second", "time", "Time.Second({c})", "whole_number", (),
+                  "Second", "Inserted Second", "Extracted Second"),
     # Rounding (number)
     ColumnCommand("round", "rounding", "Round...", "number", "Number.Round({c}, {0})", "round", ("digits",),
                   "Rounded Off", "Inserted Rounded Off", "Rounded Off"),
@@ -85,7 +108,7 @@ _COMMAND_LIST = (
                   None, None, "Added Suffix"),
 )
 COMMANDS: dict[str, ColumnCommand] = {command.key: command for command in _COMMAND_LIST}
-GROUP_KEYS = ("extract", "date", "rounding", "format")
+GROUP_KEYS = ("extract", "date", "time", "rounding", "format")
 
 
 def commands_in(group: str, *, add_column: bool) -> list[ColumnCommand]:

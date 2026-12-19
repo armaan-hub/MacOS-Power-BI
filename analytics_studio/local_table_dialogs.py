@@ -6836,12 +6836,22 @@ class TransformDataDialog(QDialog):
                 ),
                 action(
                     "Date",
-                    "Replace a date column with its year, month, quarter, day or a start or end of month.",
+                    "Replace a date column with its year, quarter, month, week, day or a start or end of month, quarter or year.",
                     lambda: None,
                     object_name="powerQueryTransformDateButton",
                     size="small",
                     slot=(2, 1, 1, 1),
                     menu_items=self._column_command_menu_items("date", add_column=False),
+                    menu_state=self._column_command_menu_state,
+                ),
+                action(
+                    "Time",
+                    "Replace a time or date/time column with its hour, minute or second.",
+                    lambda: None,
+                    object_name="powerQueryTransformTimeButton",
+                    size="small",
+                    slot=(4, 1, 1, 1),
+                    menu_items=self._column_command_menu_items("time", add_column=False),
                     menu_state=self._column_command_menu_state,
                 ),
                 action(
@@ -6905,12 +6915,22 @@ class TransformDataDialog(QDialog):
             ("From Date and Number", [
                 action(
                     "Date",
-                    "Add a column with the year, month, quarter, day or a start or end of month of the selected date column.",
+                    "Add a column with the year, quarter, month, week, day or a start or end of month, quarter or year of the selected date column.",
                     lambda: None,
                     object_name="powerQueryAddDateButton",
                     size="small",
                     slot=(0, 0, 1, 1),
                     menu_items=self._column_command_menu_items("date", add_column=True),
+                    menu_state=self._column_command_menu_state,
+                ),
+                action(
+                    "Time",
+                    "Add a column with the hour, minute or second of the selected time or date/time column.",
+                    lambda: None,
+                    object_name="powerQueryAddTimeButton",
+                    size="small",
+                    slot=(1, 0, 1, 1),
+                    menu_items=self._column_command_menu_items("time", add_column=True),
                     menu_state=self._column_command_menu_state,
                 ),
                 action(
@@ -7571,6 +7591,8 @@ class TransformDataDialog(QDialog):
             "powerQueryTransformFormatButton": "text_align_left",
             "powerQueryTransformDateButton": "calendar",
             "powerQueryAddDateButton": "calendar",
+            "powerQueryTransformTimeButton": "calendar",
+            "powerQueryAddTimeButton": "calendar",
             "powerQueryTransformRoundingButton": "math_symbols",
             "powerQueryAddRoundingButton": "math_symbols",
         }
