@@ -50,8 +50,9 @@ PLAIN = {
     ("area", "Sales"): ALPHA, ("area", "measure"): ALPHA,
     ("bar", "Sales"): BY_VALUE, ("bar", "measure"): BY_VALUE,
     ("funnel", "Sales"): BY_VALUE, ("funnel", "measure"): BY_VALUE,
-    ("pie", "Sales"): BY_VALUE, ("pie", "measure"): ALPHA,
-    ("donut", "Sales"): BY_VALUE, ("donut", "measure"): ALPHA,
+    # UX6.1 CG-001: a measure on a pie or donut is sorted largest first like a column (Learn, "Change how a chart is sorted", from docs, not measured)
+    ("pie", "Sales"): BY_VALUE, ("pie", "measure"): BY_VALUE,
+    ("donut", "Sales"): BY_VALUE, ("donut", "measure"): BY_VALUE,
 }
 MEASURE = _visual_measure_binding("Total Sales")
 
