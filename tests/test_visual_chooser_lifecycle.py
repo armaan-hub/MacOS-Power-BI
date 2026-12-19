@@ -78,9 +78,10 @@ def test_insert_visual_chooser_creates_blank_chart_and_persists_field_bindings(
 
         controller.add_field_to_well("X-axis", "Category")
         controller.add_field_to_well("Y-axis", "Amount")
+        # UX5.5 CG-001: a text axis is sorted by the value, largest first (Learn, "Change how a chart is sorted"; from docs, not measured)
         assert controller.visualSeries("Column chart") == [
-            {"label": "A", "value": 10.0},
             {"label": "B", "value": 25.0},
+            {"label": "A", "value": 10.0},
         ]
 
         project_path = tmp_path / "visual-chooser.npa"
@@ -93,9 +94,9 @@ def test_insert_visual_chooser_creates_blank_chart_and_persists_field_bindings(
         saved = next(item for item in reopened.activeVisualObjects if item["id"] == visual["id"])
         assert saved["type"] == "column"
         assert saved["fields"] == {"X-axis": ["Category"], "Y-axis": ["Amount"]}
-        assert reopened.visualSeries("Column chart") == [
-            {"label": "A", "value": 10.0},
+        assert reopened.visualSeries("Column chart") == [  # UX5.5 CG-001: largest first (Learn, from docs, not measured)
             {"label": "B", "value": 25.0},
+            {"label": "A", "value": 10.0},
         ]
 
         window.runCommand("insert.newVisual")

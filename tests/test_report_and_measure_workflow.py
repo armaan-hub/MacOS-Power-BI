@@ -145,9 +145,9 @@ class ReportAndMeasureWorkflowTests(unittest.TestCase):
         controller.add_visual("column", "Average sales by emirate", 200, 20, 360, 240)
         controller.add_field_to_well("X-axis", "Emirates")
         controller.add_field_to_well("Y-axis", measure_binding)
-        self.assertEqual(controller.visualSeries("Average sales by emirate"), [
-            {"label": "Abu Dhabi", "value": 100.5},
+        self.assertEqual(controller.visualSeries("Average sales by emirate"), [  # UX5.5 CG-001: largest first (Learn, from docs, not measured)
             {"label": "Dubai", "value": 125.0},
+            {"label": "Abu Dhabi", "value": 100.5},
         ])
 
         self.assertTrue(controller.addPageFilterRule(

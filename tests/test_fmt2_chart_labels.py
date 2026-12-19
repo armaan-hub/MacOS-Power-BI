@@ -93,7 +93,7 @@ def test_a_measure_without_a_format_gives_identical_dictionaries(app: QApplicati
     controller.add_field_to_well("X-axis", "Category")
     controller.add_field_to_well("Y-axis", TOTAL)
     series = controller.visualSeries("Plain bars")
-    assert series == [{"label": "A", "value": 22.0}, {"label": "B", "value": 25.0}]
+    assert series == [{"label": "B", "value": 25.0}, {"label": "A", "value": 22.0}]  # UX5.5 CG-001: largest first (Learn, from docs, not measured)
     assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
     assert controller.setMeasureFormat("Total", "")  # cleared again: General, no text key
     assert controller.visualSeries("Plain bars") == series

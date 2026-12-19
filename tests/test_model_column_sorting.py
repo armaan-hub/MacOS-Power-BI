@@ -498,7 +498,8 @@ def test_no_rule_and_cleared_rule_keep_exact_consumer_fallback_orders() -> None:
     _visual(controller, "bar", "Value ranked", {"X-axis": "Category", "Y-axis": "Sales"})
     _visual(controller, "kpi", "Numeric KPI", {"Indicator": "Sales", "Trend axis": "Period"})
 
-    assert [item["label"] for item in controller.visualSeries("Lexical")] == ["A", "M", "Z"]
+    # UX5.5 CG-001: a text axis is sorted by the value, largest first (Learn, "Change how a chart is sorted"; from docs, not measured)
+    assert [item["label"] for item in controller.visualSeries("Lexical")] == ["Z", "M", "A"]
     assert [item["label"] for item in controller.visualSeries("Value ranked")] == ["Z", "M", "A"]
     assert [item["label"] for item in controller.visualKpiData("Numeric KPI")["trend"]] == [
         "1", "2", "10",
@@ -509,8 +510,8 @@ def test_no_rule_and_cleared_rule_keep_exact_consumer_fallback_orders() -> None:
     }
     controller._refresh_model_view()
     controller._refresh_report()
-    assert [item["label"] for item in controller.visualSeries("Lexical")] == [
-        "A", "M", "Z",
+    assert [item["label"] for item in controller.visualSeries("Lexical")] == [  # UX5.5 CG-001: largest first (Learn, from docs, not measured)
+        "Z", "M", "A",
     ]
     assert [item["label"] for item in controller.visualSeries("Value ranked")] == [
         "Z", "M", "A",
@@ -533,7 +534,7 @@ def test_no_rule_and_cleared_rule_keep_exact_consumer_fallback_orders() -> None:
     assert controller.clear_model_column_sort_by(
         controller._active_model_table_id(), "Period"
     )
-    assert [item["label"] for item in controller.visualSeries("Lexical")] == ["A", "M", "Z"]
+    assert [item["label"] for item in controller.visualSeries("Lexical")] == ["Z", "M", "A"]  # UX5.5 CG-001: largest first (Learn, "Change how a chart is sorted"; from docs, not measured)
     assert [item["label"] for item in controller.visualSeries("Value ranked")] == ["Z", "M", "A"]
     assert [item["label"] for item in controller.visualKpiData("Numeric KPI")["trend"]] == [
         "1", "2", "10",
@@ -696,8 +697,8 @@ def test_refresh_invalidates_then_recovers_saved_rule_across_reopen(tmp_path: Pa
         encoding="utf-8",
     )
     reopened.refresh_source()
-    assert [item["label"] for item in reopened.visualSeries("Monthly")] == [
-        "February", "January", "March",
+    assert [item["label"] for item in reopened.visualSeries("Monthly")] == [  # UX5.5 CG-001: no rule, largest first (Learn, from docs, not measured)
+        "March", "February", "January",
     ]
     assert reopened._project["model"]["tables"][0]["column_sort_by"] == {
         "Month": "MonthNumber",
@@ -713,8 +714,8 @@ def test_refresh_invalidates_then_recovers_saved_rule_across_reopen(tmp_path: Pa
     assert dormant._project["model"]["tables"][0]["column_sort_by"] == {
         "Month": "MonthNumber",
     }
-    assert [item["label"] for item in dormant.visualSeries("Monthly")] == [
-        "February", "January", "March",
+    assert [item["label"] for item in dormant.visualSeries("Monthly")] == [  # UX5.5 CG-001: dormant rule, largest first (Learn, from docs, not measured)
+        "March", "February", "January",
     ]
 
     source_path.write_text(

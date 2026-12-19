@@ -180,9 +180,10 @@ def test_saved_dax_measure_drives_grouped_chart_card_and_matrix(tmp_path: Path) 
     controller.add_field_to_well("Y-axis", measure_binding)
     assert controller.activeVisualObjects[-1]["fields"]["Y-axis"] == [measure_binding]
     assert controller.visualFieldAggregation("Y-axis", measure_binding) == ""
+    # UX5.5 CG-001: a text axis is sorted by the value, largest first (Learn, "Change how a chart is sorted"; from docs, not measured)
     assert controller.visualSeries("Sales by category") == [
-        {"label": "A", "value": 15.0},
         {"label": "B", "value": 20.0},
+        {"label": "A", "value": 15.0},
     ]
 
     controller.add_visual("card", "Sales total card", 420, 40, 220, 130)
@@ -207,9 +208,9 @@ def test_saved_dax_measure_drives_grouped_chart_card_and_matrix(tmp_path: Path) 
     assert "Remove 'Sales Total' from visual" in controller.statusMessage
     assert controller.update_measure("Sales Total", "Sales Amount", "SUM([Amount])")
     renamed_binding = "__dax_measure__:Sales Amount"
-    assert controller.visualSeries("Sales by category") == [
-        {"label": "A", "value": 15.0},
+    assert controller.visualSeries("Sales by category") == [  # UX5.5 CG-001: largest first (Learn, from docs, not measured)
         {"label": "B", "value": 20.0},
+        {"label": "A", "value": 15.0},
     ]
     assert renamed_binding in controller.activeVisualObjects[0]["fields"]["Y-axis"]
 
@@ -221,9 +222,9 @@ def test_saved_dax_measure_drives_grouped_chart_card_and_matrix(tmp_path: Path) 
     )
     assert reopened.open_project_path(project_path)
     reopened.selectVisual("Sales by category")
-    assert reopened.visualSeries("Sales by category") == [
-        {"label": "A", "value": 15.0},
+    assert reopened.visualSeries("Sales by category") == [  # UX5.5 CG-001: largest first (Learn, from docs, not measured)
         {"label": "B", "value": 20.0},
+        {"label": "A", "value": 15.0},
     ]
     csv_path.write_text(
         "Category,Month,Amount\nA,Jan,100\nB,Feb,25\n",

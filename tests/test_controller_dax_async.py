@@ -478,8 +478,10 @@ def test_a_visual_shows_calculating_then_its_series_and_follows_a_filter(app: St
     assert app.visualSeries(title) == [], "a changed filter is a new key: the old series is not shown"
     wait_store_idle(app)
     filtered = app.visualSeries(title)
-    assert [item["label"] for item in filtered] == ["East", "West"] and filtered != unfiltered
-    assert filtered[0]["value"] == float(sum(i % 7 for i in range(1, SMALL_ROWS + 1) if i % 2 == 0 and i % 3 == 1))
+    # UX5.5 CG-001: largest first (Learn, "Change how a chart is sorted"; from docs, not measured): compare by label
+    assert sorted(item["label"] for item in filtered) == ["East", "West"] and filtered != unfiltered
+    assert [item["value"] for item in filtered] == sorted((item["value"] for item in filtered), reverse=True)
+    assert next(item for item in filtered if item["label"] == "East")["value"] == float(sum(i % 7 for i in range(1, SMALL_ROWS + 1) if i % 2 == 0 and i % 3 == 1))
 
 
 # ---------------------------------------------------------------------------------------------------

@@ -481,17 +481,18 @@ class BlankMemberReportTests(unittest.TestCase):
 
     # UX2.1: a clustered chart splits by the Legend too (one slot per legend member, empty where a category has none)
     def test_clustered_chart_with_a_legend_splits_by_the_legend(self) -> None:
+        # UX5.5 CG-001: largest first, so the (Blank) member (10) sits between Alpha (30) and Beta (5) (Learn, from docs, not measured)
         self.products_sales()
         self.bar("Clustered", "Name", legend="Category")
         self.assertEqual(self.series("Clustered"), [
-            {"label": BLANK_MEMBER_LABEL, "value": 10.0, "blank_member": True, "segments": [
-                {"label": BLANK_MEMBER_LABEL, "value": 10.0},
-                {"label": "Tools", "value": 0.0, "empty": True},
-                {"label": "Toys", "value": 0.0, "empty": True},
-            ]},
             {"label": "Alpha", "value": 30.0, "segments": [
                 {"label": BLANK_MEMBER_LABEL, "value": 0.0, "empty": True},
                 {"label": "Tools", "value": 30.0},
+                {"label": "Toys", "value": 0.0, "empty": True},
+            ]},
+            {"label": BLANK_MEMBER_LABEL, "value": 10.0, "blank_member": True, "segments": [
+                {"label": BLANK_MEMBER_LABEL, "value": 10.0},
+                {"label": "Tools", "value": 0.0, "empty": True},
                 {"label": "Toys", "value": 0.0, "empty": True},
             ]},
             {"label": "Beta", "value": 5.0, "segments": [
@@ -528,7 +529,8 @@ class BlankMemberReportTests(unittest.TestCase):
             [("Products", "ProductID", "Sales", "ProductID", "one_to_one")], {"Qty": "SUM('Sales'[Qty])"},
         )
         self.bar("Empty name", "Name")
-        self.assertEqual(self.series("Empty name"), [{"label": "", "value": 7.0}, {"label": "Alpha", "value": 10.0}])
+        # UX5.5 CG-001: largest first (Learn, "Change how a chart is sorted"; from docs, not measured)
+        self.assertEqual(self.series("Empty name"), [{"label": "Alpha", "value": 10.0}, {"label": "", "value": 7.0}])
 
 
 if __name__ == "__main__":

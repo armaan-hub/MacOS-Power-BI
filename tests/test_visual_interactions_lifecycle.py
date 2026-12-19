@@ -55,18 +55,20 @@ def test_filter_highlight_and_none_modes_apply_to_visual_pair(tmp_path: Path) ->
         "mode": "highlight",
     }]
     controller.toggle_cross_filter("Source", "A")
+    # UX5.5 CG-001: a text axis is sorted by the value, largest first (Learn, "Change how a chart is sorted"; from docs, not measured)
     assert controller.visualSeries("Target") == [
-        {"label": "A", "value": 30.0},
         {"label": "B", "value": 50.0},
+        {"label": "A", "value": 30.0},
     ]
     assert controller.visualHighlightSeries("Target") == [
         {"label": "A", "value": 30.0},
     ]
 
     controller.set_visual_interaction("Source", "Target", "None")
+    # UX5.5 CG-001: a text axis is sorted by the value, largest first (Learn, "Change how a chart is sorted"; from docs, not measured)
     assert controller.visualSeries("Target") == [
-        {"label": "A", "value": 30.0},
         {"label": "B", "value": 50.0},
+        {"label": "A", "value": 30.0},
     ]
     assert controller.visualHighlightSeries("Target") == []
 
@@ -91,9 +93,9 @@ def test_interaction_mode_persists_and_replays_after_reopen(tmp_path: Path) -> N
         {"title": "Target", "mode": "highlight", "mode_index": 1}
     ]
     reopened.toggle_cross_filter("Source", "A")
-    assert reopened.visualSeries("Target") == [
-        {"label": "A", "value": 30.0},
+    assert reopened.visualSeries("Target") == [  # UX5.5 CG-001: largest first (Learn, from docs, not measured)
         {"label": "B", "value": 50.0},
+        {"label": "A", "value": 30.0},
     ]
     assert reopened.visualHighlightSeries("Target") == [
         {"label": "A", "value": 30.0},

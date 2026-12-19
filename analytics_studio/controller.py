@@ -616,6 +616,9 @@ _STACKED_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "colu
 _PIE_LEGEND_SYNC_TYPES = frozenset({
     "pie", "donut", "stackedColumn", "stackedBar", "bar100", "column100", "column", "bar", "line", "area",  # UX4.3 r2, UX5.5
 })
+# UX5.5 CG-001: these types sort a text axis by the first value field, largest first (bar, funnel, treemap did already, but a
+# measure on them was sorted by label)
+_VALUE_SORTED_TYPES = frozenset({"column", "stackedColumn", "stackedBar", "bar100", "column100", "bar", "funnel", "treemap"})
 _STACKED_CATEGORY_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})  # UX5.5 CG-003
 # UX5.5 CG-002: these clustered types draw one series per value field (a category and two or more Y-axis fields)
 _CLUSTERED_CATEGORY_VALUE_TYPES = frozenset({"column", "bar", "line", "area"})
@@ -24306,6 +24309,62 @@ class StudioController(QObject):
         return series
 
     def _generate_dynamic_visual_series(
+        self,
+        visual_name: str,
+        *,
+        include_highlights: bool = False,
+        value_well: str | None = None,
+        small_value: tuple[Any, ...] | None = None,
+    ) -> list[dict[str, object]]:
+        series = self._generate_dynamic_visual_series_unsorted(
+            visual_name, include_highlights=include_highlights, value_well=value_well, small_value=small_value,
+        )
+        return self._sort_series_by_value_default(
+            visual_name, series, include_highlights=include_highlights, value_well=value_well, small_value=small_value,
+        )
+
+    def _sort_series_by_value_default(
+        self,
+        visual_name: str,
+        series: list[dict[str, object]],
+        *,
+        include_highlights: bool,
+        value_well: str | None,
+        small_value: tuple[Any, ...] | None,
+    ) -> list[dict[str, object]]:
+        """UX5.5 CG-001: a text axis of a column, stacked or 100% chart is sorted by the first value field, largest first
+        (Learn, "Change how a chart is sorted in a Power BI report"; from docs, not measured), as bar, funnel, treemap, pie
+        and donut already were. A date axis and a column with a model sort order keep their order. The large-table store path goes
+        through the same sort, so it matches the in-memory path."""
+        if len(series) < 2:
+            return series
+        page = self._active_page()
+        visual = next((v for v in (page or {}).get("visuals", []) if isinstance(v, dict) and v.get("title") == visual_name), None)
+        if not visual or visual.get("type") not in _VALUE_SORTED_TYPES:
+            return series
+        if value_well not in (None, "Y-axis"):
+            return series
+        fields = visual.get("fields", {})
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        x_binding = _visual_well_binding(fields.get("X-axis", []), bound_table_id)
+        if not x_binding or _visual_measure_name(x_binding[1]) is not None:
+            return series
+        if self._model_column_type(x_binding[0], x_binding[1]) in {"date", "datetime"}:
+            return series
+        if self._column_sort_orders.get((x_binding[0], x_binding[1])) is not None:
+            return series
+        # the highlight rows are matched to the full series by label (ChartCard.highlightedValue), so they are sorted alone
+        several_values = len(fields.get("Y-axis", [])) >= 2 and not fields.get("Legend")
+
+        def sort_key(row: dict[str, object]) -> float:
+            segments = row.get("segments")
+            if several_values and isinstance(segments, list) and segments:
+                return -float(segments[0].get("value") or 0)
+            return -float(row.get("value") or 0)
+
+        return sorted(series, key=sort_key)
+
+    def _generate_dynamic_visual_series_unsorted(
         self,
         visual_name: str,
         *,

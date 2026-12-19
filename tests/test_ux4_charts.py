@@ -46,10 +46,12 @@ def test_category_and_two_values_give_a_segment_per_value_per_category(tmp_path:
     controller.add_field_to_well("Y-axis", "Sales")
     controller.add_field_to_well("Y-axis", "Cost")
     series = controller.visualSeries("two values")
-    assert [row["label"] for row in series] == ["A", "B", "C"]
+    # UX5.5 CG-001: a text axis is sorted by the first value field, largest first (Sales 12, 7, 5; Learn, "Change how a chart is
+    # sorted in a Power BI report"; from docs, not measured)
+    assert [row["label"] for row in series] == ["A", "C", "B"]
     assert [[(s["label"], s["value"]) for s in row["segments"]] for row in series] == [
-        [("Sales", 12.0), ("Cost", 5.0)], [("Sales", 5.0), ("Cost", 2.0)], [("Sales", 7.0), ("Cost", 3.0)]]
-    assert [row["value"] for row in series] == [17.0, 7.0, 10.0]
+        [("Sales", 12.0), ("Cost", 5.0)], [("Sales", 7.0), ("Cost", 3.0)], [("Sales", 5.0), ("Cost", 2.0)]]
+    assert [row["value"] for row in series] == [17.0, 10.0, 7.0]
 
 
 def test_clustered_column_with_category_and_two_values_draws_a_series_per_value(tmp_path: Path) -> None:
@@ -62,7 +64,7 @@ def test_clustered_column_with_category_and_two_values_draws_a_series_per_value(
     controller.add_field_to_well("Y-axis", "Cost")
     series = controller.visualSeries("clustered")
     assert [[(s["label"], s["value"]) for s in row["segments"]] for row in series] == [
-        [("Sales", 12.0), ("Cost", 5.0)], [("Sales", 5.0), ("Cost", 2.0)], [("Sales", 7.0), ("Cost", 3.0)]]
+        [("Sales", 12.0), ("Cost", 5.0)], [("Sales", 7.0), ("Cost", 3.0)], [("Sales", 5.0), ("Cost", 2.0)]]  # largest Sales first (UX5.5 CG-001)
 
 
 @pytest.mark.parametrize("v_type", STACKED)

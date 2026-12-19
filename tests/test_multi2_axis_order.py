@@ -37,6 +37,8 @@ CHART_TYPES = [
 QTY = "__dax_measure__:Qty"
 
 
+# UX5.5 CG-001: a text axis is sorted by the value, largest first, so the (Blank) member sits at its value (Learn, "Change how a
+# chart is sorted in a Power BI report"; from docs, not measured)
 class Multi2AxisOrderTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -283,22 +285,22 @@ class Multi2AxisOrderTests(unittest.TestCase):
         self.assertEqual(self.pairs("Removed"), [])
         self.remove_and_readd("Removed", "Products", "Name", "Category")
         self.assertEqual(self.visual("Removed")["table_id"], self.ids["Products"])
-        self.assertEqual(self.pairs("Removed"), [("(Blank)", 10.0), ("Tools", 30.0), ("Toys", 5.0)])
+        self.assertEqual(self.pairs("Removed"), [("Tools", 30.0), ("(Blank)", 10.0), ("Toys", 5.0)])
 
     def test_single_direction_remove_and_swap_axis(self) -> None:
         self.products_sales()
         self.axis_first("bar", "Single", "Name")
-        self.assertEqual(self.pairs("Single"), [("(Blank)", 10.0), ("Alpha", 30.0), ("Beta", 5.0)])
+        self.assertEqual(self.pairs("Single"), [("Alpha", 30.0), ("(Blank)", 10.0), ("Beta", 5.0)])
         self.remove_and_readd("Single", "Products", "Name", "Category")
-        self.assertEqual(self.pairs("Single"), [("(Blank)", 10.0), ("Tools", 30.0), ("Toys", 5.0)])
+        self.assertEqual(self.pairs("Single"), [("Tools", 30.0), ("(Blank)", 10.0), ("Toys", 5.0)])
         self.assertEqual(self.visual("Single")["table_id"], self.ids["Products"])
 
     def test_both_direction_remove_and_swap_axis(self) -> None:
         self.products_sales(direction="both")
         self.axis_first("bar", "Both", "Name")
-        self.assertEqual(self.pairs("Both"), [("(Blank)", 10.0), ("Alpha", 30.0), ("Beta", 5.0)])
+        self.assertEqual(self.pairs("Both"), [("Alpha", 30.0), ("(Blank)", 10.0), ("Beta", 5.0)])
         self.remove_and_readd("Both", "Products", "Name", "Category")
-        self.assertEqual(self.pairs("Both"), [("(Blank)", 10.0), ("Tools", 30.0), ("Toys", 5.0)])
+        self.assertEqual(self.pairs("Both"), [("Tools", 30.0), ("(Blank)", 10.0), ("Toys", 5.0)])
         self.assertEqual(self.visual("Both")["table_id"], self.ids["Products"])
 
     def test_two_hop_remove_and_swap_axis(self) -> None:
@@ -316,9 +318,9 @@ class Multi2AxisOrderTests(unittest.TestCase):
         self.select("Sales")
         self.controller.selectVisual("Hop")
         self.controller.add_field_to_well("Y-axis", _visual_measure_binding("Qty"))
-        self.assertEqual(self.pairs("Hop"), [("East", 5.0), ("West", 6.0)])
+        self.assertEqual(self.pairs("Hop"), [("West", 6.0), ("East", 5.0)])
         self.remove_and_readd("Hop", "Regions", "Region", "Zone")
-        self.assertEqual(self.pairs("Hop"), [("North", 5.0), ("South", 6.0)])
+        self.assertEqual(self.pairs("Hop"), [("South", 6.0), ("North", 5.0)])
         self.assertEqual(self.visual("Hop")["table_id"], self.ids["Regions"])
 
     def test_inactive_remove_and_swap_axis(self) -> None:
@@ -349,7 +351,7 @@ class Multi2AxisOrderTests(unittest.TestCase):
         self.products_sales()
         self.measure_first("bar", "Related again", "Name")
         self.remove_and_readd("Related again", "Products", "Name", "Category")
-        self.assertEqual(self.pairs("Related again"), [("(Blank)", 10.0), ("Tools", 30.0), ("Toys", 5.0)])
+        self.assertEqual(self.pairs("Related again"), [("Tools", 30.0), ("(Blank)", 10.0), ("Toys", 5.0)])
 
     def test_measure_first_remove_then_fact_column_keeps_working(self) -> None:
         self.products_sales()
@@ -361,7 +363,7 @@ class Multi2AxisOrderTests(unittest.TestCase):
         self.controller.add_field_to_well("X-axis", "ProductID")
         self.assertEqual(self.visual("Fact again")["table_id"], self.ids["Sales"])
         # literal values from base e67665c for the same chart built axis-first on Sales
-        self.assertEqual(self.pairs("Fact again"), [("", 7.0), ("1", 30.0), ("2", 5.0), ("9", 3.0)])
+        self.assertEqual(self.pairs("Fact again"), [("1", 30.0), ("", 7.0), ("2", 5.0), ("9", 3.0)])
 
     def test_measure_first_both_direction_stays_refused(self) -> None:
         self.products_sales(direction="both")

@@ -262,3 +262,24 @@ def test_gauge_without_a_maximum_ends_at_twice_the_value(tmp_path) -> None:
     total = sum(_plain_totals(MULTI_CSV, "Region", "Sales").values())
     data = controller.visualGaugeData("CG013")
     assert data["value"] == total and data["maximum"] == 2 * total
+
+
+@pytest.mark.parametrize("v_type", ["column", "stackedColumn", "stackedBar", "bar100", "column100"])
+def test_a_text_axis_is_sorted_by_the_first_value_field_largest_first(tmp_path, v_type) -> None:
+    """CG-001: a text axis is sorted by the value, largest first, like bar, funnel, treemap and pie (Learn, "Change how a chart is
+    sorted in a Power BI report"; from docs, not measured). The app listed the categories alphabetically."""
+    from test_ux2_chart_axis_wells import _chart, _controller
+
+    controller = _controller(tmp_path, MULTI_CSV)
+    series = _chart(controller, v_type, f"CG001 {v_type}", [("X-axis", "Region"), ("Y-axis", "Sales")])
+    totals = _plain_totals(MULTI_CSV, "Region", "Sales")
+    assert [row["label"] for row in series] == sorted(totals, key=lambda region: -totals[region])
+    assert [row["label"] for row in series] != sorted(totals)  # the rows are not in alphabetical order by chance
+
+
+def test_a_date_axis_keeps_its_ascending_order(tmp_path) -> None:
+    from test_ux2_chart_axis_wells import _chart, _controller
+
+    controller = _controller(tmp_path, "OrderDate,Region,Sales,Cost\n2024-01-05,A,1,1\n2025-02-01,A,9,1\n")
+    series = _chart(controller, "column", "CG001 date", [("X-axis", "OrderDate"), ("Y-axis", "Sales")])
+    assert [row["label"] for row in series] == ["2024", "2025"]  # the 2025 year is larger: a date axis stays ascending

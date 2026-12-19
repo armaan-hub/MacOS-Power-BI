@@ -42,12 +42,14 @@ CLUSTERED_TYPES = ["column", "bar", "line", "area", "funnel"]
 # value (largest first); the measure path orders by label. The legend split keeps each type's own order.
 ALPHA = [("A", 60.0), ("B", 6.0), ("C", 5.0), ("D", 7.0)]
 BY_VALUE = [("A", 60.0), ("D", 7.0), ("B", 6.0), ("C", 5.0)]
+# UX5.5 CG-001: column and a measure on bar and funnel are sorted by value, largest first (Learn, "Change how a chart is sorted";
+# from docs, not measured); line, area, pie and donut on a measure keep their order here
 PLAIN = {
-    ("column", "Sales"): ALPHA, ("column", "measure"): ALPHA,
+    ("column", "Sales"): BY_VALUE, ("column", "measure"): BY_VALUE,
     ("line", "Sales"): ALPHA, ("line", "measure"): ALPHA,
     ("area", "Sales"): ALPHA, ("area", "measure"): ALPHA,
-    ("bar", "Sales"): BY_VALUE, ("bar", "measure"): ALPHA,
-    ("funnel", "Sales"): BY_VALUE, ("funnel", "measure"): ALPHA,
+    ("bar", "Sales"): BY_VALUE, ("bar", "measure"): BY_VALUE,
+    ("funnel", "Sales"): BY_VALUE, ("funnel", "measure"): BY_VALUE,
     ("pie", "Sales"): BY_VALUE, ("pie", "measure"): ALPHA,
     ("donut", "Sales"): BY_VALUE, ("donut", "measure"): ALPHA,
 }
