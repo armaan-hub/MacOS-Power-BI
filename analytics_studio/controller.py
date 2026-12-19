@@ -10906,8 +10906,13 @@ class StudioController(QObject):
         def candidate_for_item(item: dict[str, str]) -> ImportCandidate:
             if item_matches_candidate(item):
                 return deepcopy(dialog.candidate)
-            if hasattr(dialog, "options_for_item"):
-                opts = dialog.options_for_item(item)
+            candidate_options = dialog.candidate.options
+            sheet_item = source_kind == "excel" and item.get("kind") not in {"Table", "DefinedName"}
+            if sheet_item and not candidate_options.get("range_ref"):
+                # Another worksheet is read like the previewed one (header row, raw rows for Transform Data).
+                opts = {**candidate_options, "sheet_name": item["name"]}
+            elif hasattr(dialog, "options_for_item"):
+                opts = dialog.options_for_item(item, transform=dialog.selected_action == "transform")
             elif source_kind == "sqlite":
                 opts = {**dialog.candidate.options, "table_name": item["name"]}
             else:

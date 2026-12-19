@@ -666,3 +666,30 @@ def test_transform_path_import_gets_source_and_navigation_for_parquet(qapp, root
     seen = harness.run(harness.controller(), path, kind="parquet", action="transform")
     labels = next(iter(seen["queries"].values()))["labels"]
     assert labels == ["Source", "Navigation"]
+
+
+def test_ticking_two_sheets_and_a_table_then_transform_data_stages_each_with_the_import_steps(qapp, root):
+    path = _book(root)
+    controller = _controller(qapp, root)
+    staged: dict = {}
+
+    def fake_transform(self, pending_source=None, pending_sources=None, **kwargs):
+        staged["sources"] = pending_sources
+        return True
+
+    def drive(dialog):
+        _click_select_multiple(qapp, dialog)
+        _click_tick(qapp, dialog, "Data", "Sheet")
+        _click_tick(qapp, dialog, "My Sheet", "Sheet")
+        _click_tick(qapp, dialog, "SalesTable", "Table")
+
+    with patch.object(type(controller), "transform_data_dialog", new=fake_transform):
+        seen = _import(qapp, controller, path, drive, action="transform", expected_kind="excel")
+    assert seen["result"] is True, seen["messages"]
+    records = {record["query_name"]: record for _cand, record in staged["sources"]}
+    assert set(records) == {"Data", "My Sheet", "SalesTable"}
+    for name in ("Data", "My Sheet"):  # a sheet starts from raw rows with Promoted Headers and Changed Type, as before
+        assert records[name]["parser_options"].get("raw_rows") is True
+        assert [step["op"] for step in records[name]["transform_steps"]] == ["promote_headers", "transform_column_types"]
+    assert records["SalesTable"]["parser_options"]["range_ref"] == "A1:B7"
+    assert records["SalesTable"]["transform_steps"] == []

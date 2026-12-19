@@ -643,8 +643,10 @@ class FileImportPreviewDialog(QDialog):
             return dict(info)
         return {"kind": "Sheet", "name": item.text(0)}
 
-    def options_for_item(self, item: dict[str, str]) -> dict[str, Any]:
-        """Parser options that import one Navigator item with the header settings the dialog shows (UX6.4)."""
+    def options_for_item(self, item: dict[str, str], *, transform: bool = False) -> dict[str, Any]:
+        """Parser options that import one Navigator item with the header settings the dialog shows (UX6.4).
+
+        ``transform`` (Transform Data): a worksheet starts from raw rows when the Advanced options say so, as the previewed one does."""
         options = dict(self._base_options)
         if self._kind == "sqlite":
             options["table_name"] = item["name"]
@@ -665,6 +667,8 @@ class FileImportPreviewDialog(QDialog):
                 sheet_name=item["name"],
                 header_row=None if self.header_auto_checkbox.isChecked() else self.header_row_spin.value(),
             )
+            if transform and self.allow_transform and self.transform_raw_rows_checkbox.isChecked():
+                options.update(header_row=None, raw_rows=True)
         return options
 
     def _set_action_buttons_enabled(self, enabled: bool) -> None:
