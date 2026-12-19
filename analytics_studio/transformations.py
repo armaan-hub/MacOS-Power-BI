@@ -215,6 +215,9 @@ from analytics_studio.power_query_values import (
     cell_key,
     cell_to_text,
     is_cell_error,
+    NestedList,
+    NestedRecord,
+    NestedTable,
     is_nested_cell,
     is_supported_cell_value,
 )
@@ -377,6 +380,11 @@ _STEP_FIELDS: dict[str, set[str]] = {
     "fill_down": {"op", "columns"},
     "fill_up": {"op", "columns"},
     "duplicate_column": {"op", "column", "new_name"},
+    # UX6.3: nested cells (Record / List / Table) of a JSON or XML source.
+    "expand_record_column": {"op", "column", "fields", "new_names"},
+    "expand_table_column": {"op", "column", "fields", "new_names"},
+    "expand_list_to_rows": {"op", "column"},
+    "extract_list_values": {"op", "column", "delimiter"},
     "group_by": {"op", "columns", "aggregations"},
     "unpivot_columns": {"op", "columns", "attribute_name", "value_name"},
     "unpivot_other_columns": {"op", "columns", "attribute_name", "value_name"},
@@ -733,6 +741,29 @@ def validate_steps(
                 seen_type_columns.add(pair[0])
                 checked_pairs.append([pair[0], pair[1]])
             step = {**step, "columns": checked_pairs}
+        elif op in {"expand_record_column", "expand_table_column"}:
+            if set(step) != _STEP_FIELDS[op]:
+                raise TransformationError(f"Transformation step {index} has missing or unsupported fields.")
+            fields, new_names = step["fields"], step["new_names"]
+            if (
+                not isinstance(step["column"], str) or not step["column"].strip()
+                or not isinstance(fields, list) or not fields
+                or not isinstance(new_names, list) or len(new_names) != len(fields)
+                or any(not isinstance(item, str) or not item for item in [*fields, *new_names])
+                or len(set(fields)) != len(fields) or len(set(new_names)) != len(new_names)
+            ):
+                raise TransformationError(
+                    f"Transformation step {index} needs a column, its field names and one new name per field."
+                )
+        elif op == "expand_list_to_rows":
+            if set(step) != _STEP_FIELDS[op] or not isinstance(step["column"], str) or not step["column"].strip():
+                raise TransformationError(f"Transformation step {index} needs a column name.")
+        elif op == "extract_list_values":
+            if (
+                set(step) != _STEP_FIELDS[op] or not isinstance(step["column"], str) or not step["column"].strip()
+                or not isinstance(step["delimiter"], str)
+            ):
+                raise TransformationError(f"Transformation step {index} needs a column name and a delimiter.")
         elif op == "duplicate_column":
             column = step["column"]
             new_name = step["new_name"]
@@ -1685,6 +1716,10 @@ def _apply_transformations(
             result = _duplicate_column(result, step["column"], step["new_name"])
             _check_candidate_limits(result.headers, result.rows)
             continue
+        if op in {"expand_record_column", "expand_table_column", "expand_list_to_rows", "extract_list_values"}:
+            result = _expand_nested_column(result, step)
+            _check_candidate_limits(result.headers, result.rows)
+            continue
         if op == "merge_columns":
             result = _merge_columns(
                 result,
@@ -2270,6 +2305,16 @@ def column_types_after_steps(
             types = {header: types[header] for header in reordered_headers}
         elif op == "duplicate_column":
             types[step["new_name"]] = types.get(step["column"], "text")
+        elif op in {"expand_record_column", "expand_table_column"}:
+            # Power Query: the expanded columns are type any until a Changed Type step (from docs, not measured).
+            position = list(types).index(step["column"]) if step["column"] in types else len(types)
+            items = [(key, value) for key, value in types.items() if key != step["column"]]
+            items[position:position] = [(name, "any") for name in step["new_names"]]
+            types = dict(items)
+        elif op == "expand_list_to_rows":
+            types[step["column"]] = "any"
+        elif op == "extract_list_values":
+            types[step["column"]] = "text"
         elif op == "add_index_column":
             types[step["new_name"]] = "whole_number"
         elif op == "merge_columns":
@@ -2445,6 +2490,8 @@ def column_types_after_steps(
             header_count += len(step["positions"]) - 1
         elif op in {"split_column_by_each_delimiter", "split_column_by_characters"}:
             header_count = None
+        elif op in {"expand_record_column", "expand_table_column"} and header_count is not None:
+            header_count += len(step["new_names"]) - 1
         elif op == "group_by":
             header_count = len(step["columns"]) + len(step["aggregations"])
         elif op == "unpivot_columns" and header_count is not None:
@@ -3804,6 +3851,88 @@ def _fill_values(
             elif has_source_value:
                 row[column] = source_value
     return candidate
+
+
+def _expand_nested_column(candidate: ImportCandidate, step: dict[str, Any]) -> ImportCandidate:
+    """UX6.3: Table.ExpandRecordColumn / ExpandTableColumn / ExpandListColumn and the list "Extract Values" over nested cells.
+
+    Rules follow the measured engine (analytics_studio/m_engine/table_fns.py): a null cell gives null in every new
+    column; a record field the record lacks is null; a null or empty table or list keeps the row once with nulls; a
+    nested table with n rows gives n rows. The new columns take the place of the expanded one.
+    """
+    op = step["op"]
+    column = step["column"]
+    position = _column_index(candidate.headers, column)
+
+    def refuse(value: Any, wanted: str) -> TransformationError:
+        return TransformationError(f"Column {column!r} holds a value that is not a {wanted}; it cannot be expanded.")
+
+    def check_size(count: int, width: int) -> None:
+        if count > MAX_DATA_ROWS:
+            raise TransformationError(f"Expanding {column!r} exceeds the {MAX_DATA_ROWS:,}-row limit.")
+        if count * width > MAX_CELLS:
+            raise TransformationError(f"Expanding {column!r} exceeds the {MAX_CELLS:,}-cell limit.")
+
+    if op in {"expand_list_to_rows", "extract_list_values"}:
+        rows: list[dict[str, Any]] = []
+        for row in candidate.rows:
+            cell = row[column]
+            if cell is not None and not is_cell_error(cell) and not isinstance(cell, NestedList):
+                raise refuse(cell, "list")
+            if op == "extract_list_values":
+                joined = lineaged_row(row, row)
+                if isinstance(cell, NestedList):
+                    if any(is_nested_cell(item) for item in cell):
+                        raise TransformationError(
+                            f"Column {column!r} holds lists of lists or records; Extract Values needs plain values."
+                        )
+                    joined[column] = step["delimiter"].join(cell_to_text(item) for item in cell)
+                rows.append(joined)
+                continue
+            items = list(cell) if isinstance(cell, NestedList) and cell else [cell if cell is not None else None]
+            if isinstance(cell, NestedList) and not cell:
+                items = [None]  # measured (engine): an empty list keeps the row once with null
+            check_size(len(rows) + len(items), len(candidate.headers))
+            for item in items:
+                expanded = lineaged_row(row, row)
+                expanded[column] = item
+                rows.append(expanded)
+        return ImportCandidate(
+            kind=candidate.kind, headers=list(candidate.headers), rows=rows, options=candidate.options,
+            notices=candidate.notices, source_id=candidate.source_id,
+        )
+
+    fields, new_names = step["fields"], step["new_names"]
+    others = [header for header in candidate.headers if header != column]
+    clash = [name for name in new_names if name in others]
+    if clash:
+        raise TransformationError(f"Cannot expand {column!r}: column {clash[0]!r} already exists.")
+    headers = [*candidate.headers[:position], *new_names, *candidate.headers[position + 1:]]
+    rows = []
+    for row in candidate.rows:
+        cell = row[column]
+        if cell is None:
+            pieces: list[list[Any]] = [[None] * len(fields)]
+        elif is_cell_error(cell):
+            pieces = [[cell] * len(fields)]
+        elif op == "expand_record_column":
+            if not isinstance(cell, NestedRecord):
+                raise refuse(cell, "record")
+            pieces = [[cell.get(field) for field in fields]]
+        else:
+            if not isinstance(cell, NestedTable):
+                raise refuse(cell, "table")
+            pieces = [[nested.get(field) for field in fields] for nested in cell] or [[None] * len(fields)]
+        check_size(len(rows) + len(pieces), len(headers))
+        for piece in pieces:
+            values = {key: value for key, value in row.items() if key != column}
+            values.update(zip(new_names, piece))
+            ordered = {header: values[header] for header in headers}
+            rows.append(lineaged_row(ordered, row))
+    return ImportCandidate(
+        kind=candidate.kind, headers=headers, rows=rows, options=candidate.options,
+        notices=candidate.notices, source_id=candidate.source_id,
+    )
 
 
 def _duplicate_column(

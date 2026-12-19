@@ -1707,6 +1707,8 @@ def _parse_table_call(
     if function == "Table.ExpandListColumn":
         _expect_count(function, arguments, 2)
         column = _parse_string(arguments[1])
+        if _parse_name(arguments[0].strip()).casefold() == previous_name.casefold() and not _CALL.fullmatch(arguments[0].strip()):
+            return [{"op": "expand_list_to_rows", "column": column}]  # UX6.3: a List column of a nested source
         return [_parse_split_to_rows(arguments[0], previous_name, column)]
     if not function.startswith("Table."):
         raise PowerQueryMScriptError(f"{function} is not in the supported local M subset.")
@@ -2001,6 +2003,10 @@ def _parse_table_call(
         steps = []
         for transform in _parse_transform_list(args[0]):
             column, operation_expression = transform[:2]
+            extract = _EXTRACT_LIST_VALUES.fullmatch(operation_expression.strip())
+            if extract is not None and len(transform) in {2, 3}:  # UX6.3: List column, Extract Values
+                steps.append({"op": "extract_list_values", "column": column, "delimiter": _parse_string(extract.group(1))})
+                continue
             if operation_expression in operation_map:
                 if len(transform) == 3 and _parse_type(transform[2]) != "text":
                     raise PowerQueryMScriptError(
@@ -2039,6 +2045,15 @@ def _parse_table_call(
         if len(args) == 4 and _parse_type(args[3]) != "whole_number":
             raise PowerQueryMScriptError("The local index column must use Int64.Type.")
         return [{"op": "add_index_column", "new_name": name, "start": start, "increment": increment}]
+    if function in {"Table.ExpandRecordColumn", "Table.ExpandTableColumn"}:  # UX6.3
+        if len(args) not in {2, 3}:
+            raise PowerQueryMScriptError(f"{function} accepts a column, its field names and optional new names.")
+        fields = _parse_string_list(args[1])
+        new_names = _parse_string_list(args[2]) if len(args) == 3 else list(fields)
+        return [{
+            "op": "expand_record_column" if function == "Table.ExpandRecordColumn" else "expand_table_column",
+            "column": _parse_string(args[0]), "fields": fields, "new_names": new_names,
+        }]
     if function == "Table.DuplicateColumn":
         _expect_count(function, args, 2)
         return [{"op": "duplicate_column", "column": _parse_string(args[0]), "new_name": _parse_string(args[1])}]
@@ -3363,6 +3378,19 @@ def _step_to_m_call(
         return f"Table.AddIndexColumn({previous}, {_m_string(step['new_name'])}, {step['start']}, {step['increment']}, Int64.Type)"
     if op == "duplicate_column":
         return f"Table.DuplicateColumn({previous}, {_m_string(step['column'])}, {_m_string(step['new_name'])})"
+    if op in {"expand_record_column", "expand_table_column"}:  # UX6.3
+        function = "Table.ExpandRecordColumn" if op == "expand_record_column" else "Table.ExpandTableColumn"
+        return (
+            f"{function}({previous}, {_m_string(step['column'])}, "
+            f"{_m_string_list(step['fields'])}, {_m_string_list(step['new_names'])})"
+        )
+    if op == "expand_list_to_rows":
+        return f"Table.ExpandListColumn({previous}, {_m_string(step['column'])})"
+    if op == "extract_list_values":
+        return (
+            f"Table.TransformColumns({previous}, {{{{{_m_string(step['column'])}, "
+            f"each Text.Combine(List.Transform(_, Text.From), {_m_string(step['delimiter'])}), type text}}}})"
+        )
     if op in {"fill_down", "fill_up"}:
         function = "Table.FillDown" if op == "fill_down" else "Table.FillUp"
         return f"{function}({previous}, {_m_string_list(step['columns'])})"
@@ -3814,6 +3842,9 @@ def _m_dynamic_split_count(previous_name: str, column: str, delimiter: str) -> s
 
 def _m_name_reference(name: str) -> str:
     return name if _is_regular_identifier(name) else _m_quoted_name(name)
+
+
+_EXTRACT_LIST_VALUES = re.compile(r"each\s+Text\.Combine\(\s*List\.Transform\(\s*_\s*,\s*Text\.From\s*\)\s*,\s*(\".*\")\s*\)", re.DOTALL)
 
 
 def _parse_split_to_rows(

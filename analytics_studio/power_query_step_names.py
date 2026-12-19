@@ -66,6 +66,10 @@ _STEP_NAMES: dict[str, str] = {
     "transpose_table": "Transposed Table",
     "add_index_column": "Added Index",
     "duplicate_column": "Duplicated Column",
+    "expand_record_column": "Expanded Column",  # UX6.3: power_bi_step_name adds the column ("Expanded address")
+    "expand_table_column": "Expanded Column",
+    "expand_list_to_rows": "Expanded Column",
+    "extract_list_values": "Extracted Values",
     "fill_down": "Filled Down",
     "fill_up": "Filled Up",
 }
@@ -76,6 +80,8 @@ def power_bi_step_name(step: dict[str, Any]) -> str:
     op = str(step.get("op", ""))
     if op == "split_column_by_characters" and step.get("mode") not in {"right", "repeat"}:
         return "Split Column by Character Transition"  # from docs, not measured
+    if op in {"expand_record_column", "expand_table_column", "expand_list_to_rows"}:
+        return f"Expanded {step.get('column', 'Column')}"  # Power BI names the step after the column (from docs)
     if op == "transform_column_function":
         from analytics_studio.pq_column_commands import COMMANDS
 

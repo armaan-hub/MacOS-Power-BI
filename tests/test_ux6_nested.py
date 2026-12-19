@@ -140,3 +140,87 @@ def test_xml_irregular_records_and_mixed_content_still_refused(tmp_path):
     ):
         with pytest.raises(FileImportError):
             parse_file(_write(tmp_path, name, xml))
+
+
+# ---------------------------------------------------------------- Part B: the expand steps
+
+from analytics_studio.power_query_m import parse_m_script, steps_to_m_script  # noqa: E402
+from analytics_studio.transformations import (  # noqa: E402
+    TransformationError,
+    apply_transformations,
+    column_types_after_steps,
+)
+
+
+def _json_candidate(tmp_path, records):
+    return parse_file(_write(tmp_path, "x.json", json.dumps(records)))
+
+
+def test_expand_record_column_makes_address_city_and_zip(tmp_path):
+    records = [{"id": i + 1, "address": {"city": f"City{i + 1}", "zip": 1000 + i}, "n": i} for i in range(4)]
+    records[2]["address"] = None
+    records[3]["address"] = {"city": "Only"}
+    steps = [{"op": "expand_record_column", "column": "address", "fields": ["city", "zip"],
+              "new_names": ["address.city", "address.zip"]}]
+    result = apply_transformations(_json_candidate(tmp_path, records), steps)
+    assert result.headers == ["id", "address.city", "address.zip", "n"]  # the new columns take the old column's place
+    assert [dict(row) for row in result.rows] == [
+        {"id": 1, "address.city": "City1", "address.zip": 1000, "n": 0},
+        {"id": 2, "address.city": "City2", "address.zip": 1001, "n": 1},
+        {"id": 3, "address.city": None, "address.zip": None, "n": 2},   # null record -> null (measured r7_tbl_nullrow)
+        {"id": 4, "address.city": "Only", "address.zip": None, "n": 3},  # missing field -> null (measured r7_ac_rec_missing)
+    ]
+    types = column_types_after_steps(["id", "address", "n"], steps)
+    assert list(types) == ["id", "address.city", "address.zip", "n"] and types["address.city"] == "any"
+
+
+def test_expand_table_column_gives_one_row_per_nested_row(tmp_path):
+    xml = "<orders>" + "".join(
+        f'<order id="{i + 1}"><customer>c{i + 1}</customer><item>a{i + 1}</item><item>b{i + 1}</item></order>' for i in range(3)
+    ) + "</orders>"
+    candidate = parse_file(_write(tmp_path, "o.xml", xml))
+    steps = [{"op": "expand_table_column", "column": "item", "fields": ["Element:Text"], "new_names": ["item.Element:Text"]}]
+    result = apply_transformations(candidate, steps)
+    assert result.headers == ["customer", "item.Element:Text", "Attribute:id"]
+    expected = []
+    for i in range(1, 4):
+        for letter in "ab":
+            expected.append({"customer": f"c{i}", "item.Element:Text": f"{letter}{i}", "Attribute:id": str(i)})
+    assert [dict(row) for row in result.rows] == expected
+
+
+def test_expand_list_to_rows_and_extract_values(tmp_path):
+    records = [{"id": 1, "tags": ["a", "b"]}, {"id": 2, "tags": []}, {"id": 3, "tags": None}, {"id": 4, "tags": ["c"]}]
+    candidate = _json_candidate(tmp_path, records)
+    rows = apply_transformations(candidate, [{"op": "expand_list_to_rows", "column": "tags"}])
+    assert [(row["id"], row["tags"]) for row in rows.rows] == [(1, "a"), (1, "b"), (2, None), (3, None), (4, "c")]
+    joined = apply_transformations(
+        _json_candidate(tmp_path, records), [{"op": "extract_list_values", "column": "tags", "delimiter": ";"}]
+    )
+    assert [(row["id"], row["tags"]) for row in joined.rows] == [(1, "a;b"), (2, ""), (3, None), (4, "c")]
+
+
+def test_expand_refuses_a_non_record_cell_and_a_name_clash(tmp_path):
+    candidate = _json_candidate(tmp_path, [{"id": 1, "a": {"x": 1}}, {"id": 2, "a": 5}])
+    step = {"op": "expand_record_column", "column": "a", "fields": ["x"], "new_names": ["a.x"]}
+    with pytest.raises(TransformationError):
+        apply_transformations(candidate, [step])
+    clash = {**step, "new_names": ["id"]}
+    with pytest.raises(TransformationError):
+        apply_transformations(_json_candidate(tmp_path, [{"id": 1, "a": {"x": 1}}]), [clash])
+
+
+@pytest.mark.parametrize("steps, text", [
+    ([{"op": "expand_record_column", "column": "address", "fields": ["city", "zip"], "new_names": ["address.city", "address.zip"]}],
+     'Table.ExpandRecordColumn(Source, "address", {"city", "zip"}, {"address.city", "address.zip"})'),
+    ([{"op": "expand_table_column", "column": "item", "fields": ["Element:Text"], "new_names": ["item.Element:Text"]}],
+     'Table.ExpandTableColumn(Source, "item", {"Element:Text"}, {"item.Element:Text"})'),
+    ([{"op": "expand_list_to_rows", "column": "tags"}], 'Table.ExpandListColumn(Source, "tags")'),
+    ([{"op": "extract_list_values", "column": "tags", "delimiter": ";"}],
+     'Table.TransformColumns(Source, {{"tags", each Text.Combine(List.Transform(_, Text.From), ";"), type text}})'),
+])
+def test_expand_steps_write_m_and_parse_it_back(steps, text):
+    script = steps_to_m_script(steps, "Q")
+    assert text in script
+    assert parse_m_script(script, "Q") == steps
+    assert "Expanded" in script or "Extracted Values" in script
