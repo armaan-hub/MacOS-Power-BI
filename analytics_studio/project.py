@@ -1584,6 +1584,10 @@ def validate_project(value: Any) -> dict[str, Any]:
             if "legend_position" in visual:
                 if visual["legend_position"] not in {"top", "bottom"}:
                     raise ProjectFileError("Report visual legend_position must be top or bottom.")
+            if "sort_by" in visual and visual["sort_by"] not in {"value", "category"}:
+                raise ProjectFileError("Report visual sort_by must be value or category.")
+            if "sort_order" in visual and visual["sort_order"] not in {"desc", "asc"}:
+                raise ProjectFileError("Report visual sort_order must be desc or asc.")
             if "background_transparency" in visual:
                 trans = visual["background_transparency"]
                 if isinstance(trans, bool) or not isinstance(trans, (int, float)) or not (0 <= trans <= 100):

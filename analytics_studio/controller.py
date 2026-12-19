@@ -619,6 +619,10 @@ _PIE_LEGEND_SYNC_TYPES = frozenset({
 # UX5.5 CG-001: these types sort a text axis by the first value field, largest first (bar, funnel, treemap did already, but a
 # measure on them was sorted by label)
 _VALUE_SORTED_TYPES = frozenset({"column", "stackedColumn", "stackedBar", "bar100", "column100", "bar", "funnel", "treemap"})
+# UX4.6: the visual types whose rows follow the saved "sort_by" / "sort_order" (Sort axis menu in the visual header)
+_USER_SORTABLE_TYPES = frozenset({"column", "bar", "line", "area", "pie", "donut", "stackedColumn", "stackedBar", "bar100", "column100"})
+_SORT_BY_CHOICES = frozenset({"value", "category"})
+_SORT_ORDER_CHOICES = frozenset({"desc", "asc"})
 _STACKED_CATEGORY_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})  # UX5.5 CG-003
 # UX5.5 CG-002: these clustered types draw one series per value field (a category and two or more Y-axis fields)
 _CLUSTERED_CATEGORY_VALUE_TYPES = frozenset({"column", "bar", "line", "area"})
@@ -22313,6 +22317,11 @@ class StudioController(QObject):
             if normalized not in {"top", "bottom"}:
                 self._set_status("Choose a legend position of top or bottom.")
                 return
+        elif property_key in {"sort_by", "sort_order"}:  # UX4.6: Sort axis in the visual header
+            normalized = str(value)
+            if normalized not in (_SORT_BY_CHOICES if property_key == "sort_by" else _SORT_ORDER_CHOICES):
+                self._set_status("Choose how to sort this visual.")
+                return
         elif property_key == "background_transparency":
             if isinstance(value, bool):
                 self._set_status("Enter a transparency between 0 and 100.")
@@ -24351,9 +24360,57 @@ class StudioController(QObject):
         series = self._generate_dynamic_visual_series_unsorted(
             visual_name, include_highlights=include_highlights, value_well=value_well, small_value=small_value,
         )
+        user_sorted = self._sort_series_by_user_choice(visual_name, series, value_well=value_well)
+        if user_sorted is not None:
+            return user_sorted
         return self._sort_series_by_value_default(
             visual_name, series, include_highlights=include_highlights, value_well=value_well, small_value=small_value,
         )
+
+    def _sort_series_by_user_choice(
+        self,
+        visual_name: str,
+        series: list[dict[str, object]],
+        *,
+        value_well: str | None,
+    ) -> list[dict[str, object]] | None:
+        """UX4.6: the visual's saved Sort axis choice ("sort_by" value or category, "sort_order" desc or asc).
+
+        None when the visual has no choice (or the type does not sort), so the default order above stays as it was.
+        Sort by category keeps the unsorted order (model sort order, date order or alphabetical) for ascending and
+        reverses it for descending; sort by value orders by the first value field (Power BI "Sort axis" menu,
+        Learn "Change how a chart is sorted in a Power BI report"; from docs, not measured)."""
+        page = self._active_page()
+        visual = next((v for v in (page or {}).get("visuals", []) if isinstance(v, dict) and v.get("title") == visual_name), None)
+        if not visual or visual.get("type") not in _USER_SORTABLE_TYPES:
+            return None
+        sort_by, sort_order = visual.get("sort_by"), visual.get("sort_order")
+        if sort_by not in _SORT_BY_CHOICES or sort_order not in _SORT_ORDER_CHOICES:
+            return None
+        if value_well not in (None, "Y-axis"):
+            return None
+        descending = sort_order == "desc"
+        fields = visual.get("fields", {})
+        if sort_by == "category":
+            base = list(series)
+            if visual.get("type") not in {"column", "area", "line"}:
+                # these types come out of the engine largest first, so the category order is made here (a column with a
+                # model sort order keeps that order, as the engine already gives it)
+                bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+                axis_well = "Legend" if visual.get("type") in {"pie", "donut"} else "X-axis"
+                binding = _visual_well_binding(fields.get(axis_well, []), bound_table_id)
+                if not binding or self._column_sort_orders.get((binding[0], binding[1])) is None:
+                    base.sort(key=lambda row: (str(row.get("label", "")).casefold(), str(row.get("label", ""))))
+            return list(reversed(base)) if descending else base
+        several_values = len(fields.get("Y-axis", [])) >= 2 and not fields.get("Legend")
+
+        def value_of(row: dict[str, object]) -> float:
+            segments = row.get("segments")
+            if several_values and isinstance(segments, list) and segments:
+                return float(segments[0].get("value") or 0)
+            return float(row.get("value") or 0)
+
+        return sorted(series, key=value_of, reverse=descending)
 
     def _sort_series_by_value_default(
         self,
