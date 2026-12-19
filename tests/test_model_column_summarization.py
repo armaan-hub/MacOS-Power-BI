@@ -250,11 +250,12 @@ class ModelColumnSummarizationTests(unittest.TestCase):
                     visual["field_aggregations"]["Amount"], aggregation
                 )
 
+        # order: largest first by the first value (Learn 'Change how a chart is sorted', from docs, not measured; UX5.5 CG-001)
         self.assertEqual(
             controller.visualSeries("Chart average"),
             [
-                {"label": "North", "value": 3.0},
                 {"label": "South", "value": 6.0},
+                {"label": "North", "value": 3.0},
             ],
         )
         self.assertEqual(
@@ -546,9 +547,9 @@ class ModelColumnSummarizationTests(unittest.TestCase):
         self.assertEqual(visual["field_aggregations"]["Amount"], "sum")
         self.assertEqual(
             controller.visualSeries("Calculated collision"),
-            [
-                {"label": "North", "value": 4.0},
+            [  # order: largest first by the first value (Learn 'Change how a chart is sorted', from docs, not measured; UX5.5 CG-001)
                 {"label": "South", "value": 8.0},
+                {"label": "North", "value": 4.0},
             ],
         )
 

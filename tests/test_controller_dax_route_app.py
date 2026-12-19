@@ -2257,7 +2257,8 @@ def test_a_quote_in_the_table_name_and_a_bracket_in_a_column_name_work_everywher
             for row in rows:
                 if keep(row):
                     sums[key(row)] = sums.get(key(row), 0) + row[3]
-            return [{"label": label, "value": float(sums[label])} for label in sorted(sums, key=str.casefold)]
+            # order: largest first by the first value (Learn 'Change how a chart is sorted', from docs, not measured; UX5.5 CG-001)
+            return [{"label": label, "value": float(sums[label])} for label in sorted(sums, key=lambda k: (-sums[k], k.casefold()))]
 
         # the measure names the table with a quote
         assert store.create_measure("Total Qty", "SUM('o''brien sales'[qty])") is True, store.statusMessage
