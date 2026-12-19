@@ -1432,3 +1432,7 @@ Open: matrix scale across the whole field, table scale over all rows, default co
 ## 13.231 UX4.8 Close-out (2026-12-19, iteration 548)
 Sweep 172 PASS / 11 GAP / 0 CRASH, journeys 282 PASS / 2 FAIL (j06 chart_matrix_drawn flake), audit lists marked after UX4 (UI 26 FIXED / 5 CHANGED, chart 14 FIXED / 5 CHANGED, transfer 11 FIXED / 7 OPEN / 2 KEPT; commit d4142c98), .dmg built, frozen app 141 PASS / 1 FAIL (same flake), user check list written.
 Open: see HANDOFF.md iteration 548 (DT-011/012, DT-016..020, Small multiples on 8 types, NEW-9, NEW-11, NEW-12, NEW-13, j06 flake). Docs only, no gate.
+
+## 13.233 UX6.1 UX5 leftovers (2026-12-19, iteration 549)
+Cleaning sweep PASS 586 / GAP 1 / CRASH 0 (was 583 / 3), chart sweep GAP 51 -> 50 full at round 1, about 24 after rounds 2-4 (slice verified); gate PASSED (117360 pytest, 240 journeys), Thinker PASS, j06 ribbon/scatter/table baselines re-accepted.
+Open: e15 sweep expectation (ticked order), CL-009/010/012/013/014/015/022, CG-005/012/015, matrix_S03, table_S13/matrix_S13 resize; details in HANDOFF.md iteration 549.
