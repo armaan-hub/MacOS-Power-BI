@@ -6136,6 +6136,49 @@ class StudioController(QObject):
 
         return count_paths(dimension_id, frozenset({dimension_id})) == 1
 
+    def _related_dimension_link(self, dimension_id: str, fact_id: str) -> tuple[str, str] | None:
+        """UX8.2 D27: (dimension key column, fact key column) of the one active direct relationship that lets the dimension table
+        filter the fact table, whichever way it was saved (one-to-many from the dimension, or many-to-one from the fact), when
+        no second active path joins the two tables. None otherwise."""
+        relationships = self._project.get("model", {}).get("relationships", [])
+        direct: list[tuple[str, str]] = []
+        adjacency: dict[str, list[str]] = defaultdict(list)
+        for relationship in relationships:
+            if not isinstance(relationship, dict) or not relationship.get("is_active", True):
+                continue
+            from_id, to_id = str(relationship.get("from_table_id", "")), str(relationship.get("to_table_id", ""))
+            directions = relationship_filter_directions(relationship)
+            if "from_to" in directions:
+                adjacency[from_id].append(to_id)
+            if "to_from" in directions:
+                adjacency[to_id].append(from_id)
+            cardinality = relationship.get("cardinality")
+            if cardinality == "one_to_many":
+                one_id, one_column, many_id, many_column = from_id, relationship.get("from_column"), to_id, relationship.get("to_column")
+                propagates = "from_to" in directions
+            elif cardinality == "many_to_one":
+                one_id, one_column, many_id, many_column = to_id, relationship.get("to_column"), from_id, relationship.get("from_column")
+                propagates = "to_from" in directions
+            else:
+                continue
+            if one_id == dimension_id and many_id == fact_id and propagates:
+                direct.append((str(one_column), str(many_column)))
+        if len(direct) != 1:
+            return None
+
+        def count_paths(current: str, visited: frozenset[str]) -> int:
+            if current == fact_id:
+                return 1
+            count = 0
+            for neighbor in adjacency.get(current, []):
+                if neighbor not in visited:
+                    count += count_paths(neighbor, visited | {neighbor})
+                    if count > 1:
+                        return 2
+            return count
+
+        return direct[0] if count_paths(dimension_id, frozenset({dimension_id})) == 1 else None
+
     def _chart_related_plan(
         self, visual: dict[str, Any], well_name: str, field_table_id: str, bound_table_id: str,
     ) -> str | None:
@@ -6152,7 +6195,6 @@ class StudioController(QObject):
         dimension_wells = ("Legend",) if visual_type in {"pie", "donut"} else ("X-axis", "Legend")
         value_well = "Y-axis"
         fields = visual.get("fields", {})
-        relationships = self._project.get("model", {}).get("relationships", [])
 
         def plain_columns_of(wells: list[str], table_id: str) -> bool:
             for name in wells:
@@ -6170,14 +6212,14 @@ class StudioController(QObject):
             values = fields.get(value_well, []) or []
             if not values or not plain_columns_of([value_well], bound_table_id):
                 return None
-            if self._single_direct_path(field_table_id, bound_table_id, relationships):
+            if self._related_dimension_link(field_table_id, bound_table_id) is not None:
                 return "dimension"
             return None
         if well_name == value_well:
             existing = [item for name in dimension_wells for item in fields.get(name, []) or []]
             if not existing or fields.get(value_well) or not plain_columns_of(list(dimension_wells), bound_table_id):
                 return None
-            if self._single_direct_path(bound_table_id, field_table_id, relationships):
+            if self._related_dimension_link(bound_table_id, field_table_id) is not None:
                 return "fact"
         return None
 
@@ -6190,24 +6232,16 @@ class StudioController(QObject):
         dimension_column: str,
     ) -> tuple[list[dict[str, Any]], str] | None:
         """UX8.2 D27: the visual's rows with the dimension column joined in over the saved relationship (the one active
-        direct one-to-many link from the dimension to the fact table). Fact rows with no dimension row get a blank member.
+        direct one-to-many link between the two tables, saved from either side). Fact rows with no dimension row get a blank member.
 
         Returns (rows, column name in those rows) or None when the relationship is gone or its keys cannot be compared.
         """
-        relationships = self._project.get("model", {}).get("relationships", [])
-        if not self._single_direct_path(dimension_table_id, fact_table_id, relationships):
-            return None
-        link = next((
-            item for item in relationships
-            if item.get("is_active", True) and str(item.get("from_table_id", "")) == dimension_table_id
-            and str(item.get("to_table_id", "")) == fact_table_id and item.get("cardinality") == "one_to_many"
-            and relationship_filter_directions(item) == ("from_to",)
-        ), None)
+        link = self._related_dimension_link(dimension_table_id, fact_table_id)
         dimension_rows = rows_by_table.get(dimension_table_id)
         if link is None or dimension_rows is None:
             return None
         tables = {str(item.get("id", "")): item for item in self._project.get("model", {}).get("tables", [])}
-        from_column, to_column = str(link.get("from_column", "")), str(link.get("to_column", ""))
+        from_column, to_column = link
         from_type = str(tables.get(dimension_table_id, {}).get("column_types", {}).get(from_column, "text"))
         to_type = str(tables.get(fact_table_id, {}).get("column_types", {}).get(to_column, "text"))
         try:

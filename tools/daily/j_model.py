@@ -57,6 +57,20 @@ def d27(d, ctx):
         got = {r[0]: num(r[1]) for r in chart_table(d)}
         ctx.shot()
         ctx.check(got == {k: float(v) for k, v in want.items()}, f"chart data {got}, expected {want}")
+        # UX8.2 (step added to this journey): the Show as table header names the related field, not an object
+        lines = common.text_of(d).splitlines()
+        header: list[str] = []
+        for i, line in enumerate(lines):
+            if "#visualHeader_tableHeader" in line:
+                base = len(line) - len(line.lstrip())
+                for follow in lines[i + 1:]:
+                    if len(follow) - len(follow.lstrip()) <= base:
+                        break
+                    match = re.search(r'QQuickText "([^"]*)" @', follow)
+                    if match:
+                        header.append(match.group(1))
+                break
+        ctx.check(header and header[0] == "customers · Segment", f"the Show as table header reads {header}, expected it to start with 'customers · Segment'")
 
 
 

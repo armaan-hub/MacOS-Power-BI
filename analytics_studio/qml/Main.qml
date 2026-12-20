@@ -2289,12 +2289,12 @@ ApplicationWindow {
                                             readonly property string categoryTitle: {
                                                 const wells = visualInfo ? (visualInfo.fields || {}) : ({})
                                                 const names = wells["X-axis"] || wells["Legend"] || []
-                                                return names.length ? mainWindow.studioController.visualFieldLabel(String(names[0])) : "Category"
+                                                return names.length ? mainWindow.studioController.visualFieldLabel(names[0]) : "Category"
                                             }
                                             readonly property string valueTitle: {
                                                 const wells = visualInfo ? (visualInfo.fields || {}) : ({})
                                                 const names = wells["Y-axis"] || wells["Column Y-axis"] || wells["Values"] || []
-                                                return names.length ? mainWindow.studioController.visualFieldLabel(String(names[0])) : "Value"
+                                                return names.length ? mainWindow.studioController.visualFieldLabel(names[0]) : "Value"
                                             }
                                             function cell(row, segmentLabel) {
                                                 const delegateItem = mainWindow.reportVisualItem(mainWindow.headerVisualId)
@@ -2423,17 +2423,17 @@ ApplicationWindow {
                                                         const fields = modelData.fields || {}
                                                         const well = (modelData.type === "lineClusteredColumn" || modelData.type === "lineStackedColumn") ? "Column Y-axis" : "Y-axis"
                                                         const measures = fields[well] || []
-                                                        return measures.length ? mainWindow.studioController.visualFieldLabel(String(measures[0])) : ""
+                                                        return measures.length ? mainWindow.studioController.visualFieldLabel(measures[0]) : ""
                                                     }
                                                     categoryLabel: {
                                                         const fields = modelData.fields || {}
                                                         const categories = fields["X-axis"] || []
-                                                        return categories.length ? mainWindow.studioController.visualFieldLabel(String(categories[0])) : ""
+                                                        return categories.length ? mainWindow.studioController.visualFieldLabel(categories[0]) : ""
                                                     }
                                                     lineSeriesLabel: {
                                                         const fields = modelData.fields || {}
                                                         const measures = fields["Line Y-axis"] || []
-                                                        return measures.length ? mainWindow.studioController.visualFieldLabel(String(measures[0])) : "Line"
+                                                        return measures.length ? mainWindow.studioController.visualFieldLabel(measures[0]) : "Line"
                                                     }
                                                     notice: mainWindow.studioController.visualNotice(String(modelData.title))
                                                     emptyMessage: {

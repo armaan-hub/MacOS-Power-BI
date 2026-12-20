@@ -64,7 +64,7 @@ class ChartOverRelationshipTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
 
-    def load(self, related: bool = True) -> None:
+    def load(self, related: bool = True, orientation: str = "one_to_many", active: bool = True) -> None:
         tables = {"Customers": _csv("CustomerId,Segment,Region", CUSTOMERS), "Orders": _csv("CustomerId,Amount,Region", ORDERS)}
         for name, text in tables.items():
             path = os.path.join(self.temp_dir.name, f"{name}.csv")
@@ -73,12 +73,13 @@ class ChartOverRelationshipTests(unittest.TestCase):
             self.assertTrue(self.controller._commit_import(path, parse_file(path)))
         for entry in self.controller._table_catalog:
             self.ids[str(entry["name"])] = str(entry["id"])
+        one, many = ("Customers", "Orders") if orientation == "one_to_many" else ("Orders", "Customers")
         self.controller._project["model"]["relationships"] = [{
             "relationship_version": RELATIONSHIP_VERSION, "id": "link-0",
-            "from": "Customers[CustomerId]", "to": "Orders[CustomerId]",
-            "from_table_id": self.ids["Customers"], "from_column": "CustomerId",
-            "to_table_id": self.ids["Orders"], "to_column": "CustomerId",
-            "cardinality": "one_to_many", "cross_filter_direction": "single", "is_active": True,
+            "from": f"{one}[CustomerId]", "to": f"{many}[CustomerId]",
+            "from_table_id": self.ids[one], "from_column": "CustomerId",
+            "to_table_id": self.ids[many], "to_column": "CustomerId",
+            "cardinality": orientation, "cross_filter_direction": "single", "is_active": active,
         }] if related else []
         self.controller.setCurrentView("Report")
 
@@ -110,6 +111,21 @@ class ChartOverRelationshipTests(unittest.TestCase):
                 self.build("column", "Segment x Amount", order)
                 self.assertEqual(self.series("Segment x Amount"), want)
                 self.assertNotIn("bound to another table", self.controller.statusMessage)
+
+    def test_a_relationship_saved_from_the_orders_side_works_the_same(self) -> None:
+        """The Manage relationships dialog saves Orders[CustomerId] -> Customers[CustomerId] as many-to-one (D27's own relationship)."""
+        want = plain_sums_by_segment()
+        for order in ("value-first", "axis-first"):
+            with self.subTest(order=order):
+                self.setUp()
+                self.load(orientation="many_to_one")
+                self.build("column", "Segment x Amount", order)
+                self.assertEqual(self.series("Segment x Amount"), want)
+
+    def test_an_inactive_relationship_keeps_the_refusal_text(self) -> None:
+        self.load(active=False)
+        self.build("column", "Inactive", "value-first")
+        self.assertIn("This visual is bound to another table", self.controller.statusMessage)
 
     def test_bar_line_and_pie_group_through_the_relationship(self) -> None:
         want = plain_sums_by_segment()
