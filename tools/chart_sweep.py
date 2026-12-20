@@ -97,11 +97,12 @@ SHAPES = {
     "S12": "type switch from a clustered column", "S13": "with a Legend field (Channel, 3 values)",
 }
 FILE_OF = {"S01": "base", "S02": "base", "S03": "dates", "S04": "negatives", "S05": "blanks", "S06": "one_row", "S07": "many", "S08": "long",
-           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base", "S16": "base", "S17": "dates"}
+           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base", "S16": "base", "S17": "dates", "S18": "base"}
 # UX6.2 S14: a Small multiples field (Region) on every type that has the well; one row per type, not part of the 13-shape grid (SHAPES), no UI pass
 SM_SHAPE = "S14"
 SS_SHAPE = "S16"  # UX6.5: one row per slicer style (tile, dropdown, single select, select all, search, between number, between date); in-process only
 DR_SHAPE = "S17"  # UX6.6: drill down / up on a date axis (2 years) and on two X-axis fields; in-process only
+AL_SHAPE = "S18"  # UX6.7: Analytics pane lines (constant, average, min, max, median, percentile, trend); in-process only
 PB_SHAPE = "S15"  # UX6.2 Part B rows: stacked combo axis, pie legend with two fields (NEW-9), scatter round ticks (NEW-11)
 SM_TYPES = ["column", "bar", "line", "stackedColumn", "stackedBar", "column100", "bar100", "area", "stackedArea", "area100",
             "lineClusteredColumn", "lineStackedColumn", "ribbon", "scatter"]
@@ -277,6 +278,14 @@ def build_cases() -> list[Case]:
         cases.append(Case("column", DR_SHAPE, [("X-axis", "OrderDate"), ("Y-axis", "Sales")], variant=variant))
     cases.append(Case("bar", DR_SHAPE, [("X-axis", "OrderDate"), ("Y-axis", "Sales")], variant="bar_next"))
     cases.append(Case("column", DR_SHAPE, [("X-axis", "Region"), ("X-axis", "Product"), ("Y-axis", "Sales")], variant="two_fields", file="base"))
+    for t in ("column", "bar", "line"):  # S18 (UX6.7): value lines on the plotted Region totals
+        cases.append(Case(t, AL_SHAPE, [("X-axis", "Region"), ("Y-axis", "Sales")], variant="value_lines"))
+    cases.append(Case("line", AL_SHAPE, [("X-axis", "Region"), ("Y-axis", "Sales")], variant="trend"))
+    cases.append(Case("scatter", AL_SHAPE, [("X-axis", "Sales"), ("Y-axis", "Cost"), ("Details", "Product")], variant="trend"))
+    cases.append(Case("column", AL_SHAPE, [("X-axis", "Region"), ("Y-axis", "Sales")], variant="follows_slicer"))
+    cases.append(Case("column", AL_SHAPE, [("X-axis", "Region"), ("Y-axis", "Sales")], variant="format_and_label"))
+    for t in ("pie", "treemap"):
+        cases.append(Case(t, AL_SHAPE, [("Legend" if t == "pie" else "X-axis", "Region"), ("Y-axis", "Sales")], variant="no_lines"))
     for t in ALL_TYPES:  # S12: type switch from a clustered column of S01
         cases.append(Case(t, "S12", [], variant="switch"))
     return cases
@@ -1043,6 +1052,8 @@ def run_inprocess(files: dict[str, Path], cases: list[Case], report: Report, tmp
                     case_slicer_style(env, case, report)
                 elif case.shape == DR_SHAPE:
                     case_drill(env, case, report)
+                elif case.shape == AL_SHAPE:
+                    case_analytics_lines(env, case, report)
                 else:
                     check_case_inprocess(env, case, report, ui_charts.MESSAGES, cross=case.shape in ("S01", "S13", "S03", "S05", "S07") or case.type_id in ("slicer", "card"))
             except Exception as exc:  # noqa: BLE001 - a sweep reports, it does not stop
@@ -1204,6 +1215,125 @@ def case_drill(env: Env, case: Case, r: Report) -> None:
     picture = "" if pix["ink"] > ink_floor(case.type_id) else env.save_crop(case.id)
     r.check("drill_drawn", pix["ink"] > ink_floor(case.type_id), f"ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""),
             "the drilled chart is drawn")
+
+
+# ------------------------------------------------------------------ S18: Analytics pane lines (UX6.7)
+
+def case_analytics_lines(env: Env, case: Case, r: Report) -> None:
+    """Analytics lines on the plotted points. Expected figures: plain Python on the CSV rows (Region totals of Sales; a scatter's points
+    are the Product sums of Sales and Cost). Power BI: Min / Max / Average / Median over the plotted values, Percentile by linear
+    interpolation, Trend = least squares over the plotted points (from docs, not measured)."""
+    import statistics
+
+    c, v = env.controller, case.variant
+    env.clear()
+    title, _offered, refused = env.add(case)
+    r.check("lines_fields", not refused, "; ".join(refused) or "the wells took their fields", "the chart is built before lines are added")
+    c.selectVisual(title)
+    env.settle(0.2)
+    totals = group_totals(env.rows, "Region", "Sales")
+    values = list(totals.values())
+
+    def percentile(vals: list[float], pct: float) -> float:
+        ordered = sorted(vals)
+        rank = pct / 100 * (len(ordered) - 1)
+        low = int(rank)
+        return ordered[low] + (ordered[min(low + 1, len(ordered) - 1)] - ordered[low]) * (rank - low)
+
+    def got_lines() -> dict[str, dict[str, Any]]:
+        return {str(item["kind"]): item for item in c.visualAnalyticsLines(title)}
+
+    def near(a: Any, b: float) -> bool:
+        return a is not None and abs(float(a) - b) <= 1e-6 * max(1.0, abs(b))
+
+    if v == "no_lines":
+        pane = c.analyticsPane()
+        r.check("lines_empty_state", pane["supported"] is False and "no analytics lines" in str(pane["emptyText"]).lower(), f"pane {pane['emptyText'][:80]}",
+                "a visual type without lines says so in the Analytics pane")
+        c.addAnalyticsLine("average")
+        r.check("lines_refused", "analyticsLines" not in c._drill_visual(title), "no line saved", "a line is not added to a visual type that cannot draw it")
+        return
+    if v == "value_lines":
+        for kind in ("constant", "average", "min", "max", "median", "percentile"):
+            c.addAnalyticsLine(kind)
+        c.setAnalyticsLineProperty(0, "value", 150)
+        c.setAnalyticsLineProperty(5, "value", 75)
+        got = got_lines()
+        want = {"constant": 150.0, "average": sum(values) / len(values), "min": min(values), "max": max(values),
+                "median": statistics.median(values), "percentile": percentile(values, 75)}
+        for kind, expected in want.items():
+            r.check(f"line_{kind}", near(got.get(kind, {}).get("value"), expected), f"drawn {got.get(kind, {}).get('value')}; plain-Python {expected:g}",
+                    f"the {kind} line is taken from the plotted Region totals ({fmt_pairs(totals)})")
+    elif v == "trend" and case.type_id == "line":
+        labels = [str(row["label"]) for row in c.visualSeries(title)]
+        ys = [totals[label] for label in labels]
+        fit = statistics.linear_regression(list(range(len(ys))), ys)
+        c.addAnalyticsLine("trend")
+        item = got_lines().get("trend", {})
+        ok = item.get("ok") and near(item.get("slope"), fit.slope) and near(item.get("intercept"), fit.intercept)
+        r.check("line_trend", bool(ok), f"drawn slope {item.get('slope')}, intercept {item.get('intercept')}; plain-Python {fit.slope:g}, {fit.intercept:g}",
+                "the trend line is the least-squares line over the plotted points (category position 0, 1, 2 ... on a line chart)")
+    elif case.type_id == "scatter":
+        sums: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0])
+        for row in env.rows:
+            sums[row["Product"]][0] += num(row["Sales"]) or 0.0
+            sums[row["Product"]][1] += num(row["Cost"]) or 0.0
+        xs = [pair[0] for pair in sums.values()]
+        ys = [pair[1] for pair in sums.values()]
+        fit = statistics.linear_regression(xs, ys)
+        c.addAnalyticsLine("trend")
+        item = got_lines().get("trend", {})
+        ok = item.get("ok") and near(item.get("slope"), fit.slope) and near(item.get("intercept"), fit.intercept)
+        r.check("line_scatter_trend", bool(ok), f"drawn slope {item.get('slope')}; plain-Python {fit.slope:g}",
+                "a scatter's trend line is the least-squares line of Y on X over the plotted points")
+    elif v == "follows_slicer":
+        c.addAnalyticsLine("average")
+        c.addAnalyticsLine("max")
+        c.add_visual("slicer", "Region slicer", 700, 40, 260, 300)
+        c.add_field_to_well("Fields", "Region")
+        keep = sorted(totals)[:2]
+        for region in keep:
+            c.toggle_cross_filter("Region slicer", region)
+        c.selectVisual(title)
+        env.settle(0.3)
+        kept = [totals[region] for region in keep]
+        plotted = sorted(float(row["value"]) for row in c.visualSeries(title))
+        got = got_lines()
+        r.check("line_follows_slicer", plotted == sorted(kept) and near(got.get("average", {}).get("value"), sum(kept) / len(kept))
+                and near(got.get("max", {}).get("value"), max(kept)),
+                f"plotted {plotted}; average {got.get('average', {}).get('value')}; max {got.get('max', {}).get('value')}; plain-Python {kept}",
+                "the lines follow a slicer: they are taken from what the chart plots after the filter")
+    elif v == "format_and_label":
+        c.addAnalyticsLine("average")
+        c.setAnalyticsLineProperty(0, "color", "#CC0000")
+        c.setAnalyticsLineProperty(0, "style", "dotted")
+        c.setAnalyticsLineProperty(0, "transparency", 25)
+        c.setAnalyticsLineProperty(0, "label", True)
+        env.settle(0.5)
+        card = env.card(title)
+        drawn = [dict(x) for x in ui_charts_list(card, "analyticsDrawn")] if card is not None else []
+        ok = len(drawn) == 1 and drawn[0]["color"] == "#CC0000" and drawn[0]["style"] == "dotted" and abs(drawn[0]["alpha"] - 0.75) < 1e-9 \
+            and drawn[0]["showLabel"] and str(drawn[0]["labelText"]).startswith("Average line: ")
+        r.check("line_format_label", ok, f"drawn {drawn[:1]}", "a line keeps its colour, style, transparency and shows a data label when asked")
+    env.settle(0.6)
+    card = env.card(title)
+    if card is None:
+        r.add("lines_drawn", "GAP", "no visible card object", f"the chart with its lines is drawn ({DOCS})")
+        return
+    drawn = [dict(x) for x in ui_charts_list(card, "analyticsDrawn")]
+    saved = len(c._drill_visual(title).get("analyticsLines") or []) if v != "follows_slicer" else 2
+    pix = env.measure(card)
+    picture = "" if pix["ink"] > ink_floor(case.type_id) else env.save_crop(case.id)
+    inside = all(seg["plot"]["left"] - 1 <= min(seg["x1"], seg["x2"]) and max(seg["x1"], seg["x2"]) <= seg["plot"]["left"] + seg["plot"]["width"] + 1
+                 or case.type_id == "bar" for seg in drawn)
+    r.check("lines_drawn", len(drawn) == saved and inside and pix["ink"] > ink_floor(case.type_id),
+            f"{len(drawn)} of {saved} lines drawn; ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""), "every line is drawn inside the plot")
+
+
+def ui_charts_list(card: Any, name: str) -> list[Any]:
+    import ui_charts
+
+    return list(ui_charts._list_property(card, name))
 
 
 # ------------------------------------------------------------------ S15: UX6.2 Part B

@@ -1429,6 +1429,44 @@ def test_drill_on_a_large_table_is_refused_with_its_own_name(
         visual_store.remove_visual(visual["id"])
 
 
+def test_analytics_lines_on_a_large_table_come_from_the_store_series(
+    visual_pages: dict[str, Any], visual_store: StudioController, visual_csv: Path
+) -> None:
+    """UX6.7: the store answers the grouped series, and the Analytics lines are taken from it (an average, a max, a min,
+    a median and a trend over the plotted totals). Expected figures: plain Python over the CSV rows, not the app.
+    Power BI line rules are from docs, not measured."""
+    import statistics
+
+    totals: dict[str, int] = {}
+    with visual_csv.open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            if row["qty"].strip():  # SUM skips a blank cell
+                totals[row["region"]] = totals.get(row["region"], 0) + int(row["qty"])
+    _build_visual(visual_store, "column", "L col", "region", "Sum Qty")
+    visual = _visual_of(visual_store, "L col")
+    try:
+        visual_store.selectVisual("L col")
+        for kind in ("average", "max", "min", "median", "constant"):
+            visual_store.addAnalyticsLine(kind)
+        assert sorted(row["value"] for row in _read(visual_store, "L col")) == sorted(float(v) for v in totals.values())
+        lines = {item["kind"]: item for item in visual_store.visualAnalyticsLines("L col")}
+        values = list(totals.values())
+        assert lines["average"]["value"] == pytest.approx(sum(values) / len(values))
+        assert lines["max"]["value"] == max(values) and lines["min"]["value"] == min(values)
+        assert lines["median"]["value"] == statistics.median(values)
+        assert lines["constant"]["value"] == 0
+        assert visual_store.analyticsPane()["supported"] is True
+        # a visual the store refuses draws no line and raises nothing
+        visual["fields"]["Y-axis"] = ["__dax_measure__:North Amount"]  # V12: its own filter on the grouped column
+        visual_store._reset_silent_refusal_notice()
+        assert _read(visual_store, "L col") == []
+        refused = {item["kind"]: item for item in visual_store.visualAnalyticsLines("L col")}
+        assert [refused[k]["ok"] for k in ("average", "max", "min", "median")] == [False] * 4  # nothing plotted, nothing to take them from
+        assert "No plotted values" in refused["average"]["message"]
+    finally:
+        visual_store.remove_visual(visual["id"])
+
+
 def test_add_field_to_well_rules_for_a_large_table(
     visual_pages: dict[str, Any], visual_store: StudioController
 ) -> None:

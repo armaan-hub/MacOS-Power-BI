@@ -211,6 +211,8 @@ Rectangle {
         let plot = null
         let toY = null
         let toX = null
+        if (type === "scatter" ? !(root.scatterPoints || []).length : !(root.series || []).length)
+            return out  // an empty chart shows its message, no lines
         if (type === "scatter") {
             const layout = root.scatterLayout(root.scatterPoints || [], root.width, Math.max(1, root.height))
             plot = { left: layout.plotLeft, top: layout.plotTop, width: layout.plotWidth, height: layout.plotHeight }

@@ -1,0 +1,72 @@
+{
+ "By region": [
+  {
+   "label": "North",
+   "value": 23.0
+  },
+  {
+   "label": "South",
+   "value": 13.0
+  },
+  {
+   "label": "West",
+   "value": 13.0
+  },
+  {
+   "label": "East",
+   "value": 12.0
+  },
+  {
+   "label": "Central",
+   "value": 4.0
+  }
+ ],
+ "By month": [
+  {
+   "label": "Jan",
+   "value": 17.0
+  },
+  {
+   "label": "Feb",
+   "value": 13.0
+  },
+  {
+   "label": "Mar",
+   "value": 12.0
+  },
+  {
+   "label": "Apr",
+   "value": 13.0
+  },
+  {
+   "label": "May",
+   "value": 4.0
+  },
+  {
+   "label": "Jun",
+   "value": 6.0
+  }
+ ],
+ "Bar by region": [
+  {
+   "label": "North",
+   "value": 23.0
+  },
+  {
+   "label": "South",
+   "value": 13.0
+  },
+  {
+   "label": "West",
+   "value": 13.0
+  },
+  {
+   "label": "East",
+   "value": 12.0
+  },
+  {
+   "label": "Central",
+   "value": 4.0
+  }
+ ]
+}

@@ -566,3 +566,48 @@ def test_ui_b_trend_line_on_a_scatter(tmp_path: Path) -> None:
     finally:
         win.close()
         apply_simulated_palette(_app(), "light")
+
+
+# ---- Part C: old projects, empty states ----
+def test_c_a_project_saved_before_the_lines_opens_with_the_same_values(tmp_path: Path) -> None:
+    """tests/fixtures/ux67_old_project.npa was written by fix37 code (before UX6.7, synthetic, 10 rows): a column, a line and a bar
+    chart. It opens with no analyticsLines key and the series fix37 gave (ux67_old_expected_fix37.json); lines can then be
+    added to each, and removing them again writes the visual back without the key."""
+    import json
+    import shutil
+
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    for name in ("ux67_old_project.npa", "ux67_old_source.csv"):
+        shutil.copy(fixtures / name, tmp_path / name)
+    expected = json.loads((fixtures / "ux67_old_expected_fix37.json").read_text(encoding="utf-8"))
+    controller = StudioController(_app(), QSettings(str(tmp_path / "o.ini"), QSettings.Format.IniFormat))
+    assert controller.open_project_path(tmp_path / "ux67_old_project.npa"), controller.statusMessage
+    for title in ("By region", "By month", "Bar by region"):
+        assert "analyticsLines" not in controller._drill_visual(title)
+        assert controller.visualAnalyticsLines(title) == []
+        assert [{"label": r["label"], "value": r["value"]} for r in controller.visualSeries(title)] == expected[title], title
+        controller.selectVisual(title)
+        controller.addAnalyticsLine("max")
+        want = max(row["value"] for row in expected[title])
+        assert controller.visualAnalyticsLines(title)[0]["value"] == want
+        controller.removeAnalyticsLine(0)
+        assert "analyticsLines" not in controller._drill_visual(title)
+        assert [{"label": r["label"], "value": r["value"]} for r in controller.visualSeries(title)] == expected[title], title
+
+
+def test_c_the_pane_says_what_is_missing(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    assert controller.analyticsPane()["hasVisual"] is False and "Select a visual" in controller.analyticsPane()["emptyText"]
+    for v_type in ("pie", "donut", "funnel", "treemap", "waterfall", "kpi", "gauge", "map", "stackedColumn", "area"):
+        controller.add_visual(v_type, f"v_{v_type}", 40, 40, 300, 200)
+        controller.selectVisual(f"v_{v_type}")
+        pane = controller.analyticsPane()
+        assert pane["supported"] is False and pane["kinds"] == [] and "no analytics lines" in pane["emptyText"].lower(), v_type
+        controller.addAnalyticsLine("average")
+        assert "analyticsLines" not in controller._drill_visual(f"v_{v_type}"), v_type
+    # a saved line the type cannot draw (a hand-edited project) is kept, listed as not drawn, and nothing is drawn
+    _chart(controller, "column", title="hand")
+    controller.addAnalyticsLine("average")
+    controller._drill_visual("hand")["type"] = "pie"
+    assert controller.visualAnalyticsLines("hand") == []
+    assert controller.analyticsPane()["supported"] is False
