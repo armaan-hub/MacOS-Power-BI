@@ -218,6 +218,7 @@ class _Window:
         from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 
         self.app = _app()
+        self.saved_palette = self.app.palette()  # the dark shots change the application palette; close() puts this one back
         self.controller = controller
         self.engine = QQmlApplicationEngine(self.app)
         self.component = QQmlComponent(self.engine)
@@ -312,6 +313,7 @@ class _Window:
     def close(self) -> None:
         self.window.hide()
         self.settle(0.1)
+        self.app.setPalette(self.saved_palette)
 
 
 def _scene_xy(win: _Window, title: str, x: float, y: float) -> tuple[float, float]:
