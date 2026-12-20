@@ -647,6 +647,10 @@ _VALUE_SORTED_TYPES = frozenset({"column", "stackedColumn", "stackedBar", "bar10
 _USER_SORTABLE_TYPES = frozenset({"column", "bar", "line", "area", "pie", "donut", "stackedColumn", "stackedBar", "bar100", "column100"})
 _SORT_BY_CHOICES = frozenset({"value", "category"})
 _SORT_ORDER_CHOICES = frozenset({"desc", "asc"})
+# UX6.5: slicer styles. Saved on the visual as slicerStyle / slicerSelection / slicerSelectAll / slicerSearch / slicerRange;
+# a slicer without them is a vertical multi-select list. Names from the Power BI Format pane (from docs, not measured).
+_SLICER_STYLE_LABELS = {"list": "Vertical list", "tile": "Tile", "dropdown": "Dropdown", "between": "Between"}
+_SLICER_SELECTION_LABELS = {"multi": "Multi-select", "single": "Single select"}
 _STACKED_CATEGORY_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})  # UX5.5 CG-003
 # UX5.5 CG-002: these clustered types draw one series per value field (a category and two or more Y-axis fields)
 _CLUSTERED_CATEGORY_VALUE_TYPES = frozenset({"column", "bar", "line", "area"})
@@ -4307,6 +4311,22 @@ class StudioController(QObject):
         non_chart_types = {"button", "text_box", "image", "shape", "card", "table", "matrix"}
         is_chart = v_type not in non_chart_types and not v_type.startswith("shape:")
 
+        slicer_groups: list[dict[str, object]] = []
+        if v_type == "slicer":
+            slicer_groups = [{
+                "tab": "Visual", "name": "Slicer settings", "toggleKey": None, "toggleValue": False,
+                "properties": [
+                    {"key": "slicerStyle", "label": "Style", "type": "choice",
+                     "value": _SLICER_STYLE_LABELS[self._slicer_style(visual)], "options": list(_SLICER_STYLE_LABELS.values())},
+                    {"key": "slicerSelection", "label": "Selection", "type": "choice",
+                     "value": _SLICER_SELECTION_LABELS[self._slicer_selection(visual)], "options": list(_SLICER_SELECTION_LABELS.values())},
+                    {"key": "slicerSelectAll", "label": "Select all option", "type": "boolean",
+                     "value": bool(visual.get("slicerSelectAll", False))},
+                    {"key": "slicerSearch", "label": "Search box", "type": "boolean",
+                     "value": bool(visual.get("slicerSearch", False))},
+                ],
+            }]
+
         if is_chart:
             # Chart visuals: Visual tab and General tab with toggle keys
             x_toggle, y_toggle = AXIS_CARD_TOGGLES.get(v_type, (None, None))
@@ -4417,7 +4437,7 @@ class StudioController(QObject):
                 visual_tab_groups = [g for g in visual_tab_groups if g["name"] != "Y-axis"]
             if v_type in NO_GRIDLINES_CARD_TYPES:
                 visual_tab_groups = [g for g in visual_tab_groups if g["name"] != "Gridlines"]
-            return visual_tab_groups + general_tab_groups
+            return slicer_groups + visual_tab_groups + general_tab_groups
 
         # Non-chart visuals: put under General, keep type-specific group and existing properties
         groups = (self._conditional_format_groups(visual) if v_type in {"table", "matrix"} else []) + [
@@ -9071,6 +9091,7 @@ class StudioController(QObject):
         self._selected_visual_ids.clear()
         self._creating_visual = False
         self._dirty = True
+        self._restore_slicer_ranges()  # UX6.5: a Between slicer keeps its saved range when its page is shown again
         self._report_view_refusal_for_user_action()
         self._refresh_report()
         self.stateChanged.emit()
@@ -10293,6 +10314,7 @@ class StudioController(QObject):
             self._clear_source(clear_selection=False)
         self._source_warning = self._compose_source_warning()
         self._refresh_model_view()
+        self._restore_slicer_ranges()  # UX6.5: the saved ranges of Between slicers filter the opened report again
         self._refresh_report()
         self.stateChanged.emit()
         self._set_status(f"Opened {path.name}" + (" from recovery copy" if recovered else ""))
@@ -22730,6 +22752,18 @@ class StudioController(QObject):
             if not math.isfinite(normalized) or not (0 <= normalized <= 30):
                 self._set_status("Enter a border radius between 0 and 30.")
                 return
+        elif property_key in {"slicerStyle", "slicerSelection", "slicerSelectAll", "slicerSearch"}:
+            if visual.get("type") != "slicer":
+                self._set_status("This visual property is unavailable.")
+                return
+            if not self._set_slicer_property(page, visual, property_key, value):
+                return
+            self._report_filter_context_cache.clear()
+            self._report_view_refusal_for_user_action()
+            self._refresh_report_async()
+            self._dirty = True
+            self.stateChanged.emit()
+            return
         elif property_key == "text" and visual.get("type") in {"button", "text_box"}:
             normalized = str(value)
         elif property_key == "actionUrl" and visual.get("type") == "button":
@@ -25612,6 +25646,234 @@ class StudioController(QObject):
         self._set_status(f"Opened {target.toString()}")
         return True
 
+    # --- UX6.5: slicer styles (Vertical list, Tile, Dropdown, Between), Single select, Select all, Search. ---
+    _SLICER_STORE_RANGE_LIMIT = 2000
+
+    @staticmethod
+    def _slicer_style(visual: dict[str, Any]) -> str:
+        style = visual.get("slicerStyle")
+        return style if style in _SLICER_STYLE_LABELS else "list"
+
+    @staticmethod
+    def _slicer_selection(visual: dict[str, Any]) -> str:
+        selection = visual.get("slicerSelection")
+        return selection if selection in _SLICER_SELECTION_LABELS else "multi"
+
+    def _slicer_visual(self, title: str) -> dict[str, Any] | None:
+        page = self._active_page()
+        return next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == title and item.get("type") == "slicer"
+        ), None)
+
+    def _slicer_kind(self, visual: dict[str, Any]) -> str:
+        """"number", "date" or "text": what the slicer's field holds (Between is offered for number and date fields only)."""
+        contexts = {str(table["id"]): table for table in self._measure_table_context()}
+        binding = self._visual_category_binding(visual, contexts)
+        column_type = ""
+        if binding is not None and binding[0] in contexts:
+            column_type = str(contexts[binding[0]].get("column_types", {}).get(binding[1], "text"))
+        elif binding is not None:
+            table = self._store_table()
+            if table is not None:
+                column_type = str(table.get("column_types", {}).get(binding[1], "text"))
+        if column_type in {"whole_number", "decimal_number", "fixed_decimal", "currency", "percentage"}:
+            return "number"
+        if column_type in {"date", "datetime"}:
+            return "date"
+        return "text"
+
+    @staticmethod
+    def _slicer_parse(kind: str, text: object) -> float | None:
+        """A number (or the day number of a date) for the text of a slicer value or a range box; None when it is neither."""
+        raw = str(text).strip()
+        if not raw:
+            return None
+        try:
+            if kind == "date":
+                return float(date.fromisoformat(raw[:10]).toordinal())
+            number = float(raw.replace(",", ""))
+        except ValueError:
+            return None
+        return number if math.isfinite(number) else None
+
+    @staticmethod
+    def _slicer_text(kind: str, number: float) -> str:
+        if kind == "date":
+            return date.fromordinal(int(round(number))).isoformat()
+        return str(int(number)) if float(number).is_integer() else repr(float(number))
+
+    def _slicer_labels(self, title: str) -> list[str]:
+        return [str(item.get("label", "")) for item in self.visualSeries(title)]
+
+    def _set_slicer_property(self, page: dict[str, Any], visual: dict[str, Any], key: str, value: object) -> bool:
+        title = str(visual.get("title", ""))
+        if key == "slicerStyle":
+            style = next((k for k, label in _SLICER_STYLE_LABELS.items() if value in (k, label)), None)
+            if style is None:
+                self._set_status("Choose a slicer style: Vertical list, Tile, Dropdown or Between.")
+                return False
+            if style == "between" and self._slicer_kind(visual) == "text":
+                self._set_status("The Between style needs a number or date field.")
+                return False
+            if style == self._slicer_style(visual):
+                return True
+            self._cross_filters.pop(title, None)  # the other style starts without a pick
+            self._cross_filter_sources.pop(title, None)
+            visual.pop("slicerRange", None)
+            visual["slicerStyle"] = style
+            return True
+        if key == "slicerSelection":
+            selection = next((k for k, label in _SLICER_SELECTION_LABELS.items() if value in (k, label)), None)
+            if selection is None:
+                self._set_status("Choose Multi-select or Single select.")
+                return False
+            visual["slicerSelection"] = selection
+            picked = self._cross_filters.get(title, [])
+            if selection == "single" and len(picked) > 1:
+                self._cross_filters[title] = picked[-1:]  # a single-select slicer holds one value
+            return True
+        if type(value) is not bool:
+            self._set_status("Choose whether to show this slicer element.")
+            return False
+        visual[key] = value
+        return True
+
+    @Slot(str, result="QVariantMap")
+    def slicerSettings(self, title: str) -> dict[str, object]:  # noqa: N802
+        """What the slicer item draws: its style, selection mode, picked labels and (Between) its range and the bounds of its field."""
+        visual = self._slicer_visual(title)
+        if visual is None:
+            return {"style": "list", "selection": "multi", "selectAll": False, "search": False, "kind": "text", "selected": [],
+                    "rangeMin": "", "rangeMax": "", "lowText": "", "highText": "", "boundLow": 0.0, "boundHigh": 0.0, "lowValue": 0.0, "highValue": 0.0, "summary": ""}
+        style = self._slicer_style(visual)
+        kind = self._slicer_kind(visual) if style == "between" else "text"
+        selected = [str(item) for item in self._cross_filters.get(title, [])]
+        saved = visual.get("slicerRange") if isinstance(visual.get("slicerRange"), dict) else {}
+        numbers = [n for n in (self._slicer_parse(kind, label) for label in self._slicer_labels(title)) if n is not None] if kind != "text" else []
+        low_bound, high_bound = (min(numbers), max(numbers)) if numbers else (0.0, 0.0)
+        low = self._slicer_parse(kind, saved.get("min", "")) if saved else None
+        high = self._slicer_parse(kind, saved.get("max", "")) if saved else None
+        if style == "between":
+            summary = f"{self._slicer_text(kind, low_bound)} - {self._slicer_text(kind, high_bound)}" if numbers else ""
+            if saved:
+                summary = f"{saved.get('min', '')} - {saved.get('max', '')}"
+        else:
+            summary = ", ".join(selected) if selected else "All"
+        return {
+            "style": style, "selection": self._slicer_selection(visual), "selectAll": bool(visual.get("slicerSelectAll", False)),
+            "search": bool(visual.get("slicerSearch", False)), "kind": kind, "selected": selected,
+            "rangeMin": str(saved.get("min", "")), "rangeMax": str(saved.get("max", "")),
+            "boundLow": float(low_bound), "boundHigh": float(high_bound),
+            "lowText": self._slicer_text(kind, low if low is not None else low_bound) if kind != "text" and numbers else "",
+            "highText": self._slicer_text(kind, high if high is not None else high_bound) if kind != "text" and numbers else "",
+            "lowValue": float(low if low is not None else low_bound), "highValue": float(high if high is not None else high_bound),
+            "summary": summary,
+        }
+
+    @Slot(str, str, result="QVariantList")
+    def slicerItems(self, title: str, search: str) -> list[dict[str, object]]:  # noqa: N802
+        """The labels of a slicer (those that contain `search`, ignoring case) with whether each one is picked."""
+        needle = str(search or "").strip().casefold()
+        picked = set(str(item) for item in self._cross_filters.get(title, []))
+        out = []
+        for item in self.visualSeries(title):
+            label = str(item.get("label", ""))
+            if needle and needle not in label.casefold():
+                continue
+            out.append({"label": label, "selected": label in picked})
+        return out
+
+    @Slot(str)
+    def slicer_select_all(self, title: str) -> None:
+        """The Select all option: no value is picked, so the slicer filters nothing and every value shows as ticked."""
+        if self._slicer_visual(title) is None or title not in self._cross_filters:
+            return
+        del self._cross_filters[title]
+        self._cross_filter_sources.pop(title, None)
+        self._report_view_refusal_for_user_action()
+        self._refresh_report_async()
+        self.stateChanged.emit()
+
+    @Slot(str, str, str, result=bool)
+    def set_slicer_range(self, title: str, low_text: str, high_text: str) -> bool:
+        """Between style: keep the values of the field that lie from `low_text` to `high_text` (both ends included).
+        Two empty texts remove the range. The range is saved on the visual; the filter is the list of the values it holds,
+        so every chart, card and table of the page (in memory or on a large table) uses its existing filter path."""
+        visual = self._slicer_visual(title)
+        if visual is None or self._slicer_style(visual) != "between":
+            self._set_status("Set the slicer style to Between first.")
+            return False
+        kind = self._slicer_kind(visual)
+        if kind == "text":
+            self._set_status("The Between style needs a number or date field.")
+            return False
+        if not str(low_text).strip() and not str(high_text).strip():
+            visual.pop("slicerRange", None)
+            self._cross_filters.pop(title, None)
+            self._cross_filter_sources.pop(title, None)
+            self._dirty = True
+            self._report_view_refusal_for_user_action()
+            self._refresh_report_async()
+            self.stateChanged.emit()
+            return True
+        labels = self._slicer_labels(title)
+        keyed = [(self._slicer_parse(kind, label), label) for label in labels]
+        keyed = [(number, label) for number, label in keyed if number is not None]
+        low = self._slicer_parse(kind, low_text) if str(low_text).strip() else (min(n for n, _ in keyed) if keyed else None)
+        high = self._slicer_parse(kind, high_text) if str(high_text).strip() else (max(n for n, _ in keyed) if keyed else None)
+        what = "date" if kind == "date" else "number"
+        if (str(low_text).strip() and low is None) or (str(high_text).strip() and high is None):
+            self._set_status(f"Enter a {what} in both range boxes." if kind == "number" else "Enter dates as YYYY-MM-DD.")
+            return False
+        if low is None or high is None:
+            self._set_status(f"The slicer has no {what} values to range over.")
+            return False
+        if low > high:
+            self._set_status("The start of the range is after its end.")
+            return False
+        inside = [label for number, label in keyed if low <= number <= high]
+        if self._store_s1() and inside:
+            if len(inside) > self._SLICER_STORE_RANGE_LIMIT:
+                self._set_status(
+                    f"A Between range on a large table can hold at most {self._SLICER_STORE_RANGE_LIMIT:,} different values yet; narrow the range."
+                )
+                return False
+            refusal = self._store_selection_refusal(title, inside[0])
+            if refusal:
+                self._set_status(refusal)
+                return False
+        visual["slicerRange"] = {"min": self._slicer_text(kind, low), "max": self._slicer_text(kind, high)}
+        self._cross_filters[title] = inside or ["(no value in range)"]  # a range with no value must filter every row out
+        self._cross_filter_sources[title] = self._cross_filter_source_of(title)
+        self._dirty = True
+        self._report_filter_context_cache.clear()
+        self._report_view_refusal_for_user_action()
+        self._refresh_report_async()
+        self.stateChanged.emit()
+        return True
+
+    @Slot(str, float, float, result=bool)
+    def slicer_range_from_slider(self, title: str, low: float, high: float) -> bool:  # noqa: N802
+        """The range slider of a Between slicer let go: the two handle positions (day numbers for a date field) become the range."""
+        visual = self._slicer_visual(title)
+        if visual is None:
+            return False
+        kind = self._slicer_kind(visual)
+        if kind == "text":
+            return False
+        return self.set_slicer_range(title, self._slicer_text(kind, low), self._slicer_text(kind, high))
+
+    def _restore_slicer_ranges(self) -> None:
+        """A project opened with Between slicers applies their saved ranges again (the picked values are not saved)."""
+        for page in self._project.get("report", {}).get("pages", []):
+            if page.get("id") != self._active_page_id:
+                continue
+            for visual in page.get("visuals", []):
+                saved = visual.get("slicerRange") if isinstance(visual, dict) and visual.get("type") == "slicer" else None
+                if isinstance(saved, dict) and visual.get("slicerStyle") == "between":
+                    self.set_slicer_range(str(visual.get("title", "")), str(saved.get("min", "")), str(saved.get("max", "")))
+
     @Slot(str, str)
     def toggle_cross_filter(self, visual_title: str, label: str) -> None:
         if label == BLANK_MEMBER_LABEL and visual_title in self._blank_member_visuals:
@@ -25623,8 +25885,15 @@ class StudioController(QObject):
                 self._set_status(refusal)
                 return
         selected_list = self._cross_filters.setdefault(visual_title, [])
+        slicer = self._slicer_visual(visual_title)
+        if slicer is not None and self._slicer_style(slicer) == "between":
+            if not selected_list:
+                del self._cross_filters[visual_title]
+            return  # a Between slicer is set with its two range boxes, not by clicking a value
         if label in selected_list:
             selected_list.remove(label)
+        elif slicer is not None and self._slicer_selection(slicer) == "single":
+            selected_list[:] = [label]  # Single select: the new value replaces the old one
         else:
             selected_list.append(label)
             

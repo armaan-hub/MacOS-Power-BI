@@ -2577,67 +2577,266 @@ ApplicationWindow {
                                                     border.width: 1
                                                     
                                                     ColumnLayout {
+                                                        id: slicerBody
+                                                        objectName: "slicerBody_" + String(modelData.id)
                                                         anchors.fill: parent
                                                         anchors.margins: 6
-                                                        spacing: 2
+                                                        spacing: 3
+                                                        property string visualTitle: String(modelData.title)
+                                                        property string searchText: ""
+                                                        property bool dropdownOpen: false
+                                                        // UX6.5: style, selection mode, picked values and range of this slicer (saved on the visual)
+                                                        property var cfg: {
+                                                            const refresh = mainWindow.studioController.activeVisualObjects
+                                                            return mainWindow.studioController.slicerSettings(visualTitle)
+                                                        }
+                                                        property var items: {
+                                                            const refresh = mainWindow.studioController.activeVisualObjects
+                                                            return mainWindow.studioController.slicerItems(visualTitle, searchText)
+                                                        }
+                                                        readonly property bool single: cfg.selection === "single"
+                                                        function pick(label) {
+                                                            mainWindow.studioController.selectVisual(visualTitle)
+                                                            mainWindow.studioController.toggle_cross_filter(visualTitle, label)
+                                                        }
                                                         Text {
                                                             Layout.fillWidth: true
                                                             text: modelData.title
                                                             font.pixelSize: 11
                                                             color: "#485158"
+                                                            elide: Text.ElideRight
                                                         }
-                                                        ScrollView {
+                                                        TextField {
+                                                            id: slicerSearchBox
+                                                            objectName: "slicerSearch_" + String(modelData.id)
+                                                            visible: slicerBody.cfg.search && slicerBody.cfg.style !== "between"
+                                                            Layout.fillWidth: true
+                                                            Layout.preferredHeight: visible ? 24 : 0
+                                                            placeholderText: "Search"
+                                                            font.pixelSize: 11
+                                                            color: "#333333"
+                                                            placeholderTextColor: "#767676"
+                                                            selectByMouse: true
+                                                            background: Rectangle { color: "#ffffff"; border.color: "#c8c6c4"; border.width: 1 }
+                                                            onTextChanged: slicerBody.searchText = text
+                                                        }
+
+                                                        // Dropdown header: the picked values, or "All"; click opens the list under it
+                                                        Rectangle {
+                                                            objectName: "slicerDropdown_" + String(modelData.id)
+                                                            visible: slicerBody.cfg.style === "dropdown"
+                                                            Layout.fillWidth: true
+                                                            Layout.preferredHeight: visible ? 26 : 0
+                                                            color: "#ffffff"
+                                                            border.color: slicerBody.dropdownOpen ? "#0078D4" : "#8a8886"
+                                                            border.width: 1
+                                                            Text {
+                                                                anchors.left: parent.left
+                                                                anchors.leftMargin: 6
+                                                                anchors.right: chevron.left
+                                                                anchors.verticalCenter: parent.verticalCenter
+                                                                text: slicerBody.cfg.summary
+                                                                elide: Text.ElideRight
+                                                                font.pixelSize: 11
+                                                                color: "#333333"
+                                                            }
+                                                            Text {
+                                                                id: chevron
+                                                                anchors.right: parent.right
+                                                                anchors.rightMargin: 6
+                                                                anchors.verticalCenter: parent.verticalCenter
+                                                                text: slicerBody.dropdownOpen ? "\u25B4" : "\u25BE"
+                                                                font.pixelSize: 11
+                                                                color: "#333333"
+                                                            }
+                                                            MouseArea {
+                                                                anchors.fill: parent
+                                                                onClicked: {
+                                                                    mainWindow.studioController.selectVisual(slicerBody.visualTitle)
+                                                                    slicerBody.dropdownOpen = !slicerBody.dropdownOpen
+                                                                }
+                                                            }
+                                                        }
+
+                                                        // Vertical list (and the open Dropdown): one row per value with a tick box, or a round box for Single select
+                                                        ListView {
+                                                            id: slicerList
+                                                            objectName: "slicerList_" + String(modelData.id)
+                                                            visible: slicerBody.cfg.style === "list" || (slicerBody.cfg.style === "dropdown" && slicerBody.dropdownOpen)
                                                             Layout.fillWidth: true
                                                             Layout.fillHeight: true
                                                             clip: true
-                                                            ListView {
-                                                                id: slicerList
-                                                                property string visualTitle: String(modelData.title)
-                                                                model: {
-                                                                    const visual = mainWindow.studioController.activeVisualObjects.find(function(item) {
-                                                                        return String(item.title) === visualTitle
-                                                                    })
-                                                                    return visual && visual.type === "slicer"
-                                                                        ? mainWindow.studioController.visualSeries(visualTitle) : []
+                                                            model: slicerBody.items
+                                                            ScrollBar.vertical: ScrollBar { }
+                                                            header: Item {
+                                                                width: slicerList.width
+                                                                height: slicerBody.cfg.selectAll ? 22 : 0
+                                                                visible: slicerBody.cfg.selectAll
+                                                                Rectangle {
+                                                                    id: selectAllBox
+                                                                    objectName: "slicerSelectAll_" + String(modelData.id)
+                                                                    anchors.verticalCenter: parent.verticalCenter
+                                                                    width: 14; height: 14
+                                                                    border.width: 1
+                                                                    border.color: "#333333"
+                                                                    color: slicerBody.cfg.selected.length === 0 ? "#0078D4" : "transparent"
                                                                 }
-                                                                property var activeFilters: {
-                                                                    const visual = mainWindow.studioController.activeVisualObjects.find(function(item) {
-                                                                        return String(item.title) === visualTitle
-                                                                    })
-                                                                    return visual
-                                                                        ? mainWindow.studioController.selectedCrossFiltersForVisual(visualTitle) || []
-                                                                        : []
+                                                                Text {
+                                                                    anchors.left: selectAllBox.right
+                                                                    anchors.leftMargin: 6
+                                                                    anchors.verticalCenter: parent.verticalCenter
+                                                                    text: "Select all"
+                                                                    font.pixelSize: 11
+                                                                    color: "#333333"
                                                                 }
-                                                                delegate: Item {
-                                                                    width: slicerList.width
-                                                                    height: 22
-                                                                    RowLayout {
-                                                                        anchors.fill: parent
-                                                                        spacing: 6
-                                                                        Rectangle {
-                                                                            Layout.preferredWidth: 14
-                                                                            Layout.preferredHeight: 14
-                                                                            border.width: 1
-                                                                            border.color: "#333333"
-                                                                            color: slicerList.activeFilters.indexOf(String(modelData.label)) !== -1 ? "#0078D4" : "transparent"
-                                                                        }
-                                                                        Text {
-                                                                            Layout.fillWidth: true
-                                                                            text: String(modelData.label)
-                                                                            font.pixelSize: 11
-                                                                            color: "#333333"
-                                                                        }
+                                                                MouseArea {
+                                                                    objectName: "slicerSelectAllHit_" + String(modelData.id)
+                                                                    anchors.fill: parent
+                                                                    onClicked: {
+                                                                        mainWindow.studioController.selectVisual(slicerBody.visualTitle)
+                                                                        mainWindow.studioController.slicer_select_all(slicerBody.visualTitle)
+                                                                    }
+                                                                }
+                                                            }
+                                                            delegate: Item {
+                                                                required property var modelData
+                                                                width: slicerList.width
+                                                                height: 22
+                                                                RowLayout {
+                                                                    anchors.fill: parent
+                                                                    spacing: 6
+                                                                    Rectangle {
+                                                                        Layout.preferredWidth: 14
+                                                                        Layout.preferredHeight: 14
+                                                                        radius: slicerBody.single ? 7 : 0
+                                                                        border.width: 1
+                                                                        border.color: "#333333"
+                                                                        color: modelData.selected ? "#0078D4" : "transparent"
+                                                                    }
+                                                                    Text {
+                                                                        Layout.fillWidth: true
+                                                                        text: String(modelData.label)
+                                                                        font.pixelSize: 11
+                                                                        color: "#333333"
+                                                                        elide: Text.ElideRight
+                                                                    }
+                                                                }
+                                                                MouseArea {
+                                                                    objectName: "slicerItem_" + String(modelData.label)
+                                                                    anchors.fill: parent
+                                                                    onClicked: slicerBody.pick(String(modelData.label))
+                                                                }
+                                                            }
+                                                        }
+
+                                                        // Tile: the values as buttons that wrap across the slicer
+                                                        Flickable {
+                                                            visible: slicerBody.cfg.style === "tile"
+                                                            Layout.fillWidth: true
+                                                            Layout.fillHeight: true
+                                                            clip: true
+                                                            contentWidth: width
+                                                            contentHeight: tileFlow.height
+                                                            ScrollBar.vertical: ScrollBar { }
+                                                            Flow {
+                                                                id: tileFlow
+                                                                width: parent.width
+                                                                spacing: 4
+                                                                Rectangle {
+                                                                    visible: slicerBody.cfg.selectAll
+                                                                    objectName: "slicerSelectAllTile_" + String(modelData.id)
+                                                                    width: Math.max(44, selectAllTileText.implicitWidth + 16)
+                                                                    height: 24
+                                                                    color: slicerBody.cfg.selected.length === 0 ? "#0078D4" : "#f3f2f1"
+                                                                    border.color: "#c8c6c4"
+                                                                    border.width: 1
+                                                                    Text {
+                                                                        id: selectAllTileText
+                                                                        anchors.centerIn: parent
+                                                                        text: "Select all"
+                                                                        font.pixelSize: 11
+                                                                        color: slicerBody.cfg.selected.length === 0 ? "#ffffff" : "#333333"
                                                                     }
                                                                     MouseArea {
                                                                         anchors.fill: parent
                                                                         onClicked: {
-                                                                            mainWindow.studioController.selectVisual(slicerList.visualTitle)
-                                                                            mainWindow.studioController.toggle_cross_filter(slicerList.visualTitle, String(modelData.label))
+                                                                            mainWindow.studioController.selectVisual(slicerBody.visualTitle)
+                                                                            mainWindow.studioController.slicer_select_all(slicerBody.visualTitle)
+                                                                        }
+                                                                    }
+                                                                }
+                                                                Repeater {
+                                                                    model: slicerBody.cfg.style === "tile" ? slicerBody.items : []
+                                                                    delegate: Rectangle {
+                                                                        required property var modelData
+                                                                        objectName: "slicerTile_" + String(modelData.label)
+                                                                        width: Math.max(44, tileText.implicitWidth + 16)
+                                                                        height: 24
+                                                                        color: modelData.selected ? "#0078D4" : "#f3f2f1"
+                                                                        border.color: "#c8c6c4"
+                                                                        border.width: 1
+                                                                        Text {
+                                                                            id: tileText
+                                                                            anchors.centerIn: parent
+                                                                            text: String(modelData.label)
+                                                                            font.pixelSize: 11
+                                                                            color: modelData.selected ? "#ffffff" : "#333333"
+                                                                        }
+                                                                        MouseArea {
+                                                                            anchors.fill: parent
+                                                                            onClicked: slicerBody.pick(String(modelData.label))
                                                                         }
                                                                     }
                                                                 }
                                                             }
                                                         }
+
+                                                        // Between: two boxes and a range slider over the number or date field
+                                                        ColumnLayout {
+                                                            visible: slicerBody.cfg.style === "between"
+                                                            Layout.fillWidth: true
+                                                            spacing: 4
+                                                            RowLayout {
+                                                                Layout.fillWidth: true
+                                                                spacing: 6
+                                                                TextField {
+                                                                    id: fromBox
+                                                                    objectName: "slicerFrom_" + String(modelData.id)
+                                                                    Layout.fillWidth: true
+                                                                    Layout.preferredHeight: 24
+                                                                    text: slicerBody.cfg.lowText
+                                                                    font.pixelSize: 11
+                                                                    color: "#333333"
+                                                                    selectByMouse: true
+                                                                    background: Rectangle { color: "#ffffff"; border.color: "#8a8886"; border.width: 1 }
+                                                                    onEditingFinished: mainWindow.studioController.set_slicer_range(slicerBody.visualTitle, text, toBox.text)
+                                                                }
+                                                                TextField {
+                                                                    id: toBox
+                                                                    objectName: "slicerTo_" + String(modelData.id)
+                                                                    Layout.fillWidth: true
+                                                                    Layout.preferredHeight: 24
+                                                                    text: slicerBody.cfg.highText
+                                                                    font.pixelSize: 11
+                                                                    color: "#333333"
+                                                                    selectByMouse: true
+                                                                    background: Rectangle { color: "#ffffff"; border.color: "#8a8886"; border.width: 1 }
+                                                                    onEditingFinished: mainWindow.studioController.set_slicer_range(slicerBody.visualTitle, fromBox.text, text)
+                                                                }
+                                                            }
+                                                            RangeSlider {
+                                                                id: rangeSlider
+                                                                objectName: "slicerRange_" + String(modelData.id)
+                                                                Layout.fillWidth: true
+                                                                from: slicerBody.cfg.boundLow
+                                                                to: Math.max(slicerBody.cfg.boundHigh, slicerBody.cfg.boundLow + 1)
+                                                                first.value: slicerBody.cfg.lowValue
+                                                                second.value: slicerBody.cfg.highValue
+                                                                first.onPressedChanged: if (!first.pressed) mainWindow.studioController.slicer_range_from_slider(slicerBody.visualTitle, first.value, second.value)
+                                                                second.onPressedChanged: if (!second.pressed) mainWindow.studioController.slicer_range_from_slider(slicerBody.visualTitle, first.value, second.value)
+                                                            }
+                                                        }
+                                                        Item { Layout.fillHeight: slicerBody.cfg.style === "between"; visible: slicerBody.cfg.style === "between" }
                                                     }
                                                     
                                                     MouseArea {
