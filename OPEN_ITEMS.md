@@ -1,9 +1,9 @@
 # OPEN_ITEMS
 
-Core daily journeys (UX7.2, light): 35/43 (81.4 %) PASS (UX7.1: 33/43; D09 and D29 flow corrections, D34 stays NEEDS-PBI-CHECK). UX7.3 re-ran D11, D12, D19, D22: 4/4 PASS; no full run (full run is UX7.8). Run `tools/daily_journeys.py`; list in `DAILY_USE_JOURNEYS.md`.
+Core daily journeys (UX7.2, light): 35/43 (81.4 %) PASS (UX7.1: 33/43; D09 and D29 flow corrections, D34 stays NEEDS-PBI-CHECK). UX7.3 re-ran D11, D12, D19, D22: 4/4 PASS; no full run (full run is UX7.8). Run `tools/daily_journeys.py`; list in `DAILY_USE_JOURNEYS.md`. UX7.4 re-ran D31, D33, D41, D42: 4/4 PASS; no full run.
 
-By status: DECIDED-KEEP 3, FIXED 17, NEEDS-PBI-CHECK 18, OPEN 64 (total 102).
-By area: chart 19, chart-gaps 17, cleaning 27, data-transfer 13, dax 2, journey 10, process 5, ui 9.
+By status: DECIDED-KEEP 3, FIXED 22, NEEDS-PBI-CHECK 23, OPEN 64 (total 112).
+By area: chart 21, chart-gaps 24, cleaning 27, data-transfer 13, dax 2, journey 11, process 5, ui 9.
 
 Status: OPEN / NEEDS-PBI-CHECK (with the question) / DECIDED-KEEP (with the decision) / FIXED <commit>. Rows UI-, CH-, DT-, CL-, CG- come from
 docs/audits (every id whose last status line is not FIXED, re-checked against the UX6.9 last status lines in UX7.1 round 2); OI- rows are new (UX4/UX5/UX6 queue-log
@@ -18,11 +18,11 @@ Counts are recomputed from the table by that script. Where a SHOULD list is only
 | CG-009 | chart-gaps | `grouping`: table groups its rows; UX6.9 final: 10 rows PASS | docs/audits/ux5-chart-gaps.md | FIXED 7dd9fd6f |
 | CG-010 | chart-gaps | `values`: scatter and map one point per Details value; UX6.9 final: 12 rows PASS (store path refuses, see OI row) | docs/audits/ux5-chart-gaps.md | FIXED 860459a2 |
 | CG-012 | chart-gaps | `values`: slicer_S03 still GAP: the default style of a date slicer is a list of 72 dates (Between style exists since UX6.5, S16 between_date PASS); audit status CHANGED | docs/audits/ux5-chart-gaps.md | OPEN |
-| CG-015 | chart-gaps | `data_labels`: pie_S01 draws 0 value labels (pie percent label only on slices of 6 % or more; (guess) a check limit); UX6.9 final OPEN | docs/audits/ux5-chart-gaps.md | OPEN |
+| CG-015 | chart-gaps | `data_labels`: pie_S01 draws 0 value labels (pie percent label only on slices of 6 % or more; (guess) a check limit); UX6.9 final OPEN UX7.4 read: the pie does draw a percent label on slices of 6 % or more; the sweep check counts value labels only (too narrow). Expectation change for a later task with Thinker sign-off. | docs/audits/ux5-chart-gaps.md | OPEN |
 | CH-008 | chart | Small multiples is missing only on the large-table (store) path since UX6.2; audit status CHANGED (UX6.8 `well_missing` 4, was 10) | docs/audits/ux1-chart-audit.md | OPEN |
 | CH-012 | chart | Value-axis labels of stacked column and waterfall not re-checked after UX6; ribbon labels now drawn (CG-004); audit status CHANGED (held) | docs/audits/ux1-chart-audit.md | OPEN |
-| CH-013 | chart | It renders as overlapping translucent areas (C1, C2, C3), not ranked ribbons. | docs/audits/ux1-chart-audit.md | OPEN |
-| CH-018 | chart | Markers have a double-ring halo that looks heavy at 239 points. | docs/audits/ux1-chart-audit.md | OPEN |
+| CH-013 | chart | It renders as overlapping translucent areas (C1, C2, C3), not ranked ribbons. UX7.4 Part E not built (cut; whether Power BI bands cross at a rank swap is not measured, see OI-064). | docs/audits/ux1-chart-audit.md | OPEN |
+| CH-018 | chart | Markers have a double-ring halo that looks heavy at 239 points. UX7.4 Part E not built (cut, no time). | docs/audits/ux1-chart-audit.md | OPEN |
 | CH-019 | chart | The charts are identical in both palettes. They never take the dark palette. | docs/audits/ux1-chart-audit.md | DECIDED-KEEP (one light theme for charts, user decision) |
 | CL-003 | cleaning | Merge Columns when the columns are selected in another order than they are displayed (sweep e2e4: select `Regi | docs/audits/ux5-cleaning-gaps.md | NEEDS-PBI-CHECK (Merge Columns order when columns are selected in another order than displayed) |
 | CL-004 | cleaning | Trim, Clean, Lowercase, Uppercase, Capitalize Each Word, Reverse, Text Before / Between Delimiters on a **type | docs/audits/ux5-cleaning-gaps.md | NEEDS-PBI-CHECK (sweep rows q01-q12 unchecked: is the text command greyed out on a typed column in Power BI?) |
@@ -63,10 +63,10 @@ Counts are recomputed from the table by that script. Where a SHOULD list is only
 | OI-011 | chart-gaps | UX5: ribbon_S09 (a DAX measure on the ribbon) drew almost nothing; not re-checked after UX6 | UX5_USER_CHECKLIST.md | OPEN (unverified after UX6) |
 | OI-012 | chart-gaps | CG-002 store path: a large-table chart with two value fields draws the first field only; since UX7.2 (9753adc3) the card says "Only the first value field is shown for a large table."; drawing every field from the store is still open (the store route answers one measure per call) | docs/audits/ux5-chart-gaps.md CG-002; strategy review E11 | OPEN |
 | OI-013 | chart-gaps | Large-table (store) path refuses scatter, map, drill and Small multiples with a message | UX6_USER_CHECKLIST.md; UX6.2 / UX6.6 RESULT lines | OPEN |
-| OI-014 | chart-gaps | Pie, donut and treemap have no drill down | briefs/queue_run_ux6.log l.13 (UX6.6) | OPEN |
-| OI-015 | chart-gaps | Trend line is not offered on bar or column charts | briefs/queue_run_ux6.log l.15 (UX6.7) | OPEN |
-| OI-016 | chart-gaps | Combo chart has no separate secondary axis | briefs/queue_run_ux6.log l.5 (UX6.2) | OPEN |
-| OI-017 | chart-gaps | Waterfall has no Breakdown well and treemap has no Legend well (grep "Breakdown" in analytics_studio: 0 hits) | UX6 SHOULD list | OPEN |
+| OI-014 | chart-gaps | Pie, donut and treemap have no drill down (UX7.4 D: Date field in Legend on pie/donut, Date or two X-axis fields on treemap; Legend-pair hierarchy on a pie is OI-060) | briefs/queue_run_ux6.log l.13 (UX6.6) | FIXED 263d8900 |
+| OI-015 | chart-gaps | Trend line is not offered on bar or column charts (UX7.4 A) | briefs/queue_run_ux6.log l.15 (UX6.7) | FIXED 7f894858 |
+| OI-016 | chart-gaps | Combo chart has no separate secondary axis (UX7.4 B: clustered column + line, Format > Y-axis > Show secondary, off by default; stacked combo is OI-055, default is OI-057) | briefs/queue_run_ux6.log l.5 (UX6.2) | FIXED 3ec95232 |
+| OI-017 | chart-gaps | Waterfall has no Breakdown well and treemap has no Legend well (grep "Breakdown" in analytics_studio: 0 hits) (UX7.4 C: Breakdown well on waterfall, Legend well on treemap; defaults OI-058, OI-059; large-table path OI-056) | UX6 SHOULD list | FIXED fe9cdcee |
 | OI-018 | chart-gaps | UX6.2: scatter small-multiples panel ticks overlap; NEW-UX6-6: the small-multiples legend shows only in the first panel (that plot sits 17 px lower) | briefs/queue_run_ux6.log l.5; briefs/UX6_9_review.md | OPEN |
 | OI-019 | chart | NEW-UX6-1: a saved Small multiples visual opens as one unsplit chart (important) | briefs/UX6_9_review.md | OPEN |
 | OI-020 | chart | NEW-UX6-2: value-axis ticks at 250, 750 and 1250 read 0.3K, 0.8K, 1.3K (medium) | briefs/UX6_9_review.md | OPEN |
@@ -114,3 +114,13 @@ Counts are recomputed from the table by that script. Where a SHOULD list is only
 | J-D35 | journey | Matrix Rows Region, Columns Year, Values Sum: cells and totals: app defect: the matrix shows no Total row or Total column (row labels ['Region A', 'Region B', 'Region C', 'Region D'], 7 columns for 6 products) and the Format pane has no Totals toggle (format names ['formatCard_Cell', 'formatProp_cf_field']); Year in the Columns well was not tested | tools/daily_journeys.py report.json | OPEN (app defect) |
 | J-D37 | journey | Click a bar: the table visual is filtered to that Region: driver gap: the driver clicks the centre of a locator and the chart is one canvas item with no per-bar objects, so a single bar cannot be clicked (no point/offset click) | tools/daily_journeys.py report.json | OPEN (driver gap, see OI-038) |
 | J-D38 | journey | Filters pane visual-level filter Amount > 100: chart total: app defect: the value 100 typed into the Filters pane value box for the number field Amount is applied as text ('Filtered Column chart · orders · Amount > 100 (Text)') and removes every row (the chart shows 'No data is available yet'); picking the value from the list was not tried | tools/daily_journeys.py report.json | OPEN (app defect) |
+| OI-055 | chart-gaps | Secondary axis is not on the stacked combo (lineStackedColumn has no Y-axis card) or on small-multiple panels | briefs/UX7_4_fix_r1.log; briefs/UX7_4_review.log | OPEN |
+| OI-056 | chart-gaps | Breakdown (waterfall) and Legend (treemap) on the large-table path are refused in words as "more than one grouping field" | briefs/UX7_4_fix_r1.log; briefs/UX7_4_review.log | OPEN |
+| OI-057 | chart-gaps | Combo Show secondary axis default: kept OFF (single axis as before). Does Power BI draw the right axis by default when both the Column and Line Y-axis wells are filled? | briefs/UX7_4_fix_r1.log; briefs/UX7_4_review.log | NEEDS-PBI-CHECK (default of the secondary axis on a combo) |
+| OI-058 | chart-gaps | Waterfall Breakdown: piece order, sign handling (positive pieces stack up from the step start, negative down, Total bar not split), "Other" bucket and the max-breakdowns cap are not coded as Power BI facts | briefs/UX7_4_fix_r1.log; briefs/UX7_4_review.log | NEEDS-PBI-CHECK (Breakdown piece order, negatives, Other, max breakdowns) |
+| OI-059 | chart-gaps | Treemap Legend: grouping style (group gutter, colour per legend value) and a Legend with no X-axis (legend values become the rectangles) are ours, not measured | briefs/UX7_4_fix_r1.log; briefs/UX7_4_review.log | NEEDS-PBI-CHECK (treemap Legend grouping and Legend-only layout) |
+| OI-060 | chart-gaps | Pie / donut drill takes its hierarchy from a Date field in Legend only (a pie Legend takes one field, UX6.2); two Legend fields as a hierarchy is not built | briefs/UX7_4_fix_r1.log; briefs/UX7_4_review.log | NEEDS-PBI-CHECK (does Power BI drill a pie through two Legend fields?) |
+| OI-061 | chart-gaps | UX7.4 Thinker SHOULD: no save and reopen test for the new wells (Breakdown, treemap Legend) and show_secondary_axis; a hand probe round-trips with the same values | briefs/UX7_4_fix_r1.log; briefs/UX7_4_review.log | OPEN |
+| OI-062 | chart | UX7.4 Thinker SHOULD: treemap tile labels with a Legend are cut at the tile edge ("Region B / C...") and narrow tiles have no label; the group gutter is faint (j06 chart_treemap_drawn picture) | briefs/UX7_4_fix_r1.log; briefs/UX7_4_review.log | OPEN |
+| OI-063 | journey | UX7.4: j06 baseline chart_treemap_drawn re-accepted (dark and light), see UX7_baselines.md | briefs/UX7_4_fix_r1.log; briefs/UX7_4_review.log | FIXED (UX7.4 records commit) |
+| OI-064 | chart | Ribbon bands cross at a rank swap; whether that is the Power BI look is not measured (CH-013 Part E not built) | briefs/UX7_4_fix_r1.log; briefs/UX7_4_review.log | NEEDS-PBI-CHECK (do ribbon bands cross at a rank swap in Power BI?) |

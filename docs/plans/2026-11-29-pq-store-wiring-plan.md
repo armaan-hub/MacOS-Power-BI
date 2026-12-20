@@ -1479,3 +1479,7 @@ D09 and D29 were journey-flow corrections (listed apart, Thinker signed off); th
 ## 13.245 UX7.3 clean commands still missing (2026-12-20, iteration 560)
 Reverse Rows, Statistics, Standard, Scientific, Information, Trigonometry, Fixed decimal / Percentage types, Date Only and the clock Date Filters built on measured functions (branch ux7-3-clean-commands, 8 commits + 6 round-2 commits, merged fast-forward); sweep inventory PASS 7 -> 34, MISSING 9 -> 5, DISABLED 33 -> 19; ribbon folds new Add Column buttons into a More menu at narrow widths.
 Gate: pytest 117,723 passed, Power BI answer replay 831,798 (DIFF 0, CRASH 0), journeys 240 PASS. Open: OI-044..OI-054 in OPEN_ITEMS.md.
+
+## 13.246 UX7.4 chart wells and commands (2026-12-20, iteration 561)
+Trend line on column and bar, combo secondary axis (off by default), waterfall Breakdown well, treemap Legend well, drill on pie / donut / treemap (branch ux7-4-chart-commands, 6 commits + j06 baselines, merged fast-forward); chart sweep slice PASS 1231 -> 1270, MISSING 6 -> 3, GAP 10 unchanged (app fixes 42 rows, expectation changes in the sweep 0 rows, 5 test expectation edits listed in HANDOFF).
+Gate: pytest 117,743 passed (2 tests flaky under load, passed alone), Power BI answer replay 831,798 (DIFF 0, CRASH 0), journeys 246 PASS. Open: OI-055 to OI-064 in OPEN_ITEMS.md.
