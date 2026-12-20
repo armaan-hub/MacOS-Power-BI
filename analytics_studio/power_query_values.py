@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import string
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -90,7 +90,7 @@ def to_nested(value: Any, depth: int = 0) -> Any:
 
 
 def _is_scalar_cell_value(value: Any) -> bool:
-    if value is None or isinstance(value, (str, bool, int, date, datetime, time)):
+    if value is None or isinstance(value, (str, bool, int, date, datetime, time, timedelta)):
         return True
     if isinstance(value, Decimal):
         return value.is_finite()
@@ -111,6 +111,13 @@ def _is_supported_nested(value: Any, depth: int = 0) -> bool:
     return _is_scalar_cell_value(value)
 
 
+def duration_cell_text(value: timedelta) -> str:
+    """UX8.3 B: a duration cell as M writes it, ``[-][d.]hh:mm:ss[.fffffff]`` (the engine's own text: m_engine/canonical.py duration_text)."""
+    from analytics_studio.m_engine.canonical import duration_text
+
+    return duration_text(((value.days * 86400 + value.seconds) * 1_000_000 + value.microseconds) * 10)
+
+
 def cell_to_text(value: Any, *, null_text: str = "") -> str:
     """Render a supported scalar at a text boundary without erasing its source value."""
     if value is None:
@@ -121,6 +128,8 @@ def cell_to_text(value: Any, *, null_text: str = "") -> str:
         return "TRUE" if value else "FALSE"
     if isinstance(value, (date, datetime, time)):
         return value.isoformat()
+    if isinstance(value, timedelta):  # UX8.3 B: a duration cell, in the M text form (Text.From(#duration(...)))
+        return duration_cell_text(value)
     if isinstance(value, Decimal):
         return str(value)
     if isinstance(value, (str, int, float)):
@@ -134,7 +143,7 @@ def is_supported_cell_value(value: Any) -> bool:
     """Return whether a cell uses the JSON-like scalar, temporal, or error contract."""
     if is_nested_cell(value):
         return _is_supported_nested(value)
-    if value is None or isinstance(value, (str, bool, int, date, datetime, time)):
+    if value is None or isinstance(value, (str, bool, int, date, datetime, time, timedelta)):
         return True
     if isinstance(value, Decimal):
         return value.is_finite()
@@ -164,7 +173,7 @@ def is_supported_cell_value(value: Any) -> bool:
             and isinstance(value.source_rows_truncated, bool)
             and (
                 value.value is None
-                or isinstance(value.value, (str, bool, int, float, Decimal, date, datetime, time))
+                or isinstance(value.value, (str, bool, int, float, Decimal, date, datetime, time, timedelta))
             )
         )
     return False
@@ -192,6 +201,8 @@ def cell_key(value: Any) -> tuple[Any, ...]:
         return ("date", value.isoformat())
     if isinstance(value, time):
         return ("time", value.isoformat())
+    if isinstance(value, timedelta):
+        return ("duration", value)
     return ("text", value)
 
 

@@ -28,8 +28,9 @@ INPUT_TYPES: dict[str, tuple[str, ...]] = {
     "number": ("whole_number", "decimal_number", "fixed_decimal", "percentage"),
     "time": ("time", "datetime"),
     "datetime": ("datetime",),
+    "duration": ("duration",),
 }
-INPUT_KIND_WORDS = {"text": "text", "date": "date or date/time", "number": "number", "time": "time or date/time", "datetime": "date/time"}
+INPUT_KIND_WORDS = {"text": "text", "date": "date or date/time", "number": "number", "time": "time or date/time", "datetime": "date/time", "duration": "duration"}
 
 
 @dataclass(frozen=True)
@@ -112,6 +113,25 @@ _COMMAND_LIST = (
                   "Minute", "Inserted Minute", "Extracted Minute"),
     ColumnCommand("time_second", "time", "Second", "time", "Time.Second({c})", "whole_number", (),
                   "Second", "Inserted Second", "Extracted Second"),
+    # UX8.3 B: Duration group (a duration column; labels, new column names and step names are NEEDS-PBI-CHECK). The M functions are the engine's
+    # own; measured answers: Duration.Days tests/pq_audit1_answers.json key 353 (359), pq_datetime_answers.json d1_155 (1), d1_56 (-1);
+    # Duration.Hours d1_247 (-20); Duration.Minutes d1_228 (2); Duration.Seconds d1_59 (4); Duration.TotalDays d1_5 (10), d3_61
+    # (1.0854629629629629); Duration.TotalHours d1_133 (26.051111111111108); Duration.TotalSeconds audit1 key 357 (3599), d1_28 (0).
+    # Total Years / Total Minutes / Subtract / Multiply / Divide / Statistics are not here (no measured answer or not built: OPEN_ITEMS).
+    ColumnCommand("duration_days", "duration", "Days", "duration", "Duration.Days({c})", "whole_number", (),
+                  "Days", "Inserted Days", "Extracted Days"),
+    ColumnCommand("duration_hours", "duration", "Hours", "duration", "Duration.Hours({c})", "whole_number", (),
+                  "Hours", "Inserted Hours", "Extracted Hours"),
+    ColumnCommand("duration_minutes", "duration", "Minutes", "duration", "Duration.Minutes({c})", "whole_number", (),
+                  "Minutes", "Inserted Minutes", "Extracted Minutes"),
+    ColumnCommand("duration_seconds", "duration", "Seconds", "duration", "Duration.Seconds({c})", "decimal_number", (),
+                  "Seconds", "Inserted Seconds", "Extracted Seconds"),
+    ColumnCommand("duration_total_days", "duration", "Total Days", "duration", "Duration.TotalDays({c})", "decimal_number", (),
+                  "Total Days", "Inserted Total Days", "Calculated Total Days"),
+    ColumnCommand("duration_total_hours", "duration", "Total Hours", "duration", "Duration.TotalHours({c})", "decimal_number", (),
+                  "Total Hours", "Inserted Total Hours", "Calculated Total Hours"),
+    ColumnCommand("duration_total_seconds", "duration", "Total Seconds", "duration", "Duration.TotalSeconds({c})", "decimal_number", (),
+                  "Total Seconds", "Inserted Total Seconds", "Calculated Total Seconds"),
     # Rounding (number)
     ColumnCommand("round", "rounding", "Round...", "number", "Number.Round({c}, {0})", "round", ("digits",),
                   "Rounded Off", "Inserted Rounded Off", "Rounded Off"),
@@ -177,7 +197,7 @@ _COMMAND_LIST = (
                   None, None, "Added Suffix"),
 )
 COMMANDS: dict[str, ColumnCommand] = {command.key: command for command in _COMMAND_LIST}
-GROUP_KEYS = ("extract", "date", "time", "rounding", "format", "information", "scientific", "standard", "trigonometry")
+GROUP_KEYS = ("extract", "date", "time", "duration", "rounding", "format", "information", "scientific", "standard", "trigonometry")
 
 
 def commands_in(group: str, *, add_column: bool) -> list[ColumnCommand]:

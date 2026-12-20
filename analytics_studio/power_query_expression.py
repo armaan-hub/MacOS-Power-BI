@@ -7,7 +7,7 @@ evaluated against one row at a time.
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, DecimalException, ROUND_HALF_EVEN, localcontext
 import math
 import re
@@ -211,6 +211,9 @@ def expression_value_to_text(value: Any) -> str:
         return value.isoformat()
     if isinstance(value, time):
         return value.isoformat()
+    if isinstance(value, timedelta):  # UX8.3 B: the M text form of a duration
+        from analytics_studio.power_query_values import duration_cell_text
+        return duration_cell_text(value)
     if isinstance(value, int) and not isinstance(value, bool):
         return str(value)
     if isinstance(value, float) and math.isfinite(value):

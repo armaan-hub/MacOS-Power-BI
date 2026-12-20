@@ -206,13 +206,21 @@ from analytics_studio.transformations import (
     CalculatedInputTypeNotice,
     apply_transformations,
     canonical_column_type,
-    column_types_after_steps,
+    column_types_after_steps as _column_types_after_steps_raw,
     count_conversion_errors,
     infer_column_types,
     source_column_types as source_types_of_candidate,
     validate_steps,
     _STEP_FIELDS as _KNOWN_STEP_FIELDS,
 )
+
+
+def column_types_after_steps(*args: Any, **kwargs: Any) -> dict[str, str]:
+    """The column types of a query for the model: a duration column loads as a double number of days (UX8.3 B; WIRE1, measured)."""
+    return {
+        column: ("decimal_number" if type_name == "duration" else type_name)
+        for column, type_name in _column_types_after_steps_raw(*args, **kwargs).items()
+    }
 
 
 PREVIEW_ROW_LIMIT = 500
@@ -248,6 +256,8 @@ def _profile_cell_type(value: Any) -> str:
         return "date"
     if isinstance(value, time):
         return "time"
+    if isinstance(value, timedelta):
+        return "duration"
     return "text"
 
 
@@ -331,6 +341,13 @@ def _nested_columns_hint(candidate: ImportCandidate) -> str:
     return f". Columns {shown} hold nested values; expand them in Transform Data."
 
 
+def _duration_loaded_as_days(value: timedelta) -> Any:
+    from analytics_studio.m_engine import values as V
+    from analytics_studio.m_script_step import _duration_days
+
+    return _duration_days(V.Duration(((value.days * 86400 + value.seconds) * 1_000_000 + value.microseconds) * 10))
+
+
 def _model_candidate_with_format_errors_as_blank(
     candidate: ImportCandidate,
 ) -> ImportCandidate:
@@ -350,6 +367,7 @@ def _model_candidate_with_format_errors_as_blank(
                 None
                 if is_cell_error(value)  # FIX23: every error reason loads as blank (Power BI, measured 2026-12-09)
                 else nested_model_text(value) if is_nested_cell(value)  # UX6.3: [Record] / [List] / [Table] (guess)
+                else _duration_loaded_as_days(value) if isinstance(value, timedelta)  # UX8.3 B: a duration loads as a double number of days (WIRE1, measured)
                 else normalizers[key](value) if key in normalizers else value
             )
             for key, value in row.items()

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 import re
 from typing import Any
@@ -277,6 +277,8 @@ def validate_function_result(type_name: str, value: Any) -> Any:
         valid = type(value) is date
     elif type_name == "datetime":
         valid = isinstance(value, datetime)
+    elif type_name == "duration":  # UX8.3 B
+        valid = isinstance(value, timedelta)
     if valid:
         return value
     raise QueryFunctionError(

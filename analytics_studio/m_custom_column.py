@@ -203,6 +203,8 @@ def cell_to_m(value: Any) -> Any:
     if isinstance(value, _dt.time):
         _refuse_zone(value)
         return V.Time(_ticks_of_day(value))
+    if isinstance(value, _dt.timedelta):  # UX8.3 B: a duration cell
+        return V.make_duration(((value.days * 86400 + value.seconds) * 1_000_000 + value.microseconds) * 10)
     raise MFormulaRefused("A cell of this type is not supported by custom columns.")
 
 
@@ -223,6 +225,14 @@ def m_to_cell(value: Any) -> Any:
         return value.value
     if isinstance(value, V.Time):
         return _time_of_ticks(value.ticks)
+    if isinstance(value, V.Duration):  # UX8.3 B: stored as a timedelta (microseconds); a finer duration is refused
+        if value.ticks % 10:
+            raise MStorageRefused("A duration finer than a microsecond cannot be stored in a custom column.")
+        micro = value.ticks // 10
+        try:
+            return _dt.timedelta(microseconds=micro)
+        except OverflowError as exc:
+            raise MStorageRefused("The duration is outside the supported range.") from exc
     if isinstance(value, V.DateTime):
         days, rest = divmod(value.ticks, V.TICKS_PER_DAY)
         try:

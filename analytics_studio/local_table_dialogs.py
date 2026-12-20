@@ -7,7 +7,7 @@ import math
 import dataclasses
 import re
 from copy import copy, deepcopy
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from string import Template
@@ -1170,6 +1170,7 @@ class _PowerQueryProfileHeader(QHeaderView):
             "datetime": "CAL",
             "datetime_zone": "CAL",
             "time": "CLK",
+            "duration": "DUR",
             "boolean": "T/F",
         }.get(type_name, "ABC")
         painter.setFont(self.font())
@@ -1512,6 +1513,7 @@ _CONVERT_TYPE_OPTIONS: tuple[tuple[str, str], ...] = (
     ("Date (YYYY-MM-DD)", "date"),
     ("Date/time (ISO 8601)", "datetime"),
     ("Time (ISO 8601)", "time"),
+    ("Duration", "duration"),
 )
 _POWER_BI_CHANGE_TYPE_SPECS: tuple[tuple[str, str | None, bool], ...] = (
     ("Decimal Number", "decimal_number", False),
@@ -3523,6 +3525,8 @@ def _profile_cell_type(value: Any) -> str:
         return "date"
     if isinstance(value, time):
         return "time"
+    if isinstance(value, timedelta):
+        return "duration"
     return "text"
 
 
@@ -5933,7 +5937,7 @@ class TransformDataDialog(QDialog):
         for label, type_name in (
             ("Text", "text"), ("Whole number", "whole_number"),
             ("Decimal number", "decimal_number"), ("True/False", "boolean"),
-            ("Date", "date"), ("DateTime", "datetime"),
+            ("Date", "date"), ("DateTime", "datetime"), ("Duration", "duration"),
         ):
             self.custom_output_type_combo.addItem(label, type_name)
         # UX5.3: a new column now shows its inferred type, so the longest entry ("Decimal number") must not clip in the combo.
@@ -7075,6 +7079,16 @@ class TransformDataDialog(QDialog):
                     menu_items=self._column_command_menu_items("rounding", add_column=False),
                     menu_state=self._column_command_menu_state,
                 ),
+                action(
+                    "Duration",
+                    "Replace a duration column with its days, hours, minutes, seconds or a total number of days, hours or seconds.",
+                    lambda: None,
+                    object_name="powerQueryTransformDurationButton",
+                    size="small",
+                    slot=(2, 2, 1, 1),
+                    menu_items=self._column_command_menu_items("duration", add_column=False),
+                    menu_state=self._column_command_menu_state,
+                ),
                 command("Reverse Rows", "reverse_rows", "Flip the order of the rows: the last row becomes the first.", slot=(1, 2, 1, 1)),  # UX7.3 r2: here, not in Table: a wider Table pushed Text Column into a dropdown
             ], "office"),
             ("Number Column", [
@@ -7187,6 +7201,16 @@ class TransformDataDialog(QDialog):
                     menu_items=self._column_command_menu_items("rounding", add_column=True),
                     menu_state=self._column_command_menu_state,
                 ),
+                extra(action(
+                    "Duration",
+                    "Add a column with the days, hours, minutes, seconds or a total number of days, hours or seconds of the selected duration column.",
+                    lambda: None,
+                    object_name="powerQueryAddDurationButton",
+                    size="small",
+                    slot=(2, 2, 1, 1),
+                    menu_items=self._column_command_menu_items("duration", add_column=True),
+                    menu_state=self._column_command_menu_state,
+                )),
                 extra(action(
                     "Standard",
                     "Add a column that adds, multiplies, subtracts, divides, integer-divides or takes the remainder of the selected number column with a number.",
@@ -7997,6 +8021,8 @@ class TransformDataDialog(QDialog):
             "powerQueryTransformFormatButton": "text_align_left",
             "powerQueryTransformDateButton": "calendar",
             "powerQueryAddDateButton": "calendar",
+            "powerQueryAddDurationButton": "calendar",
+            "powerQueryTransformDurationButton": "calendar",
             "powerQueryTransformTimeButton": "calendar",
             "powerQueryAddTimeButton": "calendar",
             "powerQueryTransformRoundingButton": "math_symbols",
@@ -8573,6 +8599,17 @@ class TransformDataDialog(QDialog):
 
     def _column_command_type(self, column: str) -> str | None:
         try:
+            # UX8.3 B: the grid shows the selected step's OUTPUT and a new command goes right after it, so the type of a column the
+            # selected step made (a Custom Column duration) is read there, not in that step's input (where the column did not exist yet)
+            row = self._selected_step_index()
+            shown = self._selected_preview_candidate()
+            if column in shown.headers and 0 <= row < len(self._steps):
+                types = column_types_after_steps(
+                    self._source_candidate.headers, self._steps[: row + 1], output_headers=shown.headers,
+                    initial_types=self._active_source_types(), source_candidate=self._source_candidate,
+                )
+                if column in types:
+                    return types[column]
             types = self._custom_column_types(self._editor_base_candidate(), None) or {}
         except Exception:
             return None
@@ -11517,7 +11554,7 @@ class TransformDataDialog(QDialog):
             self._add_number_filter_menu(info, add, column)
         elif type_name in _DATE_COLUMN_TYPES:
             self._add_date_filter_menu(info, add, column)
-        elif type_name not in {"boolean", "time"}:
+        elif type_name not in {"boolean", "time", "duration"}:
             self._add_text_filter_menu(info, add, column)
 
         menu.addSeparator()

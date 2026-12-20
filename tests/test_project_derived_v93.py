@@ -51,7 +51,7 @@ def test_the_project_format_is_93() -> None:
 
 def test_the_constants_list_the_six_types_and_the_one_not_stored_type() -> None:
     assert list(STORE_CONVERT_TYPES) == SIX
-    assert STORE_CONVERT_TYPES_NOT_STORED == ("time", "fixed_decimal", "percentage")  # UX7.3 C: two new engine types, named and refused for store tables
+    assert STORE_CONVERT_TYPES_NOT_STORED == ("time", "fixed_decimal", "percentage", "duration")  # UX7.3 C: two new engine types (UX8.3 B: expectation change, duration added), named and refused for store tables
     # every type the engine knows is accepted, or named and refused ("number" is an alias, never recorded)
     assert set(transformations._CONVERT_TYPES) == set(STORE_CONVERT_TYPES) | set(STORE_CONVERT_TYPES_NOT_STORED) | {
         "number", "any"}

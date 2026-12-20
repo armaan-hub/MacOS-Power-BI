@@ -600,18 +600,19 @@ def test_change_type_menus_in_the_editor_with_real_clicks(app) -> None:
     dialog.show()
     app.processEvents()
     try:
-        # ribbon Data Type list: Fixed decimal number and Percentage are on; the others stay greyed
+        # ribbon Data Type list: Fixed decimal number, Percentage and (UX8.3 B) Duration are on; the others stay greyed
         names = {a.text(): a for a in _all_actions(dialog) if a.text() in {
             "Fixed decimal number", "Percentage", "Date/Time/Timezone", "Duration", "Binary"}}
         assert names["Fixed decimal number"].isEnabled() and names["Percentage"].isEnabled()
-        for greyed in ("Date/Time/Timezone", "Duration", "Binary"):
+        assert names["Duration"].isEnabled()  # UX8.3 B: expectation change (was greyed)
+        for greyed in ("Date/Time/Timezone", "Binary"):
             assert not names[greyed].isEnabled(), greyed
         # the header Change Type menu (right-click / type icon) offers the same
         dialog.preview.selectColumn(2)
         menu = dialog._build_change_type_menu(2)
         by_text = {a.text(): a for a in menu.actions()}
         assert by_text["Fixed decimal number"].isEnabled() and by_text["Percentage"].isEnabled()
-        assert not by_text["Duration"].isEnabled()
+        assert by_text["Duration"].isEnabled()  # UX8.3 B: expectation change (was greyed)
         SHOTS.mkdir(parents=True, exist_ok=True)
         menu.popup(dialog.preview.mapToGlobal(dialog.preview.rect().center()))
         app.processEvents()
@@ -870,7 +871,7 @@ def test_clear_sort_and_clear_filter_are_on_after_a_sort_and_a_filter(app) -> No
 OLD_ADD_COLUMN_BUTTONS = ["powerQueryAddDateButton", "powerQueryAddTimeButton", "powerQueryAddRoundingButton",
                           "powerQueryAddExtractButton", "powerQueryCommand_merge_columns"]
 NEW_ADD_COLUMN_BUTTONS = ["powerQueryAddStandardButton", "powerQueryAddStatisticsButton", "powerQueryAddScientificButton",
-                          "powerQueryAddInformationButton", "powerQueryAddTrigonometryButton"]
+                          "powerQueryAddInformationButton", "powerQueryAddTrigonometryButton", "powerQueryAddDurationButton"]  # UX8.3 B: Duration added (expectation change)
 
 
 def _page_buttons(dialog, tab):
@@ -904,7 +905,7 @@ def test_narrow_add_column_keeps_the_old_buttons_and_lists_the_new_ones_under_mo
         more = page.findChild(QToolButton, "powerQueryRibbonMoreButton")
         assert more is not None and more.isVisible()
         listed = {a.text() for a in more.menu().actions()}
-        assert listed == {"Standard", "Statistics", "Scientific", "Information", "Trigonometry"}
+        assert listed == {"Standard", "Statistics", "Scientific", "Information", "Trigonometry", "Duration"}  # UX8.3 B: Duration added (expectation change)
         assert not any(_visible(page, name) for name in NEW_ADD_COLUMN_BUTTONS)
         # the More menu runs the same command menus (Standard > Multiply is the real action of the real button)
         standard = next(a for a in more.menu().actions() if a.text() == "Standard")

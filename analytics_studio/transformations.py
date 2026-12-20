@@ -175,7 +175,7 @@ import re
 import unicodedata
 from collections import Counter
 from copy import deepcopy
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import (
     MAX_EMAX, MIN_EMIN, Decimal, DecimalException, ROUND_HALF_EVEN, localcontext,
 )
@@ -350,6 +350,7 @@ SUPPORTED_COLUMN_TYPES = {
     "decimal_number",
     "fixed_decimal",  # UX7.3 C: Currency.Type (the engine's measured conversion)
     "percentage",  # UX7.3 C: Percentage.Type
+    "duration",  # UX8.3 B: Duration.Type (the engine's measured conversion); a cell is a datetime.timedelta
     "boolean",
     "date",
     "datetime",
@@ -548,7 +549,7 @@ def validate_steps(
                 raise TransformationError(f"Transformation step {index} has an unsupported statistic.")
         if op == "add_custom_column" and "output_type" in step:
             if not isinstance(step["output_type"], str) or step["output_type"] not in {
-                "text", "whole_number", "decimal_number", "boolean", "date", "datetime"
+                "text", "whole_number", "decimal_number", "boolean", "date", "datetime", "duration"
             }:
                 raise TransformationError(
                     f"Transformation step {index} has an unsupported custom-column output type."
@@ -5056,7 +5057,7 @@ def count_conversion_errors(values: list[Any], target_type: str) -> int:
     return errors
 
 
-_ENGINE_NUMBER_TYPES = {"fixed_decimal": "Currency.Type", "percentage": "Percentage.Type"}
+_ENGINE_NUMBER_TYPES = {"fixed_decimal": "Currency.Type", "percentage": "Percentage.Type", "duration": "Duration.Type"}
 
 
 def _convert_with_engine(value: Any, source: str, target_type: str, row_index: int, column: str) -> Any:
@@ -5102,6 +5103,10 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
     if target_type == "text":
         return cell_to_text(value)
     source = cell_to_text(value)
+    if isinstance(value, timedelta):  # UX8.3 B: a duration to Duration stays; to any other type has no measured answer here
+        if target_type == "duration":
+            return value
+        raise _refuse_text(source, target_type)
     if target_type in _ENGINE_NUMBER_TYPES:
         return _convert_with_engine(value, source, target_type, row_index, column)
     try:

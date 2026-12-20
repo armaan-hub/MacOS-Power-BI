@@ -4498,6 +4498,8 @@ def _m_expression_type(
                 if left != right and not (left in numeric_types and right in numeric_types):
                     return type_error
                 return "boolean"
+            if operator == "-" and left is not None and left == right and left in {"date", "datetime"}:
+                return "duration"  # UX8.3 B: date - date and datetime - datetime (measured: tests/pq_audit1_answers.json key 348, pq_datetime_answers.json d1_26, d1_157)
             if operator in {"+", "-", "*", "/"}:
                 if left is None or right is None:
                     return None
@@ -4542,7 +4544,7 @@ def infer_custom_column_output_type(
     inferred = _m_expression_type(
         tree, dict(column_types or {}), set(), False, set(), functions,
     )
-    if inferred in {"whole_number", "decimal_number", "boolean", "date", "datetime"}:
+    if inferred in {"whole_number", "decimal_number", "boolean", "date", "datetime", "duration"}:
         return inferred
     return "text"
 
@@ -4689,7 +4691,7 @@ def _parse_type(value: str) -> str:
         "currency.type": "fixed_decimal", "percentage.type": "percentage",  # UX7.3 C: the engine's measured conversions
         "type text": "text", "type any": "any", "type number": "decimal_number",
         "type logical": "boolean", "type date": "date",
-        "type datetime": "datetime", "type time": "time",
+        "type datetime": "datetime", "type time": "time", "type duration": "duration",
         "int64.type": "whole_number",
         "type decimal": "decimal_number",
     }
@@ -4704,7 +4706,7 @@ def _m_type(value: str) -> str:
         "decimal_number": "type number", "number": "type number",
         "fixed_decimal": "Currency.Type", "percentage": "Percentage.Type",
         "boolean": "type logical", "date": "type date",
-        "datetime": "type datetime", "time": "type time",
+        "datetime": "type datetime", "time": "type time", "duration": "type duration",
     }[value]
 
 
