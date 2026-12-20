@@ -202,3 +202,45 @@ def test_b_ui_the_card_shows_the_notice_line(tmp_path: Path) -> None:
         assert window.window.grabWindow().save(str(path))
     finally:
         window.close()
+
+
+# ---- C1: Slicer Format pane: whole combo text, switches that show their state ----
+
+def _slicer_window(tmp_path: Path):
+    from tests.test_ux6_slicer import _Window, _chart, _controller as slicer_controller, _slicer
+
+    controller = slicer_controller(tmp_path)
+    _chart(controller)
+    _slicer(controller, "Product")
+    controller.selectVisual("Slicer")
+    controller.set_visual_property("slicerStyle", "Dropdown")
+    controller.set_visual_property("slicerSelection", "Single select")
+    window = _Window(controller)
+    window.click("visualTab_format")
+    window.settle(0.6)
+    return controller, window
+
+
+def test_c1_slicer_format_pane_shows_whole_combo_text_and_switch_state(tmp_path: Path) -> None:
+    controller, window = _slicer_window(tmp_path)
+    try:
+        for key, text in (("slicerStyle", "Dropdown"), ("slicerSelection", "Single select")):
+            combo = window.find("formatProp_" + key)
+            assert combo is not None, f"no combo {key}"
+            assert combo.property("displayText") == text
+            shown = combo.property("contentItem")
+            assert shown.property("truncated") is False, f"{key}: the text {text!r} is clipped at {combo.width():.0f} px"
+        for key in ("slicerSelectAll", "slicerSearch"):
+            toggle = window.find("visualPropertyToggle_" + key)
+            assert toggle is not None, f"no toggle {key}"
+            assert toggle.metaObject().className().startswith("Switch_"), "the boolean is drawn as a switch"
+            assert toggle.property("checked") is False
+            window.click("visualPropertyToggle_" + key)
+            window.settle(0.4)
+            assert controller.slicerSettings("Slicer")["selectAll" if key == "slicerSelectAll" else "search"] is True
+            again = window.find("visualPropertyToggle_" + key)  # the pane is rebuilt after a change
+            assert again is not None and again.property("checked") is True
+        path = _png_dir(tmp_path) / "ux7_2_C1_slicer_format_pane.png"
+        assert window.window.grabWindow().save(str(path))
+    finally:
+        window.close()

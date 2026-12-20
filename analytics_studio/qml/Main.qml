@@ -5805,12 +5805,14 @@ ApplicationWindow {
                                                                         delegate: Item {
                                                                             required property var modelData
                                                                             Layout.fillWidth: true
-                                                                            Layout.preferredHeight: 32
+                                                                            // UX7.2 C1: a choice is label on top, the combo under it at the full row width (side by side it left 93 px)
+                                                                            Layout.preferredHeight: modelData.type === "choice" ? 56 : 32
 
                                                                             Text {
+                                                                                id: formatPropLabel
                                                                                 anchors.left: parent.left
                                                                                 anchors.leftMargin: 12
-                                                                                anchors.verticalCenter: parent.verticalCenter
+                                                                                y: modelData.type === "choice" ? 5 : (parent.height - height) / 2
                                                                                 text: String(modelData.label)
                                                                                 font.pixelSize: ThemeTokens.smallSize
                                                                                 color: "#514f4e"
@@ -5834,13 +5836,18 @@ ApplicationWindow {
                                                                                 onEditingFinished: applyVisualProperty()
                                                                             }
 
-                                                                            CheckBox {
+                                                                            Switch {
+                                                                                // UX7.2 C1: a switch shows its state (the empty white check box did not)
                                                                                 objectName: "visualPropertyToggle_" + String(modelData.key)
                                                                                 visible: modelData.type === "boolean"
                                                                                 anchors.right: parent.right
                                                                                 anchors.rightMargin: 8
                                                                                 anchors.verticalCenter: parent.verticalCenter
                                                                                 checked: Boolean(modelData.value)
+                                                                                focusPolicy: Qt.NoFocus
+                                                                                padding: 0
+                                                                                scale: 0.8  // small enough that a long label ("Select all option") is not covered
+                                                                                transformOrigin: Item.Right
                                                                                 Accessible.name: String(modelData.label)
                                                                                 function applyVisualProperty() {
                                                                                     mainWindow.studioController.set_visual_property(
@@ -5853,13 +5860,24 @@ ApplicationWindow {
                                                                             ComboBox {
                                                                                 objectName: "formatProp_" + String(modelData.key)
                                                                                 visible: modelData.type === "choice"
+                                                                                anchors.left: parent.left
+                                                                                anchors.leftMargin: 12
                                                                                 anchors.right: parent.right
                                                                                 anchors.rightMargin: 8
-                                                                                anchors.verticalCenter: parent.verticalCenter
-                                                                                width: parent.width / 2
+                                                                                anchors.bottom: parent.bottom
+                                                                                anchors.bottomMargin: 5
                                                                                 height: 24
                                                                                 model: modelData.options || []
                                                                                 indicator: FilterChevron { }
+                                                                                contentItem: Text {
+                                                                                    leftPadding: 6
+                                                                                    rightPadding: 20
+                                                                                    text: parent.displayText
+                                                                                    font.pixelSize: ThemeTokens.smallSize
+                                                                                    color: "#323130"
+                                                                                    verticalAlignment: Text.AlignVCenter
+                                                                                    elide: Text.ElideRight
+                                                                                }
                                                                                 currentIndex: {
                                                                                     const opts = modelData.options || []
                                                                                     return opts.indexOf(String(modelData.value))
