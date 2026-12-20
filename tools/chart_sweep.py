@@ -97,10 +97,11 @@ SHAPES = {
     "S12": "type switch from a clustered column", "S13": "with a Legend field (Channel, 3 values)",
 }
 FILE_OF = {"S01": "base", "S02": "base", "S03": "dates", "S04": "negatives", "S05": "blanks", "S06": "one_row", "S07": "many", "S08": "long",
-           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base", "S16": "base"}
+           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base", "S16": "base", "S17": "dates"}
 # UX6.2 S14: a Small multiples field (Region) on every type that has the well; one row per type, not part of the 13-shape grid (SHAPES), no UI pass
 SM_SHAPE = "S14"
 SS_SHAPE = "S16"  # UX6.5: one row per slicer style (tile, dropdown, single select, select all, search, between number, between date); in-process only
+DR_SHAPE = "S17"  # UX6.6: drill down / up on a date axis (2 years) and on two X-axis fields; in-process only
 PB_SHAPE = "S15"  # UX6.2 Part B rows: stacked combo axis, pie legend with two fields (NEW-9), scatter round ticks (NEW-11)
 SM_TYPES = ["column", "bar", "line", "stackedColumn", "stackedBar", "column100", "bar100", "area", "stackedArea", "area100",
             "lineClusteredColumn", "lineStackedColumn", "ribbon", "scatter"]
@@ -272,6 +273,10 @@ def build_cases() -> list[Case]:
     for variant, field, extra in [("tile", "Region", {}), ("dropdown", "Region", {}), ("single", "Region", {}), ("selectall", "Region", {}),
                                   ("search", "Region", {}), ("between_number", "Units", {}), ("between_date", "OrderDate", {"file": "dates"})]:
         cases.append(Case("slicer", SS_SHAPE, [("Fields", field)], variant=variant, cat=field, **extra))
+    for variant in ("next", "up", "expand", "mode_click", "mode_last_level", "walk_to_day"):  # S17 (UX6.6): drill on a Date axis
+        cases.append(Case("column", DR_SHAPE, [("X-axis", "OrderDate"), ("Y-axis", "Sales")], variant=variant))
+    cases.append(Case("bar", DR_SHAPE, [("X-axis", "OrderDate"), ("Y-axis", "Sales")], variant="bar_next"))
+    cases.append(Case("column", DR_SHAPE, [("X-axis", "Region"), ("X-axis", "Product"), ("Y-axis", "Sales")], variant="two_fields", file="base"))
     for t in ALL_TYPES:  # S12: type switch from a clustered column of S01
         cases.append(Case(t, "S12", [], variant="switch"))
     return cases
@@ -1036,6 +1041,8 @@ def run_inprocess(files: dict[str, Path], cases: list[Case], report: Report, tmp
                     case_part_b(env, case, report)
                 elif case.shape == SS_SHAPE:
                     case_slicer_style(env, case, report)
+                elif case.shape == DR_SHAPE:
+                    case_drill(env, case, report)
                 else:
                     check_case_inprocess(env, case, report, ui_charts.MESSAGES, cross=case.shape in ("S01", "S13", "S03", "S05", "S07") or case.type_id in ("slicer", "card"))
             except Exception as exc:  # noqa: BLE001 - a sweep reports, it does not stop
@@ -1095,6 +1102,108 @@ def case_small_multiples(env: Env, case: Case, r: Report) -> None:
     r.check("small_multiples_drawn", len(loaders) == len(want_regions) and all(x is not None for x in cards) and pix["ink"] > ink_floor(t),
             f"{len(loaders)} panels; ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""),
             "a grid of panels, each drawn, inside the card")
+
+
+# ------------------------------------------------------------------ S17: drill down / up (UX6.6)
+
+_DRILL_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+
+def _drill_totals(rows: list[dict[str, Any]], label, where=None) -> dict[str, float]:
+    """label(date) -> sum of Sales, plain Python on the CSV rows (blank or non-numeric Sales skipped)."""
+    out: dict[str, float] = defaultdict(float)
+    for row in rows:
+        value = num(row["Sales"])
+        if value is None or not str(row["OrderDate"]).strip():
+            continue
+        day = datetime.date.fromisoformat(str(row["OrderDate"])[:10])
+        if where is None or where(day):
+            out[label(day)] += value
+    return dict(out)
+
+
+def case_drill(env: Env, case: Case, r: Report) -> None:
+    """Drill up / down on a column or bar chart. Levels of a Date axis: Year, Quarter ("Qtr 1"), Month (full name), Day; the expanded
+    axis joins them ("2024 Qtr 1"). Expected sums are plain Python on the CSV rows. Power BI: the date hierarchy and the drill buttons
+    (from docs, not measured)."""
+    c, v = env.controller, case.variant
+    env.clear()
+    title, _offered, refused = env.add(case)
+    r.check("drill_fields", not refused, "; ".join(refused) or "the axis took its fields", "the X-axis well holds a Date field, or two fields")
+    c.selectVisual(title)
+    env.settle(0.2)
+
+    def qtr(d: datetime.date) -> str:
+        return f"Qtr {(d.month - 1) // 3 + 1}"
+
+    def check_totals(check: str, label, where=None, what: str = "") -> None:
+        got = series_totals(c.visualSeries(title))
+        want = _drill_totals(env.rows, label, where)
+        r.check(check, same_totals(got, want), f"drawn {fmt_pairs(got)}; plain-Python {fmt_pairs(want)}", what)
+
+    year = lambda d: str(d.year)  # noqa: E731
+    if v in ("next", "bar_next"):
+        state = c.visualDrillState(title)
+        r.check("drill_levels", state["levels"] == ["Year", "Quarter", "Month", "Day"] and state["level"] == 0,
+                f"levels {state['levels']} at {state['level']}", "the automatic date hierarchy is Year, Quarter, Month, Day")
+        check_totals("drill_year_first", year, what="a date axis over two years starts at the Year level")
+        c.drillToNextLevel()
+        check_totals("drill_next_quarter", qtr, what="Go to the next level shows the quarters of every year together")
+    elif v == "up":
+        c.drillToNextLevel()
+        c.drillToNextLevel()
+        check_totals("drill_month_names", lambda d: _DRILL_MONTHS[d.month - 1], what="the Month level shows full month names")
+        c.drillUp()
+        check_totals("drill_up_quarter", qtr, what="Drill up goes back one level")
+        c.drillUp()
+        c.drillUp()
+        r.check("drill_up_stops", c.visualDrillState(title)["level"] == 0 and not c.visualDrillState(title)["canUp"],
+                f"level {c.visualDrillState(title)['level']}", "Drill up is off at the first level")
+    elif v == "expand":
+        c.drillExpandAll()
+        check_totals("drill_expand_joined", lambda d: f"{d.year} {qtr(d)}", what="Expand all down one level joins the levels in the label")
+        c.drillUp()
+        check_totals("drill_expand_collapses", year, what="Drill up collapses the expanded axis")
+    elif v == "mode_click":
+        c.setDrillMode(True)
+        c.toggle_cross_filter(title, "2024")
+        r.check("drill_click_not_selection", c._cross_filters == {}, f"cross filters {c._cross_filters}", "in Drill down mode a click drills, it does not cross-filter")
+        check_totals("drill_click_filters", qtr, lambda d: d.year == 2024, "a click on 2024 shows only the quarters of 2024")
+        c.drillUp()
+        check_totals("drill_click_up", year, what="Drill up removes the filter the click made")
+    elif v == "mode_last_level":
+        for _ in range(3):
+            c.drillToNextLevel()
+        c.setDrillMode(True)
+        first_day = sorted({str(row["OrderDate"]) for row in env.rows if str(row["OrderDate"]).strip()})[0]
+        label = str(datetime.date.fromisoformat(first_day[:10]).day)
+        c.toggle_cross_filter(title, label)
+        r.check("drill_last_level_selects", title in c._cross_filters and c.visualDrillState(title)["level"] == 3,
+                f"cross filters {c._cross_filters}; level {c.visualDrillState(title)['level']}", "at the last level a click selects as before")
+    elif v == "walk_to_day":
+        for _ in range(3):
+            c.drillToNextLevel()
+        check_totals("drill_day", lambda d: str(d.day), what="the Day level shows the day of the month")
+        r.check("drill_next_off_at_last", not c.visualDrillState(title)["canDown"], f"{c.visualDrillState(title)}", "Go to the next level is off at the last level")
+    elif v == "two_fields":
+        state = c.visualDrillState(title)
+        r.check("drill_fields_levels", state["levels"] == ["Region", "Product"], f"levels {state['levels']}", "each X-axis field is a level, in well order")
+        c.setDrillMode(True)
+        first_region = sorted({str(row["Region"]) for row in env.rows if str(row["Region"]).strip()})[0]
+        c.toggle_cross_filter(title, first_region)
+        want = group_totals(env.rows, "Product", "Sales", where=lambda row: row["Region"] == first_region)
+        got = series_totals(c.visualSeries(title))
+        r.check("drill_fields_click", same_totals(got, want), f"drawn {fmt_pairs(got)}; plain-Python {fmt_pairs(want)}",
+                "a click on a Region drills to the Products of that Region")
+    env.settle(0.6)
+    card = env.card(title)
+    if card is None:
+        r.add("drill_drawn", "GAP", "no visible card object", f"the drilled chart is drawn ({DOCS})")
+        return
+    pix = env.measure(card)
+    picture = "" if pix["ink"] > ink_floor(case.type_id) else env.save_crop(case.id)
+    r.check("drill_drawn", pix["ink"] > ink_floor(case.type_id), f"ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""),
+            "the drilled chart is drawn")
 
 
 # ------------------------------------------------------------------ S15: UX6.2 Part B
