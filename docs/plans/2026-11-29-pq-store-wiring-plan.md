@@ -1507,3 +1507,7 @@ Thinker NOT PASS on one carried MUST (OI-088 relabel of unmeasured `order` rows)
 ## 13.253 UX8.1 Journeys D44-D58 and driver gaps D06 / D15 / D23 (2026-12-21, iteration 567)
 Tools, tests and docs only, no gate. Daily journeys: core-43 38/43 (88.4 %), core-N 53/58 (91.4 %); 15 new journeys PASS, D06 / D15 / D23 newly measured PASS; 5 FAIL (D27, D34, D35, D37, D38) already on the open list.
 Thinker PASS (0 MUST, 6 SHOULD). New open rows J-D06b, J-D23b, J-D47, J-D48, J-D49. Expectation changes 0 rows in D01-D43.
+
+## 13.254 UX8.2 App defects behind the failing daily journeys (2026-12-21, iteration 568)
+D27 chart over a saved relationship, D38 typed number filter, matrix / table Totals switches (default off), driver click offset + hover (D37), OI-039, OI-023. Gate PASSED on the second run (first run: one real regression, fixed); Thinker PASS (round 1 NOT PASS 0 MUST, round 2 PASS, round 3 PASS). core-43 43/43 (was 38/43), core-N 58/58 (was 53/58); expectation changes 4 rows.
+Open: OI-092 to OI-097 (store path, matrix Min/Max fallback, Total column off-screen, Power BI default NEEDS-PBI-CHECK, no bar-level hover, order-dependent driver test).
