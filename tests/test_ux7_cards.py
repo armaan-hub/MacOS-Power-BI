@@ -246,3 +246,152 @@ def test_ui_a_rows_that_do_not_fit_scroll(tmp_path: Path) -> None:
         assert titles["multiRowTitle_mrc_29"] == "R29"  # the last row exists in the list, reached by scrolling
     finally:
         win.close()
+
+
+# ---- Part B: Card (new): several fields, one callout tile each ---------------------------------------------------------
+def _tiles(controller: StudioController, title: str) -> list[tuple[str, str]]:
+    data = controller.visualCardData(title)
+    assert data["kind"] == "tiles"
+    return [(tile["label"], tile["value"]) for tile in data["tiles"]]
+
+
+def test_b_a_card_takes_several_fields_one_tile_each(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _visual(controller, "card", "Card", ["Sales", "Units", "Region"])
+    assert controller.statusMessage != "A Card visual uses one field. Remove the current field to replace it."
+    assert _tiles(controller, "Card") == [("Sales", _text(_sum(3))), ("Units", _text(_sum(2))), ("Region", _text(len(ROWS)))]  # a text field counts
+
+
+def test_b_tiles_follow_a_slicer(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _visual(controller, "card", "Card", ["Sales", "Units"])
+    controller.add_visual("slicer", "Pick", 700, 40, 260, 300)
+    controller.add_field_to_well("Fields", "Region")
+    controller.toggle_cross_filter("Pick", "North")
+    assert _tiles(controller, "Card") == [("Sales", _text(_sum(3, lambda r: r[0] == "North"))), ("Units", _text(_sum(2, lambda r: r[0] == "North")))]
+
+
+def test_b_format_pane_properties_are_saved_and_checked(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _visual(controller, "card", "Card", ["Sales", "Units"])
+    keys = {p["key"]: p for group in controller.activeVisualPropertyGroups for p in group["properties"]}
+    assert (keys["card_callout_size"]["value"], keys["card_show_label"]["value"], keys["card_tile_layout"]["value"]) == (24, True, "Row")
+    controller.set_visual_property("card_callout_size", 30)
+    controller.set_visual_property("card_show_label", False)
+    controller.set_visual_property("card_tile_layout", "Column")
+    data = controller.visualCardData("Card")
+    assert (data["calloutSize"], data["showLabel"], data["layout"]) == (30.0, False, "Column")
+    for key, bad in (("card_callout_size", 3), ("card_callout_size", "big"), ("card_callout_size", True), ("card_show_label", "no"), ("card_tile_layout", "Grid")):
+        controller.set_visual_property(key, bad)
+    visual = next(v for v in controller._active_page()["visuals"] if v["title"] == "Card")
+    assert (visual["card_callout_size"], visual["card_show_label"], visual["card_tile_layout"]) == (30.0, False, "Column")
+    out = tmp_path / "tiles.npa"
+    assert controller._save_to(out), controller.statusMessage
+    saved = next(v for v in json.loads(out.read_text(encoding="utf-8"))["report"]["pages"][0]["visuals"] if v["title"] == "Card")
+    assert (saved["card_callout_size"], saved["card_show_label"], saved["card_tile_layout"]) == (30.0, False, "Column")
+    assert saved["fields"] == {"Fields": ["Sales", "Units"]}
+
+
+def test_b_a_one_field_card_has_no_callout_group_and_ignores_nothing_new(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _visual(controller, "card", "Card", ["Sales"])
+    assert "card_callout_size" not in {p["key"] for g in controller.activeVisualPropertyGroups for p in g["properties"]}
+    assert controller.visualCardData("Card") == {
+        "label": "Sales", "value": _text(_sum(3)), "aggregation": "Sum", "highlight_value": "", "has_highlights": False,
+    }
+    controller.add_visual("column", "bars", 400, 400, 300, 200)
+    controller.set_visual_property("card_show_label", False)  # a column chart refuses the card keys
+    assert "card_show_label" not in next(v for v in controller._active_page()["visuals"] if v["title"] == "bars")
+
+
+def test_b_an_old_project_with_one_field_cards_opens_with_the_same_cards(tmp_path: Path) -> None:
+    for name in ("ux76_cards_old_project.npa", "ux76_cards_old_source.csv"):
+        shutil.copy(FIXTURES / name, tmp_path / name)
+    saved = json.loads((tmp_path / "ux76_cards_old_project.npa").read_text(encoding="utf-8"))
+    assert not any(key.startswith("card_") for v in saved["report"]["pages"][0]["visuals"] for key in v)  # written before UX7.6
+    controller = StudioController(ux6._app(), QSettings(str(tmp_path / "u.ini"), QSettings.Format.IniFormat))
+    assert controller.open_project_path(tmp_path / "ux76_cards_old_project.npa"), controller.statusMessage
+    rows = [("Total sales", 10 + 7 + 5 + 8 + 3 + 9), ("Regions", 6)]  # plain Python on tests/fixtures/ux76_cards_old_source.csv
+    assert controller.visualCardData("Total sales") == {
+        "label": "Sales", "value": _text(rows[0][1]), "aggregation": "Sum", "highlight_value": "", "has_highlights": False,
+    }
+    assert controller.visualCardData("Regions") == {
+        "label": "Region", "value": _text(rows[1][1]), "aggregation": "Count", "highlight_value": "", "has_highlights": False,
+    }
+    controller.selectVisual("Total sales")
+    assert not any(p["key"].startswith("card_") for g in controller.activeVisualPropertyGroups for p in g["properties"])
+
+
+def test_ui_b_the_tiles_are_drawn_in_a_row_and_in_a_column(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _visual(controller, "card", "Card", ["Sales", "Units", "Region"], 20, 20, 400, 200)
+    win = _Win(controller)
+    try:
+        win.settle(0.6)
+        values = _texts(win, "cardTileValue_Card_")
+        assert [values[f"cardTileValue_Card_{i}"] for i in range(3)] == [_text(_sum(3)), _text(_sum(2)), _text(len(ROWS))]
+        labels = _texts(win, "cardTileLabel_Card_")
+        assert [labels[f"cardTileLabel_Card_{i}"] for i in range(3)] == ["Sales", "Units", "Region"]
+        tiles = [win.find(f"cardTile_Card_{i}") for i in range(3)]
+        assert len({round(t.y()) for t in tiles}) == 1, "three tiles of a wide card sit in one row"
+        win.shot("card_tiles_row", "light")
+        controller.set_visual_property("card_tile_layout", "Column")
+        win.settle(0.5)
+        tiles = [win.find(f"cardTile_Card_{i}") for i in range(3)]
+        assert len({round(t.x()) for t in tiles}) == 1 and len({round(t.y()) for t in tiles}) == 3, "a column stacks the tiles"
+        controller.set_visual_property("card_show_label", False)
+        win.settle(0.5)
+        assert _texts(win, "cardTileLabel_Card_") == {}
+        controller.set_visual_property("card_callout_size", 40)
+        win.settle(0.5)
+        assert win.find("cardTileValue_Card_0").property("font").pixelSize() == 40
+        win.shot("card_tiles_column", "light")
+        win.shot("card_tiles_column", "dark")
+    finally:
+        _restore_light()
+        win.close()
+
+
+# ---- the real app (a separate process driven like a user): add each visual from the gallery, drag fields into the well ----
+def test_real_app_gallery_and_drag_for_card_and_multi_row_card(tmp_path: Path) -> None:
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    for extra in (root, root / "tools"):
+        if str(extra) not in sys.path:
+            sys.path.insert(0, str(extra))
+    from journeys import common
+    from journeys.synthetic import write_sales_csv
+    from studio_drive import StudioDriver
+
+    csv_path = tmp_path / "sales.csv"
+    rows = write_sales_csv(csv_path)
+    units_by_region: dict[str, int] = defaultdict(int)
+    for row in rows:
+        units_by_region[row["Region"]] += int(row["Units"])
+    total_units = sum(units_by_region.values())
+    PNG_DIR.mkdir(parents=True, exist_ok=True)
+    with StudioDriver(palette="light", out=tmp_path / "drive") as d:
+        d.resize(1280, 800)
+        common.open_csv(d, csv_path)
+        d.click("name=navigatorLoadButton")
+        d.wait("idle", timeout=60)
+        d.click("name=workspaceNavigationButton_Report")
+        d.wait("idle")
+        # the new Multi-row card: gallery, then Region and Units dragged into Fields
+        d.click("name=visualTypeButton_multiRowCard")
+        d.wait("idle")
+        for field in ("Region", "Units"):
+            d.drag(f"name=reportFieldName_{field}", "name=visualFieldDrop_Fields")
+            d.wait("idle")
+        text = common.text_of(d, "name=cardVisual_Multi-row card")
+        for region, units in sorted(units_by_region.items()):
+            assert region in text and f"{units:,}" in text, (region, units, text[:400])
+        d.shot(PNG_DIR / "ux7_6_real_multi_row_card.png", target="name=cardVisual_Multi-row card")
+        # the card: Sales and Units dragged into one card, two tiles
+        d.click("name=visualTypeButton_card")  # sets the selected visual to a card; the wells keep the fields
+        d.wait("idle")
+        text = common.text_of(d, "name=cardVisual_Card")
+        assert f"{total_units:,}" in text, text[:400]
+        d.shot(PNG_DIR / "ux7_6_real_card_after_switch.png", target="name=cardVisual_Card")
+        assert not [e for e in d.logs(level="error")], d.logs(level="error")

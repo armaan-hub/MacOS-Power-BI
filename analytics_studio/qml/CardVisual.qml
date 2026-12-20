@@ -17,6 +17,11 @@ Rectangle {
     readonly property string kind: String(cardData.kind || "")
     readonly property bool showsRows: kind === "multiRow"
     readonly property bool showsMessage: kind === "message" || (showsRows && String(cardData.message || "") !== "")
+    readonly property bool showsTiles: kind === "tiles"
+    readonly property var tileItems: showsTiles && cardData.tiles ? cardData.tiles : []
+    readonly property real calloutSize: Number(cardData.calloutSize || (showsRows ? 17 : 24))
+    readonly property bool labelShown: cardData.showLabel === undefined ? true : Boolean(cardData.showLabel)
+    readonly property bool tilesInColumn: String(cardData.layout || "Row") === "Column"
     readonly property var rowItems: showsRows && cardData.rows ? cardData.rows : []
     property bool selected: false
     signal requestedSelection(string visualName)
@@ -111,6 +116,74 @@ Rectangle {
             verticalAlignment: Text.AlignVCenter
         }
 
+        // Card with several fields: one callout tile per field (value large, the field name under it), in a row that wraps or in a column.
+        Flickable {
+            id: tilesFlick
+            objectName: "cardTilesFlick_" + root.visualName
+            visible: root.showsTiles
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: width
+            contentHeight: tilesFlow.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {
+                policy: tilesFlick.contentHeight > tilesFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                width: 6
+            }
+            Flow {
+                id: tilesFlow
+                width: tilesFlick.width - 8
+                spacing: 8
+                readonly property int columns: root.tilesInColumn
+                    ? 1
+                    : Math.max(1, Math.min(root.tileItems.length, Math.floor((width + spacing) / (Math.max(90, root.calloutSize * 3.2) + spacing))))
+                Repeater {
+                    model: root.tileItems
+                    delegate: Rectangle {
+                        id: calloutTile
+                        required property int index
+                        required property var modelData
+                        objectName: "cardTile_" + root.visualName + "_" + index
+                        width: (tilesFlow.width - tilesFlow.spacing * (tilesFlow.columns - 1)) / tilesFlow.columns
+                        height: tileContent.implicitHeight + 14
+                        radius: 4
+                        color: "#f6f8fa"
+                        border.width: 1
+                        border.color: "#e3e8ec"
+                        Column {
+                            id: tileContent
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.margins: 6
+                            spacing: 1
+                            Text {
+                                objectName: "cardTileValue_" + root.visualName + "_" + calloutTile.index
+                                width: parent.width
+                                text: String(calloutTile.modelData.value)
+                                color: root.valueColor
+                                font.pixelSize: root.calloutSize
+                                font.weight: Font.DemiBold
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                objectName: "cardTileLabel_" + root.visualName + "_" + calloutTile.index
+                                visible: root.labelShown
+                                width: parent.width
+                                text: String(calloutTile.modelData.label)
+                                color: "#46515b"
+                                font.pixelSize: 10
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Multi-row card: one row per value of the text field; the rows scroll when they do not fit.
         Flickable {
             id: rowsFlick
@@ -174,11 +247,12 @@ Rectangle {
                                             objectName: "multiRowValue_" + root.visualName + "_" + cardRow.index + "_" + rowCell.index
                                             text: String(rowCell.modelData.value)
                                             color: root.valueColor
-                                            font.pixelSize: 17
+                                            font.pixelSize: root.calloutSize
                                             font.weight: Font.DemiBold
                                         }
                                         Text {
                                             objectName: "multiRowLabel_" + root.visualName + "_" + cardRow.index + "_" + rowCell.index
+                                            visible: root.labelShown
                                             text: String(rowCell.modelData.label)
                                             color: "#46515b"
                                             font.pixelSize: 10

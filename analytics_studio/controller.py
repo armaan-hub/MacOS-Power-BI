@@ -4524,6 +4524,23 @@ class StudioController(QObject):
                 ]
             } if visual.get("type") == "button" else None
         ]
+        card_fields = visual.get("fields", {}).get("Fields", []) if isinstance(visual.get("fields"), dict) else []
+        if v_type == "multiRowCard" or (v_type == "card" and len(card_fields) > 1):
+            groups.insert(1, {  # UX7.6: the callout of a card with several values (the defaults are the ones drawn when nothing is saved)
+                "tab": "General",
+                "name": "Callout values",
+                "toggleKey": None,
+                "toggleValue": False,
+                "properties": [
+                    {"key": "card_callout_size", "label": "Callout value font size", "type": "number",
+                     "value": visual.get("card_callout_size", 17 if v_type == "multiRowCard" else 24)},
+                    {"key": "card_show_label", "label": "Field name under the value", "type": "boolean",
+                     "value": bool(visual.get("card_show_label", True))},
+                ] + ([] if v_type == "multiRowCard" else [
+                    {"key": "card_tile_layout", "label": "Tile layout", "type": "choice",
+                     "value": str(visual.get("card_tile_layout", "Row")), "options": ["Row", "Column"]},
+                ]),
+            })
         if visual.get("type") == "text_box":
             groups.insert(1, {
                 "tab": "General",
@@ -7362,8 +7379,19 @@ class StudioController(QObject):
         ]
         return {
             "kind": "tiles", "tiles": tiles, "label": "", "value": "", "aggregation": "",
-            "highlight_value": "", "has_highlights": False,
+            "highlight_value": "", "has_highlights": False, **self._card_format(visual),
         }
+
+    @staticmethod
+    def _card_format(visual: dict[str, Any]) -> dict[str, object]:
+        """UX7.6 B: the Format pane values of a card with several values (saved on the visual; none saved: the defaults below)."""
+        out: dict[str, object] = {
+            "showLabel": bool(visual.get("card_show_label", True)),
+            "layout": str(visual.get("card_tile_layout", "Row")),
+        }
+        if "card_callout_size" in visual:
+            out["calloutSize"] = float(visual["card_callout_size"])
+        return out
 
     def _multi_row_card_data(self, visual: dict[str, Any], visual_name: str) -> dict[str, object]:
         """UX7.6 part A: the Multi-row card. With a text field in the Fields well, one row per distinct value of the first text field,
@@ -7371,7 +7399,7 @@ class StudioController(QObject):
         ((Blank) last); the order Power BI uses is not measured."""
         base: dict[str, object] = {
             "kind": "multiRow", "rows": [], "category": "", "message": "", "label": "", "value": "",
-            "aggregation": "", "highlight_value": "", "has_highlights": False,
+            "aggregation": "", "highlight_value": "", "has_highlights": False, **self._card_format(visual),
         }
         bindings = [b for b in visual.get("fields", {}).get("Fields", []) if _visual_field_column(b)]
         if not bindings:
@@ -23072,6 +23100,28 @@ class StudioController(QObject):
             if normalized not in {"left", "center", "right"}:
                 self._set_status("Choose an alignment of left, center, or right.")
                 return
+        elif property_key in {"card_callout_size", "card_show_label", "card_tile_layout"}:  # UX7.6 B
+            if visual.get("type") not in {"card", "multiRowCard"}:
+                self._set_status("This visual property is unavailable.")
+                return
+            if property_key == "card_show_label":
+                if type(value) is not bool:
+                    self._set_status("Choose whether to show the field name under each value.")
+                    return
+                normalized = value
+            elif property_key == "card_tile_layout":
+                normalized = str(value)
+                if normalized not in {"Row", "Column"}:
+                    self._set_status("Choose a tile layout of Row or Column.")
+                    return
+            else:
+                try:
+                    normalized = float(value) if not isinstance(value, bool) else float("nan")
+                except (TypeError, ValueError):
+                    normalized = float("nan")
+                if not math.isfinite(normalized) or not (8 <= normalized <= 80):
+                    self._set_status("Enter a callout value font size between 8 and 80.")
+                    return
         elif property_key == "legend_position":
             normalized = str(value)
             if normalized not in {"top", "bottom"}:
