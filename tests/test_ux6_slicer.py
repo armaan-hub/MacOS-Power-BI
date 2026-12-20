@@ -571,3 +571,90 @@ def test_b_store_number_field_cannot_be_a_slicer_field_yet(large_controller) -> 
     assert "text, date or yes/no" in controller.statusMessage
     assert not _visual(controller, "Qty range").get("fields")
     controller.remove_visual(_slicer_id(controller, "Qty range"))
+
+
+# ---- C: Search box, save -> reopen, a project saved before this change ----
+
+def test_c_search_keeps_the_values_that_contain_the_text_ignoring_case(tmp_path: Path) -> None:
+    """Search narrows the list to the values that contain the text (from docs, not measured); the picked values stay picked."""
+    controller = _controller(tmp_path)
+    _slicer(controller, "Region")
+    controller.toggle_cross_filter("Slicer", "West")
+    assert [i["label"] for i in controller.slicerItems("Slicer", "")] == ["East", "North", "South", "West"]
+    assert [i["label"] for i in controller.slicerItems("Slicer", "OR")] == ["North"]
+    assert [i["label"] for i in controller.slicerItems("Slicer", "st")] == ["East", "West"]
+    assert controller.slicerItems("Slicer", "zzz") == []
+    assert [i["selected"] for i in controller.slicerItems("Slicer", "st")] == [False, True]
+
+
+def test_c_ui_search_box_typed_with_real_keys_narrows_the_list_and_a_click_filters(tmp_path: Path) -> None:
+    from analytics_studio.drive.palettes import apply_simulated_palette
+
+    controller = _controller(tmp_path)
+    _chart(controller)
+    _slicer(controller, "Region", "Region slicer")
+    controller.selectVisual("Region slicer")
+    controller.set_visual_property("slicerSearch", True)
+    win = _Window(controller)
+    try:
+        sid = _slicer_id(controller, "Region slicer")
+        assert sorted(win.names("slicerItem_")) == ["slicerItem_East", "slicerItem_North", "slicerItem_South", "slicerItem_West"]
+        win.type_into("slicerSearch_" + sid, "st", press_enter=False)
+        assert sorted(win.names("slicerItem_")) == ["slicerItem_East", "slicerItem_West"]
+        for palette in ("dark", "light"):
+            win.shot("search", palette)
+        win.click("slicerItem_West")
+        assert controller.selectedCrossFiltersForVisual("Region slicer") == ["West"]
+        assert _approx(_totals(controller, "Totals"), _want(lambda r: r[0] == "West"))
+    finally:
+        win.close()
+        apply_simulated_palette(_qapp(), "light")
+
+
+def test_c_styles_and_range_survive_save_and_reopen(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller)
+    _slicer(controller, "Product", "Product slicer")
+    controller.selectVisual("Product slicer")
+    for key, value in (("slicerStyle", "Dropdown"), ("slicerSelection", "Single select"), ("slicerSelectAll", True), ("slicerSearch", True)):
+        controller.set_visual_property(key, value)
+    title = _between(controller, "Qty")
+    assert controller.set_slicer_range(title, "3", "7")
+    saved = tmp_path / "p.npa"
+    assert controller._save_to(saved)
+    raw = json.loads(saved.read_text(encoding="utf-8"))
+    visuals = {v["title"]: v for p in raw["report"]["pages"] for v in p["visuals"]}
+    assert {k: v for k, v in visuals["Product slicer"].items() if k.startswith("slicer")} == {
+        "slicerStyle": "dropdown", "slicerSelection": "single", "slicerSelectAll": True, "slicerSearch": True}
+    assert visuals[title]["slicerStyle"] == "between" and visuals[title]["slicerRange"] == {"min": "3", "max": "7"}
+
+    reopened = StudioController(_qapp(), QSettings(str(tmp_path / "r.ini"), QSettings.Format.IniFormat))
+    assert reopened.open_project_path(saved), reopened.statusMessage
+    cfg = reopened.slicerSettings("Product slicer")
+    assert (cfg["style"], cfg["selection"], cfg["selectAll"], cfg["search"]) == ("dropdown", "single", True, True)
+    cfg = reopened.slicerSettings(title)
+    assert (cfg["style"], cfg["rangeMin"], cfg["rangeMax"]) == ("between", "3", "7")
+    assert _approx(_totals(reopened, "Totals"), _want(lambda r: 3 <= r[3] <= 7))  # the saved range filters the opened report again
+
+
+def test_c_a_project_saved_before_the_slicer_keys_opens_with_the_same_values(tmp_path: Path) -> None:
+    """tests/fixtures/ux65_old_project.npa was written by fix37 code (before the UX6.5 commits, synthetic, 8 rows): a column chart and
+    two list slicers (Product, Qty). It opens as vertical multi-select lists with the lists and chart totals fix37 gave
+    (ux65_old_expected_fix37.json, written by that run); a pick on the slicer filters the chart as before."""
+    import shutil
+
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    for name in ("ux65_old_project.npa", "ux65_old_source.csv"):
+        shutil.copy(fixtures / name, tmp_path / name)
+    expected = json.loads((fixtures / "ux65_old_expected_fix37.json").read_text(encoding="utf-8"))
+    controller = StudioController(_qapp(), QSettings(str(tmp_path / "o.ini"), QSettings.Format.IniFormat))
+    assert controller.open_project_path(tmp_path / "ux65_old_project.npa"), controller.statusMessage
+    for title in ("Product slicer", "Qty slicer"):
+        cfg = controller.slicerSettings(title)
+        assert (cfg["style"], cfg["selection"], cfg["selectAll"], cfg["search"]) == ("list", "multi", False, False)
+        assert not [k for k in _visual(controller, title) if k.startswith("slicer")]
+    for title in ("Totals", "Product slicer", "Qty slicer"):
+        assert [{"label": r["label"], "value": r["value"]} for r in controller.visualSeries(title)] == expected[title], title
+    controller.toggle_cross_filter("Product slicer", "P1")
+    assert [{"label": r["label"], "value": r["value"]} for r in controller.visualSeries("Totals")] == expected["Totals after P1"]
+    assert _approx(_totals(controller, "Totals"), _want(lambda r: r[1] == "P1"))

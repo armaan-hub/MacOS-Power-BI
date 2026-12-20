@@ -97,9 +97,10 @@ SHAPES = {
     "S12": "type switch from a clustered column", "S13": "with a Legend field (Channel, 3 values)",
 }
 FILE_OF = {"S01": "base", "S02": "base", "S03": "dates", "S04": "negatives", "S05": "blanks", "S06": "one_row", "S07": "many", "S08": "long",
-           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base"}
+           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base", "S16": "base"}
 # UX6.2 S14: a Small multiples field (Region) on every type that has the well; one row per type, not part of the 13-shape grid (SHAPES), no UI pass
 SM_SHAPE = "S14"
+SS_SHAPE = "S16"  # UX6.5: one row per slicer style (tile, dropdown, single select, select all, search, between number, between date); in-process only
 PB_SHAPE = "S15"  # UX6.2 Part B rows: stacked combo axis, pie legend with two fields (NEW-9), scatter round ticks (NEW-11)
 SM_TYPES = ["column", "bar", "line", "stackedColumn", "stackedBar", "column100", "bar100", "area", "stackedArea", "area100",
             "lineClusteredColumn", "lineStackedColumn", "ribbon", "scatter"]
@@ -268,6 +269,9 @@ def build_cases() -> list[Case]:
     for t in PIE_TYPES:
         cases.append(Case(t, PB_SHAPE, [("Legend", "Region"), ("Y-axis", "Sales"), ("Legend", "Channel")], variant="legend_two"))
     cases.append(Case("scatter", PB_SHAPE, [("X-axis", "Sales"), ("Y-axis", "Cost"), ("Details", "Product")], variant="round_ticks"))
+    for variant, field, extra in [("tile", "Region", {}), ("dropdown", "Region", {}), ("single", "Region", {}), ("selectall", "Region", {}),
+                                  ("search", "Region", {}), ("between_number", "Units", {}), ("between_date", "OrderDate", {"file": "dates"})]:
+        cases.append(Case("slicer", SS_SHAPE, [("Fields", field)], variant=variant, cat=field, **extra))
     for t in ALL_TYPES:  # S12: type switch from a clustered column of S01
         cases.append(Case(t, "S12", [], variant="switch"))
     return cases
@@ -1030,6 +1034,8 @@ def run_inprocess(files: dict[str, Path], cases: list[Case], report: Report, tmp
                     case_small_multiples(env, case, report)
                 elif case.shape == PB_SHAPE:
                     case_part_b(env, case, report)
+                elif case.shape == SS_SHAPE:
+                    case_slicer_style(env, case, report)
                 else:
                     check_case_inprocess(env, case, report, ui_charts.MESSAGES, cross=case.shape in ("S01", "S13", "S03", "S05", "S07") or case.type_id in ("slicer", "card"))
             except Exception as exc:  # noqa: BLE001 - a sweep reports, it does not stop
@@ -1113,6 +1119,152 @@ def tick_numbers(texts: list[Any]) -> list[float]:
         text = str(text).replace(",", "").replace("%", "")
         out.append(float(text.rstrip("KM")) * (1000.0 if text.endswith("K") else 1e6 if text.endswith("M") else 1.0))
     return out
+
+
+def _ss_find(env: Env, name: str):
+    import ui_charts
+
+    return next((i for i in ui_charts._items(env.window.contentItem()) if i.objectName() == name and i.isVisible()), None)
+
+
+def _ss_names(env: Env, prefix: str) -> list[str]:
+    import ui_charts
+
+    return sorted(i.objectName()[len(prefix):] for i in ui_charts._items(env.window.contentItem()) if i.objectName().startswith(prefix) and i.isVisible())
+
+
+def _ss_click(env: Env, name: str) -> bool:
+    """A real left click (QTest) on the middle of the named QML item."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtTest import QTest
+
+    item = _ss_find(env, name)
+    if item is None:
+        return False
+    point = item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint()
+    QTest.mouseClick(env.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(point.x(), point.y()))
+    env.settle(0.35)
+    return True
+
+
+def _ss_type(env: Env, name: str, text: str, enter: bool = True) -> bool:
+    """Click the named text box, select its text and type `text` with real key events."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    if not _ss_click(env, name):
+        return False
+    QTest.keyClick(env.window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    for character in text:
+        QTest.keyClick(env.window, character)
+    if enter:
+        QTest.keyClick(env.window, Qt.Key.Key_Return)
+    env.settle(0.4)
+    return True
+
+
+def case_slicer_style(env: Env, case: Case, r: Report) -> None:
+    """UX6.5: one slicer style per case on the real window. Items are found by objectName and clicked with real mouse events; every
+    expected figure is plain Python on the CSV rows (the chart beside the slicer is totalled from the rows, never asked from the app).
+    Power BI: Options > Style (Vertical list, Tile, Dropdown, Between), Selection > Single select, Show Select all (from docs, not measured)."""
+    from analytics_studio.drive.palettes import apply_simulated_palette
+
+    c, v, field = env.controller, case.variant, case.expect["cat"]
+    env.clear()
+    env.status.clear()
+    title, _offered, refused = env.add(case)
+    c.add_visual("column", "Sweep chart", 700, 40, 400, 300)
+    env.settle(0.1)
+    c.add_field_to_well("X-axis", "Channel")
+    c.add_field_to_well("Y-axis", "Sales")
+    env.settle(0.2)
+    r.check("slicer_field", not refused, "; ".join(refused) or f"the slicer took {field}", "a slicer takes one column")
+    c.selectVisual(title)
+    sid = next(str(x["id"]) for x in c.activeVisualObjects if x.get("title") == title)
+    style = {"tile": "Tile", "dropdown": "Dropdown", "single": "Tile", "selectall": "Vertical list", "search": "Vertical list",
+             "between_number": "Between", "between_date": "Between"}[v]
+    c.set_visual_property("slicerStyle", style)
+    if v == "single":
+        c.set_visual_property("slicerSelection", "Single select")
+    if v == "selectall":
+        c.set_visual_property("slicerSelectAll", True)
+    if v == "search":
+        c.set_visual_property("slicerSearch", True)
+    env.settle(0.5)
+    r.check("style_saved", c.slicerSettings(title)["style"] == {"Vertical list": "list", "Tile": "tile", "Dropdown": "dropdown", "Between": "between"}[style],
+            f"style {c.slicerSettings(title)['style']}; status {env.status[-1:]}", f"Options > Style offers {style}")
+
+    def chart_ok(where) -> tuple[bool, str]:
+        got = series_totals(c.visualSeries("Sweep chart"))
+        want = group_totals(env.rows, "Channel", "Sales", where=where)
+        return same_totals(got, want), f"chart {fmt_pairs(got)}; plain-Python total {fmt_pairs(want)}"
+
+    labels = sorted({str(row[field]) for row in env.rows if str(row[field]) != ""})
+    if v in ("tile", "dropdown", "single", "selectall", "search"):
+        prefix = "slicerTile_" if v in ("tile", "single") else "slicerItem_"
+        if v == "dropdown":
+            r.check("dropdown_closed", bool(_ss_find(env, "slicerDropdown_" + sid)) and not _ss_names(env, "slicerItem_"),
+                    f"header {bool(_ss_find(env, 'slicerDropdown_' + sid))}; rows shown before opening {_ss_names(env, 'slicerItem_')}", "a dropdown slicer shows its picked values, not the list, until opened")
+            _ss_click(env, "slicerDropdown_" + sid)
+        if v == "search":
+            _ss_type(env, "slicerSearch_" + sid, "th", enter=False)
+            want_labels = [x for x in labels if "th" in x.casefold()]
+            r.check("search", _ss_names(env, prefix) == want_labels, f"after typing th: {_ss_names(env, prefix)}", f"Search keeps the values that contain the text: {want_labels}")
+            labels = want_labels
+        else:
+            r.check("items", _ss_names(env, prefix) == labels, f"items {_ss_names(env, prefix)}", f"one item per distinct value: {labels}")
+        first, second = labels[0], labels[-1]
+        _ss_click(env, prefix + first)
+        ok, text = chart_ok(lambda row: str(row[field]) == first)
+        r.check("click_filters", c.selectedCrossFiltersForVisual(title) == [first] and ok, f"picks {c.selectedCrossFiltersForVisual(title)}; {text}",
+                "a click on a value filters the chart to that value")
+        _ss_click(env, prefix + second)
+        picks = c.selectedCrossFiltersForVisual(title)
+        if v == "single":
+            ok, text = chart_ok(lambda row: str(row[field]) == second)
+            r.check("single_select", picks == [second] and ok, f"picks {picks}; {text}", "Single select: the new value replaces the old one")
+        else:
+            ok, text = chart_ok(lambda row: str(row[field]) in (first, second))
+            r.check("multi_select", picks == [first, second] and ok, f"picks {picks}; {text}", "a second click adds the value")
+        if v == "selectall":
+            _ss_click(env, "slicerSelectAllHit_" + sid)
+            ok, text = chart_ok(None)
+            r.check("select_all", c.selectedCrossFiltersForVisual(title) == [] and ok, f"picks {c.selectedCrossFiltersForVisual(title)}; {text}",
+                    "Select all ticked: nothing is filtered out")
+    else:
+        numeric = v == "between_number"
+        values = sorted({float(row[field]) for row in env.rows} if numeric else {str(row[field]) for row in env.rows})
+        low, high = values[len(values) // 4], values[(3 * len(values)) // 4]
+        low_text = str(int(low)) if numeric else str(low)
+        high_text = str(int(high)) if numeric else str(high)
+        r.check("between_boxes", bool(_ss_find(env, "slicerFrom_" + sid)) and bool(_ss_find(env, "slicerTo_" + sid)) and bool(_ss_find(env, "slicerRange_" + sid)),
+                "two boxes and a range slider drawn", "Between shows two boxes and a slider")
+        _ss_type(env, "slicerFrom_" + sid, low_text)
+        _ss_type(env, "slicerTo_" + sid, high_text)
+        if numeric:
+            ok, text = chart_ok(lambda row: low <= float(row[field]) <= high)
+        else:
+            ok, text = chart_ok(lambda row: low_text <= str(row[field]) <= high_text)
+        saved = c.slicerSettings(title)
+        r.check("between_range", saved["rangeMin"] == low_text and saved["rangeMax"] == high_text and ok, f"range {saved['rangeMin']}..{saved['rangeMax']}; {text}",
+                f"Between keeps the rows from {low_text} to {high_text}, both ends included")
+    card = env.card(title)
+    shots = []
+    for palette in ("dark", "light"):
+        apply_simulated_palette(env.qt, palette)
+        env.settle(0.5)
+        card = env.card(title)
+        ink = env.measure(card)["ink"] if card is not None else 0.0
+        env.save_crop(f"{case.id}_{palette}")
+        shots.append(f"{palette}: ink {ink * 100:.2f} %")
+        if ink <= ink_floor("slicer"):
+            r.check("theme", False, f"{palette}: ink {ink * 100:.2f} %", "the slicer stays drawn in the dark and light palettes")
+            break
+    else:
+        r.check("theme", True, "; ".join(shots), "the slicer stays drawn in the dark and light palettes")
+    apply_simulated_palette(env.qt, "light")
+    for pick in list(c.selectedCrossFiltersForVisual(title)):
+        c.toggle_cross_filter(title, pick)
 
 
 def case_part_b(env: Env, case: Case, r: Report) -> None:

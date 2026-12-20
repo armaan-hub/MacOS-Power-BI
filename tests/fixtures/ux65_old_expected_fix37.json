@@ -1,0 +1,82 @@
+{
+ "Product slicer": [
+  {
+   "label": "P1",
+   "value": 1.0
+  },
+  {
+   "label": "P2",
+   "value": 1.0
+  }
+ ],
+ "Qty slicer": [
+  {
+   "label": "10",
+   "value": 1.0
+  },
+  {
+   "label": "2",
+   "value": 1.0
+  },
+  {
+   "label": "3",
+   "value": 1.0
+  },
+  {
+   "label": "4",
+   "value": 1.0
+  },
+  {
+   "label": "5",
+   "value": 1.0
+  },
+  {
+   "label": "6",
+   "value": 1.0
+  },
+  {
+   "label": "7",
+   "value": 1.0
+  },
+  {
+   "label": "8",
+   "value": 1.0
+  }
+ ],
+ "Totals": [
+  {
+   "label": "South",
+   "value": 300.0
+  },
+  {
+   "label": "West",
+   "value": 130.0
+  },
+  {
+   "label": "North",
+   "value": 120.5
+  },
+  {
+   "label": "East",
+   "value": 55.25
+  }
+ ],
+ "Totals after P1": [
+  {
+   "label": "South",
+   "value": 300.0
+  },
+  {
+   "label": "North",
+   "value": 100.5
+  },
+  {
+   "label": "West",
+   "value": 80.0
+  },
+  {
+   "label": "East",
+   "value": 15.25
+  }
+ ]
+}
