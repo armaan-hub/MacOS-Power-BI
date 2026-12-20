@@ -2013,6 +2013,14 @@ ApplicationWindow {
                                                     enabled: visualHeaderBar.drill.canDown === true
                                                     text: "\u2442"
                                                     font.pixelSize: 14
+                                                    // UX7.2 C4: the glyph measured 4.2:1; these colours give at least 4.5:1 on the header, enabled and disabled
+                                                    contentItem: Text {
+                                                        text: parent.text
+                                                        font: parent.font
+                                                        color: parent.enabled ? "#201f1e" : "#605e5c"
+                                                        horizontalAlignment: Text.AlignHCenter
+                                                        verticalAlignment: Text.AlignVCenter
+                                                    }
                                                     Accessible.name: "Expand all down one level in the hierarchy"
                                                     Accessible.description: "Show the next level under each member, with the levels joined in the labels."
                                                     ToolTip.visible: hovered

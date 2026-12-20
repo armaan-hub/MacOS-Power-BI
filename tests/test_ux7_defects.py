@@ -414,3 +414,41 @@ def test_c3_a_click_on_a_plain_text_axis_label_still_filters_by_the_value(tmp_pa
         controller.add_field_to_well("Fields", field)
     controller.toggle_cross_filter("totals", "North")
     assert controller.visualTableData("rows")["total_rows"] == 1
+
+
+# ---- C4: Expand all glyph contrast ----
+
+def _luminance(color) -> float:
+    def channel(value: float) -> float:
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+
+    return 0.2126 * channel(color.redF()) + 0.7152 * channel(color.greenF()) + 0.0722 * channel(color.blueF())
+
+
+def _contrast(a, b) -> float:
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_c4_the_expand_all_glyph_has_at_least_4_5_to_1_contrast(tmp_path: Path) -> None:
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QColor
+    from tests.test_ux6_slicer import _Window
+
+    controller = _drill_controller(tmp_path)
+    window = _Window(controller)
+    try:
+        window.settle(0.8)
+        item = window.find("visualHeader_drillExpand")
+        assert item is not None, "no Expand all button on the selected date chart"
+        image = window.window.grabWindow()
+        point = item.mapToScene(QPointF(2, 2)).toPoint()  # a corner of the button: the header background behind the glyph
+        background = QColor(image.pixel(point.x(), point.y()))
+        glyph = item.property("contentItem")
+        for enabled_color in (QColor(glyph.property("color")),):
+            assert _contrast(enabled_color, background) >= 4.5, f"glyph {enabled_color.name()} on {background.name()}"
+        assert _contrast(QColor("#605e5c"), background) >= 4.5  # the disabled colour too
+        path = _png_dir(tmp_path) / "ux7_2_C4_expand_all_glyph.png"
+        assert window.window.grabWindow().save(str(path))
+    finally:
+        window.close()
