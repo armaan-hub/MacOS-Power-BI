@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -196,7 +197,7 @@ def test_a_wrong_values_are_refused(tmp_path: Path) -> None:
 
 # ---- A / C: the real window, driven with real mouse clicks and keys; dark and light PNGs ----
 
-SHOTS = Path("/Users/armaan/pbi_scratch/ux6_shots")
+SHOTS = Path(os.environ.get("UX6_SHOT_DIR") or Path(tempfile.gettempdir()) / "ux6_shots")  # PNG folder: env var, else a temp folder
 QML = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "Main.qml"
 
 

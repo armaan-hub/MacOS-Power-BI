@@ -38,7 +38,7 @@ from analytics_studio.file_import import (  # noqa: E402
     parse_file,
 )
 
-SHOT_DIR = Path("/Users/armaan/pbi_scratch/ux6_shots/ux6_4_ui")
+SHOT_DIR = Path(os.environ.get("UX6_SHOT_DIR") or Path(tempfile.gettempdir()) / "ux6_shots") / "ux6_4_ui"  # env var, else a temp folder
 
 REGIONS = ["North", "South", "East", "West"]
 SALES = [[REGIONS[i % 4], i + 1] for i in range(6)]  # source list of the Table SalesTable (A1:B7 of "Data")

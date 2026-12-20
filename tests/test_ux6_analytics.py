@@ -8,6 +8,7 @@ least squares over the plotted points. PNGs (dark and light) go to /Users/armaan
 from __future__ import annotations
 
 import os
+import tempfile
 import statistics
 from collections import defaultdict
 from pathlib import Path
@@ -24,7 +25,7 @@ from analytics_studio.file_import import parse_file
 
 QQuickStyle.setStyle("Basic")  # at import time, before any other test file loads QML under the native style
 
-SHOTS = Path("/Users/armaan/pbi_scratch/ux6_shots")
+SHOTS = Path(os.environ.get("UX6_SHOT_DIR") or Path(tempfile.gettempdir()) / "ux6_shots")  # PNG folder: env var, else a temp folder
 QML = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "Main.qml"
 ROWS = [
     ("2024-01-10", "North", 10), ("2024-01-20", "North", 7), ("2024-02-05", "South", 5), ("2024-02-18", "South", 8),
@@ -668,7 +669,7 @@ def test_ui_a_value_lines_sit_at_the_painted_bar_heights(tmp_path: Path) -> None
         order = sorted(values, key=lambda label: -values[label])  # the chart paints its bars from the largest to the smallest
         for index, label in enumerate(order):
             tops[label] = (bar_top(plot["left"] + slot * (index + 0.5)), values[label])
-        assert all(top is not None for top, _v in tops.values()), (tops, plot, origin, canvas.width(), canvas.height(), got["average"]["color"])
+        assert all(top is not None for top, _v in tops.values()), (tops, plot, ratio, canvas.width(), canvas.height(), got["average"]["color"])
         lo = min(tops.values(), key=lambda t: t[1])
         hi = max(tops.values(), key=lambda t: t[1])
         assert hi[1] > lo[1] and [tops[label][0] for label in order] == sorted(top for top, _v in tops.values())  # painted tallest first, as assumed
