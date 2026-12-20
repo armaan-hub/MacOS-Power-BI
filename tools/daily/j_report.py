@@ -113,14 +113,17 @@ def d34(d, ctx):
         ctx.check(not missing, f"{len(missing)} of {len(sums)} (Region, Product) sums not in the table text, e.g. {missing[:2]}; read {texts[:10]}")
     with ctx.step("total_row"):
         total = sum(int(r[6]) for r in rows)
-        texts = table_texts(d)
         d.click("name=visualTab_format")
         d.wait("idle")
         format_names = sorted(set(re.findall(r"#(format\w+_[^ ]*)", common.text_of(d))))
-        toggles = [n for n in format_names if "otal" in n]
+        # UX8.2: Format > Totals is a switch, off until it is turned on (step added to this journey: "turn Totals on")
+        d.click("name=visualPropertyToggle_table_totals")
+        d.wait("idle")
+        ctx.shot()
+        texts = table_texts(d)
         ctx.check(f"{total:,}" in texts or str(total) in texts,
-                  f"app defect: the table visual shows no Total row (plain total {total} is not in its text) and the Format pane has no Total toggle "
-                  f"(format names: {format_names[:8]}; total toggles: {toggles})")
+                  f"after turning Totals on the table shows no Total row (plain total {total} is not in its text {texts[-6:]}; format names: {format_names[:8]})")
+        ctx.check("Total" in texts, f"the Total row has no 'Total' label: {texts[-6:]}")
 
 
 @journey("D35", "Matrix Rows Region, Columns Product, Values Sum: cells and totals (Year in Columns not tested)", "report")
@@ -135,7 +138,7 @@ def d35(d, ctx):
         load_file(d, path)
         add_visual(d, "matrix", {"Rows": "Region", "Columns": "Product", "Values": "Amount"}, "orders")
         ctx.shot()
-    with ctx.step("cells"):
+    def read_grid() -> dict[int, dict[int, str]]:
         lines = common.text_of(d).splitlines()
         grid: dict[int, dict[int, str]] = {}
         for i, line in enumerate(lines):
@@ -149,18 +152,37 @@ def d35(d, ctx):
                 tm = re.search(r'QQuickText\w* "([^"]*)" @', follow)
                 if tm:
                     grid.setdefault(int(m.group(1)), {})[int(m.group(2))] = tm.group(1)
+        return grid
+
+    with ctx.step("cells"):
+        grid = read_grid()
         ctx.check(grid, "no matrix cell text found in the snapshot")
         got = {(row[0], products[c - 1]): num(row[c]) for row in grid.values() for c in range(1, len(products) + 1) if c in row}
         ctx.check(got == {k: float(v) for k, v in cells_want.items()}, f"matrix cells {sorted(got.items())[:4]}, expected {sorted(cells_want.items())[:4]}")
-        ctx.state = {"labels": [row.get(0) for row in grid.values()], "width": max(len(r) for r in grid.values())}
     with ctx.step("totals"):
-        labels = ctx.state["labels"]
+        # UX8.2: Format > Subtotals has Row subtotals and Column subtotals switches, off until turned on (step added to this journey:
+        # "turn Totals on"); the Total row and the Total column are then checked against plain sums
         d.click("name=visualTab_format")
         d.wait("idle")
-        format_names = sorted(set(re.findall(r"#(format\w+_[^ ]*)", common.text_of(d))))
-        ctx.check("Total" in labels and ctx.state["width"] > len(products) + 1,
-                  f"app defect: the matrix shows no Total row or Total column (row labels {labels}, {ctx.state['width']} columns for {len(products)} products) and the Format pane has no Totals toggle (format names {format_names[:8]}); "
-                  "Year in the Columns well was not tested")
+        d.click("name=visualPropertyToggle_matrix_row_subtotals")
+        d.wait("idle")
+        d.click("name=visualPropertyToggle_matrix_column_subtotals")
+        d.wait("idle")
+        ctx.shot()
+        grid = read_grid()
+        labels = [row.get(0) for row in grid.values()]
+        ctx.check("Total" in labels, f"after turning Row subtotals on the matrix shows no Total row (row labels {labels})")
+        width = max(len(r) for r in grid.values())
+        ctx.check(width == len(products) + 2, f"after turning Column subtotals on the matrix has {width} columns, expected {len(products) + 2} (a Total column)")
+        by_label = {row[0]: row for row in grid.values()}
+        for region in sorted({k[0] for k in cells_want}):
+            want_total = sum(v for k, v in cells_want.items() if k[0] == region)
+            ctx.check(num(by_label[region][len(products) + 1]) == want_total, f"Total column of {region}: {by_label[region].get(len(products) + 1)}, expected {want_total}")
+        for c, product in enumerate(products, start=1):
+            want_total = sum(v for k, v in cells_want.items() if k[1] == product)
+            ctx.check(num(by_label["Total"][c]) == want_total, f"Total row of {product}: {by_label['Total'].get(c)}, expected {want_total}")
+        grand = sum(cells_want.values())
+        ctx.check(num(by_label["Total"][len(products) + 1]) == grand, f"grand total {by_label['Total'].get(len(products) + 1)}, expected {grand}")
 
 
 @journey("D36", "Slicer Dropdown on Region filters a column chart and a card", "report")

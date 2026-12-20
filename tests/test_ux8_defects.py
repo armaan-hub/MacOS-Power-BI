@@ -289,5 +289,142 @@ class TypedNumberFilterTests(_OldProjectBase):
         self.assertEqual(self.chart("Chart amount"), sums_by_region(lambda r, p, q, a, d: a > 100))
 
 
+# ---------------------------------------------------------------------------------------------------------- D34 / D35
+def _fmt(value: float) -> str:
+    return f"{int(value):,}" if float(value).is_integer() else f"{value:,.2f}"
+
+
+class TotalsSwitchTests(_OldProjectBase):
+    """Format > Subtotals (matrix) and Totals (table): off keeps today's look; on adds the Total row / column = plain sums."""
+
+    def new_visual(self, v_type: str, title: str, wells: list[tuple[str, str]]) -> dict:
+        self.open_old()
+        self.controller.add_visual(v_type, title, 10, 400, 400, 240)
+        self.controller.selectVisual(title)
+        for well, field in wells:
+            self.controller.add_field_to_well(well, field)
+        return next(v for v in self.controller._active_page()["visuals"] if v.get("title") == title)
+
+    def matrix(self, title: str = "Totals matrix") -> dict:
+        return self.new_visual("matrix", title, [("Rows", "Region"), ("Columns", "Product"), ("Values", "Amount")])
+
+    def grid(self, title: str = "Totals matrix") -> tuple[list[str], dict[str, list[str]]]:
+        data = self.controller.visualMatrixData(title)
+        return data["columns"], {row["values"][0]: row["values"][1:] for row in data["rows"]}
+
+    def test_matrix_default_is_off_and_draws_as_before(self) -> None:
+        self.matrix()
+        columns, rows = self.grid()
+        self.assertEqual(columns, ["Region", "P1", "P2"])
+        self.assertNotIn("Total", rows)
+        for title in ("Chart qty", "Chart amount"):  # an old project: the other visuals are untouched
+            self.assertTrue(self.controller.visualSeries(title))
+
+    def test_row_and_column_subtotals_are_plain_sums(self) -> None:
+        self.matrix()
+        self.controller.set_visual_property("matrix_row_subtotals", True)
+        self.controller.set_visual_property("matrix_column_subtotals", True)
+        columns, rows = self.grid()
+        self.assertEqual(columns, ["Region", "P1", "P2", "Total"])
+        cell = defaultdict(float)
+        for region, product, _q, amount, _d in SALES:
+            cell[(region, product)] += amount
+        for region in ("East", "North", "West"):
+            p1, p2 = cell[(region, "P1")], cell[(region, "P2")]
+            self.assertEqual(rows[region], [_fmt(p1), _fmt(p2), _fmt(p1 + p2)], region)
+        p1_all = sum(a for r, p, q, a, d in SALES if p == "P1")
+        p2_all = sum(a for r, p, q, a, d in SALES if p == "P2")
+        self.assertEqual(rows["Total"], [_fmt(p1_all), _fmt(p2_all), _fmt(p1_all + p2_all)])
+        self.assertEqual(self.controller.visualMatrixData("Totals matrix")["rows"][-1].get("total"), True)
+
+    def test_row_subtotals_alone_add_only_the_total_row(self) -> None:
+        self.matrix()
+        self.controller.set_visual_property("matrix_row_subtotals", True)
+        columns, rows = self.grid()
+        self.assertEqual(columns, ["Region", "P1", "P2"])
+        self.assertEqual(rows["Total"], [_fmt(sum(a for r, p, q, a, d in SALES if p == "P1")),
+                                          _fmt(sum(a for r, p, q, a, d in SALES if p == "P2"))])
+
+    def test_column_subtotals_alone_add_only_the_total_column(self) -> None:
+        self.matrix()
+        self.controller.set_visual_property("matrix_column_subtotals", True)
+        columns, rows = self.grid()
+        self.assertEqual(columns, ["Region", "P1", "P2", "Total"])
+        self.assertNotIn("Total", rows)
+        self.assertEqual(rows["East"][2], _fmt(sum(a for r, p, q, a, d in SALES if r == "East")))
+
+    def test_average_total_is_the_average_over_the_group_not_the_average_of_averages(self) -> None:
+        self.matrix("Avg matrix")
+        self.controller.set_field_aggregation("Values", "Amount", "average")
+        self.controller.set_visual_property("matrix_row_subtotals", True)
+        self.controller.set_visual_property("matrix_column_subtotals", True)
+        columns, rows = self.grid("Avg matrix")
+        every = [a for r, p, q, a, d in SALES]
+        self.assertEqual(rows["Total"][2], _fmt(sum(every) / len(every)))
+        east = [a for r, p, q, a, d in SALES if r == "East"]
+        self.assertEqual(rows["East"][2], _fmt(sum(east) / len(east)))
+
+    def test_matrix_switches_are_saved_and_reopen(self) -> None:
+        self.matrix()
+        self.controller.set_visual_property("matrix_row_subtotals", True)
+        self.controller.set_visual_property("matrix_column_subtotals", True)
+        path = self.tmp / "saved.npa"
+        self.assertTrue(self.controller._save_to(path), self.controller.statusMessage)
+        self.controller = StudioController(self.app, QSettings(str(self.tmp / "again.ini"), QSettings.Format.IniFormat))
+        self.assertTrue(self.controller.open_project_path(path), self.controller.statusMessage)
+        columns, rows = self.grid()
+        self.assertEqual(columns[-1], "Total")
+        self.assertIn("Total", rows)
+
+    def test_format_pane_card_lists_the_switches(self) -> None:
+        self.matrix()
+        groups = {g["name"]: g for g in self.controller.activeVisualPropertyGroups}
+        keys = {p["key"]: p for p in groups["Subtotals"]["properties"]}
+        self.assertEqual([keys["matrix_row_subtotals"]["label"], keys["matrix_column_subtotals"]["label"]],
+                         ["Row subtotals", "Column subtotals"])
+        self.assertEqual((keys["matrix_row_subtotals"]["value"], keys["matrix_column_subtotals"]["value"]), (False, False))
+        self.assertNotIn("Totals", groups)
+        self.assertIn("Cell elements", groups)
+
+    def test_table_total_is_off_by_default_then_the_plain_sum(self) -> None:
+        self.new_visual("table", "Totals table", [("Fields", "Region"), ("Fields", "Product"), ("Fields", "Amount")])
+        self.assertEqual(self.controller.visualTableTotals("Totals table"), {})
+        self.controller.set_visual_property("table_totals", True)
+        cells = self.controller.visualTableTotals("Totals table")["cells"]
+        self.assertEqual(cells, ["Total", "", _fmt(sum(a for r, p, q, a, d in SALES))])
+
+    def test_table_total_covers_every_row_not_only_the_fifty_shown(self) -> None:
+        self.new_visual("table", "Wide table", [("Fields", "OrderDate"), ("Fields", "Amount")])
+        self.controller.set_visual_property("table_totals", True)
+        self.assertEqual(self.controller.visualTableTotals("Wide table")["cells"][1], _fmt(sum(a for *_x, a, _d in
+                         [(r, p, q, a, d) for r, p, q, a, d in SALES])))
+
+    def test_table_with_a_measure_keeps_its_total_unless_switched_off(self) -> None:
+        self.open_old()
+        self.controller._project["model"]["measures"] = [
+            {"name": "Sum Amount", "expression": "SUM('ux82_old_source'[Amount])", "home_table_id": self.table_id()}]
+        from analytics_studio.controller import _visual_measure_binding
+        self.controller.add_visual("table", "Measure table", 10, 400, 400, 240)
+        self.controller.selectVisual("Measure table")
+        self.controller.add_field_to_well("Fields", "Region")
+        self.controller.add_field_to_well("Fields", _visual_measure_binding("Sum Amount"))
+        self.assertEqual(self.controller.visualTableTotals("Measure table")["cells"][1], _fmt(sum(a for *_x, a, _d in
+                         [(r, p, q, a, d) for r, p, q, a, d in SALES])))
+        groups = {g["name"]: g for g in self.controller.activeVisualPropertyGroups}
+        self.assertTrue(groups["Totals"]["properties"][0]["value"])  # the switch shows today's look: on
+        self.controller.set_visual_property("table_totals", False)
+        self.assertEqual(self.controller.visualTableTotals("Measure table"), {})
+
+    def test_old_project_matrix_and_table_are_unchanged(self) -> None:
+        """The fix37 fixture's saved visuals carry no totals key: the data is what fix37 gave (ux82_old_expected_fix37.json)."""
+        self.open_old()
+        expected = json.loads((FIXTURES / "ux82_old_expected_fix37.json").read_text(encoding="utf-8"))
+        for title in ("Matrix", "Table"):
+            got = json.loads(json.dumps(self.controller.visualMatrixData(title) if title == "Matrix"
+                                        else self.controller.visualTableData(title), default=str))
+            self.assertEqual(got, expected[title], title)
+        self.assertEqual(self.controller.visualTableTotals("Table"), {})
+
+
 if __name__ == "__main__":
     unittest.main()

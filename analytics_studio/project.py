@@ -1569,6 +1569,9 @@ def validate_project(value: Any) -> dict[str, Any]:
             for key in ("show_data_labels", "show_legend", "show_title", "show_x_axis", "show_x_title", "show_y_axis", "show_y_title", "show_secondary_axis", "show_gridlines", "show_background", "show_border"):
                 if key in visual and type(visual[key]) is not bool:
                     raise ProjectFileError(f"Report visual {key} must be a boolean.")
+            for key in ("matrix_row_subtotals", "matrix_column_subtotals", "table_totals"):  # UX8.2 D
+                if key in visual and type(visual[key]) is not bool:
+                    raise ProjectFileError(f"Report visual {key} must be a boolean.")
             for key in ("title_color", "data_label_color", "background_color", "border_color"):
                 color_val = visual.get(key)
                 if color_val is not None and (

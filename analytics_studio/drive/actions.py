@@ -231,13 +231,17 @@ def _offset_point(target, offset):
 
 def cmd_hover(ctx, args: dict, finish: Callable) -> None:
     """Move the mouse over the target (optionally at `offset` x, y in its coordinates) without pressing a button."""
-    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtCore import QCoreApplication, QPoint
     from PySide6.QtTest import QTest
 
     target = locators.resolve(args["locator"])
     point = _offset_point(target, args.get("offset"))
 
     def inject() -> None:
+        # Qt sends no move event when the cursor is already at the point (a hover over a new item would be lost), so the
+        # mouse first steps one pixel aside, then onto the point
+        QTest.mouseMove(target.send_to, QPoint(point.x() - 1, point.y()))
+        QCoreApplication.processEvents()
         QTest.mouseMove(target.send_to, point)
         QCoreApplication.processEvents()
 

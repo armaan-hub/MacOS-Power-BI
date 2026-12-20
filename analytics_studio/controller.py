@@ -907,6 +907,7 @@ _MODEL_SORT_COLUMN_TYPES = {
     "text", "whole_number", "decimal_number", "boolean", "date", "datetime", "time", "any",
 }
 _VISUAL_MEASURE_PREFIX = "__dax_measure__:"
+_MATRIX_TOTAL_KEY: tuple[Any, ...] = ("\u2063matrix-total",)  # UX8.2 D: the row / column key of a Total (never a member's key)
 # UX8.2 D27: chart types whose plain value column may be grouped by a column of a related (dimension) table.
 _RELATED_AXIS_CHART_TYPES = frozenset({
     "column", "bar", "stackedBar", "stackedColumn", "bar100", "column100", "line", "area", "stackedArea", "area100",
@@ -4505,7 +4506,7 @@ class StudioController(QObject):
             return slicer_groups + visual_tab_groups + general_tab_groups
 
         # Non-chart visuals: put under General, keep type-specific group and existing properties
-        groups = (self._conditional_format_groups(visual) if v_type in {"table", "matrix"} else []) + [
+        groups = (self._conditional_format_groups(visual) if v_type in {"table", "matrix"} else []) + self._totals_groups(visual) + [
             {
                 "tab": "General",
                 "name": "General",
@@ -6587,6 +6588,39 @@ class StudioController(QObject):
             if not _visual_measure_binding_name_is_measure(visual, name)
         ]
 
+    def _table_totals_on(self, visual: dict[str, Any], has_measure: bool) -> bool:
+        """UX8.2 D: a Table's Total row. Without the saved key a table keeps what it did: a total row when it holds a DAX measure
+        (TOTALS1), none otherwise; the Format > Totals switch then writes the key."""
+        value = visual.get("table_totals")
+        return has_measure if value is None else bool(value)
+
+    def _totals_groups(self, visual: dict[str, Any]) -> list[dict[str, object]]:
+        """UX8.2 D: the Format pane's "Subtotals" card (matrix: Row subtotals, Column subtotals) and "Totals" card (table).
+        NEEDS-PBI-CHECK: Power BI default of matrix Row / Column subtotals (here off, so a project saved before them draws as it did)."""
+        v_type = visual.get("type")
+        if v_type == "matrix":
+            return [{
+                "tab": "Visual", "name": "Subtotals", "toggleKey": None, "toggleValue": False,
+                "properties": [
+                    {"key": "matrix_row_subtotals", "label": "Row subtotals", "type": "boolean",
+                     "value": bool(visual.get("matrix_row_subtotals", False))},
+                    {"key": "matrix_column_subtotals", "label": "Column subtotals", "type": "boolean",
+                     "value": bool(visual.get("matrix_column_subtotals", False))},
+                ],
+            }]
+        if v_type == "table":
+            has_measure = any(
+                _visual_measure_name(item) is not None for item in visual.get("fields", {}).get("Fields", [])
+            )
+            return [{
+                "tab": "Visual", "name": "Totals", "toggleKey": None, "toggleValue": False,
+                "properties": [
+                    {"key": "table_totals", "label": "Totals", "type": "boolean",
+                     "value": self._table_totals_on(visual, has_measure)},
+                ],
+            }]
+        return []
+
     def _conditional_format_groups(self, visual: dict[str, Any]) -> list[dict[str, object]]:
         """UX4.7: the "Cell elements" Format card of a table or matrix (Visual tab). UX7.5: a background or font colour is a
         gradient, colour rules or a field value."""
@@ -7059,6 +7093,10 @@ class StudioController(QObject):
         bindings = [_visual_field_column(binding) for binding in field_bindings]
         measure_names = {binding: _visual_measure_name(binding) for binding in bindings}
         dimension_columns = [binding for binding in bindings if measure_names[binding] is None]
+        if not self._table_totals_on(visual, any(measure_names.values())):  # UX8.2 D: the Format > Totals switch
+            return {}
+        if not any(measure_names.values()):
+            return self._table_plain_totals(visual, field_bindings, bindings, visual_name)
         if not dimension_columns or not any(measure_names.values()):
             return {}
 
@@ -7107,6 +7145,34 @@ class StudioController(QObject):
         cells[first_dimension] = "Total"
         return {"cells": cells}
 
+    def _table_plain_totals(
+        self, visual: dict[str, Any], field_bindings: list[Any], bindings: list[str], visual_name: str,
+    ) -> dict[str, object]:
+        """UX8.2 D: the Total row of a Table with no DAX measure: each number column summed over every row left after the
+        filters (the rows the table groups, not only the 50 it shows); the first text column says "Total"."""
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        rows_by_table, _context, _ids = self._report_filter_context(visual_name)
+        source_rows = rows_by_table.get(bound_table_id, [])
+        if not source_rows:
+            return {}
+        model_types = next((
+            item.get("column_types", {}) for item in self._project.get("model", {}).get("tables", [])
+            if item.get("id") == bound_table_id
+        ), {})
+        model_types = model_types if isinstance(model_types, dict) else {}
+        numeric = [column for column in bindings if model_types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES]
+        first_text = next((index for index, column in enumerate(bindings) if column not in numeric), None)
+        if first_text is None or not numeric:
+            return {}
+        cells: list[str] = []
+        for index, (field_binding, column) in enumerate(zip(field_bindings, bindings)):
+            if column in numeric:
+                numbers = [number for number in (_report_number(row.get(column)) for row in source_rows) if number is not None]
+                cells.append(self._visual_column_text(visual, field_binding, column, sum(numbers, Decimal(0)) if numbers else ""))
+            else:
+                cells.append("Total" if index == first_text else "")
+        return {"cells": cells}
+
     @Slot(str, result="QVariantMap")
     def visualMatrixData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
         return self._attach_cell_formats(visual_name, self._visual_matrix_data_core(visual_name), "matrix")
@@ -7140,6 +7206,10 @@ class StudioController(QObject):
 
         rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
         source_rows = rows_by_table.get(bound_table_id, [])
+        # UX8.2 D: Format > Subtotals. Row subtotals add a Total row, Column subtotals a Total column (only with a Columns field).
+        # Both are off unless the user turns them on, so a project saved before them draws as it did.
+        total_row = bool(visual.get("matrix_row_subtotals", False))
+        total_column = bool(visual.get("matrix_column_subtotals", False)) and bool(column_field)
         date_members: dict[tuple[Any, ...], set[Any]] | None = None
         date_order: dict[tuple[Any, ...], tuple[str, tuple]] | None = None
         if (
@@ -7157,8 +7227,20 @@ class StudioController(QObject):
 
         row_values: dict[tuple[Any, ...], Any] = {}
         column_values: dict[tuple[Any, ...], Any] = {}
-        row_displays: dict[tuple[Any, ...], str] = {}
-        column_displays: dict[tuple[Any, ...], str] = {}
+        row_displays: dict[tuple[Any, ...], str] = {_MATRIX_TOTAL_KEY: "Total"}
+        column_displays: dict[tuple[Any, ...], str] = {_MATRIX_TOTAL_KEY: "Total"}
+
+        def cell_keys(row_key: tuple[Any, ...], column_key: tuple[Any, ...]) -> list[tuple[tuple[Any, ...], tuple[Any, ...]]]:
+            """The cell a source row adds to, and the Total row / column / corner cells it also adds to."""
+            keys = [(row_key, column_key)]
+            if total_row:
+                keys.append((_MATRIX_TOTAL_KEY, column_key))
+            if total_column:
+                keys.append((row_key, _MATRIX_TOTAL_KEY))
+            if total_row and total_column:
+                keys.append((_MATRIX_TOTAL_KEY, _MATRIX_TOTAL_KEY))
+            return keys
+
         value_cells: dict[str, dict[tuple[tuple[Any, ...], tuple[Any, ...]], Any]] = {}  # per value field: cell -> number
         error_cells: dict[str, dict[tuple[tuple[Any, ...], tuple[Any, ...]], str]] = {}
         for row in source_rows:
@@ -7185,15 +7267,17 @@ class StudioController(QObject):
             for row in source_rows:
                 row_value = row.get(row_field)
                 column_value = row.get(column_field) if column_field else None
-                key = (cell_key(row_value), cell_key(column_value) if column_field else ())
+                keys = cell_keys(cell_key(row_value), cell_key(column_value) if column_field else ())
                 if measure_name:
-                    row_raw_values, column_raw_values = raw_values_by_cell.setdefault(key, (set(), set()))
-                    row_raw_values.add(row_value)
-                    column_raw_values.add(column_value)
+                    for key in keys:
+                        row_raw_values, column_raw_values = raw_values_by_cell.setdefault(key, (set(), set()))
+                        row_raw_values.add(row_value)
+                        column_raw_values.add(column_value)
                 else:
                     raw_value = row.get(value_field)
                     if is_cell_error(raw_value):
-                        errors[key] = "Error"
+                        for key in keys:
+                            errors[key] = "Error"
                         continue
                     if aggregation == "count":
                         if raw_value is None or raw_value == "":
@@ -7203,14 +7287,16 @@ class StudioController(QObject):
                         amount = _report_number(raw_value)
                         if amount is None:
                             continue
-                    grouped[key] += amount
-                    counts[key] += 1
+                    for key in keys:
+                        grouped[key] += amount
+                        counts[key] += 1
             if measure_name:
                 for key, (row_raw_values, column_raw_values) in raw_values_by_cell.items():
                     if date_members is not None:  # the group's own days, not the group label
                         row_raw_values = set().union(*(date_members.get(cell_key(value), {value}) for value in row_raw_values))
-                    filters = {row_field: row_raw_values}
-                    if column_field:
+                    # a Total row / column evaluates the measure over every member of that field (no filter on it)
+                    filters = {} if key[0] == _MATRIX_TOTAL_KEY else {row_field: row_raw_values}
+                    if column_field and key[1] != _MATRIX_TOTAL_KEY:
                         filters[column_field] = column_raw_values
                     try:
                         grouped[key] = self._measure_value_for_visual_group(
@@ -7250,6 +7336,8 @@ class StudioController(QObject):
         matrix_columns: list[tuple[tuple[Any, ...], str]] = [
             (column_key, value_field) for column_key in sorted_columns for value_field in value_fields
         ]
+        if total_column:
+            matrix_columns += [(_MATRIX_TOTAL_KEY, value_field) for value_field in value_fields]
 
         def matrix_header(column_key: tuple[Any, ...], value_field: str) -> str:
             value_name = _visual_measure_name(value_field) or value_field
@@ -7279,13 +7367,13 @@ class StudioController(QObject):
             }
 
         matrix_rows = []
-        for row_key in sorted_rows:
+        for row_key in [*sorted_rows, *([_MATRIX_TOTAL_KEY] if total_row else [])]:
             values = [row_displays[row_key]]
             raw_cells: list[float | None] = [None]  # UX4.7: the numbers behind the text, for conditional formats
             for column_key, value_field in matrix_columns:
                 data_key = (row_key, column_key)
                 raw_cells.append(
-                    None if data_key in error_cells[value_field]
+                    None if data_key in error_cells[value_field] or _MATRIX_TOTAL_KEY in data_key  # a total never joins a colour scale
                     else _conditional_format_number(value_cells[value_field].get(data_key))
                 )
                 measure_name = _visual_measure_name(value_field)
@@ -7301,17 +7389,23 @@ class StudioController(QObject):
                     values.append(f"{int(grouped_cells[data_key]):,}")
                 else:
                     values.append(_format_report_number(grouped_cells[data_key], self._measure_format(measure_name) if measure_name else None))
-            matrix_rows.append({
+            matrix_row: dict[str, object] = {
                 "values": values,
                 "category": row_displays[row_key],
                 "highlighted": row_key in highlighted_categories,
                 "raw": raw_cells,
-            })
+            }
+            if row_key == _MATRIX_TOTAL_KEY:
+                matrix_row["total"] = True
+            matrix_rows.append(matrix_row)
         return {
             "columns": columns,
             "rows": matrix_rows,
             "total_rows": len(matrix_rows),
-            "column_fields": [None, *(_visual_measure_name(value_field) or value_field for _key, value_field in matrix_columns)],
+            "column_fields": [None, *(
+                None if column_key == _MATRIX_TOTAL_KEY else (_visual_measure_name(value_field) or value_field)
+                for column_key, value_field in matrix_columns
+            )],
         }
 
     @Slot(str, result="QVariantMap")
@@ -23454,6 +23548,11 @@ class StudioController(QObject):
         }:
             if type(value) is not bool:
                 self._set_status("Choose whether to show this visual element.")
+                return
+            normalized = value
+        elif property_key in {"matrix_row_subtotals", "matrix_column_subtotals", "table_totals"}:  # UX8.2 D
+            if visual.get("type") != ("table" if property_key == "table_totals" else "matrix") or type(value) is not bool:
+                self._set_status("Choose whether to show this total on a table or matrix.")
                 return
             normalized = value
         elif property_key == "title_font_size":
