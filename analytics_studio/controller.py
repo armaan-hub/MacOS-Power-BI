@@ -907,6 +907,11 @@ _MODEL_SORT_COLUMN_TYPES = {
     "text", "whole_number", "decimal_number", "boolean", "date", "datetime", "time", "any",
 }
 _VISUAL_MEASURE_PREFIX = "__dax_measure__:"
+# UX8.2 D27: chart types whose plain value column may be grouped by a column of a related (dimension) table.
+_RELATED_AXIS_CHART_TYPES = frozenset({
+    "column", "bar", "stackedBar", "stackedColumn", "bar100", "column100", "line", "area", "stackedArea", "area100",
+    "pie", "donut",
+})
 # UX3.6: the one text for "Manage relationships needs two tables" (the controller status, the Modeling ribbon and the Model view read it).
 MANAGE_RELATIONSHIPS_NEEDS_TABLES = "Load at least two tables before managing relationships."
 # MULTI2: chart types whose category axis may be opened by a related-table column after measures.
@@ -6119,6 +6124,96 @@ class StudioController(QObject):
             return count
 
         return count_paths(dimension_id, frozenset({dimension_id})) == 1
+
+    def _chart_related_plan(
+        self, visual: dict[str, Any], well_name: str, field_table_id: str, bound_table_id: str,
+    ) -> str | None:
+        """UX8.2 D27: how a column of another table may join a chart whose value is a plain column.
+
+        "dimension": the field is a category / legend column of a table that is the one side of the one active direct
+        relationship to the visual's table. "fact": the field is the value column of the table on the many side of
+        the relationship from the visual's table, which already holds the category / legend columns. None: refused
+        (the caller keeps the old refusal text).
+        """
+        visual_type = str(visual.get("type", ""))
+        if visual_type not in _RELATED_AXIS_CHART_TYPES:
+            return None
+        dimension_wells = ("Legend",) if visual_type in {"pie", "donut"} else ("X-axis", "Legend")
+        value_well = "Y-axis"
+        fields = visual.get("fields", {})
+        relationships = self._project.get("model", {}).get("relationships", [])
+
+        def plain_columns_of(wells: list[str], table_id: str) -> bool:
+            for name in wells:
+                for item in fields.get(name, []) or []:
+                    if _visual_measure_name(item) is not None:
+                        return False
+                    if isinstance(item, dict) and str(item.get("table_id", table_id)) != table_id:
+                        return False
+            return True
+
+        other_wells = [name for name, items in fields.items() if items and name not in {value_well, *dimension_wells}]
+        if other_wells:
+            return None
+        if well_name in dimension_wells:
+            values = fields.get(value_well, []) or []
+            if not values or not plain_columns_of([value_well], bound_table_id):
+                return None
+            if self._single_direct_path(field_table_id, bound_table_id, relationships):
+                return "dimension"
+            return None
+        if well_name == value_well:
+            existing = [item for name in dimension_wells for item in fields.get(name, []) or []]
+            if not existing or fields.get(value_well) or not plain_columns_of(list(dimension_wells), bound_table_id):
+                return None
+            if self._single_direct_path(bound_table_id, field_table_id, relationships):
+                return "fact"
+        return None
+
+    def _related_category_rows(
+        self,
+        rows: list[dict[str, Any]],
+        rows_by_table: dict[str, list[dict[str, Any]]],
+        fact_table_id: str,
+        dimension_table_id: str,
+        dimension_column: str,
+    ) -> tuple[list[dict[str, Any]], str] | None:
+        """UX8.2 D27: the visual's rows with the dimension column joined in over the saved relationship (the one active
+        direct one-to-many link from the dimension to the fact table). Fact rows with no dimension row get a blank member.
+
+        Returns (rows, column name in those rows) or None when the relationship is gone or its keys cannot be compared.
+        """
+        relationships = self._project.get("model", {}).get("relationships", [])
+        if not self._single_direct_path(dimension_table_id, fact_table_id, relationships):
+            return None
+        link = next((
+            item for item in relationships
+            if item.get("is_active", True) and str(item.get("from_table_id", "")) == dimension_table_id
+            and str(item.get("to_table_id", "")) == fact_table_id and item.get("cardinality") == "one_to_many"
+            and relationship_filter_directions(item) == ("from_to",)
+        ), None)
+        dimension_rows = rows_by_table.get(dimension_table_id)
+        if link is None or dimension_rows is None:
+            return None
+        tables = {str(item.get("id", "")): item for item in self._project.get("model", {}).get("tables", [])}
+        from_column, to_column = str(link.get("from_column", "")), str(link.get("to_column", ""))
+        from_type = str(tables.get(dimension_table_id, {}).get("column_types", {}).get(from_column, "text"))
+        to_type = str(tables.get(fact_table_id, {}).get("column_types", {}).get(to_column, "text"))
+        try:
+            by_key: dict[tuple[str, Any], Any] = {}
+            for row in dimension_rows:
+                key = _relationship_value_key(row.get(from_column), from_type)
+                if key[0] not in {"null", "empty"}:
+                    by_key.setdefault(key, row.get(dimension_column))
+            taken = any(dimension_column in row for row in rows[:1])
+            name = f"{dimension_column}\u2063{dimension_table_id}" if taken else dimension_column
+            joined: list[dict[str, Any]] = []
+            for row in rows:
+                key = _relationship_value_key(row.get(to_column), to_type)
+                joined.append({**row, name: by_key.get(key)})
+        except RelationshipError:
+            return None
+        return joined, name
 
     @staticmethod
     def _cross_table_relationship_error(
@@ -22920,6 +23015,20 @@ class StudioController(QObject):
             and self._axis_adopts_table(visual, well_name, table_id, bound_table_id)
         ):
             visual["table_id"] = table_id  # MULTI2: same binding as an axis-first chart
+        elif bound_table_id and bound_table_id != table_id and not is_measure and (
+            related_plan := self._chart_related_plan(visual, well_name, table_id, bound_table_id)
+        ) is not None:
+            # UX8.2 D27: a column chart's category comes from a table related to the value column's table
+            if related_plan == "dimension":
+                stored_binding = {"table_id": table_id, "column": field_name}
+            else:  # the value column's table becomes the visual's table; the category fields keep their own table
+                for dimension_well in ("X-axis", "Legend"):
+                    fields[dimension_well] = [
+                        {"table_id": bound_table_id, "column": _visual_field_column(item)}
+                        if not isinstance(item, dict) else item
+                        for item in fields.get(dimension_well, [])
+                    ]
+                visual["table_id"] = table_id
         elif bound_table_id and bound_table_id != table_id and not is_measure:
             self._set_status(
                 "This visual is bound to another table. Select a related-table field only for a Table visual with one measure."
@@ -25686,6 +25795,27 @@ class StudioController(QObject):
                 for value in ordered
             ]
 
+        related_axis = False
+        if (
+            visual.get("type") in _RELATED_AXIS_CHART_TYPES and y_col and _visual_measure_name(y_col) is None
+            and any(binding and binding[0] != bound_table_id and _visual_measure_name(binding[1]) is None
+                    for binding in (x_binding, legend_binding))
+        ):
+            # UX8.2 D27: the category / legend column of a related table groups the value column through the saved relationship
+            for role, binding in (("x", x_binding), ("legend", legend_binding)):
+                if not binding or binding[0] == bound_table_id or _visual_measure_name(binding[1]) is not None:
+                    continue
+                joined = self._related_category_rows(
+                    visual_rows, visual_rows_by_table, bound_table_id, binding[0], binding[1],
+                )
+                if joined is None:
+                    return []
+                visual_rows = joined[0]
+                if role == "x":
+                    x_col = joined[1]
+                else:
+                    legend_col = joined[1]
+            related_axis = True
         visual_axis_values = (
             tuple(row.get(x_col) for row in visual_rows)
             if x_col is not None
@@ -25698,7 +25828,10 @@ class StudioController(QObject):
         date_members: dict[tuple[Any, ...], set[Any]] | None = None
         date_order: dict[tuple[Any, ...], tuple[str, tuple]] | None = None
         drill_filters: dict[Any, dict[str, set[Any]]] | None = None
-        drilled = self._drill_apply(visual, visual_rows) if x_col and visual.get("type") in _DRILL_TYPES else None
+        drilled = (
+            self._drill_apply(visual, visual_rows)
+            if x_col and not related_axis and visual.get("type") in _DRILL_TYPES else None
+        )
         if drilled is not None:  # UX6.6: the axis shows its drill level
             visual_rows, x_col, drill_filters, date_order = drilled
         elif (
