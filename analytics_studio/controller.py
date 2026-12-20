@@ -5273,7 +5273,9 @@ class StudioController(QObject):
     def visualNotice(self, visual_name: str) -> str:  # noqa: N802
         """UX7.2 B (E11): a line shown on the card next to the data, never a refusal. A chart of a large (store) table draws one
         measure per value well; an old saved project may hold more, which are not drawn, so the card says so."""
-        if not self._store_tables_loaded():
+        mod = sys.modules.get("analytics_studio.store.candidate")  # a large table is loaded when a StoreCandidate is
+        candidate_cls = getattr(mod, "StoreCandidate", None) if mod is not None else None
+        if candidate_cls is None or not any(isinstance(c, candidate_cls) for c in self._loaded_candidates.values()):
             return ""
         page = self._active_page()
         visual = next((
