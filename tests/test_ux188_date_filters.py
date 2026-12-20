@@ -184,11 +184,12 @@ class TestDateFiltersUI(unittest.TestCase):
             self.assertIsNotNone(action, text)
             self.assertTrue(action.isEnabled(), text)
 
-        disabled_items = ["In the Next…", "In the Previous…", "Year", "Quarter", "Month", "Week", "Day"]
-        for text in disabled_items:
+        # UX7.3 D (expectation change, was: these seven were greyed): the clock Date Filters are on now (tests/test_ux7_clean.py checks their results with a frozen clock)
+        clock_items = ["In the Next…", "In the Previous…", "Year", "Quarter", "Month", "Week", "Day"]
+        for text in clock_items:
             action = info.action(f"Date Filters/{text}")
             self.assertIsNotNone(action, text)
-            self.assertFalse(action.isEnabled(), text)
+            self.assertTrue(action.isEnabled(), text)
 
     def test_before_with_condition_dialog_adds_step_and_filters(self) -> None:
         dialog = self._make_dialog()
