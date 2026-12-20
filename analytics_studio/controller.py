@@ -65,6 +65,7 @@ from analytics_studio.project import (
     source_path_for_save,
     validate_project,
 )
+from analytics_studio import drill
 from analytics_studio.data_sources import DATA_SOURCE_CATALOG
 from analytics_studio.file_import import (
     IMPORT_RULES_CURRENT,
@@ -645,6 +646,11 @@ _PIE_LEGEND_SYNC_TYPES = frozenset({
 _VALUE_SORTED_TYPES = frozenset({"column", "stackedColumn", "stackedBar", "bar100", "column100", "bar", "funnel", "treemap", "pie", "donut"})  # UX6.1: pie, donut (a measure on them was sorted by label)
 # UX4.6: the visual types whose rows follow the saved "sort_by" / "sort_order" (Sort axis menu in the visual header)
 _USER_SORTABLE_TYPES = frozenset({"column", "bar", "line", "area", "pie", "donut", "stackedColumn", "stackedBar", "bar100", "column100"})
+# UX6.6: the chart types with an X-axis hierarchy that the drill buttons walk (Power BI: pie, donut, treemap drill on Legend / Group; not built)
+_DRILL_TYPES = frozenset({
+    "column", "bar", "line", "area", "stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100",
+    "lineClusteredColumn", "lineStackedColumn",
+})
 _SORT_BY_CHOICES = frozenset({"value", "category"})
 _SORT_ORDER_CHOICES = frozenset({"desc", "asc"})
 # UX6.5: slicer styles. Saved on the visual as slicerStyle / slicerSelection / slicerSelectAll / slicerSearch / slicerRange;
@@ -24627,6 +24633,7 @@ class StudioController(QObject):
         clustered: bool = False,
         category_members: dict[tuple[Any, ...], set[Any]] | None = None,
         category_order: dict[tuple[Any, ...], tuple[str, tuple]] | None = None,
+        category_filters: dict[Any, dict[str, set[Any]]] | None = None,
     ) -> list[dict[str, object]]:
         if not category_column:
             return []
@@ -24671,6 +24678,8 @@ class StudioController(QObject):
             if category_members is not None and category_key in category_members:
                 category_filter = set(category_members[category_key])  # UX2.2: a date group is all its days
             filters = {category_column: category_filter}
+            if category_filters is not None and category_key in category_filters:
+                filters = {column: set(values) for column, values in category_filters[category_key].items()}  # UX6.6: drill path
             if stacked and legend_column:
                 filters[legend_column] = (
                     _BLANK_MEMBER if legend_key == BLANK_MEMBER_KEY else legend_values[legend_key]
@@ -24996,7 +25005,11 @@ class StudioController(QObject):
 
         date_members: dict[tuple[Any, ...], set[Any]] | None = None
         date_order: dict[tuple[Any, ...], tuple[str, tuple]] | None = None
-        if (
+        drill_filters: dict[Any, dict[str, set[Any]]] | None = None
+        drilled = self._drill_apply(visual, visual_rows) if x_col and visual.get("type") in _DRILL_TYPES else None
+        if drilled is not None:  # UX6.6: the axis shows its drill level
+            visual_rows, x_col, drill_filters, date_order = drilled
+        elif (
             x_col and x_binding and x_binding[0] == bound_table_id and not _visual_measure_name(x_col)
             and self._model_column_type(bound_table_id, x_col) in {"date", "datetime"}
         ):
@@ -25068,6 +25081,7 @@ class StudioController(QObject):
                     clustered=clustered,
                     category_members=date_members,
                     category_order=date_order,
+                    category_filters=drill_filters,
                 )
             except LargeTableError as exc:
                 self._set_status(str(exc))
@@ -25871,8 +25885,189 @@ class StudioController(QObject):
                 if isinstance(saved, dict) and visual.get("slicerStyle") == "between":
                     self.set_slicer_range(str(visual.get("title", "")), str(saved.get("min", "")), str(saved.get("max", "")))
 
+    # ---- UX6.6: drill down / up -------------------------------------------------------------------------------------
+    def _drill_visual(self, title: str | None = None) -> dict[str, Any] | None:
+        page = self._active_page()
+        name = title if title is not None else self._selected_visual
+        return next((v for v in (page.get("visuals", []) if page else [])
+                     if isinstance(v, dict) and v.get("title") == name), None)
+
+    def _drill_levels(self, visual: dict[str, Any], rows: list[dict[str, Any]] | None = None) -> tuple[list[dict[str, Any]], set[int] | None] | None:
+        """The axis levels of a chart (date hierarchy of one Date field, or one level per X-axis field) and the years
+        its days fall in (None when the axis is not a date). None when the visual has no hierarchy."""
+        if visual.get("type") not in _DRILL_TYPES:
+            return None
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        bindings = [_visual_well_binding([item], bound_table_id) for item in (visual.get("fields", {}).get("X-axis") or [])]
+        if not bindings or any(b is None or b[0] != bound_table_id or _visual_measure_name(b[1]) for b in bindings):
+            return None
+        columns = [b[1] for b in bindings if b]
+        if len(columns) == 1:
+            if self._model_column_type(bound_table_id, columns[0]) not in {"date", "datetime"}:
+                return None
+            years: set[int] = set()
+            if rows is None:
+                rows_by_table, _, _ = self._report_filter_context(str(visual.get("title")))
+                rows = rows_by_table.get(bound_table_id, [])
+            for row in rows:
+                day = _iso_day(row.get(columns[0]))
+                if day is not None:
+                    years.add(day.year)
+            return drill.date_levels(columns[0]), years
+        if len(set(columns)) != len(columns):
+            return None
+        return drill.field_levels(columns), None
+
+    def _drill_apply(
+        self, visual: dict[str, Any], rows: list[dict[str, Any]],
+    ) -> tuple[list[dict[str, Any]], str, dict[Any, dict[str, set[Any]]], dict[Any, tuple[str, tuple]] | None] | None:
+        """UX6.6: the rows of a drilled chart grouped at its level: (rows, the column holding the labels, the measure
+        filter of each group, the group order). None when the visual has no drill state (it draws as before)."""
+        if not drill.has_drill_state(visual):
+            return None
+        found = self._drill_levels(visual, rows)
+        if found is None:
+            return None
+        levels, years = found
+        state = drill.state_of(visual, levels, years)
+        grouped = drill.group_rows(rows, levels, state, _iso_day, _report_cell_text, cell_key)
+        if grouped is None:
+            return None
+        out, members, order = grouped
+        level = levels[state["level"]]
+        # a field level keeps the model sort order of its column; a date level or joined label has its own order
+        keep_order = level["part"] is not None or state["expanded"]
+        return out, level["column"], members, order if keep_order else None
+
+    def drill_state(self, title: str) -> dict[str, Any]:
+        """What the drill buttons show for one visual: {"available", "level", "levels", "canUp", "canDown", "mode", "expanded"}."""
+        none = {"available": False, "level": 0, "levels": [], "canUp": False, "canDown": False, "mode": False,
+                "expanded": False, "levelName": ""}
+        visual = self._drill_visual(title)
+        if visual is None or self._store_tables_loaded():
+            return none
+        found = self._drill_levels(visual)
+        if found is None:
+            return none
+        levels, years = found
+        state = drill.state_of(visual, levels, years)
+        return {
+            "available": True, "level": state["level"], "levels": [lv["name"] for lv in levels],
+            "levelName": levels[state["level"]]["name"], "canUp": state["level"] > 0,
+            "canDown": state["level"] < state["last"], "mode": state["mode"], "expanded": state["expanded"],
+        }
+
+    @Slot(str, result="QVariantMap")
+    def visualDrillState(self, title: str) -> dict[str, object]:  # noqa: N802
+        return self.drill_state(title)
+
+    def _drill_commit(self, visual: dict[str, Any]) -> None:
+        self._report_filter_context_cache.clear()
+        self._report_view_refusal_for_user_action()
+        self._refresh_report()
+        self._dirty = True
+        self.stateChanged.emit()
+
+    def _drill_ready(self) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]] | None:
+        visual = self._drill_visual()
+        if visual is None:
+            return None
+        if self._store_tables_loaded():
+            self._set_status("Drill down is not available on a large table yet.")
+            return None
+        found = self._drill_levels(visual)
+        if found is None:
+            self._set_status("Drill down needs a Date field or two or more fields in the X-axis.")
+            return None
+        levels, years = found
+        return visual, levels, drill.state_of(visual, levels, years)
+
+    @staticmethod
+    def _drill_save(visual: dict[str, Any], level: int, path: list[Any], expanded: bool) -> None:
+        visual["drillLevel"] = level
+        visual["drillPath"] = list(path)[:level]
+        visual["drillExpanded"] = bool(expanded) and level > 0
+
+    @Slot()
+    def drillUp(self) -> None:  # noqa: N802
+        """Drill up: one level up (a filter made by drilling down is removed; an expanded axis collapses)."""
+        ready = self._drill_ready()
+        if ready is None:
+            return
+        visual, _levels, state = ready
+        if state["level"] == 0:
+            self._set_status("This visual is already at its first level.")
+            return
+        level = state["level"] - 1
+        self._drill_save(visual, level, state["path"], False)
+        self._drill_commit(visual)
+
+    @Slot()
+    def drillToNextLevel(self) -> None:  # noqa: N802
+        """Go to the next level in the hierarchy (all the members of the next level, no filter)."""
+        ready = self._drill_ready()
+        if ready is None:
+            return
+        visual, _levels, state = ready
+        if state["level"] >= state["last"]:
+            self._set_status("This visual is already at its last level.")
+            return
+        self._drill_save(visual, state["level"] + 1, state["path"], False)
+        self._drill_commit(visual)
+
+    @Slot()
+    def drillExpandAll(self) -> None:  # noqa: N802
+        """Expand all down one level: labels join the levels ("2024 Qtr 1")."""
+        ready = self._drill_ready()
+        if ready is None:
+            return
+        visual, _levels, state = ready
+        if state["level"] >= state["last"]:
+            self._set_status("This visual is already at its last level.")
+            return
+        self._drill_save(visual, state["level"] + 1, state["path"], True)
+        self._drill_commit(visual)
+
+    @Slot(bool)
+    def setDrillMode(self, on: bool) -> None:  # noqa: N802
+        """The Drill down toggle: while on, a click on a data point drills into that member."""
+        visual = self._drill_visual()
+        if visual is None:
+            return
+        if on and self._drill_ready() is None:
+            return
+        visual["drillMode"] = bool(on)
+        self._dirty = True
+        self.stateChanged.emit()
+
+    def _drill_click(self, title: str, label: str) -> bool:
+        """A click on a data point of a visual in Drill down mode: filter to that member and go one level down."""
+        visual = self._drill_visual(title)
+        if visual is None or not visual.get("drillMode") or self._store_tables_loaded():
+            return False
+        found = self._drill_levels(visual)
+        if found is None:
+            return False
+        levels, years = found
+        state = drill.state_of(visual, levels, years)
+        if state["level"] >= state["last"]:
+            return False  # the last level: the click selects as it always did
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        rows_by_table, _, _ = self._report_filter_context(title)
+        path = drill.member_parts(
+            None if label == BLANK_MEMBER_LABEL else label, rows_by_table.get(bound_table_id, []), levels, state,
+            _iso_day, _report_cell_text, cell_key,
+        )
+        if path is None:
+            return False
+        self._drill_save(visual, state["level"] + 1, path, False)
+        self._drill_commit(visual)
+        return True
+
     @Slot(str, str)
     def toggle_cross_filter(self, visual_title: str, label: str) -> None:
+        if self._drill_click(visual_title, label):  # UX6.6: Drill down mode: a click drills into the member
+            return
         if label == BLANK_MEMBER_LABEL and visual_title in self._blank_member_visuals:
             self._set_status("The (Blank) member cannot be used as a cross-filter.")  # BLANK1
             return

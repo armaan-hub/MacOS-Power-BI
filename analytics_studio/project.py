@@ -1594,6 +1594,19 @@ def validate_project(value: Any) -> dict[str, Any]:
                 cf_problem = validate_conditional_formats(visual["conditional_formats"])
                 if cf_problem:
                     raise ProjectFileError(cf_problem)
+            # UX6.6: drill state (a visual without these keys draws as before)
+            if "drillLevel" in visual and (
+                isinstance(visual["drillLevel"], bool) or not isinstance(visual["drillLevel"], int) or visual["drillLevel"] < 0
+            ):
+                raise ProjectFileError("Report visual drillLevel must be a whole number of 0 or more.")
+            if "drillPath" in visual and (
+                not isinstance(visual["drillPath"], list)
+                or any(item is not None and not isinstance(item, str) for item in visual["drillPath"])
+            ):
+                raise ProjectFileError("Report visual drillPath must be a list of member labels.")
+            for drill_key in ("drillMode", "drillExpanded"):
+                if drill_key in visual and type(visual[drill_key]) is not bool:
+                    raise ProjectFileError(f"Report visual {drill_key} must be true or false.")
             if "sort_by" in visual and visual["sort_by"] not in {"value", "category"}:
                 raise ProjectFileError("Report visual sort_by must be value or category.")
             if "sort_order" in visual and visual["sort_order"] not in {"desc", "asc"}:
