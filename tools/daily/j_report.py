@@ -216,8 +216,50 @@ def d38(d, ctx):
 
 @journey("D39", "Format pane: title text, data labels on; saved", "report")
 def d39(d, ctx):
-    with ctx.step("format_title"):
-        not_probed(ctx, "the Format pane's title text box and data-labels toggle objectNames for a chart were not probed")
+    path = ctx.data / "orders.csv"
+    data.write_orders_csv(path, 200)
+    project = ctx.out / f"D39_saved_{ctx.palette}.npa"
+    title = "Sales by Region"
+    with ctx.step("build_chart"):
+        load_file(d, path)
+        add_visual(d, "column", {"Y_axis": "Amount", "X_axis": "Region"}, "orders")
+    with ctx.step("title_and_labels"):
+        d.click("name=visualTab_format")
+        d.wait("idle")
+        d.click("name=formatTabGeneral")
+        d.wait("idle")
+        d.type("name=visualProperty_title", title, clear=True)
+        d.key("Return", on="name=visualProperty_title")
+        d.wait("idle")
+        d.click("name=formatTabVisual")
+        d.wait("idle")
+        d.click("name=visualPropertyToggle_show_data_labels")
+        d.wait("idle")
+        ctx.shot()
+        text = common.text_of(d)
+        ctx.check(f'chartTitleText "{title}"' in text, f"chart title is not {title!r}: {re.findall(r'chartTitleText.{0,40}', text)[:2]}")
+        ctx.check(re.search(r"visualPropertyToggle_show_data_labels checked", text), "the data labels toggle is not on")
+    with ctx.step("saved"):
+        d.click("name=ribbonTab_File")
+        d.wait("idle")
+        d.files(project)
+        d.click("name=ribbonCommand_project.saveAs")
+        d.wait("idle", timeout=30)
+        ctx.check(project.exists(), "the project file was not written")
+    d.stop()
+    d.project = str(project)
+    d.start()
+    with ctx.step("reopened_same_format"):
+        d.wait("visible", "name=workspaceNavigationButton_Report", timeout=common.wait_cap(60))
+        goto(d, "Report")
+        d.click("name=chartTitleText")
+        d.wait("idle")
+        d.click("name=visualTab_format")
+        d.wait("idle")
+        text = common.text_of(d)
+        ctx.check(f'chartTitleText "{title}"' in text, f"title after reopen: {re.findall(r'chartTitleText.{0,40}', text)[:2]}")
+        ctx.check(re.search(r"visualPropertyToggle_show_data_labels checked", text), "data labels are not on after reopen")
+        ctx.shot()
 
 
 @journey("D40", "Conditional formatting background colour on a table column", "report")
