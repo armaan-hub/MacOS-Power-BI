@@ -1104,6 +1104,70 @@ _split_cases()
 _fill_group_pivot_cases()
 _new_column_cases()
 
+def _ux73_cases() -> None:
+    """UX7.3 r2: the commands UX7.3 added, each driven in the real editor on the messy table; expected values are plain Python on the synthetic rows."""
+    import datetime as _dt
+
+    from analytics_studio import pq_column_commands as pcc
+    from analytics_studio.m_engine import clock
+
+    ids = [str(i + 1) for i in range(12)]
+    qty = [int(q) for q in col(M, "Qty")]
+    whole = {"op": "convert_type", "column": "Qty", "type": "whole_number"}
+    rule = "plain Python"
+    case("ux73_01", "ux73", "Reverse Rows", "plain rows", "messy", lambda e: e.ribbon("reverse_rows"),
+         lambda: Expect(cells={"Id": ids[::-1]}, rows=12, rule=rule), op="reverse_rows", m_has="Table.ReverseRows", rule=rule)
+    case("ux73_02", "ux73", "Statistics: Sum (Transform)", "numbers stored as text, typed whole", "messy",
+         lambda e: (e.step(whole), e.step({"op": "column_statistic", "column": "Qty", "function": "sum"})),
+         lambda: Expect(headers=["Sum"], cells={"Sum": [sum(qty)]}, rows=1, rule=rule), op="column_statistic", m_has="List.Sum", rule=rule)
+    amount_known = {"1,234.50": 1234.5, "7": 7.0, "9.5": 9.5, "-3": -3.0, "1,000": 1000.0, "12": 12.0, "5": 5.0}
+
+    def abs_cells() -> list[Any]:
+        out: list[Any] = []
+        for a in col(M, "Amount"):
+            if a in amount_known:
+                out.append(abs(amount_known[a]))
+            elif a == "x":
+                out.append("#ERROR")
+            elif a in ("", "null"):
+                out.append(None)
+            else:
+                out.append(UNK)  # "(12)", " 8 ": no measured rule for the text conversion (the same rule as y02)
+        return out
+
+    case("ux73_03", "ux73", "Scientific: Absolute Value (Transform)", "numbers with thousands separators, parentheses, blanks", "messy",
+         lambda e: (e.select("Amount"), e.datatype("decimal_number"),
+                    e.step({"op": "transform_column_function", "column": "Amount", "function": "number_abs", "args": []})),
+         lambda: Expect(cells={"Amount": abs_cells()}, rows=12, rule=rule), op="transform_column_function", m_has="Number.Abs", rule=rule)
+    case("ux73_04", "ux73", "Information: Is Even (Transform)", "numbers stored as text, typed whole", "messy",
+         lambda e: (e.step(whole), e.step({"op": "transform_column_function", "column": "Qty", "function": "number_is_even", "args": []})),
+         lambda: Expect(cells={"Qty": [q % 2 == 0 for q in qty]}, rows=12, rule=rule), op="transform_column_function", m_has="Number.IsEven", rule=rule)
+    add_name = pcc.COMMANDS["number_add"].new_column_name
+    case("ux73_05", "ux73", "Standard: Add 5 (Add Column)", "numbers stored as text, typed whole", "messy",
+         lambda e: (e.step(whole), e.step({"op": "add_custom_column", "name": add_name, "expression": pcc.expression("number_add", "[Qty]", [5]),
+                                           "output_type": pcc.resolved_output_type("number_add", [5], "whole_number")})),
+         lambda: Expect(cells={add_name: [q + 5 for q in qty]}, rows=12, rule=rule), op="add_custom_column", m_has="Table.AddColumn", rule=rule)
+    case("ux73_06", "ux73", "Change Type: Fixed decimal number", "numbers stored as text", "messy",
+         lambda e: (e.select("Qty"), e.datatype("fixed_decimal")),
+         lambda: Expect(cells={"Qty": qty}, types={"Qty": "fixed_decimal"}, rows=12, rule=rule), op="convert_type", m_has="Currency.Type", rule=rule)
+    stamp_days = list(range(5, 17))
+    case("ux73_07", "ux73", "Date Only (Transform)", "date/time text, typed date/time", "messy",
+         lambda e: (e.step({"op": "convert_type", "column": "Stamp", "type": "datetime"}),
+                    e.step({"op": "transform_column_function", "column": "Stamp", "function": "date_only", "args": []})),
+         lambda: Expect(cells={"Stamp": [_dt.date(2024, 3, d) for d in stamp_days]}, rows=12, rule=rule), op="transform_column_function", m_has="DateTime.Date", rule=rule)
+
+    def clock_filter(e) -> None:
+        e.step({"op": "convert_type", "column": "Date ISO", "type": "date"})
+        with clock.freeze(_dt.datetime(2024, 3, 10, 10, 0, 0), 240):  # the clock is injected: "today" is 10 March 2024
+            e.step({"op": "date_clock_filter", "column": "Date ISO", "filter": "previous_n_days", "count": 3})
+
+    case("ux73_08", "ux73", "Date Filter: In the Previous 3 days (clock 2024-03-10)", "dates as text: yyyy-mm-dd, typed date", "messy", clock_filter,
+         lambda: Expect(cells={"Date ISO": [_dt.date(2024, 3, 7), _dt.date(2024, 3, 8), _dt.date(2024, 3, 9)]}, rows=3, rule=rule),
+         op="date_clock_filter", m_has="Date.IsInPreviousNDays", rule=rule)
+
+
+_ux73_cases()
+
 
 # ------------------------------------------------------------------ shape x command grid: an empty column, an all-null Excel column, an error column
 
@@ -1644,16 +1708,21 @@ PBI_ONLY: list[tuple[str, str, str, str]] = [
     ("JSON", "Parse: JSON", "Transform > Parse > JSON", "Json.Document"),
     ("XML", "Parse: XML", "Transform > Parse > XML", "Xml.Tables"),
     ("Statistics", "Statistics group", "Transform > Statistics (Sum, Minimum, Maximum, Median, Average, Count Values, Count Distinct Values)", "aggregate a column to one value"),
-    ("Standard", "Standard group", "Transform > Standard (Add, Multiply, Subtract, Divide, Integer-Divide, Modulo, Percentage)", "arithmetic on a column"),
+    ("Standard", "Standard group", "Transform > Standard (Add, Multiply, Subtract, Divide, Integer-Divide, Modulo)", "arithmetic on a column"),
+    # UX7.3 r2: Percentage and Percent Of are not wired (no measured answer for either): their own MISSING rows, NEEDS-PBI-CHECK
+    ("Standard > Percentage", "Standard: Percentage", "Transform > Standard > Percentage", "NEEDS-PBI-CHECK: what the Percentage command writes (no measured answer)"),
+    ("Standard > Percent Of", "Standard: Percent Of", "Transform > Standard > Percent Of", "NEEDS-PBI-CHECK: what the Percent Of command writes (no measured answer)"),
     ("Absolute Value", "Scientific group", "Transform > Scientific (Absolute Value, Power, Square Root, Exponent, Logarithm, Factorial)", "math functions"),
     ("Sine", "Trigonometry group", "Transform > Trigonometry (Sine, Cosine, Tangent, Arcsine, Arccosine, Arctangent)", "trig functions"),
     ("Round Up", "Rounding group", "Transform > Rounding (Round Up, Round Down, Round)", "Number.RoundUp / RoundDown / Round"),
     ("Is Even", "Information group", "Transform > Information (Is Even, Is Odd, Sign)", "Number.IsEven / IsOdd / Sign"),
     ("Year", "Date group: Year, Month, Name of Month, Quarter, Day, Name of Day, Start / End of Month", "Transform > Date and Add Column > Date", "date parts (UX5.4)"),
-    ("Date Only", "Date group: Age, Date Only, Week, Day of Week, Start / End of Quarter, Year, Week, Day", "Transform > Date (Age, Date Only, Week, Day of Week, Start of / End of Quarter, Year, Week, Day)", "date parts and ranges not built yet (CL-007 part)"),
+    # UX7.3 r2: Date Only is built (CL-007) and has its own row; the Date group row stays MISSING for the parts that are not built
+    ("Date Only", "Date Only", "Transform > Date > Date Only and Add Column > Date > Date Only", "the date part of a date/time"),
+    ("Age", "Date group: Age, Week of Month, Start / End of Week, End of Day", "Transform > Date (Age, Week of Month, Start of / End of Week, End of Day)", "age and the week-based parts: not built (CL-007 part)"),
     ("Hour", "Time group", "Transform > Time (Hour, Minute, Second, Time Only, Local Time)", "time parts"),
     ("Total Days", "Duration group", "Transform > Duration (Days, Hours, Minutes, Seconds, Total Days ...)", "duration parts"),
-    ("Column From Examples", "Add Column From Examples", "Add Column > Column From Examples", "infer a column from typed examples"),
+    ("Add Column From Examples", "Add Column From Examples", "Add Column > Column From Examples", "infer a column from typed examples"),
     ("Invoke Custom Function", "Invoke Custom Function", "Add Column > Invoke Custom Function", "call a function on each row"),
     ("Reverse Rows", "Reverse Rows", "Transform > Reverse Rows", "Table.ReverseRows"),
 ]
@@ -1717,15 +1786,19 @@ def cl_of_disabled(surface: str, path: str) -> str:
 
 
 def cl_of_missing(label: str) -> str:
-    if label.startswith(("Date group", "Time group", "Duration group")):
+    if label.startswith(("Date group", "Time group", "Duration group", "Date Only")):
         return "CL-007"
     if label.startswith(("Extract:", "Format:")):
         return "CL-008"
-    if label.split(" ")[0] in ("Statistics", "Standard", "Scientific", "Trigonometry", "Rounding", "Information"):
+    if label.split(" ")[0].rstrip(":") in ("Statistics", "Standard", "Scientific", "Trigonometry", "Rounding", "Information"):
         return "CL-009"
     if label in ("Invoke Custom Function", "Reverse Rows"):
         return "CL-014"
     return "(no CL group)"
+
+
+def _plain_path(path: str) -> str:
+    return " > ".join(part.rstrip("…").rstrip(".").strip().lower() for part in path.split(" > "))
 
 
 def run_inventory(report: Report, files: dict[str, Path], data: Path) -> dict[str, Any]:
@@ -1788,11 +1861,15 @@ def run_inventory(report: Report, files: dict[str, Path], data: Path) -> dict[st
     for probe, label, where, what in PBI_ONLY:
         report.case, report.command, report.shape = "inventory", label, where
         report.title = label
-        found = [e for n, es in names.items() if probe.lower() in n for e in es] or None
-        in_source = f'"{probe.lower()}"' in source and probe.lower() not in ("between", "range", "is in", "hour", "statistics", "standard", "length")
+        # UX7.3 r2: a PASS comes from a live menu or ribbon label that IS the probe (a whole label, not a piece of one, and never a quoted string
+        # in the source file); "Parent > Label" asks for that label under that menu
+        if " > " in probe:
+            found = [e for s_, p_, e in items if _plain_path(p_).endswith(probe.lower())] or None
+        else:
+            found = [e for n, es in names.items() if n == probe.lower() for e in es] or None
         if found is not None and not all(found):
             continue  # offered but greyed out: the DISABLED row above stands for it
-        if found is not None or in_source:
+        if found is not None:
             report.add("offered", "PASS", f"the app offers '{probe}'", f"{what} ({DOCS})", via="inventory")
         else:
             report.add("offered", "MISSING", f"the app has no '{probe}' ({label})", f"{where}: {what} ({DOCS})", via="inventory", item=label, cl=cl_of_missing(label))
