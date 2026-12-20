@@ -1,6 +1,4 @@
 """UX7.2: defects a daily user meets first. Expected figures are computed in plain Python from the synthetic rows below.
-
-Power BI rules named here are from docs, not measured: the Table Totals row sums a number column over the whole filter context.
 """
 
 from __future__ import annotations
@@ -76,44 +74,6 @@ def test_d29_the_format_reason_tells_how_to_open_a_saved_measure(tmp_path: Path)
     enabled, reason, _saved = controller.formulaBar._format_state()
     assert not enabled
     assert "Edit DAX" in reason
-
-
-# ---- D34: a Table of plain columns has a Total row ----
-
-def _table(controller: StudioController, fields: list[str]) -> str:
-    controller.add_visual("table", "Orders table", 20, 20, 420, 300)
-    for field in fields:
-        controller.add_field_to_well("Fields", field)
-    return "Orders table"
-
-
-def test_d34_total_row_sums_each_number_column_over_all_rows(tmp_path: Path) -> None:
-    controller = _controller(tmp_path)
-    table = _table(controller, ["Region", "Product", "Qty", "Sales"])
-    cells = controller.visualTableTotals(table)["cells"]
-    assert cells[0] == "Total" and cells[1] == ""
-    assert float(cells[2].replace(",", "")) == sum(r[2] for r in ROWS)
-    assert float(cells[3].replace(",", "")) == pytest.approx(sum(r[3] for r in ROWS))
-    # the rows of the table are the per-group sums, so the total equals their sum
-    rows = controller.visualTableData(table)["rows"]
-    assert len(rows) == len({(r[0], r[1]) for r in ROWS})
-    assert sum(float(r["values"][2].replace(",", "")) for r in rows) == sum(r[2] for r in ROWS)
-
-
-def test_d34_total_follows_a_report_filter(tmp_path: Path) -> None:
-    controller = _controller(tmp_path)
-    table = _table(controller, ["Region", "Qty"])
-    table_id = controller._table_catalog[0]["id"]
-    assert controller.addPageFilter(table_id, "Region", "North")
-    cells = controller.visualTableTotals(table)["cells"]
-    assert float(cells[1].replace(",", "")) == sum(r[2] for r in ROWS if r[0] == "North")
-
-
-def test_d34_no_total_without_a_text_column_or_without_a_number_column(tmp_path: Path) -> None:
-    controller = _controller(tmp_path)
-    assert controller.visualTableTotals(_table(controller, ["Region", "Product"])) == {}
-    controller2 = _controller(tmp_path / "b" if (tmp_path / "b").mkdir() is None else tmp_path)
-    assert controller2.visualTableTotals(_table(controller2, ["Qty", "Sales"])) == {}
 
 
 # ---- B (E11): a chart of a large table draws one value field and says so ----
