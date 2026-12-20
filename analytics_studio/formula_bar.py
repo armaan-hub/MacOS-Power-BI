@@ -88,7 +88,7 @@ class FormulaBarController(QObject):
     def _format_state(self) -> tuple[bool, str, str]:
         """(enabled, reason, saved format) for the ribbon's Format controls. Only a saved, unedited measure."""
         if not self._active or self._mode != "measure":
-            return False, "Select a saved measure to set its number format.", ""
+            return False, "Open a saved measure with Edit DAX in the Data fields list to set its number format.", ""
         if self._is_new or not self._original_name:
             return False, "Save the new measure first to set its number format.", ""
         measure = next((

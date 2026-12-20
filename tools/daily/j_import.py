@@ -218,16 +218,18 @@ def d09(d, ctx):
         text = common.text_of(d)
         ctx.shot()
         ctx.check("Could not refresh" in text and "Amount" in text, "no visible error text naming the missing column after Refresh")
+        # Refresh opens a modal message box (OK button messageBoxButton_OK) next to the banner; a user clicks OK, so does the journey.
+        # While it is open the workspace buttons cannot be clicked (that is what a modal box does, not an app defect).
+        ctx.check("messageBoxButton_OK" in text, "the refresh error message box with its OK button is not on the screen")
+        d.click("name=messageBoxButton_OK")
+        d.wait("idle", timeout=10)
+        ctx.check("messageBoxButton_OK" not in common.text_of(d), "the refresh error message box stays open after OK")
     with ctx.step("last_good_data_in_field_pane"):
         text = common.text_of(d)
         ctx.check("200 rows" in text and "reportFieldName_Amount " in text, "the field pane no longer shows the 200 rows and the Amount field after the failed refresh")
     with ctx.step("data_view_still_opens"):
         goto(d, "Data")
         d.wait("idle", timeout=10)
-        goto(d, "Data")  # a second click, in case the first only dismissed the banner
-        d.wait("idle", timeout=10)
-        ctx.check("dataViewWorkspace" in common.text_of(d),
-                  "app defect: after the refresh error banner the workspace buttons do nothing: two clicks on Data view (and one on Model view) leave the Report view open, "
-                  "so the last good data cannot be looked at in the Data view")
+        ctx.check("dataViewWorkspace" in common.text_of(d), "after the refresh error was closed with OK, one click on Data view leaves the Report view open")
         view = data_view(d)
         ctx.check(view.total_rows == 200 and "Amount" in view.names, f"data changed: {view.page_range!r} {view.names}")

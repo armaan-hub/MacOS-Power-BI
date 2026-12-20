@@ -6697,6 +6697,8 @@ class StudioController(QObject):
         bindings = [_visual_field_column(binding) for binding in field_bindings]
         measure_names = {binding: _visual_measure_name(binding) for binding in bindings}
         dimension_columns = [binding for binding in bindings if measure_names[binding] is None]
+        if dimension_columns and not any(measure_names.values()):
+            return self._plain_table_totals(visual, visual_name, field_bindings, bindings)
         if not dimension_columns or not any(measure_names.values()):
             return {}
 
@@ -6743,6 +6745,34 @@ class StudioController(QObject):
             index for index, binding in enumerate(bindings) if measure_names[binding] is None
         )
         cells[first_dimension] = "Total"
+        return {"cells": cells}
+
+    def _plain_table_totals(
+        self, visual: dict[str, Any], visual_name: str, field_bindings: list[Any], bindings: list[str],
+    ) -> dict[str, object]:
+        """UX7.2 D34: total row of a Table of plain columns: each number column summed over the whole filter context (the
+        default aggregation of the rows, from docs, not measured), the first text column says "Total", other text cells blank.
+        {} for a table without a text column or without a number column (such a table is one row already) or without rows."""
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        rows_by_table, _measure_context, _filter_table_ids = self._report_filter_context(visual_name)
+        source_rows = rows_by_table.get(bound_table_id, [])
+        model_types = next((
+            item.get("column_types", {}) for item in self._project.get("model", {}).get("tables", [])
+            if item.get("id") == bound_table_id
+        ), {})
+        model_types = model_types if isinstance(model_types, dict) else {}
+        numeric_columns = [column for column in bindings if model_types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES]
+        text_columns = [column for column in bindings if column not in numeric_columns]
+        if not source_rows or not numeric_columns or not text_columns:
+            return {}
+        cells: list[str] = []
+        for field_binding, column in zip(field_bindings, bindings):
+            if column not in numeric_columns:
+                cells.append("")
+                continue
+            numbers = [n for n in (_report_number(row.get(column)) for row in source_rows) if n is not None]
+            cells.append(self._visual_column_text(visual, field_binding, column, sum(numbers, Decimal(0)) if numbers else ""))
+        cells[bindings.index(text_columns[0])] = "Total"
         return {"cells": cells}
 
     @Slot(str, result="QVariantMap")

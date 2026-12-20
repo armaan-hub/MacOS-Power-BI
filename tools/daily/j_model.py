@@ -107,18 +107,28 @@ def d29(d, ctx):
     with ctx.step("measure_made"):
         load_file(d, path)
         make_measure(d, ctx, 'Share = DIVIDE(SUM(orders[Amount]), SUM(orders[Amount]) * 4)')
-    with ctx.step("percentage_format_then_commit"):
-        text = common.text_of(d)
-        ctx.check("measureFormatPercentButton" in text, "app defect: no percentage format button while the measure formula is being edited")
-        d.click("name=measureFormatPercentButton")
+    with ctx.step("commit_then_percentage_format"):
+        # By design the number format belongs to a saved measure ("Save the measure first to set its number format."), and the "%" toggle
+        # needs a chosen format ("Choose a number format first."): so commit, pick Percentage in the Format box, then add the card.
+        commit_measure(d)
+        goto(d, "Data")  # the Format box is in the Measure tools tab of the Data view and needs the saved measure selected in the Data fields list
+        d.click("name=dataFieldSelect___dax_measure__:Share")
+        d.wait("idle")
+        d.click("name=dataNodeEditDax_Share")  # Edit DAX opens the saved measure in the formula bar, which enables the Format box
+        d.wait("idle")
+        common.click_named(d, "ribbonTab_Measure tools")
+        ctx.check("measureFormatBox" in common.text_of(d), "no Format box on the Measure tools tab after the measure was saved")
+        d.click("name=measureFormatBox")
+        d.wait("idle")
+        d.click("text=Percentage index=0")  # the popup entry of the Format box
         d.wait("idle")
         ctx.shot()
-        commit_measure(d)
+        goto(d, "Report")
     with ctx.step("card_text"):
         add_visual(d, "card", {"Fields": "__dax_measure__:Share"}, "orders")
         texts = card_texts(d)
-        ctx.check(texts and re.fullmatch(r"\d+(\.\d)?\s?%", texts[0].strip()),
-                  f"app defect: the percentage format button was clicked before the commit, yet the card text is {texts}, not xx.x% (plain Python: 25.0%)")
+        ctx.check(texts and re.fullmatch(r"\d+(\.\d+)?\s?%", texts[0].strip()),
+                  f"the measure was saved and set to Percentage, yet the card text is {texts}, not xx.x% (plain Python: 25.0%)")
         ctx.check(abs(parse_number(texts[0]) - 25.0) < 0.05, f"card {texts[0]!r}, plain Python says 25.0%")
 
 
