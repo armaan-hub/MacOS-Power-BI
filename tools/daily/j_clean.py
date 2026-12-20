@@ -375,16 +375,28 @@ def d25(d, ctx):
 
 @journey("D26", "Fill Down on a column with gaps", "clean")
 def d26(d, ctx):
-    path = ctx.data / "gaps.csv"
-    vals = ["A", "", "", "B", "", "C", "", ""]
-    data.write_csv(path, ["Grp", "N"], [[v, str(i)] for i, v in enumerate(vals)])
-    with ctx.step("fill_down"):
-        to_editor(d, path)
+    import openpyxl
+    path = ctx.data / "gaps.xlsx"
+    vals = ["A", None, None, "B", None, "C", None, None]
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = "Data"
+    sheet.append(["Grp", "N"])
+    for i, v in enumerate(vals):
+        sheet.append([v, i])
+    book.save(path)
+    with ctx.step("open_in_editor"):
+        common.open_excel(d, path)
+        d.click(f"name=navigatorTree item={path.name} [1]/Data part=check")
+        d.wait("idle")
+        d.click("name=navigatorTransformDataButton")
+        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
+    with ctx.step("fill_down_fills_nulls"):
         command(d, "Transform", "powerQueryCommand_fill_down")
         apply_close(d)
         got = first_column(data_view(d))
-        want, last = [], ""
+        want, last = [], None
         for v in vals:
-            last = v or last
+            last = v if v is not None else last
             want.append(last)
-        ctx.check(got == want, f"Grp column {got}, expected {want}")
+        ctx.check(got == want, f"Grp column {got}, expected {want} (Excel empty cells are nulls)")
