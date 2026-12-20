@@ -206,9 +206,38 @@ Rectangle {
                                         height: dataCell.height - 4
                                         width: visible ? (dataCell.width - 4) * (dataCell.cellFormat.bar_end - dataCell.cellFormat.bar_start) : 0
                                     }
+                                    // UX7.5: a rule icon (circle, triangle or diamond) drawn left of the value
+                                    Canvas {
+                                        id: cellIcon
+                                        objectName: "cellIcon"
+                                        readonly property string shape: dataCell.cellFormat && dataCell.cellFormat.icon ? dataCell.cellFormat.icon : ""
+                                        readonly property string tint: dataCell.cellFormat && dataCell.cellFormat.icon_color ? dataCell.cellFormat.icon_color : "#344251"
+                                        visible: shape.length > 0
+                                        x: 6
+                                        y: (dataCell.height - height) / 2
+                                        width: 12
+                                        height: 12
+                                        onShapeChanged: requestPaint()
+                                        onTintChanged: requestPaint()
+                                        onPaint: {
+                                            const ctx = getContext("2d")
+                                            ctx.reset()
+                                            ctx.fillStyle = tint
+                                            ctx.beginPath()
+                                            if (shape === "circle") {
+                                                ctx.arc(6, 6, 5.5, 0, Math.PI * 2)
+                                            } else if (shape === "triangle") {
+                                                ctx.moveTo(6, 0.5); ctx.lineTo(11.5, 11.5); ctx.lineTo(0.5, 11.5)
+                                            } else if (shape === "diamond") {
+                                                ctx.moveTo(6, 0.5); ctx.lineTo(11.5, 6); ctx.lineTo(6, 11.5); ctx.lineTo(0.5, 6)
+                                            }
+                                            ctx.closePath()
+                                            ctx.fill()
+                                        }
+                                    }
                                     Text {
                                         anchors.fill: parent
-                                        anchors.leftMargin: 8
+                                        anchors.leftMargin: cellIcon.visible ? 22 : 8
                                         anchors.rightMargin: 6 + (index === root.columns.length - 1 ? tableView.vBarRoom : 0)
                                         verticalAlignment: Text.AlignVCenter
                                         text: String(tableRow.rowData.values[index] || "")
