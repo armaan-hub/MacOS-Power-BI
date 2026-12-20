@@ -1483,3 +1483,7 @@ Gate: pytest 117,723 passed, Power BI answer replay 831,798 (DIFF 0, CRASH 0), j
 ## 13.246 UX7.4 chart wells and commands (2026-12-20, iteration 561)
 Trend line on column and bar, combo secondary axis (off by default), waterfall Breakdown well, treemap Legend well, drill on pie / donut / treemap (branch ux7-4-chart-commands, 6 commits + j06 baselines, merged fast-forward); chart sweep slice PASS 1231 -> 1270, MISSING 6 -> 3, GAP 10 unchanged (app fixes 42 rows, expectation changes in the sweep 0 rows, 5 test expectation edits listed in HANDOFF).
 Gate: pytest 117,743 passed (2 tests flaky under load, passed alone), Power BI answer replay 831,798 (DIFF 0, CRASH 0), journeys 246 PASS. Open: OI-055 to OI-064 in OPEN_ITEMS.md.
+
+## 13.247 UX7.5 conditional format rules, field value, icons; header on hover and sorting (2026-12-20, iteration 562)
+Rules and Field value styles, Icons kind, default text/bar contrast, header on hover, Sort by another field, table header sort, Model buttons in the ribbon style (branch ux7-5-report-format, 7 commits, merged fast-forward; `between` removed after Thinker 1, rule 4); Thinker 2 PASS.
+Gate: pytest 117,779 passed, Power BI answer replay 831,798 (DIFF 0, CRASH 0), journeys 246 PASS. Open: OI-065 to OI-073 in OPEN_ITEMS.md.
