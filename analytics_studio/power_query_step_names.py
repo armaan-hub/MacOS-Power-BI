@@ -64,6 +64,7 @@ _STEP_NAMES: dict[str, str] = {
     "promote_headers": "Promoted Headers",
     "demote_headers": "Demoted Headers",
     "transpose_table": "Transposed Table",
+    "reverse_rows": "Reversed Rows",
     "add_index_column": "Added Index",
     "duplicate_column": "Duplicated Column",
     "expand_record_column": "Expanded Column",  # UX6.3: power_bi_step_name adds the column ("Expanded address")

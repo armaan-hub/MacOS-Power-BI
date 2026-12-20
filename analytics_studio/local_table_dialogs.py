@@ -5052,7 +5052,7 @@ class TransformDataDialog(QDialog):
     """Build and preview an ordered, replayable local transformation sequence."""
 
     _STEP_OPERATIONS_WITHOUT_SETTINGS = frozenset({
-        "promote_headers", "demote_headers", "transpose_table", "remove_blank_rows",
+        "promote_headers", "demote_headers", "transpose_table", "reverse_rows", "remove_blank_rows",
         "remove_rows_with_errors", "keep_rows_with_errors", "remove_sparse_top_rows",
         "remove_sparse_bottom_rows", "m_sparse_boundary_helper", "count_rows", "m_script",
         "transform_column_types",
@@ -5822,6 +5822,7 @@ class TransformDataDialog(QDialog):
             ("Use first row as headers", "promote_headers"),
             ("Use headers as first row", "demote_headers"),
             ("Transpose table", "transpose_table"),
+            ("Reverse rows", "reverse_rows"),
         ):
             self.operation_combo.addItem(label, value)
             if value in {"remove_sparse_top_rows", "remove_sparse_bottom_rows"}:
@@ -6974,6 +6975,7 @@ class TransformDataDialog(QDialog):
                 command("Transpose", "transpose_table", "Swap table rows and columns.", size="medium", slot=(0, 0, 3, 1)),
                 command("Demote Headers", "demote_headers", "Use column names as the first data row.", size="medium", slot=(0, 1, 3, 1)),
                 command("Count Rows", "count_rows", "Add a query step that returns the row count.", slot=(0, 2, 1, 1), width=84),
+                command("Reverse Rows", "reverse_rows", "Flip the order of the rows: the last row becomes the first.", slot=(1, 2, 1, 1), width=84),
             ], "office"),
             ("Any Column", [
                 command("Change Type", "convert_type", "Convert values to a supported data type.", slot=(0, 0, 1, 1), width=84),
@@ -7058,6 +7060,28 @@ class TransformDataDialog(QDialog):
                     menu_state=self._column_command_menu_state,
                 ),
             ], "office"),
+            ("Number Column", [
+                action(
+                    "Information",
+                    "Replace a number column with whether each value is even or odd, or its sign.",
+                    lambda: None,
+                    object_name="powerQueryTransformInformationButton",
+                    size="small",
+                    slot=(0, 0, 1, 1),
+                    menu_items=self._column_command_menu_items("information", add_column=False),
+                    menu_state=self._column_command_menu_state,
+                ),
+                action(
+                    "Scientific",
+                    "Replace a number column with its absolute value, a power, square root, exponent, logarithm or factorial.",
+                    lambda: None,
+                    object_name="powerQueryTransformScientificButton",
+                    size="small",
+                    slot=(0, 1, 1, 1),
+                    menu_items=self._column_command_menu_items("scientific", add_column=False),
+                    menu_state=self._column_command_menu_state,
+                ),
+            ], "office"),
         ]
         index_column_menu_items: list[tuple[str, Any, bool, str | None, str | None, str | tuple[str, ...] | None]] = [
             ("From 0", lambda: self._add_direct_index_step(0, 1), True, None, "indexColumnFrom0Action", "add_index_column"),
@@ -7124,6 +7148,26 @@ class TransformDataDialog(QDialog):
                     size="small",
                     slot=(0, 1, 1, 1),
                     menu_items=self._column_command_menu_items("rounding", add_column=True),
+                    menu_state=self._column_command_menu_state,
+                ),
+                action(
+                    "Information",
+                    "Add a column that says whether each value of the selected number column is even or odd, or gives its sign.",
+                    lambda: None,
+                    object_name="powerQueryAddInformationButton",
+                    size="small",
+                    slot=(1, 1, 1, 1),
+                    menu_items=self._column_command_menu_items("information", add_column=True),
+                    menu_state=self._column_command_menu_state,
+                ),
+                action(
+                    "Scientific",
+                    "Add a column with the absolute value, a power, the square root, exponent, logarithm or factorial of the selected number column.",
+                    lambda: None,
+                    object_name="powerQueryAddScientificButton",
+                    size="small",
+                    slot=(0, 2, 1, 1),
+                    menu_items=self._column_command_menu_items("scientific", add_column=True),
                     menu_state=self._column_command_menu_state,
                 ),
             ], "office"),
@@ -7737,6 +7781,7 @@ class TransformDataDialog(QDialog):
             "promote_headers": "table_edit",
             "demote_headers": "table_edit",
             "transpose_table": "table_multiple_107c71",
+            "reverse_rows": "arrow_sort",
             "add_custom_column": "text_add",
             "conditional_column": "filter",
             "add_index_column": "data_bar_vertical_add",
@@ -7778,6 +7823,10 @@ class TransformDataDialog(QDialog):
             "powerQueryAddTimeButton": "calendar",
             "powerQueryTransformRoundingButton": "math_symbols",
             "powerQueryAddRoundingButton": "math_symbols",
+            "powerQueryTransformInformationButton": "math_symbols",
+            "powerQueryAddInformationButton": "math_symbols",
+            "powerQueryTransformScientificButton": "math_symbols",
+            "powerQueryAddScientificButton": "math_symbols",
         }
         label_icons = {
             "advanced editor": "code",
@@ -8353,6 +8402,9 @@ class TransformDataDialog(QDialog):
         for name in command.arg_names:
             if name == "text":
                 value, accepted = QInputDialog.getText(self, title, "Text to add")
+            elif name == "value":
+                number, accepted = QInputDialog.getDouble(self, title, "Number", 1.0, -1e12, 1e12, 6)
+                value = int(number) if float(number).is_integer() else number
             else:
                 prompt = {"count": "Number of characters", "start": "Start index (0 is the first character)",
                           "digits": "Number of decimal places"}[name]
@@ -12054,6 +12106,7 @@ class TransformDataDialog(QDialog):
             "promote_headers",
             "demote_headers",
             "transpose_table",
+            "reverse_rows",
             "merge_columns",
             "fill_down",
             "fill_up",
@@ -12588,7 +12641,7 @@ class TransformDataDialog(QDialog):
         op = str(self.operation_combo.currentData())
         column = self.column_combo.currentText()
         if op in {
-            "count_rows", "promote_headers", "demote_headers", "transpose_table",
+            "count_rows", "promote_headers", "demote_headers", "transpose_table", "reverse_rows",
             "remove_sparse_top_rows", "remove_sparse_bottom_rows",
         }:
             return {"op": op}
@@ -14052,6 +14105,8 @@ class TransformDataDialog(QDialog):
                 detail = "column names become the first data row"
             elif step["op"] == "transpose_table":
                 detail = "rows ↔ columns; original column names are dropped"
+            elif step["op"] == "reverse_rows":
+                detail = "the last row becomes the first"
             elif step["op"] in {"remove_sparse_top_rows", "remove_sparse_bottom_rows"}:
                 detail = (
                     "consecutive boundary rows with at most one nonblank field; "

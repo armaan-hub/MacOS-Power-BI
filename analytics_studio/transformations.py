@@ -79,6 +79,7 @@ Supported shapes::
     {"op": "promote_headers"}
     {"op": "demote_headers"}
     {"op": "transpose_table"}
+    {"op": "reverse_rows"}
 
 Filter operators include exact, text, numeric, and blank-state comparisons.
 Numeric comparisons parse values as finite decimals. Null and empty text do not
@@ -422,6 +423,7 @@ _STEP_FIELDS: dict[str, set[str]] = {
     "promote_headers": {"op"},
     "demote_headers": {"op"},
     "transpose_table": {"op"},
+    "reverse_rows": {"op"},
     "table_pass_through": {"op"},
 }
 
@@ -1590,6 +1592,9 @@ def _apply_transformations(
             else:
                 result = _transpose_table(result)
             _check_candidate_limits(result.headers, result.rows)
+            continue
+        if op == "reverse_rows":
+            result.rows = list(reversed(result.rows))  # Table.ReverseRows
             continue
         if op == "remove_blank_rows":
             # Keep whitespace-only text because Power Query's blank-row operation

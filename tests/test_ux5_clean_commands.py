@@ -342,6 +342,8 @@ def _editor_m_text(dialog) -> str:
 def _command_cases():
     cases = []
     for key, command in pcc.COMMANDS.items():
+        if command.group not in {"extract", "date", "time", "rounding", "format"}:
+            continue  # UX7.3: the number groups are checked in tests/test_ux7_clean.py (they need positive data)
         cases.append((key, False))
         if command.new_column_name is not None:
             cases.append((key, True))
@@ -378,7 +380,8 @@ def test_all_add_column_commands_together_keep_the_full_step_list(app) -> None:
     try:
         assert dialog._add_step(dict(TYPED))
         keys = [key for key, add_column in _command_cases() if add_column]
-        assert len(keys) == len([c for c in pcc.COMMANDS.values() if c.new_column_name is not None])
+        assert len(keys) == len([c for c in pcc.COMMANDS.values()
+                                 if c.new_column_name is not None and c.group in {"extract", "date", "time", "rounding", "format"}])
         retyped = False
         for key in sorted(keys, key=lambda k: pcc.COMMANDS[k].input_kind == "time"):  # the Time commands last, on a date/time column
             command = pcc.COMMANDS[key]

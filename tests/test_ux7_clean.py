@@ -1,0 +1,334 @@
+"""UX7.3: the missing Power Query commands in the existing screens (Reverse Rows, Information, Scientific, Standard, ...).
+
+Expected values are plain Python on the synthetic rows below (never the app's own answer). The M functions each command writes have measured
+Power BI answers in tests/pq_*_answers.json (named in analytics_studio/pq_column_commands.py); the labels, new column names and step names are
+NEEDS-PBI-CHECK labels, the values are measured.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import tempfile
+from decimal import Decimal
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PySide6.QtWidgets import QApplication, QToolButton
+
+from analytics_studio import pq_column_commands as pcc
+from analytics_studio.file_import import ImportCandidate
+from analytics_studio.local_table_dialogs import TransformDataDialog
+from analytics_studio.power_query_m import parse_m_script, steps_to_m_script
+from analytics_studio.transformations import TransformationError, apply_transformations
+
+SHOTS = Path(os.environ.get("UX7_SHOTS", str(Path(tempfile.gettempdir()) / "ux7_3_png")))
+WHOLE = ["4", "9", "-3", None, "0", "16"]
+DECIMAL = ["2.25", "-1.5", "0.5", None, "100", "3"]
+TYPED = {"op": "transform_column_types", "columns": [["N", "whole_number"], ["X", "decimal_number"]]}
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication(["ux7 clean"])
+
+
+def _candidate(whole=WHOLE, decimal=DECIMAL) -> ImportCandidate:
+    rows = [{"Id": f"r{i}", "N": n, "X": x} for i, (n, x) in enumerate(zip(whole, decimal))]
+    return ImportCandidate("inline", ["Id", "N", "X"], rows, {}, [])
+
+
+def _cells(steps, column, candidate=None):
+    return [row[column] for row in apply_transformations(candidate or _candidate(), steps).rows]
+
+
+def _num(values):
+    return [None if v is None else float(v) for v in values]
+
+
+def _plain(fn, values):
+    return [None if v is None else fn(float(v)) for v in values]
+
+
+# ---- Reverse Rows (CL-014)
+def test_reverse_rows_gives_the_rows_in_the_opposite_order() -> None:
+    assert _cells([{"op": "reverse_rows"}], "Id") == ["r5", "r4", "r3", "r2", "r1", "r0"]  # plain Python: reversed(["r0" .. "r5"])
+    assert _cells([{"op": "reverse_rows"}, {"op": "reverse_rows"}], "Id") == [f"r{i}" for i in range(6)]
+    assert _cells([{"op": "reverse_rows"}], "Id", ImportCandidate("inline", ["Id"], [], {}, [])) == []
+
+
+def test_reverse_rows_m_text_and_round_trip() -> None:
+    script = steps_to_m_script([{"op": "reverse_rows"}], "Source")
+    assert "Table.ReverseRows(Source)" in script
+    assert parse_m_script(script, "Source")[-1] == {"op": "reverse_rows"}
+
+
+# ---- Information and Scientific
+INFO_CASES = [
+    ("number_is_even", lambda v: v % 2 == 0), ("number_is_odd", lambda v: v % 2 != 0), ("number_sign", lambda v: (v > 0) - (v < 0)),
+]
+SCI_CASES = [
+    ("number_abs", [], abs, None), ("number_power", [2], lambda v: v ** 2, None), ("number_power", [3], lambda v: v ** 3, None),
+    ("number_exp", [], math.exp, None), ("number_sqrt", [], math.sqrt, "positive"), ("number_log10", [], math.log10, "positive"),
+    ("number_ln", [], math.log, "positive"), ("number_factorial", [], lambda v: math.factorial(int(v)), "positive_whole"),
+]
+POSITIVE = ["4", "9", "16", None, "100", "1000"]
+
+
+def _data_for(kind):
+    if kind == "positive":
+        return POSITIVE, ["2.25", "0.5", "100", None, "3", "1"]
+    if kind == "positive_whole":
+        return ["4", "5", "0", None, "6", "10"], ["2", "3", "1", None, "7", "4"]
+    return WHOLE, DECIMAL
+
+
+@pytest.mark.parametrize("key,fn", INFO_CASES)
+def test_information_commands_in_place_and_as_new_column(key, fn) -> None:
+    whole = ["4", "9", "-3", "0", "16", "7"]
+    decimal = ["2", "-1", "5", "100", "3", "8"]
+    candidate = _candidate(whole, decimal)
+    command = pcc.COMMANDS[key]
+    want = [fn(float(v)) for v in whole]
+    got = _cells([TYPED, {"op": "transform_column_function", "column": "N", "function": key, "args": []}], "N", candidate)
+    assert [bool(v) if isinstance(v, bool) else int(v) for v in got] == [int(w) if not isinstance(w, bool) else w for w in want]
+    step = {"op": "add_custom_column", "name": command.new_column_name, "expression": pcc.expression(key, "[N]", []),
+            "output_type": pcc.resolved_output_type(key, [], "whole_number")}
+    got_new = _cells([TYPED, step], command.new_column_name, candidate)
+    assert [int(v) for v in got_new] == [int(w) for w in want]
+
+
+def test_sign_keeps_the_blank_cells_blank() -> None:
+    got = _cells([TYPED, {"op": "transform_column_function", "column": "N", "function": "number_sign", "args": []}], "N")
+    assert got == [1, 1, -1, None, 0, 1]  # plain Python: sign of 4, 9, -3, null, 0, 16
+
+
+@pytest.mark.parametrize("key,args,fn,kind", SCI_CASES)
+def test_scientific_commands_in_place_and_as_new_column(key, args, fn, kind) -> None:
+    whole, decimal = _data_for(kind)
+    candidate = _candidate(whole, decimal)
+    command = pcc.COMMANDS[key]
+    for column, values in (("N", whole), ("X", decimal)):
+        if kind == "positive_whole" and column == "X":
+            continue
+        want = _plain(fn, values)
+        got = _num(_cells([TYPED, {"op": "transform_column_function", "column": column, "function": key, "args": list(args)}], column, candidate))
+        assert got == pytest.approx(want, rel=1e-12, abs=1e-12) if None not in want else all(
+            (g is None and w is None) or g == pytest.approx(w, rel=1e-12) for g, w in zip(got, want))
+        in_type = "whole_number" if column == "N" else "decimal_number"
+        step = {"op": "add_custom_column", "name": command.new_column_name, "expression": pcc.expression(key, f"[{column}]", list(args)),
+                "output_type": pcc.resolved_output_type(key, list(args), in_type)}
+        got_new = _num(_cells([TYPED, step], command.new_column_name, candidate))
+        assert all((g is None and w is None) or g == pytest.approx(w, rel=1e-12) for g, w in zip(got_new, want))
+
+
+@pytest.mark.parametrize("key", [k for k, c in pcc.COMMANDS.items() if c.group in {"information", "scientific", "standard", "trigonometry"}])
+def test_every_number_command_round_trips_through_m_text(key) -> None:
+    command = pcc.COMMANDS[key]
+    args = [3] if command.arg_names else []
+    add = {"op": "add_custom_column", "name": command.new_column_name, "expression": pcc.expression(key, "[X]", args),
+           "output_type": pcc.resolved_output_type(key, args, "decimal_number")}
+    assert parse_m_script(steps_to_m_script([TYPED, add], "Source"), "Source")[-1] == add
+    if command.transform_step_name:
+        step = {"op": "transform_column_function", "column": "X", "function": key, "args": args}
+        script = steps_to_m_script([TYPED, step], "Source")
+        assert parse_m_script(script, "Source")[-1] == step, script
+
+
+def test_number_commands_are_greyed_on_a_text_column_with_a_reason() -> None:
+    assert pcc.disabled_reason("number_sqrt", "text", column_name="Id") == "Square Root needs a number column; column 'Id' is text."
+    assert pcc.disabled_reason("number_sqrt", "whole_number") is None and pcc.disabled_reason("number_sqrt", "decimal_number") is None
+
+
+def test_power_checks_its_number() -> None:
+    assert pcc.check_arguments("number_power", [2]) == [2] and pcc.check_arguments("number_power", [0.5]) == [0.5]
+    for bad in (float("nan"), float("inf"), True, "2", 1e30):
+        with pytest.raises(ValueError):
+            pcc.check_arguments("number_power", [bad])
+    with pytest.raises(ValueError):
+        pcc.check_arguments("number_integer_divide", [0])
+    assert pcc.expression("number_power", "[N]", [-2]) == "Number.Power([N], -2)"
+    assert pcc.expression("number_power", "[N]", [2.5]) == "Number.Power([N], 2.5)"
+
+
+# ---- the real app: the ribbon button, the menu, the click
+def _dialog(app) -> TransformDataDialog:
+    dialog = TransformDataDialog(_candidate(["4", "9", "16", "25", "100", "1"], ["2", "3", "5", "7", "8", "11"]))
+    dialog.resize(1320, 760)
+    dialog.show()
+    app.processEvents()
+    assert dialog._add_step(dict(TYPED))
+    return dialog
+
+
+def _menu_action(dialog, button_name, action_name):
+    button = dialog.findChild(QToolButton, button_name)
+    assert button is not None, button_name
+    dialog._column_command_menu_state(button.menu())
+    return next(a for a in button.menu().actions() if a.objectName() == action_name), button
+
+
+def _save_menu(dialog, app, button, name) -> None:
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    menu = button.menu()
+    dialog._column_command_menu_state(menu)
+    menu.popup(button.mapToGlobal(button.rect().bottomLeft()))
+    app.processEvents()
+    menu.grab().save(str(SHOTS / f"{name}.png"))
+    menu.hide()
+
+
+def test_reverse_rows_button_in_the_editor_with_a_real_click(app) -> None:
+    dialog = _dialog(app)
+    try:
+        button = next(b for b in dialog.findChildren(QToolButton) if b.text().replace("&", "") == "Reverse Rows" or "Reverse Rows" in b.text())
+        before = [r["Id"] for r in dialog._preview_candidate.rows]
+        button.click()
+        app.processEvents()
+        assert dialog._steps[-1] == {"op": "reverse_rows"}
+        assert [r["Id"] for r in dialog._preview_candidate.rows] == before[::-1]
+        names = [dialog.step_list.item(i).text() for i in range(dialog.step_list.count())]
+        assert names[-1] == "Reversed Rows"
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        app.processEvents()
+        assert "Table.ReverseRows" in dialog.formula_bar.text()
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        dialog.grab().save(str(SHOTS / "reverse_rows_after.png"))
+    finally:
+        dialog.reject()
+
+
+@pytest.mark.parametrize("tab,button_name,prefix", [
+    ("transform", "powerQueryTransformInformationButton", "pqColumnCommand_transform_"),
+    ("transform", "powerQueryTransformScientificButton", "pqColumnCommand_transform_"),
+    ("add", "powerQueryAddInformationButton", "pqColumnCommand_add_"),
+    ("add", "powerQueryAddScientificButton", "pqColumnCommand_add_"),
+])
+def test_number_menus_list_their_commands_and_save_a_picture(app, tab, button_name, prefix) -> None:
+    dialog = _dialog(app)
+    try:
+        dialog.preview.selectColumn(1)
+        button = dialog.findChild(QToolButton, button_name)
+        group = "information" if "Information" in button_name else "scientific"
+        wanted = [c.label for c in pcc.commands_in(group, add_column=(tab == "add"))]
+        assert [a.text() for a in button.menu().actions()] == wanted
+        _save_menu(dialog, app, button, f"{tab}_{group}_menu")
+        for action in button.menu().actions():
+            dialog._column_command_menu_state(button.menu())
+            assert action.isEnabled(), action.text()
+    finally:
+        dialog.reject()
+
+
+def test_information_and_scientific_menu_items_run_from_a_real_click(app, monkeypatch) -> None:
+    from PySide6.QtWidgets import QInputDialog
+    monkeypatch.setattr(QInputDialog, "getDouble", staticmethod(lambda *a, **k: (3.0, True)))
+    dialog = _dialog(app)
+    try:
+        dialog.preview.selectColumn(1)
+        action, _ = _menu_action(dialog, "powerQueryAddInformationButton", "pqColumnCommand_add_number_is_even")
+        action.trigger()
+        app.processEvents()
+        assert dialog._preview_candidate.headers[-1] == "Is Even"
+        assert [bool(r["Is Even"]) for r in dialog._preview_candidate.rows] == [True, False, True, False, True, False]  # 4, 9, 16, 25, 100, 1
+        dialog.preview.selectColumn(1)
+        action, _ = _menu_action(dialog, "powerQueryTransformScientificButton", "pqColumnCommand_transform_number_power")
+        action.trigger()
+        app.processEvents()
+        assert dialog._steps[-1]["function"] == "number_power" and dialog._steps[-1]["args"] == [3]
+        assert [float(r["N"]) for r in dialog._preview_candidate.rows] == [64.0, 729.0, 4096.0, 15625.0, 1000000.0, 1.0]
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        app.processEvents()
+        assert "Number.Power(_, 3)" in dialog.formula_bar.text()
+    finally:
+        dialog.reject()
+
+
+def test_number_menu_greyed_on_a_text_column(app) -> None:
+    dialog = _dialog(app)
+    try:
+        dialog.preview.selectColumn(0)
+        action, _ = _menu_action(dialog, "powerQueryTransformScientificButton", "pqColumnCommand_transform_number_sqrt")
+        assert not action.isEnabled() and "needs a number column" in action.toolTip()
+    finally:
+        dialog.reject()
+
+
+# ---- every new number command through the editor: the formula bar and the Advanced Editor show the step's M and its step name
+M_FRAGMENT = {  # the M function each command writes (plain text, not asked of the app)
+    "number_is_even": "Number.IsEven", "number_is_odd": "Number.IsOdd", "number_sign": "Number.Sign", "number_abs": "Number.Abs",
+    "number_power": "Number.Power", "number_sqrt": "Number.Sqrt", "number_exp": "Number.Exp", "number_log10": "Number.Log10",
+    "number_ln": "Number.Ln", "number_factorial": "Number.Factorial", "number_add": "+", "number_multiply": "*", "number_subtract": "-",
+    "number_divide": "/", "number_integer_divide": "Number.IntegerDivide", "number_mod": "Number.Mod",
+    "number_sin": "Number.Sin", "number_cos": "Number.Cos", "number_tan": "Number.Tan", "number_asin": "Number.Asin",
+    "number_acos": "Number.Acos", "number_atan": "Number.Atan",
+}
+NUMBER_GROUPS = {"information", "scientific", "standard", "trigonometry"}
+
+
+def _editor_m_text(dialog) -> str:
+    from analytics_studio.local_table_dialogs import PowerQueryMEditorDialog
+    editor = PowerQueryMEditorDialog(
+        dialog._source_candidate, dialog._steps, dialog._query_name, dialog,
+        step_names=dialog._step_names_for(dialog._steps),
+        source_column_types=dialog._query_states.get(dialog._active_query_id, {}).get("source_column_types", {}),
+    )
+    try:
+        return editor.editor.toPlainText()
+    finally:
+        editor.reject()
+
+
+def _number_cases():
+    cases = []
+    for key, command in pcc.COMMANDS.items():
+        if command.group in NUMBER_GROUPS:
+            if command.transform_step_name:
+                cases.append((key, False))
+            cases.append((key, True))
+    return cases
+
+
+@pytest.mark.parametrize("key,add_column", _number_cases())
+def test_every_number_command_shows_its_m_in_the_formula_bar_and_advanced_editor(app, key, add_column) -> None:
+    command = pcc.COMMANDS[key]
+    # the engine reproduces Power BI's trigonometry only at a few angles (0, and 1 for Arccosine), so the cells hold those
+    cell = "1" if key == "number_acos" else "0" if command.group == "trigonometry" else "1"
+    dialog = TransformDataDialog(_candidate([cell] * 6, [cell] * 6))
+    dialog.resize(1320, 760)
+    dialog.show()
+    app.processEvents()
+    try:
+        assert dialog._add_step(dict(TYPED))
+        dialog.preview.selectColumn(2)
+        args = [3] if command.arg_names else []
+        assert dialog._run_column_command(key, add_column=add_column, args=args), dialog.error_label.text()
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        app.processEvents()
+        assert dialog.formula_bar.isEnabled(), (key, dialog.formula_bar.placeholderText())
+        assert M_FRAGMENT[key] in dialog.formula_bar.text(), (key, dialog.formula_bar.text())
+        text = _editor_m_text(dialog)
+        assert "Not shown in M yet" not in text and "unavailable" not in text.lower(), text
+        step_name = command.add_step_name if add_column else command.transform_step_name
+        assert f'#"{step_name}"' in text or step_name in text, text
+    finally:
+        dialog.reject()
+
+
+TRIG_CASES = [("number_sin", "0", 0.0), ("number_cos", "0", 1.0), ("number_tan", "0", 0.0), ("number_asin", "0", 0.0),
+              ("number_acos", "1", 0.0), ("number_atan", "0", 0.0)]  # plain Python: math.sin(0) = 0, math.cos(0) = 1, math.acos(1) = 0 ...
+
+
+@pytest.mark.parametrize("key,cell,want", TRIG_CASES)
+def test_trigonometry_gives_the_answer_where_the_engine_can_prove_it(key, cell, want) -> None:
+    candidate = _candidate([cell, cell, cell, None, cell, cell], [cell] * 6)
+    got = _cells([TYPED, {"op": "transform_column_function", "column": "N", "function": key, "args": []}], "N", candidate)
+    assert _num(got) == [want, want, want, None, want, want]
+
+
+@pytest.mark.parametrize("key", ["number_sin", "number_cos", "number_tan", "number_atan"])
+def test_trigonometry_refuses_in_words_where_it_cannot_prove_the_answer(key) -> None:
+    with pytest.raises(TransformationError, match="cannot be reproduced exactly"):
+        _cells([TYPED, {"op": "transform_column_function", "column": "N", "function": key, "args": []}], "N", _candidate(["4"] * 6, ["2"] * 6))

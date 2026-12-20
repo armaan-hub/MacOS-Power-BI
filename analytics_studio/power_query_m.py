@@ -1719,6 +1719,9 @@ def _parse_table_call(
     if function == "Table.Transpose":
         _expect_count(function, args, 0)
         return [{"op": "transpose_table"}]
+    if function == "Table.ReverseRows":
+        _expect_count(function, args, 0)
+        return [{"op": "reverse_rows"}]
     if function == "Table.RemoveColumns":
         _expect_count(function, args, 1)
         return [{"op": "remove_column", "column": column} for column in _parse_string_list(args[0])]
@@ -3064,6 +3067,8 @@ def _step_to_m_call(
             f"Table.FromValue(Table.RowCount({previous}), "
             f"[DefaultColumnName = {_m_string('Count')}])"
         )
+    if op == "reverse_rows":
+        return f"Table.ReverseRows({previous})"
     if op == "remove_blank_rows":
         return (
             f'Table.SelectRows({previous}, each not List.IsEmpty('
@@ -3920,6 +3925,8 @@ def _parse_column_function_transform(
         expected = pcc.resolved_output_type(key, args, None)
         if command.output_type == "same":
             ok = declared in {"date", "datetime"}
+        elif command.output_type == "number_arg":
+            ok = declared in {"whole_number", "decimal_number"}  # the input column's own number type
         else:
             ok = declared == expected
         if not ok:
@@ -4012,7 +4019,7 @@ def _validate_m_text_inputs(
         "keep_top_rows", "remove_top_rows", "keep_bottom_rows", "remove_bottom_rows",
         "remove_sparse_top_rows", "remove_sparse_bottom_rows",
         "keep_range_rows", "remove_alternate_rows", "add_index_column", "remove_blank_rows",
-        "remove_rows_with_errors", "keep_rows_with_errors", "replace_error_values",
+        "remove_rows_with_errors", "keep_rows_with_errors", "replace_error_values", "reverse_rows",
     }
 
     def types_before(index: int) -> dict[str, str]:

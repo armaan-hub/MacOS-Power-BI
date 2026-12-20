@@ -34,11 +34,11 @@ INPUT_KIND_WORDS = {"text": "text", "date": "date or date/time", "number": "numb
 @dataclass(frozen=True)
 class ColumnCommand:
     key: str
-    group: str                    # "extract" | "date" | "time" | "rounding" | "format"
+    group: str                    # "extract" | "date" | "time" | "rounding" | "format" | "information" | "scientific" | "standard" | "trigonometry"
     label: str                    # menu text
     input_kind: str               # "text" | "date" | "number"
     template: str                 # M with {c} for the column and {0} {1} for the arguments
-    output_type: str              # app type, or "same" (the input column's own type), or "round" (digits decide)
+    output_type: str              # app type, or "same" (the input column's own date type), "number_arg" (whole when the input and the argument are whole), or "round" (digits decide)
     arg_names: tuple[str, ...] = ()
     new_column_name: str | None = None   # Add Column name; None = the command exists on Transform only
     add_step_name: str | None = None     # from docs, not measured
@@ -101,6 +101,57 @@ _COMMAND_LIST = (
                   "Rounded Up", "Inserted Rounded Up", "Rounded Up"),
     ColumnCommand("round_down", "rounding", "Round Down", "number", "Number.RoundDown({c})", "whole_number", (),
                   "Rounded Down", "Inserted Rounded Down", "Rounded Down"),
+    # UX7.3 A: Information and Scientific (number). The M functions are the engine's, each with a measured answer
+    # (Number.IsEven / IsOdd / Sign: tests/pq_datetime_answers.json, tests/pq_audit1_answers.json; Number.Abs / Sqrt / Exp / Ln /
+    # Log10 / Power / Factorial: tests/pq_math1_answers.json, tests/pq_audit1_answers.json). Labels, new column names, step names and
+    # the result types are NEEDS-PBI-CHECK (UX7.3 OPEN_ITEMS line).
+    ColumnCommand("number_is_even", "information", "Is Even", "number", "Number.IsEven({c})", "boolean", (),
+                  "Is Even", "Inserted Is Even", "Calculated Is Even"),
+    ColumnCommand("number_is_odd", "information", "Is Odd", "number", "Number.IsOdd({c})", "boolean", (),
+                  "Is Odd", "Inserted Is Odd", "Calculated Is Odd"),
+    ColumnCommand("number_sign", "information", "Sign", "number", "Number.Sign({c})", "whole_number", (),
+                  "Sign", "Inserted Sign", "Calculated Sign"),
+    ColumnCommand("number_abs", "scientific", "Absolute Value", "number", "Number.Abs({c})", "decimal_number", (),
+                  "Absolute Value", "Inserted Absolute Value", "Calculated Absolute Value"),
+    ColumnCommand("number_power", "scientific", "Power...", "number", "Number.Power({c}, {0})", "decimal_number", ("value",),
+                  "Power", "Inserted Power", "Calculated Power"),
+    ColumnCommand("number_sqrt", "scientific", "Square Root", "number", "Number.Sqrt({c})", "decimal_number", (),
+                  "Square Root", "Inserted Square Root", "Calculated Square Root"),
+    ColumnCommand("number_exp", "scientific", "Exponent", "number", "Number.Exp({c})", "decimal_number", (),
+                  "Exponent", "Inserted Exponent", "Calculated Exponent"),
+    ColumnCommand("number_log10", "scientific", "Logarithm Base-10", "number", "Number.Log10({c})", "decimal_number", (),
+                  "Base-10 Logarithm", "Inserted Base-10 Logarithm", "Calculated Base-10 Logarithm"),
+    ColumnCommand("number_ln", "scientific", "Natural Logarithm", "number", "Number.Ln({c})", "decimal_number", (),
+                  "Natural Logarithm", "Inserted Natural Logarithm", "Calculated Natural Logarithm"),
+    ColumnCommand("number_factorial", "scientific", "Factorial", "number", "Number.Factorial({c})", "decimal_number", (),
+                  "Factorial", "Inserted Factorial", "Calculated Factorial"),
+    # UX7.3 B: Standard (Add Column only; plain M operators and Number.IntegerDivide / Number.Mod, answers: tests/pq_small_fns_answers.json,
+    # tests/pq_signature_answers.json). Percentage and Percent Of are NOT wired: no measured answer (NEEDS-PBI-CHECK).
+    ColumnCommand("number_add", "standard", "Add...", "number", "{c} + {0}", "number_arg", ("value",),
+                  "Addition", "Inserted Addition", None),
+    ColumnCommand("number_multiply", "standard", "Multiply...", "number", "{c} * {0}", "number_arg", ("value",),
+                  "Multiplication", "Inserted Multiplication", None),
+    ColumnCommand("number_subtract", "standard", "Subtract...", "number", "{c} - {0}", "number_arg", ("value",),
+                  "Subtraction", "Inserted Subtraction", None),
+    ColumnCommand("number_divide", "standard", "Divide...", "number", "{c} / {0}", "decimal_number", ("value",),
+                  "Division", "Inserted Division", None),
+    ColumnCommand("number_integer_divide", "standard", "Integer-Divide...", "number", "Number.IntegerDivide({c}, {0})", "number_arg", ("value",),
+                  "Integer-Division", "Inserted Integer-Division", None),
+    ColumnCommand("number_mod", "standard", "Modulo...", "number", "Number.Mod({c}, {0})", "number_arg", ("value",),
+                  "Modulo", "Inserted Modulo", None),
+    # UX7.3 B: Trigonometry (answers: tests/pq_math1_answers.json). The engine refuses the angle where Power BI refuses it.
+    ColumnCommand("number_sin", "trigonometry", "Sine", "number", "Number.Sin({c})", "decimal_number", (),
+                  "Sine", "Inserted Sine", "Calculated Sine"),
+    ColumnCommand("number_cos", "trigonometry", "Cosine", "number", "Number.Cos({c})", "decimal_number", (),
+                  "Cosine", "Inserted Cosine", "Calculated Cosine"),
+    ColumnCommand("number_tan", "trigonometry", "Tangent", "number", "Number.Tan({c})", "decimal_number", (),
+                  "Tangent", "Inserted Tangent", "Calculated Tangent"),
+    ColumnCommand("number_asin", "trigonometry", "Arcsine", "number", "Number.Asin({c})", "decimal_number", (),
+                  "Arcsine", "Inserted Arcsine", "Calculated Arcsine"),
+    ColumnCommand("number_acos", "trigonometry", "Arccosine", "number", "Number.Acos({c})", "decimal_number", (),
+                  "Arccosine", "Inserted Arccosine", "Calculated Arccosine"),
+    ColumnCommand("number_atan", "trigonometry", "Arctangent", "number", "Number.Atan({c})", "decimal_number", (),
+                  "Arctangent", "Inserted Arctangent", "Calculated Arctangent"),
     # Format (text, Transform tab only)
     ColumnCommand("add_prefix", "format", "Add Prefix...", "text", "{0} & {c}", "text", ("text",),
                   None, None, "Added Prefix"),
@@ -108,7 +159,7 @@ _COMMAND_LIST = (
                   None, None, "Added Suffix"),
 )
 COMMANDS: dict[str, ColumnCommand] = {command.key: command for command in _COMMAND_LIST}
-GROUP_KEYS = ("extract", "date", "time", "rounding", "format")
+GROUP_KEYS = ("extract", "date", "time", "rounding", "format", "information", "scientific", "standard", "trigonometry")
 
 
 def commands_in(group: str, *, add_column: bool) -> list[ColumnCommand]:
@@ -134,6 +185,15 @@ def check_arguments(key: str, args: list[Any]) -> list[Any]:
                 raise ValueError("Enter the text to add.")
             clean.append(value)
             continue
+        if name == "value":
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or abs(value) == float("inf"):
+                raise ValueError("Enter a number.")
+            if abs(value) > 1e12:
+                raise ValueError("Value is too large.")
+            if command.key in {"number_divide", "number_integer_divide", "number_mod"} and value == 0:
+                raise ValueError(f"{command.label.rstrip('.')} needs a number other than zero.")
+            clean.append(value)
+            continue
         if isinstance(value, bool) or not isinstance(value, int):
             raise ValueError(f"{name.title()} must be a whole number.")
         if name in {"count", "start"} and value < 0:
@@ -142,6 +202,14 @@ def check_arguments(key: str, args: list[Any]) -> list[Any]:
             raise ValueError(f"{name.title()} is too large.")
         clean.append(value)
     return clean
+
+
+def _m_number(value: Any) -> str:
+    """A number as M writes it: ``2`` for 2.0, ``2.5`` for 2.5."""
+    text = repr(float(value)) if isinstance(value, float) else str(value)
+    if text.endswith(".0"):
+        text = text[:-2]
+    return text
 
 
 def column_reference(column: str) -> str:
@@ -154,7 +222,7 @@ def column_reference(column: str) -> str:
 def expression(key: str, column_ref: str, args: list[Any]) -> str:
     """The M expression of a command; ``column_ref`` is ``[Code]`` (Add Column) or ``_`` (Transform)."""
     command = COMMANDS[key]
-    values = [_m_text(value) if isinstance(value, str) else str(value) for value in args]
+    values = [_m_text(value) if isinstance(value, str) else _m_number(value) for value in args]
     return command.template.format(*values, c=column_ref)
 
 
@@ -164,6 +232,9 @@ def resolved_output_type(key: str, args: list[Any], input_type: str | None) -> s
         return "datetime" if input_type == "datetime" else "date"
     if command.output_type == "round":
         return "decimal_number" if args and args[0] > 0 else "whole_number"
+    if command.output_type == "number_arg":
+        # whole number in, whole number argument: whole; any decimal makes the result a decimal
+        return "whole_number" if input_type == "whole_number" and all(isinstance(a, int) for a in args) else "decimal_number"
     return command.output_type
 
 
@@ -211,6 +282,13 @@ def _match_template(text: str, column_pattern: str) -> tuple[str, list[Any], re.
                     if literal is None:
                         raise ValueError(raw)
                     args.append(literal.group(1).replace('""', '"'))
+                elif name == "value":
+                    if re.fullmatch(r"-?\d+", raw):
+                        args.append(int(raw))
+                    elif re.fullmatch(r"-?\d+\.\d+", raw):
+                        args.append(float(raw))
+                    else:
+                        raise ValueError(raw)
                 else:
                     args.append(int(raw))
         except ValueError:
