@@ -167,6 +167,7 @@ Item {
         case "azureMaps": return "icons/visuals/azure_maps.svg"
         case "area100": return "icons/visuals/area_100.svg"
         case "newCard": return "icons/visuals/new_card.svg"
+        case "multiRowCard": return "icons/visuals/multi_row_card.svg"
         case "kpi": return "icons/visuals/kpi.svg"
         case "slicer": return "icons/visuals/slicer.svg"
         case "worldMap": return "icons/visuals/world_map.svg"

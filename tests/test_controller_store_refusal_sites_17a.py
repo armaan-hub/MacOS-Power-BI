@@ -249,7 +249,7 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "transform_data_dialog": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "update_measure": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "validate_calculated_column": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
-    "visualCardData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "visualCardData": {"_store_tables_loaded": 1, "_large_data_refusal": 1},  # UX7.6: the cards with several fields show the refusal text in the card
     "visualGaugeData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualKpiData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualMapData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},

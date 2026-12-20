@@ -13,6 +13,11 @@ Rectangle {
                 ? String(cardData.label)
                 : String(cardData.aggregation) + " of " + String(cardData.label)
     property color valueColor: "#0078D4"
+    // UX7.6: the Multi-row card (rows of values) and a card with several fields (one callout tile per field).
+    readonly property string kind: String(cardData.kind || "")
+    readonly property bool showsRows: kind === "multiRow"
+    readonly property bool showsMessage: kind === "message" || (showsRows && String(cardData.message || "") !== "")
+    readonly property var rowItems: showsRows && cardData.rows ? cardData.rows : []
     property bool selected: false
     signal requestedSelection(string visualName)
     signal multipleSelectionRequested(string visualName)
@@ -61,8 +66,9 @@ Rectangle {
             }
         }
 
-        Item { Layout.fillHeight: true }
+        Item { Layout.fillHeight: true; visible: root.kind === "" }
         Text {
+            visible: root.kind === ""
             Layout.fillWidth: true
             text: String(root.cardData.value || "—")
             color: root.valueColor
@@ -74,7 +80,7 @@ Rectangle {
         }
         Text {
             Layout.fillWidth: true
-            visible: Boolean(root.cardData.label)
+            visible: root.kind === "" && Boolean(root.cardData.label)
             text: root.detailLabel
             color: "#46515b"
             font.pixelSize: 10
@@ -83,14 +89,108 @@ Rectangle {
         }
         Text {
             Layout.fillWidth: true
-            visible: Boolean(root.cardData.has_highlights)
+            visible: root.kind === "" && Boolean(root.cardData.has_highlights)
             text: "Selected: " + String(root.cardData.highlight_value || "—")
             color: "#46515b"
             font.pixelSize: 10
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
         }
-        Item { Layout.fillHeight: true }
+        Item { Layout.fillHeight: true; visible: root.kind === "" }
+
+        Text {
+            objectName: "cardMessage_" + root.visualName
+            visible: root.showsMessage
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            text: String(root.cardData.message || "")
+            color: "#46515b"
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+
+        // Multi-row card: one row per value of the text field; the rows scroll when they do not fit.
+        Flickable {
+            id: rowsFlick
+            objectName: "multiRowFlick_" + root.visualName
+            visible: root.showsRows && !root.showsMessage
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: width
+            contentHeight: rowsColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {
+                policy: rowsFlick.contentHeight > rowsFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                width: 6
+            }
+            Column {
+                id: rowsColumn
+                width: rowsFlick.width - 8
+                spacing: 6
+                Repeater {
+                    model: root.rowItems
+                    delegate: Rectangle {
+                        id: cardRow
+                        required property int index
+                        required property var modelData
+                        objectName: "multiRow_" + root.visualName + "_" + index
+                        width: rowsColumn.width
+                        height: rowContent.implicitHeight + 10
+                        radius: 4
+                        color: "#f6f8fa"
+                        border.width: 1
+                        border.color: "#e3e8ec"
+                        Column {
+                            id: rowContent
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.margins: 8
+                            spacing: 2
+                            Text {
+                                objectName: "multiRowTitle_" + root.visualName + "_" + cardRow.index
+                                visible: String(cardRow.modelData.title) !== ""
+                                width: parent.width
+                                text: String(cardRow.modelData.title)
+                                color: "#283746"
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                            Flow {
+                                width: parent.width
+                                spacing: 14
+                                Repeater {
+                                    model: cardRow.modelData.cells
+                                    delegate: Column {
+                                        id: rowCell
+                                        required property int index
+                                        required property var modelData
+                                        spacing: 0
+                                        Text {
+                                            objectName: "multiRowValue_" + root.visualName + "_" + cardRow.index + "_" + rowCell.index
+                                            text: String(rowCell.modelData.value)
+                                            color: root.valueColor
+                                            font.pixelSize: 17
+                                            font.weight: Font.DemiBold
+                                        }
+                                        Text {
+                                            objectName: "multiRowLabel_" + root.visualName + "_" + cardRow.index + "_" + rowCell.index
+                                            text: String(rowCell.modelData.label)
+                                            color: "#46515b"
+                                            font.pixelSize: 10
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     MouseArea {

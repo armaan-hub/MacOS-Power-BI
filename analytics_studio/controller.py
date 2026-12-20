@@ -675,6 +675,7 @@ _TYPE_ROLE_WELLS: dict[str, dict[str, str]] = {
     "lineClusteredColumn": {"category": "X-axis", "value": "Column Y-axis", "value2": "Line Y-axis"},
     "lineStackedColumn": {"category": "X-axis", "value": "Column Y-axis", "value2": "Line Y-axis"},
     "card": {"value": "Fields"},
+    "multiRowCard": {"value": "Fields"},  # UX7.6: the same well as the card, so a type switch between them keeps the fields
     "kpi": {"category": "Trend axis", "value": "Indicator"},
     "gauge": {"value": "Value"},
     "map": {"category": "Location", "value": "Size"},
@@ -690,7 +691,7 @@ _TYPE_ROLE_WELLS: dict[str, dict[str, str]] = {
 _SCATTER_WELLS = ("X-axis", "Y-axis", "Legend", "Size", "Details")
 # the wells that hold one field only
 _SINGLE_FIELD_WELLS = frozenset({
-    "Fields:card", "Value:gauge", "Indicator:kpi", "Trend axis:kpi", "Location:map", "Size:map",
+    "Value:gauge", "Indicator:kpi", "Trend axis:kpi", "Location:map", "Size:map",
     "Location:filledMap", "Values:filledMap", "Location:shapeMap", "Values:shapeMap", "Rows:matrix",
 })
 
@@ -992,6 +993,7 @@ _DEFAULT_VISUAL_TITLES = {
     "donut": "Donut chart",
     "funnel": "Funnel chart",
     "card": "Card",
+    "multiRowCard": "Multi-row card",
     "table": "Table",
     "slicer": "Slicer",
 }
@@ -2033,6 +2035,32 @@ def _report_month(value: Any) -> str | None:
         except ValueError:
             continue
     return None
+
+
+def _card_aggregate_text(values: list[Any], aggregation: str) -> str:
+    """The text a card shows for one field over the given cells: Sum, Count or Average (the one-value card and the multi-value cards)."""
+    if any(is_cell_error(value) for value in values):
+        return "Error"
+    if aggregation == "count":
+        count = sum(value is not None and value != "" for value in values)
+        return f"{count:,}"
+    numbers = [number for value in values if (number := _report_number(value)) is not None]
+    if not numbers:
+        return "—"
+    total = sum(numbers, Decimal(0))
+    if aggregation == "average":
+        total /= len(numbers)
+    return _format_report_number(total)
+
+
+def _card_field_is_text(values: list[Any]) -> bool:
+    """A field is text when at least one filled cell is not a number; a field with only numbers (or only blanks) is a number field."""
+    filled = [value for value in values if value is not None and cell_to_text(value).strip() != ""]
+    return any(_report_number(value) is None for value in filled)
+
+
+def _card_group_label(value: Any) -> str:
+    return "(Blank)" if value is None or cell_to_text(value).strip() == "" else cell_to_text(value)
 
 
 def _format_report_number(value: Decimal | bool | str, format_string: str | None = None) -> str:
@@ -4190,7 +4218,7 @@ class StudioController(QObject):
             return []
         visuals = [item for item in page.get("visuals", []) if isinstance(item, dict)]
         source = next((item for item in visuals if item.get("title") == self._selected_visual), None)
-        if source is None or source.get("type") == "card":
+        if source is None or source.get("type") in {"card", "multiRowCard"}:
             return []
         result = []
         for target in visuals:
@@ -4235,7 +4263,7 @@ class StudioController(QObject):
         if source is None or target is None or source is target:
             self._set_status("Choose two different visuals on this page.")
             return
-        if source.get("type") == "card":
+        if source.get("type") in {"card", "multiRowCard"}:
             self._set_status("A Card visual has no category selection to send to other visuals.")
             return
         if mode not in {"filter", "highlight", "none"}:
@@ -4299,7 +4327,7 @@ class StudioController(QObject):
             )
         ) or (
             well_name == "Fields" and (
-                visual.get("type") != "card"
+                visual.get("type") not in {"card", "multiRowCard"}
                 or field_name not in visual.get("fields", {}).get(well_name, [])
             )
         ) or (
@@ -4325,7 +4353,7 @@ class StudioController(QObject):
             return []
 
         v_type = str(visual.get("type", ""))
-        non_chart_types = {"button", "text_box", "image", "shape", "card", "table", "matrix"}
+        non_chart_types = {"button", "text_box", "image", "shape", "card", "multiRowCard", "table", "matrix"}
         is_chart = v_type not in non_chart_types and not v_type.startswith("shape:")
 
         slicer_groups: list[dict[str, object]] = []
@@ -5065,7 +5093,7 @@ class StudioController(QObject):
                 else:
                     preferred = ["Y-axis", "Value", "Fields", "Values", "Indicator"]
             else:
-                if chart_type in {"slicer", "table", "card"}:
+                if chart_type in {"slicer", "table", "card", "multiRowCard"}:
                     preferred = ["Fields"]
                 elif chart_type == "matrix":
                     preferred = ["Rows"]
@@ -7164,16 +7192,27 @@ class StudioController(QObject):
 
     @Slot(str, result="QVariantMap")
     def visualCardData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
-        if self._store_tables_loaded():
-            self._notice_silent_refusal("Report visual data")
-            return {"label": "", "value": "", "aggregation": "", "highlight_value": "", "has_highlights": False}
         page = self._active_page()
         visual = next((
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == visual_name
         ), None)
+        several = visual is not None and (
+            visual.get("type") == "multiRowCard"
+            or (visual.get("type") == "card" and len(visual.get("fields", {}).get("Fields", [])) > 1)
+        )
+        if self._store_tables_loaded():
+            self._notice_silent_refusal("Report visual data")
+            empty = {"label": "", "value": "", "aggregation": "", "highlight_value": "", "has_highlights": False}
+            if several:  # UX7.6: the cards with several values say why they are empty, in the card itself
+                empty.update({"kind": "message", "message": self._large_data_refusal("A card with several fields")})
+            return empty
+        if visual is not None and visual.get("type") == "multiRowCard":
+            return self._multi_row_card_data(visual, visual_name)
         if visual is None or visual.get("type") != "card":
             return {"label": "", "value": "", "aggregation": "", "highlight_value": "", "has_highlights": False}
+        if several:
+            return self._card_tiles_data(visual, visual_name)
 
         fields = visual.get("fields", {}).get("Fields", [])
         if not fields:
@@ -7249,19 +7288,7 @@ class StudioController(QObject):
             aggregation = "sum"
 
         def aggregate(source_rows: list[dict[str, Any]]) -> str:
-            values = [row.get(field_name) for row in source_rows]
-            if any(is_cell_error(value) for value in values):
-                return "Error"
-            if aggregation == "count":
-                count = sum(value is not None and value != "" for value in values)
-                return f"{count:,}"
-            numbers = [number for value in values if (number := _report_number(value)) is not None]
-            if not numbers:
-                return "—"
-            total = sum(numbers, Decimal(0))
-            if aggregation == "average":
-                total /= len(numbers)
-            return _format_report_number(total)
+            return _card_aggregate_text([row.get(field_name) for row in source_rows], aggregation)
 
         has_highlights = any(
             selected
@@ -7285,6 +7312,106 @@ class StudioController(QObject):
             "highlight_value": highlight_value,
             "has_highlights": has_highlights,
         }
+
+    def _card_cell(
+        self,
+        visual: dict[str, Any],
+        binding: Any,
+        rows: list[dict[str, Any]],
+        measure_context: list[dict[str, Any]],
+        filter_table_ids: set[str],
+        bound_table_id: str,
+        group_filters: dict[str, Any],
+    ) -> dict[str, str]:
+        """UX7.6: one value of a card with several values: {label, value, aggregation} for one field over `rows`.
+
+        A DAX measure is evaluated with `group_filters` (the multi-row card's row) as a filter, a plain field is Sum / Count / Average
+        of its cells in plain Python (the same arithmetic as the one-value card).
+        """
+        field_name = _visual_field_column(binding)
+        measure_name = _visual_measure_name(binding)
+        if measure_name:
+            try:
+                value = self._measure_value_for_visual_group(
+                    measure_name, measure_context, filter_table_ids, group_filters, bound_table_id
+                )
+                text = _format_report_number(value, self._measure_format(measure_name)) if value is not None else "—"
+            except LargeTableError as exc:
+                text = str(exc).strip() or "table is stored in the large-data store"
+            except (MeasureError, KeyError, TypeError, ValueError):
+                text = "Error"
+            return {"label": measure_name, "value": text, "aggregation": "Measure"}
+        aggregation = str(visual.get("field_aggregations", {}).get(field_name, "sum")).casefold()
+        if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
+            aggregation = "sum"
+        return {
+            "label": field_name,
+            "value": _card_aggregate_text([row.get(field_name) for row in rows], aggregation),
+            "aggregation": aggregation.capitalize(),
+        }
+
+    def _card_tiles_data(self, visual: dict[str, Any], visual_name: str) -> dict[str, object]:
+        """UX7.6 part B: a card with several fields: one callout tile per field (value large, the field name under it)."""
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
+        rows = rows_by_table.get(bound_table_id, [])
+        tiles = [
+            self._card_cell(visual, binding, rows, measure_context, filter_table_ids, bound_table_id, {})
+            for binding in visual.get("fields", {}).get("Fields", [])
+            if _visual_field_column(binding)
+        ]
+        return {
+            "kind": "tiles", "tiles": tiles, "label": "", "value": "", "aggregation": "",
+            "highlight_value": "", "has_highlights": False,
+        }
+
+    def _multi_row_card_data(self, visual: dict[str, Any], visual_name: str) -> dict[str, object]:
+        """UX7.6 part A: the Multi-row card. With a text field in the Fields well, one row per distinct value of the first text field,
+        each row holding the value of every other field over that value's rows; with numbers only, one row. Rows are sorted A to Z
+        ((Blank) last); the order Power BI uses is not measured."""
+        base: dict[str, object] = {
+            "kind": "multiRow", "rows": [], "category": "", "message": "", "label": "", "value": "",
+            "aggregation": "", "highlight_value": "", "has_highlights": False,
+        }
+        bindings = [b for b in visual.get("fields", {}).get("Fields", []) if _visual_field_column(b)]
+        if not bindings:
+            base["message"] = "Add fields"
+            return base
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
+        rows = rows_by_table.get(bound_table_id, [])
+        plain = [b for b in bindings if _visual_measure_name(b) is None]
+        category = next((
+            _visual_field_column(b) for b in plain
+            if _card_field_is_text([row.get(_visual_field_column(b)) for row in rows])
+        ), "")
+        others = [b for b in bindings if not category or _visual_field_column(b) != category]
+        base["category"] = category
+        if not category:
+            base["rows"] = [{
+                "title": "",
+                "cells": [self._card_cell(visual, b, rows, measure_context, filter_table_ids, bound_table_id, {}) for b in others],
+            }]
+            return base
+        groups: dict[str, list[dict[str, Any]]] = {}
+        raw_key: dict[str, Any] = {}
+        for row in rows:
+            key = _card_group_label(row.get(category))
+            groups.setdefault(key, []).append(row)
+            raw_key.setdefault(key, row.get(category))
+        for key in sorted(groups, key=lambda k: (k == "(Blank)", k.casefold(), k)):
+            group_rows = groups[key]
+            filters = {category: raw_key[key] if key != "(Blank)" else _BLANK_MEMBER}
+            base["rows"].append({  # type: ignore[union-attr]
+                "title": key,
+                "cells": [
+                    self._card_cell(visual, b, group_rows, measure_context, filter_table_ids, bound_table_id, filters)
+                    for b in others
+                ],
+            })
+        if not base["rows"]:
+            base["message"] = "No data"
+        return base
 
     @Property(str, notify=stateChanged)
     def monthlyChartMessage(self) -> str:  # noqa: N802
@@ -22549,9 +22676,6 @@ class StudioController(QObject):
         ):
             self._set_status("Remove the DAX measure before adding a column to this value well.")
             return
-        if visual.get("type") == "card" and well_name == "Fields" and well_fields:
-            self._set_status("A Card visual uses one field. Remove the current field to replace it.")
-            return
         if visual.get("type") == "matrix" and well_name in {"Rows", "Columns"} and well_fields:  # UX5.5: Values takes several
             self._set_status("This Matrix visual supports one field in each row and column well.")
             return
@@ -22628,7 +22752,7 @@ class StudioController(QObject):
                     visual_type == "gauge"
                     and well_name in {"Value", "Minimum", "Maximum", "Target"}
                 )
-                or (visual_type == "card" and well_name == "Fields")
+                or (visual_type in {"card", "multiRowCard"} and well_name == "Fields")
                 or (visual_type == "matrix" and well_name == "Values")
                 or (visual_type in {"filledMap", "shapeMap"} and well_name == "Values")
             )
@@ -22637,7 +22761,7 @@ class StudioController(QObject):
                 "Maximum", "Target", "Indicator", "Target goals",
             } and visual_type != "scatter":
                 fallback_aggregation = "sum"
-            elif visual_type == "card" and well_name == "Fields":
+            elif visual_type in {"card", "multiRowCard"} and well_name == "Fields":
                 has_numeric = any(
                     _report_number(row.get(field_name)) is not None
                     for row in self._rows
@@ -22707,7 +22831,7 @@ class StudioController(QObject):
             "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum",
             "Maximum", "Target", "Indicator", "Target goals",
         } or (
-            well_name == "Fields" and visual.get("type") == "card"
+            well_name == "Fields" and visual.get("type") in {"card", "multiRowCard"}
         ) or (
             well_name == "Values" and visual.get("type") in {"matrix", "filledMap", "shapeMap"}
         ):
@@ -22743,7 +22867,7 @@ class StudioController(QObject):
                 well_name in {"Indicator", "Target goals"}
                 and visual is not None and visual.get("type") == "kpi"
             )
-            or (well_name == "Fields" and visual is not None and visual.get("type") == "card")
+            or (well_name == "Fields" and visual is not None and visual.get("type") in {"card", "multiRowCard"})
             or (well_name == "Values" and visual is not None and visual.get("type") == "matrix")
             or (
                 well_name == "Values" and visual is not None
@@ -22827,6 +22951,8 @@ class StudioController(QObject):
             width, height = 260, 300
         elif visual_type == "card":
             width, height = 250, 150
+        elif visual_type == "multiRowCard":
+            width, height = 300, 260
         else:
             width, height = 330, 248
         position = None

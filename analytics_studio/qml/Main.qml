@@ -258,7 +258,7 @@ ApplicationWindow {
         const numericTypes = ["whole_number", "decimal_number"]
         const numeric = numericTypes.indexOf(fieldDataType(binding)) >= 0
         let preferred
-        if (type === "card" || type === "table")
+        if (type === "card" || type === "multiRowCard" || type === "table")
             preferred = ["Fields"]
         else if (type === "slicer")
             preferred = ["Fields"]
@@ -467,7 +467,7 @@ ApplicationWindow {
                         : (chartType === "lineClusteredColumn" || chartType === "lineStackedColumn") ? ["Column Y-axis", "Line Y-axis"]
                         : ["Y-axis", "Value", "Fields", "Values", "Indicator"]
         } else {
-            preferred = chartType === "slicer" || chartType === "table" || chartType === "card" ? ["Fields"]
+            preferred = chartType === "slicer" || chartType === "table" || chartType === "card" || chartType === "multiRowCard" ? ["Fields"]
                         : chartType === "matrix" ? ["Rows"]
                         : chartType === "map" ? ["Location"]
                         : chartType === "filledMap" || chartType === "shapeMap" ? (numericTypes.indexOf(fieldDataType(binding)) >= 0 ? ["Values"] : ["Location"])
@@ -1253,7 +1253,7 @@ ApplicationWindow {
     function galleryAccent(type) {
         switch (type) {
         case "bar": case "column": case "stackedBar": case "stackedColumn": case "bar100": case "column100":
-        case "table": case "matrix": case "card": case "multiCard": case "kpi": case "slicer": return "#0078D4"
+        case "table": case "matrix": case "card": case "multiRowCard": case "multiCard": case "kpi": case "slicer": return "#0078D4"
         case "line": case "area": case "stackedArea": case "waterfall": case "funnel": case "scatter": return "#C65911"
         case "pie": case "donut": case "treemap": case "ribbon": return "#8A6D1D"
         case "map": case "filledMap": case "decomposition": return "#107C71"
@@ -2323,7 +2323,7 @@ ApplicationWindow {
                                                 ChartCard {
                                                     id: reportChartCard
                                                     objectName: "chartCard_" + String(modelData.title)
-                                                    visible: modelData.type !== "button" && modelData.type !== "text_box" && modelData.type !== "image" && modelData.type !== "table" && modelData.type !== "matrix" && modelData.type !== "card" && String(modelData.type).indexOf("shape:") !== 0 && modelData.type !== "shape"
+                                                    visible: modelData.type !== "button" && modelData.type !== "text_box" && modelData.type !== "image" && modelData.type !== "table" && modelData.type !== "matrix" && modelData.type !== "card" && modelData.type !== "multiRowCard" && String(modelData.type).indexOf("shape:") !== 0 && modelData.type !== "shape"
                                                     anchors.fill: parent
                                                     title: String(modelData.title)
                                                     visualName: String(modelData.title)
@@ -2600,11 +2600,11 @@ ApplicationWindow {
 
                                                 CardVisual {
                                                     objectName: "cardVisual_" + String(modelData.title)
-                                                    visible: modelData.type === "card"
+                                                    visible: modelData.type === "card" || modelData.type === "multiRowCard"
                                                     anchors.fill: parent
                                                     title: String(modelData.title)
                                                     visualName: String(modelData.title)
-                                                    cardData: modelData.type === "card"
+                                                    cardData: (modelData.type === "card" || modelData.type === "multiRowCard")
                                                         ? mainWindow.cachedVisualData(
                                                             "card:" + String(modelData.title),
                                                             function() { return mainWindow.studioController.visualCardData(String(modelData.title)) },
@@ -4988,7 +4988,7 @@ ApplicationWindow {
                                                 { type: "smartVisual", name: "Smart visual", icon: "smartVisual" },
                                                 { type: "image", name: "Image", icon: "image" },
                                                 { type: "moreVisuals", name: "More visuals", icon: "galleryMore" },
-                                                { type: "removed", name: "", icon: "" }
+                                                { type: "multiRowCard", name: "Multi-row card", icon: "multiRowCard", accent: "#0078D4", active: true }
                                             ]
                                             delegate: Item {
                                                 id: visualTypeTile
@@ -5160,7 +5160,7 @@ ApplicationWindow {
                                                                                 && (mainWindow.studioController.selectedChartType === "lineClusteredColumn"
                                                                                     || mainWindow.studioController.selectedChartType === "lineStackedColumn")))
                                                                             || (visualWellDelegate.wellName === "Fields"
-                                                                                && mainWindow.studioController.selectedChartType === "card")
+                                                                                && (mainWindow.studioController.selectedChartType === "card" || mainWindow.studioController.selectedChartType === "multiRowCard"))
                                                                             || ((visualWellDelegate.wellName === "Value"
                                                                                  || visualWellDelegate.wellName === "Minimum"
                                                                                  || visualWellDelegate.wellName === "Maximum"
