@@ -933,3 +933,153 @@ def test_narrow_transform_keeps_the_text_buttons_and_folds_number_column_into_th
         assert reverse is not None
     finally:
         dialog.reject()
+
+
+# ---- UX7.3 r2 (done-when 3): Fixed decimal number and Percentage through the REAL controller, editor, Close & Apply, Data view, save and reopen
+from unittest.mock import patch
+
+from PySide6.QtCore import QObject, QPointF, QSettings, QUrl, Qt
+from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtQuickControls2 import QQuickStyle
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QAbstractButton
+
+from analytics_studio.controller import StudioController
+from analytics_studio.file_import import parse_file
+
+QQuickStyle.setStyle("Basic")
+QML_DIR = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+# synthetic rows; Price has values of 5 and 6 decimals (the Fixed decimal type keeps four), Rate is a Percentage column
+PRICE_TEXT = ["12.34567", "1000.123456", "-3", "0.5", "99.99994", "1.00005"]
+RATE_TEXT = ["0.25", "0.5", "0.125", "1", "0.0625", "0.3333333"]
+# expected cells by plain Decimal: four places, non-tie rows by quantize; 1.00005 is the one measured tie (Currency.From(1.00005) = 1.0000,
+# docs/plans/2026-11-09-m-number-93-spec.json), written here by hand because half-up would give 1.0001
+PRICE_FIXED = [Decimal("12.3457"), Decimal("1000.1235"), Decimal("-3"), Decimal("0.5"), Decimal("99.9999"), Decimal("1.0000")]
+assert all(Decimal(t).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP) == w for t, w in zip(PRICE_TEXT[:5], PRICE_FIXED[:5]))
+
+
+def _controller(app, root: Path, name: str = "settings.ini") -> StudioController:
+    return StudioController(app, QSettings(str(root / name), QSettings.Format.IniFormat))
+
+
+def _model_rows(controller) -> list[list[str]]:
+    model = controller.dataModel
+    return [[str(model.data(model.index(r, c))) for c in range(model.columnCount())] for r in range(model.rowCount())]
+
+
+def _type_of(controller, column: str) -> str:
+    return next(item["type"] for item in controller.columnTypes if item["column"] == column)
+
+
+def _pick_type_with_real_click(app, dialog, column_index: int, label: str) -> None:
+    """The header Change Type menu of the Power Query preview, opened and clicked with the real mouse."""
+    dialog.preview.selectColumn(column_index)
+    menu = dialog._build_change_type_menu(column_index)
+    action = next(a for a in menu.actions() if a.text() == label)
+    menu.popup(dialog.preview.mapToGlobal(dialog.preview.rect().center()))
+    app.processEvents()
+    QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
+    app.processEvents()
+
+
+def _close_and_apply_with_real_click(app, dialog) -> None:
+    button = dialog.findChild(QAbstractButton, "powerQueryCloseApplyButton")
+    assert button is not None and button.isEnabled()
+    QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+    app.processEvents()
+
+
+def _load_data_view(app, controller):
+    engine = QQmlEngine()
+    component = QQmlComponent(engine)
+    component.loadUrl(QUrl.fromLocalFile(str(QML_DIR / "DataView.qml")))
+    assert not component.isError(), "\n".join(e.toString() for e in component.errors())
+    view = component.createWithInitialProperties({"appController": controller})
+    assert view is not None
+    app.processEvents()
+    return engine, component, view
+
+
+def _type_list_shows(app, view, column: str) -> str:
+    """What the Data view's Change Type list reads for a column: pick the column in the 'Column type' list, read the type list."""
+    column_combo = view.findChild(QObject, "typeColumnCombo")
+    type_combo = view.findChild(QObject, "typeValueCombo")
+    index = [str(h) for h in column_combo.property("model")].index(column)
+    column_combo.setProperty("currentIndex", index)
+    app.processEvents()
+    return str(type_combo.property("currentText"))
+
+
+def _save_data_view_png(app, view, path: Path) -> None:
+    window = QQuickWindow()
+    window.resize(1100, 640)
+    view.setParentItem(window.contentItem())
+    view.setWidth(1100)
+    view.setHeight(640)
+    window.show()
+    app.processEvents()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    assert window.grabWindow().save(str(path))
+    window.close()
+
+
+def test_fixed_decimal_and_percentage_through_editor_apply_data_view_save_and_reopen(app, tmp_path) -> None:
+    source = tmp_path / "prices.csv"
+    source.write_text("Item,Price,Rate\n" + "".join(f"r{i},{p},{r}\n" for i, (p, r) in enumerate(zip(PRICE_TEXT, RATE_TEXT))), encoding="utf-8")
+    controller = _controller(app, tmp_path)
+    assert controller._commit_import(source, parse_file(source))
+    assert [_type_of(controller, c) for c in ("Price", "Rate")] == ["decimal_number", "decimal_number"]  # before: the detected types
+
+    def edit_and_apply(dialog: TransformDataDialog) -> int:
+        dialog.resize(1320, 760)
+        dialog.show()
+        app.processEvents()
+        _pick_type_with_real_click(app, dialog, 1, "Fixed decimal number")
+        _pick_type_with_real_click(app, dialog, 2, "Percentage")
+        assert [s["type"] for s in dialog._steps if s["op"] == "convert_type"] == ["fixed_decimal", "percentage"]
+        _close_and_apply_with_real_click(app, dialog)
+        return dialog.result()
+
+    with patch.object(TransformDataDialog, "exec", new=edit_and_apply):
+        assert controller.transform_data_dialog(), controller._status_message
+
+    expected_rows = [[f"r{i}", price, rate] for i, (price, rate) in enumerate(zip(PRICE_FIXED, [Decimal(t) for t in RATE_TEXT]))]
+
+    def assert_shows_expected(owner) -> None:
+        cells = _model_rows(owner)
+        assert [r[0] for r in cells] == [r[0] for r in expected_rows]
+        assert [Decimal(r[1]) for r in cells] == [r[1] for r in expected_rows]  # Fixed decimal: four places
+        assert [Decimal(r[2]) for r in cells] == [r[2] for r in expected_rows]  # Percentage keeps the number as it is
+        assert [_type_of(owner, c) for c in ("Price", "Rate")] == ["fixed_decimal", "percentage"]
+
+    assert_shows_expected(controller)
+    engine, component, view = _load_data_view(app, controller)
+    assert _type_list_shows(app, view, "Price") == "Fixed decimal number"
+    assert _type_list_shows(app, view, "Rate") == "Percentage"
+    assert _type_list_shows(app, view, "Item") == "Text"
+    _save_data_view_png(app, view, SHOTS / "data_view_fixed_decimal_after_apply.png")
+    view.deleteLater()
+
+    project = tmp_path / "typed.npa"
+    assert controller._save_to(project)
+    reopened = _controller(app, tmp_path, "reopened.ini")
+    assert reopened.open_project_path(project)
+    assert_shows_expected(reopened)
+    engine2, component2, view2 = _load_data_view(app, reopened)
+    assert _type_list_shows(app, view2, "Price") == "Fixed decimal number"
+    assert _type_list_shows(app, view2, "Rate") == "Percentage"
+    view2.deleteLater()
+
+
+def test_a_project_written_by_the_old_code_opens_with_the_same_values_and_types(app, tmp_path) -> None:
+    # tests/fixtures/ux73_old_project.npa was written by the fix37 code (before the two new types): a Quantity column converted from text to
+    # whole number by a Power Query step and a decimal Price column with 5 and 6 decimals
+    controller = _controller(app, tmp_path)
+    assert controller.open_project_path(FIXTURES / "ux73_old_project.npa")
+    assert _model_rows(controller) == [["a", "7", "12.34567"], ["b", "12", "1000.123456"], ["c", "-3", "0.5"], ["d", "40", "-2.25"]]
+    assert [(i["column"], i["type"]) for i in controller.columnTypes] == [("Item", "text"), ("Qty", "whole_number"), ("Price", "decimal_number")]
+    engine, component, view = _load_data_view(app, controller)
+    assert [_type_list_shows(app, view, c) for c in ("Item", "Qty", "Price")] == ["Text", "Whole number", "Decimal number"]
+    view.deleteLater()

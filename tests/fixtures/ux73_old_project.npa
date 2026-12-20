@@ -1,0 +1,75 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 95,
+  "project_id": "0cc69813-cf8b-4ab9-9dd9-43c250a9316d",
+  "name": "ux73_old_project",
+  "created_at": "2026-12-20T11:10:25Z",
+  "modified_at": "2026-12-20T11:10:25Z",
+  "active_view": "Report",
+  "active_source_id": "59ed549a-018b-46f6-ac20-0d2bbc195496",
+  "data_sources": [
+    {
+      "id": "59ed549a-018b-46f6-ac20-0d2bbc195496",
+      "name": "prices.csv",
+      "kind": "csv",
+      "path": "/private/var/folders/s2/9xdl2vd14nj2jlfypqbkz4th0000gn/T/tmpmjfwb1bk/prices.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": [
+        {
+          "op": "convert_type",
+          "column": "Qty",
+          "type": "whole_number"
+        }
+      ],
+      "query_name": "prices"
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "d2960bee-daa3-4092-96f6-4e1b14c8300a",
+        "name": "Overview",
+        "visuals": [],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "d2960bee-daa3-4092-96f6-4e1b14c8300a",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "59ed549a-018b-46f6-ac20-0d2bbc195496",
+        "name": "prices",
+        "source_id": "59ed549a-018b-46f6-ac20-0d2bbc195496",
+        "column_types": {
+          "Item": "text",
+          "Qty": "whole_number",
+          "Price": "decimal_number"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}
