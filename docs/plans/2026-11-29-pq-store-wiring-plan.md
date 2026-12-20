@@ -1467,3 +1467,7 @@ Fixes: clean_sweep e15 (UX6.1 CL-003 tick order) and ui_charts scatter S1 (UX6.1
 
 ## 13.241 UX6.9 close-out (2026-12-20, iteration 557)
 Source journeys 284 steps PASS (dark + light), frozen app 142 PASS (dark), .dmg `/Users/armaan/pbi_scratch/pkgbuild/Analytics-Studio-0.1.0-arm64.dmg`; lists: CL 13 FIXED / 1 CHANGED / 8 OPEN, CG 14 / 2 / 2, DT 18 FIXED / 2 KEPT / 0 OPEN, UI 26 FIXED / 5 CHANGED, NEW-9 and NEW-11 FIXED; new defects NEW-UX6-1 .. 6 (NEW-UX6-1 saved Small multiples opens unsplit). Docs only (commit 15ece53f), no gate; check list `/Users/armaan/pbi_scratch/UX6_USER_CHECKLIST.md`.
+
+## 13.243 UX7.1 daily-use journeys and OPEN_ITEMS.md (2026-12-20, iteration 558)
+New `tools/daily_journeys.py` + `tools/daily/*.py` (43 core journeys, `DAILY_USE_JOURNEYS.md`): core journeys 33/43 (76.7 %), report.json per run; `OPEN_ITEMS.md` holds 86 rows (OPEN 64, NEEDS-PBI-CHECK 10, FIXED 9, DECIDED-KEEP 3), 10 of them J-Dnn rows for the failing journeys.
+No app code changed, no gate (tools, tests, docs only); Thinker re-derived 9 journeys by hand; 3 doc MUSTs fixed by the Runner, 5 SHOULDs open.
