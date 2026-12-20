@@ -1,0 +1,100 @@
+{
+ "Chart amount": [
+  {
+   "label": "West",
+   "value": 260.0
+  },
+  {
+   "label": "North",
+   "value": 200.0
+  },
+  {
+   "label": "East",
+   "value": 120.0
+  }
+ ],
+ "Chart qty": [
+  {
+   "label": "West",
+   "value": 150.0
+  },
+  {
+   "label": "East",
+   "value": 120.0
+  },
+  {
+   "label": "North",
+   "value": 90.0
+  }
+ ],
+ "Matrix": {
+  "columns": [
+   "Region",
+   "P1",
+   "P2"
+  ],
+  "rows": [
+   {
+    "category": "East",
+    "highlighted": false,
+    "values": [
+     "East",
+     "160",
+     "80"
+    ]
+   },
+   {
+    "category": "North",
+    "highlighted": false,
+    "values": [
+     "North",
+     "200",
+     "90"
+    ]
+   },
+   {
+    "category": "West",
+    "highlighted": false,
+    "values": [
+     "West",
+     "150",
+     "170"
+    ]
+   }
+  ],
+  "total_rows": 3
+ },
+ "Table": {
+  "columns": [
+   "Region",
+   "Amount"
+  ],
+  "rows": [
+   {
+    "category": "East",
+    "highlighted": false,
+    "values": [
+     "East",
+     "240"
+    ]
+   },
+   {
+    "category": "West",
+    "highlighted": false,
+    "values": [
+     "West",
+     "320"
+    ]
+   },
+   {
+    "category": "North",
+    "highlighted": false,
+    "values": [
+     "North",
+     "290"
+    ]
+   }
+  ],
+  "total_rows": 3
+ }
+}

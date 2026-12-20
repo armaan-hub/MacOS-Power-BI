@@ -1175,6 +1175,16 @@ def _parse_report_filter_value(value: str, column_type: str) -> Decimal | date |
     return value
 
 
+def _report_filter_value_refusal(column: str, column_type: str, text: str) -> str:
+    """UX8.2 D38: why a typed filter value was refused, in words (the filter is not applied)."""
+    shown = text.strip() or "an empty value"
+    if column_type in _REPORT_FILTER_NUMERIC_TYPES:
+        kind = "a whole number" if column_type == "whole_number" else "a number"
+        return f"{column} is a number field: '{shown}' is not {kind}. Enter a value such as 100; the filter was not applied."
+    example = {"date": "2026-01-31", "datetime": "2026-01-31T14:30:00", "time": "14:30:00"}.get(column_type, "2026-01-31")
+    return f"{column} is a {column_type.replace('datetime', 'date/time')} field: '{shown}' is not one. Enter it like {example}; the filter was not applied."
+
+
 def _shift_months(value: date, months: int) -> date:
     month_index = value.year * 12 + value.month - 1 + months
     year, zero_based_month = divmod(month_index, 12)
@@ -10177,12 +10187,19 @@ class StudioController(QObject):
                     self._set_status("This filter condition needs a comparison value.")
                     return False
                 elif column_type in _REPORT_FILTER_NUMERIC_TYPES | _REPORT_FILTER_TEMPORAL_TYPES:
-                    if _decode_report_filter_value(clause_value) is None:
+                    token = _decode_report_filter_value(clause_value)
+                    if token is not None and clause_operator in _REPORT_FILTER_NUMERIC_OPERATORS:
+                        # UX8.2 D38: a typed value that matched a list entry arrives as that entry's text token; a greater / less
+                        # comparison reads the value as the field's type, so the token becomes the plain value it holds
+                        clause_value = token[1][2] if token[0] == "typed" else str(token[1])
+                        token = None
+                    if token is None:
                         try:
-                            _parse_report_filter_value(clause_value, column_type)
-                        except (DecimalException, ValueError) as exc:
-                            self._set_status(str(exc) or "Enter a valid comparison value for this field.")
+                            _parse_report_filter_value(clause_value.strip(), column_type)
+                        except (DecimalException, ValueError, TypeError):
+                            self._set_status(_report_filter_value_refusal(column, column_type, clause_value))
                             return False
+                        clause_value = clause_value.strip()
                 clauses.append({"operator": clause_operator, "value": clause_value})
         if len(clauses) == 2 and logic not in {"and", "or"}:
             self._set_status("Choose AND or OR for the two filter conditions.")

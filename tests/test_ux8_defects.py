@@ -6,10 +6,13 @@ visual checks, the real app offscreen (PNGs go to UX8_PNG_DIR, default a temp fo
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import tempfile
 import unittest
 from collections import defaultdict
+from pathlib import Path
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -21,6 +24,7 @@ from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
 from analytics_studio.relationships import RELATIONSHIP_VERSION
 
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 PNG_DIR = os.environ.get("UX8_PNG_DIR") or os.path.join(tempfile.gettempdir(), "ux8_2_png")
 
 CUSTOMERS = [("C1", "Retail", "East"), ("C2", "Retail", "West"), ("C3", "Wholesale", "East"), ("C4", "Online", "West")]
@@ -161,6 +165,128 @@ class ChartOverRelationshipTests(unittest.TestCase):
         self.assertEqual(visual["table_id"], self.ids["Orders"])
         self.assertEqual(visual["fields"]["X-axis"], [{"table_id": self.ids["Customers"], "column": "Segment"}])
         self.assertEqual(visual["fields"]["Y-axis"], ["Amount"])
+
+
+# ---------------------------------------------------------------------------------------------------------- D38
+# the synthetic rows of tests/fixtures/ux82_old_source.csv: (Region, Product, Qty, Amount, OrderDate)
+SALES = [("East", "P1", 2, 120, "2026-01-05"), ("East", "P2", 3, 80, "2026-01-17"), ("West", "P1", 2, 150, "2026-02-03"),
+         ("West", "P2", 5, 60, "2026-02-20"), ("North", "P1", 3, 200, "2026-03-08"), ("North", "P2", 2, 90, "2026-03-22"),
+         ("East", "P1", 5, 40, "2026-04-01"), ("West", "P2", 3, 110, "2026-04-15")]
+
+
+def sums_by_region(keep) -> dict[str, float]:
+    totals: dict[str, float] = defaultdict(float)
+    for region, product, qty, amount, day in SALES:
+        if keep(region, product, qty, amount, day):
+            totals[region] += amount
+    return dict(totals)
+
+
+class _OldProjectBase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication(["ux8 defects tests"])
+        for name in ("information", "warning", "critical", "question"):
+            patcher = mock.patch.object(QMessageBox, name, return_value=QMessageBox.StandardButton.Ok)
+            patcher.start()
+            cls.addClassCleanup(patcher.stop)
+
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.tmp = Path(self.temp_dir.name)
+        self.controller = StudioController(self.app, QSettings(str(self.tmp / "o.ini"), QSettings.Format.IniFormat))
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    def open_old(self) -> None:
+        for name in ("ux82_old_project.npa", "ux82_old_source.csv"):
+            shutil.copy(FIXTURES / name, self.tmp / name)
+        self.assertTrue(self.controller.open_project_path(self.tmp / "ux82_old_project.npa"), self.controller.statusMessage)
+
+    def table_id(self) -> str:
+        return str(self.controller._table_catalog[0]["id"])
+
+    def chart(self, title: str) -> dict[str, float]:
+        return {str(r["label"]): float(r["value"]) for r in self.controller.visualSeries(title)}
+
+
+class TypedNumberFilterTests(_OldProjectBase):
+    """D38: a number typed into the Filters pane is a number, not text."""
+
+    def fresh_chart(self) -> None:
+        self.open_old()
+        self.controller.add_visual("column", "Fresh", 10, 400, 300, 200)
+        self.controller.add_field_to_well("X-axis", "Region")
+        self.controller.add_field_to_well("Y-axis", "Amount")
+        self.controller.selectVisual("Fresh")
+
+    def add(self, operator: str, value: str) -> bool:
+        return self.controller.addVisualFilterRule("Fresh", self.table_id(), "Amount", operator, value, "", "", "and")
+
+    def filters(self) -> list[dict]:
+        page = self.controller._active_page()
+        return [f for f in page.get("visual_filters", []) if f["visual_name"] == "Fresh"]
+
+    def test_typed_value_and_list_value_filter_the_same_rows_as_plain_python(self) -> None:
+        want = sums_by_region(lambda r, p, q, amount, d: amount > 100)
+        self.fresh_chart()
+        self.assertTrue(self.add("greater_than", "100"))
+        self.assertEqual(self.chart("Fresh"), want)
+        self.assertIn("Amount > 100", self.controller.statusMessage)
+        self.assertNotIn("(Text)", self.controller.statusMessage)
+        self.assertEqual(self.filters()[0]["clauses"], [{"operator": "greater_than", "value": "100"}])
+
+    def test_a_list_pick_stored_as_a_text_token_becomes_the_plain_number(self) -> None:
+        """The Filters pane value box takes the list entry whose text equals the typed text: that entry is a text token."""
+        self.fresh_chart()
+        token = next(v["value"] for v in self.controller.pageFilterValues(self.table_id(), "Amount") if v["label"] == "110")
+        self.assertTrue(self.add("greater_than", token))
+        self.assertEqual(self.chart("Fresh"), sums_by_region(lambda r, p, q, amount, d: amount > 110))
+        self.assertEqual(self.filters()[0]["clauses"], [{"operator": "greater_than", "value": "110"}])
+        self.assertNotIn("(Text)", self.controller.statusMessage)
+
+    def test_every_ordering_operator_matches_plain_python(self) -> None:
+        cases = {"greater_than": lambda a: a > 90, "greater_than_or_equal": lambda a: a >= 90,
+                 "less_than": lambda a: a < 90, "less_than_or_equal": lambda a: a <= 90}
+        for operator, test in cases.items():
+            with self.subTest(operator=operator):
+                self.tearDown()
+                self.setUp()
+                self.fresh_chart()
+                token = next(v["value"] for v in self.controller.pageFilterValues(self.table_id(), "Amount") if v["label"] == "90")
+                self.assertTrue(self.add(operator, token))
+                self.assertEqual(self.chart("Fresh"), sums_by_region(lambda r, p, q, amount, d: test(amount)))
+
+    def test_text_that_is_not_a_number_is_refused_in_words_and_no_filter_is_added(self) -> None:
+        self.fresh_chart()
+        before = self.chart("Fresh")
+        self.assertFalse(self.add("greater_than", "abc"))
+        self.assertIn("Amount is a number field", self.controller.statusMessage)
+        self.assertIn("'abc' is not a whole number", self.controller.statusMessage)
+        self.assertIn("filter was not applied", self.controller.statusMessage)
+        self.assertEqual(self.filters(), [])
+        self.assertEqual(self.chart("Fresh"), before)
+        self.assertFalse(self.add("greater_than", "12.5"))  # Amount is a whole-number field
+        self.assertEqual(self.filters(), [])
+
+    def test_date_column_typed_value_is_parsed_as_a_date_and_refused_when_it_is_not(self) -> None:
+        self.fresh_chart()
+        good = self.controller.addVisualFilterRule("Fresh", self.table_id(), "OrderDate", "greater_than", "2026-03-01", "", "", "and")
+        self.assertTrue(good, self.controller.statusMessage)
+        self.assertEqual(self.chart("Fresh"), sums_by_region(lambda r, p, q, a, day: day > "2026-03-01"))
+        bad = self.controller.addVisualFilterRule("Fresh", self.table_id(), "OrderDate", "greater_than", "last week", "", "", "and")
+        self.assertFalse(bad)
+        self.assertIn("'last week' is not one", self.controller.statusMessage)
+
+    def test_old_saved_filters_keep_their_meaning(self) -> None:
+        """tests/fixtures/ux82_old_project.npa was written by fix37 code: a text-token filter (Qty equals 2) and a plain greater-than."""
+        self.open_old()
+        expected = json.loads((FIXTURES / "ux82_old_expected_fix37.json").read_text(encoding="utf-8"))
+        for title in ("Chart qty", "Chart amount"):
+            self.assertEqual([{"label": r["label"], "value": r["value"]} for r in self.controller.visualSeries(title)], expected[title])
+        self.assertEqual(self.chart("Chart qty"), sums_by_region(lambda r, p, q, a, d: q == 2))
+        self.assertEqual(self.chart("Chart amount"), sums_by_region(lambda r, p, q, a, d: a > 100))
 
 
 if __name__ == "__main__":

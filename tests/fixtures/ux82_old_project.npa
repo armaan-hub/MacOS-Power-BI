@@ -1,0 +1,186 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 95,
+  "project_id": "433eb561-5b31-4e1e-b637-8fd1007d4ba4",
+  "name": "ux82_old_project",
+  "created_at": "2026-12-20T21:17:00Z",
+  "modified_at": "2026-12-20T21:17:00Z",
+  "active_view": "Report",
+  "active_source_id": "bed08ae2-fcbd-45f9-a557-5dfd26e25335",
+  "data_sources": [
+    {
+      "id": "bed08ae2-fcbd-45f9-a557-5dfd26e25335",
+      "name": "ux82_old_source.csv",
+      "kind": "csv",
+      "path": "ux82_old_source.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": []
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "320fcc2c-b358-4aca-98d9-3aee61a26285",
+        "name": "Overview",
+        "visuals": [
+          {
+            "id": "82de781c-8a6e-4a79-821f-44fa9ccb218b",
+            "type": "column",
+            "title": "Chart qty",
+            "x": 10,
+            "y": 10,
+            "width": 300,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Amount"
+              ]
+            },
+            "table_id": "bed08ae2-fcbd-45f9-a557-5dfd26e25335",
+            "field_aggregations": {
+              "Amount": "sum"
+            }
+          },
+          {
+            "id": "18e8dddc-c30c-4beb-b7d3-1d8006ae6781",
+            "type": "column",
+            "title": "Chart amount",
+            "x": 320,
+            "y": 10,
+            "width": 300,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Amount"
+              ]
+            },
+            "table_id": "bed08ae2-fcbd-45f9-a557-5dfd26e25335",
+            "field_aggregations": {
+              "Amount": "sum"
+            }
+          },
+          {
+            "id": "ab927eca-6830-4ab3-a17f-b2b3753f7003",
+            "type": "matrix",
+            "title": "Matrix",
+            "x": 10,
+            "y": 220,
+            "width": 400,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Rows": [
+                "Region"
+              ],
+              "Columns": [
+                "Product"
+              ],
+              "Values": [
+                "Amount"
+              ]
+            },
+            "table_id": "bed08ae2-fcbd-45f9-a557-5dfd26e25335",
+            "field_aggregations": {
+              "Amount": "sum"
+            }
+          },
+          {
+            "id": "ca300d04-4cdc-4e5d-8a8a-27631b024c63",
+            "type": "table",
+            "title": "Table",
+            "x": 420,
+            "y": 220,
+            "width": 300,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Fields": [
+                "Region",
+                "Amount"
+              ]
+            },
+            "table_id": "bed08ae2-fcbd-45f9-a557-5dfd26e25335"
+          }
+        ],
+        "filters": [],
+        "visual_filters": [
+          {
+            "table_id": "bed08ae2-fcbd-45f9-a557-5dfd26e25335",
+            "column": "Qty",
+            "clauses": [
+              {
+                "operator": "equals",
+                "value": "__npa_pqv1__:value:WyJ0ZXh0IiwiMiIsIjIiXQ"
+              }
+            ],
+            "logic": "and",
+            "visual_name": "Chart qty"
+          },
+          {
+            "table_id": "bed08ae2-fcbd-45f9-a557-5dfd26e25335",
+            "column": "Amount",
+            "clauses": [
+              {
+                "operator": "greater_than",
+                "value": "100"
+              }
+            ],
+            "logic": "and",
+            "visual_name": "Chart amount"
+          }
+        ],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "320fcc2c-b358-4aca-98d9-3aee61a26285",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "bed08ae2-fcbd-45f9-a557-5dfd26e25335",
+        "name": "ux82_old_source",
+        "source_id": "bed08ae2-fcbd-45f9-a557-5dfd26e25335",
+        "column_types": {
+          "Region": "text",
+          "Product": "text",
+          "Qty": "whole_number",
+          "Amount": "whole_number",
+          "OrderDate": "date"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}
