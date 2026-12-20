@@ -42,8 +42,21 @@ def percent(passed: int, total: int) -> float:
     return round(100.0 * passed / total, 1) if total else 0.0
 
 
-def summary_line(passed: int, failed: int, total: int, out: str | Path) -> str:
-    return f"DAILY JOURNEYS: core {passed}/{total} ({percent(passed, total):g} %) PASS, {failed} FAIL, out {out}"
+def is_core(jid: str) -> bool:
+    """Core journeys are every D id (D01...); feature journeys (F01...) are counted apart."""
+    return str(jid).startswith("D")
+
+
+def is_core_43(jid: str) -> bool:
+    """The original 43: D01..D43 (the number the earlier stages were measured by)."""
+    match = re.fullmatch(r"D(\d+)", str(jid))
+    return bool(match) and 1 <= int(match.group(1)) <= CORE_TOTAL
+
+
+def summary_line(p43: int, t43: int, pall: int, tall: int, out: str | Path) -> str:
+    """Two numbers: core-43 (D01-D43) and core-N (every D id); FAIL is the core-N failure count."""
+    return (f"DAILY JOURNEYS: core-43 {p43}/{t43} ({percent(p43, t43):g} %); core-N {pall}/{tall} ({percent(pall, tall):g} %) "
+            f"PASS, {tall - pall} FAIL, out {out}")
 
 
 def classify(reason: str) -> str:

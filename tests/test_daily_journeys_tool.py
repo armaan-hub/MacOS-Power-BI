@@ -46,7 +46,9 @@ def test_percent_maths():
     assert core.percent(0, 43) == 0.0
     assert core.percent(31, 43) == 72.1
     assert core.percent(0, 0) == 0.0
-    assert core.summary_line(31, 12, 43, "/x") == "DAILY JOURNEYS: core 31/43 (72.1 %) PASS, 12 FAIL, out /x"
+    assert core.summary_line(31, 43, 40, 58, "/x") == "DAILY JOURNEYS: core-43 31/43 (72.1 %); core-N 40/58 (69 %) PASS, 18 FAIL, out /x"
+    assert core.is_core("D58") and not core.is_core("F01")
+    assert core.is_core_43("D43") and not core.is_core_43("D44") and not core.is_core_43("F01")
 
 
 def test_parse_args_defaults_and_limits(tmp_path):
@@ -122,8 +124,10 @@ def test_run_all_report_and_last_line(tmp_path):
     rows = daily_journeys.run_all(jobs, ["light"], tmp_path, None, 2,
                                   runner=lambda j, p, o, a: daily_journeys.run_journey(j, p, o, a, driver_factory=FakeDriver))
     last = daily_journeys.write_report(tmp_path, rows)
-    assert last == f"DAILY JOURNEYS: core 2/3 (66.7 %) PASS, 1 FAIL, out {tmp_path}"
-    report = json.loads((tmp_path / "report.json").read_text())
+    assert last == f"DAILY JOURNEYS: core-43 2/3 (66.7 %); core-N 2/3 (66.7 %) PASS, 1 FAIL, out {tmp_path}"
+    loaded = json.loads((tmp_path / "report.json").read_text())
+    assert loaded["summary"] == {"core_43": {"pass": 2, "total": 3, "percent": 66.7}, "core_n": {"pass": 2, "total": 3, "percent": 66.7}}
+    report = loaded["rows"]
     assert [r["id"] for r in report] == ["D01", "D02", "D03"]
     assert set(report[0]) >= {"id", "title", "area", "status", "failing_step", "reason", "pngs"}
 
@@ -139,3 +143,15 @@ def test_watchdog_marks_timeout(tmp_path):
     row = daily_journeys.run_journey(fake_journey("D93", slow), "light", tmp_path, None, timeout=0.05,
                                      driver_factory=FakeDriver)
     assert row["status"] == "FAIL" and row["reason"].startswith("watchdog:")
+
+
+def test_two_numbers_and_feature_alias(tmp_path):
+    def row(jid, status):
+        return {"id": jid, "title": "t", "area": "a", "status": status, "failing_step": None, "reason": "", "pngs": []}
+
+    rows = [row("D01", "PASS"), row("D43", "FAIL"), row("D44", "PASS"), row("D58", "FAIL"), row("F01", "PASS")]
+    last = daily_journeys.write_report(tmp_path, rows).splitlines()
+    assert last[0] == "FEATURE JOURNEYS: 1/1 PASS, 0 FAIL"
+    loaded = json.loads((tmp_path / "report.json").read_text())
+    assert loaded["summary"]["core_43"]["total"] == 2 and loaded["summary"]["core_n"]["total"] == 4
+    assert last[1] == f"DAILY JOURNEYS: core-43 1/2 (50 %); core-N 2/4 (50 %) PASS, 2 FAIL, out {tmp_path}"

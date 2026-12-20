@@ -115,6 +115,7 @@ def main():
         rows = out
     if "--report" in args:
         rep = json.load(open(args[args.index("--report") + 1]))
+        rep = rep["rows"] if isinstance(rep, dict) else rep  # report.json: {"summary": {core_43, core_n}, "rows": [...]}; older runs: a bare list
         rows = [r for r in rows if not r[0].startswith("J-")]
         gap = next((r[0] for r in rows if "Reading chart values" in r[2]), "")
         for j in rep:
