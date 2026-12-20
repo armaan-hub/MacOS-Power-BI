@@ -36,11 +36,11 @@ def d27(d, ctx):
         combo_pick(d, win + "3", "CustomerId")  # To: customers[CustomerId]
         d.click("text=Add relationship")
         d.wait("idle")
-        ctx.shot()  # UX8.2 r2: after Add relationship, so the picture shows the saved link
         d.click("class=QPushButton window=Manage relationships text=Save")
         d.wait("gone", "text=Add relationship", timeout=30)
         d.wait("idle")
         ctx.check("orders[CustomerId]" in common.text_of(d), "the saved relationship orders[CustomerId] -> customers[CustomerId] is not listed in the Model view")
+        ctx.shot()  # UX8.2 r2: after Add relationship and Save, so the picture shows the saved link (the dialog is a separate window)
     with ctx.step("chart_segment_by_amount"):
         goto(d, "Report")
         d.click("name=visualTypeButton_column")
