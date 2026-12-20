@@ -210,8 +210,44 @@ def d37(d, ctx):
 
 @journey("D38", "Filters pane visual-level filter Amount > 100: chart total", "report")
 def d38(d, ctx):
-    with ctx.step("visual_filter"):
-        ctx.gap("the chart total is drawn on a canvas and not readable; the visual-level filter flow was not probed either")
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    want: dict[str, int] = {}
+    for r in rows:
+        if int(r[6]) > 100:
+            want[r[2]] = want.get(r[2], 0) + int(r[6])
+    with ctx.step("build_chart"):
+        load_file(d, path)
+        add_visual(d, "column", {"Y_axis": "Amount", "X_axis": "Region"}, "orders")
+    def pick(combo: str, label: str) -> None:
+        d.click(f"name={combo}")
+        d.wait("idle")
+        try:
+            d.click(f"text={label} index=0")  # the popup entry (its text child is the second match)
+        except Exception:
+            d.click(f"text={label}")
+        d.wait("idle")
+    with ctx.step("visual_level_filter"):
+        pick("filterScopeCombo", "Selected visual")
+        pick("pageFilterFieldCombo", "orders · Amount")
+        pick("pageFilterOperatorCombo", "is greater than")
+        d.click("name=pageFilterValueCombo")
+        d.type("name=pageFilterValueCombo", "100", clear=True)
+        d.key("Return")
+        d.wait("idle")
+        ctx.shot()
+        d.click("name=applyFieldFilterButton")
+        d.wait("idle")
+        ctx.shot()
+        status = " ".join(re.findall(r'statusLineText "([^"]*)"', common.text_of(d)))
+        ctx.check("(Text)" not in status,
+                  f"app defect: the value 100 typed into the Filters pane value box for the number field Amount is applied as text ({status!r}) and removes every row "
+                  "(the chart shows 'No data is available yet'); picking the value from the list was not tried")
+    with ctx.step("chart_total"):
+        d.click("name=chartCard_Column chart")
+        d.wait("idle")
+        got = {r[0]: num(r[1]) for r in chart_table(d)}
+        ctx.check(got == {k: float(v) for k, v in want.items()}, f"chart data {got}, expected {want}")
 
 
 @journey("D39", "Format pane: title text, data labels on; saved", "report")
