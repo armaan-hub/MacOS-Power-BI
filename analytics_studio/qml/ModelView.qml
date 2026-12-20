@@ -30,14 +30,16 @@ Item {
         rightPadding: 10
         topPadding: 0
         bottomPadding: 0
+        // UX7.5 (UI-028): the ribbon's button style (RibbonCommand.qml): flat at rest, a tint on hover and press, a focus ring
         background: Rectangle {
             radius: 4
-            color: !parent.enabled ? "#f7f8f9" : (parent.hovered ? "#edf2f5" : "#f7f9fa")
-            border.color: !parent.enabled ? "#d7dde1" : "#cfd9df"
+            color: !parent.enabled ? "transparent" : (parent.down ? "#dfe7ed" : (parent.hovered ? "#edf1f5" : "transparent"))
+            border.width: parent.activeFocus ? 2 : 0
+            border.color: "#426b8b"
         }
         contentItem: Text {
             text: parent.text
-            color: parent.enabled ? "#3d5360" : "#5f6c75"
+            color: parent.enabled ? "#283a48" : "#65717b"
             font.pixelSize: ThemeTokens.smallSize
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter

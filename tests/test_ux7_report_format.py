@@ -518,5 +518,26 @@ class HeaderHoverTest(unittest.TestCase):
         self.assertFalse(header.isVisible())
 
 
+class ModelButtonStyleTest(unittest.TestCase):
+    def test_model_view_buttons_are_flat_like_the_ribbon(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ux75m_") as tmp:
+            controller = _controller(Path(tmp))
+            window = _Window(controller)
+            try:
+                controller.setCurrentView("Model")
+                for _ in range(6):
+                    QApplication.processEvents()
+                button = window.named("toggleModelDiagramButton")
+                image = window.window.grabWindow()
+                image.save(str(PNG_DIR / "model_buttons.png"))
+                inside = window.pixel(image, button, 1, button.height() / 2)  # where the old outline was drawn
+                outside = window.pixel(image, button, -4, button.height() / 2)
+                centre_top = window.pixel(image, button, button.width() / 2, 1)
+                self.assertEqual(inside, outside)  # no border and no fill at rest
+                self.assertEqual(centre_top, outside)
+            finally:
+                window.window.hide()
+
+
 if __name__ == "__main__":
     unittest.main()
