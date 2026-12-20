@@ -46,7 +46,7 @@ INK_MIN = 0.02  # the same floor as tools/journeys/j06_chart_types_legend.py; ne
 INK_TEXT_MIN = 0.003  # tools/ui_charts.py empty_plot floor, used for the visuals that are mostly text (card, KPI, gauge, slicer, maps)
 PNG_DIR: Path | None = None  # set by main: where a failing case keeps its card picture (outside the repo)
 THIN_TYPES = {"line"}  # a line is a thin stroke (tools/ui_charts.py uses a smaller floor for it too)
-TEXT_TYPES = {"card", "kpi", "gauge", "slicer", "map", "filledMap", "shapeMap"}
+TEXT_TYPES = {"card", "multiRowCard", "kpi", "gauge", "slicer", "map", "filledMap", "shapeMap"}
 
 
 def ink_floor(type_id: str) -> float:
@@ -97,13 +97,14 @@ SHAPES = {
     "S12": "type switch from a clustered column", "S13": "with a Legend field (Channel, 3 values)",
 }
 FILE_OF = {"S01": "base", "S02": "base", "S03": "dates", "S04": "negatives", "S05": "blanks", "S06": "one_row", "S07": "many", "S08": "long",
-           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base", "S16": "base", "S17": "dates", "S18": "base", "S19": "base"}
+           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base", "S16": "base", "S17": "dates", "S18": "base", "S19": "base", "S20": "base"}
 # UX6.2 S14: a Small multiples field (Region) on every type that has the well; one row per type, not part of the 13-shape grid (SHAPES), no UI pass
 SM_SHAPE = "S14"
 SS_SHAPE = "S16"  # UX6.5: one row per slicer style (tile, dropdown, single select, select all, search, between number, between date); in-process only
 DR_SHAPE = "S17"  # UX6.6: drill down / up on a date axis (2 years) and on two X-axis fields; in-process only
 AL_SHAPE = "S18"  # UX6.7: Analytics pane lines (constant, average, min, max, median, percentile, trend); in-process only
 UX74_SHAPE = "S19"  # UX7.4: trend line on column / bar, combo secondary axis, waterfall Breakdown, treemap Legend, drill on pie / treemap; in-process only
+UX76_SHAPE = "S20"  # UX7.6: Multi-row card and a card with several fields (one callout tile per field); in-process only
 PB_SHAPE = "S15"  # UX6.2 Part B rows: stacked combo axis, pie legend with two fields (NEW-9), scatter round ticks (NEW-11)
 SM_TYPES = ["column", "bar", "line", "stackedColumn", "stackedBar", "column100", "bar100", "area", "stackedArea", "area100",
             "lineClusteredColumn", "lineStackedColumn", "ribbon", "scatter"]
@@ -295,6 +296,12 @@ def build_cases() -> list[Case]:
     for t in ("pie", "donut"):
         cases.append(Case(t, UX74_SHAPE, [("Legend", "OrderDate"), ("Y-axis", "Sales")], variant="drill", file="dates"))
     cases.append(Case("treemap", UX74_SHAPE, [("X-axis", "OrderDate"), ("Y-axis", "Sales")], variant="drill", file="dates"))
+    cases.append(Case("multiRowCard", UX76_SHAPE, [("Fields", "Region"), ("Fields", "Sales"), ("Fields", "Units")], variant="rows"))
+    cases.append(Case("multiRowCard", UX76_SHAPE, [("Fields", "Sales"), ("Fields", "Units")], variant="numbers"))
+    cases.append(Case("multiRowCard", UX76_SHAPE, [("Fields", "Region"), ("Fields", "Sales")], variant="follows_slicer"))
+    cases.append(Case("multiRowCard", UX76_SHAPE, [("Fields", "Region"), ("Fields", "Sales"), ("Fields", "Units")], variant="switch_keeps_fields"))
+    cases.append(Case("card", UX76_SHAPE, [("Fields", "Sales"), ("Fields", "Cost"), ("Fields", "Units")], variant="tiles"))
+    cases.append(Case("card", UX76_SHAPE, [("Fields", "Sales"), ("Fields", "Units")], variant="follows_slicer"))
     for t in ALL_TYPES:  # S12: type switch from a clustered column of S01
         cases.append(Case(t, "S12", [], variant="switch"))
     return cases
@@ -1065,6 +1072,8 @@ def run_inprocess(files: dict[str, Path], cases: list[Case], report: Report, tmp
                     case_analytics_lines(env, case, report)
                 elif case.shape == UX74_SHAPE:
                     case_ux74(env, case, report)
+                elif case.shape == UX76_SHAPE:
+                    case_ux76(env, case, report)
                 else:
                     check_case_inprocess(env, case, report, ui_charts.MESSAGES, cross=case.shape in ("S01", "S13", "S03", "S05", "S07") or case.type_id in ("slicer", "card"))
             except Exception as exc:  # noqa: BLE001 - a sweep reports, it does not stop
@@ -1330,6 +1339,92 @@ def case_ux74(env: Env, case: Case, r: Report) -> None:
     pix = env.measure(card)
     picture = "" if pix["ink"] > ink_floor(case.type_id) else env.save_crop(case.id)
     r.check("ux74_drawn", pix["ink"] > ink_floor(case.type_id), f"ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""), "the chart is drawn")
+
+
+# ------------------------------------------------------------------ S20: Multi-row card and a card with several fields (UX7.6)
+
+def case_ux76(env: Env, case: Case, r: Report) -> None:
+    """UX7.6 rows. Expected figures: plain Python on the CSV rows (a card text has at most two decimals, so a sum is compared within 0.011).
+    NEEDS-PBI-CHECK: the order of the Multi-row card's rows (the app sorts A to Z, (Blank) last) and the default callout size."""
+    c, v, t = env.controller, case.variant, case.type_id
+    env.clear()
+    title, _offered, refused = env.add(case)
+    r.check("ux76_fields", not refused, "; ".join(refused) or "the Fields well took every field", "a card takes several fields")
+    c.selectVisual(title)
+    env.settle(0.4)
+
+    def shown(text: Any) -> float | None:
+        return num(str(text).replace("\u2014", ""))
+
+    def near(text: Any, want: float) -> bool:
+        got = shown(text)
+        return got is not None and abs(got - want) <= 0.011
+
+    def by_region(value: str, where=None) -> dict[str, float]:
+        return group_totals(env.rows, "Region", value, where)
+
+    def check_rows(name: str, want_regions: dict[str, dict[str, float]]) -> None:
+        data = c.visualCardData(title)
+        rows = data.get("rows") or []
+        titles = [str(row["title"]) for row in rows]
+        ok = data.get("kind") == "multiRow" and titles == sorted(want_regions, key=lambda k: (k == "(Blank)", k.casefold(), k))
+        for row in rows:
+            want = want_regions.get(str(row["title"]), {})
+            ok = ok and all(near(cell["value"], want.get(str(cell["label"]), float("nan"))) for cell in row["cells"])
+        r.check(name, ok, f"rows {titles[:6]}; first {[(x['label'], x['value']) for x in (rows[0]['cells'] if rows else [])]}",
+                "one row per value of the text field, each cell the plain-Python sum over that value's rows")
+
+    if v in ("rows", "follows_slicer", "switch_keeps_fields") and t == "multiRowCard":
+        fields = [name for _w, name in case.binds if name != "Region"]
+        want = {k: {f: by_region(f)[k] for f in fields} for k in by_region("Sales")}
+        if v == "follows_slicer":
+            c.add_visual("slicer", "Pick", 700, 40, 260, 300)
+            c.add_field_to_well("Fields", "Product")
+            pick = sorted({row["Product"] for row in env.rows if row["Product"]})[0]
+            c.toggle_cross_filter("Pick", pick)
+            kept = lambda row: row["Product"] == pick  # noqa: E731
+            want = {k: {f: by_region(f, kept)[k] for f in fields} for k in by_region("Sales", kept)}
+        if v == "switch_keeps_fields":
+            c.set_visual_type(title, "card")
+            new_title = c.selectedVisual or title
+            held = [str(f) for w in c.activeVisualWells if w["name"] == "Fields" for f in w.get("fields") or []]
+            r.check("ux76_switch_card", held == [name for _w, name in case.binds], f"fields after the switch to a card: {held}",
+                    "a type switch between the cards keeps the fields")
+            c.set_visual_type(new_title, "multiRowCard")
+            title = c.selectedVisual or new_title
+            held = [str(f) for w in c.activeVisualWells if w["name"] == "Fields" for f in w.get("fields") or []]
+            r.check("ux76_switch_back", held == [name for _w, name in case.binds], f"fields after the switch back: {held}",
+                    "a type switch between the cards keeps the fields")
+        check_rows("multi_row_values", want)
+    elif v == "numbers":
+        data = c.visualCardData(title)
+        rows = data.get("rows") or []
+        want_sales, want_units = measure_total(env.rows), sum(num(row["Units"]) or 0.0 for row in env.rows)
+        ok = data.get("kind") == "multiRow" and len(rows) == 1 and near(rows[0]["cells"][0]["value"], want_sales) and near(rows[0]["cells"][1]["value"], want_units)
+        r.check("multi_row_numbers_one_row", ok, f"{len(rows)} row(s): {[(x['label'], x['value']) for x in (rows[0]['cells'] if rows else [])]}",
+                "numbers only draw one row of totals")
+    elif v == "tiles" or (v == "follows_slicer" and t == "card"):
+        fields = [name for _w, name in case.binds]
+        kept = None
+        if v == "follows_slicer":
+            c.add_visual("slicer", "Pick", 700, 40, 260, 300)
+            c.add_field_to_well("Fields", "Region")
+            pick = sorted({row["Region"] for row in env.rows if row["Region"]})[0]
+            c.toggle_cross_filter("Pick", pick)
+            kept = lambda row: row["Region"] == pick  # noqa: E731
+        data = c.visualCardData(title)
+        tiles = data.get("tiles") or []
+        want = [sum(num(row[f]) or 0.0 for row in env.rows if not kept or kept(row)) for f in fields]
+        ok = data.get("kind") == "tiles" and [str(x["label"]) for x in tiles] == fields and all(near(x["value"], w) for x, w in zip(tiles, want))
+        r.check("card_tiles_values", ok, f"tiles {[(x['label'], x['value']) for x in tiles]}", "one callout tile per field, the plain-Python sum of that field")
+    env.settle(0.4)
+    card = env.card(title)
+    if card is None:
+        r.add("ux76_drawn", "GAP", "no visible card object", f"the visual is drawn ({DOCS})")
+        return
+    pix = env.measure(card)
+    picture = "" if pix["ink"] > ink_floor(t) else env.save_crop(case.id)
+    r.check("ux76_drawn", pix["ink"] > ink_floor(t), f"ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""), "the visual is drawn")
 
 
 # ------------------------------------------------------------------ S18: Analytics pane lines (UX6.7)
@@ -2019,7 +2114,7 @@ def na_reason(t: str, shape: str) -> str:
                 "S09": "the scatter cases bind plain columns on both axes; a measure on X and Y is not built",
                 "S10": "the slicer + filter check needs a category chart (`check_slicer_filter` returns N/A without `cat`)"}.get(shape, "not built")
     if t == "card":
-        return {"S02": "a card shows one field", "S03": "a card has no axis, so a date axis does not apply", "S07": "a card has no category axis, 600 categories do not apply",
+        return {"S02": "the card with several numbers is the S20 row (tiles)", "S03": "a card has no axis, so a date axis does not apply", "S07": "a card has no category axis, 600 categories do not apply",
                 "S08": "a card has no category labels", "S13": "a card has no Legend well"}.get(shape, "not built")
     if t == "kpi":
         return {"S01": "a KPI needs a Trend axis; the sweep runs it on the date shapes (S03) and one row (S06)", "S02": "a KPI takes one Indicator field",

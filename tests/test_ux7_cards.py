@@ -395,3 +395,35 @@ def test_real_app_gallery_and_drag_for_card_and_multi_row_card(tmp_path: Path) -
         assert f"{total_units:,}" in text, text[:400]
         d.shot(PNG_DIR / "ux7_6_real_card_after_switch.png", target="name=cardVisual_Card")
         assert not [e for e in d.logs(level="error")], d.logs(level="error")
+
+
+# ---- Part C: type switches keep the fields ---------------------------------------------------------------------------
+def test_c_switch_card_multi_row_card_and_a_chart_keeps_every_field(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _visual(controller, "card", "Card", ["Sales", "Units"])
+    page = controller._active_page()
+
+    def only() -> dict:
+        return next(v for v in page["visuals"] if v["type"] in {"card", "multiRowCard", "column"})
+
+    controller.set_visual_type(only()["title"], "multiRowCard")
+    assert only()["type"] == "multiRowCard" and only()["fields"] == {"Fields": ["Sales", "Units"]}
+    controller.set_visual_type(only()["title"], "column")
+    assert only()["type"] == "column" and only()["fields"].get("Y-axis") == ["Sales", "Units"] and "Fields" not in only()["fields"]
+    controller.set_visual_type(only()["title"], "card")  # a card takes several fields now: none is dropped on the way back
+    assert only()["type"] == "card" and only()["fields"]["Fields"] == ["Sales", "Units"]
+    assert _tiles(controller, only()["title"]) == [("Sales", _text(_sum(3))), ("Units", _text(_sum(2)))]
+    controller.set_visual_type(only()["title"], "multiRowCard")
+    assert only()["fields"]["Fields"] == ["Sales", "Units"]
+    assert _rows(controller, only()["title"]) == [("", [("Sales", _text(_sum(3))), ("Units", _text(_sum(2)))])]
+
+
+def test_c_the_aggregation_choice_of_a_field_survives_the_switch_and_applies_to_both_cards(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _visual(controller, "card", "Card", ["Sales", "Units"])
+    controller.set_field_aggregation("Fields", "Units", "average")
+    mean_units = sum(r[2] for r in ROWS) / len(ROWS)
+    assert _tiles(controller, "Card")[1] == ("Units", f"{mean_units:,.2f}")
+    controller.set_visual_type("Card", "multiRowCard")
+    title = next(v["title"] for v in controller._active_page()["visuals"] if v["type"] == "multiRowCard")
+    assert _rows(controller, title) == [("", [("Sales", _text(_sum(3))), ("Units", f"{mean_units:,.2f}")])]

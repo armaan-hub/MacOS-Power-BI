@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT))
 from studio_drive import DriveError, StudioDriver  # noqa: E402
 
 BASELINE_DIR = ROOT / "tests" / "journey_baselines"
-JOURNEY_TIMEOUT_S = 180.0
+JOURNEY_TIMEOUT_S = 300.0  # UX7.6: j06 takes 177 s for 28 types; every new gallery type adds about 10 s, so 180 s killed the app at the matrix step
 GATE_JOURNEY_TIMEOUT_S = 900.0  # under --gate a wait may last up to GATE_WAIT_CAP_S (journeys/common.py), so the watchdog is longer
 GATE_ENV = "STUDIO_JOURNEY_GATE"
 DATA_DIR = Path("/tmp/studio_journey_data")

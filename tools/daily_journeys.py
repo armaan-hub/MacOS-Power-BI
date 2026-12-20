@@ -127,8 +127,14 @@ def run_all(jobs: list[core.Journey], palettes: list[str], out: Path, app: str |
 def write_report(out: Path, rows: list[dict[str, Any]]) -> str:
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
-    passed = sum(1 for r in rows if r["status"] == "PASS")
-    return core.summary_line(passed, len(rows) - passed, len(rows), out)
+    core_rows = [r for r in rows if not str(r["id"]).startswith("F")]  # feature journeys (F01...) are counted apart from the 43 core ones
+    feature_rows = [r for r in rows if str(r["id"]).startswith("F")]
+    passed = sum(1 for r in core_rows if r["status"] == "PASS")
+    line = core.summary_line(passed, len(core_rows) - passed, len(core_rows), out)
+    if feature_rows:
+        ok = sum(1 for r in feature_rows if r["status"] == "PASS")
+        line = f"FEATURE JOURNEYS: {ok}/{len(feature_rows)} PASS, {len(feature_rows) - ok} FAIL\n" + line
+    return line
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -140,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     if error:
         print(error, file=sys.stderr)
         return 2
-    import daily.journeys  # noqa: F401  (registers D01..D43)
+    import daily.journeys  # noqa: F401  (registers D01..D43 and F01...)
 
     try:
         jobs = select(ns.only, core.REGISTRY)
