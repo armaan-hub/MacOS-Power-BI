@@ -115,13 +115,53 @@ def d34(d, ctx):
     with ctx.step("total_row"):
         total = sum(int(r[6]) for r in rows)
         texts = table_texts(d)
-        ctx.check(f"{total:,}" in texts or str(total) in texts, f"total {total} not shown in the table text {texts[-6:]}")
+        d.click("name=visualTab_format")
+        d.wait("idle")
+        format_names = sorted(set(re.findall(r"#(format\w+_[^ ]*)", common.text_of(d))))
+        toggles = [n for n in format_names if "otal" in n]
+        ctx.check(f"{total:,}" in texts or str(total) in texts,
+                  f"app defect: the table visual shows no Total row (plain total {total} is not in its text) and the Format pane has no Total toggle "
+                  f"(format names: {format_names[:8]}; total toggles: {toggles})")
 
 
 @journey("D35", "Matrix Rows Region, Columns Year, Values Sum: cells and totals", "report")
 def d35(d, ctx):
-    with ctx.step("matrix"):
-        not_probed(ctx, "the matrix visual's cell text and the Year column well (date hierarchy) were not probed")
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    cells_want: dict[tuple[str, str], int] = {}
+    for r in rows:
+        cells_want[(r[2], r[3])] = cells_want.get((r[2], r[3]), 0) + int(r[6])
+    products = sorted({k[1] for k in cells_want})
+    with ctx.step("build_matrix"):
+        load_file(d, path)
+        add_visual(d, "matrix", {"Rows": "Region", "Columns": "Product", "Values": "Amount"}, "orders")
+        ctx.shot()
+    with ctx.step("cells"):
+        lines = common.text_of(d).splitlines()
+        grid: dict[int, dict[int, str]] = {}
+        for i, line in enumerate(lines):
+            m = re.search(r"#tableCell_Matrix_(\d+)_(\d+) ", line)
+            if not m:
+                continue
+            indent = len(line) - len(line.lstrip())
+            for follow in lines[i + 1:]:
+                if len(follow) - len(follow.lstrip()) <= indent:
+                    break
+                tm = re.search(r'QQuickText\w* "([^"]*)" @', follow)
+                if tm:
+                    grid.setdefault(int(m.group(1)), {})[int(m.group(2))] = tm.group(1)
+        ctx.check(grid, "no matrix cell text found in the snapshot")
+        got = {(row[0], products[c - 1]): num(row[c]) for row in grid.values() for c in range(1, len(products) + 1) if c in row}
+        ctx.check(got == {k: float(v) for k, v in cells_want.items()}, f"matrix cells {sorted(got.items())[:4]}, expected {sorted(cells_want.items())[:4]}")
+        ctx.state = {"labels": [row.get(0) for row in grid.values()], "width": max(len(r) for r in grid.values())}
+    with ctx.step("totals"):
+        labels = ctx.state["labels"]
+        d.click("name=visualTab_format")
+        d.wait("idle")
+        format_names = sorted(set(re.findall(r"#(format\w+_[^ ]*)", common.text_of(d))))
+        ctx.check("Total" in labels and ctx.state["width"] > len(products) + 1,
+                  f"app defect: the matrix shows no Total row or Total column (row labels {labels}, {ctx.state['width']} columns for {len(products)} products) and the Format pane has no Totals toggle (format names {format_names[:8]}); "
+                  "Year in the Columns well was not tested")
 
 
 @journey("D36", "Slicer Dropdown on Region filters a column chart and a card", "report")

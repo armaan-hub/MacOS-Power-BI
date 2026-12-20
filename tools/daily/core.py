@@ -64,6 +64,7 @@ class Ctx:
     current: str | None = None
     failing_step: str | None = None
     reason: str = ""
+    state: dict[str, Any] = field(default_factory=dict)
 
     @contextlib.contextmanager
     def step(self, name: str) -> Iterator[None]:
