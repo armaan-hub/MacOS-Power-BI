@@ -1,7 +1,7 @@
 """UX7.5: conditional format rules, field value and icons; default text and bar contrast.
 
 Synthetic data only; offscreen. Expected values are plain Python on the synthetic rows (category sums A=-20, B=0, C=30, D=80),
-never taken from the code under test. The "between" bounds both being included and the default icon thresholds are NOT
+never taken from the code under test. The "between" operator (removed until measured) and the default icon thresholds are NOT
 measured against Power BI (NEEDS-PBI-CHECK in OPEN_ITEMS.md).
 """
 
@@ -94,11 +94,12 @@ class RuleFunctionTest(unittest.TestCase):
             expected = [check(v) for v in (10, 20, 30)] + [False, False]  # a blank and a text cell never match
             self.assertEqual(self._hits({"op": op, "value": 20}), expected, op)
 
-    def test_between_takes_either_order_of_the_bounds(self) -> None:
-        expected = [False, True, False, False, False]
-        self.assertEqual(self._hits({"op": "between", "value": 15, "value2": 25}), expected)
-        self.assertEqual(self._hits({"op": "between", "value": 25, "value2": 15}), expected)
-        self.assertEqual(self._hits({"op": "between", "value": 10, "value2": 20}), [True, True, False, False, False])  # NEEDS-PBI-CHECK
+    def test_a_between_rule_is_refused(self) -> None:
+        for kind, key in (("background", "color"), ("icons", "icon")):
+            rule = {"op": "between", "value": 1, key: "#ffffff" if key == "color" else "circle"}
+            entry = {"style": "rules", "rules": [rule]} if kind == "background" else {"rules": [rule]}
+            message = validate_conditional_formats({"Total": {kind: entry}}) or ""
+            self.assertIn("needs an operator: >=, >, <, <=, =.", message, kind)
 
     def test_first_match_wins_in_the_saved_order(self) -> None:
         red, green = {"op": ">=", "value": 20, "color": "#ff0000"}, {"op": ">=", "value": 0, "color": "#00ff00"}
@@ -121,7 +122,6 @@ class RuleFunctionTest(unittest.TestCase):
         bad = [
             ({"background": {"style": "rules", "rules": [{"op": "!=", "value": 1, "color": "#ffffff"}]}}, "operator"),
             ({"background": {"style": "rules", "rules": [{"op": ">=", "value": "1", "color": "#ffffff"}]}}, "number"),
-            ({"background": {"style": "rules", "rules": [{"op": "between", "value": 1, "color": "#ffffff"}]}}, "second number"),
             ({"background": {"style": "rules", "rules": [{"op": ">=", "value": 1, "color": "red"}]}}, "#RRGGBB"),
             ({"background": {"style": "stripes"}}, "style"),
             ({"background": {"style": "field_value"}}, "field"),
@@ -189,20 +189,12 @@ class ControllerTest(unittest.TestCase):
         controller.set_visual_property("cf_background_r0_value", -100)  # now the first rule holds for every cell
         self.assertEqual(self._column(controller, "background"), ["#ff0000"] * 4)
 
-    def test_between_rule_saved_with_its_second_number(self) -> None:
+    def test_the_editor_refuses_a_between_operator(self) -> None:
         controller = _controller(self.root)
         _rules(controller, "cf_background", [(">=", 0, "#112233")])
         controller.set_visual_property("cf_background_r0_op", "between")
-        controller.set_visual_property("cf_background_r0_value", 0)
-        controller.set_visual_property("cf_background_r0_value2", 30)
         visual = controller._active_page()["visuals"][0]
-        self.assertEqual(
-            visual["conditional_formats"]["Total"]["background"],
-            {"style": "rules", "rules": [{"op": "between", "value": 0, "value2": 30, "color": "#112233"}]},
-        )
-        self.assertEqual(self._column(controller, "background"), [None, "#112233", "#112233", None])
-        controller.set_visual_property("cf_background_r0_op", ">=")
-        self.assertNotIn("value2", visual["conditional_formats"]["Total"]["background"]["rules"][0])
+        self.assertEqual(visual["conditional_formats"]["Total"]["background"]["rules"][0]["op"], ">=")
 
     def test_a_non_number_is_refused_and_nothing_changes(self) -> None:
         controller = _controller(self.root)

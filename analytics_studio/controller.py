@@ -6475,8 +6475,6 @@ class StudioController(QObject):
                         "value": item["op"], "options": list(RULE_OPERATORS),
                     })
                     properties.append({"key": f"{prefix}_value", "label": "    number", "type": "number", "value": item["value"]})
-                    if item["op"] == "between":
-                        properties.append({"key": f"{prefix}_value2", "label": "    and", "type": "number", "value": item["value2"]})
                     if kind == "icons":
                         properties.append({
                             "key": f"{prefix}_icon", "label": "    icon", "type": "choice", "value": item["icon"],
@@ -6533,7 +6531,7 @@ class StudioController(QObject):
         part = property_key[len(base) + 1:]
         formats = deepcopy(visual.get("conditional_formats") or {})
         rules = formats.setdefault(field, {})
-        rule_match = re.fullmatch(r"r(\d+)_(op|value|value2|color|icon)", part)
+        rule_match = re.fullmatch(r"r(\d+)_(op|value|color|icon)", part)
         if property_key == base:
             if type(value) is not bool:
                 self._set_status("Choose whether to show this visual element.")
@@ -6591,13 +6589,9 @@ class StudioController(QObject):
                     self._set_status("Choose one of: " + ", ".join(RULE_OPERATORS) + ".")
                     return
                 item["op"] = str(value)
-                if item["op"] == "between":
-                    item.setdefault("value2", item["value"])
-                else:
-                    item.pop("value2", None)
-            elif what in {"value", "value2"}:
+            elif what == "value":
                 number = _conditional_format_number(value) if not isinstance(value, str) else _conditional_format_number(value.strip())
-                if number is None or (what == "value2" and item["op"] != "between"):
+                if number is None:
                     self._set_status("Enter a number for the rule.")
                     return
                 item[what] = int(number) if number == int(number) and abs(number) < 1e15 else number

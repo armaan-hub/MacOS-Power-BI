@@ -14,7 +14,7 @@ from typing import Any
 CF_KINDS = ("background", "font", "data_bars", "icons")
 # UX7.5: a background or font colour is a gradient (the saved entry has no ``style``), colour rules, or a field value.
 CF_STYLES = ("gradient", "rules", "field_value")
-RULE_OPERATORS = (">=", ">", "<", "<=", "=", "between")
+RULE_OPERATORS = (">=", ">", "<", "<=", "=")
 ICON_SHAPES = ("circle", "triangle", "diamond")
 DEFAULT_TEXT_COLOR = "#344251"  # the table cell text colour (TableCard.qml) when no font rule is set
 MIN_TEXT_CONTRAST = 4.5
@@ -75,7 +75,7 @@ def _validate_rule_list(rules: Any, kind: str) -> str | None:
     for rule in rules:
         if not isinstance(rule, dict):
             return f"Each {kind} conditional format rule must be an object."
-        allowed = {"op", "value", "value2", "icon" if kind == "icons" else "color"}
+        allowed = {"op", "value", "icon" if kind == "icons" else "color"}
         if kind == "icons":
             allowed.add("color")
         if set(rule) - allowed:
@@ -84,11 +84,6 @@ def _validate_rule_list(rules: Any, kind: str) -> str | None:
             return f"A {kind} conditional format rule needs an operator: {', '.join(RULE_OPERATORS)}."
         if not _is_number(rule.get("value")):
             return f"A {kind} conditional format rule needs a number as its value."
-        if rule["op"] == "between":
-            if not _is_number(rule.get("value2")):
-                return f"A between rule of the {kind} conditional format needs a second number."
-        elif "value2" in rule:
-            return f"Only a between rule of the {kind} conditional format has a second number."
         if kind == "icons":
             if rule.get("icon") not in ICON_SHAPES:
                 return f"An icons rule needs an icon: {', '.join(ICON_SHAPES)}."
@@ -146,11 +141,8 @@ def validate_conditional_formats(value: Any) -> str | None:
 
 
 def rule_matches(rule: dict[str, Any], number: float) -> bool:
-    """Whether one ``if value <op> <number>`` rule holds (between runs from the lower to the higher number, both included)."""
+    """Whether one ``if value <op> <number>`` rule holds (no between operator until Power BI's inclusive/exclusive bounds are measured)."""
     operator, bound = rule.get("op"), rule.get("value")
-    if operator == "between":
-        low, high = sorted((float(bound), float(rule.get("value2"))))
-        return low <= number <= high
     if operator == ">=":
         return number >= bound
     if operator == ">":
