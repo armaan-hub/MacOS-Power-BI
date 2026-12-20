@@ -1,9 +1,9 @@
 # OPEN_ITEMS
 
-Core daily journeys (UX7.1 first run, light): 12/43 (27.9 %) PASS. Run `tools/daily_journeys.py`; list in `DAILY_USE_JOURNEYS.md`.
+Core daily journeys (UX7.1 round 2, light): 33/43 (76.7 %) PASS. Run `tools/daily_journeys.py`; list in `DAILY_USE_JOURNEYS.md`.
 
-By status: DECIDED-KEEP 3, FIXED 9, NEEDS-PBI-CHECK 8, OPEN 54 (total 74).
-By area: chart 17, chart-gaps 17, cleaning 16, data-transfer 10, dax 1, journey 1, process 4, ui 8.
+By status: DECIDED-KEEP 3, FIXED 9, NEEDS-PBI-CHECK 10, OPEN 64 (total 86).
+By area: chart 18, chart-gaps 17, cleaning 18, data-transfer 10, dax 1, journey 10, process 4, ui 8.
 
 Status: OPEN / NEEDS-PBI-CHECK (with the question) / DECIDED-KEEP (with the decision) / FIXED <commit>. Rows UI-, CH-, DT-, CL-, CG- come from
 docs/audits (every id whose last status line is not FIXED, re-checked against the UX6.9 last status lines in UX7.1 round 2); OI- rows are new (UX4/UX5/UX6 queue-log
@@ -85,4 +85,16 @@ Counts are recomputed from the table by that script. Where a SHOULD list is only
 | OI-033 | process | E12: Linux was never run although it is in the product name | STRATEGY_REVIEW_2026-12-19.md E12 | OPEN |
 | OI-034 | process | Power BI answer check parked (VM not cleared): every NEEDS-PBI-CHECK row waits for it | UX7 plan | OPEN |
 | OI-035 | process | Status page built but not published headless (UX5.2, UX6.3, UX6.4, UX6.6) | briefs/queue_run_ux5.log, queue_run_ux6.log | OPEN |
-| OI-036 | journey | Charts are canvases (QQuickCanvasItem): bar values, slice sizes, data labels and per-bar clicks are not exposed to the driver, so D20 D27 D31-D33 D37 D38 D41 cannot read their values | tools/daily_journeys.py run (UX7.1 round 1/2) | OPEN (driver gap: needs an objectName/readout hook in analytics_studio, not added in UX7.1) |
+| OI-036 | cleaning | Fill Down on a CSV column with blank cells leaves the blanks (a CSV blank is the empty text in the model, an Excel blank is null and is filled); Power BI loads a CSV blank as null | tools/daily/j_clean.py D26 | NEEDS-PBI-CHECK (does Fill Down fill a CSV blank cell in Power BI?) |
+| OI-037 | cleaning | Replace Values with an empty 'Replace with' box: null or empty text? D14 passes either way because Remove Blank Rows drops both | tools/daily/j_clean.py D14 | NEEDS-PBI-CHECK (what does an empty Replace With give in Power BI: null or empty text?) |
+| OI-038 | chart | Reading chart values: only through the header menu Show as table (visualHeader_tableRows); the canvas itself exposes no bar values, labels or per-bar clicks (D37) | tools/daily/ui.py chart_table | OPEN (driver gap: no per-bar objects or point click) |
+| J-D06 | journey | Nested JSON: expand the Record column: driver gap: the Expand dialog opens only from the right-click menu of the column header; a right click on the header (class=_PowerQueryProfileHeader) shows no menu to the driver, and the header filter menu has no Expand entry | tools/daily_journeys.py report.json | OPEN (driver gap) |
+| J-D09 | journey | Column renamed on disk: Refresh shows the error, last good data stays: app defect: after the refresh error banner the workspace buttons do nothing: two clicks on Data view (and one on Model view) leave the Report view open, so the last good data cannot be looked at in the Data view | tools/daily_journeys.py report.json | OPEN (app defect) |
+| J-D15 | journey | Split Column by Delimiter (comma): two columns: driver gap: typing a delimiter into the Split Column dialog's editable combo does not reach the field (UX1.5 follow-up, see tools/journeys/j03) | tools/daily_journeys.py report.json | OPEN (driver gap) |
+| J-D23 | journey | Unpivot Other Columns on a month-per-column table: driver gap: the Unpivot Columns split button's dropdown (Unpivot Other Columns) cannot be opened: the driver click has no offset to hit the arrow half and the Down key opens no menu | tools/daily_journeys.py report.json | OPEN (driver gap) |
+| J-D27 | journey | Relationship Orders -> Customers, column chart Segment x Sum Amount: app defect: a chart cannot combine a field of customers with a field of orders over the saved relationship; the status line says: 'This visual is bound to another table. Select a related-tabl' | tools/daily_journeys.py report.json | OPEN (app defect) |
+| J-D29 | journey | Measure with DIVIDE formatted as a percentage: card text xx.x%: app defect: the percentage format button was clicked before the commit, yet the card text is ['0.25'], not xx.x% (plain Python: 25.0%) | tools/daily_journeys.py report.json | OPEN (app defect) |
+| J-D34 | journey | Table visual Region, Product, Sum Amount: grouped rows and total: app defect: the table visual shows no Total row (plain total 29411 is not in its text) and the Format pane has no Total toggle (format names: ['formatCard_Cell', 'formatProp_cf_field']; total toggles: []) | tools/daily_journeys.py report.json | OPEN (app defect) |
+| J-D35 | journey | Matrix Rows Region, Columns Year, Values Sum: cells and totals: app defect: the matrix shows no Total row or Total column (row labels ['Region A', 'Region B', 'Region C', 'Region D'], 7 columns for 6 products) and the Format pane has no Totals toggle (format names ['formatCard_Cell', 'formatProp_cf_field']); Year in the Columns well was not tested | tools/daily_journeys.py report.json | OPEN (app defect) |
+| J-D37 | journey | Click a bar: the table visual is filtered to that Region: driver gap: the driver clicks the centre of a locator and the chart is one canvas item with no per-bar objects, so a single bar cannot be clicked (no point/offset click) | tools/daily_journeys.py report.json | OPEN (driver gap, see OI-038) |
+| J-D38 | journey | Filters pane visual-level filter Amount > 100: chart total: app defect: the value 100 typed into the Filters pane value box for the number field Amount is applied as text ('Filtered Column chart · orders · Amount > 100 (Text)') and removes every row (the chart shows 'No data is available yet'); picking the value from the list was not tried | tools/daily_journeys.py report.json | OPEN (app defect) |

@@ -6,7 +6,6 @@ Usage: python3 tools/daily/open_items.py [--seed] [--report <report.json>]
 Always: recount rows by status and area from the table and rewrite lines 3 and 4 of the counts block.
 """
 import json
-import re
 import sys
 from collections import Counter
 
@@ -76,7 +75,9 @@ OI = [
     ("process", "E12: Linux was never run although it is in the product name", "STRATEGY_REVIEW_2026-12-19.md E12", "OPEN"),
     ("process", "Power BI answer check parked (VM not cleared): every NEEDS-PBI-CHECK row waits for it", "UX7 plan", "OPEN"),
     ("process", "Status page built but not published headless (UX5.2, UX6.3, UX6.4, UX6.6)", "briefs/queue_run_ux5.log, queue_run_ux6.log", "OPEN"),
-    ("journey", "Charts are canvases (QQuickCanvasItem): bar values, slice sizes, data labels and per-bar clicks are not exposed to the driver, so D20 D27 D31-D33 D37 D38 D41 cannot read their values", "tools/daily_journeys.py run (UX7.1 round 1/2)", "OPEN (driver gap: needs an objectName/readout hook in analytics_studio, not added in UX7.1)"),
+    ("cleaning", "Fill Down on a CSV column with blank cells leaves the blanks (a CSV blank is the empty text in the model, an Excel blank is null and is filled); Power BI loads a CSV blank as null", "tools/daily/j_clean.py D26", "NEEDS-PBI-CHECK (does Fill Down fill a CSV blank cell in Power BI?)"),
+    ("cleaning", "Replace Values with an empty 'Replace with' box: null or empty text? D14 passes either way because Remove Blank Rows drops both", "tools/daily/j_clean.py D14", "NEEDS-PBI-CHECK (what does an empty Replace With give in Power BI: null or empty text?)"),
+    ("chart", "Reading chart values: only through the header menu Show as table (visualHeader_tableRows); the canvas itself exposes no bar values, labels or per-bar clicks (D37)", "tools/daily/ui.py chart_table", "OPEN (driver gap: no per-bar objects or point click)"),
 ]
 
 
@@ -115,7 +116,7 @@ def main():
     if "--report" in args:
         rep = json.load(open(args[args.index("--report") + 1]))
         rows = [r for r in rows if not r[0].startswith("J-")]
-        gap = next((r[0] for r in rows if "canvases" in r[2]), "")
+        gap = next((r[0] for r in rows if "Reading chart values" in r[2]), "")
         for j in rep:
             if j["status"] == "FAIL":
                 reason = j["reason"] or ""

@@ -21,7 +21,7 @@ What it cannot: chart canvases (bars, slices, data labels), Power Query preview 
 | D07 | import | SQLite file, t_orders (12 rows), t_people (5 rows) | SQLite database, tick both, Load | both tables with 12 and 5 rows |
 | D08 | import | the D01 CSV, then 5 rows appended on disk | Load, card Sum Amount, edit file, Refresh | 205 rows; card = new plain sum |
 | D09 | import | the D01 CSV, then column Amount renamed on disk | Load, edit file, Refresh | banner "Could not refresh ... column 'Amount' ... wasn't found"; Data view still shows 200 rows and Amount |
-| D10 | clean | CSV with two title lines above the header | Remove Top Rows 2, Use First Row as Headers | headers Item, Qty; 6 rows |
+| D10 | clean | CSV with two title lines above the header | Demote Headers (the app promotes line 1 on import), Remove Top Rows 2, Use First Row as Headers | headers Item, Qty; 6 rows |
 | D11 | clean | orders CSV | Remove Columns, Rename a column | steps Removed Columns, Renamed Columns; headers |
 | D12 | clean | CSV Num (text digits), When | Change Type to Whole Number | 0 error cells; values unchanged |
 | D13 | clean | names with spaces and mixed case | Trim, Capitalize Each Word | first column equals `str.strip().title()` of the input |
@@ -37,7 +37,7 @@ What it cannot: chart canvases (bars, slices, data labels), Power Query preview 
 | D23 | clean | Item, Jan, Feb, Mar | Unpivot Other Columns | rows = items x 3, values |
 | D24 | clean | Orders + Customers | Merge Queries (left outer), expand one column | Segment value per order |
 | D25 | clean | two tables, same columns | Append Queries | row count = sum |
-| D26 | clean | column with gaps (empty cells) | Fill Down | gaps take the value above |
+| D26 | clean | Excel sheet, column with gaps (empty cells = null; a CSV blank is the empty text in the app, see OPEN_ITEMS NEEDS-PBI-CHECK) | Fill Down | gaps take the value above |
 | D27 | model | Orders + Customers | relationship CustomerId, column chart Segment x Sum Amount | totals per Segment |
 | D28 | model | orders CSV | New measure `Total = SUM(orders[Amount])`, card | card = plain sum |
 | D29 | model | orders CSV | measure with DIVIDE, percentage format, card | card text `25.0%` |
@@ -46,7 +46,7 @@ What it cannot: chart canvases (bars, slices, data labels), Power Query preview 
 | D32 | report | orders CSV | line chart on a Date axis | points by month |
 | D33 | report | orders CSV | pie, Legend + Values | slice values = sums |
 | D34 | report | orders CSV | table Region, Product, Sum Amount | every (Region, Product) sum, and a total |
-| D35 | report | orders CSV | matrix Rows Region, Columns Year | cells and totals |
+| D35 | report | orders CSV | matrix Rows Region, Columns Product (Year in Columns not tested: the matrix has no date hierarchy check yet), Values Sum | cells equal plain sums; Total row and column |
 | D36 | report | orders CSV | slicer Dropdown on Region | column chart and card follow the choice |
 | D37 | report | orders CSV | click a bar | table visual filtered to that Region |
 | D38 | report | orders CSV | visual-level filter Amount > 100 | chart total |
