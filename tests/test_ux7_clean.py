@@ -406,11 +406,12 @@ def test_add_column_statistics_over_two_columns(key, fn) -> None:
     got = _cells([TYPED, step], statistic.column_name)
     for n, x, cell in zip(WHOLE, DECIMAL, got):
         pair = _stat_cells([n, x])
-        if not pair:  # both cells blank: List.Count(List.Distinct({null, null})) is 1, the other statistics are null
-            assert (cell == 1) if key == "count_distinct" else (cell in (None, 0) if key == "count_values" else cell is None)
+        if not pair:  # both cells blank: measured List.NonNullCount({null}) = 0, List.StandardDeviation({null}) = null (docs/plans/2026-11-09-m-list-94-spec.json)
+            assert (cell == 1) if key == "count_distinct" else (cell == 0 if key == "count_values" else cell is None)
             continue
         if key == "standard_deviation" and len(pair) < 2:
-            continue  # the sample standard deviation of one value is undefined in plain Python; the engine's answer is not asserted here
+            assert float(cell) == 0.0  # measured: List.StandardDeviation({1}) = 0 (the same file), not an error and not blank
+            continue
         want = len(set(pair)) if key == "count_distinct" else fn(pair)
         assert float(cell) == pytest.approx(float(want)), (key, n, x)
 
@@ -545,6 +546,20 @@ def test_fixed_decimal_matches_plain_decimal_quantize() -> None:
         got = apply_transformations(ImportCandidate("inline", ["A"], [{"A": text}], {}, []),
                                     [{"op": "convert_type", "column": "A", "type": "fixed_decimal"}]).rows[0]["A"]
         assert got == want, text
+
+
+def test_fixed_decimal_ties_are_not_rounded_up_where_the_measured_row_says_so() -> None:
+    # Measured (docs/plans/2026-11-09-m-number-93-spec.json): Currency.From(1.00005) = 1.0000 and Currency.From(-0.000001) = 0. Half-up would give
+    # 1.0001, so a tie is not rounded up. The same tie shape one decade down (0.00005) is 0, and a negative tie that rounds to zero is a plain 0.
+    texts = ["1.00005", "0.00005", "-0.00005", "0.00015", "0.00025"]
+    got = apply_transformations(ImportCandidate("inline", ["A"], [{"A": t} for t in texts], {}, []),
+                                [{"op": "convert_type", "column": "A", "type": "fixed_decimal"}]).rows
+    cells = [row["A"] for row in got]
+    assert cells[0] == Decimal("1.0000")  # measured
+    assert cells[1] == Decimal("0") and not str(cells[1]).startswith("-")  # the same tie shape, and "zero is never negative" (number.py doc, measured)
+    assert cells[2] == Decimal("0") and not str(cells[2]).startswith("-")
+    # NEEDS-PBI-CHECK: Currency.From(0.00015) and Currency.From(0.00025) are not in any measured answer file, so only the neighbours are pinned
+    assert cells[3] in (Decimal("0.0001"), Decimal("0.0002")) and cells[4] in (Decimal("0.0002"), Decimal("0.0003"))
 
 
 def test_the_new_types_round_trip_through_m_text() -> None:

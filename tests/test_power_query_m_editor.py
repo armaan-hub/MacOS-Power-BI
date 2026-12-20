@@ -1117,7 +1117,8 @@ in
             ('Table.TransformColumnTypes(Source, {{"Revenue", type number}}, "zz-ZZ")', "Culture"),
             ('Table.TransformColumnTypes(Source, {{"Revenue", type text}}, "en-US")', "only supports"),
             ('Table.TransformColumnTypes(Source, {{"Revenue", type logical}}, "en-US")', "only supports"),
-            ('Table.TransformColumnTypes(Source, {{"Revenue", Currency.Type}}, "en-US")', "only supports"),  # UX7.3 C: Currency.Type is a plain Changed Type now; with a culture it is still refused (message is the general one; expectation change)
+            ('Table.TransformColumnTypes(Source, {{"Revenue", Currency.Type}}, "en-US")', "Currency.Type with a culture is not available yet"),  # UX7.3 r2: the strong check is back (it names the type again)
+            ('Table.TransformColumnTypes(Source, {{"Revenue", Percentage.Type}}, "en-US")', "Percentage.Type with a culture is not available yet"),
             ('Table.TransformColumnTypes(Source, {{"Revenue", type number}}, [Culture="en-US"])', "quoted M"),
         ]
         for call, message in invalid_calls:
