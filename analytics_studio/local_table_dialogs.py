@@ -6603,6 +6603,11 @@ class TransformDataDialog(QDialog):
                 entry["menu_button_popup"] = True
             return entry
 
+        def extra(entry: dict[str, Any]) -> dict[str, Any]:
+            """Mark a ribbon entry that gives way first on a narrow ribbon (see _relayout_ribbon_page)."""
+            entry["extra"] = True
+            return entry
+
         def action(
             label: str,
             tooltip: str,
@@ -6977,7 +6982,6 @@ class TransformDataDialog(QDialog):
                 command("Transpose", "transpose_table", "Swap table rows and columns.", size="medium", slot=(0, 0, 3, 1)),
                 command("Demote Headers", "demote_headers", "Use column names as the first data row.", size="medium", slot=(0, 1, 3, 1)),
                 command("Count Rows", "count_rows", "Add a query step that returns the row count.", slot=(0, 2, 1, 1), width=84),
-                command("Reverse Rows", "reverse_rows", "Flip the order of the rows: the last row becomes the first.", slot=(1, 2, 1, 1), width=84),
             ], "office"),
             ("Any Column", [
                 command("Change Type", "convert_type", "Convert values to a supported data type.", slot=(0, 0, 1, 1), width=84),
@@ -7061,6 +7065,7 @@ class TransformDataDialog(QDialog):
                     menu_items=self._column_command_menu_items("rounding", add_column=False),
                     menu_state=self._column_command_menu_state,
                 ),
+                command("Reverse Rows", "reverse_rows", "Flip the order of the rows: the last row becomes the first.", slot=(1, 2, 1, 1)),  # UX7.3 r2: here, not in Table: a wider Table pushed Text Column into a dropdown
             ], "office"),
             ("Number Column", [
                 action(
@@ -7103,7 +7108,7 @@ class TransformDataDialog(QDialog):
                     menu_items=self._column_command_menu_items("scientific", add_column=False),
                     menu_state=self._column_command_menu_state,
                 ),
-            ], "office"),
+            ], "office", {"fold": True}),
         ]
         index_column_menu_items: list[tuple[str, Any, bool, str | None, str | None, str | tuple[str, ...] | None]] = [
             ("From 0", lambda: self._add_direct_index_step(0, 1), True, None, "indexColumnFrom0Action", "add_index_column"),
@@ -7172,7 +7177,7 @@ class TransformDataDialog(QDialog):
                     menu_items=self._column_command_menu_items("rounding", add_column=True),
                     menu_state=self._column_command_menu_state,
                 ),
-                action(
+                extra(action(
                     "Standard",
                     "Add a column that adds, multiplies, subtracts, divides, integer-divides or takes the remainder of the selected number column with a number.",
                     lambda: None,
@@ -7181,8 +7186,8 @@ class TransformDataDialog(QDialog):
                     slot=(2, 0, 1, 1),
                     menu_items=self._column_command_menu_items("standard", add_column=True),
                     menu_state=self._column_command_menu_state,
-                ),
-                action(
+                )),
+                extra(action(
                     "Statistics",
                     "Add a column with the sum, minimum, maximum, median, average, standard deviation or a count of two or more selected number columns.",
                     lambda: None,
@@ -7191,8 +7196,8 @@ class TransformDataDialog(QDialog):
                     slot=(2, 1, 1, 1),
                     menu_items=self._statistic_menu_items(add_column=True),
                     menu_state=self._statistic_menu_state,
-                ),
-                action(
+                )),
+                extra(action(
                     "Trigonometry",
                     "Add a column with the sine, cosine, tangent, arcsine, arccosine or arctangent of the selected number column.",
                     lambda: None,
@@ -7201,8 +7206,8 @@ class TransformDataDialog(QDialog):
                     slot=(1, 2, 1, 1),
                     menu_items=self._column_command_menu_items("trigonometry", add_column=True),
                     menu_state=self._column_command_menu_state,
-                ),
-                action(
+                )),
+                extra(action(
                     "Information",
                     "Add a column that says whether each value of the selected number column is even or odd, or gives its sign.",
                     lambda: None,
@@ -7211,8 +7216,8 @@ class TransformDataDialog(QDialog):
                     slot=(1, 1, 1, 1),
                     menu_items=self._column_command_menu_items("information", add_column=True),
                     menu_state=self._column_command_menu_state,
-                ),
-                action(
+                )),
+                extra(action(
                     "Scientific",
                     "Add a column with the absolute value, a power, the square root, exponent, logarithm or factorial of the selected number column.",
                     lambda: None,
@@ -7221,8 +7226,8 @@ class TransformDataDialog(QDialog):
                     slot=(0, 2, 1, 1),
                     menu_items=self._column_command_menu_items("scientific", add_column=True),
                     menu_state=self._column_command_menu_state,
-                ),
-            ], "office"),
+                )),
+            ], "office", {"more_slot": (1, 1, 1, 1)}),
         ]
 
         self.advanced_editor_button = QToolButton(self)
@@ -7416,6 +7421,7 @@ class TransformDataDialog(QDialog):
         for group_index, group_spec in enumerate(groups):
             title, entries = group_spec[:2]
             presentation = group_spec[2] if len(group_spec) > 2 else "office"
+            group_options: dict[str, Any] = group_spec[3] if len(group_spec) > 3 else {}
             group = QWidget(page)
             group.setObjectName("powerQueryRibbonGroup")
             group_layout = QVBoxLayout(group)
@@ -7562,6 +7568,27 @@ class TransformDataDialog(QDialog):
                         fallback_row += 1
                 grid.addWidget(button, *slot)
                 group_buttons.append((button, entry))
+            extra_buttons = [(member, entry) for member, entry in group_buttons if entry.get("extra")]
+            more_button: QToolButton | None = None
+            if extra_buttons:
+                # UX7.3 r2: commands marked "extra" give way first when the ribbon is narrow: they leave the group
+                # and sit in this small "More" menu (in a free cell of the same group), so the older buttons stay put.
+                more_button = QToolButton()  # no parent: it joins the group only while the extras are hidden
+                more_button.setObjectName("powerQueryRibbonMoreButton")
+                more_button.setText("More")
+                more_button.setToolTip(f"{title}: more commands.")
+                more_button.setIcon(self._ribbon_icon({"object_name": "powerQueryRibbonMoreButton", "label": "More"}))
+                more_button.setIconSize(QSize(16, 16))
+                more_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+                more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+                more_button.setAutoRaise(True)
+                more_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+                more_button.setProperty("powerQueryRibbonSize", "small")
+                more_menu = QMenu(more_button)
+                self._wire_member_menu(more_menu, extra_buttons)
+                more_button.setMenu(more_menu)
+                more_button.setFixedSize(self._fit_ribbon_button_size(more_button, QSize(0, 23)))
+                more_button.pq_slot = group_options.get("more_slot", (2, 0, 1, 1))
             group_layout.addLayout(grid)
             group_layout.addStretch(1)
             caption = QLabel(title, group)
@@ -7583,8 +7610,21 @@ class TransformDataDialog(QDialog):
                 separator.setFrameShadow(QFrame.Shadow.Plain)
                 separator.setStyleSheet(f"color: {LIGHT_TOKENS['divider']};")
                 row.addWidget(separator, 0)
+            fold = bool(group_options.get("fold")) and bool(page_state["items"])
+            if fold:
+                # UX7.3 r2: when this group and the one before it are both collapsed, its commands join that
+                # group's dropdown and it needs no button of its own.
+                page_state["items"][-1]["collapsed"].pq_fold_into(str(title), group_buttons)
             page_state["items"].append(
-                {"group": group, "collapsed": collapsed_button, "separator": separator}
+                {
+                    "group": group,
+                    "collapsed": collapsed_button,
+                    "separator": separator,
+                    "extras": [member for member, _entry in extra_buttons],
+                    "more": more_button,
+                    "grid": grid,
+                    "fold": fold,
+                }
             )
         row.addStretch(1)
         row.activate()
@@ -7652,6 +7692,80 @@ class TransformDataDialog(QDialog):
             max(requested.height(), hint.height()),
         )
 
+    def _wire_member_menu(
+        self,
+        menu: QMenu,
+        members: list[tuple[QToolButton, dict[str, Any]]],
+        initial: list[tuple[QToolButton, dict[str, Any]]] | None = None,
+    ) -> None:
+        """Fill ``menu`` with one item (or submenu) per ribbon button and keep their states in step when it opens.
+
+        ``members`` is the list kept for the state updates; ``initial`` (default: all of ``members``) is added now,
+        later groups are added with ``_add_members_to_menu``.
+        """
+        mirrors: list[tuple[QAction, QToolButton, bool]] = []
+        menu.pq_mirrors = mirrors
+
+        def refresh_command_menus() -> None:
+            # UX5.4: the column-command menus grey their items by the selected column's type, when the menu opens
+            for member, entry in members:
+                if entry.get("menu_state") and member.menu() is not None:
+                    entry["menu_state"](member.menu())
+
+        def sync_states() -> None:
+            for action, member, checkable in mirrors:
+                action.setEnabled(member.isEnabled())
+                if checkable:
+                    action.setChecked(member.isChecked())
+
+        menu.aboutToShow.connect(refresh_command_menus)
+        menu.aboutToShow.connect(sync_states)
+        menu.setToolTipsVisible(True)
+        self._add_members_to_menu(menu, members, list(members if initial is None else initial))
+        sync_states()
+
+    def _add_members_to_menu(
+        self,
+        menu: QMenu,
+        members: list[tuple[QToolButton, dict[str, Any]]],
+        new_members: list[tuple[QToolButton, dict[str, Any]]],
+    ) -> None:
+        mirrors = menu.pq_mirrors
+        for member, entry in new_members:
+            if (member, entry) not in members:
+                members.append((member, entry))
+            label = str(
+                entry.get("menu_label")
+                or " ".join(member.text().replace("&&", "&").split())
+                or entry.get("tooltip", "")
+            )
+            shown = label.replace("&", "&&")
+            member_menu = member.menu()
+            if member_menu is not None:
+                submenu = menu.addMenu(shown)
+                if (
+                    member.popupMode() == QToolButton.ToolButtonPopupMode.MenuButtonPopup
+                    and label not in [a.text().replace("&&", "&") for a in member_menu.actions()]
+                ):
+                    submenu.addAction(shown).triggered.connect(
+                        lambda _checked=False, target=member: target.click()
+                    )
+                for member_action in member_menu.actions():
+                    submenu.addAction(member_action)
+                mirrors.append((submenu.menuAction(), member, False))
+                continue
+            action = menu.addAction(shown)
+            action.setToolTip(str(entry.get("tooltip", "")))
+            action.setCheckable(member.isCheckable())
+            action.triggered.connect(
+                lambda _checked=False, target=member: target.click()
+            )
+            mirrors.append((action, member, member.isCheckable()))
+        for action, member, checkable in mirrors:
+            action.setEnabled(member.isEnabled())
+            if checkable:
+                action.setChecked(member.isChecked())
+
     def _make_collapsed_group_button(
         self,
         title: str,
@@ -7684,52 +7798,16 @@ class TransformDataDialog(QDialog):
         )
 
         menu = QMenu(button)
-        mirrors: list[tuple[QAction, QToolButton, bool]] = []
-        for member, entry in group_buttons:
-            label = str(
-                entry.get("menu_label")
-                or " ".join(member.text().replace("&&", "&").split())
-                or entry.get("tooltip", "")
-            )
-            shown = label.replace("&", "&&")
-            member_menu = member.menu()
-            if member_menu is not None:
-                submenu = menu.addMenu(shown)
-                if (
-                    member.popupMode() == QToolButton.ToolButtonPopupMode.MenuButtonPopup
-                    and label not in [a.text().replace("&&", "&") for a in member_menu.actions()]
-                ):
-                    submenu.addAction(shown).triggered.connect(
-                        lambda _checked=False, target=member: target.click()
-                    )
-                for member_action in member_menu.actions():
-                    submenu.addAction(member_action)
-                mirrors.append((submenu.menuAction(), member, False))
-                continue
-            action = menu.addAction(shown)
-            action.setToolTip(str(entry.get("tooltip", "")))
-            action.setCheckable(member.isCheckable())
-            action.triggered.connect(
-                lambda _checked=False, target=member: target.click()
-            )
-            mirrors.append((action, member, member.isCheckable()))
+        members: list[tuple[QToolButton, dict[str, Any]]] = []
+        self._wire_member_menu(menu, members, group_buttons)
+        # A group right of this one that is also collapsed adds its commands here (see _make_ribbon_page).
+        def fold_group(folded_title: str, more: list[tuple[QToolButton, dict[str, Any]]], target: QMenu = menu) -> None:
+            # the folded group is listed under its own title, so its name is still reachable
+            submenu = target.addMenu(folded_title)
+            submenu.pq_mirrors = target.pq_mirrors
+            self._add_members_to_menu(submenu, members, more)
 
-        def refresh_command_menus() -> None:
-            # UX5.4: the column-command menus grey their items by the selected column's type, when the menu opens
-            for member, entry in group_buttons:
-                if entry.get("menu_state") and member.menu() is not None:
-                    entry["menu_state"](member.menu())
-
-        def sync_states() -> None:
-            for action, member, checkable in mirrors:
-                action.setEnabled(member.isEnabled())
-                if checkable:
-                    action.setChecked(member.isChecked())
-
-        menu.aboutToShow.connect(refresh_command_menus)
-        menu.aboutToShow.connect(sync_states)
-        sync_states()
-        menu.setToolTipsVisible(True)
+        button.pq_fold_into = fold_group
         button.setMenu(menu)
         return button
 
@@ -7762,14 +7840,45 @@ class TransformDataDialog(QDialog):
             return
         margins = row.contentsMargins()
         fixed = margins.left() + margins.right() + 2
-        full_widths: list[int] = []
+
+        def group_width(item: dict[str, Any], extras_shown: bool) -> int:
+            # UX7.3 r2: "extra" buttons leave a group first; the group is measured with or without them.
+            for member in item["extras"]:
+                member.setVisible(extras_shown)
+            more = item["more"]
+            if more is not None:
+                if extras_shown and more.parent() is not None:
+                    item["grid"].removeWidget(more)
+                    more.hide()
+                    more.setParent(None)
+                elif not extras_shown and more.parent() is None:
+                    more.setParent(item["group"])
+                    more.setMinimumSize(0, 0)
+                    more.setMaximumSize(16777215, 16777215)
+                    more.ensurePolished()
+                    more.setFixedSize(self._fit_ribbon_button_size(more, QSize(0, 23)))  # sized under the group's style
+                    item["grid"].addWidget(more, *more.pq_slot)
+                    more.show()
+            item["grid"].invalidate()
+            item["group"].layout().invalidate()
+            separator = item["separator"]
+            separator_width = separator.sizeHint().width() if separator is not None else 0
+            return item["group"].sizeHint().width() + separator_width
+
+        full_widths = [group_width(item, True) for item in items]
         collapsed_widths: list[int] = []
         for item in items:
             separator = item["separator"]
             separator_width = separator.sizeHint().width() if separator is not None else 0
-            full_widths.append(item["group"].sizeHint().width() + separator_width)
             collapsed_widths.append(item["collapsed"].width() + separator_width)
         total = fixed + sum(full_widths)
+        for index in range(len(items) - 1, -1, -1):
+            if total <= available:
+                break
+            if items[index]["extras"]:
+                narrower = group_width(items[index], False)
+                total -= full_widths[index] - narrower
+                full_widths[index] = narrower
         collapsed_indexes: set[int] = set()
         for index in range(len(items) - 1, -1, -1):
             if total <= available:
@@ -7779,10 +7888,17 @@ class TransformDataDialog(QDialog):
                 continue
             collapsed_indexes.add(index)
             total -= saving
+            following = index + 1
+            if following in collapsed_indexes and items[following]["fold"]:
+                # the group after this one folds into this one's dropdown: its own button goes
+                total -= collapsed_widths[following]
         for index, item in enumerate(items):
             collapsed = index in collapsed_indexes
+            folded = collapsed and item["fold"] and (index - 1) in collapsed_indexes
             item["group"].setVisible(not collapsed)
-            item["collapsed"].setVisible(collapsed)
+            item["collapsed"].setVisible(collapsed and not folded)
+            if item["more"] is not None and collapsed and item["more"].parent() is not None:
+                item["more"].hide()
         row.activate()
 
     def _ribbon_icon(self, entry: dict[str, Any]):
@@ -7884,6 +8000,7 @@ class TransformDataDialog(QDialog):
             "powerQueryTransformTrigonometryButton": "math_symbols",
             "powerQueryAddTrigonometryButton": "math_symbols",
             "powerQueryAddStandardButton": "math_symbols",
+            "powerQueryRibbonMoreButton": "apps",
         }
         label_icons = {
             "advanced editor": "code",

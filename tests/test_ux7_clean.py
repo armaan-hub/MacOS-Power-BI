@@ -850,3 +850,86 @@ def test_clear_sort_and_clear_filter_are_on_after_a_sort_and_a_filter(app) -> No
         assert dialog._steps == []
     finally:
         dialog.reject()
+
+
+# ---- UX7.3 r2: the new buttons must not push the older ones out of a narrow ribbon (regression: D22 and j03 on the 800 px editor)
+OLD_ADD_COLUMN_BUTTONS = ["powerQueryAddDateButton", "powerQueryAddTimeButton", "powerQueryAddRoundingButton",
+                          "powerQueryAddExtractButton", "powerQueryCommand_merge_columns"]
+NEW_ADD_COLUMN_BUTTONS = ["powerQueryAddStandardButton", "powerQueryAddStatisticsButton", "powerQueryAddScientificButton",
+                          "powerQueryAddInformationButton", "powerQueryAddTrigonometryButton"]
+
+
+def _page_buttons(dialog, tab):
+    from PySide6.QtWidgets import QWidget
+    for index in range(dialog.ribbon_tabs.count()):
+        if dialog.ribbon_tabs.tabText(index) == tab:
+            dialog.ribbon_tabs.setCurrentIndex(index)
+            return dialog.ribbon_tabs.widget(index)
+    raise AssertionError(tab)
+
+
+def _narrow_dialog(app, width):
+    dialog = TransformDataDialog(_candidate())
+    dialog.resize(width, 760)
+    dialog.show()
+    app.processEvents()
+    return dialog
+
+
+def _visible(page, name):
+    button = page.findChild(QToolButton, name)
+    return button is not None and button.isVisibleTo(page) and button.isVisible()
+
+
+def test_narrow_add_column_keeps_the_old_buttons_and_lists_the_new_ones_under_more(app) -> None:
+    dialog = _narrow_dialog(app, 806)  # the width at which the older Add Column groups exactly fill the ribbon
+    try:
+        page = _page_buttons(dialog, "Add Column")
+        for name in OLD_ADD_COLUMN_BUTTONS:
+            assert _visible(page, name), name
+        more = page.findChild(QToolButton, "powerQueryRibbonMoreButton")
+        assert more is not None and more.isVisible()
+        listed = {a.text() for a in more.menu().actions()}
+        assert listed == {"Standard", "Statistics", "Scientific", "Information", "Trigonometry"}
+        assert not any(_visible(page, name) for name in NEW_ADD_COLUMN_BUTTONS)
+        # the More menu runs the same command menus (Standard > Multiply is the real action of the real button)
+        standard = next(a for a in more.menu().actions() if a.text() == "Standard")
+        assert [a.text() for a in standard.menu().actions()] == [a.text() for a in dialog.findChild(
+            QToolButton, "powerQueryAddStandardButton").menu().actions()]
+    finally:
+        dialog.reject()
+
+
+def test_wide_add_column_shows_every_new_button_and_no_more_button(app) -> None:
+    dialog = _narrow_dialog(app, 1600)
+    try:
+        page = _page_buttons(dialog, "Add Column")
+        for name in OLD_ADD_COLUMN_BUTTONS + NEW_ADD_COLUMN_BUTTONS:
+            assert _visible(page, name), name
+        assert page.findChild(QToolButton, "powerQueryRibbonMoreButton") is None
+        dialog.resize(806, 760)  # narrow again, then wide again: the buttons come back
+        app.processEvents()
+        assert page.findChild(QToolButton, "powerQueryRibbonMoreButton") is not None
+        dialog.resize(1600, 760)
+        app.processEvents()
+        assert all(_visible(page, name) for name in NEW_ADD_COLUMN_BUTTONS)
+        assert page.findChild(QToolButton, "powerQueryRibbonMoreButton") is None
+    finally:
+        dialog.reject()
+
+
+def test_narrow_transform_keeps_the_text_buttons_and_folds_number_column_into_the_dropdown(app) -> None:
+    dialog = _narrow_dialog(app, 806)
+    try:
+        page = _page_buttons(dialog, "Transform")
+        for name in ("powerQueryCommand_uppercase_text", "powerQueryCommand_lowercase_text", "powerQueryCommand_trim_text"):
+            assert _visible(page, name), name
+        dropdowns = [b for b in page.findChildren(QToolButton, "powerQueryRibbonCollapsedGroup") if b.isVisible()]
+        assert [b.property("groupTitle") for b in dropdowns] == ["Rows and Functions"]  # Number Column has no button of its own
+        top = {a.text(): a for a in dropdowns[0].menu().actions()}
+        assert "Reverse Rows" in top and "Number Column" in top
+        assert {a.text() for a in top["Number Column"].menu().actions()} == {"Statistics", "Trigonometry", "Information", "Scientific"}
+        reverse = dialog.ribbon_command_buttons["reverse_rows"]
+        assert reverse is not None
+    finally:
+        dialog.reject()

@@ -125,6 +125,11 @@ class RibbonLayoutTests(unittest.TestCase):
                 for button in page.findChildren(QToolButton, "powerQueryRibbonCollapsedGroup"):
                     if button.isVisible():
                         shown.append(_flatten(button.text()))
+                        # UX7.3 r2: a collapsed group may list the collapsed group after it as a submenu under its own title
+                        shown.extend(
+                            _flatten(a.text()) for a in button.menu().actions()
+                            if a.menu() is not None and a.text() in titles
+                        )
                 with self.subTest(width=width, tab=tab):
                     self.assertEqual(sorted(_flatten(t) for t in titles),
                                      sorted(_flatten(t) for t in shown))
