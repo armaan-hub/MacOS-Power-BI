@@ -1452,3 +1452,7 @@ Open: Navigator Name column width, sweep c20 / c21 depth, hard-coded paths in th
 ## 13.237 UX6.5 Slicer styles (2026-12-20, iteration 553)
 Vertical list / Tile / Dropdown, Single select, Select all, Search, number and date Between (two boxes + slider, saved slicerRange) with Format pane Slicer settings; Format pane combo width-0 bug fixed (affects the generic Format card layout); gate PASSED third run (117481 pytest, 831798 Power BI answers DIFF 0, 240 journeys); slicer sweep 97 PASS / 1 GAP (S03, also on fix37) / 0 CRASH.
 Open: combo text clipped, Select all / Search toggles drawn as empty boxes, light palette not re-themed in the driver, Between stores every value as a pick; details in HANDOFF.md iteration 553.
+
+## 13.238 UX6.6 Drill down / up (2026-12-20, iteration 554)
+Date hierarchy (Year, Quarter, Month, Day) and multi-field X-axis hierarchy with Drill up, Drill down mode, Go to next level, Expand all down one level in the visual header; saved keys drillLevel/drillPath/drillMode/drillExpanded; large table refuses with a message; sweep S17 35 checks PASS; gate PASSED on the second run (first run: one bare-controller KeyError fixed in round 2).
+Open: pie/donut/treemap drill, 5 SHOULDs (drill up to level 0 on a large table, Jan vs January, glyph contrast, hand-edited path); details in HANDOFF.md iteration 554.
