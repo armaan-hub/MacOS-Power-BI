@@ -1460,3 +1460,7 @@ Open: pie/donut/treemap drill, 5 SHOULDs (drill up to level 0 on a large table, 
 ## 13.239 UX6.7 Analytics pane lines (2026-12-20, iteration 555)
 Constant / Average / Min / Max / Median / Percentile lines on column, bar, line and scatter and a Trend line (least squares) on line and scatter, with colour, style and data label; saved key analyticsLines; lines follow slicers and filters, also on the large-table path; empty-state text for types without lines; sweep rows S18 (49 checks) and tests/test_ux6_analytics.py (21 tests); Power BI rules from docs, not measured.
 Open: Trend on column and bar, light-theme PNGs, pixel tests for line and bar value lines; details in HANDOFF.md iteration 555.
+
+## 13.240 UX6.8 final sweeps (2026-12-20, iteration 556)
+Transfer 190/0/0, clean 586/1/0 (0 after the e15 expectation fix), charts 3168/22/0, screens counts equal to UX4.8; 0 CRASH, 0 PASS -> GAP in the app.
+Fixes: clean_sweep e15 (UX6.1 CL-003 tick order) and ui_charts scatter S1 (UX6.1 CG-010 one point per Details/Legend value); tools and docs only, Thinker PASS, no gate (no app code).
