@@ -1475,3 +1475,7 @@ No app code changed, no gate (tools, tests, docs only); Thinker re-derived 9 jou
 ## 13.244 UX7.2 defects a daily user meets first (2026-12-20, iteration 559)
 Slicer Format pane text and switches, dialog tick boxes, Navigator Name column, drill up to the top and click on a drilled label (controller.py, Main.qml, import_preview_dialog.py), large-table second-value-field notice; `tests/test_ux7_defects.py`. Core journeys 35/43 (81.4 %); full gate PASS (117,565 pytest, 0 DIFF, journeys 240 PASS).
 D09 and D29 were journey-flow corrections (listed apart, Thinker signed off); the D34 Total row was taken out (rule 4); open: J-D27, J-D35, J-D38, J-D34 (NEEDS-PBI-CHECK), OI-012, OI-039 to OI-043.
+
+## 13.245 UX7.3 clean commands still missing (2026-12-20, iteration 560)
+Reverse Rows, Statistics, Standard, Scientific, Information, Trigonometry, Fixed decimal / Percentage types, Date Only and the clock Date Filters built on measured functions (branch ux7-3-clean-commands, 8 commits + 6 round-2 commits, merged fast-forward); sweep inventory PASS 7 -> 34, MISSING 9 -> 5, DISABLED 33 -> 19; ribbon folds new Add Column buttons into a More menu at narrow widths.
+Gate: pytest 117,723 passed, Power BI answer replay 831,798 (DIFF 0, CRASH 0), journeys 240 PASS. Open: OI-044..OI-054 in OPEN_ITEMS.md.
