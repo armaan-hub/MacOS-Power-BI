@@ -647,10 +647,11 @@ _PIE_LEGEND_SYNC_TYPES = frozenset({
 _VALUE_SORTED_TYPES = frozenset({"column", "stackedColumn", "stackedBar", "bar100", "column100", "bar", "funnel", "treemap", "pie", "donut"})  # UX6.1: pie, donut (a measure on them was sorted by label)
 # UX4.6: the visual types whose rows follow the saved "sort_by" / "sort_order" (Sort axis menu in the visual header)
 _USER_SORTABLE_TYPES = frozenset({"column", "bar", "line", "area", "pie", "donut", "stackedColumn", "stackedBar", "bar100", "column100"})
-# UX6.6: the chart types with an X-axis hierarchy that the drill buttons walk (Power BI: pie, donut, treemap drill on Legend / Group; not built)
+# UX6.6: the chart types with an axis hierarchy that the drill buttons walk (UX7.4: pie, donut, treemap too)
 _DRILL_TYPES = frozenset({
     "column", "bar", "line", "area", "stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100",
     "lineClusteredColumn", "lineStackedColumn",
+    "pie", "donut", "treemap",  # UX7.4: a pie's / donut's Legend and a treemap's X-axis (its Category) walk the same hierarchy
 })
 _SORT_BY_CHOICES = frozenset({"value", "category"})
 _SORT_ORDER_CHOICES = frozenset({"desc", "asc"})
@@ -26087,7 +26088,8 @@ class StudioController(QObject):
         if visual.get("type") not in _DRILL_TYPES:
             return None
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
-        bindings = [_visual_well_binding([item], bound_table_id) for item in (visual.get("fields", {}).get("X-axis") or [])]
+        axis_well = "Legend" if visual.get("type") in {"pie", "donut"} else "X-axis"  # UX7.4: a pie's category is its Legend
+        bindings = [_visual_well_binding([item], bound_table_id) for item in (visual.get("fields", {}).get(axis_well) or [])]
         if not bindings or any(b is None or b[0] != bound_table_id or _visual_measure_name(b[1]) for b in bindings):
             return None
         columns = [b[1] for b in bindings if b]
@@ -26166,7 +26168,11 @@ class StudioController(QObject):
             return None
         found = self._drill_levels(visual)
         if found is None:
-            self._set_status("Drill down needs a Date field or two or more fields in the X-axis.")
+            well = "Legend" if visual.get("type") in {"pie", "donut"} else "X-axis"
+            self._set_status(
+                f"Drill down needs a Date field in the {well}." if well == "Legend"
+                else "Drill down needs a Date field or two or more fields in the X-axis."
+            )
             return None
         levels, years = found
         return visual, levels, drill.state_of(visual, levels, years)

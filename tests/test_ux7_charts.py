@@ -319,3 +319,155 @@ def test_ui_c_treemap_groups_by_category_and_colours_by_legend(tmp_path: Path) -
     finally:
         win.close()
         _restore_light()
+
+
+# ---- Part D: drill down / up on pie, donut, treemap -------------------------------------------------------------------
+from datetime import date
+
+DR_ROWS = [
+    ("2023-02-10", 10), ("2023-05-03", 5), ("2023-05-20", 7), ("2023-11-30", 3), ("2023-12-05", 6),
+    ("2024-01-15", 4), ("2024-02-28", 8), ("2024-04-01", 1), ("2024-04-09", 2), ("2024-08-22", 6), ("2024-12-31", 9),
+]
+
+
+def _qtr(d: date) -> str:
+    return f"Qtr {(d.month - 1) // 3 + 1}"
+
+
+def _plain_dates(label, keep=lambda d: True) -> dict[str, float]:
+    out: dict[str, float] = defaultdict(float)
+    for when, sales in DR_ROWS:
+        day = date.fromisoformat(when)
+        if keep(day):
+            out[label(day)] += sales
+    return dict(out)
+
+
+def _drill_chart(tmp_path: Path, v_type: str) -> StudioController:
+    controller = _csv_controller(tmp_path, "Date,Sales", DR_ROWS)
+    controller.add_visual(v_type, "lines", 40, 40, 520, 340)
+    controller.add_field_to_well("Legend" if v_type in {"pie", "donut"} else "X-axis", "Date")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.selectVisual("lines")
+    return controller
+
+
+def _totals(controller: StudioController) -> dict[str, float]:
+    return {row["label"]: float(row["value"]) for row in controller.visualSeries("lines")}
+
+
+@pytest.mark.parametrize("v_type", ["pie", "donut", "treemap"])
+def test_d_drill_walks_the_date_hierarchy_on_pie_donut_and_treemap(tmp_path: Path, v_type: str) -> None:
+    controller = _drill_chart(tmp_path, v_type)
+    state = controller.visualDrillState("lines")
+    assert state["available"] is True and state["levelName"] == "Year"
+    assert _totals(controller) == _plain_dates(lambda d: str(d.year))  # before any drill: as it drew
+    controller.drillToNextLevel()
+    assert _totals(controller) == _plain_dates(_qtr)
+    controller.drillExpandAll()  # from Quarter: down to Month, labels joined
+    assert controller.visualDrillState("lines")["levelName"] == "Month"
+    controller.drillUp()
+    controller.drillUp()
+    assert controller.visualDrillState("lines")["levelName"] == "Year"
+    assert "drillLevel" not in controller._drill_visual("lines")  # back at the first level: no drill keys saved
+    # Drill down mode: a click on a member drills into it and filters to its rows
+    controller.setDrillMode(True)
+    controller.toggle_cross_filter("lines", "2023")
+    assert controller.visualDrillState("lines")["levelName"] == "Quarter"
+    assert _totals(controller) == _plain_dates(_qtr, lambda d: d.year == 2023)
+    assert controller._cross_filters == {}
+
+
+def test_d_pie_without_a_date_has_no_drill_and_says_so(tmp_path: Path) -> None:
+    controller = _csv_controller(tmp_path, "Region,Sales", [("N", 1), ("S", 2)])
+    controller.add_visual("pie", "lines", 40, 40, 520, 340)
+    controller.add_field_to_well("Legend", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.selectVisual("lines")
+    assert controller.visualDrillState("lines")["available"] is False
+    controller.drillToNextLevel()
+    assert "Date field in the Legend" in controller.statusMessage
+
+
+def test_d_treemap_drills_over_two_category_fields(tmp_path: Path) -> None:
+    rows = [("N", "a", 1), ("N", "b", 2), ("S", "a", 4), ("S", "c", 8)]
+    controller = _csv_controller(tmp_path, "Region,Shop,Sales", rows)
+    controller.add_visual("treemap", "lines", 40, 40, 520, 340)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("X-axis", "Shop")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.selectVisual("lines")
+    assert _totals(controller) == {"N": 3.0, "S": 12.0}
+    controller.setDrillMode(True)
+    controller.toggle_cross_filter("lines", "S")
+    assert controller.visualDrillState("lines")["levelName"] == "Shop"
+    assert _totals(controller) == {"a": 4.0, "c": 8.0}  # only the S rows, split by the second field
+    controller.drillUp()
+    assert _totals(controller) == {"N": 3.0, "S": 12.0}
+
+
+@pytest.mark.parametrize("v_type", ["pie", "donut"])
+def test_ui_d_header_buttons_and_a_click_on_a_slice_drill_the_pie(tmp_path: Path, v_type: str) -> None:
+    import math
+
+    from PySide6.QtCore import QPoint, QPointF
+    from PySide6.QtTest import QTest
+
+    controller = _drill_chart(tmp_path, v_type)
+    win = _Win(controller)
+    try:
+        for name in ("visualHeader_drillUp", "visualHeader_drillMode", "visualHeader_drillNext", "visualHeader_drillExpand"):
+            assert win.find(name) is not None, name
+        assert not win.find("visualHeader_drillUp").isEnabled()
+        win.click("visualHeader_drillNext")
+        assert _totals(controller) == _plain_dates(_qtr)
+        win.click("visualHeader_drillUp")
+        assert _totals(controller) == _plain_dates(lambda d: str(d.year))
+        for palette in ("dark", "light"):
+            win.shot(f"drill_{v_type}_year", palette)
+        # Drill down mode, then a real click inside the first slice (2023 = 31 of 61)
+        win.click("visualHeader_drillMode")
+        assert controller.visualDrillState("lines")["mode"] is True
+        canvas = win.find("chartCanvas_lines")
+        card = win.card()
+        geometry = ux6._card_call(card, "pieGeometry", canvas.width(), canvas.height())
+        share = _plain_dates(lambda d: str(d.year))["2023"] / sum(v for _, v in DR_ROWS)
+        angle = -math.pi / 2 + share * math.pi  # the middle of the first slice (it starts at 12 o'clock and runs clockwise)
+        radius = geometry["radius"] * (0.75 if v_type == "donut" else 0.6)
+        point = canvas.mapToScene(QPointF(geometry["centerX"] + radius * math.cos(angle), geometry["centerY"] + radius * math.sin(angle)))
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(int(point.x()), int(point.y())))
+        win.settle(0.5)
+        assert controller.visualDrillState("lines")["levelName"] == "Quarter"
+        assert _totals(controller) == _plain_dates(_qtr, lambda d: d.year == 2023)
+        for palette in ("dark", "light"):
+            win.shot(f"drill_{v_type}_2023", palette)
+    finally:
+        win.close()
+        _restore_light()
+
+
+def test_ui_d_treemap_header_buttons_and_a_click_on_a_rectangle(tmp_path: Path) -> None:
+    from PySide6.QtCore import QPoint, QPointF
+    from PySide6.QtTest import QTest
+
+    controller = _drill_chart(tmp_path, "treemap")
+    win = _Win(controller)
+    try:
+        win.click("visualHeader_drillNext")
+        assert _totals(controller) == _plain_dates(_qtr)
+        win.click("visualHeader_drillUp")
+        win.click("visualHeader_drillMode")
+        canvas = win.find("chartCanvas_lines")
+        card = win.card()
+        tiles = ux6._card_call(card, "treemapLayout", [dict(r) for r in _prop(card, "series")], 38, 9, canvas.width() - 46, canvas.height() - 34)  # the paint's plot: left 38, top 9, right 8, bottom 25
+        tile = next(t for t in tiles if t["label"] == "2024")
+        point = canvas.mapToScene(QPointF(tile["x"] + tile["width"] / 2, tile["y"] + tile["height"] / 2))
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(int(point.x()), int(point.y())))
+        win.settle(0.5)
+        assert controller.visualDrillState("lines")["levelName"] == "Quarter"
+        assert _totals(controller) == _plain_dates(_qtr, lambda d: d.year == 2024)
+        for palette in ("dark", "light"):
+            win.shot("drill_treemap_2024", palette)
+    finally:
+        win.close()
+        _restore_light()
