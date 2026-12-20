@@ -1448,3 +1448,7 @@ Open: cell preview pane test and PNG, dialog checkbox tick, sort / filter on Rec
 ## 13.236 UX6.4 Data transfer leftovers DT-016..DT-020 (2026-12-20, iteration 552)
 SQLite tick tree, Excel Tables and defined names (Kind column), refresh that loses a typed column fails and keeps data, http for loopback only, Source + Navigation steps for new Parquet / JSON / XML / SQLite imports; transfer sweep PASS 190 / GAP 0 (was 172 / 11); Gate PASSED first run (117436 pytest, 831798 Power BI answers DIFF 0, 240 journeys).
 Open: Navigator Name column width, sweep c20 / c21 depth, hard-coded paths in the new test, dark Navigator PNG; details in HANDOFF.md iteration 552.
+
+## 13.237 UX6.5 Slicer styles (2026-12-20, iteration 553)
+Vertical list / Tile / Dropdown, Single select, Select all, Search, number and date Between (two boxes + slider, saved slicerRange) with Format pane Slicer settings; Format pane combo width-0 bug fixed (affects the generic Format card layout); gate PASSED third run (117481 pytest, 831798 Power BI answers DIFF 0, 240 journeys); slicer sweep 97 PASS / 1 GAP (S03, also on fix37) / 0 CRASH.
+Open: combo text clipped, Select all / Search toggles drawn as empty boxes, light palette not re-themed in the driver, Between stores every value as a pick; details in HANDOFF.md iteration 553.
