@@ -1471,3 +1471,7 @@ Source journeys 284 steps PASS (dark + light), frozen app 142 PASS (dark), .dmg 
 ## 13.243 UX7.1 daily-use journeys and OPEN_ITEMS.md (2026-12-20, iteration 558)
 New `tools/daily_journeys.py` + `tools/daily/*.py` (43 core journeys, `DAILY_USE_JOURNEYS.md`): core journeys 33/43 (76.7 %), report.json per run; `OPEN_ITEMS.md` holds 86 rows (OPEN 64, NEEDS-PBI-CHECK 10, FIXED 9, DECIDED-KEEP 3), 10 of them J-Dnn rows for the failing journeys.
 No app code changed, no gate (tools, tests, docs only); Thinker re-derived 9 journeys by hand; 3 doc MUSTs fixed by the Runner, 5 SHOULDs open.
+
+## 13.244 UX7.2 defects a daily user meets first (2026-12-20, iteration 559)
+Slicer Format pane text and switches, dialog tick boxes, Navigator Name column, drill up to the top and click on a drilled label (controller.py, Main.qml, import_preview_dialog.py), large-table second-value-field notice; `tests/test_ux7_defects.py`. Core journeys 35/43 (81.4 %); full gate PASS (117,565 pytest, 0 DIFF, journeys 240 PASS).
+D09 and D29 were journey-flow corrections (listed apart, Thinker signed off); the D34 Total row was taken out (rule 4); open: J-D27, J-D35, J-D38, J-D34 (NEEDS-PBI-CHECK), OI-012, OI-039 to OI-043.
