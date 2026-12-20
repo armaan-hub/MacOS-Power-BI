@@ -1525,6 +1525,8 @@ def run_menu_cases(qt, files: dict[str, Path], report: Report, only: set[str] | 
         return 0
     from unittest.mock import patch
 
+    from PySide6.QtWidgets import QDialog
+
     from analytics_studio.local_table_dialogs import _PowerQueryConditionDialog
 
     def walk(menu, prefix=""):
@@ -1548,6 +1550,11 @@ def run_menu_cases(qt, files: dict[str, Path], report: Report, only: set[str] | 
                "Date ISO": [p for p, en in walk(probe._menu_for("filter", "Date ISO")) if en]}
     probe.close()
     n = 0
+
+    def _accept_clock_dialog(dialog) -> int:
+        if dialog.objectName() == "dateClockFilterDialog":
+            return 1
+        raise AssertionError(f"unexpected modal dialog in a menu case: {dialog.objectName() or type(dialog).__name__}")
 
     def fake_exec(dialog) -> int:
         date = "yyyy" in str(dialog.findChildren(__import__("PySide6.QtWidgets", fromlist=["QLineEdit"]).QLineEdit)[0].placeholderText())
@@ -1577,7 +1584,9 @@ def run_menu_cases(qt, files: dict[str, Path], report: Report, only: set[str] | 
         elif surface.startswith("header filter menu (Date ISO)"):
             c.prep = lambda e: (e.select("Date ISO"), e.datatype("date"))
         started = time.monotonic()
-        with patch.object(_PowerQueryConditionDialog, "exec", new=fake_exec):
+        # UX7.8: Date Filters > In the Next... / In the Previous... (UX7.3 D) open a plain modal QDialog (dateClockFilterDialog) that was not
+        # stubbed, so the sweep blocked in QDialog.exec for ever at hf29. It is accepted here with its defaults (1 day), the way OK does.
+        with patch.object(_PowerQueryConditionDialog, "exec", new=fake_exec), patch.object(QDialog, "exec", new=_accept_clock_dialog):
             run_case(qt, c, files, report)
         n += 1
         print(f"{cid} {surface}: {path}: {time.monotonic() - started:.1f}s", flush=True)
