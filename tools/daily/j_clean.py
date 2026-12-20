@@ -398,8 +398,31 @@ def d24(d, ctx):
 
 @journey("D25", "Append Queries of two tables with the same columns", "clean")
 def d25(d, ctx):
-    with ctx.step("append"):
-        not_probed(ctx, "the Append Queries dialog was not probed")
+    from daily.ui import load_file, select_table
+    first = data.orders(20, seed=7)
+    second = data.orders(15, seed=9, start_id=101)
+    data.write_csv(ctx.data / "orders_a.csv", data.ORDER_HEADER, first)
+    data.write_csv(ctx.data / "orders_b.csv", data.ORDER_HEADER, second)
+    with ctx.step("load_both_and_open_editor"):
+        load_file(d, ctx.data / "orders_a.csv")
+        load_file(d, ctx.data / "orders_b.csv")
+        common.click_named(d, "ribbonTab_Home")
+        d.click("name=ribbonCommand_data.transform")
+        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
+    with ctx.step("append_queries"):
+        common.click_tab(d, "Home")
+        menu(d, 3, "Append Queries")
+        d.wait("visible", "text=Create query", timeout=30)
+        ctx.shot()
+        d.click("class=QPushButton text=Create query")
+        d.wait("gone", "text=Create query", timeout=30)
+        d.wait("idle")
+        apply_close(d)
+    with ctx.step("appended_rows"):
+        view = data_view(d, "Append query")
+        ctx.check(view.total_rows == len(first) + len(second), f"{view.page_range!r}, expected {len(first) + len(second)} rows")
+        ids = [r[0] for r in view.rows]
+        ctx.check(ids == [r[0] for r in first][:len(ids)], f"OrderId {ids[:5]}")
 
 
 @journey("D26", "Fill Down on a column with gaps", "clean")
