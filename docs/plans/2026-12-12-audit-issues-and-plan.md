@@ -866,3 +866,89 @@ UX6.P Power BI answer check (VM not cleared), bookmarks / selection / sync slice
 new cards and the 11 placeholder visuals (P1), drill through and report page tooltips (rest of P5), gridlines / snap to grid / lock objects, export to PDF,
 DAX query view / TMDL (P7), .pbix (P8), Column From Examples, Invoke Custom Function, Trigonometry / Scientific / Information columns, CH-012/013 ribbon,
 CH-018 scatter halo, hover tooltips not screenshotted, and every CL / CG / DT row UX6.9 still lists as OPEN.
+
+## 18. Stage UX7: one measure of done, every open item in one list, defects before commands before features (plan 13.242, Team-Planner, 2026-12-20)
+Input: the user (2026-12-18): plan with Opus beside the running work, no gap between stages; the strategist review of 2026-12-19
+(`/Users/armaan/pbi_scratch/STRATEGY_REVIEW_2026-12-19.md`, errors E1-E12, pending lists A/B/C, method rules 1-12). Written while UX6.9 (close-out, new
+.dmg) runs; fix37 at 8ed13e60 (UX6.8 records). UX7 follows the review's rules the user has not put to a decision: 1 (daily-use journeys = the only
+percent), 4 (measure, do not guess; without the VM), 5 (no "DONE (partial)"; OPEN_ITEMS.md), 6 (honest sweep counts), 7 (baselines with reasons, list to
+the user), 9 (A before B before C), 10 (user defects become journey steps first), 12 (records every merge). NOT followed, because they need a user decision
+that has not been given: D-A real-screen runs, D-B the Power BI answer check in the VM, D-C gate skip for UI-only tasks. The gate rule stays the UX6.8 one:
+no gate only when tools, tests and docs alone change.
+Queue: `briefs/queue_ux7.txt` (9 tasks, one fresh Sonnet Runner each), chained by the head right after UX6.9. Shared run rules: `briefs/UX7_RUNBLOCK.md`
+(part of every brief). The last task ends `RESULT: REPLAN` on purpose. No question to the user anywhere; every decision is taken below.
+
+### 18.1 Budgets and deadlines (if the queue starts 2026-12-20 13:30 +04, right after UX6.9 (started 10:22, budget 3 h), and each task uses its full budget)
+| Task | What the user will see | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|
+| UX7.1 Daily-use journeys + OPEN_ITEMS.md (no app code, no gate) | one number: core journeys passing P/43; one list of every open item | 3 h | Dec 20 13:30 | 16:30 | driver-gap journeys (logged FAIL), area counts |
+| UX7.2 Defects a daily user meets first (list A) | failing core journeys fixed; large table shows every value field or says it does not (E11); slicer Format pane, Expand dialog, Navigator, drill fixed | 3 h | 16:30 | 19:30 | contrast item, test hygiene, 4th journey |
+| UX7.3 Missing Power Query commands (list B) | Reverse Rows, Statistics, Standard, Scientific, Information, Trigonometry, Fixed decimal and Percentage types, Date Only, Date Filters | 4 h | 19:30 | 23:30 | part E, Trigonometry, clock Date Filters |
+| UX7.4 Chart wells and commands (list B) | Trend on column/bar, combo secondary axis, waterfall Breakdown, treemap Legend, drill on pie/donut/treemap | 3 h | 23:30 | Dec 21 02:30 | ribbon / scatter looks, treemap drill, treemap Legend |
+| UX7.5 Report formatting (list B) | colour Rules, Field value, icons; readable default colours; header on hover; Sort by another field; table header sort; Filters pane | 3 h | 02:30 | 05:30 | Filters pane / Model buttons, icons, Sort by another field |
+| UX7.6 Multi-row card + Card (new) (list C) | one row per Region with its totals; a card with several callout tiles | 3 h | 05:30 | 08:30 | type switch, tile layout, store values (refusal instead) |
+| UX7.7 Drill through (list C) | right-click a bar > Drill through > detail page filtered; Back; Keep all filters | 3 h | 08:30 | 11:30 | Keep all filters, pie / matrix sources, store values |
+| UX7.8 Sweeps + daily journeys re-run, honest counts | counts with app fixes and expectation changes apart; N/A table read once; CRASH / regressions fixed | 3 h | 11:30 | 14:30 | UI chart pass |
+| UX7.9 Close-out, .dmg, journeys on the packaged app, check list (RESULT: REPLAN) | fresh .dmg, core percent on source and packaged app, check list with re-accepted baselines and the "needs a Power BI answer check" list | 2.5 h | 14:30 | 17:00 | frozen j01-j08 run |
+Total 27.5 h of budget; at the UX6 pace (1 to 2.2 h a task) the stage ends about Dec 21 06:00 (guess). If UX7.1-UX7.3 overrun: cut UX7.7 first, then
+UX7.6, then UX7.5 part D/E; never cut UX7.1, UX7.2, UX7.8 or UX7.9; never extend a task. Gates PARITY_WORKERS=6 PARITY_REPLAY_WORKERS=4, alone; nothing
+beside a gate; no step runs two gates.
+
+### 18.2 Code facts checked for this plan (fix37 8ed13e60, read only with `git show` / `git grep`; re-find drifted lines)
+- Journeys: tools/studio_journeys.py (8 journeys j01-j08, pixel baselines, `--app` for the frozen app), helpers tools/journeys/common.py, synthetic.py,
+  driver tools/studio_drive.py. The daily journeys reuse them and add no pixel baselines.
+- Open ids by last status (docs/audits on fix37): UI-021/023/024/026/028 CHANGED (not FIXED); CH-008/012/013/018 CHANGED, CH-019 one light theme by design;
+  DT-009, DT-010 KEPT (need the Power BI answer check), DT-006/008 fixed from docs; CL-003 and CL-018 fixed from docs/guess (need the check); CL-004,
+  CL-007 rest, CL-009 rest, CL-010, CL-012, CL-013, CL-014, CL-015, CL-022 OPEN; CG-005 OPEN (planner kept: locked BLANK1 tests), CG-012, CG-015 OPEN,
+  CG-016 partly; CG-002 store path draws the first value field only, silently (E11).
+- Measured answers exist for every M function UX7.3 wires (`git grep -l -F <fn> -- 'tests/*answers*.json'`: Table.ReverseRows 5 files, Number.Sqrt 6,
+  Number.Power 5, Number.Log10 2, Number.Factorial 2, Number.Sin 1, Number.IsEven 2, Number.Sign 2, List.StandardDeviation 9, List.Median 10,
+  List.NonNullCount 8, DateTime.Date 2, Text.Length 16, Json.Document 7, Percentage.Type 5, Currency.Type 7, Date.IsInPreviousNYears / IsInYearToDate /
+  IsInCurrentMonth 1 each). The engine has `_reverse_rows` (m_engine/table_fns.py :1186, :4970) but no ribbon command; transformations.py has no
+  fixed_decimal / percentage convert type.
+- Not built (0 grep hits in analytics_studio): Breakdown well, secondary axis, multiRowCard, drillthrough, tooltip pages, icon sets, button slicer, field
+  parameters. Bookmarks, Selection pane, Sync slicers, Performance analyzer are ribbon labels with `available: false` (Main.qml ~:725-745).
+  "Card (new)" in the gallery (Main.qml ~:4904) is the old one-field card (`_SINGLE_FIELD_WELLS` "Fields:card").
+- Built since plan 11.2 was written: conditional formatting background / font / data bars (analytics_studio/conditional_format.py, UX4.7), visual
+  header Focus / Show as table / Sort (UX4.6), slicer styles (UX6.5), drill down / up (analytics_studio/drill.py, UX6.6), analytics lines
+  (analytics_studio/analytics_lines.py, trend on line and scatter only, UX6.7), nested JSON/XML cells (UX6.3).
+- UX6 SHOULDs a user sees on screen (HANDOFF iterations 551-555): slicer Format combos clipped ("Dropdov"), Select all / Search toggles drawn as empty
+  boxes, Expand dialog checkbox without a tick, Navigator Name column cut ("Sales..."), Drill up to level 0 makes a large table refuse, cross-filter on a
+  drilled label empties other visuals, Expand all glyph 4.2:1.
+- The app has one light theme (UX1.8); the driver's --palette flag does not re-theme, so "dark" and "light" PNGs are the same picture (UX6.5-UX6.8 Thinkers).
+
+### 18.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+1. The measure: 43 core journeys (import 9, cleaning 17, model and DAX 4, report 12, files 1), listed in the UX7.1 coder brief, frozen for UX7. Feature
+   journeys (F01 multi-row card, F02 drill through) are counted apart, so new features cannot raise the core percent. Journeys assert values computed in
+   plain Python and save PNGs; no pixel baselines (avoids E6). They are not added to the gate in UX7 (about 15 to 25 min with 3 jobs, guess); each task
+   runs the journeys it names, UX7.1 / UX7.8 / UX7.9 run all.
+2. OPEN_ITEMS.md lives at the repo root (public: synthetic wording only); statuses OPEN / NEEDS-PBI-CHECK / DECIDED-KEEP / FIXED <commit>. Every RESULT
+   line names the ids it moved there; "partial" is no longer written.
+3. Rule 4 without the VM: a value must come from plain Python or a measured answer file; an unmeasured value, order or default is not coded (NEEDS-PBI-CHECK).
+   Command and step names for the new UX7.3 commands follow the app's own pattern and are ONE NEEDS-PBI-CHECK line (labels only; their values are measured).
+   Concretely not coded: combo secondary-axis default, waterfall max breakdowns / Other bucket, icon default thresholds, colour-scale range across the
+   whole field, the Back button visual Power BI adds on drill through, the date slicer default style (CG-012), Age (needs a duration type).
+4. List C picks: Multi-row card + Card (new) (UX7.6) and Drill through (UX7.7). Not picked: button slicer (the UX6.5 Tile style already gives buttons),
+   report page tooltips (hover is not screenshotted reliably offscreen; an open item), bookmarks + selection pane (needs a state-capture design; two
+   tasks; next stage).
+5. Coder: Sonnet fixer from round 1 (UX7 assumption of the 2026-12-16 user decision; the user may revert by a head NOTE). HARD STOP: no round 3 unless a
+   failing gate test or a crash blocks the merge.
+6. Gate: full gate when analytics_studio/ or packaging/ changes; no gate only for tools / tests / docs-only branches (UX7.1, UX7.8 without fixes, UX7.9).
+7. Baselines: only j01-j08 named in each brief, after the Thinker read old/new/diff, one line each in briefs/UX7_baselines.md; UX7.9 hands the list to the user.
+8. The .dmg is built once, at UX7.9, and the core journeys run against the packaged app there (rule 2 in part; a mid-stage .dmg is not planned because no
+   user-reported defect is queued; if the head adds one, the brief NOTE asks for a build after that task).
+
+### 18.4 Strongest objection and answer
+Objection: the 43 journeys are written by the same team that wrote the app, from docs, with no Power BI measurement; a high percent may still mean
+"agrees with ourselves", and the steps a real user takes may differ. Answer: true, and not fixable without D-A/D-B. What UX7 does about it: expected values
+are computed outside the app from the synthetic rows (so a wrong sum, a lost row or a silent refusal fails); any value only Power BI can tell is
+NEEDS-PBI-CHECK, not counted as PASS; the percent is reported next to the NEEDS-PBI-CHECK count; UX7.9 hands the user that list for decision D-B.
+Second objection: OPEN_ITEMS.md duplicates the audit files. Answer: the audits keep the detail; OPEN_ITEMS.md is one line per id so the Runner and the
+user read one file (rule 5), and every Runner updates it in the records commit.
+
+### 18.5 Open list carried (not planned in UX7)
+UX6.P Power BI answer check (VM not cleared; the NEEDS-PBI-CHECK rows are its input), bookmarks / selection pane / sync slicers (P4), report page
+tooltips, button slicer, field and what-if parameters (P6), DAX query view / TMDL (P7), .pbix (P8, decide only), more connectors (PDF, web tables, Access,
+ODBC), the 11 placeholder and 8 absent visuals, Column From Examples, Invoke Custom Function, Duration type and Age, DAX tail (E7: 70 known wrong values,
+35,528 refused), Linux run (E12), the old `/Users/armaan/Power BI tool` working tree (E8, user's folder, not touched), and every row OPEN_ITEMS.md still
+lists after UX7.9.
