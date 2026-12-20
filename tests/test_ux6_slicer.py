@@ -15,10 +15,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QSettings
+from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication
 
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
+
+QQuickStyle.setStyle("Basic")  # at import time, before any other test file can load QML under the native style (a later setStyle is ignored)
 
 ROWS = [
     ("North", "P1", "2024-01-05", 10, 100.5),
