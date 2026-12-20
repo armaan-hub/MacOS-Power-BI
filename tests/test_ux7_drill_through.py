@@ -271,6 +271,43 @@ def test_b_save_and_reopen_on_a_target_page_shows_the_page_unfiltered(tmp_path: 
     assert _card_total(reopened) == _text(_sales())
 
 
+# ---- Part C: a large table (store) -----------------------------------------------------------------------------------
+def test_c_a_large_table_goes_through_the_page_filter_route_or_says_why_not(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    detail_id = _build_report(controller)
+    asked: list[object] = []
+
+    class Route:
+        class RouteRefusal:  # noqa: D106
+            def __init__(self, message: str) -> None:
+                self.message = message
+
+        verdict: object = None
+
+        @classmethod
+        def route_filter_context(cls, project, filters, candidates=None):  # noqa: ANN001
+            asked.append(filters)
+            return cls.verdict
+
+    controller._store_tables_loaded = lambda: True  # type: ignore[method-assign]
+    controller._dax_route = lambda: Route  # type: ignore[method-assign]
+    controller._store_s1 = lambda: True  # type: ignore[method-assign]
+    Route.verdict = Route.RouteRefusal("The filter on Region cannot be used on a large table yet.")
+    assert controller.drillThrough("by region", "North", detail_id) is False
+    assert controller.statusMessage == "The filter on Region cannot be used on a large table yet."
+    assert not controller.drillThroughActive and controller.activePageIndex == 0
+    assert asked[-1] == [drill_through.value_filter(controller._active_model_table_id(), "Region", ["North"])]
+    Route.verdict = ("[Region] = \"North\"",)
+    assert controller.drillThrough("by region", "North", detail_id) is True
+    assert controller.drillThroughActive
+    filters, refusal = controller._store_filter_list(None)
+    assert refusal == "" and filters[-1] == drill_through.value_filter(controller._active_model_table_id(), "Region", ["North"])
+    controller._store_s1 = lambda: False  # type: ignore[method-assign]
+    controller.drillThroughBack()
+    assert controller.drillThrough("by region", "North", detail_id) is False
+    assert "large" in controller.statusMessage.lower() or "Drill through" in controller.statusMessage
+
+
 # ---- the real window (offscreen), real mouse buttons ------------------------------------------------------------------
 def _items(root):
     yield root

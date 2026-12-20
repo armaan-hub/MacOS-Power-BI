@@ -97,13 +97,14 @@ SHAPES = {
     "S12": "type switch from a clustered column", "S13": "with a Legend field (Channel, 3 values)",
 }
 FILE_OF = {"S01": "base", "S02": "base", "S03": "dates", "S04": "negatives", "S05": "blanks", "S06": "one_row", "S07": "many", "S08": "long",
-           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base", "S16": "base", "S17": "dates", "S18": "base", "S19": "base", "S20": "base"}
+           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base", "S16": "base", "S17": "dates", "S18": "base", "S19": "base", "S20": "base", "S21": "base"}
 # UX6.2 S14: a Small multiples field (Region) on every type that has the well; one row per type, not part of the 13-shape grid (SHAPES), no UI pass
 SM_SHAPE = "S14"
 SS_SHAPE = "S16"  # UX6.5: one row per slicer style (tile, dropdown, single select, select all, search, between number, between date); in-process only
 DR_SHAPE = "S17"  # UX6.6: drill down / up on a date axis (2 years) and on two X-axis fields; in-process only
 AL_SHAPE = "S18"  # UX6.7: Analytics pane lines (constant, average, min, max, median, percentile, trend); in-process only
 UX74_SHAPE = "S19"  # UX7.4: trend line on column / bar, combo secondary axis, waterfall Breakdown, treemap Legend, drill on pie / treemap; in-process only
+UX77_SHAPE = "S21"  # UX7.7: drill through from a data point to a detail page (values, Keep all filters on / off, Back); in-process only
 UX76_SHAPE = "S20"  # UX7.6: Multi-row card and a card with several fields (one callout tile per field); in-process only
 PB_SHAPE = "S15"  # UX6.2 Part B rows: stacked combo axis, pie legend with two fields (NEW-9), scatter round ticks (NEW-11)
 SM_TYPES = ["column", "bar", "line", "stackedColumn", "stackedBar", "column100", "bar100", "area", "stackedArea", "area100",
@@ -302,6 +303,12 @@ def build_cases() -> list[Case]:
     cases.append(Case("multiRowCard", UX76_SHAPE, [("Fields", "Region"), ("Fields", "Sales"), ("Fields", "Units")], variant="switch_keeps_fields"))
     cases.append(Case("card", UX76_SHAPE, [("Fields", "Sales"), ("Fields", "Cost"), ("Fields", "Units")], variant="tiles"))
     cases.append(Case("card", UX76_SHAPE, [("Fields", "Sales"), ("Fields", "Units")], variant="follows_slicer"))
+    for t in ("column", "bar", "pie", "donut"):  # S21 (UX7.7)
+        cases.append(Case(t, UX77_SHAPE, [("Legend" if t in ("pie", "donut") else "X-axis", "Region"), ("Y-axis", "Sales")], variant="values"))
+    cases.append(Case("column", UX77_SHAPE, [("X-axis", "Region"), ("Y-axis", "Sales")], variant="keep_on"))
+    cases.append(Case("column", UX77_SHAPE, [("X-axis", "Region"), ("Y-axis", "Sales")], variant="keep_off"))
+    cases.append(Case("table", UX77_SHAPE, [("Fields", "Region"), ("Fields", "Sales")], variant="values"))
+    cases.append(Case("matrix", UX77_SHAPE, [("Rows", "Region"), ("Values", "Sales")], variant="values"))
     for t in ALL_TYPES:  # S12: type switch from a clustered column of S01
         cases.append(Case(t, "S12", [], variant="switch"))
     return cases
@@ -1074,6 +1081,8 @@ def run_inprocess(files: dict[str, Path], cases: list[Case], report: Report, tmp
                     case_ux74(env, case, report)
                 elif case.shape == UX76_SHAPE:
                     case_ux76(env, case, report)
+                elif case.shape == UX77_SHAPE:
+                    case_ux77(env, case, report)
                 else:
                     check_case_inprocess(env, case, report, ui_charts.MESSAGES, cross=case.shape in ("S01", "S13", "S03", "S05", "S07") or case.type_id in ("slicer", "card"))
             except Exception as exc:  # noqa: BLE001 - a sweep reports, it does not stop
@@ -1425,6 +1434,68 @@ def case_ux76(env: Env, case: Case, r: Report) -> None:
     pix = env.measure(card)
     picture = "" if pix["ink"] > ink_floor(t) else env.save_crop(case.id)
     r.check("ux76_drawn", pix["ink"] > ink_floor(t), f"ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""), "the visual is drawn")
+
+
+# ------------------------------------------------------------------ S21: drill through to a detail page (UX7.7)
+
+def case_ux77(env: Env, case: Case, r: Report) -> None:
+    """UX7.7 rows. Expected figures: plain Python on the CSV rows (the detail page's card is the Sales sum of the rows of the clicked Region,
+    and, with Keep all filters on, of the source slicer's Product too). NEEDS-PBI-CHECK: whether Keep all filters is on by default, and
+    what the right-click menu shows for a point that no page takes."""
+    c, v = env.controller, case.variant
+    env.clear()
+    source_id = c._active_page_id
+    title, _offered, refused = env.add(case)
+    r.check("ux77_fields", not refused, "; ".join(refused) or "the wells took their fields", "the source visual is built before the page is opened")
+    c.add_visual("slicer", "Pick", 700, 40, 260, 300)
+    c.add_field_to_well("Fields", "Product")
+    pick = sorted({row["Product"] for row in env.rows if row["Product"]})[0]
+    keep_all = v != "keep_off"
+    if v in ("keep_on", "keep_off"):
+        c.toggle_cross_filter("Pick", pick)
+    c.add_page()
+    target_id = c._active_page_id
+    try:
+        c.add_visual("card", "Detail total", 20, 20, 240, 140)
+        c.add_field_to_well("Fields", "Sales")
+        c.setActivePage([p["id"] for p in c.pages].index(source_id))  # a page tab leaves no visual selected
+        c.setActivePage([p["id"] for p in c.pages].index(target_id))
+        r.check("ux77_setup", c.addDrillThroughField("Region"), "Region added to the Drill through well", "a page takes the fields dragged into its Drill through well")
+        if not keep_all:
+            c.setDrillThroughKeepAll(False)
+        c.setActivePage([p["id"] for p in c.pages].index(source_id))
+        if v in ("keep_on", "keep_off"):
+            c.toggle_cross_filter("Pick", pick)  # leaving the page cleared the pick: choose it again
+        if case.type_id in ("table", "matrix"):
+            labels = [str(row["category"]) for row in (c.visualMatrixData(title) if case.type_id == "matrix" else c.visualTableData(title))["rows"] if row.get("category")]
+        else:
+            labels = [str(row["label"]) for row in c.visualSeries(title)]
+        r.check("ux77_labels", bool(labels), f"{len(labels)} data points: {labels[:6]}", "the source visual has data points to right-click")
+        bad: list[str] = []
+        for label in labels:
+            if label == "(Blank)":
+                continue
+            targets = c.drillThroughTargets(title, label)
+            if [t["id"] for t in targets] != [target_id]:
+                bad.append(f"{label}: menu pages {targets}")
+                continue
+            kept = (lambda row, g=label: row["Region"] == g and (not keep_all or v == "values" or row["Product"] == pick))  # noqa: E731
+            want = measure_total(env.rows, kept)
+            if not c.drillThrough(title, label, target_id):
+                bad.append(f"{label}: refused ({c.statusMessage})")
+                continue
+            got = str(c.visualCardData("Detail total").get("value", ""))
+            shown = num(got.replace("\u2014", ""))
+            if shown is None or abs(shown - want) > 0.011:
+                bad.append(f"{label}: detail card {got}, plain-Python {want:g}")
+            if not c.drillThroughBack() or c._active_page_id != source_id:
+                bad.append(f"{label}: Back did not return to the source page")
+        r.check("ux77_values", not bad, "; ".join(bad[:4]) or f"{len(labels)} points: the detail card is the plain-Python Sales sum of the clicked value"
+                + ("" if v == "values" else (", with the source slicer kept" if keep_all else ", without the source slicer")),
+                "drill through filters the detail page to the clicked value; Keep all filters carries the source filters")
+    finally:
+        c.delete_page(target_id)
+        c.setActivePage([p["id"] for p in c.pages].index(source_id))
 
 
 # ------------------------------------------------------------------ S18: Analytics pane lines (UX6.7)
