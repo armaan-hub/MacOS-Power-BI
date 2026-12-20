@@ -155,3 +155,13 @@ def test_two_numbers_and_feature_alias(tmp_path):
     loaded = json.loads((tmp_path / "report.json").read_text())
     assert loaded["summary"]["core_43"]["total"] == 2 and loaded["summary"]["core_n"]["total"] == 4
     assert last[1] == f"DAILY JOURNEYS: core-43 1/2 (50 %); core-N 2/4 (50 %) PASS, 2 FAIL, out {tmp_path}"
+
+
+def test_registry_has_the_58_core_and_the_two_feature_journeys():
+    import daily.journeys  # noqa: F401  (registers every journey)
+
+    ids = set(core.REGISTRY)
+    assert {f"D{n:02d}" for n in range(1, 59)} <= ids
+    assert {"F01", "F02"} <= ids
+    assert {j for j in ids if core.is_core(j)} == {f"D{n:02d}" for n in range(1, 59)}
+    assert sum(1 for j in ids if core.is_core_43(j)) == 43

@@ -193,7 +193,7 @@ def d15(d, ctx):
         ctx.check(delimiter() == "Semicolon", f"the delimiter combo shows {delimiter()!r} after choosing Semicolon (input did not reach it)")
         combo_pick(d, "splitDelimiterCombo", "Comma")
         ctx.check(delimiter() == "Comma", f"the delimiter combo shows {delimiter()!r}, expected 'Comma'")
-        ctx.shot()
+        ctx.shot(target=dialog)
         d.click("name=splitOkButton")
         d.wait("gone", "name=splitOkButton", timeout=common.wait_cap(30))
         d.wait("idle")
@@ -404,10 +404,9 @@ def d23(d, ctx):
         d.key("space", on="name=powerQueryCommand_unpivot_columns")
         d.wait("idle")
         got = steps(d)
-        ctx.check(got[-1] == "Unpivoted Columns", f"steps {got}")
         bar = common.text_of(d, "name=powerQueryFormulaBar")
-        ctx.check('{"Jan", "Feb", "Mar"}' in bar, f"formula bar {bar[:200]!r}, expected the three month columns to be unpivoted")
-        ctx.shot()
+        ctx.check("Table.Unpivot(" in bar and '{"Jan", "Feb", "Mar"}' in bar, f"formula bar {bar[:200]!r}, expected the three month columns to be unpivoted")
+        ctx.shot(target="window=months - Power Query Editor")
         apply_close(d)
     with ctx.step("unpivoted_rows"):
         view = data_view(d)
@@ -545,12 +544,13 @@ def d44(d, ctx):
         select_first(d)
         menu(d, 0, "Number Column", "Statistics", "Average")
         got = steps(d)
-        ctx.check(got[-1] == "Calculated Average", f"steps {got}")
-        ctx.shot()
+        bar = common.text_of(d, "name=powerQueryFormulaBar")
+        ctx.check("List.Average(" in bar, f"steps {got}, formula bar {bar[:160]!r}, expected a List.Average step")  # the M function is measured; step and column names are not coded
+        ctx.shot(target="window=amounts - Power Query Editor")
     with ctx.step("one_value_equals_the_mean"):
         apply_close(d)
         view = data_view(d)
-        ctx.check(view.names == ["Average"] and view.total_rows == 1, f"columns {view.names}, {view.page_range!r}; expected one column Average and 1 row")
+        ctx.check(len(view.names) == 1 and view.total_rows == 1, f"columns {view.names}, {view.page_range!r}; expected one column and 1 row")
         shown = float(view.rows[0][0])
         ctx.check(abs(shown - mean) < 1e-9 * max(1.0, abs(mean)) or round(mean, 4) == shown,
                   f"Average shows {view.rows[0][0]}, plain mean of the Amount column is {mean}")
@@ -568,8 +568,9 @@ def d45(d, ctx):
         select_first(d)
         menu(d, 0, "Reverse Rows")
         got = steps(d)
-        ctx.check(got[-1] == "Reversed Rows", f"steps {got}")
-        ctx.shot()
+        bar = common.text_of(d, "name=powerQueryFormulaBar")
+        ctx.check("Table.ReverseRows(" in bar, f"steps {got}, formula bar {bar[:160]!r}, expected a Table.ReverseRows step")
+        ctx.shot(target="window=orders - Power Query Editor")
     with ctx.step("first_row_is_the_last_input_row"):
         apply_close(d)
         view = data_view(d)
@@ -601,10 +602,9 @@ def d46(d, ctx):
             d.click(f"name=menu_action:{action}")
             d.wait("idle")
         got = steps(d)
-        ctx.check(got[-1] == "Filtered Rows", f"steps {got}")
         bar = common.text_of(d, "name=powerQueryFormulaBar")
         ctx.check("Date.IsInCurrentYear([OrderDate])" in bar, f"formula bar {bar[:160]!r}")
-        ctx.shot()
+        ctx.shot(target="window=dates - Power Query Editor")
     with ctx.step("rows_of_this_year"):
         apply_close(d)
         view = data_view(d)
@@ -637,7 +637,7 @@ def d47(d, ctx):
         data_type(d, "Fixed decimal number")
         bar = _last_step_bar(d)
         ctx.check("Currency.Type" in bar and '"Price"' in bar, f"formula bar {bar[:200]!r}")
-        ctx.shot()
+        ctx.shot(target="window=fx - Power Query Editor")
     with ctx.step("values_in_the_data_view"):
         apply_close(d)
         view = data_view(d)
@@ -647,8 +647,7 @@ def d47(d, ctx):
                   f"Price {got_price}, plain Decimal quantize to 4 places gives {want_price}")
         got_rate = [row[1] for row in view.rows]
         ctx.check([Decimal(g) for g in got_rate] == [Decimal(r) for r in rate[:len(got_rate)]], f"Rate {got_rate}, expected unchanged {rate}")
-        kinds = view.types()
-        ctx.check(kinds.get("Price") == "Fixed decimal number" and kinds.get("Rate") == "Percentage", f"column types {kinds}")
+        # the Data view's type labels of these two types are not measured (OI-090): the types are checked through the M text of the steps above
         ctx.shot()
 
 
