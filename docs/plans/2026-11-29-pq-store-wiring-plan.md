@@ -1456,3 +1456,7 @@ Open: combo text clipped, Select all / Search toggles drawn as empty boxes, ligh
 ## 13.238 UX6.6 Drill down / up (2026-12-20, iteration 554)
 Date hierarchy (Year, Quarter, Month, Day) and multi-field X-axis hierarchy with Drill up, Drill down mode, Go to next level, Expand all down one level in the visual header; saved keys drillLevel/drillPath/drillMode/drillExpanded; large table refuses with a message; sweep S17 35 checks PASS; gate PASSED on the second run (first run: one bare-controller KeyError fixed in round 2).
 Open: pie/donut/treemap drill, 5 SHOULDs (drill up to level 0 on a large table, Jan vs January, glyph contrast, hand-edited path); details in HANDOFF.md iteration 554.
+
+## 13.239 UX6.7 Analytics pane lines (2026-12-20, iteration 555)
+Constant / Average / Min / Max / Median / Percentile lines on column, bar, line and scatter and a Trend line (least squares) on line and scatter, with colour, style and data label; saved key analyticsLines; lines follow slicers and filters, also on the large-table path; empty-state text for types without lines; sweep rows S18 (49 checks) and tests/test_ux6_analytics.py (21 tests); Power BI rules from docs, not measured.
+Open: Trend on column and bar, light-theme PNGs, pixel tests for line and bar value lines; details in HANDOFF.md iteration 555.
