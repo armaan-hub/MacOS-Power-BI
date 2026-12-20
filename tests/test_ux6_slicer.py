@@ -258,7 +258,8 @@ class _Window:
         point = item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint()
         QTest.mouseClick(self.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(point.x(), point.y()))
         QTest.keyClick(self.window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
-        QTest.keyClicks(self.window, text)
+        for character in text:
+            QTest.keyClick(self.window, character)
         if press_enter:
             QTest.keyClick(self.window, Qt.Key.Key_Return)
         self.settle(0.3)
@@ -335,3 +336,238 @@ def test_a_ui_single_select_and_select_all_with_clicks(tmp_path: Path) -> None:
     finally:
         win.close()
         apply_simulated_palette(_qapp(), "light")
+
+
+# ---- B: Between for numbers and dates ----
+
+def _between(controller: StudioController, field: str, title: str = "Range") -> str:
+    _slicer(controller, field, title)
+    controller.selectVisual(title)
+    controller.set_visual_property("slicerStyle", "Between")
+    assert controller.slicerSettings(title)["style"] == "between", controller.statusMessage
+    return title
+
+
+@pytest.mark.parametrize("field,col,low,high", [
+    ("Qty", 3, "3", "7"),
+    ("Qty", 3, "6", "6"),
+    ("Sales", 4, "15.25", "100.5"),
+    ("Sales", 4, "20", "75"),
+])
+def test_b_number_range_chart_total_equals_the_python_total(tmp_path: Path, field: str, col: int, low: str, high: str) -> None:
+    """Between keeps the values from the first box to the second, both ends included (from docs, not measured)."""
+    controller = _controller(tmp_path)
+    _chart(controller)
+    title = _between(controller, field)
+    assert controller.set_slicer_range(title, low, high), controller.statusMessage
+    want = _want(lambda r: float(low) <= r[col] <= float(high))
+    assert want  # the range really keeps rows
+    assert _approx(_totals(controller, "Totals"), want)
+    saved = _visual(controller, title)["slicerRange"]
+    assert set(saved) == {"min", "max"}
+    assert float(saved["min"]) == float(low) and float(saved["max"]) == float(high)
+
+
+@pytest.mark.parametrize("low,high", [
+    ("2024-03-01", "2024-06-30"),
+    ("2024-12-01", "2024-12-31"),
+    ("2024-01-05", "2024-01-05"),
+    ("2024-03-02", "2024-03-14"),  # no order between these days
+])
+def test_b_date_range_chart_total_equals_the_python_total(tmp_path: Path, low: str, high: str) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller)
+    title = _between(controller, "OrderDate")
+    assert controller.set_slicer_range(title, low, high), controller.statusMessage
+    want = _want(lambda r: date.fromisoformat(low) <= date.fromisoformat(r[2]) <= date.fromisoformat(high))
+    assert _approx(_totals(controller, "Totals"), want)
+
+
+def test_b_an_empty_range_removes_the_filter(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller)
+    title = _between(controller, "Qty")
+    assert controller.set_slicer_range(title, "3", "4")
+    assert not _approx(_totals(controller, "Totals"), _want(lambda r: True))
+    assert controller.set_slicer_range(title, "", "")
+    assert "slicerRange" not in _visual(controller, title)
+    assert _approx(_totals(controller, "Totals"), _want(lambda r: True))
+
+
+def test_b_one_open_end_runs_to_the_end_of_the_values(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller)
+    title = _between(controller, "Qty")
+    assert controller.set_slicer_range(title, "7", "")
+    assert _approx(_totals(controller, "Totals"), _want(lambda r: r[3] >= 7))
+    assert controller.set_slicer_range(title, "", "4")
+    assert _approx(_totals(controller, "Totals"), _want(lambda r: r[3] <= 4))
+
+
+@pytest.mark.parametrize("low,high,message", [
+    ("9", "3", "after its end"),
+    ("abc", "3", "number"),
+    ("1", "x", "number"),
+])
+def test_b_bad_ranges_are_refused_and_nothing_changes(tmp_path: Path, low: str, high: str, message: str) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller)
+    title = _between(controller, "Qty")
+    assert controller.set_slicer_range(title, "3", "7")
+    before = _totals(controller, "Totals")
+    assert controller.set_slicer_range(title, low, high) is False
+    assert message in controller.statusMessage
+    assert _approx(_totals(controller, "Totals"), before)
+    assert _visual(controller, title)["slicerRange"] == {"min": "3", "max": "7"}
+
+
+def test_b_a_range_that_holds_no_value_leaves_no_rows(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller)
+    title = _between(controller, "Qty")
+    assert controller.set_slicer_range(title, "20", "30")
+    assert _totals(controller, "Totals") == {}
+
+
+def test_b_bad_date_text_is_refused(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    title = _between(controller, "OrderDate")
+    assert controller.set_slicer_range(title, "March", "2024-06-30") is False
+    assert "YYYY-MM-DD" in controller.statusMessage
+
+
+def test_b_two_slicers_and_a_range_filter_together(tmp_path: Path) -> None:
+    """A Between slicer and a list slicer of the same page both filter the chart (rows that pass both)."""
+    controller = _controller(tmp_path)
+    _chart(controller)
+    _slicer(controller, "Product", "Product slicer")
+    controller.toggle_cross_filter("Product slicer", "P1")
+    title = _between(controller, "Qty")
+    assert controller.set_slicer_range(title, "3", "7")
+    assert _approx(_totals(controller, "Totals"), _want(lambda r: r[1] == "P1" and 3 <= r[3] <= 7))
+
+
+def test_b_slider_positions_become_the_range(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller)
+    title = _between(controller, "OrderDate")
+    start, end = date(2024, 3, 1).toordinal(), date(2024, 6, 30).toordinal()
+    assert controller.slicer_range_from_slider(title, float(start), float(end))
+    assert _visual(controller, title)["slicerRange"] == {"min": "2024-03-01", "max": "2024-06-30"}
+    assert _approx(_totals(controller, "Totals"), _want(lambda r: date(2024, 3, 1) <= date.fromisoformat(r[2]) <= date(2024, 6, 30)))
+
+
+def test_b_ui_the_two_boxes_and_the_slider_drive_the_chart(tmp_path: Path) -> None:
+    """Real window: type 3 and 7 into the two boxes (real keys), then click the slider track; the chart follows each time."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtTest import QTest
+
+    from analytics_studio.drive.palettes import apply_simulated_palette
+
+    controller = _controller(tmp_path)
+    _chart(controller)
+    title = _between(controller, "Qty")
+    win = _Window(controller)
+    try:
+        sid = _slicer_id(controller, title)
+        assert win.find("slicerFrom_" + sid) is not None and win.find("slicerTo_" + sid) is not None
+        win.type_into("slicerFrom_" + sid, "3")
+        win.type_into("slicerTo_" + sid, "7")
+        assert controller.slicerSettings(title)["rangeMin"] == "3" and controller.slicerSettings(title)["rangeMax"] == "7"
+        assert _approx(_totals(controller, "Totals"), _want(lambda r: 3 <= r[3] <= 7))
+        for palette in ("dark", "light"):
+            win.shot("between_boxes", palette)
+        # a click on the slider track at 50 % moves the nearer handle there
+        slider = win.find("slicerRange_" + sid)
+        assert slider is not None
+        point = slider.mapToScene(QPointF(slider.width() * 0.5, slider.height() / 2)).toPoint()
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(point.x(), point.y()))
+        win.settle(0.4)
+        saved = _visual(controller, title)["slicerRange"]
+        low, high = float(saved["min"]), float(saved["max"])
+        assert (low, high) != (3.0, 7.0)
+        assert _approx(_totals(controller, "Totals"), _want(lambda r: low <= r[3] <= high))
+    finally:
+        win.close()
+        apply_simulated_palette(_qapp(), "light")
+
+
+# ---- B: the same range on a large table (the store path) ----
+
+def _large_rows() -> list[tuple[str, int, str, float]]:
+    import random
+
+    rnd = random.Random(20261220)
+    base = date(2024, 1, 1)
+    out = []
+    for _ in range(1200):
+        out.append((
+            ["North", "South", "East", "West"][rnd.randrange(4)],
+            rnd.randrange(0, 12),
+            date.fromordinal(base.toordinal() + rnd.randrange(0, 90)).isoformat(),
+            rnd.randrange(100, 100000) / 100,
+        ))
+    return out
+
+
+@pytest.fixture(scope="module")
+def large_controller(tmp_path_factory):
+    from tests.test_controller_dax_route_app import import_store_controller
+
+    _qapp()
+    folder = tmp_path_factory.mktemp("ux6_slicer_large")
+    rows = _large_rows()
+    path = folder / "sales.csv"
+    path.write_text("region,qty,order_date,amount\n" + "".join(f"{r[0]},{r[1]},{r[2]},{r[3]:.2f}\n" for r in rows), encoding="utf-8")
+    controller, _store = import_store_controller(path, folder)
+    assert controller.create_measure("Sum Amount", "SUM(sales[amount])") is True, controller.statusMessage
+    controller.add_visual("column", "By region", 0, 0, 400, 300)
+    controller.add_field_to_well("X-axis", "region")
+    controller.add_field_to_well("Y-axis", "__dax_measure__:Sum Amount")
+    yield controller, rows
+    controller._close_project_store()
+
+
+def _large_totals(controller: StudioController) -> dict[str, float]:
+    controller._report_filter_context_cache.clear()
+    return {row["label"]: float(row["value"]) for row in controller.visualSeries("By region")}
+
+
+def _large_want(rows, keep) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for region, qty, day, amount in rows:
+        if keep(qty, day):
+            out[region] = out.get(region, 0.0) + float(f"{amount:.2f}")
+    return out
+
+
+def test_b_store_date_range_is_refused_with_the_date_filter_message_and_nothing_changes(large_controller) -> None:
+    """A date column cannot be filtered on a large table yet (the rule a click on a date slicer value already meets), so a Between
+    range on it is refused with that message: no range is saved and the chart keeps the unfiltered total."""
+    controller, rows = large_controller
+    assert controller._store_tables_loaded()
+    title = "Range order_date"
+    controller.add_visual("slicer", title, 700, 40, 260, 300)
+    controller.add_field_to_well("Fields", "order_date")
+    controller.selectVisual(title)
+    controller.set_visual_property("slicerStyle", "Between")
+    assert controller.slicerSettings(title)["style"] == "between", controller.statusMessage
+    assert controller.set_slicer_range(title, "2024-02-01", "2024-02-29") is False
+    assert "cannot be used on a large table yet" in controller.statusMessage
+    assert "slicerRange" not in _visual(controller, title)
+    assert controller.selectedCrossFiltersForVisual(title) == []
+    got = _large_totals(controller)
+    want = _large_want(rows, lambda qty, day: True)
+    assert got.keys() == want.keys() and all(abs(got[k] - want[k]) < 0.005 for k in got)
+    controller.remove_visual(_slicer_id(controller, title))
+
+
+def test_b_store_number_field_cannot_be_a_slicer_field_yet(large_controller) -> None:
+    """On a large table a slicer takes text, date or yes/no columns only (the existing grouping rule), so a number Between
+    slicer is refused with that message when its field is added."""
+    controller, _rows = large_controller
+    controller.add_visual("slicer", "Qty range", 700, 40, 260, 300)
+    controller.add_field_to_well("Fields", "qty")
+    assert "text, date or yes/no" in controller.statusMessage
+    assert not _visual(controller, "Qty range").get("fields")
+    controller.remove_visual(_slicer_id(controller, "Qty range"))

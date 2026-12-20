@@ -2601,6 +2601,8 @@ ApplicationWindow {
                                                         }
                                                         Text {
                                                             Layout.fillWidth: true
+                                                            Layout.preferredHeight: 22  // the visual header icons of a selected visual sit in this row
+                                                            verticalAlignment: Text.AlignVCenter
                                                             text: modelData.title
                                                             font.pixelSize: 11
                                                             color: "#485158"
@@ -2662,6 +2664,8 @@ ApplicationWindow {
                                                         ListView {
                                                             id: slicerList
                                                             objectName: "slicerList_" + String(modelData.id)
+                                                            property string visualTitle: slicerBody.visualTitle
+                                                            property var activeFilters: slicerBody.cfg.selected
                                                             visible: slicerBody.cfg.style === "list" || (slicerBody.cfg.style === "dropdown" && slicerBody.dropdownOpen)
                                                             Layout.fillWidth: true
                                                             Layout.fillHeight: true

@@ -25647,7 +25647,6 @@ class StudioController(QObject):
         return True
 
     # --- UX6.5: slicer styles (Vertical list, Tile, Dropdown, Between), Single select, Select all, Search. ---
-    _SLICER_STORE_RANGE_LIMIT = 2000
 
     @staticmethod
     def _slicer_style(visual: dict[str, Any]) -> str:
@@ -25668,13 +25667,14 @@ class StudioController(QObject):
 
     def _slicer_kind(self, visual: dict[str, Any]) -> str:
         """"number", "date" or "text": what the slicer's field holds (Between is offered for number and date fields only)."""
-        contexts = {str(table["id"]): table for table in self._measure_table_context()}
-        binding = self._visual_category_binding(visual, contexts)
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        binding = _visual_well_binding(visual.get("fields", {}).get("Fields", []), bound_table_id)
         column_type = ""
-        if binding is not None and binding[0] in contexts:
-            column_type = str(contexts[binding[0]].get("column_types", {}).get(binding[1], "text"))
-        elif binding is not None:
-            table = self._store_table()
+        if binding is not None:
+            table = next((
+                item for item in self._project.get("model", {}).get("tables", [])
+                if isinstance(item, dict) and binding[0] in {str(item.get("id", "")), str(item.get("source_id", ""))}
+            ), None)
             if table is not None:
                 column_type = str(table.get("column_types", {}).get(binding[1], "text"))
         if column_type in {"whole_number", "decimal_number", "fixed_decimal", "currency", "percentage"}:
@@ -25834,11 +25834,6 @@ class StudioController(QObject):
             return False
         inside = [label for number, label in keyed if low <= number <= high]
         if self._store_s1() and inside:
-            if len(inside) > self._SLICER_STORE_RANGE_LIMIT:
-                self._set_status(
-                    f"A Between range on a large table can hold at most {self._SLICER_STORE_RANGE_LIMIT:,} different values yet; narrow the range."
-                )
-                return False
             refusal = self._store_selection_refusal(title, inside[0])
             if refusal:
                 self._set_status(refusal)
