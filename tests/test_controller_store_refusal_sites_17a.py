@@ -30,6 +30,8 @@ CLASSIFIED: dict[str, str] = {
     "_create_saved_query": "refuse",
     "_create_reference_from_script": "refuse",
     "_cross_filter_source_of": "refuse",
+    "_drill_point": "refuse",  # UX7.7: drill through (new functions, a large table answers through the page-filter route)
+    "drillThrough": "refuse",
     "create_query_from_script": "refuse",
     "_generate_dynamic_visual_series_unsorted": "refuse",
     "_measure_dialog": "refuse",
@@ -192,6 +194,8 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "_create_saved_query": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_create_reference_from_script": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_cross_filter_source_of": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_drill_point": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "drillThrough": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_generate_dynamic_visual_series_unsorted": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_import_large": {"_store_tables_loaded": 2, "_large_data_refusal": 1},
     "_measure_dialog": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
