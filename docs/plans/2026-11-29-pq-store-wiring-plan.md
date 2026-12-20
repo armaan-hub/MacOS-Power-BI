@@ -1491,3 +1491,7 @@ Gate: pytest 117,779 passed, Power BI answer replay 831,798 (DIFF 0, CRASH 0), j
 ## 13.248 UX7.6 Multi-row card and Card (new) with several values (2026-12-20, iteration 563)
 Multi-row card (new type multiRowCard), Card (new) with one callout tile per field, Format pane callout size / name / layout, type switches keep fields, sweep rows S20, feature journey F01 (branch ux7-6-cards, 4 commits, merged fast-forward); Thinker PASS, no round 2.
 Gate: pytest 117,798 passed, Power BI answer replay 831,798 (DIFF 0, CRASH 0), real app 575 equal / 0 different, journeys 246 PASS. Open: OI-074 to OI-080 in OPEN_ITEMS.md.
+
+## 13.249 UX7.7 Drill through to a detail page (2026-12-20, iteration 564)
+Page setup (Drill through well, Keep all filters, saved as drillThrough), right click on a data point > Drill through > page with a drill-through filter, Back, large-table refusal, sweep rows S21, feature journey F02 (branch ux7-7-drill-through, 5 commits, merged fast-forward); Thinker NOT PASS round 1 with one MUST (rule 4 default) resolved by an OPEN row, no round 2.
+Gate: pytest 117,829 passed, Power BI answer replay 831,798 (DIFF 0, CRASH 0), real app 575 equal / 0 different, journeys 246 PASS. Open: OI-081 to OI-084 in OPEN_ITEMS.md.

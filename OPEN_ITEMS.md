@@ -1,6 +1,6 @@
 # OPEN_ITEMS
 
-Core daily journeys (UX7.2, light): 35/43 (81.4 %) PASS (UX7.1: 33/43; D09 and D29 flow corrections, D34 stays NEEDS-PBI-CHECK). UX7.3 re-ran D11, D12, D19, D22: 4/4 PASS; no full run (full run is UX7.8). Run `tools/daily_journeys.py`; list in `DAILY_USE_JOURNEYS.md`. UX7.4 re-ran D31, D33, D41, D42: 4/4 PASS; no full run.
+UX7.7 re-ran D36, D37, D38, D43 and F02: D36, D43, F02 PASS; D37 (J-D37 driver gap) and D38 (J-D38) fail as before, not worse; no full run. Core daily journeys (UX7.2, light): 35/43 (81.4 %) PASS (UX7.1: 33/43; D09 and D29 flow corrections, D34 stays NEEDS-PBI-CHECK). UX7.3 re-ran D11, D12, D19, D22: 4/4 PASS; no full run (full run is UX7.8). Run `tools/daily_journeys.py`; list in `DAILY_USE_JOURNEYS.md`. UX7.4 re-ran D31, D33, D41, D42: 4/4 PASS; no full run.
 
 By status: DECIDED-KEEP 4, FIXED 27, NEEDS-PBI-CHECK 26, OPEN 71 (total 128).
 By area: chart 35, chart-gaps 24, cleaning 27, data-transfer 13, dax 2, journey 12, process 6, ui 9.
@@ -140,3 +140,7 @@ Counts are recomputed from the table by that script. Where a SHOULD list is only
 | OI-078 | chart | UX7.6 Thinker SHOULD: no test covers a Blank/None region row, a DAX measure per row, several text fields beyond one case, or scroll then resize of the multi-row card; QML binding errors not checked | briefs/UX7_6_fix_r1.log; briefs/UX7_6_review.log | OPEN |
 | OI-079 | chart | UX7.6 Thinker SHOULD: a text column holding only numeric strings (e.g. an order id) is treated as a number and summed, not used as the row title; tile labels drop the aggregation ('Region 240' is a count, the old card said 'Count of Region') | briefs/UX7_6_fix_r1.log; briefs/UX7_6_review.log | OPEN |
 | OI-080 | chart | UX7.6: cards (old and new) use hard-coded light colours in dark mode (not new; same as the old card) | briefs/UX7_6_fix_r1.log; briefs/UX7_6_review.log | OPEN |
+| OI-081 | chart | UX7.7 NEEDS-PBI-CHECK: what is the Power BI default of the page setting "Keep all filters" on a new Drill through page? Ours is on (`analytics_studio/drill_through.py` DEFAULT_KEEP_ALL_FILTERS, switch on the page setup) | briefs/UX7_7_review.log (MUST, rule 4) | NEEDS-PBI-CHECK |
+| OI-082 | chart | UX7.7 NEEDS-PBI-CHECK: does Power BI add a Back button visual to a new drill-through page by default? Ours: a Back banner in the page header strip while the page is shown through drill through, NO button visual saved on the page | briefs/UX7_7_drill_through.md (Part A) | NEEDS-PBI-CHECK |
+| OI-083 | chart | UX7.7 Thinker SHOULD: Keep all filters carries page filters and cross filters (slicers on list values) but not a Between range slicer; no test covers it | briefs/UX7_7_review.log | OPEN |
+| OI-084 | chart | UX7.7 Thinker SHOULD: after Back the status bar still reads "Drill through to <page>: <field> is <value>"; large-table (store) path shows the existing refusal text, real drill-through values from the store are not built (cut item); a measure-only drill through, cross-report drill through and report page tooltips are not built (brief "not in this task") | briefs/UX7_7_review.log; briefs/UX7_7_drill_through.md | OPEN |
