@@ -6,7 +6,7 @@ import re
 
 from daily import data
 from daily.core import journey
-from daily.ui import qml_combo_pick, add_visual, card_texts, chart_back, chart_table, goto, load_file, num, parse_number
+from daily.ui import add_visual, card_texts, chart_back, chart_table, combo_pick, goto, load_file, num, parse_number, qml_combo_pick
 from journeys import common
 
 CHART_GAP = "the chart is a canvas (QQuickCanvasItem): its bar values, slice sizes and data labels are not exposed to the driver"
@@ -420,3 +420,308 @@ def d43(d, ctx):
         got = [parse_number(t) for t in card_texts(d)]
         ctx.check(got and abs(got[0] - want) < 1, f"card after reopen {card_texts(d)} vs plain sum {want}")
         ctx.shot()
+
+
+# ---- UX8.1: the UX7 chart and table features as daily journeys (D48-D54)
+def region_amount_rows(path, n: int = 200):
+    rows = data.write_orders_csv(path, n)
+    return rows, data.sum_by(rows, "Region", "Amount")
+
+
+def table_grid(d, name: str = "Table") -> list[list[dict]]:
+    """The table visual's cells by row: [{"text", "bg", "icon"}]. bg is the colour behind the text (the Rules / gradient colour), icon is True when a cellIcon is drawn."""
+    lines = common.text_of(d).splitlines()
+    grid: dict[int, dict[int, dict]] = {}
+    here = None
+    base = 0
+    for line in lines:
+        m = re.search(rf"#tableCell_{re.escape(name)}_(\d+)_(\d+) ", line)
+        if m:
+            here, base = (int(m.group(1)), int(m.group(2))), len(line) - len(line.lstrip())
+            grid.setdefault(here[0], {})[here[1]] = {"text": "", "bg": None, "icon": False}
+            continue
+        if here is None:
+            continue
+        if line.strip() and len(line) - len(line.lstrip()) <= base:
+            here = None
+            continue
+        cell = grid[here[0]][here[1]]
+        if "#cellIcon" in line:
+            cell["icon"] = True
+            continue
+        t = re.search(r'QQuickText\w* "([^"]*)" @.* bg#([0-9a-f]{6})', line)
+        if t:
+            cell["text"], cell["bg"] = t.group(1), t.group(2)
+    return [[grid[r][c] for c in sorted(grid[r])] for r in sorted(grid)]
+
+
+def _chart_names(d) -> list[str]:
+    return re.findall(r"#chartCard_([^\s\"]+(?: [^\s\"#]+)*) ", common.text_of(d))
+
+
+def _select_chart(d, name: str) -> None:
+    d.click(f"name=chartCard_{name}")
+    d.wait("idle")
+
+
+def _controller_numbers(path, v_type: str, x: str, y: str, kind: str) -> dict:
+    """Numbers of an analytics line from a controller built in a separate process on the same file (the app draws it on a canvas, no number)."""
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    probe = Path(__file__).resolve().parent / "ctl_probe.py"
+    env = {**__import__("os").environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": str(probe.parents[2])}
+    done = subprocess.run([sys.executable, str(probe), str(path), v_type, x, y, kind], capture_output=True, text=True, env=env, timeout=120)
+    if done.returncode != 0:
+        raise AssertionError(f"controller probe failed: {done.stderr[-300:]}")
+    return {line["kind"]: line for line in json.loads(done.stdout.strip().splitlines()[-1])}[kind]
+
+
+@journey("D48", "Trend line on a column chart: least-squares slope and intercept", "report")
+def d48(d, ctx):
+    import statistics
+    path = ctx.data / "orders.csv"
+    rows, sums = region_amount_rows(path)
+    with ctx.step("column_chart_with_trend_line"):
+        load_file(d, path)
+        add_visual(d, "column", {"Y_axis": "Amount", "X_axis": "Region"}, "orders")
+        d.click("name=visualTab_analytics")
+        d.wait("visible", "name=analyticsKindCombo", timeout=30)
+        combo_pick(d, "analyticsKindCombo", "Trend")
+        d.click("name=analyticsAddLine")
+        d.wait("idle")
+        text = common.text_of(d)
+        ctx.check('analyticsLineName_0 "Trend line"' in text, f"no Trend line entry in the Analytics pane: {re.findall(r'analyticsLine\w+ .{0,40}', text)[:3]}")
+        ctx.shot()
+    with ctx.step("plotted_points_are_the_region_sums"):
+        _select_chart(d, "Column chart")
+        table = chart_table(d)
+        ctx.shot()
+        chart_back(d)
+        labels = [r[0] for r in table]
+        ctx.check(sorted(labels) == sorted(sums), f"categories {labels}, expected {sorted(sums)}")
+        ctx.check([num(r[1]) for r in table] == [float(sums[k]) for k in labels], f"plotted values {table}, plain sums {sums}")
+        ctx.state["ys"] = [float(sums[k]) for k in labels]
+    with ctx.step("slope_and_intercept"):
+        # The trend line is drawn on the canvas and no slope text exists: read through the controller accessor of the UX7 tests (see ctl_probe.py)
+        got = _controller_numbers(path, "column", "Region", "Amount", "trend")
+        ys = ctx.state["ys"]
+        fit = statistics.linear_regression(list(range(len(ys))), ys)  # the standard library, not the code under test
+        ctx.check(got["ok"] and (got["x0"], got["x1"]) == (0, len(ys) - 1), f"trend line {got}")
+        ctx.check(abs(got["slope"] - fit.slope) < 1e-6 and abs(got["intercept"] - fit.intercept) < 1e-6,
+                  f"trend slope {got['slope']}, intercept {got['intercept']}; least squares on {ys} gives {fit.slope}, {fit.intercept}")
+
+
+COMBO_ROWS = [("North", 10, 100), ("South", 20, 250), ("East", 30, 400), ("West", 40, 200), ("North", 5, 50), ("East", 5, 0)]
+
+
+def _chart_image(d, ctx, name: str, card: str):
+    from daily import pixels
+    shot = ctx.out / f"{ctx.jid}_{name}.png"
+    d.shot(shot, target=f"name=chartCanvas_{card}")
+    ctx.pngs.append(str(shot))
+    return pixels.load(shot)
+
+
+@journey("D49", "Combo chart secondary axis on: the line's largest value sits on the right axis top tick", "report")
+def d49(d, ctx):
+    from daily import pixels
+    path = ctx.data / "combo.csv"
+    data.write_csv(path, ["Region", "Sales", "Units"], [[a, str(b), str(c)] for a, b, c in COMBO_ROWS])
+    sales: dict[str, int] = {}
+    units: dict[str, int] = {}
+    for region, s, u in COMBO_ROWS:
+        sales[region] = sales.get(region, 0) + s
+        units[region] = units.get(region, 0) + u
+    card = "Line and clustered column chart"
+    with ctx.step("build_combo"):
+        load_file(d, path)
+        add_visual(d, "lineClusteredColumn", {"X_axis": "Region", "Column_Y_axis": "Sales", "Line_Y_axis": "Units"}, "combo")
+        _select_chart(d, card)
+        table = {r[0]: [num(c) for c in r[1:]] for r in chart_table(d)}  # Show as table lists the column series only (the line's values are not in it)
+        chart_back(d)
+        ctx.check(table == {k: [float(sales[k])] for k in sales}, f"plotted column values {table}, plain sums of Sales {sales}")
+        d.click("name=visualTab_format")
+        d.wait("idle")
+        d.click("name=formatTabVisual")
+        d.wait("idle")
+        ctx.check("visualPropertyToggle_show_secondary_axis unchecked" in common.text_of(d), "the Show secondary toggle is not off by default")
+        off = _chart_image(d, ctx, "single_axis", card)
+        ctx.shot()
+    line = pixels.hex_rgb("#C65911")  # the line colour the UX7 chart test uses for the combo's line
+    with ctx.step("secondary_axis_on"):
+        d.click("name=visualPropertyToggle_show_secondary_axis")
+        d.wait("idle")
+        ctx.check("visualPropertyToggle_show_secondary_axis checked" in common.text_of(d), "the Show secondary toggle did not switch on")
+        on = _chart_image(d, ctx, "secondary_axis", card)
+        ctx.shot()
+
+    def marks(img):
+        line_rows = pixels.rows_with(img, line, 45)
+        bar = pixels.dominant_colour(img, exclude=[line])
+        bar_rows = pixels.rows_with(img, bar, 30)
+        grid = pixels.gridline_rows(img)
+        ctx.check(line_rows and bar_rows and grid, f"cannot read the chart picture: line rows {len(line_rows)}, bar rows {len(bar_rows)}, gridlines {grid}")
+        return min(line_rows), min(bar_rows), max(bar_rows), grid
+
+    with ctx.step("line_max_on_the_right_top_tick"):
+        l_top, b_top, base, grid = marks(on)
+        marker_radius = 3  # the line's marker is a small dot: its top edge sits about 3 px above its centre
+        ctx.check(abs((l_top + marker_radius) - grid[0]) <= 4,
+                  f"with the secondary axis on, the line's largest point (Units {max(units.values())}) is at pixel row {l_top + marker_radius}, the top gridline is row {grid[0]}")
+        # the columns have their own scale now: the tallest column (Sales) rises well above the 1/10 height it had on the shared scale
+        o_line, o_bar_top, o_base, o_grid = marks(off)
+        shared = (o_base - o_bar_top) / max(1, o_base - (o_line + marker_radius))
+        want_shared = max(sales.values()) / max(units.values())  # plain Python: both series on one scale
+        ctx.check(abs(shared - want_shared) <= 0.04, f"single axis: tallest column / line maximum is {shared:.3f} in pixels, {want_shared:.3f} from the values")
+        own = (base - b_top) / max(1, base - (l_top + marker_radius))
+        ctx.check(own >= 0.6, f"secondary axis on: tallest column / line maximum is {own:.3f}; the columns still look like they share the line's scale")
+
+
+def _piece_sums(rows, products):
+    """Plain Python: Amount per (Region, Product)."""
+    sums: dict[str, dict[str, int]] = {}
+    for r in rows:
+        sums.setdefault(r[2], {p: 0 for p in products})[r[3]] += int(r[6])
+    return sums
+
+
+def _check_split(ctx, table, rows):
+    products = sorted({r[3] for r in rows})
+    want = _piece_sums(rows, products)
+    got = {r[0]: [num(c) for c in r[1:]] for r in table}
+    ctx.check(sorted(got) == sorted(want), f"categories {sorted(got)}, expected {sorted(want)}")
+    for region, pieces in sorted(got.items()):
+        ctx.check(pieces == [float(want[region][p]) for p in products],
+                  f"{region}: pieces {pieces}, plain sums per {products} are {[want[region][p] for p in products]}")
+    return want
+
+
+@journey("D50", "Waterfall chart with a Breakdown field: each step is split into one piece per Product", "report")
+def d50(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows, sums = region_amount_rows(path)
+    with ctx.step("build_waterfall_with_breakdown"):
+        load_file(d, path)
+        add_visual(d, "waterfall", {"X_axis": "Region", "Y_axis": "Amount", "Breakdown": "Product"}, "orders")
+        ctx.shot()
+    with ctx.step("pieces_equal_the_sums"):
+        _select_chart(d, "Waterfall chart")
+        table = chart_table(d)
+        ctx.shot()
+        want = _check_split(ctx, table, rows)
+        for region, pieces in want.items():
+            ctx.check(sum(pieces.values()) == sums[region], f"{region}: the pieces add to {sum(pieces.values())}, the Region sum is {sums[region]}")
+
+
+@journey("D51", "Treemap with a Legend field: each group is split by Product", "report")
+def d51(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows, _ = region_amount_rows(path)
+    with ctx.step("build_treemap_with_legend"):
+        load_file(d, path)
+        add_visual(d, "treemap", {"X_axis": "Region", "Y_axis": "Amount", "Legend": "Product"}, "orders")
+        ctx.shot()
+    with ctx.step("groups_equal_the_sums"):
+        _select_chart(d, "Treemap")
+        table = chart_table(d)
+        ctx.shot()
+        _check_split(ctx, table, rows)
+
+
+@journey("D52", "Pie with a Date legend: drill Year -> Quarter, slice values = plain sums", "report")
+def d52(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows, _ = region_amount_rows(path)
+    total = sum(int(r[6]) for r in rows)
+    quarter: dict[str, int] = {}
+    for r in rows:
+        key = f"Qtr {(int(r[7][5:7]) - 1) // 3 + 1}"
+        quarter[key] = quarter.get(key, 0) + int(r[6])
+    with ctx.step("pie_by_date"):
+        load_file(d, path)
+        add_visual(d, "pie", {"Legend": "OrderDate", "Y_axis": "Amount"}, "orders")
+        ctx.shot()
+    with ctx.step("year_level_is_one_slice"):
+        _select_chart(d, "Pie chart")
+        for _ in range(2):  # the pie opens at Month (as the column chart of D41): Month -> Quarter -> Year
+            d.click("name=visualHeader_drillUp")
+            d.wait("idle")
+        table = chart_table(d)
+        ctx.shot()
+        chart_back(d)
+        ctx.check(len(table) == 1 and num(table[0][1]) == total, f"Year level {table}, expected one slice of {total}")
+    with ctx.step("drill_to_quarter"):
+        d.click("name=visualHeader_drillNext")
+        d.wait("idle")
+        ctx.shot()
+        table = chart_table(d)
+        ctx.shot()
+        got = {r[0]: num(r[1]) for r in table}
+        ctx.check(got == {k: float(v) for k, v in quarter.items()}, f"quarter slices {got}, expected {quarter}")
+
+
+@journey("D53", "Table Rules and Icons: cells coloured and marked = the rows that meet the rule", "report")
+def d53(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows, sums = region_amount_rows(path)
+    ordered = sorted(sums.values())
+    threshold = (ordered[1] + ordered[2]) // 2  # two Region sums are above it, two below
+    meet = {k for k, v in sums.items() if v >= threshold}
+    with ctx.step("build_table"):
+        load_file(d, path)
+        add_visual(d, "table", {"Fields": "Region"}, "orders")
+        d.drag("name=reportFieldName_Amount", "name=visualFieldDrop_Fields")
+        d.wait("idle")
+    with ctx.step("background_rule"):
+        d.click("name=visualTab_format")
+        d.wait("idle")
+        d.click("name=visualPropertyToggle_cf_background")
+        d.wait("idle")
+        qml_combo_pick(d, "formatProp_cf_background_style", "Rules")
+        d.key("down", on="name=formatProp_cf_background_rule_action")  # one press adds one rule
+        d.wait("idle")
+        d.type("name=visualProperty_cf_background_r0_value", str(threshold), clear=True)
+        d.key("Return", on="name=visualProperty_cf_background_r0_value")
+        d.wait("idle")
+        ctx.shot()
+        grid = table_grid(d)
+        by_bg = {r[0]["text"]: r[1]["bg"] for r in grid}
+        hit = {k for k, bg in by_bg.items() if bg == by_bg[max(sums, key=sums.get)]}  # the largest Region meets every sensible rule: its colour is the rule colour
+        ctx.check(hit == meet, f"coloured rows {sorted(hit)} (backgrounds {by_bg}), rows with Amount >= {threshold}: {sorted(meet)} ({sums})")
+    with ctx.step("icon_rule"):
+        d.click("name=visualPropertyToggle_cf_icons")
+        d.wait("idle")
+        d.key("down", on="name=formatProp_cf_icons_rule_action")
+        d.wait("idle")
+        d.type("name=visualProperty_cf_icons_r0_value", str(threshold), clear=True)
+        d.key("Return", on="name=visualProperty_cf_icons_r0_value")
+        d.wait("idle")
+        ctx.shot()
+        grid = table_grid(d)
+        marked = {r[0]["text"] for r in grid if r[1]["icon"]}
+        ctx.check(marked == meet, f"rows with an icon {sorted(marked)}, rows with Amount >= {threshold}: {sorted(meet)}")
+
+
+@journey("D54", "Table header click sorts by that column: ascending, then descending", "report")
+def d54(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows, sums = region_amount_rows(path)
+    with ctx.step("build_table"):
+        load_file(d, path)
+        add_visual(d, "table", {"Fields": "Region"}, "orders")
+        d.drag("name=reportFieldName_Amount", "name=visualFieldDrop_Fields")
+        d.wait("idle")
+    with ctx.step("click_amount_header_twice"):
+        d.click("name=tableHeaderSort_Table_1")
+        d.wait("idle")
+        up = [r[0]["text"] for r in table_grid(d)]
+        ctx.shot()
+        ctx.check(up == sorted(sums, key=lambda k: sums[k]), f"after one click the rows are {up}, ascending by Amount is {sorted(sums, key=lambda k: sums[k])} ({sums})")
+        d.click("name=tableHeaderSort_Table_1")
+        d.wait("idle")
+        down = [r[0]["text"] for r in table_grid(d)]
+        ctx.shot()
+        ctx.check(down == sorted(sums, key=lambda k: -sums[k]), f"after two clicks the rows are {down}, descending by Amount is {sorted(sums, key=lambda k: -sums[k])}")

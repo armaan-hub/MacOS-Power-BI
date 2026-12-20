@@ -470,3 +470,149 @@ def d26(d, ctx):
             last = v if v is not None else last
             want.append(last)
         ctx.check(got == want, f"Grp column {got}, expected {want} (Excel empty cells are nulls)")
+
+
+# ---- UX8.1: the UX7 cleaning features as daily journeys (D44-D47). Each file puts its target column first (only that column is readable in the editor).
+def _wide(d, name: str) -> None:
+    """Make the Power Query editor window wide so every preview column exists (the ribbon groups then stay open)."""
+    d.resize(1500, 800, target=f"window={name} - Power Query Editor")
+    d.wait("idle")
+
+
+def data_type(d, label: str) -> None:
+    """Home > Data Type > <label> on the selected column (the narrow layout keeps the Transform group collapsed)."""
+    common.click_tab(d, "Home")
+    if "powerQueryDataTypeButton" in common.text_of(d):  # wide window: the button is open
+        d.click("name=powerQueryDataTypeButton")
+        d.wait("idle")
+        d.click(f"name=menu_action:{label}")
+        d.wait("idle")
+    else:
+        menu(d, 2, "Data Type: Any", label)
+
+
+@journey("D44", "Transform > Statistics > Average: the query becomes one value = the mean", "clean")
+def d44(d, ctx):
+    path = ctx.data / "amounts.csv"
+    rows = data.orders(40)
+    amounts = [int(r[6]) for r in rows]
+    data.write_csv(path, ["Amount", "Region"], [[r[6], r[2]] for r in rows])
+    mean = sum(amounts) / len(amounts)
+    with ctx.step("whole_number_then_average"):
+        to_editor(d, path)
+        select_first(d)
+        data_type(d, "Whole Number")
+        common.click_tab(d, "Transform")
+        select_first(d)
+        menu(d, 0, "Number Column", "Statistics", "Average")
+        got = steps(d)
+        ctx.check(got[-1] == "Calculated Average", f"steps {got}")
+        ctx.shot()
+    with ctx.step("one_value_equals_the_mean"):
+        apply_close(d)
+        view = data_view(d)
+        ctx.check(view.names == ["Average"] and view.total_rows == 1, f"columns {view.names}, {view.page_range!r}; expected one column Average and 1 row")
+        shown = float(view.rows[0][0])
+        ctx.check(abs(shown - mean) < 1e-9 * max(1.0, abs(mean)) or round(mean, 4) == shown,
+                  f"Average shows {view.rows[0][0]}, plain mean of the Amount column is {mean}")
+        ctx.shot()
+
+
+@journey("D45", "Transform > Reverse Rows: the first row is the last input row", "clean")
+def d45(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 30)
+    ids = [r[0] for r in rows]
+    with ctx.step("reverse_rows"):
+        to_editor(d, path)
+        common.click_tab(d, "Transform")
+        select_first(d)
+        menu(d, 0, "Reverse Rows")
+        got = steps(d)
+        ctx.check(got[-1] == "Reversed Rows", f"steps {got}")
+        ctx.shot()
+    with ctx.step("first_row_is_the_last_input_row"):
+        apply_close(d)
+        view = data_view(d)
+        ctx.check(view.total_rows == len(rows), f"{view.page_range!r}, expected {len(rows)} rows")
+        col = first_column(view)
+        ctx.check(col == ids[::-1][:len(col)], f"OrderId column {col[:5]}, expected the input reversed {ids[::-1][:5]}")
+        ctx.check(col[0] == ids[-1] and ids[0] not in col[:1], f"first row {col[0]!r}, the last input row is {ids[-1]!r}")
+        ctx.shot()
+
+
+@journey("D46", "Date Filters > Year > This Year: row count of the current year", "clean")
+def d46(d, ctx):
+    from datetime import date
+    year = date.today().year
+    path = ctx.data / "dates.csv"
+    rows = []
+    for yy, months in ((year - 1, 8), (year, 12), (year + 1, 5)):  # dates chosen from today's year, so the expectation never ages
+        rows += [[date(yy, m, 10).isoformat(), "Region A", str(m)] for m in range(1, months + 1)]
+    data.write_csv(path, ["OrderDate", "Region", "Amount"], rows)
+    kept = [r for r in rows if r[0].startswith(f"{year}-")]
+    with ctx.step("type_date_then_this_year"):
+        to_editor(d, path)
+        select_first(d)
+        data_type(d, "Date")
+        select_first(d)
+        d.click("name=powerQueryHeaderFilterButton0")
+        d.wait("idle")
+        for action in ("Date Filters", "Year", "This Year"):
+            d.click(f"name=menu_action:{action}")
+            d.wait("idle")
+        got = steps(d)
+        ctx.check(got[-1] == "Filtered Rows", f"steps {got}")
+        bar = common.text_of(d, "name=powerQueryFormulaBar")
+        ctx.check("Date.IsInCurrentYear([OrderDate])" in bar, f"formula bar {bar[:160]!r}")
+        ctx.shot()
+    with ctx.step("rows_of_this_year"):
+        apply_close(d)
+        view = data_view(d)
+        ctx.check(view.total_rows == len(kept), f"{view.page_range!r}, expected the {len(kept)} rows of {year}")
+        col = first_column(view)
+        ctx.check(col == [r[0] for r in kept][:len(col)], f"OrderDate {col[:4]}, expected {[r[0] for r in kept][:4]}")
+        ctx.shot()
+
+
+@journey("D47", "Change Type Fixed decimal number (4 places) and Percentage (value unchanged)", "clean")
+def d47(d, ctx):
+    from decimal import ROUND_HALF_EVEN, Decimal
+    path = ctx.data / "fx.csv"
+    # none of these is an exact tie at the fifth place (the measured tie rule is in tests/test_ux7_clean.py: Currency.From(1.00005) = 1.0000)
+    price = ["5.123456", "2.100049", "7.9", "3.14158", "10.200051", "0.333349"]
+    rate = ["0.25", "0.5", "0.125", "0.75", "0.2", "0.05"]
+    data.write_csv(path, ["Price", "Rate", "Key"], [[p, r, f"K{i}"] for i, (p, r) in enumerate(zip(price, rate))])
+    want_price = [str(Decimal(p).quantize(Decimal("0.0001"), rounding=ROUND_HALF_EVEN).normalize()) for p in price]
+    with ctx.step("percentage_on_rate"):
+        to_editor(d, path)
+        _wide(d, "fx")
+        select_first(d)
+        d.key("Right", on="name=powerQueryDataPreview")  # the next column of the same row (works before the first step is added)
+        d.wait("idle")
+        data_type(d, "Percentage")
+        bar = _last_step_bar(d)
+        ctx.check("Percentage.Type" in bar and '"Rate"' in bar, f"formula bar {bar[:200]!r}")
+    with ctx.step("fixed_decimal_on_price"):
+        select_first(d)
+        data_type(d, "Fixed decimal number")
+        bar = _last_step_bar(d)
+        ctx.check("Currency.Type" in bar and '"Price"' in bar, f"formula bar {bar[:200]!r}")
+        ctx.shot()
+    with ctx.step("values_in_the_data_view"):
+        apply_close(d)
+        view = data_view(d)
+        ctx.check(view.names == ["Price", "Rate", "Key"], f"headers {view.names}")
+        got_price = [row[0] for row in view.rows]
+        ctx.check([Decimal(g) for g in got_price] == [Decimal(w) for w in want_price[:len(got_price)]],
+                  f"Price {got_price}, plain Decimal quantize to 4 places gives {want_price}")
+        got_rate = [row[1] for row in view.rows]
+        ctx.check([Decimal(g) for g in got_rate] == [Decimal(r) for r in rate[:len(got_rate)]], f"Rate {got_rate}, expected unchanged {rate}")
+        kinds = view.types()
+        ctx.check(kinds.get("Price") == "Fixed decimal number" and kinds.get("Rate") == "Percentage", f"column types {kinds}")
+        ctx.shot()
+
+
+def _last_step_bar(d) -> str:
+    """The formula bar of the last applied step (the new step is selected after it is added)."""
+    return common.text_of(d, "name=powerQueryFormulaBar")

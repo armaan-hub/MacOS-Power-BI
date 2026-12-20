@@ -6,7 +6,7 @@ import re
 
 from daily import data
 from daily.core import journey
-from daily.ui import add_visual, ensure_field, load_file, parse_number
+from daily.ui import add_visual, card_texts, ensure_field, load_file, parse_number
 from journeys import common
 
 
@@ -108,3 +108,66 @@ def f02(d, ctx):
         ctx.check("drillThroughBackButton" not in text, "the Back button is still shown on the source page")
         ctx.check(f"chartCard_{ctx.state['chart']}" in text, "the source chart is not shown after Back")
         ctx.shot()
+
+
+# ---- UX8.1: the UX7 card, drill-through and slicer features as daily core journeys (D55-D58). D56 and D57 run the code of F01 and F02.
+@journey("D55", "Card (new) with three fields: one tile per field with its plain sum", "report")
+def d55(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    fields = ["Amount", "Qty", "Price"]
+    want = [sum(int(v) for v in data.col(rows, f)) for f in fields]
+    with ctx.step("build_card_with_three_fields"):
+        load_file(d, path)
+        add_visual(d, "card", {"Fields": fields[0]}, "orders", new=True)
+        for field in fields[1:]:
+            ensure_field(d, "orders", field)
+            d.drag(f"name=reportFieldName_{field}", "name=visualFieldDrop_Fields")
+            d.wait("idle")
+        ctx.shot()
+    with ctx.step("one_tile_per_field"):
+        texts = card_text_lines(d, "cardVisual_Card")
+        shown = [parse_number(t) for t in texts if re.search(r"\d", t)]
+        ctx.check(len(shown) == 3, f"the card shows {texts}, expected three tiles")
+        ctx.check(shown == [float(w) for w in want], f"tile values {shown} ({texts}), plain sums of {fields} are {want}")
+        for field in fields:
+            ctx.check(field in texts, f"no tile label {field!r} in {texts}")
+
+
+journey("D56", "Multi-row card by Region: one row per Region with the Amount sum (as F01)", "report")(f01)
+journey("D57", "Drill through from a Region bar to a detail page and Back (as F02)", "report")(f02)
+
+
+@journey("D58", "Slicer Format pane Single select: choosing a second value replaces the first", "report")
+def d58(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    sums = data.sum_by(rows, "Region", "Amount")
+    with ctx.step("build_card_and_slicer"):
+        load_file(d, path)
+        add_visual(d, "card", {"Fields": "Amount"}, "orders")
+        add_visual(d, "slicer", {"Fields": "Region"}, "orders", new=True)
+        ctx.shot()
+    with ctx.step("format_pane_single_select"):
+        d.click("name=visualTab_format")
+        d.wait("idle")
+        ctx.check("Single select" not in common.text_of(d, "name=formatProp_slicerSelection"), "the slicer is already on Single select before the choice, so the journey would prove nothing")
+        d.click("name=formatProp_slicerSelection")
+        d.wait("idle")
+        d.click("name=label text=Single select")
+        d.wait("idle")
+        ctx.check("Single select" in common.text_of(d, "name=formatProp_slicerSelection"), "the Selection combo does not show Single select after the choice")
+        d.click("name=visualTab_build")
+        d.wait("idle")
+        ctx.shot()
+    with ctx.step("second_value_replaces_the_first"):
+        d.click("name=slicerItem_Region A")
+        d.wait("idle")
+        first = [parse_number(t) for t in card_texts(d)]
+        ctx.check(first and abs(first[0] - sums["Region A"]) < 1, f"card after Region A {card_texts(d)}, plain sum {sums['Region A']}")
+        d.click("name=slicerItem_Region B")
+        d.wait("idle")
+        ctx.shot()
+        second = [parse_number(t) for t in card_texts(d)]
+        ctx.check(second and abs(second[0] - sums["Region B"]) < 1,
+                  f"card after Region B {card_texts(d)}, plain sum of Region B {sums['Region B']} (A and B together would be {sums['Region A'] + sums['Region B']})")
