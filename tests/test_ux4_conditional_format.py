@@ -99,7 +99,7 @@ class CellFormatFunctionTest(unittest.TestCase):
     def test_validation_names_the_problem(self) -> None:
         self.assertIsNone(validate_conditional_formats({"Total": RULE_BG}))
         self.assertIn("object", validate_conditional_formats([]))
-        self.assertIn("Unknown", validate_conditional_formats({"Total": {"icons": {}}}))
+        self.assertIn("Unknown", validate_conditional_formats({"Total": {"sparkline": {}}}))
         self.assertIn("#RRGGBB", validate_conditional_formats({"Total": {"background": {"min_color": "red"}}}))
 
 
@@ -154,7 +154,7 @@ class ControllerTest(unittest.TestCase):
         group = groups["Cell elements"]
         self.assertEqual(group["tab"], "Visual")
         keys = [item["key"] for item in group["properties"]]
-        self.assertEqual(keys, ["cf_field", "cf_background", "cf_font", "cf_databars"])
+        self.assertEqual(keys, ["cf_field", "cf_background", "cf_font", "cf_databars", "cf_icons"])  # UX7.5: Icons added
         self.assertEqual(group["properties"][0]["options"], ["Category", "Total"])
         controller.set_visual_property("cf_field", "Total")
         controller.set_visual_property("cf_databars", True)

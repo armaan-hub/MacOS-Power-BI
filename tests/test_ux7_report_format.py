@@ -1,0 +1,323 @@
+"""UX7.5: conditional format rules, field value and icons; default text and bar contrast.
+
+Synthetic data only; offscreen. Expected values are plain Python on the synthetic rows (category sums A=-20, B=0, C=30, D=80),
+never taken from the code under test. The "between" bounds both being included and the default icon thresholds are NOT
+measured against Power BI (NEEDS-PBI-CHECK in OPEN_ITEMS.md).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QSettings  # noqa: E402
+from PySide6.QtGui import QColor  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+
+from analytics_studio.conditional_format import cell_formats, validate_conditional_formats  # noqa: E402
+from analytics_studio.controller import StudioController, _visual_measure_binding  # noqa: E402
+from analytics_studio.file_import import parse_file  # noqa: E402
+from analytics_studio.project import load_project  # noqa: E402
+from tests.test_ux4_conditional_format import _Window  # noqa: E402
+
+PNG_DIR = Path(os.environ.get("UX7_5_PNG_DIR", str(Path(tempfile.gettempdir()) / "ux7_5_png")))
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "ux75_old_project.npa"
+CSV = (
+    "Category,Amount,Shade\n"
+    "A,-20,#ff0000\nB,0,#00ff00\nC,10,#0000ff\nC,20,#0000ff\nD,80,not a colour\n"
+)
+SUMS = {"A": -20, "B": 0, "C": 30, "D": 80}  # plain Python on the rows above
+ORDER = ["A", "B", "C", "D"]
+
+
+def _app() -> QApplication:
+    return QApplication.instance() or QApplication(["ux7.5 report format tests"])
+
+
+def _luminance(color: str) -> float:  # written again here, not imported: the checks must not use the code under test
+    parts = []
+    for offset in (1, 3, 5):
+        value = int(color[offset:offset + 2], 16) / 255
+        parts.append(value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+
+def _contrast(first: str, second: str) -> float:
+    high, low = sorted((_luminance(first), _luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def _controller(tmp: Path) -> StudioController:
+    csv_path = tmp / "sales.csv"
+    csv_path.write_text(CSV, encoding="utf-8")
+    controller = StudioController(_app(), QSettings(str(tmp / "settings.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(csv_path, parse_file(csv_path))
+    assert controller.create_measure("Total", "SUM(sales[Amount])"), controller.statusMessage
+    controller.add_visual("table", "Grid", 14, 14, 480, 260)
+    controller.add_field_to_well("Fields", "Category")
+    controller.add_field_to_well("Fields", "Shade")
+    controller.add_field_to_well("Fields", _visual_measure_binding("Total"))
+    controller.set_visual_property("cf_field", "Total")
+    return controller
+
+
+def _rules(controller: StudioController, switch: str, rows: list[tuple[str, float, str]]) -> None:
+    """Turn ``switch`` (cf_background / cf_font / cf_icons) on in Rules style with ``(op, value, colour-or-icon)`` rules."""
+    controller.set_visual_property(switch, True)
+    if switch != "cf_icons":
+        controller.set_visual_property(f"{switch}_style", "Rules")
+    for number, (op, value, last) in enumerate(rows):
+        controller.set_visual_property(f"{switch}_rule_action", "Add rule")
+        controller.set_visual_property(f"{switch}_r{number}_op", op)
+        controller.set_visual_property(f"{switch}_r{number}_value", value)
+        controller.set_visual_property(f"{switch}_r{number}_{'icon' if switch == 'cf_icons' else 'color'}", last)
+
+
+class RuleFunctionTest(unittest.TestCase):
+    VALUES = [10, 20, 30, None, "text"]
+
+    def _hits(self, rule: dict) -> list[bool]:
+        result = cell_formats(self.VALUES, {"background": {"style": "rules", "rules": [{**rule, "color": "#123456"}]}})
+        return [cell is not None and cell.get("background") == "#123456" for cell in result]
+
+    def test_every_operator_against_plain_python(self) -> None:
+        checks = {
+            ">=": lambda v: v >= 20, ">": lambda v: v > 20, "<": lambda v: v < 20, "<=": lambda v: v <= 20, "=": lambda v: v == 20,
+        }
+        for op, check in checks.items():
+            expected = [check(v) for v in (10, 20, 30)] + [False, False]  # a blank and a text cell never match
+            self.assertEqual(self._hits({"op": op, "value": 20}), expected, op)
+
+    def test_between_takes_either_order_of_the_bounds(self) -> None:
+        expected = [False, True, False, False, False]
+        self.assertEqual(self._hits({"op": "between", "value": 15, "value2": 25}), expected)
+        self.assertEqual(self._hits({"op": "between", "value": 25, "value2": 15}), expected)
+        self.assertEqual(self._hits({"op": "between", "value": 10, "value2": 20}), [True, True, False, False, False])  # NEEDS-PBI-CHECK
+
+    def test_first_match_wins_in_the_saved_order(self) -> None:
+        red, green = {"op": ">=", "value": 20, "color": "#ff0000"}, {"op": ">=", "value": 0, "color": "#00ff00"}
+        first = cell_formats([10, 25], {"background": {"style": "rules", "rules": [red, green]}})
+        second = cell_formats([10, 25], {"background": {"style": "rules", "rules": [green, red]}})
+        self.assertEqual([c["background"] for c in first], ["#00ff00", "#ff0000"])
+        self.assertEqual([c["background"] for c in second], ["#00ff00", "#00ff00"])
+
+    def test_field_value_takes_a_colour_code_only(self) -> None:
+        rule = {"background": {"style": "field_value", "field": "Shade"}}
+        texts = {"Shade": ["#FF0000", " #00ff00 ", "red", "", None, "#12345"]}
+        result = cell_formats([1, 2, 3, 4, 5, None], rule, texts)
+        self.assertEqual([None if c is None else c["background"] for c in result[:2]], ["#ff0000", "#00ff00"])
+        self.assertEqual(result[2:5], [None, None, None])
+        self.assertIsNone(result[5])  # "#12345" is not #RRGGBB; the number is blank too
+
+    def test_validation_names_the_problem(self) -> None:
+        good = {"Total": {"background": {"style": "rules", "rules": [{"op": ">=", "value": 1, "color": "#ffffff"}]}}}
+        self.assertIsNone(validate_conditional_formats(good))
+        bad = [
+            ({"background": {"style": "rules", "rules": [{"op": "!=", "value": 1, "color": "#ffffff"}]}}, "operator"),
+            ({"background": {"style": "rules", "rules": [{"op": ">=", "value": "1", "color": "#ffffff"}]}}, "number"),
+            ({"background": {"style": "rules", "rules": [{"op": "between", "value": 1, "color": "#ffffff"}]}}, "second number"),
+            ({"background": {"style": "rules", "rules": [{"op": ">=", "value": 1, "color": "red"}]}}, "#RRGGBB"),
+            ({"background": {"style": "stripes"}}, "style"),
+            ({"background": {"style": "field_value"}}, "field"),
+            ({"icons": {"rules": [{"op": ">=", "value": 1, "icon": "star"}]}}, "icon"),
+            ({"data_bars": {"style": "rules", "rules": []}}, "no style"),
+        ]
+        for entry, word in bad:
+            self.assertIn(word, validate_conditional_formats({"Total": entry}) or "", entry)
+
+    def test_icons_pick_the_first_matching_rule(self) -> None:
+        rules = {"icons": {"rules": [
+            {"op": ">=", "value": 50, "icon": "circle", "color": "#00aa00"},
+            {"op": ">=", "value": 0, "icon": "triangle"},
+        ]}}
+        result = cell_formats([80, 5, -3, None], rules)
+        self.assertEqual((result[0]["icon"], result[0]["icon_color"]), ("circle", "#00aa00"))
+        self.assertEqual(result[1]["icon"], "triangle")
+        self.assertEqual(result[2:], [None, None])  # no default thresholds: no rule, no icon
+
+
+class ContrastTest(unittest.TestCase):
+    def test_the_text_on_every_gradient_cell_reaches_4_5_to_1(self) -> None:
+        values = list(range(0, 101, 5))
+        for low, high in (("#DEEFFF", "#118DFF"), ("#000000", "#c8c8c8"), ("#0b3d75", "#118DFF"), ("#ffff00", "#ff0000")):
+            result = cell_formats(values, {"background": {"min_color": low, "max_color": high}})
+            for cell in result:
+                self.assertGreaterEqual(_contrast(cell.get("font", "#344251"), cell["background"]), 4.5, (low, high, cell))
+
+    def test_a_font_rule_the_user_set_is_kept(self) -> None:
+        rules = {"background": {"min_color": "#000000", "max_color": "#000000"}, "font": {"min_color": "#111111", "max_color": "#111111"}}
+        self.assertEqual(cell_formats([1], rules)[0]["font"], "#111111")
+
+    def test_the_default_bar_colour_reaches_3_to_1_on_its_cell(self) -> None:
+        for background in ("#DEEFFF", "#118DFF", "#000000", "#ffffff"):
+            rules = {
+                "background": {"min_color": background, "max_color": background},
+                "data_bars": {"positive_color": "#118DFF", "negative_color": "#D64550"},
+            }
+            for cell in cell_formats([-5, 10, 40], rules):
+                self.assertGreaterEqual(_contrast(cell["bar_color"], cell["background"]), 3.0, (background, cell))
+
+    def test_a_bar_colour_the_user_chose_is_kept(self) -> None:
+        rules = {"background": {"min_color": "#ffffff", "max_color": "#ffffff"}, "data_bars": {"positive_color": "#fefefe", "negative_color": "#fdfdfd"}}
+        self.assertEqual(cell_formats([4, 8], rules)[1]["bar_color"], "#fefefe")
+
+
+class ControllerTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="ux75_")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+
+    def _column(self, controller: StudioController, key: str, column: int = 2) -> list:
+        rows = controller.visualTableData("Grid")["rows"]
+        self.assertEqual([row["values"][0] for row in rows], ORDER)
+        return [(row["formats"][column] or {}).get(key) for row in rows]
+
+    def test_rules_in_order_first_match_wins(self) -> None:
+        controller = _controller(self.root)
+        _rules(controller, "cf_background", [(">=", 50, "#ff0000"), (">=", 0, "#00ff00")])
+        expected = [None, "#00ff00", "#00ff00", "#ff0000"]  # A=-20 no rule, B=0, C=30, D=80
+        self.assertEqual([(None if SUMS[c] < 0 else ("#ff0000" if SUMS[c] >= 50 else "#00ff00")) for c in ORDER], expected)
+        self.assertEqual(self._column(controller, "background"), expected)
+        controller.set_visual_property("cf_background_r0_value", -100)  # now the first rule holds for every cell
+        self.assertEqual(self._column(controller, "background"), ["#ff0000"] * 4)
+
+    def test_between_rule_saved_with_its_second_number(self) -> None:
+        controller = _controller(self.root)
+        _rules(controller, "cf_background", [(">=", 0, "#112233")])
+        controller.set_visual_property("cf_background_r0_op", "between")
+        controller.set_visual_property("cf_background_r0_value", 0)
+        controller.set_visual_property("cf_background_r0_value2", 30)
+        visual = controller._active_page()["visuals"][0]
+        self.assertEqual(
+            visual["conditional_formats"]["Total"]["background"],
+            {"style": "rules", "rules": [{"op": "between", "value": 0, "value2": 30, "color": "#112233"}]},
+        )
+        self.assertEqual(self._column(controller, "background"), [None, "#112233", "#112233", None])
+        controller.set_visual_property("cf_background_r0_op", ">=")
+        self.assertNotIn("value2", visual["conditional_formats"]["Total"]["background"]["rules"][0])
+
+    def test_a_non_number_is_refused_and_nothing_changes(self) -> None:
+        controller = _controller(self.root)
+        _rules(controller, "cf_font", [(">=", 5, "#ff0000")])
+        controller.set_visual_property("cf_font_r0_value", "abc")
+        self.assertEqual(controller._active_page()["visuals"][0]["conditional_formats"]["Total"]["font"]["rules"][0]["value"], 5)
+        controller.set_visual_property("cf_font_r0_color", "red")
+        self.assertEqual(controller._active_page()["visuals"][0]["conditional_formats"]["Total"]["font"]["rules"][0]["color"], "#ff0000")
+
+    def test_field_value_colours_come_from_the_text_field(self) -> None:
+        controller = _controller(self.root)
+        controller.set_visual_property("cf_background", True)
+        controller.set_visual_property("cf_background_style", "Field value")
+        controller.set_visual_property("cf_background_field", "Shade")
+        visual = controller._active_page()["visuals"][0]
+        self.assertEqual(visual["conditional_formats"]["Total"]["background"], {"style": "field_value", "field": "Shade"})
+        shade = {"A": "#ff0000", "B": "#00ff00", "C": "#0000ff", "D": None}  # the Shade text of each category in the CSV
+        self.assertEqual(self._column(controller, "background"), [shade[c] for c in ORDER])  # "not a colour" gives none
+        names = [item["key"] for item in {g["name"]: g for g in controller.activeVisualPropertyGroups}["Cell elements"]["properties"]]
+        self.assertIn("cf_background_field", names)
+
+    def test_pane_lists_rule_controls(self) -> None:
+        controller = _controller(self.root)
+        _rules(controller, "cf_background", [(">=", 1, "#ff0000")])
+        properties = {g["name"]: g for g in controller.activeVisualPropertyGroups}["Cell elements"]["properties"]
+        keys = [item["key"] for item in properties]
+        for key in ("cf_background_style", "cf_background_r0_op", "cf_background_r0_value", "cf_background_r0_color", "cf_background_rule_action"):
+            self.assertIn(key, keys)
+        style = next(item for item in properties if item["key"] == "cf_background_style")
+        self.assertEqual((style["value"], style["options"]), ("Rules", ["Gradient", "Rules", "Field value"]))
+        controller.set_visual_property("cf_background_rule_action", "Remove last rule")
+        self.assertEqual(controller._active_page()["visuals"][0]["conditional_formats"]["Total"]["background"]["rules"], [])
+
+    def test_save_and_reopen_keeps_rules_field_value_and_icons(self) -> None:
+        controller = _controller(self.root)
+        _rules(controller, "cf_background", [(">=", 50, "#ff0000")])
+        _rules(controller, "cf_icons", [(">", 0, "diamond")])
+        out = self.root / "rules.npa"
+        self.assertTrue(controller._save_to(out), controller.statusMessage)
+        document = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(document["format_version"], 100)
+        saved = document["report"]["pages"][0]["visuals"][0]["conditional_formats"]["Total"]
+        self.assertEqual(saved["background"]["style"], "rules")
+        self.assertEqual(saved["icons"], {"rules": [{"op": ">", "value": 0, "icon": "diamond"}]})
+        project, _ = load_project(out)
+        self.assertEqual(project["report"]["pages"][0]["visuals"][0]["conditional_formats"]["Total"], saved)
+        reopened_root = self.root / "reopen"
+        reopened_root.mkdir()
+        reopened = StudioController(_app(), QSettings(str(reopened_root / "s.ini"), QSettings.Format.IniFormat))
+        with patch.object(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)):
+            self.assertTrue(reopened.open_project_path(out))
+        rows = reopened.visualTableData("Grid")["rows"]
+        self.assertEqual([(row["formats"][2] or {}).get("icon") for row in rows], [None, None, "diamond", "diamond"])
+        self.assertEqual(rows[3]["formats"][2]["background"], "#ff0000")
+
+    def test_an_old_project_written_by_fix37_opens_with_the_same_gradient(self) -> None:
+        document = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        saved = document["report"]["pages"][0]["visuals"][0]["conditional_formats"]["Total"]
+        self.assertEqual(saved["background"], {"min_color": "#000000", "max_color": "#c8c8c8"})
+        self.assertNotIn("style", saved["background"])
+        controller = StudioController(_app(), QSettings(str(self.root / "s.ini"), QSettings.Format.IniFormat))
+        with patch.object(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)):
+            self.assertTrue(controller.open_project_path(FIXTURE), controller.statusMessage)
+        rows = controller.visualTableData("Grid")["rows"]
+        self.assertEqual([row["values"][0] for row in rows], ORDER)
+        self.assertEqual([row["formats"][1]["background"] for row in rows], [f"#{v:02x}{v:02x}{v:02x}" for v in (round(200 * (SUMS[c] + 20) / 100) for c in ORDER)])
+        # plain Python: the bar runs from the axis (zero, a fifth in) to the value on the -20..80 scale
+        self.assertEqual([round(row["formats"][1]["bar_end"] - row["formats"][1]["bar_start"], 4) for row in rows], [0.2, 0.0, 0.3, 0.8])
+        self.assertTrue(all(row["formats"][1].get("bar_color") for row in rows if row["formats"][1]["bar_end"] > row["formats"][1]["bar_start"]))
+
+
+class RenderTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="ux75r_")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+        for name in ("question", "warning", "information", "critical"):
+            patcher = patch.object(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_rule_colours_and_icons_are_drawn(self) -> None:
+        controller = _controller(self.root)
+        _rules(controller, "cf_background", [(">=", 50, "#ff0000"), (">=", 0, "#00ff00")])
+        _rules(controller, "cf_icons", [(">=", 50, "circle"), (">=", 10, "triangle"), (">=", 0, "diamond")])
+        controller.set_visual_property("cf_icons_r0_color", "#102030")
+        window = _Window(controller)
+        self.addCleanup(lambda: window.window.hide())
+        image = window.window.grabWindow()
+        image.save(str(PNG_DIR / "rules_icons.png"))
+        cell = lambda row: window.named(f"tableCell_Grid_{row}_2")  # noqa: E731
+        self.assertEqual(window.pixel(image, cell(3), cell(3).width() - 4, 3), "#ff0000")  # D=80
+        self.assertEqual(window.pixel(image, cell(2), cell(2).width() - 4, 3), "#00ff00")  # C=30
+        icon = lambda row: next(i for i in window.items(cell(row)) if i.objectName() == "cellIcon")  # noqa: E731
+        self.assertFalse(icon(0).isVisible())  # A=-20 matches no icon rule
+        self.assertEqual([icon(row).property("shape") for row in (1, 2, 3)], ["diamond", "triangle", "circle"])
+        centre = window.pixel(image, icon(3), 6, 6)
+        self.assertEqual(centre, "#102030")  # the circle of D, drawn in its rule colour
+        text = next(i for i in window.items(cell(3)) if i.property("text") == "80")
+        self.assertGreater(text.property("x") if text.property("x") else 0, -1)
+        self.assertGreaterEqual(_contrast(QColor(text.property("color")).name(), "#ff0000"), 4.5)
+
+    def test_default_text_is_readable_on_a_dark_gradient(self) -> None:
+        controller = _controller(self.root)
+        controller.set_visual_property("cf_background", True)
+        controller.set_visual_property("cf_background_min_color", "#000000")
+        controller.set_visual_property("cf_background_max_color", "#202020")
+        window = _Window(controller)
+        self.addCleanup(lambda: window.window.hide())
+        window.window.grabWindow().save(str(PNG_DIR / "dark_gradient_text.png"))
+        cell = window.named("tableCell_Grid_3_2")
+        text = next(i for i in window.items(cell) if i.property("text") == "80")
+        self.assertEqual(QColor(text.property("color")).name(), "#ffffff")
+
+
+if __name__ == "__main__":
+    unittest.main()

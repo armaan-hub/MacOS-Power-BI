@@ -1866,6 +1866,10 @@ def _visual_measure_binding_name_is_measure(visual: dict[str, Any], name: str) -
     )
 
 
+_CF_STYLE_LABELS = ("Gradient", "Rules", "Field value")
+_CF_RULE_ACTIONS = ("Choose...", "Add rule", "Remove last rule")
+
+
 def _conditional_format_number(value: Any) -> float | None:
     """UX4.7: the number a table or matrix cell holds, for conditional formats (None for a blank, text or error cell)."""
     if isinstance(value, bool):
@@ -6391,8 +6395,18 @@ class StudioController(QObject):
         for index, name in enumerate(names):
             rules = formats.get(name) if isinstance(name, str) else None
             if rules:
+                field_texts: dict[str, list[Any]] = {}
+                for kind_rule in rules.values():  # UX7.5: the text of the colour field in each row, for "Field value"
+                    field_name = kind_rule.get("field") if isinstance(kind_rule, dict) and kind_rule.get("style") == "field_value" else None
+                    if isinstance(field_name, str) and field_name in columns:
+                        text_index = columns.index(field_name)
+                        field_texts[field_name] = [
+                            (row.get("values") or [])[text_index] if text_index < len(row.get("values") or []) else ""
+                            for row in rows
+                        ]
                 per_column[index] = cell_formats(
                     [row.get("raw", [])[index] if index < len(row.get("raw", [])) else None for row in rows], rules,
+                    field_texts,
                 )
         for row_index, row in enumerate(rows):
             row.pop("raw", None)
@@ -6411,23 +6425,73 @@ class StudioController(QObject):
         rules = visual.get("conditional_formats", {}).get(field, {}) if field else {}
         return field, rules if isinstance(rules, dict) else {}
 
+    def _conditional_format_text_fields(self, visual: dict[str, Any]) -> list[str]:
+        """UX7.5: the columns of a table that can hold colour codes for the "Field value" style (every field that is not a measure)."""
+        if visual.get("type") != "table":
+            return []
+        return [
+            name for name in self._conditional_format_fields(visual)
+            if not _visual_measure_binding_name_is_measure(visual, name)
+        ]
+
     def _conditional_format_groups(self, visual: dict[str, Any]) -> list[dict[str, object]]:
-        """UX4.7: the "Cell elements" Format card of a table or matrix (Visual tab)."""
+        """UX4.7: the "Cell elements" Format card of a table or matrix (Visual tab). UX7.5: a background or font colour is a
+        gradient, colour rules or a field value."""
         field, rules = self._conditional_format_state(visual)
         names = self._conditional_format_fields(visual)
         properties: list[dict[str, object]] = [
             {"key": "cf_field", "label": "Apply settings to", "type": "choice", "value": field, "options": names},
         ]
-        from analytics_studio.conditional_format import default_rule
+        from analytics_studio.conditional_format import ICON_SHAPES, RULE_OPERATORS, default_rule
 
+        styles = _CF_STYLE_LABELS if self._conditional_format_text_fields(visual) else _CF_STYLE_LABELS[:2]
         for rule_key, label, kind, color_keys in (
             ("cf_background", "Background color", "background", (("min_color", "Lowest value"), ("max_color", "Highest value"))),
             ("cf_font", "Font color", "font", (("min_color", "Lowest value"), ("max_color", "Highest value"))),
             ("cf_databars", "Data bars", "data_bars", (("positive_color", "Positive bar"), ("negative_color", "Negative bar"))),
+            ("cf_icons", "Icons", "icons", ()),
         ):
             rule = rules.get(kind)
             properties.append({"key": rule_key, "label": label, "type": "boolean", "value": isinstance(rule, dict)})
-            if isinstance(rule, dict):
+            if not isinstance(rule, dict):
+                continue
+            style = rule.get("style", "gradient") if kind in {"background", "font"} else ("rules" if kind == "icons" else "gradient")
+            if kind in {"background", "font"}:
+                properties.append({
+                    "key": f"{rule_key}_style", "label": "  Format style", "type": "choice",
+                    "value": _CF_STYLE_LABELS[("gradient", "rules", "field_value").index(style)], "options": list(styles),
+                })
+            if style == "field_value":
+                properties.append({
+                    "key": f"{rule_key}_field", "label": "  Colour codes from", "type": "choice",
+                    "value": str(rule.get("field", "")), "options": self._conditional_format_text_fields(visual),
+                })
+            elif style == "rules":
+                for number, item in enumerate(rule.get("rules", [])):
+                    prefix = f"{rule_key}_r{number}"
+                    properties.append({
+                        "key": f"{prefix}_op", "label": f"  Rule {number + 1}: if value", "type": "choice",
+                        "value": item["op"], "options": list(RULE_OPERATORS),
+                    })
+                    properties.append({"key": f"{prefix}_value", "label": "    number", "type": "number", "value": item["value"]})
+                    if item["op"] == "between":
+                        properties.append({"key": f"{prefix}_value2", "label": "    and", "type": "number", "value": item["value2"]})
+                    if kind == "icons":
+                        properties.append({
+                            "key": f"{prefix}_icon", "label": "    icon", "type": "choice", "value": item["icon"],
+                            "options": list(ICON_SHAPES),
+                        })
+                        properties.append({
+                            "key": f"{prefix}_color", "label": "    icon color", "type": "color",
+                            "value": item.get("color", "#344251"),
+                        })
+                    else:
+                        properties.append({"key": f"{prefix}_color", "label": "    then", "type": "color", "value": item["color"]})
+                properties.append({
+                    "key": f"{rule_key}_rule_action", "label": "  Rules", "type": "choice",
+                    "value": _CF_RULE_ACTIONS[0], "options": list(_CF_RULE_ACTIONS),
+                })
+            else:
                 for color_key, color_label in color_keys:
                     properties.append({
                         "key": f"{rule_key}_{color_key}", "label": f"  {color_label}", "type": "color",
@@ -6436,8 +6500,13 @@ class StudioController(QObject):
         return [{"tab": "Visual", "name": "Cell elements", "toggleKey": None, "toggleValue": False, "properties": properties}]
 
     def _set_conditional_format_property(self, visual: dict[str, Any], property_key: str, value: object) -> None:
-        """UX4.7: set one Cell elements control (cf_field, cf_background, cf_font, cf_databars or a colour of one of them)."""
-        from analytics_studio.conditional_format import default_rule, is_hex_color
+        """UX4.7: set one Cell elements control (cf_field, cf_background, cf_font, cf_databars, cf_icons or a setting of one of
+        them: a colour, the format style, the colour field, a rule action, or one part of rule N)."""
+        import re
+
+        from analytics_studio.conditional_format import (
+            ICON_SHAPES, RULE_OPERATORS, default_colour_rule, default_rule, is_hex_color,
+        )
 
         if visual.get("type") not in {"table", "matrix"}:
             self._set_status("Conditional formatting is available on a table or matrix.")
@@ -6454,14 +6523,16 @@ class StudioController(QObject):
         if not field:
             self._set_status("Add a value field before setting a conditional format.")
             return
-        kinds = {"cf_background": "background", "cf_font": "font", "cf_databars": "data_bars"}
+        kinds = {"cf_background": "background", "cf_font": "font", "cf_databars": "data_bars", "cf_icons": "icons"}
         base = property_key if property_key in kinds else next((key for key in kinds if property_key.startswith(key + "_")), "")
         if not base:
             self._set_status("This visual property is unavailable.")
             return
         kind = kinds[base]
+        part = property_key[len(base) + 1:]
         formats = deepcopy(visual.get("conditional_formats") or {})
         rules = formats.setdefault(field, {})
+        rule_match = re.fullmatch(r"r(\d+)_(op|value|value2|color|icon)", part)
         if property_key == base:
             if type(value) is not bool:
                 self._set_status("Choose whether to show this visual element.")
@@ -6470,13 +6541,86 @@ class StudioController(QObject):
                 rules.setdefault(kind, default_rule(kind))
             else:
                 rules.pop(kind, None)
+        elif part == "style" and kind in {"background", "font"}:
+            if str(value) not in _CF_STYLE_LABELS or (
+                str(value) == _CF_STYLE_LABELS[2] and not self._conditional_format_text_fields(visual)
+            ):
+                self._set_status("Choose a format style for this color.")
+                return
+            style = ("gradient", "rules", "field_value")[_CF_STYLE_LABELS.index(str(value))]
+            current = rules.get(kind) if isinstance(rules.get(kind), dict) else {}
+            if current.get("style", "gradient") == style:
+                return
+            rules[kind] = default_rule(kind) if style == "gradient" else default_colour_rule(style)
+        elif part == "field" and kind in {"background", "font"}:
+            if str(value) not in self._conditional_format_text_fields(visual):
+                self._set_status("Choose a text field of this table for the colour codes.")
+                return
+            rule = rules.get(kind)
+            if not isinstance(rule, dict) or rule.get("style") != "field_value":
+                self._set_status("Set the format style to Field value first.")
+                return
+            rule["field"] = str(value)
+        elif part == "rule_action" and kind in {"background", "font", "icons"}:
+            rule = rules.get(kind)
+            if not isinstance(rule, dict) or "rules" not in rule:
+                self._set_status("Set the format style to Rules first.")
+                return
+            if str(value) == _CF_RULE_ACTIONS[1]:
+                new_rule: dict[str, Any] = {"op": ">=", "value": 0}
+                if kind == "icons":
+                    new_rule["icon"] = ICON_SHAPES[0]
+                else:
+                    new_rule["color"] = default_rule("data_bars")["positive_color"]
+                rule["rules"].append(new_rule)
+            elif str(value) == _CF_RULE_ACTIONS[2] and rule["rules"]:
+                rule["rules"].pop()
+            else:
+                return
+        elif rule_match and kind in {"background", "font", "icons"}:
+            rule = rules.get(kind)
+            index = int(rule_match.group(1))
+            if not isinstance(rule, dict) or index >= len(rule.get("rules", [])):
+                self._set_status("This rule no longer exists.")
+                return
+            item = rule["rules"][index]
+            what = rule_match.group(2)
+            if what == "op":
+                if str(value) not in RULE_OPERATORS:
+                    self._set_status("Choose one of: " + ", ".join(RULE_OPERATORS) + ".")
+                    return
+                item["op"] = str(value)
+                if item["op"] == "between":
+                    item.setdefault("value2", item["value"])
+                else:
+                    item.pop("value2", None)
+            elif what in {"value", "value2"}:
+                number = _conditional_format_number(value) if not isinstance(value, str) else _conditional_format_number(value.strip())
+                if number is None or (what == "value2" and item["op"] != "between"):
+                    self._set_status("Enter a number for the rule.")
+                    return
+                item[what] = int(number) if number == int(number) and abs(number) < 1e15 else number
+            elif what == "icon":
+                if str(value) not in ICON_SHAPES:
+                    self._set_status("Choose one of: " + ", ".join(ICON_SHAPES) + ".")
+                    return
+                item["icon"] = str(value)
+            else:
+                if not is_hex_color(str(value)):
+                    self._set_status("Enter a color in #RRGGBB format.")
+                    return
+                item["color"] = str(value)
         else:
-            color_key = property_key[len(base) + 1:]
-            if color_key not in default_rule(kind) or not is_hex_color(str(value)):
+            current = rules.get(kind)
+            if (
+                kind == "icons" or part not in default_rule(kind)
+                or (isinstance(current, dict) and current.get("style", "gradient") != "gradient")
+                or not is_hex_color(str(value))
+            ):
                 self._set_status("Enter a color in #RRGGBB format.")
                 return
             rule = rules.setdefault(kind, default_rule(kind))
-            rule[color_key] = str(value)
+            rule[part] = str(value)
         if not rules:
             formats.pop(field, None)
         if formats == (visual.get("conditional_formats") or {}):
