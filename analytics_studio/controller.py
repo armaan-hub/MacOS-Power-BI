@@ -25959,13 +25959,13 @@ class StudioController(QObject):
                     visual_rows, visual_rows_by_table, bound_table_id, binding[0], binding[1],
                 )
                 if joined is None:
-                    return []
+                    continue  # no saved relationship: the binding is ignored, the column resolves on the bound table (as fix37)
                 visual_rows = joined[0]
+                related_axis = True
                 if role == "x":
                     x_col = joined[1]
                 else:
                     legend_col = joined[1]
-            related_axis = True
         visual_axis_values = (
             tuple(row.get(x_col) for row in visual_rows)
             if x_col is not None

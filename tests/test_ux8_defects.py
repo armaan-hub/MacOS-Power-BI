@@ -173,6 +173,20 @@ class ChartOverRelationshipTests(unittest.TestCase):
         visual = next(v for v in page["visuals"] if v.get("title") == "Unrelated")
         self.assertEqual(visual["fields"].get("X-axis", []), [])
 
+    def test_an_axis_naming_an_unrelated_table_keeps_drawing_from_the_bound_table(self) -> None:
+        """No relationship: a saved X-axis naming another table is ignored and the column resolves on the bound table (as fix37)."""
+        self.load(related=False)
+        self.select("Orders")
+        self.controller.add_visual("column", "Unrelated axis", 10, 10, 300, 200)
+        self.controller.add_field_to_well("Y-axis", "Amount")
+        page = self.controller._active_page()
+        visual = next(v for v in page["visuals"] if v.get("title") == "Unrelated axis")
+        visual["fields"]["X-axis"] = [{"table_id": self.ids["Customers"], "column": "Region"}]
+        want: dict[str, float] = defaultdict(float)
+        for _customer_id, amount, region in ORDERS:
+            want[region] += amount
+        self.assertEqual(self.series("Unrelated axis"), dict(want))
+
     def test_saved_binding_survives_save_and_reload(self) -> None:
         self.load()
         self.build("column", "Saved", "value-first")
