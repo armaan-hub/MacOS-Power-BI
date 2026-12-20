@@ -136,10 +136,11 @@ class MainWindowVolatileStepTests(Fb3Base):
 
     def test_stable_script_step_is_accepted_and_stored(self) -> None:
         controller = self.controller("stable.ini")
-        # Table.ReverseRows has no step mapping, so the whole script is one m_script step (as in test_m_script_step).
+        # UX7.3: Table.ReverseRows alone is now the Reverse Rows step; wrapped in Table.Buffer it has no step mapping, so the whole script
+        # is one m_script step (as in test_m_script_step). Expectation change (listed apart in the UX7.3 report).
         query = controller._active_model_table_name()
         script = (
-            f'let\n    Source = #"{query}",\n    Reversed = Table.ReverseRows(Source),\n'
+            f'let\n    Source = #"{query}",\n    Reversed = Table.Buffer(Table.ReverseRows(Source)),\n'
             '    Added = Table.AddColumn(Reversed, "V", each [Units] * [Price], type number)\nin\n    Added'
         )
         returned, seen = self.run_main_window_editor(controller, script)

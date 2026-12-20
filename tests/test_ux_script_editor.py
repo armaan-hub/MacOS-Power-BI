@@ -41,8 +41,9 @@ SALES_COMMENTED = (
     'let\n    // keep this comment\n    Source = #"regions"  // the old name\n,\n'
     '    Kept = Table.SelectRows(Source, each [Amount] <> "2")  /* keep */\nin\n    Kept'
 )
+# UX7.3: Table.ReverseRows alone is now the Reverse Rows step; wrapped in Table.Buffer it stays one m_script step (expectation change).
 REGIONS = (
-    'let\n    Source = #"regions",\n    Rev = Table.ReverseRows(Source),\n'
+    'let\n    Source = #"regions",\n    Rev = Table.Buffer(Table.ReverseRows(Source)),\n'
     '    Kept = Table.SelectRows(Rev, each [Revenue] <> "20")\nin\n    Kept'
 )
 REGIONS_ONE_CALL = (

@@ -116,10 +116,11 @@ class ColumnMenuTests(unittest.TestCase):
         # Task 188 (2026-11-17): Before/After/Between/Is Earliest/Is Latest now work
         for text in ("Equals…", "Before…", "After…", "Between…", "Is Earliest", "Is Latest"):
             self.assertTrue(info.action(f"Date Filters/{text}").isEnabled(), text)
+        # UX7.3 D (CL-012, expectation change): the clock Date Filters are built through the measured Date.IsIn* functions
         for text in ("In the Next…", "In the Previous…", "Year", "Quarter", "Month", "Week", "Day"):
             action = info.action(f"Date Filters/{text}")
-            self.assertFalse(action.isEnabled(), text)
-            self.assertEqual(action.toolTip(), NOT_SUPPORTED, text)
+            self.assertTrue(action.isEnabled(), text)
+            self.assertNotEqual(action.toolTip(), NOT_SUPPORTED, text)
         self.assertTrue(info.menu.toolTipsVisible())
 
     def test_value_list_has_select_all_blank_values_and_search(self) -> None:

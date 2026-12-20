@@ -111,6 +111,7 @@ def test_the_mapping_has_the_eight_words_and_the_list_in_the_window_shows_the_sa
     assert CONVERT_TYPE_LABELS == {
         "text": "Text", "whole_number": "Whole number", "decimal_number": "Decimal number", "boolean": "True/False",
         "date": "Date", "datetime": "Date/time", "time": "Time", "any": "Any",
+        "fixed_decimal": "Fixed decimal number", "percentage": "Percentage",  # UX7.3 C
     }
     controller, _sid = make_controller(tmp_path, HEADERS_K, ROWS_K)
     window = Window(controller)

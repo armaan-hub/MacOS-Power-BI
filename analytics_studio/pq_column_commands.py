@@ -412,4 +412,7 @@ def statistic_formula_output_type(expression: str, column_types: dict[str, str] 
     if found is None:
         return None
     key, columns = found
-    return statistic_output_type(key, [(column_types or {}).get(c) for c in columns])
+    types = [(column_types or {}).get(c) for c in columns]
+    if any(t not in {"whole_number", "decimal_number", "fixed_decimal", "percentage"} for t in types):
+        return None  # a column of an unknown or other type: the formula is not typed here (the parser refuses it, as before UX7.3)
+    return statistic_output_type(key, types)

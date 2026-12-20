@@ -1117,7 +1117,7 @@ in
             ('Table.TransformColumnTypes(Source, {{"Revenue", type number}}, "zz-ZZ")', "Culture"),
             ('Table.TransformColumnTypes(Source, {{"Revenue", type text}}, "en-US")', "only supports"),
             ('Table.TransformColumnTypes(Source, {{"Revenue", type logical}}, "en-US")', "only supports"),
-            ('Table.TransformColumnTypes(Source, {{"Revenue", Currency.Type}}, "en-US")', "Currency.Type"),
+            ('Table.TransformColumnTypes(Source, {{"Revenue", Currency.Type}}, "en-US")', "only supports"),  # UX7.3 C: Currency.Type is a plain Changed Type now; with a culture it is still refused (message is the general one; expectation change)
             ('Table.TransformColumnTypes(Source, {{"Revenue", type number}}, [Culture="en-US"])', "quoted M"),
         ]
         for call, message in invalid_calls:
@@ -3026,6 +3026,7 @@ in
             ),
             (sparse_source, {"op": "remove_sparse_top_rows"}),
             (sparse_source, {"op": "remove_sparse_bottom_rows"}),
+            (sparse_source, {"op": "reverse_rows"}),  # UX7.3 A: the new Reverse Rows operation
         ]
 
         operation_dialog = TransformDataDialog(self.source, query_name="Sales Data")
@@ -3037,7 +3038,7 @@ in
         covered_operations = {step["op"] for step in cases} | {
             step["op"] for _source, step in additional_cases
         }
-        self.assertEqual(len(exposed_operations), 50)
+        self.assertEqual(len(exposed_operations), 51)  # UX7.3 A: Reverse Rows is the 51st operation (expectation change)
         self.assertEqual(covered_operations, exposed_operations)
 
         for step in cases:

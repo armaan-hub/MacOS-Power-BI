@@ -511,11 +511,13 @@ class ScriptRowsTests(unittest.TestCase):
         self.assertEqual(dialog.profile_table.rowCount(), 5)
         self.assertTrue(dialog.quality_table.item(4, 1).text().startswith("100.0%"))
 
+    # UX7.3: Table.ReverseRows alone is now the Reverse Rows step, so these scripts wrap it in Table.Buffer to stay one m_script step
+    # (expectation change).
     # Review fix 3: a ribbon step after a script never takes a binding name
 
     def test_ribbon_step_after_a_script_ending_in_a_binding_name_gets_a_suffix(self) -> None:
         script = (
-            'let Source = #"Sales", #"Sorted Rows" = Table.ReverseRows(Source) in #"Sorted Rows"'
+            'let Source = #"Sales", #"Sorted Rows" = Table.Buffer(Table.ReverseRows(Source)) in #"Sorted Rows"'
         )
         dialog = self.open_dialog([script_step(script)])
         self.assertEqual(row_texts(dialog), ["Source", "Sorted Rows"])
@@ -540,7 +542,7 @@ class ScriptRowsTests(unittest.TestCase):
     def test_multi_line_binding_shows_its_expression_read_only(self) -> None:
         script = (
             'let Source = #"Sales",\n    T = Table.SelectRows(Source,\n'
-            '        each [Amount] <> "2"),\n    U = Table.ReverseRows(T)\nin U'
+            '        each [Amount] <> "2"),\n    U = Table.Buffer(Table.ReverseRows(T))\nin U'
         )
         dialog = self.open_dialog([script_step(script)])
         self.select_row(dialog, 1)
@@ -586,7 +588,7 @@ class ScriptSaveReopenTests(unittest.TestCase):
     """Item 9 for real: save a project with a script step, reopen it, and compare the keys and the script."""
 
     SCRIPT = (
-        'let\n    Source = #"regions",\n    Rev = Table.ReverseRows(Source),\n'
+        'let\n    Source = #"regions",\n    Rev = Table.Buffer(Table.ReverseRows(Source)),\n'
         '    Kept = Table.SelectRows(Rev, each [Revenue] <> "20")\nin\n    Kept'
     )
 

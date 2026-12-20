@@ -105,7 +105,7 @@ STORE_SORT_DIRECTIONS = ("asc", "desc")
 # exact spellings the engine accepts. "number" (an alias the controller never records: it stores the type the user
 # picked), "any" and "time" are refused by name in the validator until the store can convert to them.
 STORE_CONVERT_TYPES = ("text", "date", "datetime", "whole_number", "decimal_number", "boolean")
-STORE_CONVERT_TYPES_NOT_STORED = ("time",)
+STORE_CONVERT_TYPES_NOT_STORED = ("time", "fixed_decimal", "percentage")  # UX7.3 C: the engine knows the last two; store tables refuse them in words
 # The largest count of a Keep top rows or Remove top rows step: the store's row limit (a local copy for the same
 # import-cycle reason; a test compares it with pq_plan.STORE_MAX_ROWS).
 STORE_DERIVED_MAX_STEP_COUNT = 1_000_000

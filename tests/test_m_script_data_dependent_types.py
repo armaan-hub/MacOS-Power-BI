@@ -36,19 +36,21 @@ def run_script(script: str):
     return apply_transformations(two_row_candidate(), steps, initial_types=INITIAL_TYPES)
 
 
+# UX7.3: Table.ReverseRows alone is now the Reverse Rows step, so these scripts wrap it in Table.Buffer to stay one m_script step
+# (expectation change, same values).
 TEXT_IN_DATA_RUN = (
-    'let Source = #"Sales", R = Table.ReverseRows(Source), '
+    'let Source = #"Sales", R = Table.Buffer(Table.ReverseRows(Source)), '
     'T = Table.AddColumn(R, "n", each "07", if Table.RowCount(R) > 0 then type text else Int64.Type) in T'
 )
 WHOLE_IN_DATA_RUN = (
-    'let Source = #"Sales", R = Table.ReverseRows(Source), '
+    'let Source = #"Sales", R = Table.Buffer(Table.ReverseRows(Source)), '
     'T = Table.AddColumn(R, "n", each 7, if Table.RowCount(R) > 0 then Int64.Type else type text) in T'
 )
 NAME_DEPENDS_ON_ROWS = (
     'let Source = #"Sales", '
     'T = Table.TransformColumnNames(Source, each if Table.RowCount(Source) > 0 then "X" else "Y") in T'
 )
-REVERSE_ONLY = 'let Source = #"Sales", R = Table.ReverseRows(Source) in R'
+REVERSE_ONLY = 'let Source = #"Sales", R = Table.Buffer(Table.ReverseRows(Source)) in R'
 TYPED_COLUMN = 'let Source = #"Sales", T = Table.AddColumn(Source, "Label", each [Name] & "!", type text) in T'
 
 
