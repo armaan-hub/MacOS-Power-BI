@@ -204,6 +204,7 @@ from analytics_studio.power_query_expression import (
     referenced_columns,
 )
 from analytics_studio.m_engine import budget as B
+from analytics_studio.m_engine.live_source_names import is_gap_message
 from analytics_studio.m_engine import clock as C  # CLK1: one clock sample per evaluation
 from analytics_studio.m_custom_column import (
     MFormulaRefused,
@@ -347,6 +348,8 @@ SUPPORTED_COLUMN_TYPES = {
     "text",
     "whole_number",
     "decimal_number",
+    "fixed_decimal",  # UX7.3 C: Currency.Type (the engine's measured conversion)
+    "percentage",  # UX7.3 C: Percentage.Type
     "boolean",
     "date",
     "datetime",
@@ -4456,6 +4459,8 @@ def _convert_column(rows: list[dict[str, Any]], column: str, target_type: str) -
             converted_values.append(
                 _convert_value(value, target_type, row_index, column)
             )
+        except UnsupportedTextConversion:
+            raise  # UX7.3 C: a value the engine has no measured answer for refuses the step
         except TransformationError as exc:
             converted_values.append(PowerQueryCellError(
                 reason="DataFormat.Error",
@@ -5012,6 +5017,44 @@ def count_conversion_errors(values: list[Any], target_type: str) -> int:
     return errors
 
 
+_ENGINE_NUMBER_TYPES = {"fixed_decimal": "Currency.Type", "percentage": "Percentage.Type"}
+
+
+def _convert_with_engine(value: Any, source: str, target_type: str, row_index: int, column: str) -> Any:
+    """UX7.3 C: Change Type to Fixed decimal number (Currency.Type) or Percentage (Percentage.Type), by the M engine's
+    ``convert_cell`` (checked against Power BI answers: tests/pq_change_type_answers.json, tests/pq_corpus_a_answers*.json).
+    An answer the engine does not have refuses the step (UnsupportedTextConversion); a value Power BI rejects is a cell error."""
+    from analytics_studio.m_custom_column import m_to_cell
+    from analytics_studio.m_engine import values as V
+    from analytics_studio.m_engine.column_types import convert_cell
+
+    gaps_before = V.engine_gap_count()
+    try:
+        if isinstance(value, bool):
+            raise _refuse_text(source, target_type)
+        if isinstance(value, (int, Decimal)) and not isinstance(value, bool):
+            from analytics_studio.m_custom_column import cell_to_m
+            source_value = cell_to_m(value)
+        else:
+            source_value = V.Text(source)
+        result = convert_cell(source_value, _ENGINE_NUMBER_TYPES[target_type], None)
+        if V.engine_gap_count() != gaps_before:
+            raise _refuse_text(source, target_type)
+        cell = m_to_cell(result)
+    except UnsupportedTextConversion:
+        raise
+    except V.MError as err:
+        if V.engine_gap_count() != gaps_before or is_gap_message(err.message or ""):
+            raise _refuse_text(source, target_type) from err
+        raise TransformationError(
+            f"Cannot convert value {_conversion_diagnostic_value(source)} in row {row_index} "
+            f"of column {_conversion_diagnostic_value(column)} to {target_type}."
+        ) from err
+    except Exception as exc:  # noqa: BLE001 - a value the engine cannot hold is refused, never guessed
+        raise _refuse_text(source, target_type) from exc
+    return cell
+
+
 def _convert_value(value: Any, target_type: str, row_index: int, column: str) -> Any:
     if is_cell_error(value) or value is None:
         return value
@@ -5020,6 +5063,8 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
     if target_type == "text":
         return cell_to_text(value)
     source = cell_to_text(value)
+    if target_type in _ENGINE_NUMBER_TYPES:
+        return _convert_with_engine(value, source, target_type, row_index, column)
     try:
         if target_type == "decimal_number":
             return Decimal(_decimal_number_text(_parse_number(_without_grouping_commas(source))))

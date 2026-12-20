@@ -1506,6 +1506,8 @@ _CONVERT_TYPE_OPTIONS: tuple[tuple[str, str], ...] = (
     ("Text", "text"),
     ("Whole number", "whole_number"),
     ("Decimal number", "decimal_number"),
+    ("Fixed decimal number", "fixed_decimal"),
+    ("Percentage", "percentage"),
     ("Boolean", "boolean"),
     ("Date (YYYY-MM-DD)", "date"),
     ("Date/time (ISO 8601)", "datetime"),

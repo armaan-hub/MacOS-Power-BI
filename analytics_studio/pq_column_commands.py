@@ -25,7 +25,7 @@ from typing import Any
 INPUT_TYPES: dict[str, tuple[str, ...]] = {
     "text": ("text",),
     "date": ("date", "datetime"),
-    "number": ("whole_number", "decimal_number"),
+    "number": ("whole_number", "decimal_number", "fixed_decimal", "percentage"),
     "time": ("time", "datetime"),
 }
 INPUT_KIND_WORDS = {"text": "text", "date": "date or date/time", "number": "number", "time": "time or date/time"}

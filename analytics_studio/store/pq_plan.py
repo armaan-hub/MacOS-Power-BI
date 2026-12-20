@@ -160,7 +160,8 @@ _CONVERT_BOOLEAN_PATTERN = r"^[ ]*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee])[ ]*$"
 # M2: the words the user reads for a model type (the Change-type list in DataView.qml uses the same words). The step
 # log keeps the id; every sentence that shows a type uses this one mapping.
 CONVERT_TYPE_LABELS = {
-    "text": "Text", "whole_number": "Whole number", "decimal_number": "Decimal number", "boolean": "True/False",
+    "text": "Text", "whole_number": "Whole number", "decimal_number": "Decimal number", "fixed_decimal": "Fixed decimal number", "percentage": "Percentage",
+    "boolean": "True/False",
     "date": "Date", "datetime": "Date/time", "time": "Time", "any": "Any",
 }
 

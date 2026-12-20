@@ -508,3 +508,108 @@ def test_standard_and_trigonometry_menus_in_the_editor(app, monkeypatch) -> None
         assert dialog.findChild(QToolButton, "powerQueryAddTrigonometryButton") is not None
     finally:
         dialog.reject()
+
+
+# ---- UX7.3 C: Change Type to Fixed decimal number (Currency.Type) and Percentage (Percentage.Type)
+from decimal import ROUND_HALF_UP
+
+from PySide6.QtGui import QAction
+
+CHANGE_TYPE_SOURCE = ["12.34567", "1000.123456", "25%", None, "abc", "1,234.5", "-3"]
+
+
+def _type_candidate() -> ImportCandidate:
+    return ImportCandidate("inline", ["A"], [{"A": v} for v in CHANGE_TYPE_SOURCE], {}, [])
+
+
+def _typed_cells(type_name):
+    result = apply_transformations(_type_candidate(), [{"op": "convert_type", "column": "A", "type": type_name}])
+    return [row["A"] for row in result.rows]
+
+
+def test_fixed_decimal_rounds_to_four_places_and_percentage_keeps_the_number() -> None:
+    # plain Python: Decimal quantize at four places for the fixed decimal; "25%" is 0.25 in both; "abc" is a cell error; blank stays blank
+    fixed = _typed_cells("fixed_decimal")
+    plain = [Decimal("12.3457"), Decimal("1000.1235"), Decimal("0.25"), None, "error", Decimal("1234.5"), Decimal("-3")]
+    assert [("error" if hasattr(c, "reason") else c) for c in fixed] == plain
+    assert [c for c in fixed if isinstance(c, Decimal)] == [p for p in plain if isinstance(p, Decimal)]
+    percent = _typed_cells("percentage")
+    assert [("error" if hasattr(c, "reason") else c) for c in percent] == [
+        Decimal("12.34567"), Decimal("1000.123456"), Decimal("0.25"), None, "error", Decimal("1234.5"), Decimal("-3")]
+    assert fixed[4].reason == "DataFormat.Error" and "abc" in fixed[4].message
+
+
+def test_fixed_decimal_matches_plain_decimal_quantize() -> None:
+    for text in ("12.34567", "1000.123456", "0.00006", "99.99994"):
+        want = Decimal(text).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)  # no ties in these four, so the rounding rule is not in question
+        got = apply_transformations(ImportCandidate("inline", ["A"], [{"A": text}], {}, []),
+                                    [{"op": "convert_type", "column": "A", "type": "fixed_decimal"}]).rows[0]["A"]
+        assert got == want, text
+
+
+def test_the_new_types_round_trip_through_m_text() -> None:
+    for type_name, m_type in (("fixed_decimal", "Currency.Type"), ("percentage", "Percentage.Type")):
+        step = {"op": "convert_type", "column": "A", "type": type_name}
+        script = steps_to_m_script([step], "Source")
+        assert f'{{"A", {m_type}}}' in script
+        assert parse_m_script(script, "Source")[-1] == step
+        typed = {"op": "transform_column_types", "columns": [["A", type_name], ["B", "decimal_number"]]}
+        assert parse_m_script(steps_to_m_script([typed], "Source"), "Source")[-1] == typed
+
+
+def test_old_steps_keep_their_results() -> None:
+    old = [{"op": "convert_type", "column": "A", "type": "decimal_number"}]
+    got = [row["A"] for row in apply_transformations(_type_candidate(), old).rows]
+    assert got[0] == Decimal("12.34567") and got[1] == Decimal("1000.123456") and got[3] is None and got[5] == Decimal("1234.5")
+
+
+def test_a_number_command_runs_on_a_fixed_decimal_column() -> None:
+    steps = [{"op": "convert_type", "column": "X", "type": "fixed_decimal"},
+             {"op": "transform_column_function", "column": "X", "function": "number_abs", "args": []}]
+    got = _cells(steps, "X", _candidate(["1"] * 6, ["-2.5", "3", "0.5", None, "1000", "7"]))
+    assert _num(got) == [2.5, 3.0, 0.5, None, 1000.0, 7.0]
+
+
+def test_store_tables_refuse_the_new_types_in_words() -> None:
+    from analytics_studio.store.pq_plan import convert_type_refusal_text
+    assert convert_type_refusal_text("fixed_decimal") == "Convert to Fixed decimal number is not available for store tables yet."
+    assert convert_type_refusal_text("percentage") == "Convert to Percentage is not available for store tables yet."
+
+
+def _all_actions(dialog):
+    return [a for a in dialog.findChildren(QAction) if a.text()]
+
+
+def test_change_type_menus_in_the_editor_with_real_clicks(app) -> None:
+    dialog = TransformDataDialog(_candidate())
+    dialog.resize(1320, 760)
+    dialog.show()
+    app.processEvents()
+    try:
+        # ribbon Data Type list: Fixed decimal number and Percentage are on; the others stay greyed
+        names = {a.text(): a for a in _all_actions(dialog) if a.text() in {
+            "Fixed decimal number", "Percentage", "Date/Time/Timezone", "Duration", "Binary"}}
+        assert names["Fixed decimal number"].isEnabled() and names["Percentage"].isEnabled()
+        for greyed in ("Date/Time/Timezone", "Duration", "Binary"):
+            assert not names[greyed].isEnabled(), greyed
+        # the header Change Type menu (right-click / type icon) offers the same
+        dialog.preview.selectColumn(2)
+        menu = dialog._build_change_type_menu(2)
+        by_text = {a.text(): a for a in menu.actions()}
+        assert by_text["Fixed decimal number"].isEnabled() and by_text["Percentage"].isEnabled()
+        assert not by_text["Duration"].isEnabled()
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        menu.popup(dialog.preview.mapToGlobal(dialog.preview.rect().center()))
+        app.processEvents()
+        menu.grab().save(str(SHOTS / "change_type_menu.png"))
+        by_text["Fixed decimal number"].trigger()
+        app.processEvents()
+        assert dialog._steps[-1]["op"] in {"convert_type", "transform_column_types"}
+        assert "fixed_decimal" in str(dialog._steps[-1])
+        menu.hide()
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        app.processEvents()
+        assert "Currency.Type" in dialog.formula_bar.text()
+        dialog.grab().save(str(SHOTS / "change_type_fixed_decimal_after.png"))
+    finally:
+        dialog.reject()

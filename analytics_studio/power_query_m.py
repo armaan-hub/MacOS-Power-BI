@@ -4670,12 +4670,8 @@ def _looks_like_sparse_boundary_predicate(expression: str) -> bool:
 
 def _parse_type(value: str) -> str:
     normalized = value.strip().casefold()
-    if normalized == "currency.type":
-        raise PowerQueryMScriptError(
-            "Currency.Type is not supported by the local M subset because its fixed-decimal "
-            "rounding and range semantics differ from a regular number."
-        )
     types = {
+        "currency.type": "fixed_decimal", "percentage.type": "percentage",  # UX7.3 C: the engine's measured conversions
         "type text": "text", "type any": "any", "type number": "decimal_number",
         "type logical": "boolean", "type date": "date",
         "type datetime": "datetime", "type time": "time",
@@ -4691,6 +4687,7 @@ def _m_type(value: str) -> str:
     return {
         "text": "type text", "any": "type any", "whole_number": "Int64.Type",
         "decimal_number": "type number", "number": "type number",
+        "fixed_decimal": "Currency.Type", "percentage": "Percentage.Type",
         "boolean": "type logical", "date": "type date",
         "datetime": "type datetime", "time": "type time",
     }[value]
