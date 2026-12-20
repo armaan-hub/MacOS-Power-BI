@@ -8,6 +8,7 @@ Rectangle {
     property string visualName: title
     property string chartType: "column"
     property string emptyMessage: "No data is available yet."
+    property string notice: ""  // UX7.2 B: one line under the chart, e.g. a large table draws only the first value field
     property var series: []
     // UX4.3 Small multiples: {label, series} per panel (a grid of small charts of the same type), the count of panels
     // left out, and the values every panel's value axis must span (one shared axis)
@@ -4227,5 +4228,20 @@ Rectangle {
     onVisualBorderRadiusChanged: chart.requestPaint()
     onChartTypeChanged: chart.requestPaint()
     onEmptyMessageChanged: chart.requestPaint()
+    Text {
+        id: noticeText
+        objectName: "chartNotice_" + root.visualName
+        visible: root.notice !== ""
+        text: root.notice
+        color: "#5d6975"
+        font.pixelSize: 11
+        elide: Text.ElideRight
+        horizontalAlignment: Text.AlignHCenter
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 4
+        z: 5
+    }
     onSelectedChanged: chart.requestPaint()
 }

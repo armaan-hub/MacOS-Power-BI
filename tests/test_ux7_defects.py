@@ -114,3 +114,91 @@ def test_d34_no_total_without_a_text_column_or_without_a_number_column(tmp_path:
     assert controller.visualTableTotals(_table(controller, ["Region", "Product"])) == {}
     controller2 = _controller(tmp_path / "b" if (tmp_path / "b").mkdir() is None else tmp_path)
     assert controller2.visualTableTotals(_table(controller2, ["Qty", "Sales"])) == {}
+
+
+# ---- B (E11): a chart of a large table draws one value field and says so ----
+
+def _store_controller(tmp_path: Path, rows: int = 3000) -> StudioController:
+    import csv
+    import threading
+
+    from analytics_studio.store.large_import import run_large_import
+
+    data_dir = Path(os.environ.get("UX7_DATA_DIR", str(tmp_path)))
+    data_dir.mkdir(parents=True, exist_ok=True)
+    source = data_dir / "ux7_big.csv"
+    with open(source, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["cat", "a", "b"])
+        for i in range(rows):
+            writer.writerow([f"cat_{i % 4}", i % 7 + 1, (i % 5) * 3])
+    _qapp()
+    controller = StudioController()
+    controller._effective_app_data_dir = lambda: str(tmp_path / "appdata")  # type: ignore[method-assign]
+    store = controller._ensure_project_store()
+    with store.job():
+        result = run_large_import(store.store, source, "csv", {}, source_id="src_ux7", cancel_event=threading.Event(), max_rows=1_000_000)
+    assert controller._commit_store_import(source, result, store)
+    assert controller.create_measure("SumA", "SUM(ux7_big[a])") and controller.create_measure("SumB", "SUM(ux7_big[b])")
+    controller._store_async = False  # the synchronous reader: the series is there at once
+    return controller
+
+
+def test_b_a_chart_of_a_large_table_with_two_value_fields_says_only_the_first_is_shown(tmp_path: Path) -> None:
+    from analytics_studio.controller import _visual_measure_binding
+
+    controller = _store_controller(tmp_path)
+    assert controller._store_tables_loaded()
+    controller.add_visual("column", "Ch", 10, 10, 400, 300)
+    controller.add_field_to_well("X-axis", "cat")
+    controller.add_field_to_well("Y-axis", _visual_measure_binding("SumA"))
+    assert controller.visualNotice("Ch") == ""  # one field: nothing to say
+    # an old saved project can hold a second field in the well (the well refuses it today: "one DAX measure at a time")
+    visual = next(v for v in controller._active_page()["visuals"] if v["title"] == "Ch")
+    visual["fields"]["Y-axis"].append(_visual_measure_binding("SumB"))
+    assert controller.visualNotice("Ch") == "Only the first value field is shown for a large table."
+    want: dict[str, int] = {}
+    for i in range(3000):
+        want[f"cat_{i % 4}"] = want.get(f"cat_{i % 4}", 0) + i % 7 + 1
+    got = {row["label"]: float(row["value"]) for row in controller.visualSeries("Ch")}
+    assert got == {k: float(v) for k, v in want.items()}  # the first field is drawn, sums from plain Python
+
+
+def test_b_a_small_table_chart_has_no_notice(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    controller.add_visual("column", "Ch", 10, 10, 400, 300)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Qty")
+    controller.add_field_to_well("Y-axis", "Sales")
+    assert controller.visualNotice("Ch") == ""
+
+
+# ---- real window helpers (the window class of the slicer tests: real Main.qml, QTest input) ----
+
+def _png_dir(tmp_path: Path) -> Path:
+    folder = Path(os.environ.get("UX7_PNG_DIR", str(tmp_path / "png")))
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def test_b_ui_the_card_shows_the_notice_line(tmp_path: Path) -> None:
+    from analytics_studio.controller import _visual_measure_binding
+    from tests.test_ux6_slicer import _Window
+
+    controller = _store_controller(tmp_path)
+    controller.add_visual("column", "Ch", 40, 40, 520, 340)
+    controller.add_field_to_well("X-axis", "cat")
+    controller.add_field_to_well("Y-axis", _visual_measure_binding("SumA"))
+    visual = next(v for v in controller._active_page()["visuals"] if v["title"] == "Ch")
+    visual["fields"]["Y-axis"].append(_visual_measure_binding("SumB"))
+    window = _Window(controller)
+    try:
+        window.settle(1.0)
+        item = window.find("chartNotice_Ch")
+        assert item is not None, "the notice line is not on the card"
+        assert item.property("text") == "Only the first value field is shown for a large table."
+        assert item.width() > 100
+        path = _png_dir(tmp_path) / "ux7_2_B_large_table_notice.png"
+        assert window.window.grabWindow().save(str(path))
+    finally:
+        window.close()

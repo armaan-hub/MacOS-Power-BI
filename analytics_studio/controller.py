@@ -5267,6 +5267,27 @@ class StudioController(QObject):
                         return True
         return False
 
+    _STORE_ONE_FIELD_NOTICE = "Only the first value field is shown for a large table."
+
+    @Slot(str, result=str)
+    def visualNotice(self, visual_name: str) -> str:  # noqa: N802
+        """UX7.2 B (E11): a line shown on the card next to the data, never a refusal. A chart of a large (store) table draws one
+        measure per value well; an old saved project may hold more, which are not drawn, so the card says so."""
+        if not self._store_tables_loaded():
+            return ""
+        page = self._active_page()
+        visual = next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == visual_name
+        ), None)
+        if visual is None or str(visual.get("type", "")) not in self._STORE_VISUAL_TYPES or visual.get("type") == "slicer":
+            return ""
+        fields = visual.get("fields", {})
+        for well in ("Y-axis", "Column Y-axis", "Line Y-axis"):
+            if len(fields.get(well) or []) > 1:
+                return self._STORE_ONE_FIELD_NOTICE
+        return ""
+
     @Slot(str, result=str)
     def visualErrorMessage(self, visual_name: str) -> str:  # noqa: N802
         if self._store_async and self._store_requests is not None and self._store_s1():

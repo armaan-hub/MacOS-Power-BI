@@ -2301,6 +2301,7 @@ ApplicationWindow {
                                                         const measures = fields["Line Y-axis"] || []
                                                         return measures.length ? mainWindow.studioController.visualFieldLabel(String(measures[0])) : "Line"
                                                     }
+                                                    notice: mainWindow.studioController.visualNotice(String(modelData.title))
                                                     emptyMessage: {
                                                         const visuals = mainWindow.studioController.activeVisualObjects
                                                         const visual = visuals.find(function(item) {
