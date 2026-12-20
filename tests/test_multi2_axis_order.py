@@ -250,7 +250,7 @@ class Multi2AxisOrderTests(unittest.TestCase):
                 self.controller.add_field_to_well("X-axis", "Name")
                 self.assertEqual(self.visual(title)["fields"].get("X-axis", []), [])
 
-    def test_second_column_is_refused(self) -> None:
+    def test_related_x_axis_is_stored_as_a_related_binding_and_groups_through_the_relationship(self) -> None:
         # UX8.2 D27 (expectation change, rule 6): a visual that holds a plain column of the measure table used to refuse a
         # related-table axis; it now groups that column through the saved relationship (plain-Python join below). The refusal stays
         # where no relationship joins the tables (tests/test_ux8_defects.py test_no_relationship_keeps_the_refusal_text).

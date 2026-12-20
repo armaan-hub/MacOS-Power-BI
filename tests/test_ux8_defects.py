@@ -410,10 +410,23 @@ class TotalsSwitchTests(_OldProjectBase):
         self.assertEqual(cells, ["Total", "", _fmt(sum(a for r, p, q, a, d in SALES))])
 
     def test_table_total_covers_every_row_not_only_the_fifty_shown(self) -> None:
-        self.new_visual("table", "Wide table", [("Fields", "OrderDate"), ("Fields", "Amount")])
+        # 120 rows (the table draws 50 per page): the Total must be the plain-Python sum of all 120, not of the first 50
+        rows = [(f"R{i:03d}", 7 * i % 53 + i) for i in range(120)]
+        path = self.tmp / "many.csv"
+        path.write_text(_csv("Row,Amount", rows), encoding="utf-8")
+        self.assertTrue(self.controller._commit_import(str(path), parse_file(str(path))))
+        self.assertTrue(self.controller.selectTable(self.table_id()))
+        self.controller.setCurrentView("Report")
+        self.controller.add_visual("table", "Many rows", 10, 10, 400, 300)
+        self.controller.selectVisual("Many rows")
+        for field in ("Row", "Amount"):
+            self.controller.add_field_to_well("Fields", field)
         self.controller.set_visual_property("table_totals", True)
-        self.assertEqual(self.controller.visualTableTotals("Wide table")["cells"][1], _fmt(sum(a for *_x, a, _d in
-                         [(r, p, q, a, d) for r, p, q, a, d in SALES])))
+        want = sum(amount for _row, amount in rows)
+        self.assertGreater(want, sum(amount for _row, amount in rows[:50]))  # the first fifty alone would give another number
+        cells = self.controller.visualTableTotals("Many rows")["cells"]
+        self.assertEqual(cells[0], "Total")
+        self.assertEqual(float(cells[1].replace(",", "")), float(want), cells)  # shown as 10215 or 10,215: the number is what is pinned
 
     def test_table_with_a_measure_keeps_its_total_unless_switched_off(self) -> None:
         self.open_old()

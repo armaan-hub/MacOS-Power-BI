@@ -293,9 +293,15 @@ def test_c2_the_navigator_name_column_shows_the_whole_table_name(tmp_path: Path)
         # UX8.2 (expectation change, OI-039): the Kind column must stay whole, so the Name column is the width its widest name needs
         # or, when the tree is too narrow for both, everything the Kind column leaves; a cut name keeps its whole text in the tooltip
         room = tree.viewport().width() - header.sectionSize(1)
-        assert have >= min(need, room), f"the Name column is {have} px but could be {min(need, room)} px (need {need}, room {room})"
-        for i in range(top.childCount()):
-            assert top.child(i).text(0) in (top.child(i).toolTip(0) or top.child(i).text(0))
+        # this pins: the Kind column is whole (tests/test_ux8_defects.py) and the Name column gets all the room the Kind column leaves
+        assert have >= min(need, room), (
+            f"Kind stays whole and Name = room left: the Name column is {have} px but could be {min(need, room)} px (need {need}, room {room})")
+        named = [top.child(i) for i in range(top.childCount()) if top.child(i).text(1) != "Sheet"]  # tables / ranges carry a tooltip
+        assert named, "the Navigator lists no table or range"
+        for item in named:
+            tip = item.toolTip(0)
+            assert tip, f"the name {item.text(0)!r} has no tooltip, so a cut name cannot be read whole"
+            assert item.text(0) in tip, f"the tooltip of {item.text(0)!r} is {tip!r}"
         path_png = _png_dir(tmp_path) / "ux7_2_C2_navigator_name_column.png"
         assert dialog.grab().save(str(path_png))
 
