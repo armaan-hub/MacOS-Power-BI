@@ -265,6 +265,27 @@ class ControllerTest(unittest.TestCase):
         self.assertEqual([round(row["formats"][1]["bar_end"] - row["formats"][1]["bar_start"], 4) for row in rows], [0.2, 0.0, 0.3, 0.8])
         self.assertTrue(all(row["formats"][1].get("bar_color") for row in rows if row["formats"][1]["bar_end"] > row["formats"][1]["bar_start"]))
 
+    def test_an_old_project_font_and_bar_colours_against_what_fix37_gave(self) -> None:
+        # fix37 (conditional_format.py at 3fbd00ac): no "font" key without a font rule (the cell keeps the table text colour
+        # #344251) and "bar_color" is the saved colour as written: #D64550 below zero, #118DFF at or above zero.
+        controller = StudioController(_app(), QSettings(str(self.root / "s.ini"), QSettings.Format.IniFormat))
+        with patch.object(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)):
+            self.assertTrue(controller.open_project_path(FIXTURE), controller.statusMessage)
+        rows = controller.visualTableData("Grid")["rows"]
+        formats = [row["formats"][1] for row in rows]
+        fix37_bar = {"A": "#D64550", "B": "#118DFF", "C": "#118DFF", "D": "#118DFF"}
+        # unchanged: the bar colour where the saved colour already reads on the cell colour (3:1)
+        for category, cell in zip(ORDER, formats):
+            if _contrast(fix37_bar[category], cell["background"]) >= 3.0:
+                self.assertEqual(cell["bar_color"].lower(), fix37_bar[category].lower(), category)
+        # CHANGED by UX7.5 part C (default look only): the bar colour on the cells where fix37's colour did not read, and a
+        # white default text on the dark gradient cells; fix37 had no "font" key for any cell of this entry.
+        self.assertEqual([cell["bar_color"].lower() for cell in formats], ["#d64550", "#118dff", "#031526", "#0d6abf"])
+        self.assertEqual([cell.get("font") for cell in formats], ["#ffffff", "#ffffff", "#ffffff", None])
+        for cell in formats:
+            if "font" in cell:
+                self.assertGreaterEqual(_contrast(cell["font"], cell["background"]), 4.5)
+
 
 class RenderTest(unittest.TestCase):
     def setUp(self) -> None:
