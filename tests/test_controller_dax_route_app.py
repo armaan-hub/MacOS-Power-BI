@@ -1407,6 +1407,28 @@ def test_small_multiples_on_a_large_table_is_refused_with_its_own_name(
             visual_store.remove_visual(visual["id"])
 
 
+def test_drill_on_a_large_table_is_refused_with_its_own_name(
+    visual_pages: dict[str, Any], visual_store: StudioController
+) -> None:
+    """UX6.6: the store groups a Date axis by Year or Month only, so a drilled visual says drill is not supported."""
+    visual_store.add_visual("column", "D col", 0, 0, 300, 200)
+    visual = _visual_of(visual_store, "D col")
+    try:
+        visual_store.add_field_to_well("X-axis", "order_date")
+        visual_store.add_field_to_well("Y-axis", "__dax_measure__:Sum Qty")
+        visual_store.selectVisual("D col")
+        assert visual_store.visualDrillState("D col")["available"] is False  # the header shows no drill buttons
+        visual_store.drillToNextLevel()
+        assert visual_store.statusMessage == "Drill down is not available on a large table yet."
+        assert "drillLevel" not in visual
+        visual["drillLevel"] = 1  # a project saved in memory and opened on a large table
+        visual_store._reset_silent_refusal_notice()
+        assert _read(visual_store, "D col") == []
+        assert visual_store.statusMessage == "D col is drilled down, which large tables do not support yet."
+    finally:
+        visual_store.remove_visual(visual["id"])
+
+
 def test_add_field_to_well_rules_for_a_large_table(
     visual_pages: dict[str, Any], visual_store: StudioController
 ) -> None:

@@ -227,3 +227,61 @@ def test_drill_state_is_saved_and_reopened(tmp_path: Path) -> None:
     controller.toggle_cross_filter("trend", "2024")
     visual = controller._drill_visual("trend")
     assert (visual["drillLevel"], visual["drillPath"], visual["drillMode"]) == (1, ["2024"], True)
+
+
+def test_c_a_project_saved_before_the_drill_keys_opens_with_the_same_values(tmp_path: Path) -> None:
+    """tests/fixtures/ux66_old_project.npa was written by fix37 code (before UX6.6, synthetic, 9 rows): a column chart on a Date axis
+    and a column chart with Region and Date in the X-axis. It opens with no drill keys and the series fix37 gave
+    (ux66_old_expected_fix37.json); the drill buttons then work on it."""
+    import json
+    import shutil
+
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    for name in ("ux66_old_project.npa", "ux66_old_source.csv"):
+        shutil.copy(fixtures / name, tmp_path / name)
+    expected = json.loads((fixtures / "ux66_old_expected_fix37.json").read_text(encoding="utf-8"))
+    app = QApplication.instance() or QApplication(["ux6 drill"])
+    controller = StudioController(app, QSettings(str(tmp_path / "o.ini"), QSettings.Format.IniFormat))
+    assert controller.open_project_path(tmp_path / "ux66_old_project.npa"), controller.statusMessage
+    for title in ("By date", "By region and date"):
+        assert not [k for k in controller._drill_visual(title) if k.startswith("drill")]
+        assert [{"label": r["label"], "value": r["value"]} for r in controller.visualSeries(title)] == expected[title], title
+    controller.selectVisual("By date")
+    controller.drillToNextLevel()
+    rows = [("2023-02-10", 10), ("2023-05-03", 5), ("2023-05-20", 7), ("2023-11-30", 3), ("2024-01-15", 4),
+            ("2024-02-28", 8), ("2024-04-01", 1), ("2024-08-22", 6), ("2024-12-31", 9)]
+    want: dict[str, float] = defaultdict(float)
+    for when, sales in rows:
+        want[_qtr(date.fromisoformat(when))] += sales
+    assert {r["label"]: r["value"] for r in controller.visualSeries("By date")} == dict(want)
+
+
+def test_drill_keys_survive_save_and_reopen_and_bad_keys_are_refused(tmp_path: Path) -> None:
+    from analytics_studio.project import ProjectFileError, load_project, validate_project
+
+    controller = _controller(tmp_path)
+    _chart(controller)
+    controller.setDrillMode(True)
+    controller.toggle_cross_filter("trend", "2024")
+    controller.drillExpandAll()
+    path = tmp_path / "p.npa"
+    assert controller._save_to(path)
+    app = QApplication.instance()
+    reopened = StudioController(app, QSettings(str(tmp_path / "r.ini"), QSettings.Format.IniFormat))
+    assert reopened.open_project_path(path), reopened.statusMessage
+    saved = reopened._drill_visual("trend")
+    assert (saved["drillLevel"], saved["drillPath"], saved["drillMode"], saved["drillExpanded"]) == (2, ["2024"], True, True)
+    assert _totals(reopened.visualSeries("trend")) == _plain(
+        ROWS, lambda d, r: f"{_qtr(d)} {MONTHS[d.month - 1]}" if d.year == 2024 else None)
+    project, _ = load_project(path)
+    visual = project["report"]["pages"][0]["visuals"][0]
+    validate_project(project)
+    for key, bad in (("drillLevel", -1), ("drillLevel", "1"), ("drillPath", "2024"), ("drillMode", 1), ("drillExpanded", "yes")):
+        saved_value = visual.get(key)
+        visual[key] = bad
+        with pytest.raises(ProjectFileError):
+            validate_project(project)
+        if saved_value is None:
+            del visual[key]
+        else:
+            visual[key] = saved_value
