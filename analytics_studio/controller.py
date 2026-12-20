@@ -2758,6 +2758,7 @@ class StudioController(QObject):
         self._cross_filters: dict[str, list[str]] = {}
         # XFILTER1: visual title -> (visual type, click column) when the click selection was made
         self._cross_filter_sources: dict[str, Any] = {}
+        self._drill_through: dict[str, Any] | None = None  # UX7.7: the running drill-through (never saved); see drill_through.py
         # BLANK1: (visual id, include highlights, value well) -> (visual title, has blank member)
         self._blank_member_passes: dict[tuple[str, bool, str], tuple[str, bool]] = {}
         self._blank_member_visuals: set[str] = set()  # BLANK1: titles with a blank member in any pass
@@ -3088,6 +3089,7 @@ class StudioController(QObject):
             })
         filters.extend(f for f in self._project.get("report", {}).get("filters", []) if isinstance(f, dict))
         filters.extend(f for f in (page.get("filters", []) if page else []) if isinstance(f, dict))
+        filters.extend(self._drill_through_filters())  # UX7.7: same sources, same order as _report_filter_context
         for visual_filter in (page.get("visual_filters", []) if page else []):
             if visual_name is None or visual_filter.get("visual_name") != visual_name:
                 continue
@@ -7506,6 +7508,7 @@ class StudioController(QObject):
             or bool(self._cross_filters)
             or bool(self._project.get("report", {}).get("filters"))
             or bool(page and (page.get("filters") or page.get("visual_filters")))
+            or self._drill_state() is not None
         )
 
     @Property(str, notify=stateChanged)
@@ -9462,6 +9465,7 @@ class StudioController(QObject):
             return
         self._active_page_id = page_id
         self._project["report"]["active_page_id"] = page_id
+        self._drill_through = None  # UX7.7: leaving a page by its tab ends the drill-through (no stale filter)
         self._cross_filters.clear()
         self._selected_visual = ""
         self._selected_visual_ids.clear()
@@ -9473,6 +9477,28 @@ class StudioController(QObject):
         self.stateChanged.emit()
 
     # --- UX7.7: drill through to a detail page (setup saved on the page; the filter lives only while the page is shown) ---
+    def _drill_state(self) -> dict[str, Any] | None:
+        """The running drill-through when the active page is its target page of this project, else None."""
+        state = self._drill_through
+        if (
+            state is None
+            or state.get("project_id") != id(self._project)
+            or state.get("target_page_id") != self._active_page_id
+        ):
+            self._drill_through = None  # the page was left (any way): the filter is gone, never stale
+            return None
+        return state
+
+    def _drill_through_filters(self) -> list[dict[str, Any]]:
+        """The filters the running drill-through puts on its target page: the clicked value, then (Keep all filters) the source's."""
+        state = self._drill_state()
+        if state is None:
+            return []
+        return [
+            drill_through.value_filter(state["table_id"], state["column"], state["values"]),
+            *deepcopy(state["carried"]),
+        ]
+
     @Property("QVariantMap", notify=stateChanged)
     def activePageDrillThrough(self) -> dict[str, Any]:  # noqa: N802
         """The Drill through setup of the active page for the Visualizations pane."""
@@ -9487,6 +9513,30 @@ class StudioController(QObject):
                 "label": f"{table.get('displayName') or table.get('name') or table_id} · {column}",
             })
         return {"fields": fields, "keepAllFilters": drill_through.keep_all_filters(page)}
+
+    @Property(bool, notify=stateChanged)
+    def drillThroughActive(self) -> bool:  # noqa: N802
+        return self._drill_state() is not None
+
+    @Property(str, notify=stateChanged)
+    def drillThroughSourcePageName(self) -> str:  # noqa: N802
+        state = self._drill_state()
+        return str(state["source_page_name"]) if state else ""
+
+    @Property("QVariantList", notify=stateChanged)
+    def activeDrillThroughFilters(self) -> list[dict[str, str]]:  # noqa: N802
+        """The drill-through filter(s) shown in the Filters pane (read only; Back ends them)."""
+        state = self._drill_state()
+        if state is None:
+            return []
+        tables = {str(table.get("id", "")): table for table in self._table_catalog}
+        table = tables.get(state["table_id"], {})
+        return [{
+            "kind": "Drill through",
+            "tableName": str(table.get("displayName") or table.get("name") or state["table_id"]),
+            "column": str(state["column"]),
+            "displayValue": "is " + ", ".join(str(value) for value in state["values"]),
+        }]
 
     def _set_drill_setup(self, fields: list[tuple[str, str]], keep_all: bool) -> None:
         page = self._active_page()
@@ -9539,6 +9589,133 @@ class StudioController(QObject):
         if page is None or drill_through.keep_all_filters(page) == bool(keep_all):
             return
         self._set_drill_setup(drill_through.fields_of(page), bool(keep_all))
+
+    def _drill_point(self, visual_title: str, label: str) -> tuple[str, str, list[str]] | None:
+        """(table id, column, raw values) of the data point clicked in a visual, or None when it has no readable field."""
+        found = self._cross_filter_source_of(visual_title)
+        if found is None:
+            return None
+        binding = found[1]
+        page = self._active_page()
+        visual = next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == visual_title
+        ), None)
+        if binding is None and visual_title == "Region revenue" and self._region_column:
+            binding = (self._active_model_table_id(), self._region_column)  # the default region chart has no saved fields
+        if binding is None or visual is None or not label:
+            return None
+        table_id, column = binding
+        if not self._store_tables_loaded():
+            contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
+            drilled = self._drill_cross_filter_values(visual, table_id, [label], contexts_by_id)
+            if drilled is not None:  # a date part or a drilled level: the raw values behind the label
+                return table_id, drilled[0], drilled[1]
+        return table_id, column, [str(label)]
+
+    @Slot(str, str, result="QVariantList")
+    def drillThroughTargets(self, visual_title: str, label: str) -> list[dict[str, str]]:  # noqa: N802
+        """The pages the right-clicked data point can drill through to (their drill-through fields contain its field)."""
+        point = self._drill_point(visual_title, label)
+        if point is None:
+            return []
+        return drill_through.target_pages(self._project["report"]["pages"], self._active_page_id, point[0], point[1])
+
+    def _drill_carry(self, source_page: dict[str, Any]) -> list[dict[str, Any]]:
+        """Keep all filters: the source page's own filters and the selections of its slicers and clicked bars, as filter dicts."""
+        carried = [deepcopy(item) for item in source_page.get("filters", []) if isinstance(item, dict)]
+        for title, selected in self._cross_filters.items():
+            if not isinstance(selected, list) or not selected:
+                continue
+            found = self._cross_filter_source_of(title)
+            binding = found[1] if found else None
+            if binding is None:
+                continue
+            carried.append(drill_through.value_filter(binding[0], binding[1], [str(value) for value in selected]))
+        return carried
+
+    @Slot(str, str, str, result=bool)
+    def drillThrough(self, visual_title: str, label: str, page_id: str) -> bool:  # noqa: N802
+        """Open a drill-through page filtered to the data point's value (Keep all filters: with the source's filters too)."""
+        pages = self._project["report"]["pages"]
+        target = next((page for page in pages if page.get("id") == page_id), None)
+        point = self._drill_point(visual_title, label)
+        source = self._active_page()
+        if target is None or point is None or source is None or page_id == self._active_page_id:
+            return False
+        table_id, column, values = point
+        if (table_id, column) not in drill_through.fields_of(target):
+            self._set_status(f"{target.get('name', 'That page')} does not take {column} for drill through.")
+            return False
+        if self._store_tables_loaded():  # a large table: the filter must go through the same route as a page filter
+            if not self._store_s1():
+                self._set_status(self._large_data_refusal("Drill through"))
+                return False
+            route = self._dax_route()
+            checked = route.route_filter_context(
+                self._project, [drill_through.value_filter(table_id, column, values)], candidates=self._loaded_candidates)
+            if isinstance(checked, route.RouteRefusal):
+                self._set_status(checked.message)
+                return False
+        keep_all = drill_through.keep_all_filters(target)
+        self._drill_through = {
+            "project_id": id(self._project),
+            "source_page_id": str(source.get("id", "")),
+            "source_page_name": str(source.get("name", "")),
+            "target_page_id": str(page_id),
+            "table_id": table_id,
+            "column": column,
+            "values": values,
+            "carried": self._drill_carry(source) if keep_all else [],
+            "saved_cross_filters": deepcopy(self._cross_filters),
+            "saved_cross_filter_sources": deepcopy(self._cross_filter_sources),
+            "saved_region": self._current_region,
+            "saved_selected_visual": self._selected_visual,
+        }
+        self._active_page_id = str(page_id)
+        self._project["report"]["active_page_id"] = str(page_id)
+        self._cross_filters.clear()
+        self._cross_filter_sources.clear()
+        if not keep_all:
+            self._current_region = None  # Back brings the region choice back
+        self._selected_visual = ""
+        self._selected_visual_ids.clear()
+        self._creating_visual = False
+        self._restore_slicer_ranges()
+        self._report_view_refusal_for_user_action()
+        self._refresh_report()
+        self._set_status(f"Drill through to {target.get('name', '')}: {column} is {', '.join(values)}")
+        self.stateChanged.emit()
+        return True
+
+    @Slot(result=bool)
+    def drillThroughBack(self) -> bool:  # noqa: N802
+        """Back to the source page with its slicer selections and filters as they were."""
+        state = self._drill_state()
+        if state is None:
+            return False
+        pages = self._project["report"]["pages"]
+        if not any(page.get("id") == state["source_page_id"] for page in pages):
+            self._drill_through = None
+            self.stateChanged.emit()
+            return False
+        self._drill_through = None
+        self._active_page_id = state["source_page_id"]
+        self._project["report"]["active_page_id"] = state["source_page_id"]
+        self._cross_filters = deepcopy(state["saved_cross_filters"])
+        self._cross_filter_sources = deepcopy(state["saved_cross_filter_sources"])
+        self._current_region = state["saved_region"]
+        self._selected_visual = ""
+        self._selected_visual_ids.clear()
+        self._creating_visual = False
+        self._restore_slicer_ranges()
+        self._report_view_refusal_for_user_action()
+        self._refresh_report()
+        saved = str(state["saved_selected_visual"])
+        if saved:
+            self.selectVisual(saved)
+        self.stateChanged.emit()
+        return True
 
     @Slot(result=bool)
     def beginReportPageCapture(self) -> bool:  # noqa: N802
@@ -17987,6 +18164,8 @@ class StudioController(QObject):
             table_id = str(visual_filter.get("table_id", ""))
             column = str(visual_filter.get("column", ""))
             conditions[table_id].append((column, visual_filter))
+        for drill_filter in self._drill_through_filters():  # UX7.7: the drill-through filter (and, with Keep all filters, the source page's)
+            conditions[str(drill_filter["table_id"])].append((str(drill_filter["column"]), drill_filter))
 
         context = self._measure_table_context()
         contexts_by_id = {str(table["id"]): table for table in context}

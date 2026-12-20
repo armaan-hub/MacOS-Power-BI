@@ -26,6 +26,7 @@ Rectangle {
     signal requestedSelection(string visualName)
     signal multipleSelectionRequested(string visualName)
     signal categoryRequested(string label)
+    signal contextRequested(string label, real sceneX, real sceneY)  // UX7.7: right click on a row
     // UX7.5: a table visual sorts by a column header click (ascending, then descending)
     property bool sortable: false
     readonly property string sortColumn: String(tableData.sort_column || "")
@@ -271,12 +272,18 @@ Rectangle {
                         }
                         MouseArea {
                             anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onClicked: function(mouse) {
                                 if (!root.requestSelection(mouse.modifiers))
                                     return
-                                if (root.filterOnCategory && String(tableRow.rowData.category || ""))
-                                    root.categoryRequested(String(tableRow.rowData.category))
+                                if (root.filterOnCategory && String(tableRow.rowData.category || "")) {
+                                    if (mouse.button === Qt.RightButton) {  // UX7.7
+                                        const scene = mapToItem(null, mouse.x, mouse.y)
+                                        root.contextRequested(String(tableRow.rowData.category), scene.x, scene.y)
+                                    } else {
+                                        root.categoryRequested(String(tableRow.rowData.category))
+                                    }
+                                }
                             }
                         }
                     }

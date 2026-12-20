@@ -514,6 +514,40 @@ ApplicationWindow {
         }
     }
 
+    // UX7.7: right click on a data point opens a menu with Drill through > the pages that take the point's field
+    function openDrillThroughMenu(visualName, label, sceneX, sceneY) {
+        const targets = mainWindow.studioController.drillThroughTargets(String(visualName), String(label))
+        if (!targets.length)
+            return
+        drillThroughMenu.visualName = String(visualName)
+        drillThroughMenu.label = String(label)
+        drillThroughMenu.targets = targets
+        drillThroughMenu.popup(sceneX, sceneY)
+    }
+
+    Menu {
+        id: drillThroughMenu
+        objectName: "drillThroughMenu"
+        parent: Overlay.overlay
+        property string visualName: ""
+        property string label: ""
+        property var targets: []
+        Menu {
+            id: drillThroughSubmenu
+            objectName: "drillThroughSubmenu"
+            title: "Drill through"
+            Repeater {
+                model: drillThroughMenu.targets
+                MenuItem {
+                    required property var modelData
+                    objectName: "drillThroughTarget_" + String(modelData.name)
+                    text: String(modelData.name)
+                    onTriggered: mainWindow.studioController.drillThrough(drillThroughMenu.visualName, drillThroughMenu.label, String(modelData.id))
+                }
+            }
+        }
+    }
+
     FileDialog {
         id: reportPdfFileDialog
         objectName: "reportPdfFileDialog"
@@ -1902,6 +1936,39 @@ ApplicationWindow {
                             }
                         }
                     }
+                    // UX7.7: while a page is shown through drill through, a Back button returns to the source page (ours; no button visual is saved on the page)
+                    Rectangle {
+                        id: drillThroughBackStrip
+                        objectName: "drillThroughBackStrip"
+                        z: 10
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.margins: 8
+                        visible: mainWindow.studioController.drillThroughActive
+                        width: drillThroughBackRow.implicitWidth + 16
+                        height: 30
+                        radius: 4
+                        color: "#ffffff"
+                        border.color: "#107c71"
+                        Row {
+                            id: drillThroughBackRow
+                            anchors.centerIn: parent
+                            spacing: 8
+                            Button {
+                                objectName: "drillThroughBackButton"
+                                text: "← Back"
+                                height: 24
+                                Accessible.name: "Back to " + mainWindow.studioController.drillThroughSourcePageName
+                                onClicked: mainWindow.studioController.drillThroughBack()
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Drill through from " + mainWindow.studioController.drillThroughSourcePageName
+                                color: "#0b5d55"
+                                font.pixelSize: ThemeTokens.smallSize
+                            }
+                        }
+                    }
                     Flickable {
                         id: reportViewport
                         anchors.fill: parent
@@ -2531,6 +2598,10 @@ ApplicationWindow {
                                                         mainWindow.studioController.toggle_cross_filter(String(modelData.title), label)
                                                     }
 
+                                                    onContextRequested: function(label, sceneX, sceneY) {
+                                                        mainWindow.openDrillThroughMenu(String(modelData.title), label, sceneX, sceneY)
+                                                    }
+
                                                     onRequestedSelection: function(visualName) {
                                                         if (mainWindow.studioController.formatPainterActive) {
                                                             mainWindow.studioController.apply_format_painter(visualName)
@@ -2587,6 +2658,10 @@ ApplicationWindow {
 
                                                     onCategoryRequested: function(label) {
                                                         mainWindow.studioController.toggle_cross_filter(String(modelData.title), label)
+                                                    }
+
+                                                    onContextRequested: function(label, sceneX, sceneY) {
+                                                        mainWindow.openDrillThroughMenu(String(modelData.title), label, sceneX, sceneY)
                                                     }
 
                                                     onRequestedSelection: function(visualName) {
@@ -3908,6 +3983,40 @@ ApplicationWindow {
                                                 color: "#4b5156"
                                                 font.pixelSize: ThemeTokens.smallSize
                                                 wrapMode: Text.Wrap  // VIEW2: help text wraps inside the pane
+                                            }
+                                            Rectangle {
+                                                id: drillThroughFilterRow
+                                                objectName: "drillThroughFilterRow"
+                                                visible: filterScopeCombo.currentIndex === 1 && mainWindow.studioController.activeDrillThroughFilters.length > 0
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: visible ? 38 : 0
+                                                radius: 3
+                                                color: "#eef6f5"
+                                                border.color: "#107c71"
+                                                readonly property var entry: (mainWindow.studioController.activeDrillThroughFilters || [])[0] || ({})
+                                                Accessible.name: "Drill through filter: " + String(entry.column || "") + " " + String(entry.displayValue || "")
+                                                Column {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 6
+                                                    anchors.rightMargin: 6
+                                                    anchors.topMargin: 3
+                                                    Text {
+                                                        width: parent.width
+                                                        text: "Drill through filter"
+                                                        elide: Text.ElideRight
+                                                        color: "#0b5d55"
+                                                        font.pixelSize: ThemeTokens.smallSize - 1
+                                                        font.weight: Font.DemiBold
+                                                    }
+                                                    Text {
+                                                        objectName: "drillThroughFilterText"
+                                                        width: parent.width
+                                                        text: String(drillThroughFilterRow.entry.column || "") + " " + String(drillThroughFilterRow.entry.displayValue || "")
+                                                        elide: Text.ElideRight
+                                                        color: "#202020"
+                                                        font.pixelSize: ThemeTokens.smallSize
+                                                    }
+                                                }
                                             }
                                             ScrollView {
                                                 id: pageFilterList

@@ -160,9 +160,115 @@ def test_a_an_old_project_opens_unchanged(tmp_path: Path) -> None:
     assert controller.open_project_path(tmp_path / "ux77_drill_old_project.npa"), controller.statusMessage
     assert [page["name"] for page in controller.pages] == ["Overview", "Page 2"]
     assert controller.activePageDrillThrough == {"fields": [], "keepAllFilters": True}
+    assert not controller.drillThroughActive and not controller.activeDrillThroughFilters
     want = {region: sum(r[3] for r in ROWS if r[0] == region) for region in REGIONS}
     got = {row["label"]: float(row["value"]) for row in controller.visualSeries("Sales by region")}
     assert got == {region: float(value) for region, value in want.items()}
+    assert controller.drillThroughTargets("Sales by region", "North") == []  # no page takes a drill-through field
+
+
+# ---- Part B: drill through from a data point ----------------------------------------------------------------------------
+def test_b_targets_are_the_pages_whose_fields_contain_the_clicked_field(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    detail_id = _build_report(controller)
+    assert controller.drillThroughTargets("by region", "North") == [{"id": detail_id, "name": "Detail"}]
+    assert controller.drillThroughTargets("region table", "North") == [{"id": detail_id, "name": "Detail"}]
+    assert controller.drillThroughTargets("product slicer", "A") == []  # Product is on no page's drill-through well
+    assert controller.drillThroughTargets("by region", "") == []
+    assert controller.drillThroughTargets("no visual", "North") == []
+    controller.setActivePage(1)
+    assert controller.drillThroughTargets("total", "x") == []  # the page itself is never its own target
+
+
+@pytest.mark.parametrize("region", REGIONS)
+def test_b_the_target_page_shows_plain_python_values_for_the_clicked_value(tmp_path: Path, region: str) -> None:
+    controller = _controller(tmp_path)
+    detail_id = _build_report(controller)
+    assert controller.drillThrough("by region", region, detail_id)
+    assert controller.drillThroughActive and controller.drillThroughSourcePageName == "Overview"
+    assert _card_total(controller) == _text(_sales(lambda r: r[0] == region))
+    want = sorted((r[0], r[1], _text(r[3])) for r in ROWS if r[0] == region)
+    assert sorted(_detail_rows(controller)) == want
+    assert controller.activeDrillThroughFilters == [{
+        "kind": "Drill through", "tableName": "sales", "column": "Region", "displayValue": f"is {region}",
+    }]
+    assert controller.filterActive
+
+
+def test_b_keep_all_filters_on_carries_the_slicer_and_the_page_filter_and_off_drops_them(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    detail_id = _build_report(controller)
+    controller.toggle_cross_filter("product slicer", "A")  # the source page's slicer: Product is A
+    assert controller.addPageFilterRule(controller._active_model_table_id(), "Units", "greater_than", "1", "", "", "and")  # and Units > 1
+    keep = lambda r: r[0] == "North" and r[1] == "A" and r[2] > 1  # noqa: E731
+    assert controller.drillThrough("by region", "North", detail_id)  # Keep all filters is on by default
+    assert _card_total(controller) == _text(_sales(keep))
+    assert _detail_rows(controller) == [(r[0], r[1], _text(r[3])) for r in ROWS if keep(r)]
+    assert controller.drillThroughBack()
+    controller.setActivePage(1)
+    controller.setDrillThroughKeepAll(False)
+    controller.setActivePage(0)
+    assert controller.drillThrough("by region", "North", detail_id)
+    assert _card_total(controller) == _text(_sales(lambda r: r[0] == "North")), "only the drill-through filter"
+    assert sorted(_detail_rows(controller)) == sorted((r[0], r[1], _text(r[3])) for r in ROWS if r[0] == "North")
+
+
+def test_b_back_returns_to_the_source_page_with_its_state(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    detail_id = _build_report(controller)
+    controller.toggle_cross_filter("product slicer", "B")
+    before = {row["label"]: float(row["value"]) for row in controller.visualSeries("by region")}
+    assert before == {region: float(sum(r[3] for r in ROWS if r[0] == region and r[1] == "B")) for region in REGIONS if region != "Central"}  # Central has no B row
+    controller.selectVisual("by region")
+    assert controller.drillThrough("by region", "South", detail_id)
+    assert controller.activePageIndex == 1
+    assert controller.drillThroughBack()
+    assert controller.activePageIndex == 0 and not controller.drillThroughActive and not controller.activeDrillThroughFilters
+    assert controller.selectedCrossFiltersForVisual("product slicer") == ["B"]
+    assert controller.selectedVisual == "by region"
+    after = {row["label"]: float(row["value"]) for row in controller.visualSeries("by region")}
+    assert after == before
+    assert controller.drillThroughBack() is False  # nothing to go back to
+
+
+def test_b_leaving_the_target_page_by_its_tab_ends_the_filter(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    detail_id = _build_report(controller)
+    assert controller.drillThrough("by region", "West", detail_id)
+    controller.setActivePage(0)
+    controller.setActivePage(1)  # the page's own tab: unfiltered, no Back button
+    assert not controller.drillThroughActive and not controller.activeDrillThroughFilters
+    assert _card_total(controller) == _text(_sales())
+    assert sorted(_detail_rows(controller)) == sorted((r[0], r[1], _text(r[3])) for r in ROWS)
+
+
+def test_b_a_refused_drill_changes_nothing(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    detail_id = _build_report(controller)
+    assert controller.drillThrough("by region", "North", "no-such-page") is False
+    assert controller.drillThrough("product slicer", "A", detail_id) is False  # Product is not a drill-through field
+    assert controller.drillThrough("by region", "North", controller._active_page_id) is False
+    assert controller.activePageIndex == 0 and not controller.drillThroughActive
+
+
+def test_b_save_and_reopen_on_a_target_page_shows_the_page_unfiltered(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    detail_id = _build_report(controller)
+    assert controller.drillThrough("by region", "East", detail_id)
+    out = tmp_path / "on_target.npa"
+    assert controller._save_to(out), controller.statusMessage
+    saved = json.loads(out.read_text(encoding="utf-8"))
+    assert saved["report"]["active_page_id"] == detail_id
+    assert saved["report"]["pages"][1]["filters"] == [], "the drill-through filter is not saved"
+    assert "East" not in json.dumps(saved["report"]["pages"][1])
+    other = tmp_path / "again"
+    other.mkdir()
+    shutil.copy(tmp_path / "sales.csv", other / "sales.csv")
+    reopened = StudioController(ux6._app(), QSettings(str(other / "u.ini"), QSettings.Format.IniFormat))
+    assert reopened.open_project_path(out), reopened.statusMessage
+    assert reopened._active_page_id == detail_id
+    assert not reopened.drillThroughActive and not reopened.activeDrillThroughFilters
+    assert _card_total(reopened) == _text(_sales())
 
 
 # ---- the real window (offscreen), real mouse buttons ------------------------------------------------------------------
@@ -282,5 +388,77 @@ def test_ui_a_a_field_dragged_into_the_well_is_saved_and_the_switch_toggles(tmp_
         assert page["drillThrough"]["keepAllFilters"] is True
         win.click("drillThroughFieldRemove")
         assert "drillThrough" not in page
+    finally:
+        win.close()
+
+
+def test_ui_b_right_click_on_a_bar_opens_the_menu_and_the_page_opens_filtered_and_back_returns(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    detail_id = _build_report(controller)
+    win = _Win(controller)
+    try:
+        controller.selectVisual("")
+        win.settle(0.4)
+        labels = [row["label"] for row in controller.visualSeries("by region")]
+        assert sorted(labels) == REGIONS  # the chart lists them in its own order (largest first); the index below follows it
+        index = labels.index("South")
+        win.click_at(win.column_point("chartCard_by region", index, len(labels)), Qt.MouseButton.RightButton)
+        assert win.popup_open("drillThroughMenu"), "the right click opens the menu"
+        win.shot("b_menu")
+        item = win.popup_item("drillThroughMenu", "Drill through")
+        assert item is not None
+        win.click_at(win.point(item))
+        target = win.popup_item("drillThroughSubmenu", "Detail")
+        assert target is not None, "the submenu lists the page"
+        win.shot("b_submenu")
+        assert controller.drillThroughActive is False, "a right click alone does not open a page or filter"
+        assert controller.statusMessage != "" and controller.selectedCrossFiltersForVisual("by region") == []
+        win.click_at(win.point(target))
+        assert controller.drillThroughActive and controller._active_page_id == detail_id
+        assert _card_total(controller) == _text(_sales(lambda r: r[0] == "South"))
+        assert win.find("drillThroughBackButton") is not None
+        row = win.find("drillThroughFilterText")
+        assert row is not None and row.property("text") == "Region is South"
+        win.shot("b_target_page")
+        win.click("drillThroughBackButton")
+        assert controller._active_page_id == controller._project["report"]["pages"][0]["id"]
+        assert win.find("drillThroughBackButton") is None
+        win.shot("b_back")
+    finally:
+        win.close()
+
+
+def test_ui_b_right_click_on_a_table_row_and_a_left_click_still_cross_filters(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    detail_id = _build_report(controller)
+    win = _Win(controller)
+    try:
+        rows = controller.visualTableData("region table")["rows"]
+        assert sorted(r["category"] for r in rows) == REGIONS
+        row_items = [i for i in _items(win.window.contentItem()) if i.isVisible() and i.objectName().startswith("tableRow_region table")]
+        assert row_items, "table rows exist"
+        win.click_at(win.point(row_items[0]), Qt.MouseButton.LeftButton)
+        assert controller.selectedCrossFiltersForVisual("region table") == [rows[0]["category"]], "a left click filters as before"
+        win.click_at(win.point(row_items[0]), Qt.MouseButton.LeftButton)  # off again
+        win.click_at(win.point(row_items[1]), Qt.MouseButton.RightButton)
+        assert controller.selectedCrossFiltersForVisual("region table") == []
+        assert win.popup_open("drillThroughMenu")
+        win.shot("b_table_menu")
+    finally:
+        win.close()
+
+
+def test_ui_b_a_point_whose_field_no_page_takes_opens_no_menu(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _build_report(controller)
+    controller.setActivePage(1)
+    controller.setDrillThroughKeepAll(True)
+    assert controller.removeDrillThroughField(0)  # no page takes a drill-through field now
+    controller.setActivePage(0)
+    win = _Win(controller)
+    try:
+        controller.selectVisual("")
+        win.click_at(win.column_point("chartCard_by region", 0, len(REGIONS)), Qt.MouseButton.RightButton)
+        assert not win.popup_open("drillThroughMenu")
     finally:
         win.close()

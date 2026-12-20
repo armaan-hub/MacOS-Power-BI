@@ -107,6 +107,15 @@ Rectangle {
     signal requestedSelection(string visualName)
     signal multipleSelectionRequested(string visualName)
     signal categoryRequested(string label)
+    signal contextRequested(string label, real sceneX, real sceneY)  // UX7.7: right click on a data point
+    property bool clickIsRight: false
+    property point clickScenePoint: Qt.point(0, 0)
+    function pointHit(label) {
+        if (clickIsRight)
+            root.contextRequested(String(label), clickScenePoint.x, clickScenePoint.y)
+        else
+            root.categoryRequested(label)
+    }
 
     function requestSelection(modifiers) {
         if ((modifiers & Qt.ShiftModifier) !== 0) {
@@ -4057,8 +4066,10 @@ Rectangle {
 
     MouseArea {
         anchors.fill: parent
-        acceptedButtons: Qt.LeftButton
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         onClicked: function(mouse) {
+            root.clickIsRight = mouse.button === Qt.RightButton  // UX7.7: a right click finds the same data point, then opens the Drill through menu
+            root.clickScenePoint = root.mapToItem(null, mouse.x, mouse.y)
             if (!root.requestSelection(mouse.modifiers))
                 return
             if (!root.filterOnCategory || (root.chartType === "scatter"
@@ -4079,7 +4090,7 @@ Rectangle {
                 for (let i = layout.regions.length - 1; i >= 0; --i) {
                     const region = layout.regions[i]
                     if (region.matched && root.pointInRegion(point.x, point.y, region)) {
-                        root.categoryRequested(region.filterValue)
+                        root.pointHit(region.filterValue)
                         return
                     }
                 }
@@ -4099,7 +4110,7 @@ Rectangle {
                     }
                 }
                 if (nearest)
-                    root.categoryRequested(nearest.label)
+                    root.pointHit(nearest.label)
                 return
             } else if (root.chartType === "kpi") {
                 const trend = (root.kpiData || {}).trend || []
@@ -4111,7 +4122,7 @@ Rectangle {
                     Math.max(0, Math.min(1, (point.x - plotLeft) / Math.max(1, plotRight - plotLeft))) * (trend.length - 1)
                 )
                 if (index >= 0 && index < trend.length)
-                    root.categoryRequested(String(trend[index].label || ""))
+                    root.pointHit(String(trend[index].label || ""))
                 return
             } else if (root.chartType === "scatter") {
                 const layout = root.scatterLayout(root.scatterPoints || [], chart.width, chart.height)
@@ -4128,7 +4139,7 @@ Rectangle {
                     }
                 }
                 if (nearest)
-                    root.categoryRequested(nearest.label)
+                    root.pointHit(nearest.label)
                 return
             } else if (root.chartType === "treemap") {
                 const plotLeft = 38
@@ -4140,7 +4151,7 @@ Rectangle {
                     const tile = tiles[i]
                     if (point.x >= tile.x && point.x <= tile.x + tile.width
                             && point.y >= tile.y && point.y <= tile.y + tile.height) {
-                        root.categoryRequested(tile.label)
+                        root.pointHit(tile.label)
                         return
                     }
                 }
@@ -4148,7 +4159,7 @@ Rectangle {
             } else if (root.chartType === "pie" || root.chartType === "donut") {
                 const label = root.pieCategoryAt(point.x, point.y, chart.width, chart.height)
                 if (label)
-                    root.categoryRequested(label)
+                    root.pointHit(label)
                 return
             } else if (root.chartType === "funnel") {
                 const plotLeft = 38
@@ -4340,7 +4351,7 @@ Rectangle {
                     index = Math.floor((point.x - plotLeft) / (plotWidth / values.length))
             }
             if (index >= 0 && index < values.length)
-                root.categoryRequested(String(values[index].label || ""))
+                root.pointHit(String(values[index].label || ""))
         }
     }
 
