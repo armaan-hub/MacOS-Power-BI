@@ -319,5 +319,204 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(QColor(text.property("color")).name(), "#ffffff")
 
 
+# Category sums for the chart tests: Amount A=31 B=5 C=12, Qty A=1 B=9 C=4 (plain Python on the rows)
+CHART_CSV = "Category,Amount,Qty\nB,5,9\nA,30,1\nC,12,4\nA,1,0\n"
+AMOUNT = {"A": 31, "B": 5, "C": 12}
+QTY = {"A": 1, "B": 9, "C": 4}
+
+
+def _chart_controller(tmp: Path) -> StudioController:
+    csv_path = tmp / "chart.csv"
+    csv_path.write_text(CHART_CSV, encoding="utf-8")
+    controller = StudioController(_app(), QSettings(str(tmp / "settings.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(csv_path, parse_file(csv_path))
+    controller.add_visual("column", "Chart", 14, 14, 300, 200)
+    controller.add_field_to_well("X-axis", "Category")
+    controller.add_field_to_well("Y-axis", "Amount")
+    controller.add_field_to_well("Y-axis", "Qty")
+    return controller
+
+
+class SortByAnotherFieldTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="ux75s_")
+        self.addCleanup(self.tmp.cleanup)
+        self.controller = _chart_controller(Path(self.tmp.name))
+
+    def _labels(self) -> list[str]:
+        return [str(row["label"]) for row in self.controller.visualSeries("Chart")]
+
+    def test_the_menu_offers_the_value_fields_of_the_wells(self) -> None:
+        self.assertEqual(list(self.controller.visualSortFields("Chart")), ["Amount", "Qty"])
+
+    def test_sort_by_the_second_field_both_directions(self) -> None:
+        self.controller.set_visual_property("sort_field", "Qty")
+        self.controller.set_visual_property("sort_by", "field")
+        self.controller.set_visual_property("sort_order", "desc")
+        self.assertEqual(self._labels(), sorted(QTY, key=lambda c: -QTY[c]))  # B, C, A
+        self.controller.set_visual_property("sort_order", "asc")
+        self.assertEqual(self._labels(), sorted(QTY, key=lambda c: QTY[c]))  # A, C, B
+        self.controller.set_visual_property("sort_field", "Amount")
+        self.assertEqual(self._labels(), sorted(AMOUNT, key=lambda c: AMOUNT[c]))  # B, C, A
+
+    def test_a_field_not_in_the_wells_is_refused(self) -> None:
+        self.controller.set_visual_property("sort_field", "Nothing")
+        self.controller.set_visual_property("sort_by", "field")  # no field chosen: refused
+        visual = self.controller.activeVisualObjects[0]
+        self.assertNotIn("sort_field", visual)
+        self.assertNotIn("sort_by", visual)
+
+    def test_saved_and_reopened(self) -> None:
+        self.controller.set_visual_property("sort_field", "Qty")
+        self.controller.set_visual_property("sort_by", "field")
+        self.controller.set_visual_property("sort_order", "desc")
+        out = Path(self.tmp.name) / "sorted.npa"
+        self.assertTrue(self.controller._save_to(out), self.controller.statusMessage)
+        visual = load_project(out)[0]["report"]["pages"][0]["visuals"][0]
+        self.assertEqual((visual["sort_by"], visual["sort_field"], visual["sort_order"]), ("field", "Qty", "desc"))
+        root = Path(self.tmp.name) / "reopen"
+        root.mkdir()
+        reopened = StudioController(_app(), QSettings(str(root / "s.ini"), QSettings.Format.IniFormat))
+        with patch.object(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)):
+            self.assertTrue(reopened.open_project_path(out))
+        self.assertEqual([str(r["label"]) for r in reopened.visualSeries("Chart")], ["B", "C", "A"])
+
+    def test_one_value_field_has_nothing_to_choose(self) -> None:
+        self.controller.remove_field_from_well("Y-axis", "Qty")
+        self.assertEqual(list(self.controller.visualSortFields("Chart")), [])
+
+
+class TableSortTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="ux75t_")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+        for name in ("question", "warning", "information", "critical"):
+            patcher = patch.object(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _order(self, controller: StudioController, column: int = 0) -> list[str]:
+        return [row["values"][column] for row in controller.visualTableData("Grid")["rows"]]
+
+    def test_toggle_is_ascending_then_descending(self) -> None:
+        controller = _controller(self.root)
+        self.assertEqual(self._order(controller), ORDER)  # the order the table had before any click
+        controller.toggleVisualTableSort("Grid", "Total")
+        self.assertEqual(self._order(controller), sorted(ORDER, key=lambda c: SUMS[c]))  # A(-20) B(0) C(30) D(80)
+        controller.toggleVisualTableSort("Grid", "Total")
+        self.assertEqual(self._order(controller), sorted(ORDER, key=lambda c: -SUMS[c]))
+        controller.toggleVisualTableSort("Grid", "Total")
+        self.assertEqual(self._order(controller), sorted(ORDER, key=lambda c: SUMS[c]))
+        controller.toggleVisualTableSort("Grid", "Category")  # another column starts ascending again
+        controller.toggleVisualTableSort("Grid", "Category")
+        self.assertEqual(self._order(controller), sorted(ORDER, reverse=True))
+
+    def test_numbers_sort_as_numbers_not_text(self) -> None:
+        csv_path = self.root / "n.csv"
+        csv_path.write_text("Name,Amount\nx,9\ny,10\nz,100\nw,\n", encoding="utf-8")
+        controller = StudioController(_app(), QSettings(str(self.root / "n.ini"), QSettings.Format.IniFormat))
+        assert controller._commit_import(csv_path, parse_file(csv_path))
+        controller.add_visual("table", "Grid", 14, 14, 400, 260)
+        controller.add_field_to_well("Fields", "Name")
+        controller.add_field_to_well("Fields", "Amount")
+        controller.toggleVisualTableSort("Grid", "Amount")
+        self.assertEqual(self._order(controller, 1), ["9", "10", "100", ""])  # numbers, not text ("10" < "100" < "9"); the blank last
+        controller.toggleVisualTableSort("Grid", "Amount")
+        self.assertEqual(self._order(controller, 1), ["100", "10", "9", ""])  # the blank stays last when descending
+
+    def test_cell_formats_follow_their_rows_after_a_sort(self) -> None:
+        controller = _controller(self.root)
+        _rules(controller, "cf_background", [(">=", 50, "#ff0000")])
+        controller.toggleVisualTableSort("Grid", "Total")
+        controller.toggleVisualTableSort("Grid", "Total")  # descending: D first
+        rows = controller.visualTableData("Grid")["rows"]
+        self.assertEqual(rows[0]["values"][0], "D")
+        self.assertEqual(rows[0]["formats"][2]["background"], "#ff0000")
+        self.assertIsNone(rows[1]["formats"][2])
+
+    def test_a_header_click_with_the_real_mouse_sorts_and_shows_the_arrow(self) -> None:
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+
+        controller = _controller(self.root)
+        window = _Window(controller)
+        self.addCleanup(lambda: window.window.hide())
+        header = window.named("tableHeaderSort_Grid_2")
+        for _click in range(2):  # first click ascending, second descending
+            point = header.mapToScene(header.boundingRect().center()).toPoint()
+            QTest.mouseClick(window.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(point.x(), point.y()))
+            for _ in range(4):
+                QApplication.processEvents()
+        window.window.grabWindow().save(str(PNG_DIR / "table_sorted_desc.png"))
+        self.assertEqual(self._order(controller), sorted(ORDER, key=lambda c: -SUMS[c]))
+        texts = [i.property("text") for i in window.items(window.named("tableHeaderCell_Grid_2")) if i.property("text")]
+        self.assertTrue(any("\u25bc" in str(t).lower() for t in texts), texts)
+
+
+class HeaderHoverTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="ux75h_")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+
+    def test_the_header_follows_the_mouse_and_returns_to_the_selected_visual(self) -> None:
+        from PySide6.QtCore import QPoint, QPointF
+        from PySide6.QtTest import QTest
+
+        controller = _chart_controller(self.root)
+        controller.add_visual("card", "Plain", 600, 400, 200, 120)
+        controller.selectVisual("Chart")
+        window = _Window(controller)
+        self.addCleanup(lambda: window.window.hide())
+        header = window.named("visualHeader")
+        body = window.named("reportPageBody")
+        self.assertTrue(header.isVisible())  # selected visual: shown as before
+        self.assertAlmostEqual(header.property("x") + header.property("width"), 14 + 300 - 4, delta=1)
+
+        def move_to(page_x: float, page_y: float) -> None:
+            scene = body.mapToScene(QPointF(page_x, page_y))
+            QTest.mouseMove(window.window, QPoint(int(scene.x()), int(scene.y())))
+            for _ in range(4):
+                QApplication.processEvents()
+
+        # hover another visual: its header shows (the card has a header in this build; a card is not a shape/button/image)
+        move_to(700, 450)
+        self.assertTrue(header.isVisible())
+        self.assertAlmostEqual(header.property("x") + header.property("width"), 600 + 200 - 4, delta=1)
+        window.window.grabWindow().save(str(PNG_DIR / "header_hover.png"))
+        # hover empty page: back to the selected visual
+        move_to(1000, 650)
+        self.assertAlmostEqual(header.property("x") + header.property("width"), 14 + 300 - 4, delta=1)
+
+    def test_an_unselected_visual_shows_a_header_on_hover(self) -> None:
+        from PySide6.QtCore import QPoint, QPointF
+        from PySide6.QtTest import QTest
+
+        controller = _chart_controller(self.root)
+        controller.selectVisual("")  # nothing selected (an unknown title keeps the old selection, so clear it below)
+        controller._selected_visual = ""
+        controller._selected_visual_ids = []
+        controller.stateChanged.emit()
+        window = _Window(controller)
+        self.addCleanup(lambda: window.window.hide())
+        header = window.named("visualHeader")
+        self.assertFalse(header.isVisible())
+        body = window.named("reportPageBody")
+        scene = body.mapToScene(QPointF(150, 100))
+        QTest.mouseMove(window.window, QPoint(int(scene.x()), int(scene.y())))
+        for _ in range(4):
+            QApplication.processEvents()
+        self.assertTrue(header.isVisible())
+        window.window.grabWindow().save(str(PNG_DIR / "header_hover_unselected.png"))
+        far = body.mapToScene(QPointF(1000, 650))
+        QTest.mouseMove(window.window, QPoint(int(far.x()), int(far.y())))
+        for _ in range(4):
+            QApplication.processEvents()
+        self.assertFalse(header.isVisible())
+
+
 if __name__ == "__main__":
     unittest.main()

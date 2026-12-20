@@ -1614,8 +1614,10 @@ def validate_project(value: Any) -> dict[str, Any]:
                 lines_problem = analytics_lines.validate_lines(visual["analyticsLines"])
                 if lines_problem:
                     raise ProjectFileError(lines_problem)
-            if "sort_by" in visual and visual["sort_by"] not in {"value", "category"}:
-                raise ProjectFileError("Report visual sort_by must be value or category.")
+            if "sort_by" in visual and visual["sort_by"] not in {"value", "category", "field"}:
+                raise ProjectFileError("Report visual sort_by must be value, category or field.")
+            if "sort_field" in visual and (not isinstance(visual["sort_field"], str) or not visual["sort_field"]):
+                raise ProjectFileError("Report visual sort_field must be a field name.")
             if "sort_order" in visual and visual["sort_order"] not in {"desc", "asc"}:
                 raise ProjectFileError("Report visual sort_order must be desc or asc.")
             if "background_transparency" in visual:

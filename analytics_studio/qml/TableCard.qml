@@ -26,6 +26,11 @@ Rectangle {
     signal requestedSelection(string visualName)
     signal multipleSelectionRequested(string visualName)
     signal categoryRequested(string label)
+    // UX7.5: a table visual sorts by a column header click (ascending, then descending)
+    property bool sortable: false
+    readonly property string sortColumn: String(tableData.sort_column || "")
+    readonly property string sortDirection: String(tableData.sort_direction || "")
+    signal sortRequested(string columnName)
 
     function requestSelection(modifiers) {
         if ((modifiers & Qt.ShiftModifier) !== 0) {
@@ -139,12 +144,22 @@ Rectangle {
                                 width: tableView.widthOf(index)
                                 height: 28
                                 color: "transparent"
+                                objectName: "tableHeaderCell_" + root.visualName + "_" + index
+                                readonly property bool sortedHere: root.sortable && root.sortColumn === String(modelData)
+                                MouseArea {
+                                    objectName: "tableHeaderSort_" + root.visualName + "_" + index
+                                    anchors.fill: parent
+                                    enabled: root.sortable
+                                    acceptedButtons: Qt.LeftButton
+                                    cursorShape: root.sortable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: root.sortRequested(String(modelData))
+                                }
                                 Text {
                                     anchors.fill: parent
                                     anchors.leftMargin: 8
                                     anchors.rightMargin: 6 + (index === root.columns.length - 1 ? tableView.vBarRoom : 0)
                                     verticalAlignment: Text.AlignVCenter
-                                    text: String(modelData)
+                                    text: String(modelData) + (sortedHere ? (root.sortDirection === "desc" ? "  \u25BC" : "  \u25B2") : "")
                                     color: "#344251"
                                     font.pixelSize: 11
                                     font.weight: Font.DemiBold

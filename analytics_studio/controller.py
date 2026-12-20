@@ -653,7 +653,7 @@ _DRILL_TYPES = frozenset({
     "lineClusteredColumn", "lineStackedColumn",
     "pie", "donut", "treemap",  # UX7.4: a pie's / donut's Legend and a treemap's X-axis (its Category) walk the same hierarchy
 })
-_SORT_BY_CHOICES = frozenset({"value", "category"})
+_SORT_BY_CHOICES = frozenset({"value", "category", "field"})  # UX7.5: "field" sorts by another value field of the visual (saved "sort_field")
 _SORT_ORDER_CHOICES = frozenset({"desc", "asc"})
 # UX6.5: slicer styles. Saved on the visual as slicerStyle / slicerSelection / slicerSelectAll / slicerSearch / slicerRange;
 # a slicer without them is a vertical multi-select list. Names from the Power BI Format pane (from docs, not measured).
@@ -2714,6 +2714,7 @@ class StudioController(QObject):
         self._field_tree_flat_key: Any = None
         self._current_region: str | None = None
         self._selected_visual = ""
+        self._visual_table_sort: dict[str, tuple[str, str]] = {}  # UX7.5: table visual title -> (column, "asc" or "desc"), view state
         self._cf_picked_field: dict[str, str] = {}  # UX4.7: visual title -> the value field its Cell elements section edits
         self._selected_visual_ids: list[str] = []
         self._creating_visual = False
@@ -6636,7 +6637,48 @@ class StudioController(QObject):
 
     @Slot(str, result="QVariantMap")
     def visualTableData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
-        return self._attach_cell_formats(visual_name, self._visual_table_data_core(visual_name), "table")
+        data = self._visual_table_data_core(visual_name)
+        self._apply_table_sort(visual_name, data)
+        return self._attach_cell_formats(visual_name, data, "table")
+
+    def _apply_table_sort(self, visual_name: str, data: dict[str, object]) -> None:
+        """UX7.5: order the rows of a table visual by the column its header click chose (view state, not saved). A column whose
+        non-blank cells are all numbers sorts by the numbers, any other column by its text (case ignored); blank cells come
+        last in both directions, equal cells keep their order. Only the rows the table shows are ordered."""
+        sort = self._visual_table_sort.get(visual_name)
+        rows, columns = data.get("rows"), data.get("columns")
+        if not sort or not isinstance(rows, list) or not isinstance(columns, list) or sort[0] not in columns or not rows:
+            return
+        column, direction = sort
+        index = columns.index(column)
+
+        def text_of(row: dict[str, Any]) -> str:
+            values = row.get("values") or []
+            return str(values[index]) if index < len(values) and values[index] is not None else ""
+
+        def number_of(row: dict[str, Any]) -> float | None:
+            raw = row.get("raw") or []
+            return raw[index] if index < len(raw) else None
+
+        filled = [row for row in rows if text_of(row).strip() != ""]
+        blank = [row for row in rows if text_of(row).strip() == ""]
+        numeric = bool(filled) and all(number_of(row) is not None for row in filled)
+        filled.sort(
+            key=(lambda row: number_of(row)) if numeric else (lambda row: (text_of(row).casefold(), text_of(row))),
+            reverse=direction == "desc",
+        )
+        data["rows"] = filled + blank
+        data["sort_column"], data["sort_direction"] = column, direction
+
+    @Slot(str, str)
+    def toggleVisualTableSort(self, visual_name: str, column: str) -> None:  # noqa: N802
+        """UX7.5: a click on a table visual's column header: ascending first, then descending, then ascending again."""
+        current = self._visual_table_sort.get(visual_name)
+        direction = "desc" if current and current[0] == column and current[1] == "asc" else "asc"
+        self._visual_table_sort[visual_name] = (column, direction)
+        self._report_filter_context_cache.clear()
+        self._refresh_report()
+        self.stateChanged.emit()
 
     def _visual_table_data_core(self, visual_name: str) -> dict[str, object]:
         if self._store_tables_loaded():
@@ -22920,6 +22962,14 @@ class StudioController(QObject):
             if normalized not in (_SORT_BY_CHOICES if property_key == "sort_by" else _SORT_ORDER_CHOICES):
                 self._set_status("Choose how to sort this visual.")
                 return
+            if normalized == "field" and visual.get("sort_field") not in self._visual_sort_fields(visual):
+                self._set_status("Choose a field of this visual to sort by.")
+                return
+        elif property_key == "sort_field":  # UX7.5: Sort by another field (a value field in the visual's wells)
+            normalized = str(value)
+            if normalized not in self._visual_sort_fields(visual):
+                self._set_status("Choose one of the value fields of this visual.")
+                return
         elif property_key == "background_transparency":
             if isinstance(value, bool):
                 self._set_status("Enter a transparency between 0 and 100.")
@@ -24980,6 +25030,30 @@ class StudioController(QObject):
             visual_name, series, include_highlights=include_highlights, value_well=value_well, small_value=small_value,
         )
 
+    def _visual_sort_fields(self, visual: dict[str, Any]) -> list[str]:
+        """UX7.5: the value fields of a chart's Y-axis well that "Sort by another field" can use (two or more, no Legend, as the
+        rows carry one value per field only then); the first one is what "Sort by value" already uses."""
+        if visual.get("type") not in _USER_SORTABLE_TYPES:
+            return []
+        fields = visual.get("fields", {}) if isinstance(visual.get("fields"), dict) else {}
+        well = fields.get("Y-axis", [])
+        if not isinstance(well, list) or len(well) < 2 or fields.get("Legend"):
+            return []
+        names: list[str] = []
+        for binding in well:
+            column = _visual_field_column(binding)
+            name = (_visual_measure_name(column) or column) if column else ""
+            if name and name not in names:
+                names.append(name)
+        return names if len(names) >= 2 else []
+
+    @Slot(str, result="QStringList")
+    def visualSortFields(self, visual_name: str) -> list[str]:  # noqa: N802
+        """UX7.5: the fields the More options menu offers under "Sort by another field" (empty when the visual has none)."""
+        page = self._active_page()
+        visual = next((v for v in (page or {}).get("visuals", []) if isinstance(v, dict) and v.get("title") == visual_name), None)
+        return self._visual_sort_fields(visual) if visual else []
+
     def _sort_series_by_user_choice(
         self,
         visual_name: str,
@@ -25004,6 +25078,15 @@ class StudioController(QObject):
             return None
         descending = sort_order == "desc"
         fields = visual.get("fields", {})
+        if sort_by == "field":  # UX7.5: order the categories by another value field (its segment of each row)
+            names = self._visual_sort_fields(visual)
+            sort_field = visual.get("sort_field")
+            if sort_field not in names or not all(
+                isinstance(row.get("segments"), list) and len(row["segments"]) == len(names) for row in series
+            ):
+                return None  # the field is gone or the rows carry no per-field value: the default order stays
+            position = names.index(sort_field)
+            return sorted(series, key=lambda row: float(row["segments"][position].get("value") or 0), reverse=descending)
         if sort_by == "category":
             base = list(series)
             if visual.get("type") not in {"column", "area", "line"}:

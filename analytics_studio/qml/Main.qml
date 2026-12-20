@@ -39,6 +39,34 @@ ApplicationWindow {
     // UX4.6: visual header. Focus mode and Show as table are view state only (Power BI does not save focus mode).
     property string headerMode: ""        // "", "focus" or "table"
     property string headerVisualId: ""
+    // UX7.5: the visual under the mouse shows its header too (one header bar: the hovered visual wins, else the selected one)
+    property string hoveredVisualId: ""
+    readonly property var headerTargetVisual: {
+        const visuals = mainWindow.studioController.activeVisualObjects || []
+        const hovered = hoveredVisualId === "" ? null : visuals.find(function(item) { return String(item.id) === hoveredVisualId })
+        return hovered || mainWindow.headerSelectedVisual
+    }
+    function updateHoveredVisual(position) {
+        if (visualMoreMenu.visible)
+            return  // the open menu belongs to the header it was opened from
+        const visuals = mainWindow.studioController.activeVisualObjects || []
+        let found = ""
+        for (let index = visuals.length - 1; index >= 0; index--) {
+            const item = visuals[index]
+            if (position.x >= Number(item.x) && position.x <= Number(item.x) + Number(item.width)
+                    && position.y >= Number(item.y) && position.y <= Number(item.y) + Number(item.height)) {
+                found = String(item.id)
+                break
+            }
+        }
+        hoveredVisualId = found
+    }
+    // a header button acts on the selected visual, so a hovered visual is selected first
+    function selectHeaderTarget() {
+        const target = mainWindow.headerTargetVisual
+        if (target && mainWindow.studioController.selectedVisualIds.indexOf(String(target.id)) === -1)
+            mainWindow.studioController.selectVisual(String(target.title))
+    }
     readonly property var headerSelectedVisual: {
         const visuals = mainWindow.studioController.activeVisualObjects || []
         if (mainWindow.studioController.selectedVisualIds.length !== 1)
@@ -76,10 +104,13 @@ ApplicationWindow {
         headerMode = ""
         headerVisualId = ""
     }
-    function applyVisualSort(by, order) {
+    function applyVisualSort(by, order, field) {
+        selectHeaderTarget()
         const visual = mainWindow.headerSelectedVisual
         if (!visual)
             return
+        if (by === "field")
+            mainWindow.studioController.set_visual_property("sort_field", String(field))
         mainWindow.studioController.set_visual_property("sort_order", order || String(visual.sort_order || "desc"))
         mainWindow.studioController.set_visual_property("sort_by", by || String(visual.sort_by || "value"))
     }
@@ -1900,6 +1931,12 @@ ApplicationWindow {
                                     width: 1280
                                     height: 720
                                     transform: Scale { xScale: mainWindow.reportZoom; yScale: mainWindow.reportZoom; origin.x: 0; origin.y: 0 }
+                                    HoverHandler {
+                                        objectName: "reportPageHover"
+                                        enabled: mainWindow.activeHeaderMode === ""
+                                        onPointChanged: mainWindow.updateHoveredVisual(point.position)
+                                        onHoveredChanged: if (!hovered && !visualMoreMenu.visible) mainWindow.hoveredVisualId = ""
+                                    }
 
                                     Item {
                                         anchors.fill: parent
@@ -1927,7 +1964,7 @@ ApplicationWindow {
                                         Rectangle {
                                             id: visualHeaderBar
                                             objectName: "visualHeader"
-                                            readonly property var target: mainWindow.headerSelectedVisual
+                                            readonly property var target: mainWindow.headerTargetVisual
                                             visible: mainWindow.activeHeaderMode === "" && mainWindow.visualHasHeader(target)
                                                      && !mainWindow.reportPdfExporting
                                             z: 500
@@ -1964,7 +2001,7 @@ ApplicationWindow {
                                                     Accessible.description: "Go up one level of the axis hierarchy."
                                                     ToolTip.visible: hovered
                                                     ToolTip.text: "Drill up"
-                                                    onClicked: mainWindow.studioController.drillUp()
+                                                    onClicked: { mainWindow.selectHeaderTarget(); mainWindow.studioController.drillUp() }
                                                 }
                                                 ToolButton {
                                                     objectName: "visualHeader_drillMode"
@@ -1987,7 +2024,7 @@ ApplicationWindow {
                                                         color: parent.checked ? "#c7e0f4" : (parent.hovered ? "#e1dfdd" : "transparent")
                                                         border.color: parent.checked ? "#0078d4" : "transparent"
                                                     }
-                                                    onToggled: mainWindow.studioController.setDrillMode(checked)
+                                                    onToggled: { mainWindow.selectHeaderTarget(); mainWindow.studioController.setDrillMode(checked) }
                                                 }
                                                 ToolButton {
                                                     objectName: "visualHeader_drillNext"
@@ -2002,7 +2039,7 @@ ApplicationWindow {
                                                     Accessible.description: "Show the next level for all members."
                                                     ToolTip.visible: hovered
                                                     ToolTip.text: "Go to the next level in the hierarchy"
-                                                    onClicked: mainWindow.studioController.drillToNextLevel()
+                                                    onClicked: { mainWindow.selectHeaderTarget(); mainWindow.studioController.drillToNextLevel() }
                                                 }
                                                 ToolButton {
                                                     objectName: "visualHeader_drillExpand"
@@ -2025,7 +2062,7 @@ ApplicationWindow {
                                                     Accessible.description: "Show the next level under each member, with the levels joined in the labels."
                                                     ToolTip.visible: hovered
                                                     ToolTip.text: "Expand all down one level in the hierarchy"
-                                                    onClicked: mainWindow.studioController.drillExpandAll()
+                                                    onClicked: { mainWindow.selectHeaderTarget(); mainWindow.studioController.drillExpandAll() }
                                                 }
                                                 ToolButton {
                                                     objectName: "visualHeader_focus"
@@ -2097,6 +2134,25 @@ ApplicationWindow {
                                                     checkable: true
                                                     checked: Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_by === "value"
                                                     onTriggered: mainWindow.applyVisualSort("value", "")
+                                                }
+                                                Menu {
+                                                    id: sortFieldMenu
+                                                    objectName: "visualHeader_sortFieldMenu"
+                                                    title: "Sort by another field"
+                                                    enabled: sortFieldRepeater.count > 0
+                                                    Repeater {
+                                                        id: sortFieldRepeater
+                                                        model: visualMoreMenu.target ? mainWindow.studioController.visualSortFields(String(visualMoreMenu.target.title)) : []
+                                                        delegate: MenuItem {
+                                                            required property var modelData
+                                                            objectName: "visualHeader_sortField_" + String(modelData)
+                                                            text: String(modelData)
+                                                            checkable: true
+                                                            checked: Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_by === "field"
+                                                                     && visualMoreMenu.target.sort_field === String(modelData)
+                                                            onTriggered: mainWindow.applyVisualSort("field", "", String(modelData))
+                                                        }
+                                                    }
                                                 }
                                                 MenuItem {
                                                     objectName: "visualHeader_sortByCategory"
@@ -2522,6 +2578,10 @@ ApplicationWindow {
                                                             : []
                                                     }
                                                     filterOnCategory: true
+                                                    sortable: modelData.type === "table"
+                                                    onSortRequested: function(columnName) {
+                                                        mainWindow.studioController.toggleVisualTableSort(String(modelData.title), columnName)
+                                                    }
 
                                                     onCategoryRequested: function(label) {
                                                         mainWindow.studioController.toggle_cross_filter(String(modelData.title), label)
