@@ -73,3 +73,6 @@ Open (UX6.8 Thinker SHOULD): the dark and light screenshots of ui_screenshots ar
 ## Status after UX6 (UX6.9 close-out, 2026-12-20)
 Evidence: `ux6_shots/ux6_8_ui` (`low_contrast` 0, `clipped_text` 0, `missing_icon` 0, `disabled_without_reason` 0, `no_default_button` 0 in both palettes), `ux6_9_journeys` (284 steps PASS, 0 FAIL, dark and light), `ux6_9_frozen` (142 steps PASS, dark, frozen app).
 Counts: 26 FIXED, 0 OPEN, 5 CHANGED (UI-021, 023, 024, 026, 028). UI-031 FIXED by UX4.4 (count 0 in UX6.8). UI-024 CHANGED: no change in UX6.
+
+## UX7.8 final sweep (2026-12-20)
+UI screenshots (`ux7_shots/ux7_8_ui`): 56 screens in each palette, `low_contrast` 0, `clipped_text` 0, `missing_icon` 0, `disabled_without_reason` 0, `no_default_button` 0, `low_contrast_disabled` 15 (all equal to UX6.8). UI-021, 023, 024, 026, 028 statuses unchanged (UX7.8).

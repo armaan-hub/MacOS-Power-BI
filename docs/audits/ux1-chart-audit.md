@@ -68,3 +68,6 @@ NEW items: NEW-4 and NEW-8 FIXED for the stacked column (`stacked_column__D.png`
 ## Status after UX6 (UX6.9 close-out, 2026-12-20)
 Evidence: `ux6_shots/ux6_8_ui` chart UI (serious findings 6: `well_missing` 4, `one_colour_for_many_series` 2; UX4.8: 10), `ux6_9_journeys`, `ux6_9_frozen`, Thinker review of driven PNGs.
 NEW-9 FIXED (`pie__C_legend_on.png`: Legend Product shows 6 slices in 6 colours). NEW-11 FIXED (`scatter__S1_legend_on.png`: ticks 0, 20,000 ... 80,000). CH-008 CHANGED (`well_missing` 4, was 10). The other ids carry their UX4 status.
+
+## UX7.8 final sweep (2026-12-20)
+Chart UI (`ux7_shots/ux7_8_ui/charts`): serious findings 4 (`well_missing` 4; UX6.8: 6, `one_colour_for_many_series` 2 gone). CH-008 UX7.8: `well_missing` 4, same as UX6.8 (Small multiples on the large-table path). CH-013, CH-018 unchanged (UX7.4 Part E not built).

@@ -69,3 +69,6 @@ Not measured against Power BI Desktop (the answer check on the VM is parked): ev
 
 ## UX6.8 final sweep (2026-12-20)
 Transfer sweep on the UX6 code: PASS 190 / GAP 0 / CRASH 0, no row changed against UX6.4 (report ux6_shots/ux6_8_transfer). DT-001..DT-020 statuses unchanged.
+
+## UX7.8 final sweep (2026-12-20)
+Transfer sweep on the UX7 code: PASS 190 / GAP 0 / CRASH 0, no row changed against UX6.8 (report ux7_shots/ux7_8_transfer). DT-001..DT-020 statuses unchanged (UX7.8).

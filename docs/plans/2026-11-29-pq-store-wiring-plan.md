@@ -1495,3 +1495,7 @@ Gate: pytest 117,798 passed, Power BI answer replay 831,798 (DIFF 0, CRASH 0), r
 ## 13.249 UX7.7 Drill through to a detail page (2026-12-20, iteration 564)
 Page setup (Drill through well, Keep all filters, saved as drillThrough), right click on a data point > Drill through > page with a drill-through filter, Back, large-table refusal, sweep rows S21, feature journey F02 (branch ux7-7-drill-through, 5 commits, merged fast-forward); Thinker NOT PASS round 1 with one MUST (rule 4 default) resolved by an OPEN row, no round 2.
 Gate: pytest 117,829 passed, Power BI answer replay 831,798 (DIFF 0, CRASH 0), real app 575 equal / 0 different, journeys 246 PASS. Open: OI-081 to OI-084 in OPEN_ITEMS.md.
+
+## 13.250 UX7.8 Every sweep and all daily journeys on the UX7 code (2026-12-20, iteration 565)
+Transfer 190 / 0 / 0, clean 635 PASS / 0 GAP / 0 CRASH / 5 MISSING, charts 3259 PASS / 22 GAP / 0 CRASH / 490 N/A / 22 MISSING, UI 56 screens equal to UX6.8, core journeys 35/43 (81.4 %), F01 F02 PASS; 0 regressions, 0 CRASH; app fixes 0 rows, expectation changes 7 rows (branch ux7-8-sweep-fixes, tools only, no gate).
+Thinker NOT PASS on one open MUST (relabel unmeasured `order` N/A rows, OI-088); hidden gaps OI-085 to OI-087, SHOULDs OI-089. Report: briefs/UX7_8_compare.md.

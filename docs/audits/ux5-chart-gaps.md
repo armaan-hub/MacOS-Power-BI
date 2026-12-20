@@ -67,3 +67,8 @@ Total MISSING in a full run: 6 + 11 + 8 = 25.
 
 ## UX6.8 final sweep (2026-12-20)
 Chart sweep on the UX6 code: PASS 3168 / GAP 22 / CRASH 0 / N/A 491 / MISSING 25 (UX5.7: PASS 2951 / GAP 51); 0 rows PASS before and GAP now. The 22 open GAP rows are the ones already listed above (blank_label x18 CG-005 planner decision, data_labels pie, resize table and matrix, slicer values). Report ux6_shots/ux6_8_charts.
+
+## UX7.8 final sweep (2026-12-20)
+Chart sweep on the UX7 code (report ux7_shots/ux7_8_charts): PASS 3259 / GAP 22 / CRASH 0 / N/A 490 / MISSING 22 (UX6.8: 3168 / 22 / 0 / 491 / 25). The 22 GAP rows are the same rows as UX6.8 (CG-005, CG-012, CG-015 and the table and matrix resize); 90 new rows (S19 UX7.4, S20 UX7.6, S21 UX7.7) all PASS.
+- Treemap Legend well UX7.8: treemap_S13 legend N/A -> PASS, legend_well and ui_wells MISSING rows gone (UX7.4 C). Multi-row card UX7.8: S20 rows PASS; the stale `absent_multi_row_card` MISSING row is removed (sweep tool, Thinker MUST).
+- Hidden gaps found by reading the N/A table once (Thinker): OI-085 (table and matrix click), OI-086 (maps click), OI-087 (maps Legend untested), OI-088 (order rows "no default value sort measured" are unmeasured).

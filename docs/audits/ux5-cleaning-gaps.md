@@ -78,3 +78,11 @@ The Data view is a QML `TableView` (`objectName: dataViewTable`, `analytics_stud
 
 ## UX6.8 final sweep (2026-12-20)
 Clean sweep on the UX6 code: PASS 586 / GAP 1 / CRASH 0 / MISSING 9 (UX5.7: PASS 583 / GAP 3 / MISSING 10), no row changed against the UX6.1 clean report (the PASS to GAP check was also run against UX5.7: only e15 differs, see below). CL-003 (Merge Columns tick order, UX6.1) turned the e15 row GAP because the sweep still expected the displayed column order; the sweep expectation was stale, not the app: e15 expects `-<Region>` (Empty ticked first), PASS again (tick order, Power BI order from docs, not measured); e15 was the only GAP, so the clean sweep has 0 GAP rows after the fix (slice ux6_shots/ux6_8_clean_after: PASS 2). Reports ux6_shots/ux6_8_clean.
+
+## UX7.8 final sweep (2026-12-20)
+Clean sweep on the UX7 code (report ux7_shots/ux7_8_clean): PASS 635 / GAP 0 / CRASH 0 / MISSING 5 (DISABLED 19, counted 24) / UNCHECKED 16 (UX6.8: 586 / 1 / 0 / 9, 42). No row PASS at UX6.8 is not PASS now.
+- CL-007 UX7.8: Date Only row PASS; the Date group row (Age, Week of Month, Start / End of Week, End of Day) stays MISSING (expectation change, UX7.3 r2, Thinker signed).
+- CL-009 UX7.8: Statistics, Scientific, Trigonometry, Information, Standard (without Percentage) inventory rows PASS; Standard > Percentage and Percent Of are own MISSING rows (OI-044).
+- CL-010 UX7.8: Fixed decimal number and Percentage Change Type rows enabled, ux73_06 PASS. CL-012 UX7.8: In the Next / In the Previous / This / Next / Previous Year, Quarter, Month, Week, Day enabled and PASS; hf29 and hf30 only check no crash (OI-089).
+- CL-013 UX7.8: Transform > Length enabled, PASS. CL-014 UX7.8: Reverse Rows PASS (ux73_01).
+- Sweep tool fix: the menu cases blocked at hf29 on the new In the Next dialog (22:36 re-run); the dialog is now accepted with its defaults.
