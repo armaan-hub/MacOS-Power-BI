@@ -2715,7 +2715,8 @@ ApplicationWindow {
                                                                         radius: slicerBody.single ? 7 : 0
                                                                         border.width: 1
                                                                         border.color: "#333333"
-                                                                        color: modelData.selected ? "#0078D4" : "transparent"
+                                                                        // Select all active (no pick, no filter): every value shows ticked; display only
+                                                                        color: (modelData.selected || (slicerBody.cfg.selectAll && !slicerBody.single && slicerBody.cfg.selected.length === 0)) ? "#0078D4" : "transparent"
                                                                     }
                                                                     Text {
                                                                         Layout.fillWidth: true
@@ -2840,7 +2841,8 @@ ApplicationWindow {
                                                                 second.onPressedChanged: if (!second.pressed) mainWindow.studioController.slicer_range_from_slider(slicerBody.visualTitle, first.value, second.value)
                                                             }
                                                         }
-                                                        Item { Layout.fillHeight: slicerBody.cfg.style === "between"; visible: slicerBody.cfg.style === "between" }
+                                                        // keeps a closed Dropdown header (or the Between boxes) directly under the title instead of centred in the card
+                                                        Item { Layout.fillHeight: true; visible: slicerBody.cfg.style === "between" || (slicerBody.cfg.style === "dropdown" && !slicerBody.dropdownOpen) }
                                                     }
                                                     
                                                     MouseArea {
@@ -4738,7 +4740,7 @@ ApplicationWindow {
                                     height: implicitHeight
                                     spacing: 0
                                 ColumnLayout {
-                                    visible: mainWindow.visualizationsVisible
+                                    visible: mainWindow.visualizationsVisible && mainWindow.activeVisualTab !== "format"
                                     Layout.fillWidth: true
                                     Layout.fillHeight: false
                                     Layout.alignment: Qt.AlignTop
@@ -5321,7 +5323,8 @@ ApplicationWindow {
                                         
                                         Item {
                                             Layout.fillWidth: true
-                                            Layout.preferredHeight: 100
+                                            objectName: "formatSection"
+                                            Layout.preferredHeight: mainWindow.studioController.selectedVisual ? Math.max(260, visualizationsFlick.parent.height - 100) : 100
                                             Text {
                                                 anchors.centerIn: parent
                                                 text: "Format visual properties\n(Select visual)"
@@ -5499,9 +5502,9 @@ ApplicationWindow {
                                                                         model: modelData.properties
                                                                         delegate: Item {
                                                                             required property var modelData
-                                                                            width: parent.width
-                                                                            height: 32
-                                                                            
+                                                                            Layout.fillWidth: true
+                                                                            Layout.preferredHeight: 32
+
                                                                             Text {
                                                                                 anchors.left: parent.left
                                                                                 anchors.leftMargin: 12

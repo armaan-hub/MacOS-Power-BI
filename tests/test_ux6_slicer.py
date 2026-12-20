@@ -264,13 +264,21 @@ class _Window:
             QTest.keyClick(self.window, Qt.Key.Key_Return)
         self.settle(0.3)
 
-    def shot(self, name: str, palette: str) -> Path:
+    def press(self, *keys) -> None:
+        from PySide6.QtTest import QTest
+
+        for key in keys:
+            QTest.keyClick(self.window, key)
+            self.settle(0.15)
+
+    def shot(self, name: str, palette: str, folder: Path | None = None) -> Path:
         from analytics_studio.drive.palettes import apply_simulated_palette
 
         apply_simulated_palette(self.app, palette)
         self.settle(0.4)
-        SHOTS.mkdir(parents=True, exist_ok=True)
-        path = SHOTS / f"ux6_5_{name}_{palette}.png"
+        folder = folder or SHOTS
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"ux6_5_{name}_{palette}.png"
         image = self.window.grabWindow()
         assert image.save(str(path))
         return path
@@ -333,6 +341,43 @@ def test_a_ui_single_select_and_select_all_with_clicks(tmp_path: Path) -> None:
         assert _approx(_totals(controller, "Totals"), _want(lambda r: True))
         for palette in ("dark", "light"):
             win.shot("single_select_all", palette)
+    finally:
+        win.close()
+        apply_simulated_palette(_qapp(), "light")
+
+
+def test_a_ui_format_pane_style_and_selection_combos_are_usable_with_real_input(tmp_path: Path) -> None:
+    """Round 2 MUST 1: in the real window at its default size the Slicer settings card shows the Style and Selection combos with a
+    width, inside the pane, and a real click plus real keys change the saved slicerStyle / slicerSelection."""
+    from PySide6.QtCore import Qt
+
+    from analytics_studio.drive.palettes import apply_simulated_palette
+
+    controller = _controller(tmp_path)
+    _chart(controller)
+    _slicer(controller, "Product")
+    controller.selectVisual("Slicer")
+    win = _Window(controller)
+    try:
+        win.click("visualTab_format")
+        pane = win.find("visualizationsPane")
+        assert pane is not None
+        pane_bottom = pane.mapToScene(pane.boundingRect().bottomRight()).y()
+        for name in ("formatProp_slicerStyle", "formatProp_slicerSelection"):
+            combo = win.find(name)
+            assert combo is not None and combo.width() > 40, name
+            bottom = combo.mapToScene(combo.boundingRect().bottomLeft()).y()
+            assert bottom <= pane_bottom, f"{name} lies below the pane"
+        assert _visual(controller, "Slicer").get("slicerStyle") is None
+        win.click("formatProp_slicerStyle")  # opens the list
+        win.press(Qt.Key.Key_Down, Qt.Key.Key_Down, Qt.Key.Key_Return)  # Vertical list -> Tile -> Dropdown
+        assert _visual(controller, "Slicer").get("slicerStyle") == "dropdown"
+        win.click("formatProp_slicerSelection")
+        win.press(Qt.Key.Key_Down, Qt.Key.Key_Return)  # Multi-select -> Single select
+        assert _visual(controller, "Slicer").get("slicerSelection") == "single"
+        assert win.find("formatProp_slicerStyle").property("currentText") == "Dropdown"
+        for palette in ("dark", "light"):
+            win.shot("format_pane", palette, SHOTS / "ux6_5_r2")
     finally:
         win.close()
         apply_simulated_palette(_qapp(), "light")
