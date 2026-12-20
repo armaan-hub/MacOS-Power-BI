@@ -322,6 +322,8 @@ EXPECTED_M_FRAGMENT = {  # the M function each command writes (plain text, not a
     "date_week_of_year": "Date.WeekOfYear", "date_day_of_week": "Date.DayOfWeek", "date_day_of_year": "Date.DayOfYear",
     "date_start_of_quarter": "Date.StartOfQuarter", "date_end_of_quarter": "Date.EndOfQuarter",
     "date_start_of_year": "Date.StartOfYear", "date_end_of_year": "Date.EndOfYear",
+    "date_week_of_month": "Date.WeekOfMonth", "date_start_of_week": "Date.StartOfWeek", "date_end_of_week": "Date.EndOfWeek",
+    "date_end_of_day": "Date.EndOfDay",
     "time_hour": "Time.Hour", "time_minute": "Time.Minute", "time_second": "Time.Second",
 }
 

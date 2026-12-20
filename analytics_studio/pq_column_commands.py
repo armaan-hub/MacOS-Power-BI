@@ -88,6 +88,20 @@ _COMMAND_LIST = (
                   "Start of Year", "Inserted Start of Year", "Calculated Start of Year"),
     ColumnCommand("date_end_of_year", "date", "End of Year", "date", "Date.EndOfYear({c})", "same", (),
                   "End of Year", "Inserted End of Year", "Calculated End of Year"),
+    # UX8.3 A: Week of Month, Start / End of Week, End of Day (default first day of the week, no Day.* argument; labels, new column names and
+    # step names are NEEDS-PBI-CHECK). Date.WeekOfMonth(#date(2024,3,31)) = 6 and (#date(2026,12,31)) = 5: tests/pq_audit1_answers.json key 326,
+    # tests/pq_datetime_answers.json d1_218. Date.StartOfWeek(#date(2026,12,31)) = 2026-12-27: pq_datetime_answers.json d1_95 (audit1 key 334).
+    # Date.EndOfWeek(#datetime(2024,3,6,1,2,3)) = 3/9/2024 11:59:59 PM: pq_audit1_answers.json key 336. Date.EndOfDay(#date(2026,6,15)) = 2026-06-15:
+    # pq_datetime_answers.json d1_324 (a date stays a date). On a date/time column End of Week / End of Day give 23:59:59.9999999, which the app cannot
+    # store (100 ns; same refusal as End of Month today): OPEN_ITEMS line, not widened here.
+    ColumnCommand("date_week_of_month", "date", "Week of Month", "date", "Date.WeekOfMonth({c})", "whole_number", (),
+                  "Week of Month", "Inserted Week of Month", "Extracted Week of Month"),
+    ColumnCommand("date_start_of_week", "date", "Start of Week", "date", "Date.StartOfWeek({c})", "same", (),
+                  "Start of Week", "Inserted Start of Week", "Calculated Start of Week"),
+    ColumnCommand("date_end_of_week", "date", "End of Week", "date", "Date.EndOfWeek({c})", "same", (),
+                  "End of Week", "Inserted End of Week", "Calculated End of Week"),
+    ColumnCommand("date_end_of_day", "date", "End of Day", "date", "Date.EndOfDay({c})", "same", (),
+                  "End of Day", "Inserted End of Day", "Calculated End of Day"),
     # UX7.3 D: Date Only (a date/time column becomes its date). DateTime.Date: tests/pq_datetime_answers.json, tests/pq_audit1_answers.json.
     ColumnCommand("date_only", "date", "Date Only", "datetime", "DateTime.Date({c})", "date", (),
                   "Date Only", "Inserted Date", "Extracted Date"),
