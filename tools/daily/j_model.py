@@ -6,7 +6,6 @@ import re
 
 from daily import data
 from daily.core import journey
-from daily.j_clean import not_probed
 from daily.ui import add_visual, card_texts, goto, load_file, parse_number
 from journeys import common
 

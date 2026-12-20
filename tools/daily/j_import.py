@@ -151,7 +151,8 @@ def d06(d, ctx):
         if "navigatorTransformDataButton" in common.text_of(d):
             d.click("name=navigatorTransformDataButton")
             d.wait("visible", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
-        ctx.gap("the expand button in the preview header of the Record column has no objectName, and the preview exposes only its first column")
+        ctx.gap("the Expand dialog opens only from the right-click menu of the column header; a right click on the header (class=_PowerQueryProfileHeader) shows no menu to the driver, "
+                "and the header filter menu has no Expand entry")
 
 
 @journey("D07", "SQLite, two tables ticked: both tables, right row counts", "import")

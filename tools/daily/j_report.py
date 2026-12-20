@@ -6,7 +6,6 @@ import re
 
 from daily import data
 from daily.core import journey
-from daily.j_clean import not_probed
 from daily.ui import qml_combo_pick, add_visual, card_texts, chart_back, chart_table, goto, load_file, num, parse_number
 from journeys import common
 
@@ -205,7 +204,7 @@ def d36(d, ctx):
 @journey("D37", "Click a bar: the table visual is filtered to that Region", "report")
 def d37(d, ctx):
     with ctx.step("click_bar"):
-        ctx.gap("a bar inside the chart canvas has no item to click: the canvas exposes no per-bar objects")
+        ctx.gap("the driver clicks the centre of a locator and the chart is one canvas item with no per-bar objects, so a single bar cannot be clicked (no point/offset click)")
 
 
 @journey("D38", "Filters pane visual-level filter Amount > 100: chart total", "report")

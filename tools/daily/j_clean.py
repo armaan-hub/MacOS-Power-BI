@@ -51,10 +51,6 @@ def menu(d, group: int, *actions: str) -> None:
         d.wait("idle")
 
 
-def not_probed(ctx, what: str) -> None:  # temporary: removed when every journey is driven
-    raise AssertionError(f"driver gap: {what}")
-
-
 def operation_ok(d) -> None:
     d.click("name=powerQueryOperationOkButton")
     d.wait("gone", "name=powerQueryOperationOkButton", timeout=common.wait_cap(30))
