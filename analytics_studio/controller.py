@@ -25774,6 +25774,8 @@ class StudioController(QObject):
     @Slot(str, str, result="QVariantList")
     def slicerItems(self, title: str, search: str) -> list[dict[str, object]]:  # noqa: N802
         """The labels of a slicer (those that contain `search`, ignoring case) with whether each one is picked."""
+        if self._slicer_visual(title) is None:
+            return []  # a chart's (hidden) slicer body must not compute that chart's series a second time
         needle = str(search or "").strip().casefold()
         picked = set(str(item) for item in self._cross_filters.get(title, []))
         out = []
