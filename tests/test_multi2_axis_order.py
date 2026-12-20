@@ -251,7 +251,9 @@ class Multi2AxisOrderTests(unittest.TestCase):
                 self.assertEqual(self.visual(title)["fields"].get("X-axis", []), [])
 
     def test_second_column_is_refused(self) -> None:
-        # a visual that already holds a column of the measure table cannot take a related-table axis
+        # UX8.2 D27 (expectation change, rule 6): a visual that holds a plain column of the measure table used to refuse a
+        # related-table axis; it now groups that column through the saved relationship (plain-Python join below). The refusal stays
+        # where no relationship joins the tables (tests/test_ux8_defects.py test_no_relationship_keeps_the_refusal_text).
         self.products_sales()
         self.select("Sales")
         self.controller.add_visual("bar", "Mixed", 10, 10, 300, 200)
@@ -259,8 +261,10 @@ class Multi2AxisOrderTests(unittest.TestCase):
         self.controller.selectVisual("Mixed")
         self.select("Products")
         self.controller.add_field_to_well("X-axis", "Name")
-        self.assertEqual(self.visual("Mixed")["fields"].get("X-axis", []), [])
+        self.assertEqual(self.visual("Mixed")["fields"].get("X-axis", []), [{"column": "Name", "table_id": self.ids["Products"]}])
         self.assertEqual(self.visual("Mixed")["table_id"], self.ids["Sales"])
+        # SALES_CSV rows (ProductID, Qty): 1/10, 1/20, 2/5, blank/7, 9/3; Products: 1 = Alpha, 2 = Beta
+        self.assertEqual({item["label"]: item["value"] for item in self.series("Mixed")}, {"Alpha": 30.0, "Beta": 5.0, "(Blank)": 10.0})
 
     def test_same_table_legend_after_adopted_axis_matches_axis_first(self) -> None:
         self.products_sales()
