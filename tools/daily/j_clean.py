@@ -357,8 +357,30 @@ def d22(d, ctx):
 
 @journey("D23", "Unpivot Other Columns on a month-per-column table", "clean")
 def d23(d, ctx):
-    with ctx.step("unpivot"):
-        ctx.gap("the preview exposes only its first column, so 'Item' cannot be kept while Jan/Feb/Mar are selected to unpivot (Unpivot Other Columns)")
+    path = ctx.data / "months.csv"
+    items = [f"Item {i}" for i in range(1, 6)]
+    table = [[it, str(i * 10), str(i * 10 + 1), str(i * 10 + 2)] for i, it in enumerate(items, 1)]
+    data.write_csv(path, ["Item", "Jan", "Feb", "Mar"], table)
+    want = [[row[0], month, row[1 + k]] for row in table for k, month in enumerate(["Jan", "Feb", "Mar"])]
+    with ctx.step("unpivot_other_columns"):
+        to_editor(d, path)
+        common.click_tab(d, "Transform")
+        select_first(d)  # Item is selected: "other columns" are the three months
+        d.key("down", on="name=powerQueryCommand_unpivot_columns")  # the arrow half of the split button
+        d.wait("idle")
+        if "menu_action:Unpivot Other Columns" not in common.text_of(d):
+            ctx.gap("the Unpivot Columns split button's dropdown (Unpivot Other Columns) cannot be opened: the driver click has no offset to hit the arrow half "
+                    "and the Down key opens no menu")
+        d.click("name=menu_action:Unpivot Other Columns")
+        d.wait("idle")
+        ctx.check(any("Unpivot" in s for s in steps(d)), f"steps {steps(d)}")
+        apply_close(d)
+    with ctx.step("unpivoted_rows"):
+        view = data_view(d)
+        ctx.check(view.names == ["Item", "Attribute", "Value"], f"headers {view.names}")
+        ctx.check(view.total_rows == len(want), f"{view.page_range!r}, expected {len(want)} rows")
+        got = view.rows
+        ctx.check(got == want[:len(got)], f"rows {got[:4]} vs {want[:4]}")
 
 
 @journey("D24", "Merge Queries (left outer) Orders + Customers, expand one column", "clean")
