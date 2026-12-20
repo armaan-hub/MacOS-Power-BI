@@ -1,0 +1,82 @@
+{
+ "combo": [
+  {
+   "label": "East",
+   "value": 12.0
+  },
+  {
+   "label": "North",
+   "value": 16.0
+  },
+  {
+   "label": "South",
+   "value": 12.0
+  }
+ ],
+ "wf": [
+  {
+   "label": "East",
+   "value": 12.0
+  },
+  {
+   "label": "North",
+   "value": 16.0
+  },
+  {
+   "label": "South",
+   "value": 12.0
+  }
+ ],
+ "tm": [
+  {
+   "label": "North",
+   "value": 16.0
+  },
+  {
+   "label": "South",
+   "value": 12.0
+  },
+  {
+   "label": "East",
+   "value": 12.0
+  }
+ ],
+ "pie": [
+  {
+   "label": "2023",
+   "value": 22.0
+  },
+  {
+   "label": "2024",
+   "value": 18.0
+  }
+ ],
+ "col": [
+  {
+   "label": "North",
+   "value": 16.0
+  },
+  {
+   "label": "East",
+   "value": 12.0
+  },
+  {
+   "label": "South",
+   "value": 12.0
+  }
+ ],
+ "combo_line": [
+  {
+   "label": "East",
+   "value": 250.0
+  },
+  {
+   "label": "North",
+   "value": 175.0
+  },
+  {
+   "label": "South",
+   "value": 650.0
+  }
+ ]
+}

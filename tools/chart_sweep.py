@@ -97,12 +97,13 @@ SHAPES = {
     "S12": "type switch from a clustered column", "S13": "with a Legend field (Channel, 3 values)",
 }
 FILE_OF = {"S01": "base", "S02": "base", "S03": "dates", "S04": "negatives", "S05": "blanks", "S06": "one_row", "S07": "many", "S08": "long",
-           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base", "S16": "base", "S17": "dates", "S18": "base"}
+           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy", "S14": "base", "S15": "base", "S16": "base", "S17": "dates", "S18": "base", "S19": "base"}
 # UX6.2 S14: a Small multiples field (Region) on every type that has the well; one row per type, not part of the 13-shape grid (SHAPES), no UI pass
 SM_SHAPE = "S14"
 SS_SHAPE = "S16"  # UX6.5: one row per slicer style (tile, dropdown, single select, select all, search, between number, between date); in-process only
 DR_SHAPE = "S17"  # UX6.6: drill down / up on a date axis (2 years) and on two X-axis fields; in-process only
 AL_SHAPE = "S18"  # UX6.7: Analytics pane lines (constant, average, min, max, median, percentile, trend); in-process only
+UX74_SHAPE = "S19"  # UX7.4: trend line on column / bar, combo secondary axis, waterfall Breakdown, treemap Legend, drill on pie / treemap; in-process only
 PB_SHAPE = "S15"  # UX6.2 Part B rows: stacked combo axis, pie legend with two fields (NEW-9), scatter round ticks (NEW-11)
 SM_TYPES = ["column", "bar", "line", "stackedColumn", "stackedBar", "column100", "bar100", "area", "stackedArea", "area100",
             "lineClusteredColumn", "lineStackedColumn", "ribbon", "scatter"]
@@ -286,6 +287,14 @@ def build_cases() -> list[Case]:
     cases.append(Case("column", AL_SHAPE, [("X-axis", "Region"), ("Y-axis", "Sales")], variant="format_and_label"))
     for t in ("pie", "treemap"):
         cases.append(Case(t, AL_SHAPE, [("Legend" if t == "pie" else "X-axis", "Region"), ("Y-axis", "Sales")], variant="no_lines"))
+    for t in ("column", "bar"):  # S19 (UX7.4)
+        cases.append(Case(t, UX74_SHAPE, [("X-axis", "Region"), ("Y-axis", "Sales")], variant="trend"))
+    cases.append(Case("lineClusteredColumn", UX74_SHAPE, [("X-axis", "Region"), ("Column Y-axis", "Sales"), ("Line Y-axis", "Units")], variant="secondary"))
+    cases.append(Case("waterfall", UX74_SHAPE, [("X-axis", "Region"), ("Y-axis", "Sales"), ("Breakdown", "Channel")], variant="breakdown"))
+    cases.append(Case("treemap", UX74_SHAPE, [("X-axis", "Region"), ("Y-axis", "Sales"), ("Legend", "Channel")], variant="legend"))
+    for t in ("pie", "donut"):
+        cases.append(Case(t, UX74_SHAPE, [("Legend", "OrderDate"), ("Y-axis", "Sales")], variant="drill", file="dates"))
+    cases.append(Case("treemap", UX74_SHAPE, [("X-axis", "OrderDate"), ("Y-axis", "Sales")], variant="drill", file="dates"))
     for t in ALL_TYPES:  # S12: type switch from a clustered column of S01
         cases.append(Case(t, "S12", [], variant="switch"))
     return cases
@@ -1054,6 +1063,8 @@ def run_inprocess(files: dict[str, Path], cases: list[Case], report: Report, tmp
                     case_drill(env, case, report)
                 elif case.shape == AL_SHAPE:
                     case_analytics_lines(env, case, report)
+                elif case.shape == UX74_SHAPE:
+                    case_ux74(env, case, report)
                 else:
                     check_case_inprocess(env, case, report, ui_charts.MESSAGES, cross=case.shape in ("S01", "S13", "S03", "S05", "S07") or case.type_id in ("slicer", "card"))
             except Exception as exc:  # noqa: BLE001 - a sweep reports, it does not stop
@@ -1215,6 +1226,110 @@ def case_drill(env: Env, case: Case, r: Report) -> None:
     picture = "" if pix["ink"] > ink_floor(case.type_id) else env.save_crop(case.id)
     r.check("drill_drawn", pix["ink"] > ink_floor(case.type_id), f"ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""),
             "the drilled chart is drawn")
+
+
+# ------------------------------------------------------------------ S19: chart wells and commands (UX7.4)
+
+def case_ux74(env: Env, case: Case, r: Report) -> None:
+    """UX7.4 rows. Expected figures: plain Python on the CSV rows. Power BI rules from docs, not measured (the Breakdown split, the Legend
+    grouping and the secondary-axis default are NEEDS-PBI-CHECK; the drill levels are the UX6.6 ones)."""
+    import statistics
+
+    c, v, t = env.controller, case.variant, case.type_id
+    env.clear()
+    title, _offered, refused = env.add(case)
+    r.check("ux74_fields", not refused, "; ".join(refused) or "the wells took their fields", "the chart is built from its wells")
+    c.selectVisual(title)
+    env.settle(0.3)
+    totals = group_totals(env.rows, "Region", "Sales")
+
+    def near(a: float, b: float) -> bool:
+        return abs(float(a) - b) <= 1e-6 * max(1.0, abs(b))
+
+    if v == "trend":
+        labels = [str(row["label"]) for row in c.visualSeries(title)]
+        ys = [totals[label] for label in labels]
+        fit = statistics.linear_regression(list(range(len(ys))), ys)
+        c.addAnalyticsLine("trend")
+        item = {str(x["kind"]): x for x in c.visualAnalyticsLines(title)}.get("trend", {})
+        ok = item.get("ok") and near(item.get("slope", 0), fit.slope) and near(item.get("intercept", 0), fit.intercept)
+        r.check("trend_on_column_bar", bool(ok), f"drawn slope {item.get('slope')}; plain-Python {fit.slope:g}",
+                "a trend line on a column or bar chart is the least-squares line over the plotted category index")
+        env.settle(0.5)
+        card = env.card(title)
+        drawn = [dict(x) for x in ui_charts_list(card, "analyticsDrawn")] if card is not None else []
+        r.check("trend_drawn", len(drawn) == 1 and drawn[0]["kind"] == "trend", f"{len(drawn)} drawn", "the trend line is painted")
+    elif v == "secondary":
+        units = group_totals(env.rows, "Region", "Units")
+        c.set_visual_property("show_secondary_axis", True)
+        env.settle(0.6)
+        card = env.card(title)
+        ticks = [dict(x) for x in ui_charts_list(card, "lastSecondaryTicks")] if card is not None else []
+        points = {str(p["label"]): p for p in (dict(x) for x in ui_charts_list(card, "lastComboLinePoints"))} if card is not None else {}
+        top = max(ticks, key=lambda x: x["value"]) if ticks else None
+        low = min(ticks, key=lambda x: x["value"]) if ticks else None
+        ok = bool(ticks) and top["value"] >= max(units.values()) and low["value"] <= min(0.0, min(units.values()))
+        r.check("secondary_ticks", ok, f"right ticks {[x['text'] for x in ticks]}; plain-Python line max {max(units.values()):g}",
+                "the combo line has its own right-hand scale holding every line value")
+        fits = bool(ticks) and all(
+            abs(points[k]["y"] - (low["y"] + (top["y"] - low["y"]) * (units[k] - low["value"]) / (top["value"] - low["value"]))) < 0.75
+            for k in units if k in points) and set(points) == set(units)
+        r.check("secondary_points", fits, f"{len(points)} points", "each line point sits at its value on the right-hand scale")
+    elif v == "breakdown":
+        want: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+        for row in env.rows:
+            sale = num(row["Sales"])
+            if sale is not None and str(row["Region"]).strip():
+                want[str(row["Region"])][str(row["Channel"])] += sale
+        got = {str(x["label"]): {str(s["label"]): float(s["value"]) for s in x.get("segments", [])} for x in c.visualSeries(title)}
+        ok = set(got) == set(want) and all(abs(got[k].get(ch, 0.0) - want[k].get(ch, 0.0)) < 0.01 for k in want for ch in set(got[k]) | set(want[k]))
+        r.check("waterfall_breakdown", ok, f"{len(got)} steps; pieces {sorted({ch for g in got.values() for ch in g})}",
+                "each step is split into one piece per Breakdown value, the sums are plain-Python sums of the rows (no Other bucket)")
+        env.settle(0.5)
+        card = env.card(title)
+        pieces = [dict(x) for x in ui_charts_list(card, "lastWaterfallPieces")] if card is not None else []
+        r.check("waterfall_pieces_drawn", len(pieces) > 0 and all(p["h"] >= 1 for p in pieces), f"{len(pieces)} pieces", "the pieces are painted")
+    elif v == "legend":
+        want2: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+        for row in env.rows:
+            sale = num(row["Sales"])
+            if sale is not None and str(row["Region"]).strip():
+                want2[str(row["Region"])][str(row["Channel"])] += sale
+        got2 = {str(x["label"]): {str(s["label"]): float(s["value"]) for s in x.get("segments", [])} for x in c.visualSeries(title)}
+        ok = set(got2) == set(want2) and all(abs(got2[k].get(ch, 0.0) - want2[k].get(ch, 0.0)) < 0.01 for k in want2 for ch in set(got2[k]) | set(want2[k]))
+        r.check("treemap_legend", ok, f"{len(got2)} groups", "each treemap rectangle is split by the Legend field, sums are plain-Python sums of the rows")
+        env.settle(0.5)
+        card = env.card(title)
+        groups = list(ui_charts_list(card, "lastTreemapGroups")) if card is not None else []
+        entries = [str(dict(e)["text"]) for e in ui_charts_list(card, "legendEntries")] if card is not None else []
+        r.check("treemap_groups_legend", len(groups) == len(want2) and len(entries) > 0, f"{len(groups)} groups; legend {entries}",
+                "one outlined group per category and the legend shows the Legend field's values")
+    elif v == "drill":
+        year = lambda d: str(d.year)  # noqa: E731
+        qtr = lambda d: f"Qtr {(d.month - 1) // 3 + 1}"  # noqa: E731
+        state = c.visualDrillState(title)
+        r.check("pie_drill_available", state["available"] and state["levels"] == ["Year", "Quarter", "Month", "Day"], f"{state['levels']}",
+                "a Date field in a pie's Legend or a treemap's X-axis has the date hierarchy")
+        got_year = series_totals(c.visualSeries(title))
+        r.check("pie_drill_year", same_totals(got_year, _drill_totals(env.rows, year)), f"drawn {fmt_pairs(got_year)}", "the first level shows the years")
+        c.drillToNextLevel()
+        got_q = series_totals(c.visualSeries(title))
+        r.check("pie_drill_quarter", same_totals(got_q, _drill_totals(env.rows, qtr)), f"drawn {fmt_pairs(got_q)}", "Go to the next level shows the quarters")
+        c.drillUp()
+        c.setDrillMode(True)
+        first_year = sorted(_drill_totals(env.rows, year))[0]
+        c.toggle_cross_filter(title, first_year)
+        got_c = series_totals(c.visualSeries(title))
+        r.check("pie_drill_click", same_totals(got_c, _drill_totals(env.rows, qtr, lambda d: str(d.year) == first_year)) and c._cross_filters == {},
+                f"drawn {fmt_pairs(got_c)}", "in Drill down mode a click drills into the member")
+    env.settle(0.4)
+    card = env.card(title)
+    if card is None:
+        r.add("ux74_drawn", "GAP", "no visible card object", f"the chart is drawn ({DOCS})")
+        return
+    pix = env.measure(card)
+    picture = "" if pix["ink"] > ink_floor(case.type_id) else env.save_crop(case.id)
+    r.check("ux74_drawn", pix["ink"] > ink_floor(case.type_id), f"ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""), "the chart is drawn")
 
 
 # ------------------------------------------------------------------ S18: Analytics pane lines (UX6.7)

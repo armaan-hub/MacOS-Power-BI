@@ -471,3 +471,53 @@ def test_ui_d_treemap_header_buttons_and_a_click_on_a_rectangle(tmp_path: Path) 
     finally:
         win.close()
         _restore_light()
+
+
+# ---- old project opens unchanged ---------------------------------------------------------------------------------------
+def _open_old(tmp_path: Path) -> StudioController:
+    import shutil
+
+    from PySide6.QtCore import QSettings
+
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    for name in ("ux74_old_project.npa", "ux74_old_source.csv"):
+        shutil.copy(fixtures / name, tmp_path / name)
+    controller = StudioController(ux6._app(), QSettings(str(tmp_path / "o.ini"), QSettings.Format.IniFormat))
+    assert controller.open_project_path(tmp_path / "ux74_old_project.npa"), controller.statusMessage
+    return controller
+
+
+def test_old_project_written_by_fix37_opens_with_the_same_values_and_no_new_keys(tmp_path: Path) -> None:
+    """tests/fixtures/ux74_old_project.npa was written by fix37 code (before UX7.4, synthetic, 6 rows): a combo, a waterfall, a treemap, a
+    pie on a Date legend and a column chart. It opens with no new keys, the series fix37 drew (ux74_old_expected_fix37.json) and no
+    Breakdown / Legend / secondary-axis / trend / drill state."""
+    import json
+
+    controller = _open_old(tmp_path)
+    expected = json.loads((Path(__file__).resolve().parent / "fixtures" / "ux74_old_expected_fix37.json").read_text(encoding="utf-8"))
+    for title in ("combo", "wf", "tm", "pie", "col"):
+        visual = controller._drill_visual(title)
+        assert "show_secondary_axis" not in visual and "analyticsLines" not in visual
+        assert not [k for k in visual if k.startswith("drill")]
+        assert not visual["fields"].get("Breakdown")
+        assert [{"label": r["label"], "value": r["value"]} for r in controller.visualSeries(title)] == expected[title], title
+        assert all("segments" not in r for r in controller.visualSeries(title)), title
+    line = [dict(x) for x in controller._generate_dynamic_visual_series("combo", value_well="Line Y-axis")]
+    assert line == expected["combo_line"]
+
+
+def test_ui_old_project_draws_as_before_in_the_real_app(tmp_path: Path) -> None:
+    controller = _open_old(tmp_path)
+    win = _Win(controller)
+    try:
+        win.settle(0.8)
+        combo = win.card("combo")
+        assert _prop(combo, "lastSecondaryTicks") == []  # one shared scale, as fix37 drew it
+        units = [250.0, 400.0, 200.0, 50.0, 75.0, 100.0]
+        assert [float(t) for t in _prop(combo, "valueTickTexts")][-1] >= 300.0 and max(units) == 400.0
+        assert _prop(win.card("wf"), "lastWaterfallPieces") == []
+        assert _prop(win.card("tm"), "lastTreemapGroups") == []
+        win.shot("old_project", "light")
+    finally:
+        win.close()
+        _restore_light()
