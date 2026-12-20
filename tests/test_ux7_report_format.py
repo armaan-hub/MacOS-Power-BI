@@ -319,6 +319,22 @@ class RenderTest(unittest.TestCase):
         self.assertGreater(text.property("x") if text.property("x") else 0, -1)
         self.assertGreaterEqual(_contrast(QColor(text.property("color")).name(), "#ff0000"), 4.5)
 
+    def test_field_value_colours_are_drawn(self) -> None:
+        controller = _controller(self.root)
+        controller.set_visual_property("cf_background", True)
+        controller.set_visual_property("cf_background_style", "Field value")
+        controller.set_visual_property("cf_background_field", "Shade")
+        window = _Window(controller)
+        self.addCleanup(lambda: window.window.hide())
+        image = window.window.grabWindow()
+        image.save(str(PNG_DIR / "field_value.png"))
+        cell = lambda row: window.named(f"tableCell_Grid_{row}_2")  # noqa: E731
+        # the Shade text of A, B, C is #RRGGBB; D's "not a colour" gives no background: it keeps the plain row colour
+        plain = window.pixel(image, window.named("tableCell_Grid_3_1"), window.named("tableCell_Grid_3_1").width() - 4, 3)
+        self.assertEqual([window.pixel(image, cell(row), cell(row).width() - 4, 3) for row in range(4)],
+                         ["#ff0000", "#00ff00", "#0000ff", plain])
+        self.assertNotIn(plain, ("#ff0000", "#00ff00", "#0000ff"))
+
     def test_default_text_is_readable_on_a_dark_gradient(self) -> None:
         controller = _controller(self.root)
         controller.set_visual_property("cf_background", True)
