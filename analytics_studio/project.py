@@ -13,7 +13,7 @@ import tempfile
 from typing import Any
 from uuid import uuid4
 
-from analytics_studio import analytics_lines
+from analytics_studio import analytics_lines, drill_through
 
 
 FORMAT_ID = "com.analytics-studio.project"
@@ -1639,6 +1639,10 @@ def validate_project(value: Any) -> dict[str, Any]:
         if type(hidden) is not bool:
             raise ProjectFileError("A report page hidden field must be a boolean.")
         page["hidden"] = hidden
+        if "drillThrough" in page:  # UX7.7: a page without the key is a normal page
+            drill_through_problem = drill_through.validate(page["drillThrough"])
+            if drill_through_problem:
+                raise ProjectFileError(drill_through_problem)
         _validate_report_filters(page.get("filters"), scope_name="page")
         _validate_report_filters(page.get("visual_filters"), scope_name="visual", visual=True)
         interactions = page.get("visual_interactions", [])

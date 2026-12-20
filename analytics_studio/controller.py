@@ -65,7 +65,7 @@ from analytics_studio.project import (
     source_path_for_save,
     validate_project,
 )
-from analytics_studio import analytics_lines, drill
+from analytics_studio import analytics_lines, drill, drill_through
 from analytics_studio.data_sources import DATA_SOURCE_CATALOG
 from analytics_studio.file_import import (
     IMPORT_RULES_CURRENT,
@@ -9471,6 +9471,74 @@ class StudioController(QObject):
         self._report_view_refusal_for_user_action()
         self._refresh_report()
         self.stateChanged.emit()
+
+    # --- UX7.7: drill through to a detail page (setup saved on the page; the filter lives only while the page is shown) ---
+    @Property("QVariantMap", notify=stateChanged)
+    def activePageDrillThrough(self) -> dict[str, Any]:  # noqa: N802
+        """The Drill through setup of the active page for the Visualizations pane."""
+        page = self._active_page()
+        tables = {str(table.get("id", "")): table for table in self._table_catalog}
+        fields = []
+        for table_id, column in drill_through.fields_of(page):
+            table = tables.get(table_id, {})
+            fields.append({
+                "tableId": table_id,
+                "column": column,
+                "label": f"{table.get('displayName') or table.get('name') or table_id} · {column}",
+            })
+        return {"fields": fields, "keepAllFilters": drill_through.keep_all_filters(page)}
+
+    def _set_drill_setup(self, fields: list[tuple[str, str]], keep_all: bool) -> None:
+        page = self._active_page()
+        if page is None:
+            return
+        if not fields and keep_all == drill_through.DEFAULT_KEEP_ALL_FILTERS:
+            page.pop("drillThrough", None)  # a page without a drill-through field is a normal page again
+        else:
+            page["drillThrough"] = {
+                "fields": [{"table_id": table_id, "column": column} for table_id, column in fields],
+                "keepAllFilters": keep_all,
+            }
+        self._dirty = True
+        self.stateChanged.emit()
+
+    @Slot(str, result=bool)
+    def addDrillThroughField(self, binding: str) -> bool:  # noqa: N802
+        """Add a column of the loaded table to the active page's Drill through well."""
+        page = self._active_page()
+        if page is None or self._selected_visual:
+            return False
+        if _visual_measure_name(binding) is not None:
+            self._set_status("Drill through takes columns; a measure alone cannot be a drill-through field.")
+            return False
+        table_id = self._active_model_table_id()
+        if not table_id or binding not in self._headers:
+            self._set_status("Choose a field from the loaded table.")
+            return False
+        fields = drill_through.fields_of(page)
+        if (table_id, binding) in fields:
+            self._set_status(f"{binding} is already a drill-through field of this page.")
+            return False
+        self._set_drill_setup([*fields, (table_id, binding)], drill_through.keep_all_filters(page))
+        self._set_status(f"Added {binding} to Drill through")
+        return True
+
+    @Slot(int, result=bool)
+    def removeDrillThroughField(self, index: int) -> bool:  # noqa: N802
+        page = self._active_page()
+        fields = drill_through.fields_of(page)
+        if page is None or index < 0 or index >= len(fields):
+            return False
+        del fields[index]
+        self._set_drill_setup(fields, drill_through.keep_all_filters(page))
+        return True
+
+    @Slot(bool)
+    def setDrillThroughKeepAll(self, keep_all: bool) -> None:  # noqa: N802
+        page = self._active_page()
+        if page is None or drill_through.keep_all_filters(page) == bool(keep_all):
+            return
+        self._set_drill_setup(drill_through.fields_of(page), bool(keep_all))
 
     @Slot(result=bool)
     def beginReportPageCapture(self) -> bool:  # noqa: N802

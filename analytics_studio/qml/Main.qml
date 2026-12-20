@@ -443,6 +443,8 @@ ApplicationWindow {
     }
 
     function addFieldToVisualWell(wellName, binding) {
+        if (String(wellName) === "__drillThrough")  // UX7.7: the page's Drill through well takes a column of the loaded table
+            return mainWindow.studioController.addDrillThroughField(String(binding))
         const options = fieldWellOptions(String(binding))
         if (!options.some(function(well) { return String(well.name) === String(wellName) }))
             return false
@@ -5396,14 +5398,16 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         Layout.leftMargin: 7
                                         Layout.topMargin: 6.5
+                                        visible: !mainWindow.studioController.selectedVisual
                                         text: "Drill through"
                                         color: "#202020"
                                         font.pixelSize: 11
                                         font.weight: Font.DemiBold
                                     }
                                     RowLayout {
+                                        visible: !mainWindow.studioController.selectedVisual
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 24
+                                        Layout.preferredHeight: visible ? 24 : 0
                                         Layout.leftMargin: 7
                                         Layout.rightMargin: 17
                                         Text { Layout.fillWidth: true; text: "Cross-report"; color: "#303030"; font.pixelSize: ThemeTokens.smallSize }
@@ -5439,51 +5443,76 @@ ApplicationWindow {
                                         }
                                     }
                                     RowLayout {
+                                        objectName: "drillThroughKeepAllRow"
+                                        visible: !mainWindow.studioController.selectedVisual
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 24
+                                        Layout.preferredHeight: visible ? 24 : 0
                                         Layout.leftMargin: 7
                                         Layout.rightMargin: 17
                                         Text { Layout.fillWidth: true; text: "Keep all filters"; color: "#303030"; font.pixelSize: ThemeTokens.smallSize }
                                         Item {
+                                            id: keepAllSwitch
+                                            objectName: "drillThroughKeepAllSwitch"
+                                            readonly property bool on: Boolean((mainWindow.studioController.activePageDrillThrough || {}).keepAllFilters)
                                             Layout.preferredWidth: 30
                                             Layout.preferredHeight: 16
-                                            Accessible.name: "Keep all filters; fixed on"
+                                            Accessible.name: "Keep all filters; " + (on ? "on" : "off")
+                                            Accessible.role: Accessible.CheckBox
+                                            Accessible.checked: on
                                             Rectangle {
                                                 anchors.fill: parent
                                                 radius: 9
-                                                color: "#107c71"
+                                                color: keepAllSwitch.on ? "#107c71" : "#ffffff"
+                                                border.color: keepAllSwitch.on ? "#107c71" : "#aab0b4"
+                                                border.width: 1
                                                 Rectangle {
                                                     width: 10
                                                     height: 10
-                                                    anchors.right: parent.right
+                                                    anchors.left: keepAllSwitch.on ? undefined : parent.left
+                                                    anchors.right: keepAllSwitch.on ? parent.right : undefined
+                                                    anchors.leftMargin: 2
                                                     anchors.rightMargin: 2
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     radius: 5
-                                                    color: "#ffffff"
+                                                    color: keepAllSwitch.on ? "#ffffff" : "#737b80"
                                                 }
                                                 Text {
-                                                    anchors.left: parent.left
+                                                    anchors.left: keepAllSwitch.on ? parent.left : undefined
+                                                    anchors.right: keepAllSwitch.on ? undefined : parent.right
                                                     anchors.leftMargin: 4
+                                                    anchors.rightMargin: 3
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    text: "On"
-                                                    color: "#ffffff"
+                                                    text: keepAllSwitch.on ? "On" : "Off"
+                                                    color: keepAllSwitch.on ? "#ffffff" : "#4b5155"
                                                     font.pixelSize: ThemeTokens.smallSize
                                                     font.weight: Font.DemiBold
                                                 }
                                             }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                onClicked: mainWindow.studioController.setDrillThroughKeepAll(!keepAllSwitch.on)
+                                            }
                                         }
                                     }
+                                    // UX7.7: the Drill through well of the selected page (fields dragged here, saved on the page)
                                     Rectangle {
+                                        id: drillThroughWell
+                                        objectName: "drillThroughWell"
+                                        visible: !mainWindow.studioController.selectedVisual
+                                        readonly property var fields: (mainWindow.studioController.activePageDrillThrough || {}).fields || []
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 23
+                                        Layout.preferredHeight: visible ? Math.max(23, fields.length * 29 + 2) : 0
                                         Layout.topMargin: 0.5
-                                        color: "#fafafa"
+                                        color: mainWindow.fieldDragOverItem(drillThroughWell) ? "#e6f2f0" : "#fafafa"
                                         border.width: 0
+                                        Component.onCompleted: mainWindow.registerVisualWellDropTarget("__drillThrough", drillThroughWell)
+                                        Component.onDestruction: mainWindow.unregisterVisualWellDropTarget(drillThroughWell)
                                         Text {
                                             anchors.fill: parent
                                             anchors.leftMargin: 8
                                             anchors.rightMargin: 6
                                             verticalAlignment: Text.AlignVCenter
+                                            visible: drillThroughWell.fields.length === 0
                                             text: "Add drill-through fields here"
                                             color: "#4a5156"
                                             font.pixelSize: ThemeTokens.smallSize
@@ -5500,6 +5529,42 @@ ApplicationWindow {
                                                 ctx.lineWidth = 1
                                                 ctx.setLineDash([3, 3])
                                                 ctx.strokeRect(0.5, 0.5, width - 1, height - 1)
+                                            }
+                                        }
+                                        Column {
+                                            anchors.fill: parent
+                                            anchors.margins: 1
+                                            Repeater {
+                                                model: drillThroughWell.fields
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    required property int index
+                                                    width: parent.width
+                                                    height: 29
+                                                    color: "#ffffff"
+                                                    border.color: "#e1e5e8"
+                                                    RowLayout {
+                                                        anchors.fill: parent
+                                                        spacing: 4
+                                                        Item { Layout.preferredWidth: 6; Layout.fillHeight: true }
+                                                        Text {
+                                                            objectName: "drillThroughField"
+                                                            Layout.fillWidth: true
+                                                            text: String(modelData.column)
+                                                            color: "#202020"
+                                                            font.pixelSize: ThemeTokens.smallSize
+                                                            elide: Text.ElideRight
+                                                        }
+                                                        ToolButton {
+                                                            objectName: "drillThroughFieldRemove"
+                                                            Layout.preferredWidth: 22
+                                                            Layout.preferredHeight: 22
+                                                            text: "×"
+                                                            Accessible.name: "Remove " + String(modelData.column) + " from Drill through"
+                                                            onClicked: mainWindow.studioController.removeDrillThroughField(index)
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
