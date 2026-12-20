@@ -17655,7 +17655,14 @@ class StudioController(QObject):
             if binding is None:
                 continue
             table_id, column = binding
-            if month_bucket:
+            drilled = self._drill_cross_filter_values(source_visual, table_id, selected_values, contexts_by_id)
+            if drilled is not None:  # UX7.2 C3: a Year / Quarter / Month label (or a drilled field level) filters by its members
+                column, member_values = drilled
+                cross_filter = {
+                    "clauses": [{"operator": "is_any_of", "values": member_values}],
+                    "logic": "and",
+                }
+            elif month_bucket:
                 cross_filter = {
                     "clauses": [
                         {"operator": "report_month", "value": str(value)}
@@ -26187,12 +26194,18 @@ class StudioController(QObject):
         ready = self._drill_ready()
         if ready is None:
             return
-        visual, _levels, state = ready
+        visual, levels, state = ready
         if state["level"] == 0:
             self._set_status("This visual is already at its first level.")
             return
         level = state["level"] - 1
         self._drill_save(visual, level, state["path"], False)
+        found = self._drill_levels(visual)
+        if found is not None and level == drill.default_level(levels, found[1]):
+            # UX7.2 C3: drilled back up to the level it first showed is the visual that was never drilled: no drill keys
+            # (a large table refuses a drilled visual, and the saved project holds nothing extra)
+            for key in ("drillLevel", "drillPath", "drillExpanded"):
+                visual.pop(key, None)
         self._drill_commit(visual)
 
     @Slot()
@@ -26376,6 +26389,40 @@ class StudioController(QObject):
             ):
                 return active_table_id, binding
         return None
+
+    def _drill_cross_filter_values(
+        self, source_visual: dict[str, Any], table_id: str, selected_values: list[Any],
+        contexts_by_id: dict[str, dict[str, Any]],
+    ) -> tuple[str, list[str]] | None:
+        """UX7.2 C3: the raw values behind the labels selected on a date axis or a drilled axis.
+
+        A click on "2024", "Qtr 2" or "March" is a label of a date part, not a value of the column, so filtering the column by the
+        label empties every other visual. Returns (column, raw values of the rows whose label at the shown level is selected), or None
+        when the axis is not a date part and not drilled (the label is the value, as before).
+        """
+        table = contexts_by_id.get(table_id)
+        if table is None or str(source_visual.get("table_id") or table_id) != table_id:
+            return None
+        found = self._drill_levels(source_visual, table.get("rows", []))
+        if found is None:
+            return None
+        levels, years = found
+        if not drill.has_drill_state(source_visual) and levels[0]["part"] is None:
+            return None  # a plain field axis that was never drilled: the label is the value
+        state = drill.state_of(source_visual, levels, years)
+        grouped = drill.group_rows(table.get("rows", []), levels, state, _iso_day, _report_cell_text, cell_key)
+        if grouped is None:
+            return None
+        _out, members, _order = grouped
+        column = levels[state["level"]]["column"]
+        wanted = {cell_key(None if str(value) == BLANK_MEMBER_LABEL else str(value)) for value in selected_values}
+        values: list[str] = []
+        for key in wanted:
+            for raw in members.get(key, {}).get(column, set()):
+                text = "" if raw is None else str(raw)
+                if text not in values:
+                    values.append(text)
+        return column, values
 
     def _cross_filter_source_of(self, visual_title: str) -> tuple[str, tuple[str, str] | None] | None:
         """XFILTER1: (visual type, (table id, column) its click filters by, or None); None when the visual is gone."""

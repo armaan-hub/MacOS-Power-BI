@@ -337,3 +337,80 @@ def test_c2_the_navigator_name_column_shows_the_whole_table_name(tmp_path: Path)
     result = _import(app, controller, path, drive, expected_kind="excel")
     assert result["result"] is True, result["messages"]
     assert seen, "the Navigator was not driven"
+
+
+# ---- C3: drill up to the top; a click on a drilled date label filters the other visuals ----
+
+DRILL_ROWS = [
+    ("2023-02-10", "North", 10), ("2023-05-03", "South", 5), ("2023-05-20", "North", 7), ("2023-11-30", "East", 3),
+    ("2024-01-15", "North", 4), ("2024-02-28", "South", 8), ("2024-04-01", "East", 1), ("2024-04-09", "North", 2),
+    ("2024-08-22", "South", 6), ("2024-12-31", "East", 9),
+]
+
+
+def _drill_controller(tmp_path: Path) -> StudioController:
+    csv = "Date,Region,Sales\n" + "".join(f"{a},{b},{c}\n" for a, b, c in DRILL_ROWS)
+    controller = _controller(tmp_path, csv, "drill.csv")
+    controller.add_visual("column", "trend", 40, 40, 360, 240)
+    controller.add_field_to_well("X-axis", "Date")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_visual("table", "rows", 500, 40, 300, 240)
+    for field in ("Date", "Region", "Sales"):
+        controller.add_field_to_well("Fields", field)
+    controller.selectVisual("trend")
+    return controller
+
+
+def _quarter(day: str) -> str:
+    return f"Qtr {(int(day[5:7]) - 1) // 3 + 1}"
+
+
+def test_c3_drilling_back_up_to_the_top_is_the_visual_that_was_never_drilled(tmp_path: Path) -> None:
+    from analytics_studio import drill
+
+    controller = _drill_controller(tmp_path)
+    before = controller.visualSeries("trend")
+    controller.setDrillMode(True)
+    controller.toggle_cross_filter("trend", "2024")  # drill into 2024
+    controller.setDrillMode(False)
+    visual = next(v for v in controller._active_page()["visuals"] if v["title"] == "trend")
+    assert drill.has_drill_state(visual) and controller.drill_state("trend")["levelName"] == "Quarter"
+    controller.drillUp()
+    assert controller.drill_state("trend")["level"] == 0
+    assert not drill.has_drill_state(visual), "drilled up to the top: the drill keys are still on the visual"
+    assert controller.visualSeries("trend") == before
+    want = {"2023": 25.0, "2024": 30.0}  # plain Python
+    assert {r["label"]: r["value"] for r in before} == want
+
+
+def test_c3_a_click_on_a_drilled_label_with_drill_mode_off_filters_the_other_visuals(tmp_path: Path) -> None:
+    controller = _drill_controller(tmp_path)
+    controller.setDrillMode(True)
+    controller.toggle_cross_filter("trend", "2024")
+    controller.setDrillMode(False)
+    assert controller.drill_state("trend")["levelName"] == "Quarter"
+    controller.toggle_cross_filter("trend", "Qtr 2")  # mode off: a selection, not a drill
+    shown = controller.visualTableData("rows")
+    want = [r for r in DRILL_ROWS if r[0].startswith("2024") and _quarter(r[0]) == "Qtr 2"]  # plain Python
+    assert shown["total_rows"] == len(want) == 2
+    assert sorted(sum(float(v.replace(",", "")) for v in [row["values"][2]]) for row in shown["rows"]) == sorted(float(r[2]) for r in want)
+    controller.toggle_cross_filter("trend", "Qtr 2")  # click again: cleared
+    assert controller.visualTableData("rows")["total_rows"] == len(DRILL_ROWS)  # the drill path narrows its own chart only
+
+
+def test_c3_a_click_on_a_year_label_of_a_date_axis_filters_the_other_visuals(tmp_path: Path) -> None:
+    controller = _drill_controller(tmp_path)
+    controller.toggle_cross_filter("trend", "2023")
+    assert controller.visualTableData("rows")["total_rows"] == len([r for r in DRILL_ROWS if r[0].startswith("2023")])
+
+
+def test_c3_a_click_on_a_plain_text_axis_label_still_filters_by_the_value(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    controller.add_visual("column", "totals", 40, 40, 360, 240)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_visual("table", "rows", 500, 40, 300, 240)
+    for field in ("Region", "Sales"):
+        controller.add_field_to_well("Fields", field)
+    controller.toggle_cross_filter("totals", "North")
+    assert controller.visualTableData("rows")["total_rows"] == 1
