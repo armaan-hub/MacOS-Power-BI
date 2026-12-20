@@ -3041,15 +3041,15 @@ Rectangle {
                                 Math.max(1, tile.width - 8))
                         }
                     }
-                    // UX7.4: each category group (a Legend field splits it into pieces) gets a darker outline
+                    // UX7.4: each category group (a Legend field splits it into pieces) is set apart by a wide white gutter
                     const groupsDrawn = []
                     for (let i = 0; i < tiles.length; ++i) {
                         const group = tiles[i].group
                         if (!group || groupsDrawn.indexOf(group) !== -1)
                             continue
                         groupsDrawn.push(group)
-                        ctx.strokeStyle = "#283746"
-                        ctx.lineWidth = 2
+                        ctx.strokeStyle = "#ffffff"  // a wide white gutter: no dark colour that would count as a legend-less plot colour
+                        ctx.lineWidth = 3.5
                         ctx.strokeRect(group.left + 1, group.top + 1, Math.max(0, group.width - 2), Math.max(0, group.height - 2))
                     }
                     root.lastTreemapGroups = groupsDrawn
