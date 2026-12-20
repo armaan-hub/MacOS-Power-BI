@@ -1335,6 +1335,43 @@ ApplicationWindow {
         }
     }
 
+    // UX6.7: the Analytics pane controls keep the light pane colours in every system palette (the pane itself is light)
+    component AnalyticsField: TextField {
+        color: "#252423"
+        leftPadding: 4
+        rightPadding: 4
+        palette.base: "#ffffff"
+        palette.text: "#252423"
+        palette.highlight: "#cfe3f5"
+        palette.highlightedText: "#252423"
+        palette.mid: "#ccd4da"
+    }
+    component AnalyticsButton: Button {
+        palette.button: "#f3f2f1"
+        palette.buttonText: "#252423"
+        palette.mid: "#ccd4da"
+    }
+    component AnalyticsCombo: ComboBox {
+        leftPadding: 4
+        rightPadding: 14
+        palette.button: "#ffffff"
+        palette.buttonText: "#252423"
+        palette.base: "#ffffff"
+        palette.text: "#252423"
+        palette.window: "#ffffff"
+        palette.windowText: "#252423"
+        palette.highlight: "#e9eff3"
+        palette.highlightedText: "#252423"
+        palette.mid: "#ccd4da"
+    }
+    component AnalyticsCheck: CheckBox {
+        palette.base: "#ffffff"
+        palette.text: "#252423"
+        palette.windowText: "#252423"
+        palette.mid: "#8a8886"
+        palette.dark: "#605e5c"
+    }
+
     component RibbonGroup: Item {
         id: ribbonGroup
         property string caption: ""
@@ -2317,6 +2354,15 @@ ApplicationWindow {
                                                         })
                                                         return visual && (visual.type === "lineClusteredColumn" || visual.type === "lineStackedColumn")
                                                             ? mainWindow.studioController.visualLineSeries(String(visual.title))
+                                                            : []
+                                                    }
+
+                                                    analyticsLines: {
+                                                        const visual = mainWindow.studioController.activeVisualObjects.find(function(item) {
+                                                            return String(item.title) === String(modelData.title)
+                                                        })
+                                                        return visual && visual.analyticsLines
+                                                            ? mainWindow.studioController.visualAnalyticsLines(String(visual.title))
                                                             : []
                                                     }
 
@@ -4702,7 +4748,7 @@ ApplicationWindow {
                                             model: [
                                                 { label: "Build", icon: "buildVisual", active: true, tabId: "build" },
                                                 { label: "Format", icon: "formatTab", active: true, tabId: "format" },
-                                                { label: "Analytics", icon: "analyticsTab", active: false, tabId: "analytics" }
+                                                { label: "Analytics", icon: "analyticsTab", active: true, tabId: "analytics" }
                                             ]
                                             delegate: Button {
                                                 id: buildVisualTabBtn
@@ -4814,7 +4860,7 @@ ApplicationWindow {
                                     height: implicitHeight
                                     spacing: 0
                                 ColumnLayout {
-                                    visible: mainWindow.visualizationsVisible && mainWindow.activeVisualTab !== "format"
+                                    visible: mainWindow.visualizationsVisible && mainWindow.activeVisualTab === "build"
                                     Layout.fillWidth: true
                                     Layout.fillHeight: false
                                     Layout.alignment: Qt.AlignTop
@@ -5388,6 +5434,187 @@ ApplicationWindow {
                                         }
                                     }
                                     } // End of Build Visual ColumnLayout
+
+                                    // UX6.7: Analytics pane (constant, average, min, max, median, percentile and trend lines)
+                                    ColumnLayout {
+                                        id: analyticsSection
+                                        objectName: "analyticsSection"
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: 4
+                                        Layout.rightMargin: 6.5
+                                        visible: mainWindow.visualizationsVisible && mainWindow.activeVisualTab === "analytics"
+                                        spacing: 6
+                                        property var pane: ({ hasVisual: false, supported: false, emptyText: "", kinds: [], lines: [] })
+                                        function refresh() { pane = mainWindow.studioController.analyticsPane() }
+                                        onVisibleChanged: if (visible) refresh()
+                                        Component.onCompleted: refresh()
+                                        Connections {
+                                            target: mainWindow.studioController
+                                            function onStateChanged() { if (analyticsSection.visible) analyticsSection.refresh() }
+                                        }
+
+                                        Rectangle { Layout.fillWidth: true; Layout.topMargin: 1; height: 1; color: "#e1e5e8" }
+                                        Text {
+                                            objectName: "analyticsEmptyText"
+                                            Layout.fillWidth: true
+                                            Layout.topMargin: 8
+                                            visible: !analyticsSection.pane.supported
+                                            text: String(analyticsSection.pane.emptyText)
+                                            wrapMode: Text.Wrap
+                                            horizontalAlignment: Text.AlignHCenter
+                                            color: "#505050"
+                                            font.pixelSize: ThemeTokens.smallSize
+                                        }
+                                        AnalyticsCombo {
+                                            id: analyticsKindCombo
+                                            objectName: "analyticsKindCombo"
+                                            Layout.fillWidth: true
+                                            visible: Boolean(analyticsSection.pane.supported)
+                                            model: analyticsSection.pane.kinds || []
+                                            textRole: "label"
+                                            valueRole: "kind"
+                                            currentIndex: count > 0 ? 0 : -1
+                                            Accessible.name: "Kind of line to add"
+                                            indicator: FilterChevron { }
+                                            font.pixelSize: ThemeTokens.smallSize
+                                        }
+                                        AnalyticsButton {
+                                            objectName: "analyticsAddLine"
+                                            Layout.fillWidth: true
+                                            visible: Boolean(analyticsSection.pane.supported)
+                                            text: "Add line"
+                                            enabled: analyticsKindCombo.currentIndex >= 0
+                                            Accessible.name: "Add the chosen line to this visual"
+                                            font.pixelSize: ThemeTokens.smallSize
+                                            onClicked: mainWindow.studioController.addAnalyticsLine(String(analyticsKindCombo.currentValue))
+                                        }
+                                        Text {
+                                            objectName: "analyticsNoLines"
+                                            Layout.fillWidth: true
+                                            visible: Boolean(analyticsSection.pane.supported) && (analyticsSection.pane.lines || []).length === 0
+                                            text: "No lines yet. Choose a kind and select Add line."
+                                            wrapMode: Text.Wrap
+                                            color: "#505050"
+                                            font.pixelSize: ThemeTokens.smallSize
+                                        }
+                                        Repeater {
+                                            model: analyticsSection.pane.lines || []
+                                            delegate: Rectangle {
+                                                id: analyticsCard
+                                                required property var modelData
+                                                readonly property int lineIndex: Number(modelData.index)
+                                                readonly property bool hasValueField: modelData.kind === "constant" || modelData.kind === "percentile"
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: cardColumn.implicitHeight + 12
+                                                color: "#f7f7f7"
+                                                border.color: "#e1e5e8"
+                                                radius: 3
+                                                ColumnLayout {
+                                                    id: cardColumn
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    anchors.top: parent.top
+                                                    anchors.margins: 6
+                                                    spacing: 4
+                                                    Text {
+                                                        objectName: "analyticsLineName_" + analyticsCard.lineIndex
+                                                        Layout.fillWidth: true
+                                                        text: String(analyticsCard.modelData.name)
+                                                        font.pixelSize: 11
+                                                        font.weight: Font.DemiBold
+                                                        color: "#323130"
+                                                        wrapMode: Text.Wrap
+                                                    }
+                                                    Text {
+                                                        objectName: "analyticsLineResult_" + analyticsCard.lineIndex
+                                                        Layout.fillWidth: true
+                                                        wrapMode: Text.Wrap
+                                                        font.pixelSize: ThemeTokens.smallSize
+                                                        color: "#505050"
+                                                        text: !analyticsCard.modelData.available ? "This visual type cannot draw this line."
+                                                            : analyticsCard.modelData.ok
+                                                                ? (analyticsCard.modelData.kind === "trend" ? "Drawn over the plotted points"
+                                                                   : "Drawn at " + Number(analyticsCard.modelData.result).toLocaleString(Qt.locale("en_US"), "f", 2))
+                                                                : String(analyticsCard.modelData.message || "Not drawn yet.")
+                                                    }
+                                                    GridLayout {
+                                                        Layout.fillWidth: true
+                                                        columns: 2
+                                                        columnSpacing: 6
+                                                        rowSpacing: 4
+                                                        Text { visible: analyticsCard.hasValueField; Layout.preferredWidth: 56; text: analyticsCard.modelData.kind === "percentile" ? "Percentile" : "Value"; font.pixelSize: ThemeTokens.smallSize; color: "#514f4e" }
+                                                        AnalyticsField {
+                                                            objectName: "analyticsValue_" + analyticsCard.lineIndex
+                                                            visible: analyticsCard.hasValueField
+                                                            Layout.fillWidth: true
+                                                            height: 24
+                                                            text: analyticsCard.hasValueField ? String(analyticsCard.modelData.value) : ""
+                                                            font.pixelSize: ThemeTokens.smallSize
+                                                            Accessible.name: "Line value"
+                                                            onEditingFinished: mainWindow.studioController.setAnalyticsLineProperty(analyticsCard.lineIndex, "value", text)
+                                                        }
+                                                        Text { Layout.preferredWidth: 56; text: "Color"; font.pixelSize: ThemeTokens.smallSize; color: "#514f4e" }
+                                                        AnalyticsField {
+                                                            objectName: "analyticsColor_" + analyticsCard.lineIndex
+                                                            Layout.fillWidth: true
+                                                            height: 24
+                                                            text: String(analyticsCard.modelData.color)
+                                                            font.pixelSize: ThemeTokens.smallSize
+                                                            Accessible.name: "Line color"
+                                                            onEditingFinished: mainWindow.studioController.setAnalyticsLineProperty(analyticsCard.lineIndex, "color", text)
+                                                        }
+                                                        Text { Layout.preferredWidth: 56; text: "Style"; font.pixelSize: ThemeTokens.smallSize; color: "#514f4e" }
+                                                        AnalyticsCombo {
+                                                            objectName: "analyticsStyle_" + analyticsCard.lineIndex
+                                                            Layout.fillWidth: true
+                                                            model: ["solid", "dashed", "dotted"]
+                                                            currentIndex: model.indexOf(String(analyticsCard.modelData.style))
+                                                            indicator: FilterChevron { }
+                                                            font.pixelSize: ThemeTokens.smallSize
+                                                            Accessible.name: "Line style"
+                                                            onActivated: function(idx) { mainWindow.studioController.setAnalyticsLineProperty(analyticsCard.lineIndex, "style", model[idx]) }
+                                                        }
+                                                        Text { Layout.preferredWidth: 56; text: "Transp. %"; font.pixelSize: ThemeTokens.smallSize; color: "#514f4e" }
+                                                        AnalyticsField {
+                                                            objectName: "analyticsTransparency_" + analyticsCard.lineIndex
+                                                            Layout.fillWidth: true
+                                                            height: 24
+                                                            text: String(analyticsCard.modelData.transparency)
+                                                            font.pixelSize: ThemeTokens.smallSize
+                                                            Accessible.name: "Line transparency"
+                                                            onEditingFinished: mainWindow.studioController.setAnalyticsLineProperty(analyticsCard.lineIndex, "transparency", text)
+                                                        }
+                                                        Text { Layout.preferredWidth: 56; text: "Position"; font.pixelSize: ThemeTokens.smallSize; color: "#514f4e" }
+                                                        AnalyticsCombo {
+                                                            objectName: "analyticsPosition_" + analyticsCard.lineIndex
+                                                            Layout.fillWidth: true
+                                                            model: ["front", "behind"]
+                                                            currentIndex: model.indexOf(String(analyticsCard.modelData.position))
+                                                            indicator: FilterChevron { }
+                                                            font.pixelSize: ThemeTokens.smallSize
+                                                            Accessible.name: "Line position"
+                                                            onActivated: function(idx) { mainWindow.studioController.setAnalyticsLineProperty(analyticsCard.lineIndex, "position", model[idx]) }
+                                                        }
+                                                        Text { Layout.preferredWidth: 56; text: "Data label"; font.pixelSize: ThemeTokens.smallSize; color: "#514f4e" }
+                                                        AnalyticsCheck {
+                                                            objectName: "analyticsLabel_" + analyticsCard.lineIndex
+                                                            checked: Boolean(analyticsCard.modelData.label)
+                                                            Accessible.name: "Show a data label on the line"
+                                                            onClicked: mainWindow.studioController.setAnalyticsLineProperty(analyticsCard.lineIndex, "label", checked)
+                                                        }
+                                                    }
+                                                    AnalyticsButton {
+                                                        objectName: "analyticsRemove_" + analyticsCard.lineIndex
+                                                        Layout.fillWidth: true
+                                                        text: "Remove line"
+                                                        font.pixelSize: ThemeTokens.smallSize
+                                                        Accessible.name: "Remove " + String(analyticsCard.modelData.name)
+                                                        onClicked: mainWindow.studioController.removeAnalyticsLine(analyticsCard.lineIndex)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
 
                                     ColumnLayout {
                                         Layout.fillWidth: true

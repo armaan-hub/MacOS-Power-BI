@@ -13,6 +13,8 @@ import tempfile
 from typing import Any
 from uuid import uuid4
 
+from analytics_studio import analytics_lines
+
 
 FORMAT_ID = "com.analytics-studio.project"
 FORMAT_VERSION = 95  # the version new and unformatted projects are written at
@@ -1607,6 +1609,11 @@ def validate_project(value: Any) -> dict[str, Any]:
             for drill_key in ("drillMode", "drillExpanded"):
                 if drill_key in visual and type(visual[drill_key]) is not bool:
                     raise ProjectFileError(f"Report visual {drill_key} must be true or false.")
+            # UX6.7: Analytics pane lines (a visual without the key draws as before)
+            if "analyticsLines" in visual:
+                lines_problem = analytics_lines.validate_lines(visual["analyticsLines"])
+                if lines_problem:
+                    raise ProjectFileError(lines_problem)
             if "sort_by" in visual and visual["sort_by"] not in {"value", "category"}:
                 raise ProjectFileError("Report visual sort_by must be value or category.")
             if "sort_order" in visual and visual["sort_order"] not in {"desc", "asc"}:

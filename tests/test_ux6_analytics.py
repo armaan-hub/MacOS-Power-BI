@@ -1,0 +1,398 @@
+"""UX6.7: Analytics pane lines (constant, average, min, max, median, percentile, trend).
+
+Expected figures are plain Python on the synthetic rows, never asked from the app. Power BI rules are from docs, not
+measured: Min / Max / Average / Median over the plotted values, Percentile by linear interpolation between ranks, Trend =
+least squares over the plotted points. PNGs (dark and light) go to /Users/armaan/pbi_scratch/ux6_shots/ux6_7_*, never into the repo.
+"""
+
+from __future__ import annotations
+
+import os
+import statistics
+from collections import defaultdict
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PySide6.QtCore import QSettings
+from PySide6.QtQuickControls2 import QQuickStyle
+from PySide6.QtWidgets import QApplication
+
+from analytics_studio.controller import StudioController
+from analytics_studio.file_import import parse_file
+
+QQuickStyle.setStyle("Basic")  # at import time, before any other test file loads QML under the native style
+
+SHOTS = Path("/Users/armaan/pbi_scratch/ux6_shots")
+QML = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "Main.qml"
+ROWS = [
+    ("2024-01-10", "North", 10), ("2024-01-20", "North", 7), ("2024-02-05", "South", 5), ("2024-02-18", "South", 8),
+    ("2024-03-03", "East", 3), ("2024-03-30", "East", 9), ("2024-04-14", "West", 12), ("2024-04-21", "West", 1),
+    ("2024-05-09", "Central", 4), ("2024-06-01", "North", 6),
+]
+MONTH_NAMES = ["January", "February", "March", "April", "May", "June"]
+
+
+def _app() -> QApplication:
+    return QApplication.instance() or QApplication(["ux6 analytics"])
+
+
+def _controller(tmp_path: Path, rows=ROWS) -> StudioController:
+    source = tmp_path / "sales.csv"
+    source.write_text("Date,Region,Sales\n" + "".join(f"{a},{b},{c}\n" for a, b, c in rows), encoding="utf-8")
+    controller = StudioController(_app(), QSettings(str(tmp_path / "u.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(source, parse_file(source))
+    return controller
+
+
+def _chart(controller: StudioController, v_type: str = "column", x_field: str = "Region", title: str = "lines") -> None:
+    controller.add_visual(v_type, title, 40, 40, 520, 340)
+    controller.add_field_to_well("X-axis", x_field)
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.selectVisual(title)
+
+
+def _plain_by_region(rows=ROWS) -> dict[str, float]:
+    out: dict[str, float] = defaultdict(float)
+    for _when, region, sales in rows:
+        out[region] += sales
+    return dict(out)
+
+
+def _plain_percentile(values: list[float], percent: float) -> float:
+    ordered = sorted(values)
+    rank = percent / 100 * (len(ordered) - 1)
+    low = int(rank)
+    high = min(low + 1, len(ordered) - 1)
+    return ordered[low] + (ordered[high] - ordered[low]) * (rank - low)
+
+
+def _lines(controller: StudioController, title: str = "lines") -> dict[str, dict]:
+    return {item["kind"]: item for item in controller.visualAnalyticsLines(title)}
+
+
+@pytest.mark.parametrize("v_type", ["column", "bar", "line"])
+def test_a_value_lines_come_from_the_plotted_totals(tmp_path: Path, v_type: str) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller, v_type)
+    for kind in ("constant", "average", "min", "max"):
+        controller.addAnalyticsLine(kind)
+    controller.setAnalyticsLineProperty(0, "value", "9.5")
+    totals = list(_plain_by_region().values())
+    got = _lines(controller)
+    assert got["constant"]["value"] == 9.5
+    assert got["average"]["value"] == pytest.approx(sum(totals) / len(totals))
+    assert got["min"]["value"] == min(totals)
+    assert got["max"]["value"] == max(totals)
+    assert all(item["ok"] for item in got.values())
+    # the plotted series is what the lines were taken from
+    assert sorted(row["value"] for row in controller.visualSeries("lines")) == sorted(totals)
+
+
+def test_a_lines_follow_a_slicer(tmp_path: Path) -> None:
+    """A slicer on Region keeps two regions: the chart plots those two and the average / max / min lines move with them."""
+    controller = _controller(tmp_path)
+    _chart(controller, "column", "Date")
+    controller.add_visual("slicer", "Pick", 700, 40, 260, 300)
+    controller.add_field_to_well("Fields", "Region")
+    controller.selectVisual("lines")
+    controller.addAnalyticsLine("average")
+    controller.addAnalyticsLine("max")
+    controller.addAnalyticsLine("min")
+
+    def plain(keep) -> list[float]:
+        out: dict[str, float] = defaultdict(float)
+        for when, region, sales in ROWS:
+            if keep(region):
+                out[when[:7]] += sales
+        return list(out.values())
+
+    everything = plain(lambda r: True)
+    got = _lines(controller)
+    assert got["average"]["value"] == pytest.approx(sum(everything) / len(everything))
+    controller.toggle_cross_filter("Pick", "North")
+    controller.toggle_cross_filter("Pick", "South")
+    kept = plain(lambda r: r in {"North", "South"})
+    assert sorted(row["value"] for row in controller.visualSeries("lines")) == sorted(kept)
+    got = _lines(controller)
+    assert got["average"]["value"] == pytest.approx(sum(kept) / len(kept))
+    assert got["max"]["value"] == max(kept) and got["min"]["value"] == min(kept)
+
+
+def test_a_add_remove_and_bad_values(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller)
+    controller.addAnalyticsLine("constant")
+    controller.addAnalyticsLine("average")
+    pane = controller.analyticsPane()
+    assert pane["supported"] and [item["kind"] for item in pane["lines"]] == ["constant", "average"]
+    assert [item["kind"] for item in pane["kinds"]] == ["constant", "average", "min", "max", "median", "percentile"]
+    controller.setAnalyticsLineProperty(0, "value", "not a number")
+    assert controller._drill_visual("lines")["analyticsLines"][0]["value"] == 0
+    controller.setAnalyticsLineProperty(0, "color", "red")
+    controller.setAnalyticsLineProperty(0, "style", "wavy")
+    controller.setAnalyticsLineProperty(0, "transparency", 130)
+    controller.setAnalyticsLineProperty(1, "value", 5)  # an average line has no value
+    saved = controller._drill_visual("lines")["analyticsLines"]
+    assert (saved[0]["color"], saved[0]["style"], saved[0]["transparency"]) == ("#E66C37", "dashed", 0)
+    assert "value" not in saved[1]
+    controller.setAnalyticsLineProperty(0, "value", "12")
+    controller.setAnalyticsLineProperty(0, "color", "#112233")
+    controller.setAnalyticsLineProperty(0, "style", "dotted")
+    controller.setAnalyticsLineProperty(0, "transparency", "40")
+    controller.setAnalyticsLineProperty(0, "position", "behind")
+    controller.setAnalyticsLineProperty(0, "label", True)
+    first = controller._drill_visual("lines")["analyticsLines"][0]
+    assert (first["value"], first["color"], first["style"], first["transparency"], first["position"], first["label"]) == (
+        12, "#112233", "dotted", 40, "behind", True)
+    controller.removeAnalyticsLine(0)
+    assert [item["kind"] for item in controller.analyticsPane()["lines"]] == ["average"]
+    controller.removeAnalyticsLine(0)
+    assert "analyticsLines" not in controller._drill_visual("lines")  # no line left: saved as before
+    controller.removeAnalyticsLine(3)  # out of range: nothing happens
+
+
+def test_a_types_without_lines_say_so(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller, "pie")
+    pane = controller.analyticsPane()
+    assert pane["supported"] is False and "no analytics lines" in pane["emptyText"].lower()
+    controller.addAnalyticsLine("constant")
+    assert "analyticsLines" not in controller._drill_visual("lines")
+    assert "cannot draw" in controller.statusMessage
+    controller._selected_visual = ""
+    assert controller.analyticsPane()["hasVisual"] is False
+
+
+def test_a_lines_are_saved_and_reopened(tmp_path: Path) -> None:
+    from analytics_studio.project import ProjectFileError, load_project, validate_project
+
+    controller = _controller(tmp_path)
+    _chart(controller)
+    controller.addAnalyticsLine("constant")
+    controller.setAnalyticsLineProperty(0, "value", 8)
+    controller.addAnalyticsLine("max")
+    path = tmp_path / "p.npa"
+    assert controller._save_to(path)
+    reopened = StudioController(_app(), QSettings(str(tmp_path / "r.ini"), QSettings.Format.IniFormat))
+    assert reopened.open_project_path(path), reopened.statusMessage
+    assert _lines(reopened)["constant"]["value"] == 8
+    assert _lines(reopened)["max"]["value"] == max(_plain_by_region().values())
+    project, _ = load_project(path)
+    visual = project["report"]["pages"][0]["visuals"][0]
+    validate_project(project)
+    good = visual["analyticsLines"]
+    for bad in ("x", [1], [{"kind": "wavy"}], [{"kind": "constant"}], [{"kind": "constant", "value": True}],
+                [{"kind": "percentile", "value": 101}], [{"kind": "average", "color": "red"}],
+                [{"kind": "average", "style": "wavy"}], [{"kind": "average", "transparency": -1}],
+                [{"kind": "average", "label": 1}], [{"kind": "average"}] * 21):
+        visual["analyticsLines"] = bad
+        with pytest.raises(ProjectFileError):
+            validate_project(project)
+    visual["analyticsLines"] = good
+    validate_project(project)
+
+
+def test_a_a_visual_without_lines_is_unchanged(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller)
+    before = [dict(row) for row in controller.visualSeries("lines")]
+    assert controller.visualAnalyticsLines("lines") == []
+    controller.addAnalyticsLine("average")
+    controller.removeAnalyticsLine(0)
+    assert [dict(row) for row in controller.visualSeries("lines")] == before
+    assert "analyticsLines" not in controller._drill_visual("lines")
+
+
+# ---- the real window: the Analytics tab and the lines drawn on the chart (offscreen, real clicks and keys) ----
+def _items(root):
+    yield root
+    for child in root.childItems():
+        yield from _items(child)
+
+
+class _Window:
+    def __init__(self, controller: StudioController) -> None:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
+
+        self.app = _app()
+        self.controller = controller
+        self.engine = QQmlApplicationEngine(self.app)
+        self.component = QQmlComponent(self.engine)
+        self.component.loadUrl(QUrl.fromLocalFile(str(QML)))
+        assert not self.component.isError(), "; ".join(e.toString() for e in self.component.errors())
+        self.window = self.component.createWithInitialProperties({"studioController": controller})
+        assert self.window is not None
+        self.window.resize(1600, 900)
+        self.window.show()
+        controller.setCurrentView("Report")
+        self.settle(0.5)
+
+    def settle(self, seconds: float = 0.3) -> None:
+        import time
+
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            self.app.processEvents()
+            time.sleep(0.01)
+
+    def find(self, name: str):
+        return next((i for i in _items(self.window.contentItem()) if i.objectName() == name and i.isVisible()), None)
+
+    def _scene_point(self, item, fx: float = 0.5, fy: float = 0.5):
+        from PySide6.QtCore import QPoint, QPointF
+
+        point = item.mapToScene(QPointF(item.width() * fx, item.height() * fy)).toPoint()
+        return QPoint(point.x(), point.y())
+
+    def click(self, name: str, fx: float = 0.5, fy: float = 0.5) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        item = self.find(name)
+        assert item is not None, f"no visible item {name}"
+        QTest.mouseClick(self.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, self._scene_point(item, fx, fy))
+        self.settle(0.3)
+
+    def type_into(self, name: str, text: str) -> None:
+        """Real input: click the field, select what is there, type, press Enter."""
+        from PySide6.QtCore import QMetaObject, Qt
+        from PySide6.QtTest import QTest
+
+        self.click(name)
+        QMetaObject.invokeMethod(self.find(name), "selectAll")
+        for char in text:
+            QTest.keyClick(self.window, char)
+        QTest.keyClick(self.window, Qt.Key.Key_Return)
+        self.settle(0.3)
+
+    def key(self, key) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        QTest.keyClick(self.window, key)
+        self.settle(0.3)
+
+    def card(self, title: str = "lines"):
+        return self.find("chartCard_" + title)
+
+    def drawn(self, title: str = "lines") -> list[dict]:
+        value = self.card(title).property("analyticsDrawn")
+        return [dict(item) for item in (value.toVariant() if hasattr(value, "toVariant") else value)]
+
+    def shot(self, name: str, palette: str) -> Path:
+        from analytics_studio.drive.palettes import apply_simulated_palette
+
+        if palette == "light":
+            self.app.setPalette(self.app.style().standardPalette())  # apply_simulated_palette does not undo the dark palette
+        apply_simulated_palette(self.app, palette)
+        self.settle(0.4)
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        path = SHOTS / f"ux6_7_{name}_{palette}.png"
+        assert self.window.grabWindow().save(str(path))
+        return path
+
+    def pixel_near(self, x: float, y: float, rgb: str, reach: int = 2) -> bool:
+        """Is a pixel within `reach` px of (x, y) (scene coordinates) the line colour (a dash may sit between samples)?"""
+        from PySide6.QtGui import QColor
+
+        image = self.window.grabWindow()
+        want = QColor(rgb)
+        ratio = image.devicePixelRatio()
+        reach_limit = 0.6 * ((255 - want.red()) ** 2 + (255 - want.green()) ** 2 + (255 - want.blue()) ** 2) ** 0.5  # an anti-aliased 2 px line is a blend with white
+        for dy in range(-reach, reach + 1):
+            for dx in range(-reach, reach + 1):
+                color = image.pixelColor(int((x + dx) * ratio), int((y + dy) * ratio))
+                if ((color.red() - want.red()) ** 2 + (color.green() - want.green()) ** 2 + (color.blue() - want.blue()) ** 2) ** 0.5 < reach_limit:
+                    return True
+        return False
+
+    def close(self) -> None:
+        self.window.hide()
+        self.settle(0.1)
+
+
+def _scene_xy(win: _Window, title: str, x: float, y: float) -> tuple[float, float]:
+    """Canvas coordinates (what analyticsDrawn holds) to window coordinates."""
+    from PySide6.QtCore import QPointF
+
+    canvas = win.find("chartCanvas_" + title)
+    mapped = canvas.mapToScene(QPointF(x, y))
+    return mapped.x(), mapped.y()
+
+
+def test_ui_analytics_tab_adds_edits_and_removes_lines_with_real_input(tmp_path: Path) -> None:
+    from PySide6.QtCore import Qt
+
+    from analytics_studio.drive.palettes import apply_simulated_palette
+
+    controller = _controller(tmp_path)
+    _chart(controller, "column")
+    win = _Window(controller)
+    try:
+        assert win.find("visualTab_analytics").isEnabled()
+        win.click("visualTab_analytics")
+        assert win.find("analyticsSection") is not None
+        assert win.find("analyticsNoLines") is not None
+        win.click("analyticsAddLine")  # the first kind of the list: a constant line
+        assert [line["kind"] for line in controller.analyticsPane()["lines"]] == ["constant"]
+        win.type_into("analyticsValue_0", "14")
+        assert controller._drill_visual("lines")["analyticsLines"][0]["value"] == 14
+        win.click("analyticsKindCombo")  # opens the list; close it and use the keys
+        win.key(Qt.Key.Key_Escape)
+        win.key(Qt.Key.Key_Down)
+        win.click("analyticsAddLine")
+        assert [line["kind"] for line in controller.analyticsPane()["lines"]] == ["constant", "average"]
+        totals = list(_plain_by_region().values())
+        shown = {item["kind"]: item for item in win.drawn()}
+        assert set(shown) == {"constant", "average"}
+        # each drawn line sits at its own height: the constant 14 above the average 11.8, both horizontal and inside the plot
+        assert shown["constant"]["y1"] == shown["constant"]["y2"] and shown["average"]["y1"] == shown["average"]["y2"]
+        assert shown["constant"]["y1"] < shown["average"]["y1"]
+        low, high = shown["average"]["plot"]["top"], shown["average"]["plot"]["top"] + shown["average"]["plot"]["height"]
+        assert low <= shown["constant"]["y1"] <= high and low <= shown["average"]["y1"] <= high
+        # the two heights are in the ratio of the values on the axis (a linear value axis from zero): 14 : 11.8
+        base = high
+        ratio = (base - shown["average"]["y1"]) / (base - shown["constant"]["y1"])
+        assert ratio == pytest.approx((sum(totals) / len(totals)) / 14, rel=0.02)
+        # pixels: the constant line is painted in its colour at that height
+        sx, sy = _scene_xy(win, "lines", (shown["constant"]["x1"] + shown["constant"]["x2"]) / 2, shown["constant"]["y1"])
+        assert win.pixel_near(sx, sy, "#E66C37")
+        for palette in ("dark", "light"):
+            win.shot("pane_two_lines", palette)
+        apply_simulated_palette(_app(), "light")
+        win.type_into("analyticsColor_0", "#CC0000")
+        win.settle(0.4)
+        assert controller._drill_visual("lines")["analyticsLines"][0]["color"] == "#CC0000"
+        now = {item["kind"]: item for item in win.drawn()}["constant"]
+        assert now["color"] == "#CC0000"
+        sx, sy = _scene_xy(win, "lines", (now["x1"] + now["x2"]) / 2, now["y1"])
+        assert win.pixel_near(sx, sy, "#CC0000")
+        win.click("analyticsRemove_0")
+        assert [line["kind"] for line in controller.analyticsPane()["lines"]] == ["average"]
+        assert {item["kind"] for item in win.drawn()} == {"average"}
+        win.click("analyticsRemove_0")
+        assert win.find("analyticsNoLines") is not None and win.drawn() == []
+    finally:
+        win.close()
+        apply_simulated_palette(_app(), "light")
+
+
+def test_ui_a_visual_type_without_lines_shows_the_empty_text(tmp_path: Path) -> None:
+    from analytics_studio.drive.palettes import apply_simulated_palette
+
+    controller = _controller(tmp_path)
+    _chart(controller, "pie")
+    win = _Window(controller)
+    try:
+        win.click("visualTab_analytics")
+        text = win.find("analyticsEmptyText")
+        assert text is not None and "no analytics lines" in text.property("text").lower()
+        assert win.find("analyticsAddLine") is None
+        for palette in ("dark", "light"):
+            win.shot("pane_no_lines_for_pie", palette)
+    finally:
+        win.close()
+        apply_simulated_palette(_app(), "light")

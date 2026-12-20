@@ -32,6 +32,12 @@ Rectangle {
         return out
     }
     property var lineSeries: []
+    // UX6.7: the Analytics pane lines to draw, worked out by the controller from the plotted points
+    property var analyticsLines: []
+    // UX6.7: the plot rectangle of the last paint of a value-axis chart that has lines (the lines layers read it)
+    property var lastPlotGeom: null
+    // UX6.7: the lines as drawn (pixel ends, colour, label): tests and the paint read the same list
+    readonly property var analyticsDrawn: root.analyticsSegments(root.lastPlotGeom)
     property var highlightSeries: []
     property var highlightLineSeries: []
     property var gaugeData: ({})
@@ -194,6 +200,124 @@ Rectangle {
         return formatted + u.suffix
     }
 
+    // UX6.7: pixel ends of every drawn Analytics line; the plot rectangle comes from the chart's own paint (value-axis
+    // charts) or from scatterLayout (scatter). A line outside the plot is clipped by the layer.
+    function analyticsSegments(geom) {
+        const lines = root.analyticsLines || []
+        const out = []
+        if (!lines.length || root.hasPanels)
+            return out
+        const type = root.chartType
+        let plot = null
+        let toY = null
+        let toX = null
+        if (type === "scatter") {
+            const layout = root.scatterLayout(root.scatterPoints || [], root.width, Math.max(1, root.height))
+            plot = { left: layout.plotLeft, top: layout.plotTop, width: layout.plotWidth, height: layout.plotHeight }
+            toY = function(v) { return layout.plotTop + layout.plotHeight - layout.plotHeight * (v - layout.minY) / (layout.maxY - layout.minY) }
+            toX = function(v) { return layout.plotLeft + layout.plotWidth * (v - layout.minX) / (layout.maxX - layout.minX) }
+        } else if ((type === "column" || type === "bar" || type === "line") && geom) {
+            const values = root.series || []
+            const ticks = root.computeValueTicks(type, values, root.lineSeries || [])
+            if (!ticks || !ticks.length)
+                return out
+            const tickMin = ticks[0]
+            const span = ticks[ticks.length - 1] - tickMin > 0 ? ticks[ticks.length - 1] - tickMin : 1
+            const count = Math.max(1, values.length)
+            plot = { left: geom.padLeft, top: geom.padTop, width: geom.plotW, height: geom.plotH }
+            if (type === "bar") {
+                toX = function(v) { return geom.padLeft + geom.plotW * (v - tickMin) / span }
+            } else {
+                toY = function(v) { return geom.padTop + geom.plotH - geom.plotH * (v - tickMin) / span }
+                toX = function(v) { return geom.padLeft + geom.plotW * (v + 0.5) / count }
+            }
+        }
+        if (!plot)
+            return out
+        for (let i = 0; i < lines.length; ++i) {
+            const line = lines[i]
+            if (!line.ok)
+                continue
+            const item = {
+                index: Number(line.index), kind: String(line.kind), name: String(line.name), color: String(line.color),
+                style: String(line.style), alpha: 1 - Number(line.transparency) / 100, position: String(line.position),
+                showLabel: Boolean(line.showLabel), plot: plot
+            }
+            if (line.kind === "trend") {
+                if (toX === null || toY === null)
+                    continue
+                item.x1 = toX(Number(line.x0)); item.y1 = toY(Number(line.y0))
+                item.x2 = toX(Number(line.x1)); item.y2 = toY(Number(line.y1))
+                item.labelValue = Number(line.y1)
+            } else if (type === "bar") {
+                item.x1 = toX(Number(line.value)); item.x2 = item.x1
+                item.y1 = plot.top; item.y2 = plot.top + plot.height
+                item.labelValue = Number(line.value)
+            } else if (toY !== null) {
+                item.y1 = toY(Number(line.value)); item.y2 = item.y1
+                item.x1 = plot.left; item.x2 = plot.left + plot.width
+                item.labelValue = Number(line.value)
+            } else {
+                continue
+            }
+            item.labelText = item.name + ": " + root.valueLabel(item.labelValue)
+            out.push(item)
+        }
+        return out
+    }
+    function drawAnalyticsLines(ctx, position) {
+        const segments = root.analyticsDrawn || []
+        for (let i = 0; i < segments.length; ++i) {
+            const seg = segments[i]
+            if (seg.position !== position)
+                continue
+            ctx.save()
+            ctx.beginPath()
+            ctx.rect(seg.plot.left, seg.plot.top - 1, seg.plot.width, seg.plot.height + 2)
+            ctx.clip()
+            ctx.globalAlpha = Math.max(0, Math.min(1, seg.alpha))
+            ctx.strokeStyle = seg.color
+            ctx.lineWidth = 2
+            ctx.setLineDash(seg.style === "dashed" ? [7, 4] : (seg.style === "dotted" ? [2, 3] : []))
+            ctx.beginPath()
+            ctx.moveTo(seg.x1, seg.y1)
+            ctx.lineTo(seg.x2, seg.y2)
+            ctx.stroke()
+            ctx.restore()
+            if (seg.showLabel) {
+                ctx.save()
+                ctx.globalAlpha = Math.max(0.3, Math.min(1, seg.alpha))
+                ctx.fillStyle = seg.color
+                ctx.font = "10px sans-serif"
+                if (root.chartType === "bar") {
+                    ctx.textAlign = "left"
+                    ctx.textBaseline = "top"
+                    ctx.fillText(seg.labelText, Math.min(seg.x2 + 3, root.width - 4 - root.tickTextWidth(seg.labelText)), seg.plot.top + 2)
+                } else {
+                    ctx.textAlign = "right"
+                    ctx.textBaseline = "bottom"
+                    ctx.fillText(seg.labelText, seg.plot.left + seg.plot.width - 3, Math.max(seg.plot.top + 11, Math.min(seg.y2, seg.plot.top + seg.plot.height) - 3))
+                }
+                ctx.restore()
+            }
+        }
+    }
+    // UX6.7: values the drawn Analytics lines need on the value axis
+    function analyticsAxisValues() {
+        const out = []
+        const lines = root.analyticsLines || []
+        for (let i = 0; i < lines.length; ++i) {
+            if (!lines[i].ok)
+                continue
+            if (lines[i].kind === "trend") {
+                out.push(Number(lines[i].y0))
+                out.push(Number(lines[i].y1))
+            } else if (lines[i].value !== undefined && lines[i].value !== null) {
+                out.push(Number(lines[i].value))
+            }
+        }
+        return out
+    }
     function computeValueTicks(type, seriesData, lineSeriesData) {
         const vals = []
         const lineVals = lineSeriesData || []
@@ -213,6 +337,9 @@ Rectangle {
         const shared = root.sharedAxisValues || []
         for (let i = 0; i < shared.length; ++i)
             vals.push({ value: shared[i] })
+        const extra = root.analyticsAxisValues()  // UX6.7: the value axis reaches every drawn line (a guess for Power BI, not measured)
+        for (let i = 0; i < extra.length; ++i)
+            vals.push({ value: extra[i] })
         let minV = 0
         let maxV = 0
         let count = 0
@@ -2139,6 +2266,40 @@ Rectangle {
             Layout.fillHeight: true
             Accessible.ignored: true
 
+            // UX6.7: Analytics lines. "behind" lines sit under the series (negative z draws below the parent), "front" above.
+            Canvas {
+                id: analyticsBehindLayer
+                objectName: "analyticsLayerBehind_" + root.visualName
+                anchors.fill: parent
+                z: -1
+                visible: !root.hasPanels
+                Accessible.ignored: true
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    root.drawAnalyticsLines(ctx, "behind")
+                }
+            }
+            Canvas {
+                id: analyticsFrontLayer
+                objectName: "analyticsLayerFront_" + root.visualName
+                anchors.fill: parent
+                visible: !root.hasPanels
+                Accessible.ignored: true
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    root.drawAnalyticsLines(ctx, "front")
+                }
+            }
+            Connections {
+                target: root
+                function onAnalyticsDrawnChanged() {
+                    analyticsBehindLayer.requestPaint()
+                    analyticsFrontLayer.requestPaint()
+                }
+            }
+
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
@@ -2164,6 +2325,8 @@ Rectangle {
                 const padBottom = root.paintPadBottom()  // CLICK1: shared with the click test
                 const plotW = Math.max(12, width - padLeft - padRight)
                 const plotH = Math.max(12, height - padTop - padBottom)
+                if ((root.analyticsLines || []).length)  // UX6.7: the lines layers draw into this plot rectangle
+                    root.lastPlotGeom = { padLeft: padLeft, padRight: padRight, padTop: padTop, plotW: plotW, plotH: plotH }
                 if (root.axisTitleFamily && (root.showXTitle || root.showYTitle)) {
                     ctx.save()
                     ctx.fillStyle = "#647382"

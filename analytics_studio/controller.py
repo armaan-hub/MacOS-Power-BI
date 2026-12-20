@@ -65,7 +65,7 @@ from analytics_studio.project import (
     source_path_for_save,
     validate_project,
 )
-from analytics_studio import drill
+from analytics_studio import analytics_lines, drill
 from analytics_studio.data_sources import DATA_SOURCE_CATALOG
 from analytics_studio.file_import import (
     IMPORT_RULES_CURRENT,
@@ -25886,6 +25886,144 @@ class StudioController(QObject):
                 saved = visual.get("slicerRange") if isinstance(visual, dict) and visual.get("type") == "slicer" else None
                 if isinstance(saved, dict) and visual.get("slicerStyle") == "between":
                     self.set_slicer_range(str(visual.get("title", "")), str(saved.get("min", "")), str(saved.get("max", "")))
+
+    # ---- UX6.7: Analytics pane lines --------------------------------------------------------------------------------
+    def _plotted_points(self, visual: dict[str, Any]) -> list[tuple[float, float]]:
+        """The (x, y) pairs a visual plots, from the same series the chart draws (filters, slicers, drill, and a large
+        table's store answer are already applied). x is the category position; a scatter uses its X value."""
+        title = str(visual.get("title"))
+        points: list[tuple[float, float]] = []
+        if visual.get("type") == "scatter":
+            for item in self._scatter_data(title):
+                try:
+                    x, y = float(item.get("x")), float(item.get("y"))  # type: ignore[arg-type]
+                except (TypeError, ValueError):
+                    continue
+                if math.isfinite(x) and math.isfinite(y):
+                    points.append((x, y))
+            return points
+        for position, row in enumerate(self._generate_dynamic_visual_series(title)):
+            pieces = row.get("segments") or [row]
+            for piece in pieces:  # type: ignore[union-attr]
+                if piece.get("empty"):
+                    continue
+                try:
+                    y = float(piece.get("value"))  # type: ignore[arg-type]
+                except (TypeError, ValueError):
+                    continue
+                if math.isfinite(y):
+                    points.append((float(position), y))
+        return points
+
+    @Slot(str, result="QVariantList")
+    def visualAnalyticsLines(self, title: str) -> list[dict[str, object]]:  # noqa: N802
+        """UX6.7: the lines one chart draws, worked out from its plotted points (empty for a visual with no lines saved)."""
+        visual = self._drill_visual(title)
+        if visual is None or not visual.get("analyticsLines"):
+            return []
+        vtype = str(visual.get("type"))
+        saved = visual["analyticsLines"]
+        if not analytics_lines.supports(vtype) or analytics_lines.validate_lines(saved):
+            return []
+        return analytics_lines.resolve(saved, vtype, self._plotted_points(visual))
+
+    @Slot(result="QVariantMap")
+    def analyticsPane(self) -> dict[str, object]:  # noqa: N802
+        """UX6.7: what the Analytics tab shows for the selected visual: the kinds it can add, its saved lines and their state."""
+        visual = self._drill_visual()
+        if visual is None:
+            return {"hasVisual": False, "supported": False, "emptyText": "Select a visual to add analytics lines.", "kinds": [], "lines": []}
+        vtype = str(visual.get("type"))
+        kinds = analytics_lines.kinds_for_type(vtype)
+        if not kinds:
+            return {"hasVisual": True, "supported": False, "emptyText": analytics_lines.EMPTY_TYPE_TEXT, "kinds": [], "lines": []}
+        resolved = {item["index"]: item for item in self.visualAnalyticsLines(str(visual.get("title")))}
+        lines: list[dict[str, object]] = []
+        for index, line in enumerate(visual.get("analyticsLines") or []):
+            kind = str(line.get("kind"))
+            item = resolved.get(index)
+            lines.append({
+                **line, "index": index, "name": analytics_lines.line_name(line),
+                "available": kind in kinds,
+                "ok": bool(item and item.get("ok")),
+                "message": str(item.get("message", "")) if item else "",
+                "result": item.get("value") if item else None,
+            })
+        return {
+            "hasVisual": True, "supported": True, "emptyText": "",
+            "kinds": [{"kind": kind, "label": analytics_lines.KIND_LABELS[kind]} for kind in kinds],
+            "lines": lines,
+        }
+
+    def _lines_commit(self, visual: dict[str, Any], lines: list[dict[str, Any]]) -> None:
+        if lines:
+            visual["analyticsLines"] = lines
+        else:
+            visual.pop("analyticsLines", None)  # no line left: the visual is saved as it was before
+        self._refresh_report()
+        self._dirty = True
+        self.stateChanged.emit()
+
+    @Slot(str)
+    def addAnalyticsLine(self, kind: str) -> None:  # noqa: N802
+        visual = self._drill_visual()
+        if visual is None:
+            return
+        if kind not in analytics_lines.kinds_for_type(str(visual.get("type"))):
+            self._set_status("This visual cannot draw that kind of line.")
+            return
+        lines = deepcopy(visual.get("analyticsLines") or [])
+        if len(lines) >= analytics_lines.MAX_LINES:
+            self._set_status(f"A visual can have at most {analytics_lines.MAX_LINES} analytics lines.")
+            return
+        measure = ""
+        if kind != "constant":
+            wells = visual.get("fields", {})
+            first = (wells.get("Y-axis") or [None])[0]
+            measure = self.visualFieldLabel(first) if first is not None else ""
+        line = analytics_lines.default_line(kind, measure, uuid4().hex[:8])
+        lines.append(line)
+        self._lines_commit(visual, lines)
+
+    @Slot(int)
+    def removeAnalyticsLine(self, index: int) -> None:  # noqa: N802
+        visual = self._drill_visual()
+        lines = deepcopy((visual or {}).get("analyticsLines") or [])
+        if visual is None or not 0 <= index < len(lines):
+            return
+        del lines[index]
+        self._lines_commit(visual, lines)
+
+    @Slot(int, str, "QVariant")
+    def setAnalyticsLineProperty(self, index: int, key: str, value: object) -> None:  # noqa: N802
+        """Change one property of a saved line (value, color, style, transparency, position, label); a bad value is refused."""
+        visual = self._drill_visual()
+        lines = deepcopy((visual or {}).get("analyticsLines") or [])
+        if visual is None or not 0 <= index < len(lines):
+            return
+        if key not in {"value", "color", "style", "transparency", "position", "label"}:
+            self._set_status("This line property is unavailable.")
+            return
+        if key in {"value", "transparency"} and not isinstance(value, bool):
+            try:
+                value = float(value)  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                pass
+            else:
+                if value == int(value) and math.isfinite(value):
+                    value = int(value)
+        if key == "value" and lines[index].get("kind") not in {"constant", "percentile"}:
+            self._set_status("Only a constant or percentile line has a value.")
+            return
+        candidate = deepcopy(lines)
+        candidate[index][key] = value
+        problem = analytics_lines.validate_lines(candidate)
+        if problem:
+            self._set_status(problem)
+            return
+        if candidate == lines:
+            return
+        self._lines_commit(visual, candidate)
 
     # ---- UX6.6: drill down / up -------------------------------------------------------------------------------------
     def _drill_visual(self, title: str | None = None) -> dict[str, Any] | None:
