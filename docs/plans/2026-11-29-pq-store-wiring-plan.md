@@ -1464,3 +1464,6 @@ Open: Trend on column and bar, light-theme PNGs, pixel tests for line and bar va
 ## 13.240 UX6.8 final sweeps (2026-12-20, iteration 556)
 Transfer 190/0/0, clean 586/1/0 (0 after the e15 expectation fix), charts 3168/22/0, screens counts equal to UX4.8; 0 CRASH, 0 PASS -> GAP in the app.
 Fixes: clean_sweep e15 (UX6.1 CL-003 tick order) and ui_charts scatter S1 (UX6.1 CG-010 one point per Details/Legend value); tools and docs only, Thinker PASS, no gate (no app code).
+
+## 13.241 UX6.9 close-out (2026-12-20, iteration 557)
+Source journeys 284 steps PASS (dark + light), frozen app 142 PASS (dark), .dmg `/Users/armaan/pbi_scratch/pkgbuild/Analytics-Studio-0.1.0-arm64.dmg`; lists: CL 13 FIXED / 1 CHANGED / 8 OPEN, CG 14 / 2 / 2, DT 18 FIXED / 2 KEPT / 0 OPEN, UI 26 FIXED / 5 CHANGED, NEW-9 and NEW-11 FIXED; new defects NEW-UX6-1 .. 6 (NEW-UX6-1 saved Small multiples opens unsplit). Docs only (commit 15ece53f), no gate; check list `/Users/armaan/pbi_scratch/UX6_USER_CHECKLIST.md`.
