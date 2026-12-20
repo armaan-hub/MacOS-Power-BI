@@ -34,9 +34,9 @@ def d27(d, ctx):
         win = "class=QComboBox window=Manage relationships index="
         combo_pick(d, win + "1", "CustomerId")  # From: orders[CustomerId]
         combo_pick(d, win + "3", "CustomerId")  # To: customers[CustomerId]
-        ctx.shot()
         d.click("text=Add relationship")
         d.wait("idle")
+        ctx.shot()  # UX8.2 r2: after Add relationship, so the picture shows the saved link
         d.click("class=QPushButton window=Manage relationships text=Save")
         d.wait("gone", "text=Add relationship", timeout=30)
         d.wait("idle")

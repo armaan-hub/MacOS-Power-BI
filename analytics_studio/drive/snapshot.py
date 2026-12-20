@@ -275,6 +275,34 @@ class _Builder:
         return rows
 
     # ----------------------------------------------------------- QML
+    @staticmethod
+    def _chart_geometry(item, node: dict[str, Any]) -> None:
+        """UX8.2 r2: a chart canvas reports its plot rectangle and each bar's rectangle (window coordinates, the same as `geometry`).
+
+        The numbers are the ones the chart's paint worked out and recorded (ChartCard.qml plotRect / barRects), so a test
+        that clicks a bar reads them here instead of copying the paint's padding."""
+        from PySide6.QtCore import QRectF
+
+        def window_rect(raw) -> list[int] | None:
+            try:
+                rect = item.mapRectToScene(QRectF(float(raw["x"]), float(raw["y"]), float(raw["w"]), float(raw["h"])))
+            except (KeyError, TypeError, ValueError):
+                return None
+            return [round(rect.x()), round(rect.y()), round(rect.width()), round(rect.height())]
+
+        def plain(value):  # a QML `var` property comes back as a QJSValue
+            return value.toVariant() if hasattr(value, "toVariant") else value
+
+        plot = plain(qml_prop(item, "plotRect"))
+        if isinstance(plot, dict) and (shown := window_rect(plot)):
+            node["plot"] = shown
+        bars = []
+        for raw in plain(qml_prop(item, "barRects")) or []:
+            if isinstance(raw, dict) and (shown := window_rect(raw)):
+                bars.append({"label": str(raw.get("label", "")), "rect": shown})
+        if bars:
+            node["bars"] = bars
+
     def qml_node(self, item, top, path: str) -> dict[str, Any]:
         self.nodes += 1
         class_name = item.metaObject().className()
@@ -321,6 +349,8 @@ class _Builder:
                 clipped = {"needed_px": full.width(), "available_px": shown.width(), "visible_px": shown.width(),
                            "truncated": False, "cut_by_ancestor": True}
         node["clipped"] = clipped
+        if item.objectName().startswith("chartCanvas_"):
+            self._chart_geometry(item, node)
         colour = None
         if text and item.isVisible() and not rect.isEmpty() and not _clipped_out(item) and rect.intersects(top.contentItem().mapRectToScene(top.contentItem().boundingRect()).toRect()):
             colour = self._contrast(top, rect, _clean(text))
@@ -537,6 +567,10 @@ def render_text(nodes: list[dict[str, Any]]) -> str:
             parts.append("icon")
         elif node.get("icon") is False:
             parts.append("NO-ICON")
+        if node.get("plot"):
+            parts.append("plot=@{},{} {}x{}".format(*node["plot"]))
+        for bar in node.get("bars", []):
+            parts.append("bar[{}]@{},{} {}x{}".format(bar["label"].replace("]", ")"), *bar["rect"]))
         if node.get("clipped"):
             parts.append("CLIPPED")
         if node.get("toolTip"):

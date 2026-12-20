@@ -220,3 +220,44 @@ def qml_combo_pick(d, name: str, text: str) -> None:
             d.key(key, on=f"name={name}")
             d.wait("idle")
     raise AssertionError(f"{name}: entry {text!r} not reachable (shown {shown()})")
+
+
+Rect = tuple[int, int, int, int]
+
+
+def rect_in(text: str, name: str) -> Rect:
+    """The `@x,y wxh` rectangle (window coordinates) the snapshot text gives the item with this objectName."""
+    for line in text.splitlines():
+        match = re.search(rf"#{re.escape(name)}(?: \"[^\"]*\")? @(-?\d+),(-?\d+) (\d+)x(\d+)", line)
+        if match:
+            return tuple(int(group) for group in match.groups())  # type: ignore[return-value]
+    raise AssertionError(f"the snapshot has no item named {name}")
+
+
+def chart_geometry(text: str, visual: str) -> tuple[Rect, dict[str, Rect]]:
+    """The plot rectangle and each bar's rectangle (window coordinates) the snapshot reports for a chart canvas.
+
+    They come from the chart's own paint (ChartCard.qml plotRect / barRects), not from padding copied into a test."""
+    for line in text.splitlines():
+        if f"#chartCanvas_{visual} " in line:
+            plot = re.search(r"plot=@(-?\d+),(-?\d+) (\d+)x(\d+)", line)
+            bars = {m.group(1): tuple(int(m.group(i)) for i in range(2, 6))
+                    for m in re.finditer(r"bar\[(.*?)\]@(-?\d+),(-?\d+) (\d+)x(\d+)", line)}
+            if not plot or not bars:
+                raise AssertionError(f"the snapshot of chartCanvas_{visual} reports no plot / bars (line: {line.strip()[:200]})")
+            return tuple(int(g) for g in plot.groups()), bars  # type: ignore[return-value]
+    raise AssertionError(f"the snapshot has no chart canvas of {visual}")
+
+
+def centre(rect: Rect) -> tuple[int, int]:
+    return rect[0] + rect[2] // 2, rect[1] + rect[3] // 2
+
+
+def contains(rect: Rect, point: tuple[int, int]) -> bool:
+    return rect[0] <= point[0] < rect[0] + rect[2] and rect[1] <= point[1] < rect[1] + rect[3]
+
+
+def header_over(text: str, card: Rect) -> bool:
+    """Is the visual header bar (it shows for the hovered visual, else the selected one) drawn over this visual card?"""
+    header = rect_in(text, "visualHeader")
+    return contains(card, centre(header))

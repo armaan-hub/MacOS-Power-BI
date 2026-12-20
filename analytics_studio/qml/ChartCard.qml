@@ -2367,6 +2367,9 @@ Rectangle {
         Canvas {
             id: chart
             objectName: "chartCanvas_" + root.visualName
+            // UX8.2 r2: the plot rectangle and the bars of the last paint, in canvas px, from the paint's own numbers (the driver snapshot reports them)
+            property var plotRect: null  // {x, y, w, h}
+            property var barRects: []  // [{label, x, y, w, h}] of a plain column chart
             visible: !root.hasPanels
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -2435,6 +2438,8 @@ Rectangle {
                 const padBottom = root.paintPadBottom()  // CLICK1: shared with the click test
                 const plotW = Math.max(12, width - padLeft - padRight)
                 const plotH = Math.max(12, height - padTop - padBottom)
+                chart.plotRect = { x: padLeft, y: padTop, w: plotW, h: plotH }  // UX8.2 r2: read by the driver snapshot
+                chart.barRects = []
                 if ((root.analyticsLines || []).length)  // UX6.7: the lines layers draw into this plot rectangle
                     root.lastPlotGeom = { padLeft: padLeft, padRight: padRight, padTop: padTop, plotW: plotW, plotH: plotH }
                 if (root.axisTitleFamily && (root.showXTitle || root.showYTitle)) {
@@ -3925,6 +3930,8 @@ Rectangle {
                         const x = padLeft + i * step + (step - barW) / 2
                         ctx.fillStyle = hasHighlights ? "#d4dce3" : root.seriesColor
                         ctx.fillRect(x, Math.min(barBaseY, barBaseY - barH), barW, Math.abs(barH))
+                        if (root.chartType === "column")
+                            chart.barRects = chart.barRects.concat([{ label: String(values[i].label), x: x, y: Math.min(barBaseY, barBaseY - barH), w: barW, h: Math.abs(barH) }])
                         const selectedValue = root.highlightedValue(values[i].label)
                         if (selectedValue !== null) {
                             const highlightHeight = plotH * Math.min(
