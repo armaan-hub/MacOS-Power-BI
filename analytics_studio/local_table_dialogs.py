@@ -11119,8 +11119,17 @@ class TransformDataDialog(QDialog):
         add_item(transform_sub, "Capitalize Each Word", "proper_case_text")
         add_item(transform_sub, "Trim", "trim_text")
         add_item(transform_sub, "Clean", "clean_text")
-        add_item(transform_sub, "Length", None)
-        add_item(transform_sub, "JSON", None)
+        length_item = add_item(
+            transform_sub, "Length", None,
+            action_fn=lambda: self._run_column_command("text_length", add_column=False),  # UX7.3 E: Text.Length, the Extract > Length command
+        )
+        length_reason = pq_column_commands.disabled_reason(
+            "text_length", self._column_command_type(column) if column else None, column_name=column or None
+        )
+        if length_reason:
+            length_item.setEnabled(False)
+            length_item.setToolTip(length_reason)
+        add_item(transform_sub, "JSON", None)  # UX7.3 E: not wired: the engine cannot store a record or list in a cell (NEEDS item in the report)
         add_item(transform_sub, "XML", None)
         menu.addMenu(transform_sub)
 

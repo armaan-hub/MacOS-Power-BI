@@ -763,3 +763,90 @@ def test_in_the_next_dialog_adds_the_step(app) -> None:
             assert [r["Id"] for r in dialog._preview_candidate.rows] == ["r3", "r4"]  # 21 and 23 December
     finally:
         dialog.reject()
+
+
+# ---- UX7.3 E: right-click Transform > Length (CL-013); Move Left / To Beginning and Clear Sort / Clear Filter where they apply (CL-015)
+def _ctx_dialog(app):
+    rows = [{"Code": f"abc{'x' * i}", "N": str(i), "M": str(10 - i)} for i in range(6)]
+    dialog = TransformDataDialog(ImportCandidate("inline", ["Code", "N", "M"], rows, {}, []))
+    dialog.resize(1320, 760)
+    dialog.show()
+    app.processEvents()
+    return dialog
+
+
+def _menu_items(menu):
+    return {a.text(): a for a in menu.actions()}
+
+
+def test_right_click_transform_length_adds_the_length_step(app) -> None:
+    dialog = _ctx_dialog(app)
+    try:
+        menu = dialog._build_header_context_menu(0)
+        transform = _menu_items(menu)["Transform"].menu()
+        items = _menu_items(transform)
+        assert items["Length"].isEnabled()
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        transform.popup(dialog.preview.mapToGlobal(dialog.preview.rect().center()))
+        app.processEvents()
+        transform.grab().save(str(SHOTS / "right_click_transform_menu.png"))
+        transform.hide()
+        items["Length"].trigger()
+        app.processEvents()
+        assert dialog._steps[-1] == {"op": "transform_column_function", "column": "Code", "function": "text_length", "args": []}
+        assert [int(r["Code"]) for r in dialog._preview_candidate.rows] == [3 + i for i in range(6)]  # plain Python: len("abc" + "x" * i)
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        app.processEvents()
+        assert "Text.Length" in dialog.formula_bar.text()
+    finally:
+        dialog.reject()
+
+
+def test_right_click_transform_length_is_greyed_on_a_number_column(app) -> None:
+    dialog = _ctx_dialog(app)
+    try:
+        assert dialog._add_step({"op": "transform_column_types", "columns": [["N", "whole_number"]]})
+        length = _menu_items(_menu_items(dialog._build_header_context_menu(1))["Transform"].menu())["Length"]
+        assert not length.isEnabled() and "needs a text column" in length.toolTip()
+        json_item = _menu_items(_menu_items(dialog._build_header_context_menu(1))["Transform"].menu())["JSON"]
+        assert not json_item.isEnabled()  # not wired: a record or list cannot be stored in a cell
+    finally:
+        dialog.reject()
+
+
+def test_move_left_and_to_beginning_are_on_for_the_second_column(app) -> None:
+    dialog = _ctx_dialog(app)
+    try:
+        move_first_column = _menu_items(_menu_items(dialog._build_header_context_menu(0))["Move"].menu())
+        assert not move_first_column["Left"].isEnabled() and not move_first_column["To Beginning"].isEnabled()  # greyed where they cannot apply
+        move = _menu_items(_menu_items(dialog._build_header_context_menu(1))["Move"].menu())
+        assert move["Left"].isEnabled() and move["To Beginning"].isEnabled()
+        move["To Beginning"].trigger()
+        app.processEvents()
+        assert dialog._preview_candidate.headers == ["N", "Code", "M"]
+        move = _menu_items(_menu_items(dialog._build_header_context_menu(2))["Move"].menu())
+        move["Left"].trigger()
+        app.processEvents()
+        assert dialog._preview_candidate.headers == ["N", "M", "Code"]
+    finally:
+        dialog.reject()
+
+
+def test_clear_sort_and_clear_filter_are_on_after_a_sort_and_a_filter(app) -> None:
+    dialog = _ctx_dialog(app)
+    try:
+        info = dialog._build_preview_column_menu(1)
+        assert not info.action("Clear Sort").isEnabled() and not info.action("Clear Filter").isEnabled()  # nothing to clear yet
+        assert dialog._add_step({"op": "sort_rows", "column": "N", "direction": "desc"})
+        assert dialog._add_step({"op": "filter_rows", "column": "N", "operator": "greater_than", "value": "1"})
+        info = dialog._build_preview_column_menu(1)
+        assert info.action("Clear Sort").isEnabled() and info.action("Clear Filter").isEnabled()
+        info.trigger("Clear Sort")
+        app.processEvents()
+        assert [s["op"] for s in dialog._steps] == ["filter_rows"]
+        info = dialog._build_preview_column_menu(1)
+        info.trigger("Clear Filter")
+        app.processEvents()
+        assert dialog._steps == []
+    finally:
+        dialog.reject()
