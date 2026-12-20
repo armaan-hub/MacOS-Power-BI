@@ -77,7 +77,7 @@ OI = [
     ("process", "Status page built but not published headless (UX5.2, UX6.3, UX6.4, UX6.6)", "briefs/queue_run_ux5.log, queue_run_ux6.log", "OPEN"),
     ("cleaning", "Fill Down on a CSV column with blank cells leaves the blanks (a CSV blank is the empty text in the model, an Excel blank is null and is filled); Power BI loads a CSV blank as null", "tools/daily/j_clean.py D26", "NEEDS-PBI-CHECK (does Fill Down fill a CSV blank cell in Power BI?)"),
     ("cleaning", "Replace Values with an empty 'Replace with' box: null or empty text? D14 passes either way because Remove Blank Rows drops both", "tools/daily/j_clean.py D14", "NEEDS-PBI-CHECK (what does an empty Replace With give in Power BI: null or empty text?)"),
-    ("chart", "Reading chart values: only through the header menu Show as table (visualHeader_tableRows); the canvas itself exposes no bar values, labels or per-bar clicks (D37)", "tools/daily/ui.py chart_table", "OPEN (driver gap: no per-bar objects or point click)"),
+    ("chart", "Reading chart values: only through the header menu Show as table (visualHeader_tableRows); the canvas itself exposes no bar values, labels or per-bar clicks (D37)", "tools/daily/ui.py chart_table", "OPEN (reading values; a bar click by offset and a hover now exist, D37, UX8.2)"),
 ]
 
 

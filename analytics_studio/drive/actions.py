@@ -200,13 +200,51 @@ def cmd_click(ctx, args: dict, finish: Callable) -> None:
         ctx.logs.add("warning", "driver", warning)
         extra.update(disabled=True, warning=warning)
 
+    point = _offset_point(target, args.get("offset"))
+    if args.get("offset") is not None:
+        extra["offset"] = [int(args["offset"][0]), int(args["offset"][1])]
+
     def inject() -> None:
         if args.get("double"):
-            QTest.mouseDClick(target.send_to, button, modifiers, target.send_point)
+            QTest.mouseDClick(target.send_to, button, modifiers, point)
         else:
-            QTest.mouseClick(target.send_to, button, modifiers, target.send_point)
+            QTest.mouseClick(target.send_to, button, modifiers, point)
 
     perform(ctx, finish, inject, "click", extra)
+
+
+def _offset_point(target, offset):
+    """The point to send input to: the target's default point, or `offset` (x, y) from the target's own top-left corner."""
+    from PySide6.QtCore import QPoint
+
+    if offset is None:
+        return target.send_point
+    if not isinstance(offset, (list, tuple)) or len(offset) != 2:
+        raise ValueError(f"offset must be [x, y] in the target's coordinates, not {offset!r}")
+    x, y = int(offset[0]), int(offset[1])
+    if target.kind in ("widget", "window"):  # the target's own top-left is the origin of send_to
+        return QPoint(x, y)
+    if target.kind == "qml":  # send_to is the QQuickWindow; the item's top-left is its scene rectangle's
+        return QPoint(target.rect.x() + x, target.rect.y() + y)
+    raise ValueError(f"offset works on widget, window and QML targets, not on a {target.kind} target")
+
+
+def cmd_hover(ctx, args: dict, finish: Callable) -> None:
+    """Move the mouse over the target (optionally at `offset` x, y in its coordinates) without pressing a button."""
+    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtTest import QTest
+
+    target = locators.resolve(args["locator"])
+    point = _offset_point(target, args.get("offset"))
+
+    def inject() -> None:
+        QTest.mouseMove(target.send_to, point)
+        QCoreApplication.processEvents()
+
+    extra: dict[str, Any] = {"target": target.label}
+    if args.get("offset") is not None:
+        extra["offset"] = [int(args["offset"][0]), int(args["offset"][1])]
+    perform(ctx, finish, inject, "hover", extra)
 
 
 def cmd_type(ctx, args: dict, finish: Callable) -> None:
@@ -459,7 +497,7 @@ def cmd_resize(ctx, args: dict, finish: Callable) -> None:
 
 
 COMMANDS: dict[str, Callable[..., None]] = {
-    "snapshot": cmd_snapshot, "click": cmd_click, "type": cmd_type, "key": cmd_key, "drag": cmd_drag,
+    "snapshot": cmd_snapshot, "click": cmd_click, "hover": cmd_hover, "type": cmd_type, "key": cmd_key, "drag": cmd_drag,
     "scroll": cmd_scroll, "shot": cmd_shot, "wait": cmd_wait, "logs": cmd_logs, "files": cmd_files,
     "call": cmd_call, "stop": cmd_stop, "resize": cmd_resize,
 }

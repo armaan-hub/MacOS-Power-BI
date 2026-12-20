@@ -201,10 +201,59 @@ def d36(d, ctx):
         ctx.check([(r[0], num(r[1])) for r in table] == [("Region A", float(sums["Region A"]))], f"chart data {table}, expected only Region A {sums['Region A']}")
 
 
+def _rect_of(d, name: str) -> tuple[int, int, int, int]:
+    """The `@x,y wxh` rectangle the snapshot reports for the item with this objectName (window coordinates)."""
+    for line in common.text_of(d).splitlines():
+        match = re.search(rf"#{re.escape(name)}(?: \"[^\"]*\")? @(-?\d+),(-?\d+) (\d+)x(\d+)", line)
+        if match:
+            return tuple(int(group) for group in match.groups())  # type: ignore[return-value]
+    raise AssertionError(f"the snapshot has no item named {name}")
+
+
 @journey("D37", "Click a bar: the table visual is filtered to that Region", "report")
 def d37(d, ctx):
-    with ctx.step("click_bar"):
-        ctx.gap("the driver clicks the centre of a locator and the chart is one canvas item with no per-bar objects, so a single bar cannot be clicked (no point/offset click)")
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    sums = data.sum_by(rows, "Region", "Amount")
+    regions = sorted(sums, key=lambda region: (-sums[region], region))  # a column chart's bars run largest first
+    target = regions[1]  # the second bar from the left
+    with ctx.step("build_chart_and_table"):
+        load_file(d, path)
+        add_visual(d, "column", {"Y_axis": "Amount", "X_axis": "Region"}, "orders")
+        add_visual(d, "table", {"Fields": "Region"}, "orders", new=True)
+        d.drag("name=reportFieldName_Amount", "name=visualFieldDrop_Fields")
+        d.wait("idle")
+        ctx.shot()
+        before = table_texts(d)
+        ctx.check(all(region in before for region in regions), f"the table does not list every region before the click: {before[:12]}")
+    with ctx.step("click_bar_by_offset"):
+        # plot geometry from the snapshot: the card and the chart canvas rectangles; the paint keeps at least 38 px on the
+        # left and 8 px on the right of the plot, 9 px above it and 25 px under it, and the bars split the plot into equal bands
+        card = _rect_of(d, "chartCard_Column chart")
+        canvas = _rect_of(d, "chartCanvas_Column chart")
+        left, top = canvas[0] - card[0], canvas[1] - card[1]
+        plot_left, plot_right = left + 38, left + canvas[2] - 8
+        plot_top, plot_bottom = top + 9, top + canvas[3] - 25
+        band = (plot_right - plot_left) / len(regions)
+        point = (round(plot_left + band * (regions.index(target) + 0.5)), round((plot_top + plot_bottom) / 2))
+        d.click("name=chartCard_Column chart", offset=point)
+        d.wait("idle")
+        ctx.shot()
+    with ctx.step("table_filtered"):
+        texts = table_texts(d)
+        shown = [region for region in regions if region in texts]
+        ctx.check(shown == [target], f"after clicking the {target} bar at {point} the table lists {shown} (read {texts[:12]}), expected only {target}")
+        total = sums[target]
+        ctx.check(f"{total:,}" in texts or str(total) in texts, f"the {target} sum {total} is not in the table text {texts[:12]}")
+    with ctx.step("hover_does_not_filter"):
+        other = regions[2]
+        d.click("name=chartCard_Column chart", offset=point)  # the same bar again clears the selection
+        d.wait("idle")
+        d.hover("name=chartCard_Column chart", offset=(point[0] + round(band), point[1]))
+        d.wait("idle")
+        texts = table_texts(d)
+        ctx.check(all(region in texts for region in regions), f"a click on the selected bar then a hover left the table filtered: {texts[:12]}")
+        ctx.shot()
 
 
 @journey("D38", "Filters pane visual-level filter Amount > 100: chart total", "report")

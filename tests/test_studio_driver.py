@@ -770,6 +770,64 @@ class TabAndWindowLocatorTest(unittest.TestCase):
             window.deleteLater()
             app.processEvents()
 
+    def test_click_offset_and_hover_reach_the_chosen_point(self) -> None:
+        """UX8.2 A: click `offset` (x, y from the target's top-left) lands there; `hover` moves the mouse without a press."""
+        from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
+
+        class Probe(QWidget):
+            def __init__(self) -> None:
+                super().__init__()
+                self.setObjectName("offsetProbe")
+                self.setMouseTracking(True)
+                self.clicks: list[tuple[int, int]] = []
+                self.moves: list[tuple[int, int]] = []
+
+            def mousePressEvent(self, event) -> None:
+                self.clicks.append((event.position().toPoint().x(), event.position().toPoint().y()))
+
+            def mouseMoveEvent(self, event) -> None:
+                self.moves.append((event.position().toPoint().x(), event.position().toPoint().y()))
+
+        app = QApplication.instance() or QApplication(["Studio driver tests"])
+        window = QWidget()
+        layout = QVBoxLayout(window)
+        probe = Probe()
+        probe.setMinimumSize(200, 120)
+        layout.addWidget(probe)
+        window.resize(300, 200)
+        window.show()
+        app.processEvents()
+        try:
+            reply = _run_action(app, "click", {"locator": "name=offsetProbe", "offset": [17, 23]})
+            self.assertTrue(reply["ok"], reply)
+            self.assertEqual(probe.clicks, [(17, 23)])
+            self.assertEqual(reply["result"]["offset"], [17, 23])
+            reply = _run_action(app, "hover", {"locator": "name=offsetProbe", "offset": [40, 50]})
+            self.assertTrue(reply["ok"], reply)
+            self.assertEqual(probe.moves[-1], (40, 50))
+            self.assertEqual(probe.clicks, [(17, 23)])  # a hover presses nothing
+            _run_action(app, "click", {"locator": "name=offsetProbe"})  # no offset: still the centre
+            self.assertEqual(probe.clicks[-1], (probe.rect().center().x(), probe.rect().center().y()))
+            with self.assertRaises(ValueError):
+                _run_action(app, "click", {"locator": "name=offsetProbe", "offset": [1]})
+        finally:
+            window.close()
+            window.deleteLater()
+            app.processEvents()
+
+    def test_client_click_and_hover_send_the_offset(self) -> None:
+        from tools.studio_drive import StudioDriver
+
+        sent: list[tuple[str, dict]] = []
+        driver = StudioDriver()
+        driver.request = lambda cmd, **args: sent.append((cmd, args)) or {}  # type: ignore[method-assign]
+        driver.click("name=x", offset=(3, 4))
+        driver.click("name=x")
+        driver.hover("name=x", offset=(5, 6))
+        self.assertEqual(sent[0][1]["offset"], [3, 4])
+        self.assertNotIn("offset", sent[1][1])
+        self.assertEqual(sent[2], ("hover", {"locator": "name=x", "offset": [5, 6]}))
+
 
 if __name__ == "__main__":
     unittest.main()

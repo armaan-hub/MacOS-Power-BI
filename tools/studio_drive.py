@@ -4,7 +4,8 @@ CLI (one command per process; the app stays up between calls):
 
     PYTHONPATH=. python3 tools/studio_drive.py [--out DIR] [--session FILE] start [--palette dark|light] [--project F]
     PYTHONPATH=. python3 tools/studio_drive.py snapshot [--scope LOCATOR] [--json] [--all]
-    PYTHONPATH=. python3 tools/studio_drive.py click LOCATOR [--double] [--right]
+    PYTHONPATH=. python3 tools/studio_drive.py click LOCATOR [--double] [--right] [--offset X Y]
+    PYTHONPATH=. python3 tools/studio_drive.py hover LOCATOR [--offset X Y]
     PYTHONPATH=. python3 tools/studio_drive.py type LOCATOR TEXT [--clear]
     PYTHONPATH=. python3 tools/studio_drive.py key KEYS [--on LOCATOR]
     PYTHONPATH=. python3 tools/studio_drive.py drag FROM TO
@@ -174,8 +175,15 @@ class StudioDriver:
         return self.request("snapshot", scope=scope, all=all, findings=findings, json=json)
 
     def click(self, locator: str, double: bool = False, button: str = "left",
-              modifiers: list[str] | None = None) -> dict[str, Any]:
-        return self.request("click", locator=locator, double=double, button=button, modifiers=modifiers or [])
+              modifiers: list[str] | None = None, offset: tuple[int, int] | None = None) -> dict[str, Any]:
+        """Click the target; `offset` (x, y) is from the target's top-left corner (default: its centre)."""
+        extra = {"offset": [int(offset[0]), int(offset[1])]} if offset is not None else {}
+        return self.request("click", locator=locator, double=double, button=button, modifiers=modifiers or [], **extra)
+
+    def hover(self, locator: str, offset: tuple[int, int] | None = None) -> dict[str, Any]:
+        """Move the mouse over the target (no button); `offset` (x, y) is from its top-left corner."""
+        extra = {"offset": [int(offset[0]), int(offset[1])]} if offset is not None else {}
+        return self.request("hover", locator=locator, **extra)
 
     def type(self, locator: str, text: str, clear: bool = False) -> dict[str, Any]:
         return self.request("type", locator=locator, text=text, clear=clear)
@@ -264,6 +272,11 @@ def main(argv: list[str] | None = None) -> int:
     click.add_argument("--double", action="store_true")
     click.add_argument("--right", action="store_true")
     click.add_argument("--modifier", action="append", default=[])
+    click.add_argument("--offset", nargs=2, type=int, metavar=("X", "Y"), help="from the target's top-left corner")
+
+    hover = sub.add_parser("hover")
+    hover.add_argument("locator")
+    hover.add_argument("--offset", nargs=2, type=int, metavar=("X", "Y"), help="from the target's top-left corner")
 
     typ = sub.add_parser("type")
     typ.add_argument("locator")
@@ -340,8 +353,10 @@ def main(argv: list[str] | None = None) -> int:
                       file=sys.stderr)
             return 0
         if ns.command == "click":
-            result = driver.request("click", locator=ns.locator, double=ns.double,
-                                    button="right" if ns.right else "left", modifiers=ns.modifier)
+            result = driver.click(ns.locator, double=ns.double, button="right" if ns.right else "left",
+                                  modifiers=ns.modifier, offset=tuple(ns.offset) if ns.offset else None)
+        elif ns.command == "hover":
+            result = driver.hover(ns.locator, offset=tuple(ns.offset) if ns.offset else None)
         elif ns.command == "type":
             result = driver.type(ns.locator, ns.text, clear=ns.clear)
         elif ns.command == "key":
