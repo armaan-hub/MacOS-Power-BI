@@ -7,7 +7,7 @@ import re
 from daily import data
 from daily.core import journey
 from daily.j_clean import not_probed
-from daily.ui import add_visual, card_texts, chart_back, chart_table, goto, load_file, num, parse_number
+from daily.ui import qml_combo_pick, add_visual, card_texts, chart_back, chart_table, goto, load_file, num, parse_number
 from journeys import common
 
 CHART_GAP = "the chart is a canvas (QQuickCanvasItem): its bar values, slice sizes and data labels are not exposed to the driver"
@@ -126,8 +126,40 @@ def d35(d, ctx):
 
 @journey("D36", "Slicer Dropdown on Region filters a column chart and a card", "report")
 def d36(d, ctx):
-    with ctx.step("slicer_filters_card"):
-        not_probed(ctx, "the slicer Dropdown style and the choice of a Region item (slicerDropdown_/slicerItem_) were not probed")
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    sums = data.sum_by(rows, "Region", "Amount")
+    with ctx.step("build_chart_card_slicer"):
+        load_file(d, path)
+        add_visual(d, "column", {"Y_axis": "Amount", "X_axis": "Region"}, "orders")
+        add_visual(d, "card", {"Fields": "Amount"}, "orders", new=True)
+        add_visual(d, "slicer", {"Fields": "Region"}, "orders", new=True)
+        d.click("name=visualTab_format")
+        d.wait("idle")
+        d.click("name=formatProp_slicerStyle")
+        d.wait("idle")
+        d.click("name=label text=Dropdown")
+        d.wait("idle")
+        d.click("name=visualTab_build")
+        d.wait("idle")
+        ctx.shot()
+    with ctx.step("pick_region"):
+        text = common.text_of(d)
+        names = sorted(set(re.findall(r"#(slicer\w+_?\S*)", text)))
+        ctx.check("slicerDropdown_" in " ".join(names) or any(n.startswith("slicerDropdown_") for n in names), f"no dropdown after choosing the style; slicer names {names[:8]}")
+        drop = next(n for n in names if n.startswith("slicerDropdown_"))
+        d.click(f"name={drop}")
+        d.wait("idle")
+        d.click("name=slicerItem_Region A")
+        d.wait("idle")
+        ctx.shot()
+    with ctx.step("card_and_chart_filtered"):
+        got = [parse_number(t) for t in card_texts(d)]
+        ctx.check(got and abs(got[0] - sums["Region A"]) < 1, f"card {card_texts(d)}, plain Region A sum {sums['Region A']}")
+        d.click("name=chartCard_Column chart")
+        d.wait("idle")
+        table = chart_table(d)
+        ctx.check([(r[0], num(r[1])) for r in table] == [("Region A", float(sums["Region A"]))], f"chart data {table}, expected only Region A {sums['Region A']}")
 
 
 @journey("D37", "Click a bar: the table visual is filtered to that Region", "report")
@@ -190,8 +222,26 @@ def d41(d, ctx):
 
 @journey("D42", "Analytics Average line on a column chart: line value = plain mean", "report")
 def d42(d, ctx):
-    with ctx.step("average_line"):
-        not_probed(ctx, "the Analytics pane's Average line value text (analyticsLineResult_) for a column chart was not probed")
+    from daily.ui import combo_pick
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    sums = data.sum_by(rows, "Region", "Amount")
+    mean = sum(sums.values()) / len(sums)
+    with ctx.step("build_chart"):
+        load_file(d, path)
+        add_visual(d, "column", {"Y_axis": "Amount", "X_axis": "Region"}, "orders")
+    with ctx.step("add_average_line"):
+        d.click("name=visualTab_analytics")
+        d.wait("visible", "name=analyticsKindCombo", timeout=30)
+        combo_pick(d, "analyticsKindCombo", "Average")
+        d.click("name=analyticsAddLine")
+        d.wait("idle")
+        ctx.shot()
+        text = common.text_of(d)
+        found = re.findall(r'#analyticsLineResult_\w* "([^"]*)"', text)
+        ctx.check(found, f"no analyticsLineResult_ text after Add line; analytics names: {sorted(set(re.findall(r'#(analytics\w*)', text)))}")
+        values = [float(x) for x in re.findall(r"-?\d[\d,]*\.?\d*", " ".join(found).replace(",", ""))]
+        ctx.check(any(abs(v - mean) < 0.5 for v in values), f"Average line result {found}, plain mean of the four Region sums {mean}")
 
 
 @journey("D43", "Save as .npa, close, reopen: visuals, tables and card value the same", "files")

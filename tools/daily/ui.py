@@ -125,9 +125,15 @@ def ensure_field(d, table: str, field: str) -> None:
         d.wait("idle")
 
 
-def add_visual(d, vtype: str, wells: dict[str, str], table: str) -> None:
-    """Select the type on the Report page and drag each field onto its well (well name like Y_axis, Values, Fields)."""
+def add_visual(d, vtype: str, wells: dict[str, str], table: str, new: bool = False) -> None:
+    """Select the type on the Report page and drag each field onto its well (well name like Y_axis, Values, Fields).
+
+    With new=True a blank visual is added first (Home > New visual); without it a type click changes the selected visual."""
     goto(d, "Report")
+    if new:
+        common.click_named(d, "ribbonTab_Home")
+        d.click("name=ribbonCommand_insert.newVisual")
+        d.wait("idle")
     d.click(f"name=visualTypeButton_{vtype}")
     d.wait("idle")
     for well, field in wells.items():
@@ -201,3 +207,16 @@ def pane_table(d, table: str) -> None:
             d.key(key, on="name=reportTableSelector")
             d.wait("idle")
     raise AssertionError(f"table {table!r} cannot be made the active table of the Data pane")
+
+
+def qml_combo_pick(d, name: str, text: str) -> None:
+    """Choose an entry of a QML ComboBox by stepping it with the arrow keys until its shown text equals `text`."""
+    def shown() -> list[str]:
+        return re.findall(r'QQuickText "([^"]*)" @', common.text_of(d, f"name={name}"))
+    for key in ("down", "up"):
+        for _ in range(10):
+            if text in shown():
+                return
+            d.key(key, on=f"name={name}")
+            d.wait("idle")
+    raise AssertionError(f"{name}: entry {text!r} not reachable (shown {shown()})")
