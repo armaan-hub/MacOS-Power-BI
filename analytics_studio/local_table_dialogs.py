@@ -4992,7 +4992,7 @@ class ExpandNestedColumnDialog(QDialog):
             layout.addWidget(self.field_list, 1)
             layout.addWidget(self.prefix_check)
             self.select_all.toggled.connect(self._select_all_toggled)
-            self.field_list.itemChanged.connect(self._refresh_ok)
+            self.field_list.itemChanged.connect(self._fields_changed)
         else:
             self.message.setText(
                 f"Column {column} does not hold only Record, List or Table values; it cannot be expanded."
@@ -5015,6 +5015,16 @@ class ExpandNestedColumnDialog(QDialog):
         for index in range(self.field_list.count()):
             self.field_list.item(index).setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
         self.field_list.blockSignals(False)
+        self._refresh_ok()
+
+    def _fields_changed(self, *_args: Any) -> None:
+        """UX8.2 OI-023: "(Select All Columns)" is ticked only while every field is ticked."""
+        if self.field_list is not None and self.select_all is not None:
+            every = bool(self.field_list.count()) and len(self._checked_fields()) == self.field_list.count()
+            if self.select_all.isChecked() != every:
+                self.select_all.blockSignals(True)  # the box follows the list; it must not tick or untick the list back
+                self.select_all.setChecked(every)
+                self.select_all.blockSignals(False)
         self._refresh_ok()
 
     def _checked_fields(self) -> list[str]:

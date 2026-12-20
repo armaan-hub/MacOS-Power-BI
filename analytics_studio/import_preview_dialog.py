@@ -8,10 +8,12 @@ from typing import Any, Callable
 
 from PySide6.QtCore import (
     QAbstractTableModel,
+    QEvent,
     QModelIndex,
     QObject,
     QRunnable,
     QThreadPool,
+    QTimer,
     Qt,
     Signal,
 )
@@ -1014,9 +1016,16 @@ class FileImportPreviewDialog(QDialog):
             header = self.navigator_tree.header()
             # UX7.2 C2: the Name column takes the width its longest name needs (it was a stretch column that cut "SalesTable" to
             # "Sales..." next to the Kind column); Kind takes what is left, and a long name scrolls instead of being cut
-            header.setStretchLastSection(True)
-            header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+            # UX8.2 OI-039: a very long name used to push the Kind column out of the tree ("Kind" read "Kinc"); the Name column is
+            # now the width its longest name needs, but never more than what the Kind column leaves, and the name is cut with "..."
+            header.setStretchLastSection(False)
+            header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
             header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+            self.navigator_tree.setTextElideMode(Qt.TextElideMode.ElideRight)
+            self.navigator_tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            if not getattr(self, "_navigator_fit_installed", False):
+                self._navigator_fit_installed = True
+                self.navigator_tree.viewport().installEventFilter(self)
         root_item.setIcon(0, self.style().standardIcon(QStyle.StandardPixmap.SP_DriveHDIcon))
         self.navigator_tree.addTopLevelItem(root_item)
 
@@ -1041,7 +1050,7 @@ class FileImportPreviewDialog(QDialog):
             child = QTreeWidgetItem([entry["name"], entry["kind"]])
             child.setIcon(0, file_icon)
             child.setData(0, Qt.ItemDataRole.UserRole, dict(entry))
-            child.setToolTip(0, f"{entry['kind']} · {entry['sheet']}!{entry['ref']}")
+            child.setToolTip(0, f"{entry['name']}\n{entry['kind']} · {entry['sheet']}!{entry['ref']}")  # UX8.2: the whole name when it is cut
             if multi:
                 child.setFlags(child.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 child.setCheckState(0, Qt.CheckState.Unchecked)
@@ -1066,6 +1075,26 @@ class FileImportPreviewDialog(QDialog):
 
         self.navigator_tree.blockSignals(False)
         self._filter_tree_items()
+        self._fit_navigator_columns()
+
+    def _fit_navigator_columns(self) -> None:
+        """UX8.2 OI-039: the Name column is as wide as its longest name needs, at most what the Kind column leaves of the tree."""
+        tree = self.navigator_tree
+        if tree.columnCount() < 2 or tree.isHeaderHidden():
+            return
+        header = tree.header()
+        available = tree.viewport().width() - header.sectionSize(1)
+        width = max(80, min(tree.sizeHintForColumn(0), available))
+        if header.sectionSize(0) != width:
+            header.resizeSection(0, width)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        if (
+            event.type() == QEvent.Type.Resize and hasattr(self, "navigator_tree")
+            and watched is self.navigator_tree.viewport()
+        ):
+            QTimer.singleShot(0, self._fit_navigator_columns)
+        return super().eventFilter(watched, event)
 
     def _on_sheet_combo_changed(self) -> None:
         sheet = self.sheet_combo.currentText()

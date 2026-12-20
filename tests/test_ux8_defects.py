@@ -426,5 +426,82 @@ class TotalsSwitchTests(_OldProjectBase):
         self.assertEqual(self.controller.visualTableTotals("Table"), {})
 
 
+# ---------------------------------------------------------------------------------------------------------- E
+def _png_dir() -> Path:
+    path = Path(PNG_DIR)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def test_e_the_navigator_kind_column_is_whole_and_a_long_name_is_cut_instead(tmp_path: Path) -> None:
+    """OI-039: the Name column no longer pushes the Kind column out of the tree: every Kind text fits, nothing scrolls sideways."""
+    from tests.test_ux6_transfer import _book, _click_select_multiple, _click_tick, _controller as transfer_controller, _import
+
+    import openpyxl
+    from openpyxl.worksheet.table import Table
+
+    from analytics_studio.app_theme import apply_app_theme
+
+    app = QApplication.instance() or QApplication(["ux8 defects tests"])
+    apply_app_theme(app)
+    path = _book(tmp_path)
+    book = openpyxl.load_workbook(path)
+    extra = book.create_sheet("Long")
+    extra.append(["Region", "Units"])
+    extra.append(["North", 1])
+    extra.add_table(Table(displayName="QuarterlyRevenueSummaryByRegionAndProductFamilyTable", ref="A1:B2"))
+    book.save(path)
+    controller = transfer_controller(app, tmp_path)
+    seen: dict = {}
+
+    def drive(dialog) -> None:
+        _click_select_multiple(app, dialog)
+        _click_tick(app, dialog, "SalesTable", "Table")
+        tree = dialog.navigator_tree
+        header = tree.header()
+        top = tree.topLevelItem(0)
+        kinds = {top.child(i).text(1) for i in range(top.childCount())}
+        need_kind = max(tree.fontMetrics().horizontalAdvance(kind) for kind in kinds) + 6
+        seen["kind"], seen["need"] = header.sectionSize(1), need_kind
+        assert header.sectionSize(1) >= need_kind, f"Kind column {header.sectionSize(1)} px, its texts need {need_kind} px"
+        right_edge = header.sectionPosition(1) + header.sectionSize(1)
+        assert right_edge <= tree.viewport().width() + 1, f"Kind column ends at {right_edge}, the tree shows {tree.viewport().width()} px"
+        assert not tree.horizontalScrollBar().isVisible() or tree.horizontalScrollBar().maximum() == 0
+        assert dialog.grab().save(str(_png_dir() / "ux8_2_E_navigator_kind_column.png"))
+
+    result = _import(app, controller, path, drive, expected_kind="excel")
+    assert result["result"] is True, result["messages"]
+    assert seen, "the Navigator was not driven"
+
+
+def test_e_expand_dialog_select_all_unticks_with_a_field_and_ticks_with_the_last(tmp_path: Path) -> None:
+    """OI-023: "(Select All Columns)" is ticked only while every field is ticked; it still ticks / unticks the whole list."""
+    from analytics_studio.local_table_dialogs import ExpandNestedColumnDialog
+    from analytics_studio.power_query_values import NestedRecord
+    from PySide6.QtCore import Qt
+
+    app = QApplication.instance() or QApplication(["ux8 defects tests"])
+    dialog = ExpandNestedColumnDialog("Info", [{"Info": NestedRecord({"Name": "a", "City": "b", "Code": "c"})}])
+    try:
+        dialog.show()
+        app.processEvents()
+        assert dialog.select_all.isChecked()
+        dialog.field_list.item(1).setCheckState(Qt.CheckState.Unchecked)
+        assert not dialog.select_all.isChecked(), "(Select All Columns) stays ticked after a field is unticked"
+        assert [dialog.field_list.item(i).checkState() for i in range(3)] == [
+            Qt.CheckState.Checked, Qt.CheckState.Unchecked, Qt.CheckState.Checked]  # the box did not retick the list
+        assert dialog.ok_button.isEnabled()
+        dialog.field_list.item(1).setCheckState(Qt.CheckState.Checked)
+        assert dialog.select_all.isChecked()
+        dialog.select_all.setChecked(False)  # the box still unticks every field
+        assert not dialog._checked_fields() and not dialog.ok_button.isEnabled()
+        dialog.select_all.setChecked(True)
+        assert dialog._checked_fields() == ["Name", "City", "Code"]
+        dialog.field_list.item(0).setCheckState(Qt.CheckState.Unchecked)
+        assert dialog.grab().save(str(_png_dir() / "ux8_2_E_expand_dialog_select_all.png"))
+    finally:
+        dialog.close()
+
+
 if __name__ == "__main__":
     unittest.main()

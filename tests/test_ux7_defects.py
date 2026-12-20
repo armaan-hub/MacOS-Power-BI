@@ -290,7 +290,12 @@ def test_c2_the_navigator_name_column_shows_the_whole_table_name(tmp_path: Path)
         need = tree.sizeHintForColumn(0)  # the widest row: indent, icon, tick and the whole text
         have = header.sectionSize(0)
         seen["need"], seen["have"] = need, have
-        assert have >= need, f"the Name column is {have} px but its widest name needs {need} px (names are cut: 'Sales...')"
+        # UX8.2 (expectation change, OI-039): the Kind column must stay whole, so the Name column is the width its widest name needs
+        # or, when the tree is too narrow for both, everything the Kind column leaves; a cut name keeps its whole text in the tooltip
+        room = tree.viewport().width() - header.sectionSize(1)
+        assert have >= min(need, room), f"the Name column is {have} px but could be {min(need, room)} px (need {need}, room {room})"
+        for i in range(top.childCount()):
+            assert top.child(i).text(0) in (top.child(i).toolTip(0) or top.child(i).text(0))
         path_png = _png_dir(tmp_path) / "ux7_2_C2_navigator_name_column.png"
         assert dialog.grab().save(str(path_png))
 
