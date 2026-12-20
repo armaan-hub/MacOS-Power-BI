@@ -62,3 +62,6 @@ Sweep after UX6.4 (`/Users/armaan/pbi_scratch/ux6_shots/ux6_4_after`, 35 cases):
 Fixed: DT-016, DT-017 (79f8ffc4), DT-018 (12d1c593), DT-019, DT-020 (e98f83da); one gate fix after the first sweep (e55fb79b: a multi-item Transform Data import reads the other worksheets like the previewed one, raw rows and import steps, also when the previewed item is a Table). All of DT-016 to DT-020 are now FIXED here; DT-011 and DT-012 are closed in the plan log (section 13.235, UX6.3); KEPT: DT-009, DT-010.
 Decisions: a remote `http://` address stays refused; DT-020 uses a source-record key `import_steps` (new imports only, no project version bump; an older build ignores it); DT-018 compares the refreshed file with the raw columns of the last good load (rules-2 imports only).
 Not measured against Power BI Desktop (the answer check on the VM is parked): every rule above is "from docs, not measured".
+
+## UX6.8 final sweep (2026-12-20)
+Transfer sweep on the UX6 code: PASS 190 / GAP 0 / CRASH 0, no row changed against UX6.4 (report ux6_shots/ux6_8_transfer). DT-001..DT-020 statuses unchanged.

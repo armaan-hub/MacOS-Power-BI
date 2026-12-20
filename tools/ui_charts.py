@@ -67,7 +67,7 @@ COMBOS = {
         ("P2", [("legend", "Region"), ("value", "Sales"), ("details", "Channel")]),
     ],
     "scatter": [
-        ("S1", [("category", "Sales"), ("value", "Cost"), ("legend", "Region")]),
+        ("S1", [("category", "Sales"), ("value", "Cost"), ("legend", "Region"), ("details", "OrderDate")]),  # UX6.1 CG-010: a scatter draws one point per Details/Legend value, so Details keeps many points and a colour per Region
         ("S2", [("category", "Sales"), ("value", "Cost"), ("size", "Units")]),
         ("S3", [("category", "Sales"), ("value", "Cost"), ("tooltip", "Units")]),
         ("S4", [("category", "Sales"), ("value", "Cost"), ("details", "Channel")]),

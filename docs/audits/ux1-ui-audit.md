@@ -65,3 +65,6 @@ Counts: 26 FIXED, 0 OPEN, 5 CHANGED (UI-021, 023, 024, 026, 028). Changed since 
 New defects from the UX4.8 review:
 - **NEW-12:** in the Visualizations pane the "Visual interactions" combo ("Filter") renders about 16 px high next to 11 px text (`report_selected_dark.png`); same cause as the UX4.5 open item for the Sum button without a font size (guess).
 - **NEW-13 (unchecked):** with a chart selected through the driver the pane still listed the table's wells and "Grid" under Visual interactions; the driver click may not have run the controller's `selectVisual` (guess). Repeat with a real click before calling it a defect.
+
+## UX6.8 final sweep (2026-12-20)
+ui_screenshots on the UX6 code, dark and light: low_contrast 0, clipped_text 0, missing_icon 0, disabled_without_reason 0, no_default_button 0 (same as UX4.8; low_contrast_disabled 15 unchanged). Chart UI run: 121 renders, serious findings 6 (UX4.8: 10): well_missing 4, one_colour_for_many_series 2. The two one_colour rows were scatter S1 with a Legend field: since UX6.1 CG-010 a scatter has one point per Details/Legend value, so the four dots were below the colour tool's pixel floor; the PNG shows four colours. The tool combo S1 now adds Details = OrderDate (like journey j06), serious findings for scatter 0. No threshold was changed.

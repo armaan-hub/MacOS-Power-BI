@@ -55,3 +55,6 @@ Counted in the MISSING column of the totals, never as GAP (`tools/chart_sweep.py
 **Visuals and styles the app lacks** (nothing in `analytics_studio/`, grep for each name found 0 hits; from docs, not measured): Multi-row card, Legacy card, Text slicer style, Button slicer style, List slicer style, Smart narrative, Power Apps visual, Power Automate visual.
 **Wells the app lacks** (the 6 MISSING rows of the first run): Legend well on waterfall (Power BI: Breakdown) and treemap (Power BI: Legend (Group)): 2 `legend_well` rows and 4 `ui_wells` rows (waterfall_S13, treemap_S13, dark and light).
 Total MISSING in a full run: 6 + 11 + 8 = 25.
+
+## UX6.8 final sweep (2026-12-20)
+Chart sweep on the UX6 code: PASS 3168 / GAP 22 / CRASH 0 / N/A 491 / MISSING 25 (UX5.7: PASS 2951 / GAP 51); 0 rows PASS before and GAP now. The 22 open GAP rows are the ones already listed above (blank_label x18 CG-005 planner decision, data_labels pie, resize table and matrix, slicer values). Report ux6_shots/ux6_8_charts.

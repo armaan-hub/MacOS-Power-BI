@@ -73,3 +73,6 @@ The Data view is a QML `TableView` (`objectName: dataViewTable`, `analytics_stud
 - Undo (`ctrl+z`) after a new column command was not checked through the driver.
 - Add Column > End of Month on a date/time column is refused ("A time finer than a microsecond cannot be stored in a custom column"): `Date.EndOfMonth` on a date/time gives the last tick of the day. Date columns work. Not fixed.
 - Fixed in round 2: all 15 Add Column commands (the brief said 16; the table has 15) and all in-place commands show their M in the formula bar and the Advanced Editor (test: `test_every_command_shows_its_m_in_the_formula_bar_and_advanced_editor`). Add Column Extract / Date text commands write the bare call, no `Text.From` (from docs, not measured).
+
+## UX6.8 final sweep (2026-12-20)
+Clean sweep on the UX6 code: PASS 586 / GAP 1 / CRASH 0 / MISSING 9 (UX5.7: PASS 583 / GAP 3 / MISSING 10), no row changed against UX6.1. CL-003 (Merge Columns tick order, UX6.1) turned the e15 row GAP because the sweep still expected the displayed column order; the sweep expectation was stale, not the app: e15 expects `-<Region>` (Empty ticked first), PASS again (tick order, Power BI order from docs, not measured); e15 was the only GAP, so the clean sweep has 0 GAP rows after the fix (slice ux6_shots/ux6_8_clean_after: PASS 2). Reports ux6_shots/ux6_8_clean.

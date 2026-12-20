@@ -1136,7 +1136,7 @@ def _shape_cases() -> None:
          lambda: Expect(headers=["Empty", "N"], cells={"N": [12]}, rows=1), op="group_by", rule="group")
     case("e15", "shapes", "Merge Columns (blank + Region)", "an empty column (CSV)", "messy",
          lambda e: (e.select("Empty", "Region"), e.form("merge_columns", checks=["Empty", "Region"], delimiter_edit="-", value_edit="M")),
-         lambda: Expect(cells={"M": [f"{r['Region']}-" for r in M]}, rows=12), op="merge_columns", rule="merge")
+         lambda: Expect(cells={"M": [f"-{r['Region']}" for r in M]}, rows=12), op="merge_columns", rule="merge")  # Empty is ticked first, so it comes first: "-North" (UX6.1 CL-003 tick order; Power BI order from docs, not measured)
     case("e16", "shapes", "Unpivot Other Columns (blank column)", "an empty column (CSV)", "wide",
          lambda e: (e.select("Region"), e.menu("unpivot_other_columns")), lambda: Expect(rows=16, headers=["Region", "Attribute", "Value"]),
          op="unpivot_other_columns", rule="pivot")
