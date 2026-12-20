@@ -214,7 +214,7 @@ Rectangle {
         if (type === "scatter" ? !(root.scatterPoints || []).length : !(root.series || []).length)
             return out  // an empty chart shows its message, no lines
         if (type === "scatter") {
-            const layout = root.scatterLayout(root.scatterPoints || [], root.width, Math.max(1, root.height))
+            const layout = root.scatterLayout(root.scatterPoints || [], chart.width, chart.height)  // the canvas size the points are painted with
             plot = { left: layout.plotLeft, top: layout.plotTop, width: layout.plotWidth, height: layout.plotHeight }
             toY = function(v) { return layout.plotTop + layout.plotHeight - layout.plotHeight * (v - layout.minY) / (layout.maxY - layout.minY) }
             toX = function(v) { return layout.plotLeft + layout.plotWidth * (v - layout.minX) / (layout.maxX - layout.minX) }
@@ -297,14 +297,18 @@ Rectangle {
                 if (root.chartType === "bar") {
                     ctx.textAlign = "left"
                     ctx.textBaseline = "top"
-                    const labelX = Math.min(seg.x2 + 3, root.width - 4 - root.tickTextWidth(seg.labelText))
+                    const labelX = Math.min(seg.x2 + 3, chart.width - 4 - root.tickTextWidth(seg.labelText))
                     ctx.strokeText(seg.labelText, labelX, seg.plot.top + 2)
                     ctx.fillText(seg.labelText, labelX, seg.plot.top + 2)
                 } else {
                     ctx.textAlign = "right"
                     ctx.textBaseline = "bottom"
                     const labelX = seg.plot.left + seg.plot.width - 3
-                    const labelY = Math.max(seg.plot.top + 11, Math.min(seg.y2, seg.plot.top + seg.plot.height) - 3)
+                    let labelY = Math.max(seg.plot.top + 11, Math.min(seg.y2, seg.plot.top + seg.plot.height) - 3)
+                    if (seg.kind === "trend") {
+                        // the trend label clears the line end and the last data point: 12 px above the end, or below it near the top
+                        labelY = seg.y2 - 12 >= seg.plot.top + 11 ? seg.y2 - 12 : Math.min(seg.y2 + 22, seg.plot.top + seg.plot.height - 2)
+                    }
                     ctx.strokeText(seg.labelText, labelX, labelY)
                     ctx.fillText(seg.labelText, labelX, labelY)
                 }

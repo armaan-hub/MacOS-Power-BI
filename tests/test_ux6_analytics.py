@@ -570,6 +570,117 @@ def test_ui_b_trend_line_on_a_scatter(tmp_path: Path) -> None:
         apply_simulated_palette(_app(), "light")
 
 
+def _card_call(card, name: str, *args):
+    from PySide6.QtCore import QMetaObject, Q_ARG, Q_RETURN_ARG, Qt
+
+    result = QMetaObject.invokeMethod(card, name, Qt.ConnectionType.DirectConnection, Q_RETURN_ARG("QVariant"), *[Q_ARG("QVariant", a) for a in args])
+    return result.toVariant() if hasattr(result, "toVariant") else result
+
+
+def test_ui_b_scatter_trend_line_passes_through_the_fitted_values_of_the_painted_points(tmp_path: Path) -> None:
+    """MUST 1 (UX6.7 r2): the line is placed with the canvas size the points are painted with. Expected figures: statistics.linear_regression
+    on the rows (slope 25/28, intercept 1.357: the line passes through (4, 4.93) and starts at (1, 2.25)); pixel positions from the painted
+    markers' own affine map (two painted points give data-to-pixel), never from the line under test."""
+    from analytics_studio.drive.palettes import apply_simulated_palette
+
+    controller = _scatter_controller(tmp_path)
+    win = _Window(controller)
+    try:
+        win.click("visualTab_analytics")
+        win.click("analyticsAddLine")
+        win.type_into("analyticsColor_0", "#CC0000")
+        xs = [float(r[1]) for r in SCATTER_ROWS]
+        ys = [float(r[2]) for r in SCATTER_ROWS]
+        slope, intercept = _regression(xs, ys)
+        assert slope == pytest.approx(25 / 28) and intercept == pytest.approx(1.357, abs=1e-3)
+        seg = win.drawn()[0]
+        card = win.card()
+        canvas = win.find("chartCanvas_lines")
+        layout = _card_call(card, "scatterLayout", [dict(x) for x in card.property("scatterPoints")], canvas.width(), canvas.height())
+        painted = {round(float(p["valueX"]), 9): (float(p["x"]), float(p["y"]), float(p["valueY"])) for p in layout["points"]}
+        assert len(painted) == len(SCATTER_ROWS)
+        # data-to-pixel from the painted markers: two points fix the affine maps in x and in y
+        (xa, (pxa, pya, ya)), (xb, (pxb, pyb, yb)) = sorted(painted.items())[0], sorted(painted.items())[-1]
+        px_of_x = lambda x: pxa + (pxb - pxa) * (x - xa) / (xb - xa)
+        py_of_y = lambda y: pya + (pyb - pya) * (y - ya) / (yb - ya)
+        # the drawn segment ends are the fitted values at the first and last x, at the painted marker positions
+        assert seg["x1"] == pytest.approx(px_of_x(1.0), abs=0.5) and seg["x2"] == pytest.approx(px_of_x(7.0), abs=0.5)
+        assert seg["y1"] == pytest.approx(py_of_y(slope * 1 + intercept), abs=0.5) and seg["y2"] == pytest.approx(py_of_y(slope * 7 + intercept), abs=0.5)
+        # at every painted marker's x the drawn line is at the fitted value, so it runs through (4, 4.93)
+        for x, (px, _py, _y) in painted.items():
+            along = seg["y1"] + (seg["y2"] - seg["y1"]) * (px - seg["x1"]) / (seg["x2"] - seg["x1"])
+            assert along == pytest.approx(py_of_y(slope * x + intercept), abs=0.5), x
+        assert slope * 4 + intercept == pytest.approx(4.93, abs=0.01)
+        # and the pixels really carry the line colour there (the picture, not only the list)
+        for x in (2.0, 4.0, 6.0):
+            mx, my = _scene_xy(win, "lines", px_of_x(x), py_of_y(slope * x + intercept))
+            assert win.pixel_near(mx, my, "#CC0000"), x
+    finally:
+        win.close()
+        apply_simulated_palette(_app(), "light")
+
+
+def test_ui_a_value_lines_sit_at_the_painted_bar_heights(tmp_path: Path) -> None:
+    """MUST 1 (UX6.7 r2): a column chart's Average and Constant lines sit at the pixel height of that value on the painted axis. Expected
+    values: plain Python on the rows; the pixel map comes from the painted bars (two bars of known value give pixels per unit)."""
+    from PySide6.QtGui import QColor
+
+    from analytics_studio.drive.palettes import apply_simulated_palette
+
+    rows = [("2024-01-10", "North", 50), ("2024-02-05", "South", 150), ("2024-03-03", "East", 300), ("2024-04-14", "West", 800), ("2024-05-09", "Central", 900)]
+    controller = _controller(tmp_path, rows)
+    controller.add_visual("column", "lines", 40, 40, 380, 340)  # narrow enough to be fully inside the offscreen window, so the grab holds every bar
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.selectVisual("lines")
+    controller.addAnalyticsLine("average")
+    controller.addAnalyticsLine("constant")
+    controller.setAnalyticsLineProperty(1, "value", 500)
+    win = _Window(controller)
+    try:
+        mean = sum(r[2] for r in rows) / len(rows)
+        got = {d["kind"]: d for d in win.drawn()}
+        assert got["average"]["labelText"].startswith("Average line: ") and mean == 440
+        win.settle(0.6)
+        canvas = win.find("chartCanvas_lines")
+        image = win.window.grabWindow()
+        ratio = image.devicePixelRatio()
+
+        def bar_top(canvas_x: float) -> float | None:
+            """Canvas row of the top of the painted bar at that canvas x: the first row from the top that starts a solid run of series
+            blue (a 2 px line crossing the bar is not a run). The canvas is scaled in the window, so every point goes through mapToScene."""
+            want = QColor("#0078D4")
+
+            def blue(y: float) -> bool:
+                sx, sy = _scene_xy(win, "lines", canvas_x, y)
+                color = image.pixelColor(int(sx * ratio), int(sy * ratio))
+                return abs(color.red() - want.red()) + abs(color.green() - want.green()) + abs(color.blue() - want.blue()) < 12
+
+            for y in range(int(canvas.height()) - 8):
+                if all(blue(y + k * 0.5) for k in range(6)):
+                    return float(y)
+            return None
+
+        plot = got["average"]["plot"]
+        slot = plot["width"] / len(rows)
+        tops = {}
+        values = {row["label"]: row["value"] for row in controller.visualSeries("lines")}
+        order = sorted(values, key=lambda label: -values[label])  # the chart paints its bars from the largest to the smallest
+        for index, label in enumerate(order):
+            tops[label] = (bar_top(plot["left"] + slot * (index + 0.5)), values[label])
+        assert all(top is not None for top, _v in tops.values()), (tops, plot, origin, canvas.width(), canvas.height(), got["average"]["color"])
+        lo = min(tops.values(), key=lambda t: t[1])
+        hi = max(tops.values(), key=lambda t: t[1])
+        assert hi[1] > lo[1] and [tops[label][0] for label in order] == sorted(top for top, _v in tops.values())  # painted tallest first, as assumed
+        px_per_unit = (lo[0] - hi[0]) / (hi[1] - lo[1])  # pixels per unit from two painted bars
+        for kind, want_value in (("average", mean), ("constant", 500.0)):
+            expected_y = hi[0] + (hi[1] - want_value) * px_per_unit
+            assert got[kind]["y1"] == pytest.approx(expected_y, abs=2.0), kind  # bar tops are read to the nearest pixel
+    finally:
+        win.close()
+        apply_simulated_palette(_app(), "light")
+
+
 # ---- Part C: old projects, empty states ----
 def test_c_a_project_saved_before_the_lines_opens_with_the_same_values(tmp_path: Path) -> None:
     """tests/fixtures/ux67_old_project.npa was written by fix37 code (before UX6.7, synthetic, 10 rows): a column, a line and a bar

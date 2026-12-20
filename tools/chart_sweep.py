@@ -1326,8 +1326,84 @@ def case_analytics_lines(env: Env, case: Case, r: Report) -> None:
     picture = "" if pix["ink"] > ink_floor(case.type_id) else env.save_crop(case.id)
     inside = all(seg["plot"]["left"] - 1 <= min(seg["x1"], seg["x2"]) and max(seg["x1"], seg["x2"]) <= seg["plot"]["left"] + seg["plot"]["width"] + 1
                  or case.type_id == "bar" for seg in drawn)
+    lines_on_values(env, case, card, title, drawn, v, r)
     r.check("lines_drawn", len(drawn) == saved and inside and pix["ink"] > ink_floor(case.type_id),
             f"{len(drawn)} of {saved} lines drawn; ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""), "every line is drawn inside the plot")
+
+
+def lines_on_values(env: Env, case: Case, card: Any, title: str, drawn: list[dict[str, Any]], variant: str, r: Report) -> None:
+    """UX6.7 r2: every drawn line sits on its value, not only inside the plot. Value lines: the pixel row (column / line) or column (bar) of
+    the value on the painted value axis (tick texts read off the chart, the value from the saved line). Trend lines: the fitted values
+    (plain-Python least squares) at the ends. Scatter: the data-to-pixel map is read from the painted markers (two of them), never from the line."""
+    import statistics
+
+    import ui_charts
+
+    tol = 2.0  # px: ticks are read from their printed text
+    off: list[str] = []
+    checked = 0
+    saved = {int(item["index"]): item for item in env.controller.visualAnalyticsLines(title) if item.get("ok")}
+    if case.type_id == "scatter":
+        canvas = _ss_find(env, "chartCanvas_" + title)
+        pts = [dict(x) for x in ui_charts._list_property(card, "scatterPoints")]
+        if canvas is not None and len(pts) >= 2:
+            from PySide6.QtCore import QMetaObject, Q_ARG, Q_RETURN_ARG, Qt
+
+            res = QMetaObject.invokeMethod(card, "scatterLayout", Qt.ConnectionType.DirectConnection, Q_RETURN_ARG("QVariant"),
+                                           Q_ARG("QVariant", pts), Q_ARG("QVariant", canvas.width()), Q_ARG("QVariant", canvas.height()))
+            painted = sorted(((float(p["valueX"]), float(p["x"]), float(p["valueY"]), float(p["y"])) for p in (res.toVariant() if hasattr(res, "toVariant") else res)["points"]))
+            (xa, pxa, ya, pya), (xb, pxb, yb, pyb) = painted[0], painted[-1]
+            fit = statistics.linear_regression([p[0] for p in painted], [p[2] for p in painted])
+            for seg in drawn:
+                if seg["kind"] != "trend":
+                    continue
+                checked += 1
+                want = [(pxa, pya + (pyb - pya) * ((fit.slope * xa + fit.intercept) - ya) / (yb - ya)),
+                        (pxb, pya + (pyb - pya) * ((fit.slope * xb + fit.intercept) - ya) / (yb - ya))]
+                got = [(seg["x1"], seg["y1"]), (seg["x2"], seg["y2"])]
+                # the line runs from the first to the last painted x: compare at those x values (the line is straight)
+                for (wx, wy), (gx, gy) in zip(want, got):
+                    along = seg["y1"] + (seg["y2"] - seg["y1"]) * (wx - seg["x1"]) / (seg["x2"] - seg["x1"])
+                    if abs(along - wy) > tol:
+                        off.append(f"scatter trend at x {wx:.0f}px: line {along:.1f}px, fitted value {wy:.1f}px")
+    else:
+        # the axis range: the printed tick texts are rounded to one decimal ("1.3K" for 1250), so the true step is the round step
+        # (1, 2, 2.5 or 5 times a power of ten) whose span over the printed tick count is closest to the printed span; the first tick is exact
+        printed = tick_numbers([str(x) for x in ui_charts._list_property(card, "valueTickTexts")])
+        ticks = printed
+        if len(printed) >= 3:
+            steps = [f * 10.0 ** k for f in (1, 2, 2.5, 5) for k in range(-3, 10)]
+            step = min(steps, key=lambda c: abs(c * (len(printed) - 1) - (printed[-1] - printed[0])))
+            ticks = [printed[0] + step * i for i in range(len(printed))]
+            if abs(ticks[-1] - printed[-1]) > 0.051 * max(1.0, abs(printed[-1])) + 1e-9:
+                off.append(f"printed ticks {printed[0]:g}..{printed[-1]:g} are not on a round step ({step:g})")
+        if len(ticks) >= 2 and ticks[-1] > ticks[0]:
+            lo, hi = ticks[0], ticks[-1]
+            for seg in drawn:
+                plot = seg["plot"]
+                item = saved.get(int(seg["index"]), {})
+                if seg["kind"] == "trend":
+                    if case.type_id != "line":
+                        continue
+                    checked += 1
+                    wants = [(seg["y1"], float(item["y0"])), (seg["y2"], float(item["y1"]))]
+                elif case.type_id == "bar":
+                    checked += 1
+                    got_x = seg["x1"]
+                    want_x = plot["left"] + plot["width"] * (float(item["value"]) - lo) / (hi - lo)
+                    if abs(got_x - want_x) > tol:
+                        off.append(f"{seg['kind']} at {got_x:.1f}px, value {item['value']:g} sits at {want_x:.1f}px")
+                    continue
+                else:
+                    checked += 1
+                    wants = [(seg["y1"], float(item["value"]))]
+                for got_y, value in wants:
+                    want_y = plot["top"] + plot["height"] * (hi - value) / (hi - lo)
+                    if abs(got_y - want_y) > tol:
+                        off.append(f"{seg['kind']} at {got_y:.1f}px, value {value:g} sits at {want_y:.1f}px (axis {lo:g}-{hi:g})")
+    if checked:
+        r.check("lines_on_values", not off, "; ".join(off[:3]) or f"{checked} line(s) at the pixel of their value (+-{tol:g}px)",
+                "each line sits at the pixel of its value on the painted axis (trend: at the plain-Python fitted values), not only inside the plot")
 
 
 def ui_charts_list(card: Any, name: str) -> list[Any]:
