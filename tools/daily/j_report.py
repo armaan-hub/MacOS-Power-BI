@@ -222,8 +222,38 @@ def d39(d, ctx):
 
 @journey("D40", "Conditional formatting background colour on a table column", "report")
 def d40(d, ctx):
-    with ctx.step("conditional_format"):
-        not_probed(ctx, "the conditional formatting dialog (UX4.7) was not probed")
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    sums = data.sum_by(rows, "Region", "Amount")
+    with ctx.step("build_table"):
+        load_file(d, path)
+        add_visual(d, "table", {"Fields": "Region"}, "orders")
+        d.drag("name=reportFieldName_Amount", "name=visualFieldDrop_Fields")
+        d.wait("idle")
+    with ctx.step("background_colour_on"):
+        d.click("name=visualTab_format")
+        d.wait("idle")
+        d.click("name=visualPropertyToggle_cf_background")
+        d.wait("idle")
+        ctx.shot()
+        lines = common.text_of(d).splitlines()
+        cells: dict[str, str] = {}
+        for i, line in enumerate(lines):
+            if "#tableCard_" in line:
+                indent = len(line) - len(line.lstrip())
+                for follow in lines[i + 1:]:
+                    if len(follow) - len(follow.lstrip()) <= indent:
+                        break
+                    m = re.search(r'QQuickText\w* "([\d,]+)" @.* bg#([0-9a-f]{6})', follow)
+                    if m:
+                        cells[m.group(1).replace(",", "")] = m.group(2)
+                break
+        ctx.check(len(cells) == len(sums), f"amount cells with a background: {cells}, expected one per Region ({sorted(sums.values())})")
+        ordered = [cells[str(v)] for v in sorted(sums.values())]
+        ctx.check(ordered[0] != ordered[-1], f"lowest and highest Amount have the same background {ordered}")
+        for ch in range(3):
+            vals = [int(c[2 * ch:2 * ch + 2], 16) for c in ordered]
+            ctx.check(vals == sorted(vals) or vals == sorted(vals, reverse=True), f"background channel {ch} is not a gradient over the sorted values: {ordered}")
 
 
 @journey("D41", "Drill down on a Date axis Year -> Quarter: four bars with plain sums", "report")
