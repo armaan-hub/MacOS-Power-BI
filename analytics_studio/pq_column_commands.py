@@ -27,8 +27,9 @@ INPUT_TYPES: dict[str, tuple[str, ...]] = {
     "date": ("date", "datetime"),
     "number": ("whole_number", "decimal_number", "fixed_decimal", "percentage"),
     "time": ("time", "datetime"),
+    "datetime": ("datetime",),
 }
-INPUT_KIND_WORDS = {"text": "text", "date": "date or date/time", "number": "number", "time": "time or date/time"}
+INPUT_KIND_WORDS = {"text": "text", "date": "date or date/time", "number": "number", "time": "time or date/time", "datetime": "date/time"}
 
 
 @dataclass(frozen=True)
@@ -87,6 +88,9 @@ _COMMAND_LIST = (
                   "Start of Year", "Inserted Start of Year", "Calculated Start of Year"),
     ColumnCommand("date_end_of_year", "date", "End of Year", "date", "Date.EndOfYear({c})", "same", (),
                   "End of Year", "Inserted End of Year", "Calculated End of Year"),
+    # UX7.3 D: Date Only (a date/time column becomes its date). DateTime.Date: tests/pq_datetime_answers.json, tests/pq_audit1_answers.json.
+    ColumnCommand("date_only", "date", "Date Only", "datetime", "DateTime.Date({c})", "date", (),
+                  "Date Only", "Inserted Date", "Extracted Date"),
     # Time (time, date/time): UX6.1
     ColumnCommand("time_hour", "time", "Hour", "time", "Time.Hour({c})", "whole_number", (),
                   "Hour", "Inserted Hour", "Extracted Hour"),

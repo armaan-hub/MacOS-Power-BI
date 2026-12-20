@@ -16,7 +16,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication, QToolButton
+from PySide6.QtWidgets import QApplication, QSpinBox, QToolButton
 
 from analytics_studio import pq_column_commands as pcc
 from analytics_studio.file_import import ImportCandidate
@@ -611,5 +611,155 @@ def test_change_type_menus_in_the_editor_with_real_clicks(app) -> None:
         app.processEvents()
         assert "Currency.Type" in dialog.formula_bar.text()
         dialog.grab().save(str(SHOTS / "change_type_fixed_decimal_after.png"))
+    finally:
+        dialog.reject()
+
+
+# ---- UX7.3 D: Date Only (CL-007) and the Date Filters that read the clock (CL-012)
+import datetime as dt
+
+from PySide6.QtCore import QTimer
+
+from analytics_studio import pq_date_filters as pdf
+from analytics_studio.m_engine import clock
+
+STAMPS = ["2026-03-05 14:30:07", "2026-12-31 00:00:00", "2025-02-28 23:59:59", None, "2026-12-20 08:00:00"]
+
+
+def test_date_only_gives_the_date_of_a_date_time_in_place_and_as_new_column() -> None:
+    candidate = ImportCandidate("inline", ["When"], [{"When": v} for v in STAMPS], {}, [])
+    typed = {"op": "transform_column_types", "columns": [["When", "datetime"]]}
+    want = [None if v is None else dt.datetime.fromisoformat(v).date() for v in STAMPS]  # plain Python
+    command = pcc.COMMANDS["date_only"]
+    got = [r["When"] for r in apply_transformations(candidate, [typed, {"op": "transform_column_function", "column": "When", "function": "date_only", "args": []}]).rows]
+    assert got == want
+    step = {"op": "add_custom_column", "name": command.new_column_name, "expression": pcc.expression("date_only", "[When]", []), "output_type": "date"}
+    assert [r[command.new_column_name] for r in apply_transformations(candidate, [typed, step]).rows] == want
+    script = steps_to_m_script([typed, step], "Source")
+    assert "DateTime.Date([When])" in script and parse_m_script(script, "Source")[-1] == step
+    assert pcc.disabled_reason("date_only", "date", column_name="When") == "Date Only needs a date/time column; column 'When' is date."
+    assert pcc.disabled_reason("date_only", "datetime") is None
+
+
+NOW = dt.datetime(2026, 12, 20, 10, 0, 0)  # the frozen clock of every test below (plain Python dates are derived from it)
+DAYS = ["2026-12-17", "2026-12-18", "2026-12-20", "2026-12-21", "2026-12-23", "2026-12-26", "2027-01-05", "2026-11-30", None]
+
+
+def _clock_rows(step):
+    candidate = ImportCandidate("inline", ["When"], [{"When": v} for v in DAYS], {}, [])
+    typed = {"op": "transform_column_types", "columns": [["When", "date"]]}
+    with clock.freeze(NOW, 240):
+        return [r["When"].isoformat() for r in apply_transformations(candidate, [typed, step]).rows]
+
+
+def _days(first, last):
+    today = NOW.date()
+    return [d for d in DAYS if d is not None and today + dt.timedelta(days=first) <= dt.date.fromisoformat(d) <= today + dt.timedelta(days=last)]
+
+
+@pytest.mark.parametrize("key,count,want", [
+    ("next_n_days", 5, _days(1, 5)),        # 21, 23 (the five days after today)
+    ("previous_n_days", 3, _days(-3, -1)),  # 17, 18
+    ("current_day", None, _days(0, 0)),
+    ("next_day", None, _days(1, 1)),
+    ("previous_day", None, _days(-1, -1)),
+    ("current_month", None, [d for d in DAYS if d and d.startswith("2026-12")]),
+    ("previous_month", None, [d for d in DAYS if d and d.startswith("2026-11")]),
+    ("next_month", None, [d for d in DAYS if d and d.startswith("2027-01")]),
+    ("current_year", None, [d for d in DAYS if d and d.startswith("2026")]),
+    ("next_year", None, [d for d in DAYS if d and d.startswith("2027")]),
+    ("year_to_date", None, [d for d in DAYS if d and d.startswith("2026") and d <= "2026-12-20"]),
+])
+def test_clock_date_filters_with_the_clock_frozen(key, count, want) -> None:
+    assert _clock_rows({"op": "date_clock_filter", "column": "When", "filter": key, "count": count}) == want
+
+
+def test_clock_filter_m_text_round_trip_and_step_name() -> None:
+    from analytics_studio.power_query_step_names import power_bi_step_name
+    typed = {"op": "transform_column_types", "columns": [["When Day", "date"]]}
+    for key, item in pdf.FILTERS.items():
+        count = 7 if item.counted else None
+        step = {"op": "date_clock_filter", "column": "When Day", "filter": key, "count": count}
+        script = steps_to_m_script([typed, step], "Source")
+        assert f"each {item.function}([When Day]" in script, script
+        assert parse_m_script(script, "Source")[-1] == step
+        assert power_bi_step_name(step) == "Filtered Rows"
+
+
+def test_clock_filter_refuses_a_text_column_and_a_bad_count() -> None:
+    with pytest.raises(TransformationError, match="needs a date or date/time column"):
+        apply_transformations(ImportCandidate("inline", ["When"], [{"When": "x"}], {}, []),
+                              [{"op": "date_clock_filter", "column": "When", "filter": "current_day", "count": None}])
+    for bad in (0, -1, 1.5, True, None):
+        with pytest.raises(TransformationError):
+            apply_transformations(ImportCandidate("inline", ["When"], [], {}, []),
+                                  [{"op": "date_clock_filter", "column": "When", "filter": "next_n_days", "count": bad}])
+
+
+def _date_dialog(app):
+    candidate = ImportCandidate("inline", ["Id", "When"], [{"Id": f"r{i}", "When": d} for i, d in enumerate(DAYS)], {}, [])
+    dialog = TransformDataDialog(candidate)
+    dialog.resize(1320, 760)
+    dialog.show()
+    app.processEvents()
+    assert dialog._add_step({"op": "transform_column_types", "columns": [["When", "date"]]})
+    return dialog
+
+
+def test_date_filter_menu_in_the_editor_with_real_clicks(app) -> None:
+    dialog = _date_dialog(app)
+    try:
+        info = dialog._build_preview_column_menu(1)
+        for path in ("Date Filters/In the Next…", "Date Filters/In the Previous…", "Date Filters/Year", "Date Filters/Quarter",
+                     "Date Filters/Month", "Date Filters/Week", "Date Filters/Day", "Date Filters/Before…", "Date Filters/Between…"):
+            assert info.action(path).isEnabled(), path
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        year_menu = info.action("Date Filters/Year").menu()
+        assert [a.text() for a in year_menu.actions()] == [pdf.FILTERS[k].label for k in pdf.SUBMENUS["Year"]]
+        info.menu.popup(dialog.preview.mapToGlobal(dialog.preview.rect().center()))
+        app.processEvents()
+        info.menu.grab().save(str(SHOTS / "date_filters_menu.png"))
+        info.menu.hide()
+        submenu = info.action("Date Filters").menu()
+        submenu.popup(dialog.preview.mapToGlobal(dialog.preview.rect().center()))
+        app.processEvents()
+        submenu.grab().save(str(SHOTS / "date_filters_submenu.png"))
+        submenu.hide()
+        with clock.freeze(NOW, 240):
+            info.trigger("Date Filters/Month/This Month")
+            app.processEvents()
+            assert dialog._steps[-1] == {"op": "date_clock_filter", "column": "When", "filter": "current_month", "count": None}
+            assert [r["Id"] for r in dialog._preview_candidate.rows] == ["r0", "r1", "r2", "r3", "r4", "r5"]  # the six December days
+            names = [dialog.step_list.item(i).text() for i in range(dialog.step_list.count())]
+            assert names[-1] == "Filtered Rows"
+            dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+            app.processEvents()
+            assert "Date.IsInCurrentMonth([When])" in dialog.formula_bar.text()
+            dialog.grab().save(str(SHOTS / "date_filter_this_month_after.png"))
+            # Clear Filter now applies to the step (CL-015 context: after a filter)
+            info = dialog._build_preview_column_menu(1)
+            assert info.action("Clear Filter").isEnabled()
+    finally:
+        dialog.reject()
+
+
+def test_in_the_next_dialog_adds_the_step(app) -> None:
+    dialog = _date_dialog(app)
+
+    def answer() -> None:
+        box = dialog._date_clock_dialog
+        box.findChild(QSpinBox, "dateClockFilterCount").setValue(5)
+        box.grab().save(str(SHOTS / "in_the_next_dialog.png"))
+        box.accept()
+
+    try:
+        info = dialog._build_preview_column_menu(1)
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        QTimer.singleShot(200, answer)
+        with clock.freeze(NOW, 240):
+            info.trigger("Date Filters/In the Next…")
+            app.processEvents()
+            assert dialog._steps[-1] == {"op": "date_clock_filter", "column": "When", "filter": "next_n_days", "count": 5}
+            assert [r["Id"] for r in dialog._preview_candidate.rows] == ["r3", "r4"]  # 21 and 23 December
     finally:
         dialog.reject()

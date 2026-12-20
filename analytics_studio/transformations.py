@@ -429,6 +429,7 @@ _STEP_FIELDS: dict[str, set[str]] = {
     "transpose_table": {"op"},
     "reverse_rows": {"op"},
     "column_statistic": {"op", "column", "function"},
+    "date_clock_filter": {"op", "column", "filter", "count"},
     "table_pass_through": {"op"},
 }
 
@@ -527,6 +528,15 @@ def validate_steps(
                 raise TransformationError(f"Transformation step {index} has an unsupported column function.")
             try:
                 step = {**step, "args": _pcc.check_arguments(step["function"], list(step["args"]))}
+            except ValueError as exc:
+                raise TransformationError(f"Transformation step {index}: {exc}") from exc
+        if op == "date_clock_filter":
+            from analytics_studio import pq_date_filters as _pdf
+
+            if not isinstance(step["column"], str) or not step["column"]:
+                raise TransformationError(f"Transformation step {index} needs a column.")
+            try:
+                _pdf.check(step["filter"], step["count"])
             except ValueError as exc:
                 raise TransformationError(f"Transformation step {index}: {exc}") from exc
         if op == "column_statistic":
@@ -1265,7 +1275,7 @@ def validate_steps(
                 selected_columns.add(column)
                 validated_sorts.append({"column": column, "direction": direction})
             step = {**step, "sorts": validated_sorts}
-        elif op not in {"promote_headers", "table_pass_through", "replace_value", "replace_error_values", "transform_column_function", "split_column_by_characters"} and any(
+        elif op not in {"promote_headers", "table_pass_through", "replace_value", "replace_error_values", "transform_column_function", "split_column_by_characters", "date_clock_filter"} and any(
             not isinstance(value, str) for key, value in step.items()
             if not (op == "split_column" and key == "from_end")
         ):
@@ -1607,6 +1617,10 @@ def _apply_transformations(
             continue
         if op == "reverse_rows":
             result.rows = list(reversed(result.rows))  # Table.ReverseRows
+            continue
+        if op == "date_clock_filter":
+            result = _date_clock_filter(result, step, column_types_before(step_index))
+            _check_candidate_limits(result.headers, result.rows)
             continue
         if op == "column_statistic":
             result = _column_statistic(result, step, column_types_before(step_index))
@@ -3478,6 +3492,31 @@ def _add_custom_column(
         notices=candidate.notices,
         source_id=candidate.source_id,
     )
+
+
+def _date_clock_filter(
+    candidate: ImportCandidate, step: dict[str, Any], column_types: dict[str, str],
+) -> ImportCandidate:
+    """UX7.3 D: keep the rows whose date is in the next / previous N units, this year / quarter / month / week, today ...
+
+    The M engine decides (``Table.SelectRows`` with ``Date.IsIn*``, measured in tests/pq_clock_answers.json), with one clock
+    sample for the whole step."""
+    from analytics_studio import pq_date_filters as pdf
+    from analytics_studio.m_script_step import run_m_script
+
+    column = step["column"]
+    if column not in candidate.headers:
+        raise TransformationError(f"Column {column!r} does not exist.")
+    column_type = column_types.get(column, "text")
+    if column_type not in {"date", "datetime"}:
+        raise TransformationError(
+            f"{pdf.FILTERS[step['filter']].label} needs a date or date/time column; column {column!r} is {column_type.replace('_', ' ')}."
+        )
+    script = (
+        'let Source = null, Result = Table.SelectRows(Source, each '
+        f'{pdf.predicate(step["filter"], column, step["count"])}) in Result'
+    )
+    return run_m_script(candidate, script, "Source", column_types)
 
 
 def _column_statistic(

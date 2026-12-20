@@ -101,7 +101,7 @@ from analytics_studio.file_import import (
 from analytics_studio.import_preview_dialog import ImportPreviewTableModel
 from analytics_studio.import_steps import GENERATED_ROW_TOOLTIP, import_display_rows
 from analytics_studio.inline_data import parse_pasted_table, source_from_candidate
-from analytics_studio import pq_column_commands
+from analytics_studio import pq_column_commands, pq_date_filters
 from analytics_studio.power_query_step_names import (
     assign_step_names,
     is_known_power_bi_step,
@@ -11327,6 +11327,8 @@ class TransformDataDialog(QDialog):
                 clause["column"] == column for clause in step["clauses"]
             ):
                 indexes.append(index)
+            elif step["op"] == "date_clock_filter" and step["column"] == column:
+                indexes.append(index)
         return indexes
 
     def _build_preview_column_menu(self, logical_index: int) -> _PreviewColumnMenu:
@@ -11481,12 +11483,10 @@ class TransformDataDialog(QDialog):
             ),
             target=submenu,
         )
-        for label in ("In the Next…", "In the Previous…"):
+        for direction, label in (("next", "In the Next…"), ("previous", "In the Previous…")):  # UX7.3 D
             add(
                 f"Date Filters/{label}",
-                None,
-                enabled=False,
-                tooltip=_NOT_SUPPORTED_YET,
+                lambda direction=direction: self._open_date_clock_dialog(column, direction),
                 target=submenu,
             )
         add(
@@ -11505,14 +11505,46 @@ class TransformDataDialog(QDialog):
             }),
             target=submenu,
         )
-        for label in ("Year", "Quarter", "Month", "Week", "Day"):
-            add(
-                f"Date Filters/{label}",
-                None,
-                enabled=False,
-                tooltip=_NOT_SUPPORTED_YET,
-                target=submenu,
-            )
+        for label, keys in pq_date_filters.SUBMENUS.items():  # UX7.3 D: This / Next / Previous Year, Quarter, Month, Week, Day
+            nested = submenu.addMenu(label)
+            nested.setToolTipsVisible(True)
+            info.register(f"Date Filters/{label}", nested.menuAction())
+            for key in keys:
+                add(
+                    f"Date Filters/{label}/{pq_date_filters.FILTERS[key].label}",
+                    lambda key=key: self._insert_step_after_selection(
+                        {"op": "date_clock_filter", "column": column, "filter": key, "count": None}
+                    ),
+                    target=nested,
+                )
+
+    def _open_date_clock_dialog(self, column: str, direction: str) -> None:
+        """Date Filters > In the Next... / In the Previous...: how many days, weeks, months, quarters or years."""
+        dialog = QDialog(self)
+        dialog.setObjectName("dateClockFilterDialog")
+        word = "Next" if direction == "next" else "Previous"
+        dialog.setWindowTitle(f"In the {word}")
+        layout = QFormLayout(dialog)
+        count_box = QSpinBox(dialog)
+        count_box.setObjectName("dateClockFilterCount")
+        count_box.setRange(1, pq_date_filters.MAX_COUNT)
+        count_box.setValue(1)
+        unit_box = QComboBox(dialog)
+        unit_box.setObjectName("dateClockFilterUnit")
+        for unit in pq_date_filters.UNITS:
+            unit_box.addItem(unit, unit)
+        layout.addRow(f"Show rows in the {word.lower()}", count_box)
+        layout.addRow("Unit", unit_box)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dialog)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addRow(buttons)
+        self._date_clock_dialog = dialog
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._insert_step_after_selection({
+                "op": "date_clock_filter", "column": column,
+                "filter": f"{direction}_n_{unit_box.currentData()}", "count": count_box.value(),
+            })
 
     def _preview_column_menu_position(self, logical_index: int) -> QPoint:
         header = self.preview_header
@@ -14204,6 +14236,8 @@ class TransformDataDialog(QDialog):
                 if step["op"] == "extract_text_by_delimiter"
                 else "Extract Text Between Delimiters"
                 if step["op"] == "extract_text_between_delimiters"
+                else "Filter Rows"
+                if step["op"] == "date_clock_filter"
                 else "Capitalize Each Word"
                 if step["op"] == "proper_case_text"
                 else "Reverse Text"
@@ -14239,6 +14273,10 @@ class TransformDataDialog(QDialog):
                 detail = "rows ↔ columns; original column names are dropped"
             elif step["op"] == "reverse_rows":
                 detail = "the last row becomes the first"
+            elif step["op"] == "date_clock_filter":
+                detail = pq_date_filters.FILTERS[step["filter"]].label + (
+                    f" {step['count']}" if step["count"] is not None else ""
+                ) + " (reads the clock)"
             elif step["op"] == "column_statistic":
                 detail = f"{pq_column_commands.STATISTICS[step['function']].label} of the column; the query becomes one value"
             elif step["op"] in {"remove_sparse_top_rows", "remove_sparse_bottom_rows"}:

@@ -21,6 +21,7 @@ _STEP_NAMES: dict[str, str] = {
     "keep_columns": "Removed Other Columns",
     "rename_column": "Renamed Columns",
     "filter_rows": "Filtered Rows",
+    "date_clock_filter": "Filtered Rows",
     "filter_rows_advanced": "Filtered Rows",
     "add_custom_column": "Added Custom",
     "conditional_column": "Added Conditional Column",

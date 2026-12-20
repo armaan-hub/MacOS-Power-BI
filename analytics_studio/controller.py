@@ -758,6 +758,7 @@ _ROW_ONLY_STEP_OPS = frozenset({
     "keep_duplicates", "remove_blank_rows", "remove_rows_with_errors", "keep_rows_with_errors",
     "remove_top_rows", "remove_bottom_rows", "remove_sparse_top_rows", "remove_sparse_bottom_rows",
     "keep_top_rows", "keep_bottom_rows", "keep_range_rows", "remove_alternate_rows", "reverse_rows",
+    "date_clock_filter",
 })
 # COLFMT1: steps that leave every column they keep with its own data (a column they take away fails the header check).
 _SAME_DATA_STEP_OPS = _ROW_ONLY_STEP_OPS | {"reorder_columns", "keep_columns"}

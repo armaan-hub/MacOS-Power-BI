@@ -1795,6 +1795,11 @@ def _parse_table_call(
             'notList.IsEmpty(List.RemoveMatchingItems(Record.FieldValues(_),{null,""}))'
         ):
             return [{"op": "remove_blank_rows"}]
+        from analytics_studio import pq_date_filters as pdf
+
+        clock_filter = pdf.parse(predicate)
+        if clock_filter is not None:  # UX7.3 D
+            return [{"op": "date_clock_filter", "column": clock_filter[1], "filter": clock_filter[0], "count": clock_filter[2]}]
         return _parse_row_filter(
             predicate, parameter_names=parameter_names, column_types=input_column_types,
             typed_row_literals=typed_row_literals,
@@ -3081,6 +3086,10 @@ def _step_to_m_call(
         )
     if op == "reverse_rows":
         return f"Table.ReverseRows({previous})"
+    if op == "date_clock_filter":
+        from analytics_studio import pq_date_filters as pdf
+
+        return f"Table.SelectRows({previous}, each {pdf.predicate(step['filter'], step['column'], step['count'])})"
     if op == "column_statistic":
         from analytics_studio import pq_column_commands as pcc
 
