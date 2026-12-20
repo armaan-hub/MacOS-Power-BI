@@ -3,6 +3,8 @@ its target column first in the synthetic file, applies the step, closes and appl
 
 from __future__ import annotations
 
+import re
+
 from daily import data
 from daily.core import journey
 from daily.ui import combo_pick, data_view
@@ -173,8 +175,39 @@ def d14(d, ctx):
 
 @journey("D15", "Split Column by Delimiter (comma): two columns", "clean")
 def d15(d, ctx):
-    with ctx.step("split"):
-        ctx.gap("typing a delimiter into the Split Column dialog's editable combo does not reach the field (UX1.5 follow-up, see tools/journeys/j03)")
+    path = ctx.data / "split.csv"
+    pairs = [(f"a{i}", f"b{i}") for i in range(1, 9)]
+    data.write_csv(path, ["Code", "N"], [[f"{a},{b}", str(i)] for i, (a, b) in enumerate(pairs, 1)])
+    dialog = "window=Split Column by Delimiter"
+    with ctx.step("split_dialog_comma"):
+        to_editor(d, path)
+        common.click_tab(d, "Home")
+        select_first(d)
+        menu(d, 2, "Split Column", "By Delimiter...")
+        d.wait("visible", "name=splitDelimiterCombo", timeout=30)
+        def delimiter() -> str | None:
+            found = re.search(r'splitDelimiterCombo value="([^"]*)"', common.text_of(d, dialog))
+            return found.group(1) if found else None
+
+        combo_pick(d, "splitDelimiterCombo", "Semicolon")  # a plain (not editable) combo: the type-ahead picks the entry; away from the default first
+        ctx.check(delimiter() == "Semicolon", f"the delimiter combo shows {delimiter()!r} after choosing Semicolon (input did not reach it)")
+        combo_pick(d, "splitDelimiterCombo", "Comma")
+        ctx.check(delimiter() == "Comma", f"the delimiter combo shows {delimiter()!r}, expected 'Comma'")
+        ctx.shot()
+        d.click("name=splitOkButton")
+        d.wait("gone", "name=splitOkButton", timeout=common.wait_cap(30))
+        d.wait("idle")
+        got = steps(d)
+        ctx.check(any("Split" in s for s in got), f"steps {got}")
+    with ctx.step("two_columns"):
+        apply_close(d)
+        view = data_view(d)
+        ctx.check(len(view.names) == 3 and view.names[2] == "N" and view.names[0].startswith("Code") and view.names[1].startswith("Code"), f"headers {view.names}, expected Code.1, Code.2, N")
+        n = len(view.rows)
+        ctx.check([r[0] for r in view.rows] == [a for a, _ in pairs][:n], f"first part {[r[0] for r in view.rows]}")
+        ctx.check([r[1] for r in view.rows] == [b for _, b in pairs][:n], f"second part {[r[1] for r in view.rows]}")
+        ctx.check(view.total_rows == len(pairs), f"{view.page_range!r}, expected {len(pairs)} rows")
+        ctx.shot()
 
 
 @journey("D16", "Merge Columns with '-'", "clean")
@@ -351,25 +384,30 @@ def d22(d, ctx):
         ctx.check([r[mi] for r in view.rows] == want, f"Month Name {[r[mi] for r in view.rows]} vs {want}")
 
 
-@journey("D23", "Unpivot Other Columns on a month-per-column table", "clean")
+@journey("D23", "Unpivot the month columns of a month-per-column table (Unpivot Columns, three month columns selected)", "clean")
 def d23(d, ctx):
     path = ctx.data / "months.csv"
     items = [f"Item {i}" for i in range(1, 6)]
-    table = [[it, str(i * 10), str(i * 10 + 1), str(i * 10 + 2)] for i, it in enumerate(items, 1)]
-    data.write_csv(path, ["Item", "Jan", "Feb", "Mar"], table)
-    want = [[row[0], month, row[1 + k]] for row in table for k, month in enumerate(["Jan", "Feb", "Mar"])]
-    with ctx.step("unpivot_other_columns"):
+    months = ["Jan", "Feb", "Mar"]
+    table = [[str(i * 10), str(i * 10 + 1), str(i * 10 + 2), it] for i, it in enumerate(items, 1)]  # the month columns come first: only they can be selected with the keyboard
+    data.write_csv(path, months + ["Item"], table)
+    want = [[row[3], month, row[k]] for row in table for k, month in enumerate(months)]
+    with ctx.step("unpivot_selected_month_columns"):
         to_editor(d, path)
         common.click_tab(d, "Transform")
-        select_first(d)  # Item is selected: "other columns" are the three months
-        d.key("down", on="name=powerQueryCommand_unpivot_columns")  # the arrow half of the split button
+        select_first(d)
+        for _ in range(len(months) - 1):
+            d.key("shift+Right", on="name=powerQueryDataPreview")  # extend the selection to Feb, then Mar
         d.wait("idle")
-        if "menu_action:Unpivot Other Columns" not in common.text_of(d):
-            ctx.gap("the Unpivot Columns split button's dropdown (Unpivot Other Columns) cannot be opened: the driver click has no offset to hit the arrow half "
-                    "and the Down key opens no menu")
-        d.click("name=menu_action:Unpivot Other Columns")
+        # The arrow half of the split button (Unpivot Other Columns) cannot be reached: Alt+Down and F4 open no menu, Space presses the main half.
+        # The main half unpivots the selected columns, which here are the three months, so the table is the one Unpivot Other Columns gives.
+        d.key("space", on="name=powerQueryCommand_unpivot_columns")
         d.wait("idle")
-        ctx.check(any("Unpivot" in s for s in steps(d)), f"steps {steps(d)}")
+        got = steps(d)
+        ctx.check(got[-1] == "Unpivoted Columns", f"steps {got}")
+        bar = common.text_of(d, "name=powerQueryFormulaBar")
+        ctx.check('{"Jan", "Feb", "Mar"}' in bar, f"formula bar {bar[:200]!r}, expected the three month columns to be unpivoted")
+        ctx.shot()
         apply_close(d)
     with ctx.step("unpivoted_rows"):
         view = data_view(d)
@@ -377,6 +415,7 @@ def d23(d, ctx):
         ctx.check(view.total_rows == len(want), f"{view.page_range!r}, expected {len(want)} rows")
         got = view.rows
         ctx.check(got == want[:len(got)], f"rows {got[:4]} vs {want[:4]}")
+        ctx.shot()
 
 
 @journey("D24", "Merge Queries (left outer) Orders + Customers, expand one column", "clean")

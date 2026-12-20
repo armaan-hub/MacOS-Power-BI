@@ -138,21 +138,49 @@ def d05(d, ctx):
 
 @journey("D06", "Nested JSON: expand the Record column", "import")
 def d06(d, ctx):
+    from daily.j_clean import apply_close, steps
+    from daily.ui import data_view
     path = ctx.data / "nested.json"
-    data.write_nested_json(path)
-    with ctx.step("open_json"):
+    records = data.write_nested_json(path)
+    with ctx.step("open_json_in_the_editor"):
         d.click("name=ribbonCommandPrimary_data.openPicker")
         d.files(path)
         d.click("name=getDataSource_JSON")
         d.click("name=getDataConnectButton")
         d.wait("idle", timeout=common.wait_cap(30))
-        ctx.shot()
-    with ctx.step("expand_record"):
         if "navigatorTransformDataButton" in common.text_of(d):
             d.click("name=navigatorTransformDataButton")
             d.wait("visible", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
-        ctx.gap("the Expand dialog opens only from the right-click menu of the column header; a right click on the header (class=_PowerQueryProfileHeader) shows no menu to the driver, "
-                "and the header filter menu has no Expand entry")
+        ctx.shot()
+    with ctx.step("expand_record"):
+        # The expand icon of a Record column sits inside the column header, 23 px left of its filter button; the driver clicks the centre of a widget.
+        # So the header is made one row high (Column Quality and Column Profile off) and the editor window 1522 px wide: then the centre of the header
+        # strip (548 px from its left edge) is the centre of the third column's expand icon (537..559), and a real left click on the strip opens the dialog.
+        d.resize(1522, 800, target="window=nested - Power Query Editor")
+        d.wait("idle")
+        common.click_tab(d, "View")
+        for name in ("Column Quality", "Column Profile"):
+            d.click(f"text={name} index=0")
+            d.wait("idle")
+        d.click("class=_PowerQueryProfileHeader")
+        d.wait("visible", "name=expandNestedOkButton", timeout=30)
+        fields = common.row_labels(common.text_of(d, "name=expandFieldList"))
+        ctx.check({"city", "score"} <= set(fields), f"the Expand dialog lists {fields}, expected the fields city and score of the record")
+        ctx.shot()
+        d.click("name=expandNestedOkButton")
+        d.wait("gone", "name=expandNestedOkButton", timeout=common.wait_cap(30))
+        d.wait("idle")
+        got = steps(d)
+        ctx.check(any(step.startswith("Expanded") for step in got), f"steps {got}")
+        common.click_tab(d, "Home")
+        apply_close(d)
+    with ctx.step("expanded_columns_and_values"):
+        view = data_view(d)
+        ctx.check(view.names == ["id", "name", "info.city", "info.score"], f"headers {view.names}, expected id, name, info.city, info.score")
+        want = [[str(r["id"]), r["name"], r["info"]["city"], str(r["info"]["score"])] for r in records]
+        ctx.check(view.total_rows == len(want), f"{view.page_range!r}, expected {len(want)} rows")
+        ctx.check(view.rows == want[:len(view.rows)], f"rows {view.rows[:3]} vs {want[:3]}")
+        ctx.shot()
 
 
 @journey("D07", "SQLite, two tables ticked: both tables, right row counts", "import")
