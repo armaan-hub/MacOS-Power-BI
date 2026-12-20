@@ -952,3 +952,90 @@ tooltips, button slicer, field and what-if parameters (P6), DAX query view / TMD
 ODBC), the 11 placeholder and 8 absent visuals, Column From Examples, Invoke Custom Function, Duration type and Age, DAX tail (E7: 70 known wrong values,
 35,528 refused), Linux run (E12), the old `/Users/armaan/Power BI tool` working tree (E8, user's folder, not touched), and every row OPEN_ITEMS.md still
 lists after UX7.9.
+
+## 19. Stage UX8: journeys that measure what UX7 built, the open defects behind the failing journeys, then report page tooltips and bookmarks (plan 13.252, Team-Planner, 2026-12-21)
+Input: UX7 closed 2026-12-21 00:20 (all 9 tasks merged, GitHub main = fix37 `798c21fe`); the user: no gap between stages, no step ends in a question.
+Facts this plan starts from (read on fix37 with `git show` / `git grep`, and in briefs/queue_run_ux7.log, UX7_USER_CHECKLIST.md, briefs/UX7_8_compare.md):
+- Core journeys 35/43 (81.4 %) on source and frozen app, unchanged since UX7.2. The 8 FAIL: D06, D15, D23, D37 (driver gaps), D27, D35, D38 (app
+  defects), D34 (no Total row for plain number columns; the UX7.2 Total row was taken out because its default is unmeasured, NEEDS-PBI-CHECK).
+  The 43 journeys predate UX7.3-UX7.8, so about 30 new features are not measured by the percent.
+- UX7.8 had 0 app fixes and 7 expectation changes. UX7.9 printed its RESULT line with placeholders (P/43, Q/43, "a OPEN", "<path or failed>").
+- OPEN_ITEMS.md: 139 rows: OPEN 77, NEEDS-PBI-CHECK 31, FIXED 27, DECIDED-KEEP 4.
+- Chart sweep 22 GAP = 18 `blank_label` S05 rows (CG-005, DECIDED-KEEP: locked BLANK1 tests), pie_S01 data_labels (CG-015: the check counts value labels
+  only), table_S13 + matrix_S13 resize (CG-016), slicer_S03 date slicer default style (CG-012, default unmeasured). So only 3 of 22 are real app work.
+- Clean sweep 5 MISSING: Standard > Percentage, Percent Of (NEEDS-PBI-CHECK OI-044), Date group Age / Week of Month / Start-End of Week / End of Day,
+  Duration group, Invoke Custom Function. Measured answers exist (`git grep -l -F <fn> fix37 -- 'tests/*answers*.json'`): Date.WeekOfMonth 2 files,
+  Date.StartOfWeek 3, Date.EndOfWeek 2, Date.EndOfDay 1, Duration.Days 5, Duration.Hours 2, Duration.Minutes 1, Duration.Seconds 1, Duration.TotalHours 4,
+  Duration.TotalSeconds 2, Duration.TotalDays 2, Json.Document 7, `#duration` 24; NOT measured: Date.StartOfDay 0, Duration.TotalMinutes 0, the Age
+  formula (`DateTime.LocalNow() -` 0 hits). The M engine has a duration value and `Duration.Type` (m_engine/column_types.py :35, :372); the app's Change
+  Type menu keeps Duration greyed (OI-047).
+- The driver's server is inside the app (`analytics_studio/drive/actions.py`, `cmd_click` takes no offset, there is no hover command). So D37 (click one
+  bar) and any hover test need an app-file change, which means a full gate. UX8.1 stays tools-only; the server part moves to UX8.2.
+- List C, checked with `git grep -i` on fix37 analytics_studio: button slicer 0 hits; report page tooltips 0 (a Tooltips WELL exists, no tooltip page);
+  Bookmarks, Selection pane, Sync slicers = ribbon labels with `available: false` (Main.qml ~:792); Q&A = a disabled ribbon entry and a gallery tile
+  with a "not available" message (Main.qml :768, :1338, :5094).
+
+### 19.1 Tasks, budgets, deadlines (if the queue starts 2026-12-21 01:00 +04 and each task uses its full budget; a late start shifts every row)
+| Task | What the user will see | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|
+| UX8.1 Journeys measure UX7's work (tools only, no gate) | core-N: 15 new core journeys D44-D58 for the UX7 features; driver gaps D06, D15, D23 closed in the client where possible; two numbers core-43 and core-N | 2 h | Dec 21 01:00 | 03:00 | D06 (header right-click), D58 and D54 written as "not written" OI rows |
+| UX8.2 Defects behind the failing journeys | a chart over a relationship (D27); "Amount > 100" filters as a number (D38); Totals switch on matrix and table (D35, D34 flow); driver point click + hover (D37) | 3 h | 03:00 | 06:00 | OI-039 / OI-023 Navigator and Expand dialog, table Totals switch |
+| UX8.3 Cleaning rows still MISSING | Week of Month, Start / End of Week, End of Day; Duration type and the Duration group; Transform > JSON; Invoke Custom Function | 2.5 h | 06:00 | 08:30 | Invoke Custom Function, Duration group (keep the type) |
+| UX8.4 Chart rows still open | saved Small multiples reopens split (OI-019); a 250 tick no longer reads 0.3K (OI-020); table / matrix resize (CG-016); clipped aggregation combo and tile label (OI-091, OI-079); treemap labels (OI-062); Between slicer handles (OI-021); `order` rows honest (OI-088) | 2.5 h | 08:30 | 11:00 | OI-062, OI-021, OI-061 tests |
+| UX8.5 Report page tooltips (P5, list C) | a Tooltip page; hover a bar shows that page filtered to the bar | 2.5 h | 11:00 | 13:30 | Auto matching by Tooltip fields (NEEDS-PBI-CHECK anyway), store path values |
+| UX8.6 Bookmarks + Selection pane (P4, list C) | View > Bookmarks: add, rename, update, delete, apply (page, slicers, filters, hidden visuals); Selection pane hides visuals | 3 h | 13:30 | 16:30 | rename / reorder, Selection pane layer order |
+| UX8.7 Sweeps + all journeys re-run, honest counts | counts with app fixes and expectation changes apart; N/A and new UNCHECKED rows read once; CRASH / regression fixes only | 2.5 h | 16:30 | 19:00 | UI chart pass |
+| UX8.8 Close-out, .dmg, frozen journeys, check list (RESULT: REPLAN) | fresh .dmg; both journey numbers on source and packaged app (filled numbers only); UX8_USER_CHECKLIST.md with the re-accepted baselines | 2 h | 19:00 | 21:00 | frozen j01-j08 run |
+Total 20 h of budget (UX7 used about 11 h of 27.5 h, so the real end is likely near Dec 21 12:00 (guess)). 8 tasks, not 9: the ninth slot would have
+been a third feature, and none of the candidates is worth it (19.3 item 5). If UX8.1-UX8.3 overrun: cut UX8.6 first, then UX8.5; never cut UX8.1,
+UX8.2, UX8.7, UX8.8; never extend a task. Gates PARITY_WORKERS=6 PARITY_REPLAY_WORKERS=4, alone; no step runs two gates or a gate beside journeys.
+
+### 19.2 What counts as progress in UX8 (rule 6)
+- Progress = a journey or sweep row that moves to PASS because an APP commit changed (named by hash), or a new feature row that PASSes with plain-Python values.
+- Not progress, listed apart: driver fixes (a journey that was FAIL "driver gap" and now runs measures the app for the first time: report it as
+  "newly measured", PASS or FAIL); added journey steps (D34 / D35 turn Totals on, an added step = expectation change); the CG-015 check widening; the
+  OI-088 relabel N/A -> UNCHECKED (makes the count more honest, lowers PASS-like rows); the 15 new journeys themselves (core-N is a new denominator).
+- Both numbers in every record: core-43 (comparable with UX7: 35/43) and core-N (D01-D58).
+
+### 19.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+1. New core journeys D44-D58 (15, fixed list): D44 Transform > Statistics > Average, D45 Reverse Rows, D46 Date Filters > Year, D47 Change Type Fixed
+   decimal number + Percentage, D48 Trend line on a column chart, D49 combo secondary axis, D50 waterfall Breakdown, D51 treemap Legend, D52 drill on
+   a pie (Date in Legend), D53 table colour Rules + Icons, D54 table header click sort, D55 Card (new) with three tiles, D56 Multi-row card by Region
+   (= F01 code, now core), D57 drill through to a detail page and Back (= F02 code, now core), D58 slicer Format pane Single select. A journey the
+   driver cannot drive offscreen FAILs "driver gap" like D06 (it is not dropped; the list is frozen for the stage). F01 and F02 keep running as
+   aliases so UX7's feature numbers stay comparable; new feature journeys start at F03.
+2. Driver gaps: D06, D15, D23 are fixed in the client (tools/) where the existing commands (click with modifiers / button, type into the inner
+   field, key on a named item) reach the widget with real input. Never call the app's Python to skip the user's step (a journey that does is a
+   MUST in the review). What needs the server (point click with an offset, hover) is UX8.2 Part A with its gate.
+3. D34 and D35: build a Totals switch (matrix: Row subtotals and Column subtotals; table: Totals) in the Format pane, total value = the measure over
+   the filter (for Sum = plain-Python sum). DEFAULTS stay as today (table plain columns: off; matrix: off) so old projects and screens do not change;
+   the Power BI default is the existing NEEDS-PBI-CHECK row J-D34 plus a new one for the matrix. The journeys D34 / D35 gain one step "turn Totals on"
+   (expectation change, Thinker signs; counted apart).
+4. Parked, not coded (NEEDS-PBI-CHECK): OI-050 Percentage / Fixed decimal exact ties, OI-044 Percentage and Percent Of, Age (formula unmeasured),
+   Date.StartOfDay, Duration.TotalMinutes, CH-013 / OI-064 ranked ribbon bands (whether bands cross is unmeasured; a "rank" order is an order), CG-012
+   date slicer default style, OI-088 default sort per type. The brief asked for "ribbon trend OI-064/CH-013" and "Percentage exactness OI-050": both
+   are NEEDS-PBI-CHECK rows, so coding them would break rule 4; they stay parked and the plan says so.
+5. List C picks: report page tooltips (UX8.5) and bookmarks + selection pane (UX8.6). Not picked: button slicer (the UX6.5 Tile slicer style already
+   gives buttons; a new visual type for the same job is low value), Q&A visual (natural-language parsing; not cheap), key influencers (out of scope).
+   The UX7 reason against tooltip pages (hover not reliable offscreen) is gone: UX7.5 tested header-on-hover with a real mouse move offscreen, and
+   UX8.2 adds a driver hover.
+6. Coder: Sonnet fixer from round 1 (UX8 assumption of the 2026-12-16 user decision; the user may revert by a head NOTE). HARD STOP of
+   RUNNER_PROCEDURE.md by reference in every brief: no round 3 unless a failing gate test or a crash blocks the merge.
+7. Gate: full gate when analytics_studio/ or packaging/ changes (UX8.2-UX8.6, UX8.7 only if it fixes app code); no gate for UX8.1, UX8.7 without
+   fixes, UX8.8 (tools, tests and docs only; the UX6.8 rule, unchanged). D-A, D-B, D-C are not approved and not planned on.
+8. Status page: Runners BUILD it (about 1 min) and do not try to publish (headless publish failed every time in UX7); the head publishes.
+9. The .dmg is built once, in UX8.8. No user-reported defect is queued; if the head adds one, its NOTE asks for a build after that task (rule 2).
+
+### 19.4 Strongest objection and answer
+Objection: 15 new journeys written by the team for features the team just built will mostly pass, so core-N will jump (perhaps to about 85 % (guess))
+without the product getting better; it looks like progress made by changing the measure. Answer: true, so (a) core-43 stays the comparable number and
+is quoted first; (b) the new journeys are written by UX8.1 before any UX8 app change, and their first result is the baseline, not a gain; (c) their
+expected values come from plain Python on the synthetic rows, so a wrong value fails; (d) "newly measured" and expectation changes are listed apart
+(19.2). Second objection: UX8.2 bundles four defects plus a driver change in 3 h. Answer: each part is small and independently cut-able, ordered by
+how many journeys it unblocks (D37 + D27 + D38 + D35); the cut list drops the table Totals switch and the two dialog SHOULDs first.
+
+### 19.5 Open list carried (not planned in UX8)
+UX6.P Power BI answer check (VM not cleared; 31+ NEEDS-PBI-CHECK rows are its input), sync slicers, button slicer, Q&A, field and what-if parameters (P6),
+DAX query view / TMDL (P7), .pbix (P8, decide only), more connectors, the 11 placeholder and 8 absent visuals, Column From Examples, Age, DAX tail (E7),
+Linux run (E12), the old `/Users/armaan/Power BI tool` working tree (E8, not touched), OI-085 / OI-086 table and map click cross-filter, and every row
+OPEN_ITEMS.md still lists after UX8.8.
