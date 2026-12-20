@@ -68,3 +68,4 @@ New defects from the UX4.8 review:
 
 ## UX6.8 final sweep (2026-12-20)
 ui_screenshots on the UX6 code, dark and light: low_contrast 0, clipped_text 0, missing_icon 0, disabled_without_reason 0, no_default_button 0 (same as UX4.8; low_contrast_disabled 15 unchanged). Chart UI run: 121 renders, serious findings 6 (UX4.8: 10): well_missing 4, one_colour_for_many_series 2. The two one_colour rows were scatter S1 with a Legend field: since UX6.1 CG-010 a scatter has one point per Details/Legend value, so the four dots were below the colour tool's pixel floor; the PNG shows four colours. The tool combo S1 now adds Details = OrderDate (like journey j06), serious findings for scatter 0. No threshold was changed.
+Open (UX6.8 Thinker SHOULD): the dark and light screenshots of ui_screenshots are pixel-identical (0.0% difference on all 56 screens, as in UX4.8): the app has one light theme, so the "dark" counts do not test a dark palette.
