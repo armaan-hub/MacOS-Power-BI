@@ -1,0 +1,229 @@
+"""D01-D09: import and refresh."""
+
+from __future__ import annotations
+
+from daily import data
+from daily.core import journey
+from daily.ui import add_visual, card_texts, data_view, goto, load_file, parse_number
+from journeys import common
+
+
+def _refresh(d) -> None:
+    common.click_named(d, "ribbonTab_Home")
+    d.click("name=ribbonCommand_data.refresh")
+    d.wait("idle", timeout=common.wait_cap(60))
+
+
+def _steps(d) -> list[str]:
+    pane = common.text_of(d, "name=powerQueryAppliedStepsPane")
+    return [] if "powerQueryStepsEmptyState" in pane else common.row_labels(pane)
+
+
+def _close_apply(d) -> None:
+    common.click_tab(d, "Home")
+    d.click("name=powerQueryCloseApplyButton")
+    d.wait("gone", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
+    d.wait("idle")
+
+
+@journey("D01", "CSV (comma, 200 rows): Load gives typed columns", "import")
+def d01(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    with ctx.step("load"):
+        load_file(d, path)
+        view = data_view(d)
+        ctx.check(view.total_rows == 200, f"Data view says {view.page_range!r}/{view.info!r}, expected 200 rows")
+        ctx.shot()
+    with ctx.step("types"):
+        view = data_view(d)
+        types = view.types()
+        ctx.check(types.get("Amount") in ("Whole number", "Decimal number", "Fixed decimal number"),
+                  f"Amount is typed {types.get('Amount')!r}, expected a number type")
+        ctx.check(types.get("OrderDate") == "Date", f"OrderDate is typed {types.get('OrderDate')!r}, expected Date")
+        ctx.check(view.names == data.ORDER_HEADER, f"headers {view.names}")
+        first = view.rows[0]
+        ctx.check(first[:1] == [rows[0][0]] and first[-1] == rows[0][-1], f"first row {first} vs {rows[0]}")
+
+
+@journey("D02", "CSV with semicolons and a BOM: clean steps and headers", "import")
+def d02(d, ctx):
+    path = ctx.data / "semi.csv"
+    rows = data.write_semicolon_bom_csv(path)
+    with ctx.step("transform_steps"):
+        common.open_csv(d, path)
+        d.click("name=navigatorTransformDataButton")
+        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
+        steps = _steps(d)
+        for want in ("Source", "Promoted Headers", "Changed Type"):
+            ctx.check(want in steps, f"applied steps {steps} lack {want!r}")
+        ctx.shot()
+    with ctx.step("clean_headers"):
+        _close_apply(d)
+        view = data_view(d)
+        ctx.check(view.names == ["Item", "Amount", "Day"], f"headers {view.names!r} (BOM or delimiter not handled)")
+        ctx.check(view.total_rows == len(rows), f"{view.page_range!r}, expected {len(rows)} rows")
+
+
+@journey("D03", "Excel with two sheets ticked: two tables, right row counts", "import")
+def d03(d, ctx):
+    path = ctx.data / "book.xlsx"
+    shape = data.write_xlsx_two_sheets_and_table(path)
+    with ctx.step("navigator"):
+        common.open_excel(d, path)
+        d.click("name=navigatorSelectMultiple")
+        text = common.text_of(d, "name=navigatorTree")
+        ctx.check(common.row_present(text, "Alpha") and common.row_present(text, "Beta"), f"sheets not listed: {text[:300]}")
+        label = next((r for r in common.row_labels(text) if r.startswith("book.xlsx")), None)
+        ctx.check(label is not None, f"no book row in {common.row_labels(text)}")
+        for sheet in ("Alpha", "Beta"):
+            d.click(f"name=navigatorTree item={label}/{sheet} part=check")
+            d.wait("idle")
+        ctx.shot("name=navigatorTree")
+    with ctx.step("load_two"):
+        d.click("name=navigatorLoadButton")
+        d.wait("idle", timeout=common.wait_cap(30))
+        goto(d, "Report")
+        text = common.text_of(d)
+        ctx.check("fieldTable_Alpha" in text and "fieldTable_Beta" in text, "two tables missing in the field list")
+    for sheet in ("Alpha", "Beta"):
+        with ctx.step(f"rows_{sheet}"):
+            view = data_view(d, sheet)
+            ctx.check(view.total_rows == shape[sheet][1], f"{sheet}: {view.page_range!r}, expected {shape[sheet][1]} rows")
+
+
+@journey("D04", "Excel Table object in the Navigator: header from the Table", "import")
+def d04(d, ctx):
+    path = ctx.data / "book.xlsx"
+    shape = data.write_xlsx_two_sheets_and_table(path)
+    with ctx.step("table_listed"):
+        common.open_excel(d, path)
+        text = common.text_of(d, "name=navigatorTree")
+        ctx.check(common.row_present(text, "Facts"), f"the Excel Table 'Facts' is not in the Navigator: {common.row_labels(text)}")
+    with ctx.step("load_table"):
+        label = next(r for r in common.row_labels(common.text_of(d, "name=navigatorTree")) if r.startswith("book.xlsx"))
+        d.click(f"name=navigatorTree item={label}/Facts")
+        d.wait("idle")
+        d.click("name=navigatorLoadButton")
+        d.wait("idle", timeout=common.wait_cap(30))
+        view = data_view(d, "Facts")
+        ctx.check(view.names == shape["Facts"][0], f"headers {view.names}, expected {shape['Facts'][0]}")
+        ctx.check(view.total_rows == shape["Facts"][1], f"{view.page_range!r}, expected {shape['Facts'][1]} rows")
+
+
+@journey("D05", "Folder of 3 CSVs: Combine Files gives one table", "import")
+def d05(d, ctx):
+    folder = ctx.data / "parts"
+    rows = data.write_folder_of_csvs(folder)
+    with ctx.step("combine"):
+        d.click("name=ribbonCommandPrimary_data.openPicker")
+        d.files(folder)
+        d.click("name=getDataSource_Folder")
+        d.click("name=getDataConnectButton")
+        d.wait("idle", timeout=common.wait_cap(30))
+        d.click("text=Preview combined data")
+        d.wait("idle", timeout=common.wait_cap(60))
+        d.click("window=Combine files from folder text=Load")
+        d.wait("idle", timeout=common.wait_cap(60))
+        ctx.shot()
+    with ctx.step("one_table_rows_and_source_name"):
+        text = common.text_of(d)
+        if "navigatorLoadButton" in text:
+            d.click("name=navigatorLoadButton")
+            d.wait("idle", timeout=common.wait_cap(30))
+        view = data_view(d)
+        ctx.check(view.total_rows == len(rows), f"{view.page_range!r}, expected {len(rows)} rows")
+        ctx.check("Source.Name" in view.names, f"no Source.Name column in {view.names}")
+
+
+@journey("D06", "Nested JSON: expand the Record column", "import")
+def d06(d, ctx):
+    path = ctx.data / "nested.json"
+    data.write_nested_json(path)
+    with ctx.step("open_json"):
+        d.click("name=ribbonCommandPrimary_data.openPicker")
+        d.files(path)
+        d.click("name=getDataSource_JSON")
+        d.click("name=getDataConnectButton")
+        d.wait("idle", timeout=common.wait_cap(30))
+        ctx.shot()
+    with ctx.step("expand_record"):
+        if "navigatorTransformDataButton" in common.text_of(d):
+            d.click("name=navigatorTransformDataButton")
+            d.wait("visible", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
+        ctx.gap("the expand button in the preview header of the Record column has no objectName, and the preview exposes only its first column")
+
+
+@journey("D07", "SQLite, two tables ticked: both tables, right row counts", "import")
+def d07(d, ctx):
+    path = ctx.data / "app.sqlite"
+    counts = data.write_sqlite(path)
+    with ctx.step("navigator"):
+        d.click("name=ribbonCommandPrimary_data.openPicker")
+        d.files(path)
+        d.click("name=getDataSource_SQLite database")
+        d.click("name=getDataConnectButton")
+        d.wait("visible", "name=navigatorTree", timeout=common.wait_cap(60))
+        text = common.text_of(d, "name=navigatorTree")
+        for name in counts:
+            ctx.check(common.row_present(text, name), f"{name} not in {common.row_labels(text)}")
+    with ctx.step("load_both"):
+        d.click("name=navigatorSelectMultiple")
+        label = next(r for r in common.row_labels(common.text_of(d, "name=navigatorTree")) if r.startswith("app.sqlite"))
+        for name in counts:
+            d.click(f"name=navigatorTree item={label}/{name} part=check")
+            d.wait("idle")
+        d.click("name=navigatorLoadButton")
+        d.wait("idle", timeout=common.wait_cap(30))
+        for name, n in counts.items():
+            view = data_view(d, name)
+            ctx.check(view.total_rows == n, f"{name}: {view.page_range!r}, expected {n}")
+
+
+@journey("D08", "CSV gets 5 more rows: Refresh gives 205 rows and the new total", "import")
+def d08(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    with ctx.step("load_and_card"):
+        load_file(d, path)
+        add_visual(d, "card", {"Fields": "Amount"}, "orders")
+        goto(d, "Report")
+        want = sum(int(v) for v in data.col(rows, "Amount"))
+        got = [parse_number(t) for t in card_texts(d)]
+        ctx.check(got and abs(got[0] - want) < 1, f"card {card_texts(d)} vs plain sum {want}")
+    more = rows + data.orders(5, seed=99, start_id=201)
+    data.write_csv(path, data.ORDER_HEADER, more)
+    with ctx.step("refresh_total"):
+        _refresh(d)
+        view = data_view(d)
+        ctx.check(view.total_rows == 205, f"{view.page_range!r}, expected 205 rows")
+        goto(d, "Report")
+        want = sum(int(v) for v in data.col(more, "Amount"))
+        got = [parse_number(t) for t in card_texts(d)]
+        ctx.check(got and abs(got[0] - want) < 1, f"card {card_texts(d)} vs new plain sum {want}")
+        ctx.shot()
+
+
+@journey("D09", "Column renamed on disk: Refresh shows the error, last good data stays", "import")
+def d09(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    with ctx.step("load"):
+        load_file(d, path)
+    renamed = ["OrderId", "CustomerId", "Region", "Product", "Qty", "Price", "AmountRenamed", "OrderDate"]
+    data.write_csv(path, renamed, rows)
+    with ctx.step("refresh_error"):
+        _refresh(d)
+        text = common.text_of(d)
+        ctx.shot()
+        ctx.check("Could not refresh" in text and "Amount" in text, "no visible error text naming the missing column after Refresh")
+    with ctx.step("last_good_data_stays"):
+        goto(d, "Data")
+        d.wait("idle", timeout=10)
+        if "dataViewWorkspace" not in common.text_of(d):
+            goto(d, "Data")  # a second click, in case the first only dismissed the banner
+            d.wait("idle", timeout=10)
+        ctx.check("dataViewWorkspace" in common.text_of(d),
+                  "the Data view cannot be opened after the failed refresh (two clicks on the Data button)")
+        view = data_view(d)
+        ctx.check(view.total_rows == 200 and "Amount" in view.names, f"data changed: {view.page_range!r} {view.names}")

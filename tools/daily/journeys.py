@@ -1,0 +1,6 @@
+"""Registers the journeys D01..D43 (each module registers its own)."""
+
+from daily import j_import  # noqa: F401
+from daily import j_clean  # noqa: F401
+from daily import j_model  # noqa: F401
+from daily import j_report  # noqa: F401

@@ -1,0 +1,159 @@
+"""Daily-use journeys: 43 core user goals driven through the real app, one fresh app per journey (UX7.1).
+
+    PYTHONPATH=. python3 tools/daily_journeys.py --out <dir> [--only D01,D07] [--palettes light] [--app <.app>] [--jobs 3]
+
+Checks read the driver text and compare it with values computed in plain Python from the synthetic rows the journey wrote.
+There are no pixel baselines and no --accept. The last line is `DAILY JOURNEYS: core P/43 (X %) PASS, F FAIL, out <dir>`;
+the percent is the result, not a gate: the exit code is 0 (2 for a usage error). <out>/report.json lists every journey.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import signal
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any, Callable
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT))
+
+from daily import core  # noqa: E402
+
+MAX_JOBS = 4
+
+
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", required=True, help="run folder (PNGs, report.json; never inside the repository)")
+    parser.add_argument("--only", help="comma separated journey ids, e.g. D01,D07")
+    parser.add_argument("--palettes", default="light", help="comma separated: light, dark (default light)")
+    parser.add_argument("--app", help="path to a .app bundle or a python interpreter (the frozen app)")
+    parser.add_argument("--jobs", type=int, default=3, help=f"parallel app processes (default 3, max {MAX_JOBS})")
+    return parser.parse_args(argv)
+
+
+def usage_error(ns: argparse.Namespace) -> str | None:
+    if not 1 <= ns.jobs <= MAX_JOBS:
+        return f"--jobs must be 1..{MAX_JOBS} (memory), not {ns.jobs}"
+    bad = [p for p in ns.palettes.split(",") if p.strip() not in ("light", "dark")]
+    if bad:
+        return f"unknown palette {bad}; use light or dark"
+    if Path(ns.out).resolve().is_relative_to(ROOT):
+        return "the run folder may not be inside the repository"
+    return None
+
+
+def select(only: str | None, registry: dict[str, core.Journey]) -> list[core.Journey]:
+    if not only:
+        return [registry[key] for key in sorted(registry)]
+    wanted = [part.strip().upper() for part in only.split(",") if part.strip()]
+    unknown = [w for w in wanted if w not in registry]
+    if unknown:
+        raise KeyError(f"unknown journey id {unknown}")
+    return [registry[w] for w in wanted]
+
+
+def run_journey(j: core.Journey, palette: str, out: Path, app: str | None, timeout: float = core.WATCHDOG_S,
+                driver_factory: Callable[..., Any] | None = None) -> dict[str, Any]:
+    """One journey in one fresh app process; the row is PASS/FAIL, never an exception."""
+    from studio_drive import StudioDriver
+
+    data = Path(tempfile.mkdtemp(prefix=f"daily_{j.id}_"))
+    ctx = core.Ctx(jid=j.id, palette=palette, data=data, out=out)
+    factory = driver_factory or StudioDriver
+    driver = factory(palette=palette, app=app, out=out / "driver" / j.id, session=out / "driver" / j.id / "session.json")
+    ctx.driver = driver
+    state = {"timed_out": False}
+
+    def kill() -> None:
+        state["timed_out"] = True
+        session = getattr(driver, "session", None)
+        if session:
+            try:
+                os.kill(session["pid"], signal.SIGKILL)
+            except OSError:
+                pass
+
+    watchdog = threading.Timer(timeout, kill)
+    started = time.monotonic()
+    row: dict[str, Any]
+    try:
+        driver.start()
+        watchdog.start()
+        j.fn(driver, ctx)
+        row = core.report_row(j, "PASS", ctx)
+    except Exception as exc:
+        reason = ctx.reason or (str(exc) if isinstance(exc, (core.DriverGap, AssertionError))
+                                else f"{type(exc).__name__}: {exc}")
+        if state["timed_out"]:
+            reason = f"watchdog: journey ran longer than {timeout:g} s ({reason})"
+        row = core.report_row(j, "FAIL", ctx, reason)
+        if ctx.failing_step is None:
+            row["failing_step"] = ctx.steps[-1]["step"] if ctx.steps else "start"
+    finally:
+        watchdog.cancel()
+        try:
+            driver.stop()
+        except Exception:
+            pass
+        shutil.rmtree(data, ignore_errors=True)
+    row["seconds"] = round(time.monotonic() - started, 1)
+    return row
+
+
+def run_all(jobs: list[core.Journey], palettes: list[str], out: Path, app: str | None, workers: int,
+            runner: Callable[..., dict[str, Any]] = run_journey) -> list[dict[str, Any]]:
+    tasks = [(j, p) for j in jobs for p in palettes]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(runner, j, p, out, app) for j, p in tasks]
+        rows = []
+        for (j, p), future in zip(tasks, futures):
+            row = future.result()
+            row["palette"] = p
+            print(f"{j.id} {row['status']} {j.title}" + (f" [{row['reason']}]" if row["reason"] else ""), flush=True)
+            rows.append(row)
+    return rows
+
+
+def write_report(out: Path, rows: list[dict[str, Any]]) -> str:
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "report.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    passed = sum(1 for r in rows if r["status"] == "PASS")
+    return core.summary_line(passed, len(rows) - passed, len(rows), out)
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        ns = parse_args(argv)
+    except SystemExit:
+        return 2
+    error = usage_error(ns)
+    if error:
+        print(error, file=sys.stderr)
+        return 2
+    import daily.journeys  # noqa: F401  (registers D01..D43)
+
+    try:
+        jobs = select(ns.only, core.REGISTRY)
+    except KeyError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    out = Path(ns.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    palettes = [p.strip() for p in ns.palettes.split(",") if p.strip()]
+    rows = run_all(jobs, palettes, out, ns.app, ns.jobs)
+    print(write_report(out, rows))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

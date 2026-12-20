@@ -1,0 +1,141 @@
+"""UX7.1: the daily-journeys runner (arguments, report shape, a passing and a failing fake journey, percent maths).
+No app run: a fake driver stands in for the real one."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT))
+
+import daily_journeys  # noqa: E402
+from daily import core  # noqa: E402
+
+
+class FakeDriver:
+    def __init__(self, **kwargs) -> None:
+        self.session = None
+        self.shots: list[Path] = []
+
+    def start(self):
+        return {}
+
+    def stop(self):
+        return {}
+
+    def shot(self, path, target=None):
+        Path(path).write_bytes(b"png")
+        self.shots.append(Path(path))
+
+
+def fake_journey(jid: str, fn) -> core.Journey:
+    return core.Journey(jid, f"fake {jid}", "test", fn)
+
+
+def run_fake(j: core.Journey, tmp_path: Path) -> dict:
+    return daily_journeys.run_journey(j, "light", tmp_path, None, driver_factory=FakeDriver)
+
+
+def test_percent_maths():
+    assert core.percent(43, 43) == 100.0
+    assert core.percent(0, 43) == 0.0
+    assert core.percent(31, 43) == 72.1
+    assert core.percent(0, 0) == 0.0
+    assert core.summary_line(31, 12, 43, "/x") == "DAILY JOURNEYS: core 31/43 (72.1 %) PASS, 12 FAIL, out /x"
+
+
+def test_parse_args_defaults_and_limits(tmp_path):
+    ns = daily_journeys.parse_args(["--out", str(tmp_path)])
+    assert (ns.jobs, ns.palettes, ns.only, ns.app) == (3, "light", None, None)
+    assert daily_journeys.usage_error(ns) is None
+    too_many = daily_journeys.parse_args(["--out", str(tmp_path), "--jobs", "5"])
+    assert "--jobs" in daily_journeys.usage_error(too_many)
+    inside = daily_journeys.parse_args(["--out", str(ROOT / "x")])
+    assert "repository" in daily_journeys.usage_error(inside)
+    bad = daily_journeys.parse_args(["--out", str(tmp_path), "--palettes", "blue"])
+    assert "palette" in daily_journeys.usage_error(bad)
+
+
+def test_main_usage_errors_exit_2(tmp_path):
+    assert daily_journeys.main(["--out", str(tmp_path), "--jobs", "9"]) == 2
+    assert daily_journeys.main(["--out", str(tmp_path), "--only", "D99"]) == 2
+    assert daily_journeys.main([]) == 2
+
+
+def test_select_only():
+    registry = {"D01": fake_journey("D01", None), "D02": fake_journey("D02", None), "D07": fake_journey("D07", None)}
+    assert [j.id for j in daily_journeys.select("d07,D01", registry)] == ["D07", "D01"]
+    assert [j.id for j in daily_journeys.select(None, registry)] == ["D01", "D02", "D07"]
+    with pytest.raises(KeyError):
+        daily_journeys.select("D03", registry)
+
+
+def test_passing_journey(tmp_path):
+    def ok(d, ctx):
+        with ctx.step("first"):
+            ctx.check(True, "never")
+            ctx.shot()
+
+    row = run_fake(fake_journey("D90", ok), tmp_path)
+    assert row["status"] == "PASS" and row["reason"] == "" and row["failing_step"] is None
+    assert row["pngs"] == [str(tmp_path / "D90_first.png")] and Path(row["pngs"][0]).exists()
+
+
+def test_failing_journey_names_step_and_reason(tmp_path):
+    def bad(d, ctx):
+        with ctx.step("good"):
+            pass
+        with ctx.step("bad_total"):
+            ctx.check(1 + 1 == 3, "total is 2, expected 3")
+
+    row = run_fake(fake_journey("D91", bad), tmp_path)
+    assert row["status"] == "FAIL" and row["failing_step"] == "bad_total"
+    assert row["reason"] == "total is 2, expected 3" and row["kind"] == "app or check"
+    assert any(p.endswith("D91_bad_total_FAIL.png") for p in row["pngs"])
+
+
+def test_driver_gap_reason(tmp_path):
+    def gap(d, ctx):
+        with ctx.step("read"):
+            ctx.gap("chart canvas exposes no bar values")
+
+    row = run_fake(fake_journey("D92", gap), tmp_path)
+    assert row["status"] == "FAIL" and row["reason"] == "driver gap: chart canvas exposes no bar values"
+    assert row["kind"] == "driver gap"
+
+
+def test_run_all_report_and_last_line(tmp_path):
+    def ok(d, ctx):
+        with ctx.step("s"):
+            pass
+
+    def bad(d, ctx):
+        with ctx.step("s"):
+            ctx.check(False, "no")
+
+    jobs = [fake_journey("D01", ok), fake_journey("D02", bad), fake_journey("D03", ok)]
+    rows = daily_journeys.run_all(jobs, ["light"], tmp_path, None, 2,
+                                  runner=lambda j, p, o, a: daily_journeys.run_journey(j, p, o, a, driver_factory=FakeDriver))
+    last = daily_journeys.write_report(tmp_path, rows)
+    assert last == f"DAILY JOURNEYS: core 2/3 (66.7 %) PASS, 1 FAIL, out {tmp_path}"
+    report = json.loads((tmp_path / "report.json").read_text())
+    assert [r["id"] for r in report] == ["D01", "D02", "D03"]
+    assert set(report[0]) >= {"id", "title", "area", "status", "failing_step", "reason", "pngs"}
+
+
+def test_watchdog_marks_timeout(tmp_path):
+    import time
+
+    def slow(d, ctx):
+        with ctx.step("wait"):
+            time.sleep(0.3)
+            raise RuntimeError("app killed")
+
+    row = daily_journeys.run_journey(fake_journey("D93", slow), "light", tmp_path, None, timeout=0.05,
+                                     driver_factory=FakeDriver)
+    assert row["status"] == "FAIL" and row["reason"].startswith("watchdog:")
