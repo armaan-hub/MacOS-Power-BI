@@ -1499,3 +1499,7 @@ Gate: pytest 117,829 passed, Power BI answer replay 831,798 (DIFF 0, CRASH 0), r
 ## 13.250 UX7.8 Every sweep and all daily journeys on the UX7 code (2026-12-20, iteration 565)
 Transfer 190 / 0 / 0, clean 635 PASS / 0 GAP / 0 CRASH / 5 MISSING, charts 3259 PASS / 22 GAP / 0 CRASH / 490 N/A / 22 MISSING, UI 56 screens equal to UX6.8, core journeys 35/43 (81.4 %), F01 F02 PASS; 0 regressions, 0 CRASH; app fixes 0 rows, expectation changes 7 rows (branch ux7-8-sweep-fixes, tools only, no gate).
 Thinker NOT PASS on one open MUST (relabel unmeasured `order` N/A rows, OI-088); hidden gaps OI-085 to OI-087, SHOULDs OI-089. Report: briefs/UX7_8_compare.md.
+
+## 13.251 UX7.9 Stage UX7 close-out (2026-12-21, iteration 566)
+Core journeys source 35/43 (81.4 %), frozen app 35/43 (same 8 FAIL, no packaging defect); source studio journeys 290 PASS, frozen 145 PASS; .dmg built 00:00 (smoke OK); OPEN_ITEMS final 139 rows (OPEN 77, NEEDS-PBI-CHECK 31, FIXED 27, DECIDED-KEEP 4); no code, no gate (docs only).
+Thinker NOT PASS on one carried MUST (OI-088 relabel of unmeasured `order` rows); OI-090, OI-091 added; check list UX7_USER_CHECKLIST.md written; Team-Planner called back.
