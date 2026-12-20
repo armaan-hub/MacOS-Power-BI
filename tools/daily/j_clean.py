@@ -363,8 +363,37 @@ def d23(d, ctx):
 
 @journey("D24", "Merge Queries (left outer) Orders + Customers, expand one column", "clean")
 def d24(d, ctx):
-    with ctx.step("merge_queries"):
-        not_probed(ctx, "the Merge Queries dialog (second query, key columns, join kind) was not probed")
+    from daily.ui import load_file
+    orders = data.write_orders_csv(ctx.data / "orders.csv", 40)
+    header, crows = data.customers()
+    data.write_csv(ctx.data / "customers.csv", header, crows)
+    segment = {r[0]: r[2] for r in crows}
+    with ctx.step("load_both_and_open_editor"):
+        load_file(d, ctx.data / "orders.csv")
+        load_file(d, ctx.data / "customers.csv")
+        common.click_named(d, "ribbonTab_Home")
+        d.click("name=ribbonCommand_data.transform")
+        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=common.wait_cap(60))
+    with ctx.step("merge_queries_left_outer"):
+        common.click_tab(d, "Home")
+        menu(d, 3, "Merge Queries")
+        d.wait("visible", "text=Create query", timeout=30)
+        text = common.text_of(d)
+        ctx.check('value="orders"' in text and 'value="customers"' in text, "the merge dialog does not offer orders (left) and customers (right) by default")
+        ctx.check("Left outer" in text, "the default join kind is not Left outer")
+        ctx.shot()
+        d.click("class=QPushButton text=Create query")
+        d.wait("gone", "text=Create query", timeout=30)
+        d.wait("idle")
+        apply_close(d)
+    with ctx.step("merged_values"):
+        view = data_view(d, "Merge query")
+        i = next((k for k, n in enumerate(view.names) if n.endswith("Segment")), None)
+        ctx.check(i is not None, f"no Segment column in the merged table: {view.names}")
+        ctx.check(view.total_rows == len(orders), f"{view.page_range!r}, a left outer merge keeps {len(orders)} rows")
+        want = [segment[r[1]] for r in orders][:len(view.rows)]
+        got = [row[i] for row in view.rows]
+        ctx.check(got == want, f"Segment {got[:5]} vs {want[:5]}")
 
 
 @journey("D25", "Append Queries of two tables with the same columns", "clean")
