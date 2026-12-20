@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-DEFAULT_KEEP_ALL_FILTERS = True  # Power BI's default is on (from docs, not measured)
+DEFAULT_KEEP_ALL_FILTERS = True  # NEEDS-PBI-CHECK (OI-081): the Power BI default of this switch is not measured; ours is on, reversible by the switch
 
 
 def validate(setup: Any) -> str:
