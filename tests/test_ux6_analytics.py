@@ -396,3 +396,173 @@ def test_ui_a_visual_type_without_lines_shows_the_empty_text(tmp_path: Path) -> 
     finally:
         win.close()
         apply_simulated_palette(_app(), "light")
+
+
+# ---- Part B: trend line (line, scatter), median and percentile, data labels, follows slicers ----
+SCATTER_ROWS = [("I0", 1, 2), ("I1", 2, 3.5), ("I2", 3, 3), ("I3", 4, 6), ("I4", 5, 5.5), ("I5", 6, 8), ("I6", 7, 6.5)]
+
+
+def _scatter_controller(tmp_path: Path) -> StudioController:
+    source = tmp_path / "pts.csv"
+    source.write_text("Item,Price,Qty\n" + "".join(f"{a},{b},{c}\n" for a, b, c in SCATTER_ROWS), encoding="utf-8")
+    controller = StudioController(_app(), QSettings(str(tmp_path / "u2.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(source, parse_file(source))
+    controller.add_visual("scatter", "lines", 40, 40, 520, 340)
+    controller.add_field_to_well("X-axis", "Price")
+    controller.add_field_to_well("Y-axis", "Qty")
+    controller.add_field_to_well("Details", "Item")
+    controller.selectVisual("lines")
+    return controller
+
+
+def _regression(xs: list[float], ys: list[float]) -> tuple[float, float]:
+    fit = statistics.linear_regression(xs, ys)  # the standard library, not the code under test
+    return fit.slope, fit.intercept
+
+
+def test_b_trend_line_on_a_line_chart_is_the_least_squares_line_over_the_plotted_points(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller, "line", "Date")  # months in date order
+    controller.addAnalyticsLine("trend")
+    per_month: dict[str, float] = defaultdict(float)
+    for when, _region, sales in ROWS:
+        per_month[when[:7]] += sales
+    labels = [row["label"] for row in controller.visualSeries("lines")]
+    assert len(labels) == len(per_month)
+    ys = [row["value"] for row in controller.visualSeries("lines")]
+    assert sorted(ys) == sorted(per_month.values())
+    slope, intercept = _regression(list(range(len(ys))), ys)
+    trend = _lines(controller)["trend"]
+    assert trend["ok"] and trend["x0"] == 0 and trend["x1"] == len(ys) - 1
+    assert trend["slope"] == pytest.approx(slope) and trend["intercept"] == pytest.approx(intercept)
+    assert trend["y0"] == pytest.approx(intercept) and trend["y1"] == pytest.approx(slope * (len(ys) - 1) + intercept)
+
+
+def test_b_trend_line_on_a_scatter_uses_the_x_and_y_values(tmp_path: Path) -> None:
+    controller = _scatter_controller(tmp_path)
+    assert [item["kind"] for item in controller.analyticsPane()["kinds"]] == ["trend"]
+    controller.addAnalyticsLine("trend")
+    slope, intercept = _regression([r[1] for r in SCATTER_ROWS], [r[2] for r in SCATTER_ROWS])
+    trend = _lines(controller)["trend"]
+    assert (trend["x0"], trend["x1"]) == (1, 7)
+    assert trend["slope"] == pytest.approx(slope) and trend["intercept"] == pytest.approx(intercept)
+    assert trend["y0"] == pytest.approx(slope * 1 + intercept) and trend["y1"] == pytest.approx(slope * 7 + intercept)
+
+
+def test_b_trend_needs_two_points_and_other_types_do_not_offer_it(tmp_path: Path) -> None:
+    controller = _controller(tmp_path, rows=[("2024-01-10", "North", 10)])
+    _chart(controller, "line", "Region")
+    controller.addAnalyticsLine("trend")
+    pane = controller.analyticsPane()
+    assert pane["lines"][0]["ok"] is False and "at least two points" in pane["lines"][0]["message"]
+    controller._drill_visual("lines")["type"] = "column"  # a trend line is saved on a line chart; a column chart does not draw it
+    assert controller.visualAnalyticsLines("lines") == []
+    controller.addAnalyticsLine("trend")
+    assert "cannot draw" in controller.statusMessage
+
+
+def test_b_median_and_percentile(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller, "column")
+    controller.addAnalyticsLine("median")
+    controller.addAnalyticsLine("percentile")
+    controller.setAnalyticsLineProperty(1, "value", 90)
+    totals = list(_plain_by_region().values())
+    got = _lines(controller)
+    assert got["median"]["value"] == statistics.median(totals)
+    assert got["percentile"]["value"] == pytest.approx(_plain_percentile(totals, 90))
+    assert got["percentile"]["name"] == "Percentile line (90%)"
+    controller.setAnalyticsLineProperty(1, "value", 0)
+    assert _lines(controller)["percentile"]["value"] == min(totals)
+    controller.setAnalyticsLineProperty(1, "value", 100)
+    assert _lines(controller)["percentile"]["value"] == max(totals)
+    controller.setAnalyticsLineProperty(1, "value", 101)  # refused
+    assert controller._drill_visual("lines")["analyticsLines"][1]["value"] == 100
+
+
+def test_b_lines_follow_a_slicer_on_a_line_chart(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _chart(controller, "line", "Date")
+    controller.add_visual("slicer", "Pick", 700, 40, 260, 300)
+    controller.add_field_to_well("Fields", "Region")
+    controller.selectVisual("lines")
+    controller.addAnalyticsLine("trend")
+    controller.addAnalyticsLine("median")
+    controller.toggle_cross_filter("Pick", "North")
+    controller.toggle_cross_filter("Pick", "East")
+    kept: dict[str, float] = defaultdict(float)
+    for when, region, sales in ROWS:
+        if region in {"North", "East"}:
+            kept[when[:7]] += sales
+    ys = [row["value"] for row in controller.visualSeries("lines")]
+    assert sorted(ys) == sorted(kept.values())
+    slope, intercept = _regression(list(range(len(ys))), ys)
+    got = _lines(controller)
+    assert got["trend"]["slope"] == pytest.approx(slope) and got["trend"]["intercept"] == pytest.approx(intercept)
+    assert got["median"]["value"] == statistics.median(kept.values())
+
+
+def test_ui_b_trend_median_and_data_labels_on_a_line_chart(tmp_path: Path) -> None:
+    from PySide6.QtCore import Qt
+
+    from analytics_studio.drive.palettes import apply_simulated_palette
+
+    controller = _controller(tmp_path)
+    _chart(controller, "line", "Date")
+    win = _Window(controller)
+    try:
+        win.click("visualTab_analytics")
+        assert [k["kind"] for k in controller.analyticsPane()["kinds"]] == ["constant", "average", "min", "max", "median", "percentile", "trend"]
+        win.click("analyticsKindCombo")  # focus the list, close its popup, then use the keys
+        win.key(Qt.Key.Key_Escape)
+        for _ in range(6):
+            win.key(Qt.Key.Key_Down)  # the Trend line is the last kind of a line chart
+        win.click("analyticsAddLine")
+        assert [line["kind"] for line in controller.analyticsPane()["lines"]] == ["trend"]
+        win.type_into("analyticsColor_0", "#CC0000")
+        win.click("analyticsLabel_0")
+        assert controller._drill_visual("lines")["analyticsLines"][0]["label"] is True
+        seg = win.drawn()[0]
+        assert seg["kind"] == "trend" and seg["showLabel"] is True and seg["labelText"].startswith("Trend line: ")
+        plotted = [r["value"] for r in controller.visualSeries("lines")]
+        slope, _intercept = _regression(list(range(len(plotted))), plotted)
+        # the drawn trend slopes the way the data does: y (pixels) falls as the value rises
+        assert (seg["y2"] < seg["y1"]) == (slope > 0)
+        mx, my = _scene_xy(win, "lines", (seg["x1"] + seg["x2"]) / 2, (seg["y1"] + seg["y2"]) / 2)
+        assert win.pixel_near(mx, my, "#CC0000")
+        # a median line next to it
+        win.click("analyticsKindCombo")
+        win.key(Qt.Key.Key_Escape)
+        for _ in range(2):
+            win.key(Qt.Key.Key_Up)  # from Trend line back to Median line
+        win.click("analyticsAddLine")
+        kinds = [line["kind"] for line in controller.analyticsPane()["lines"]]
+        assert kinds == ["trend", "median"]
+        for palette in ("dark", "light"):
+            win.shot("line_trend_and_second_line", palette)
+    finally:
+        win.close()
+        apply_simulated_palette(_app(), "light")
+
+
+def test_ui_b_trend_line_on_a_scatter(tmp_path: Path) -> None:
+    from PySide6.QtCore import Qt
+
+    from analytics_studio.drive.palettes import apply_simulated_palette
+
+    controller = _scatter_controller(tmp_path)
+    win = _Window(controller)
+    try:
+        win.click("visualTab_analytics")
+        win.click("analyticsAddLine")  # a scatter offers only the trend line
+        win.type_into("analyticsColor_0", "#CC0000")
+        seg = win.drawn()[0]
+        slope, _ = _regression([r[1] for r in SCATTER_ROWS], [r[2] for r in SCATTER_ROWS])
+        assert seg["kind"] == "trend" and seg["x2"] > seg["x1"] and (seg["y2"] < seg["y1"]) == (slope > 0)
+        mx, my = _scene_xy(win, "lines", (seg["x1"] + seg["x2"]) / 2, (seg["y1"] + seg["y2"]) / 2)
+        assert win.pixel_near(mx, my, "#CC0000")
+        for palette in ("dark", "light"):
+            win.shot("scatter_trend", palette)
+    finally:
+        win.close()
+        apply_simulated_palette(_app(), "light")

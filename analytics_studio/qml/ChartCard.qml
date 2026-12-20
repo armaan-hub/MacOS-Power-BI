@@ -289,14 +289,22 @@ Rectangle {
                 ctx.globalAlpha = Math.max(0.3, Math.min(1, seg.alpha))
                 ctx.fillStyle = seg.color
                 ctx.font = "10px sans-serif"
+                ctx.strokeStyle = "#ffffff"  // a white halo keeps the text readable over the series
+                ctx.lineWidth = 3
+                ctx.lineJoin = "round"
                 if (root.chartType === "bar") {
                     ctx.textAlign = "left"
                     ctx.textBaseline = "top"
-                    ctx.fillText(seg.labelText, Math.min(seg.x2 + 3, root.width - 4 - root.tickTextWidth(seg.labelText)), seg.plot.top + 2)
+                    const labelX = Math.min(seg.x2 + 3, root.width - 4 - root.tickTextWidth(seg.labelText))
+                    ctx.strokeText(seg.labelText, labelX, seg.plot.top + 2)
+                    ctx.fillText(seg.labelText, labelX, seg.plot.top + 2)
                 } else {
                     ctx.textAlign = "right"
                     ctx.textBaseline = "bottom"
-                    ctx.fillText(seg.labelText, seg.plot.left + seg.plot.width - 3, Math.max(seg.plot.top + 11, Math.min(seg.y2, seg.plot.top + seg.plot.height) - 3))
+                    const labelX = seg.plot.left + seg.plot.width - 3
+                    const labelY = Math.max(seg.plot.top + 11, Math.min(seg.y2, seg.plot.top + seg.plot.height) - 3)
+                    ctx.strokeText(seg.labelText, labelX, labelY)
+                    ctx.fillText(seg.labelText, labelX, labelY)
                 }
                 ctx.restore()
             }
