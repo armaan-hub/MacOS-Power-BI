@@ -212,6 +212,7 @@ Rectangle {
         let plot = null
         let toY = null
         let toX = null
+        let toCat = null
         if (type === "scatter" ? !(root.scatterPoints || []).length : !(root.series || []).length)
             return out  // an empty chart shows its message, no lines
         if (type === "scatter") {
@@ -230,6 +231,7 @@ Rectangle {
             plot = { left: geom.padLeft, top: geom.padTop, width: geom.plotW, height: geom.plotH }
             if (type === "bar") {
                 toX = function(v) { return geom.padLeft + geom.plotW * (v - tickMin) / span }
+                toCat = function(v) { return geom.padTop + geom.plotH * (v + 0.5) / count }  // UX7.4: a bar's category rows run down the plot
             } else {
                 toY = function(v) { return geom.padTop + geom.plotH - geom.plotH * (v - tickMin) / span }
                 toX = function(v) { return geom.padLeft + geom.plotW * (v + 0.5) / count }
@@ -247,10 +249,18 @@ Rectangle {
                 showLabel: Boolean(line.showLabel), plot: plot
             }
             if (line.kind === "trend") {
-                if (toX === null || toY === null)
-                    continue
-                item.x1 = toX(Number(line.x0)); item.y1 = toY(Number(line.y0))
-                item.x2 = toX(Number(line.x1)); item.y2 = toY(Number(line.y1))
+                if (type === "bar") {
+                    // UX7.4: on a bar chart the value runs along x and the category index down y
+                    if (toX === null || toCat === null)
+                        continue
+                    item.x1 = toX(Number(line.y0)); item.y1 = toCat(Number(line.x0))
+                    item.x2 = toX(Number(line.y1)); item.y2 = toCat(Number(line.x1))
+                } else {
+                    if (toX === null || toY === null)
+                        continue
+                    item.x1 = toX(Number(line.x0)); item.y1 = toY(Number(line.y0))
+                    item.x2 = toX(Number(line.x1)); item.y2 = toY(Number(line.y1))
+                }
                 item.labelValue = Number(line.y1)
             } else if (type === "bar") {
                 item.x1 = toX(Number(line.value)); item.x2 = item.x1

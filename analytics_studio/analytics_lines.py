@@ -6,7 +6,7 @@ A visual without the key draws as before. Every figure comes from the plotted po
 drill), never from the raw table. The Power BI rules are from the docs ("Add reference lines / analytics to a
 visual"), not measured: Min, Max, Average and Median are taken over the plotted values; the Percentile line uses
 linear interpolation between ranks (the PERCENTILE.INC rule, a guess); the Trend line is the least-squares line over
-the plotted points (category index on a line chart, the X value on a scatter).
+the plotted points (category index on a column, bar or line chart, the X value on a scatter).
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ STYLES = ("solid", "dashed", "dotted")
 POSITIONS = ("front", "behind")
 # the chart types that can draw each kind of line (Power BI offers a different set per visual type)
 VALUE_LINE_TYPES = frozenset({"column", "bar", "line"})
-TREND_LINE_TYPES = frozenset({"line", "scatter"})
+TREND_LINE_TYPES = frozenset({"line", "scatter", "column", "bar"})  # UX7.4: clustered column and bar draw it too
 DEFAULT_COLORS = {
     "constant": "#E66C37",
     "average": "#118DFF",
@@ -41,7 +41,7 @@ DEFAULT_COLORS = {
 }
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 MAX_LINES = 20
-EMPTY_TYPE_TEXT = "This visual type has no analytics lines yet. Lines are available on column, bar and line charts, and a trend line on line charts and scatter charts."
+EMPTY_TYPE_TEXT = "This visual type has no analytics lines yet. Lines are available on column, bar and line charts, and a trend line on column, bar, line and scatter charts."
 
 
 def kinds_for_type(visual_type: str) -> list[str]:

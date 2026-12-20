@@ -128,7 +128,7 @@ def test_a_add_remove_and_bad_values(tmp_path: Path) -> None:
     controller.addAnalyticsLine("average")
     pane = controller.analyticsPane()
     assert pane["supported"] and [item["kind"] for item in pane["lines"]] == ["constant", "average"]
-    assert [item["kind"] for item in pane["kinds"]] == ["constant", "average", "min", "max", "median", "percentile"]
+    assert [item["kind"] for item in pane["kinds"]] == ["constant", "average", "min", "max", "median", "percentile", "trend"]  # UX7.4: column offers the trend line too
     controller.setAnalyticsLineProperty(0, "value", "not a number")
     assert controller._drill_visual("lines")["analyticsLines"][0]["value"] == 0
     controller.setAnalyticsLineProperty(0, "color", "red")
@@ -458,7 +458,7 @@ def test_b_trend_needs_two_points_and_other_types_do_not_offer_it(tmp_path: Path
     controller.addAnalyticsLine("trend")
     pane = controller.analyticsPane()
     assert pane["lines"][0]["ok"] is False and "at least two points" in pane["lines"][0]["message"]
-    controller._drill_visual("lines")["type"] = "column"  # a trend line is saved on a line chart; a column chart does not draw it
+    controller._drill_visual("lines")["type"] = "pie"  # a trend line is saved on a line chart; a pie chart does not draw it (UX7.4: column and bar do now)
     assert controller.visualAnalyticsLines("lines") == []
     controller.addAnalyticsLine("trend")
     assert "cannot draw" in controller.statusMessage
