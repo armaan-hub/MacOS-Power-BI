@@ -7,7 +7,7 @@ import re
 from daily import data
 from daily.core import journey
 from daily.j_clean import not_probed
-from daily.ui import add_visual, card_texts, goto, load_file, parse_number
+from daily.ui import add_visual, card_texts, chart_back, chart_table, goto, load_file, num, parse_number
 from journeys import common
 
 CHART_GAP = "the chart is a canvas (QQuickCanvasItem): its bar values, slice sizes and data labels are not exposed to the driver"
@@ -37,17 +37,58 @@ def _chart(ctx, label: str):
 
 @journey("D31", "Column chart Region x Sum Amount: values = sums", "report")
 def d31(d, ctx):
-    _chart(ctx, "bars_equal_sums")
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    want = data.sum_by(rows, "Region", "Amount")
+    with ctx.step("build_chart"):
+        load_file(d, path)
+        add_visual(d, "column", {"Y_axis": "Amount", "X_axis": "Region"}, "orders")
+        ctx.shot()
+    with ctx.step("bars_equal_sums"):
+        table = chart_table(d)  # Show as table: the canvas bars are unreadable, this is the chart's own data
+        ctx.shot()
+        got = {r[0]: num(r[1]) for r in table}
+        ctx.check(got == {k: float(v) for k, v in want.items()}, f"chart data {got}, expected {want}")
 
 
 @journey("D32", "Line chart on a Date axis: points by month", "report")
 def d32(d, ctx):
-    _chart(ctx, "points_by_month")
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    with ctx.step("build_line"):
+        load_file(d, path)
+        add_visual(d, "line", {"Y_axis": "Amount", "X_axis": "OrderDate"}, "orders")
+        ctx.shot()
+    with ctx.step("points_by_month"):
+        table = chart_table(d)
+        ctx.shot()
+        ctx.check(table != [], "Show as table gave no rows for the line chart")
+        by_month: dict[str, int] = {}
+        for r in rows:
+            by_month[r[7][:7]] = by_month.get(r[7][:7], 0) + int(r[6])
+        by_day: dict[str, int] = {}
+        for r in rows:
+            by_day[r[7]] = by_day.get(r[7], 0) + int(r[6])
+        got_total = sum(num(r[1]) for r in table)
+        ctx.check(got_total == sum(by_month.values()), f"line data total {got_total} vs {sum(by_month.values())}; rows {table[:4]}")
+        ctx.check(len(table) == len(by_month), f"{len(table)} points, expected one per month = {len(by_month)}; first rows {table[:4]}")
+        ctx.check(sorted(num(r[1]) for r in table) == sorted(float(v) for v in by_month.values()), f"monthly sums {table[:4]} vs {sorted(by_month.items())[:3]}")
 
 
 @journey("D33", "Pie with Legend and Values: slice values = sums", "report")
 def d33(d, ctx):
-    _chart(ctx, "slice_values")
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    want = data.sum_by(rows, "Region", "Amount")
+    with ctx.step("build_pie"):
+        load_file(d, path)
+        add_visual(d, "pie", {"Legend": "Region", "Y_axis": "Amount"}, "orders")
+        ctx.shot()
+    with ctx.step("slice_values"):
+        table = chart_table(d)
+        ctx.shot()
+        got = {r[0]: num(r[1]) for r in table}
+        ctx.check(got == {k: float(v) for k, v in want.items()}, f"pie data {got}, expected {want}")
 
 
 @journey("D34", "Table visual Region, Product, Sum Amount: grouped rows and total", "report")
@@ -115,7 +156,36 @@ def d40(d, ctx):
 
 @journey("D41", "Drill down on a Date axis Year -> Quarter: four bars with plain sums", "report")
 def d41(d, ctx):
-    _chart(ctx, "quarter_bars")
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    quarter: dict[str, int] = {}
+    for r in rows:
+        key = f"Qtr {(int(r[7][5:7]) - 1) // 3 + 1}"
+        quarter[key] = quarter.get(key, 0) + int(r[6])
+    total = sum(quarter.values())
+    with ctx.step("build_chart"):
+        load_file(d, path)
+        add_visual(d, "column", {"Y_axis": "Amount", "X_axis": "OrderDate"}, "orders")
+        d.click("name=visualHeader_drillUp")  # Month -> Quarter
+        d.wait("idle")
+        ctx.shot()
+    with ctx.step("quarter_bars"):
+        table = chart_table(d)
+        ctx.shot()
+        chart_back(d)
+        got = {r[0]: num(r[1]) for r in table}
+        ctx.check(got == {k: float(v) for k, v in quarter.items()}, f"quarter data {got}, expected {quarter}")
+    with ctx.step("year_then_down_to_quarter"):
+        d.click("name=visualHeader_drillUp")  # Quarter -> Year
+        d.wait("idle")
+        table = chart_table(d)
+        chart_back(d)
+        ctx.check(len(table) == 1 and num(table[0][1]) == total, f"year level {table}, expected one bar of {total}")
+        d.click("name=visualHeader_drillNext")  # Year -> Quarter
+        d.wait("idle")
+        table = chart_table(d)
+        got = {r[0]: num(r[1]) for r in table}
+        ctx.check(got == {k: float(v) for k, v in quarter.items()}, f"after drill down {got}, expected {quarter}")
 
 
 @journey("D42", "Analytics Average line on a column chart: line value = plain mean", "report")

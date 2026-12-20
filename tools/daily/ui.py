@@ -146,7 +146,58 @@ def new_measure(d, name: str, formula: str) -> None:
 
 def combo_pick(d, name: str, text: str) -> None:
     """Choose an entry of a (editable-looking) QComboBox: click it, type the entry's text, Return (type-ahead)."""
-    d.click(f"name={name}")
-    d.type(f"name={name}", text)
+    loc = name if "=" in name else f"name={name}"
+    d.click(loc)
+    d.type(loc, text)
     d.key("Return")
     d.wait("idle")
+
+
+def chart_table(d) -> list[list[str]]:
+    """Open the selected visual's header menu > Show as table, return its rows (list of cell texts), and go back.
+
+    The chart itself is a canvas, so this is the driver's only readout of the values the chart is built from."""
+    d.click("name=visualHeader_more")
+    d.wait("idle")
+    d.click("name=visualHeader_showAsTable")
+    d.wait("visible", "name=visualHeader_tableRows", timeout=30)
+    d.wait("idle")
+    lines = common.text_of(d).splitlines()
+    out: list[list[str]] = []
+    base = None
+    for i, line in enumerate(lines):
+        if "#visualHeader_tableRows" in line:
+            base = len(line) - len(line.lstrip())
+            continue
+        if base is None:
+            continue
+        if line.strip() and len(line) - len(line.lstrip()) <= base:
+            break
+        if "QQuickRow" in line and "Repeater" not in line:
+            out.append([])
+            continue
+        match = re.search(r'QQuickText "(.*)" @', line)
+        if match and out:
+            out[-1].append(match.group(1))
+    return [row for row in out if row]
+
+
+def chart_back(d) -> None:
+    d.click("name=visualHeader_back")
+    d.wait("idle")
+
+
+def num(text: str) -> float:
+    return float(text.replace(",", ""))
+
+
+def pane_table(d, table: str) -> None:
+    """Make `table` the active table of the report page's Data pane (only its fields can be added to a visual)."""
+    for key in ("up", "down"):
+        for _ in range(12):
+            text = common.text_of(d, "name=reportTableSelector")
+            if re.search(rf'QQuickText "{re.escape(table)}" @', text):
+                return
+            d.key(key, on="name=reportTableSelector")
+            d.wait("idle")
+    raise AssertionError(f"table {table!r} cannot be made the active table of the Data pane")

@@ -296,7 +296,13 @@ def d20(d, ctx):
         want = [str(int(r[4]) * int(r[5])) for r in rows][:len(view.rows)]
         ctx.check([row[i] for row in view.rows] == want, f"Line {[row[i] for row in view.rows][:5]} vs {want[:5]}")
     with ctx.step("chart_sums_it"):
-        ctx.gap("the column chart is a canvas: its bar values and data labels are not exposed to the driver")
+        from daily.ui import add_visual, chart_table, num
+        add_visual(d, "column", {"Y_axis": "Line", "X_axis": "Region"}, "orders")
+        got = {r[0]: num(r[1]) for r in chart_table(d)}
+        want: dict[str, float] = {}
+        for r in rows:
+            want[r[2]] = want.get(r[2], 0) + int(r[4]) * int(r[5])
+        ctx.check(got == want, f"chart data {got}, expected {want}")
 
 
 @journey("D21", "Conditional Column Amount > 100 -> High else Low", "clean")

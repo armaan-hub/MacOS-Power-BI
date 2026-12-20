@@ -13,9 +13,52 @@ from journeys import common
 
 @journey("D27", "Relationship Orders -> Customers, column chart Segment x Sum Amount", "model")
 def d27(d, ctx):
-    with ctx.step("relationship_and_chart"):
-        ctx.gap("the column chart is a canvas: bar values and data labels are not exposed, so the Segment totals cannot be read "
-                "(the relationship itself was not probed either: Manage relationships dialog objectNames)")
+    from daily.ui import chart_table, ensure_field, num, pane_table
+    orders = data.write_orders_csv(ctx.data / "orders.csv", 100)
+    header, crows = data.customers()
+    data.write_csv(ctx.data / "customers.csv", header, crows)
+    segment = {r[0]: r[2] for r in crows}
+    want: dict[str, int] = {}
+    for r in orders:
+        want[segment[r[1]]] = want.get(segment[r[1]], 0) + int(r[6])
+    with ctx.step("load_two_tables"):
+        load_file(d, ctx.data / "orders.csv")
+        load_file(d, ctx.data / "customers.csv")
+        goto(d, "Report")
+        text = common.text_of(d)
+        ctx.check("fieldTable_orders" in text and "fieldTable_customers" in text, f"tables in the field list: {re.findall(r'fieldTable_\\w+', text)}")
+    with ctx.step("relationship"):
+        from daily.ui import combo_pick
+        goto(d, "Model")
+        d.click("name=modelManageRelationshipsButton")
+        d.wait("visible", "text=Add relationship", timeout=30)
+        win = "class=QComboBox window=Manage relationships index="
+        combo_pick(d, win + "1", "CustomerId")  # From: orders[CustomerId]
+        combo_pick(d, win + "3", "CustomerId")  # To: customers[CustomerId]
+        ctx.shot()
+        d.click("text=Add relationship")
+        d.wait("idle")
+        d.click("class=QPushButton window=Manage relationships text=Save")
+        d.wait("gone", "text=Add relationship", timeout=30)
+        d.wait("idle")
+        ctx.check("orders[CustomerId]" in common.text_of(d), "the saved relationship orders[CustomerId] -> customers[CustomerId] is not listed in the Model view")
+    with ctx.step("chart_segment_by_amount"):
+        goto(d, "Report")
+        d.click("name=visualTypeButton_column")
+        d.wait("idle")
+        for well, table, field in (("X_axis", "customers", "Segment"), ("Y_axis", "orders", "Amount")):
+            pane_table(d, table)  # only the active table's fields can be added
+            ensure_field(d, table, field)
+            d.drag(f"name=reportFieldName_{field}", f"name=visualFieldDrop_{well}")
+            d.wait("idle")
+        ctx.shot()
+        status = " ".join(re.findall(r'statusLineText "([^"]*)"', common.text_of(d)))
+        ctx.check("bound to another table" not in status,
+                  f"app defect: a chart cannot combine a field of customers with a field of orders over the saved relationship; the status line says: {status!r}")
+        got = {r[0]: num(r[1]) for r in chart_table(d)}
+        ctx.shot()
+        ctx.check(got == {k: float(v) for k, v in want.items()}, f"chart data {got}, expected {want}")
+
 
 
 def make_measure(d, ctx, formula: str, percent: bool = False) -> None:
