@@ -13,7 +13,7 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
-from analytics_studio.controller import StudioController, _visual_measure_binding
+from analytics_studio.controller import BLANK_MEMBER_LABEL, StudioController, _visual_measure_binding
 from analytics_studio.file_import import parse_file
 
 ROWS = [
@@ -285,3 +285,20 @@ def test_drill_keys_survive_save_and_reopen_and_bad_keys_are_refused(tmp_path: P
             del visual[key]
         else:
             visual[key] = saved_value
+
+
+def test_bare_controller_without_a_report_drills_nothing(tmp_path: Path) -> None:
+    """A controller whose project has no report: a click and the drill getters do not raise and change nothing."""
+    app = QApplication.instance() or QApplication(["ux6 drill"])
+    controller = StudioController(app, QSettings(str(tmp_path / "bare.ini"), QSettings.Format.IniFormat))
+    controller._project = {"model": {"measures": [], "relationships": []}}
+    controller._blank_member_visuals = {"Sales by Region"}
+    controller.toggle_cross_filter("Sales by Region", BLANK_MEMBER_LABEL)  # old path: refused with a status, no drill, no error
+    assert controller._cross_filters == {}
+    assert controller._drill_click("Sales by Region", "North") is False
+    assert controller.visualDrillState("Sales by Region")["available"] is False
+    controller.drillUp()
+    controller.drillToNextLevel()
+    controller.drillExpandAll()
+    controller.setDrillMode(True)
+    assert controller._cross_filters == {}

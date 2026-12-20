@@ -25889,6 +25889,8 @@ class StudioController(QObject):
 
     # ---- UX6.6: drill down / up -------------------------------------------------------------------------------------
     def _drill_visual(self, title: str | None = None) -> dict[str, Any] | None:
+        if not (self._project.get("report") or {}).get("pages"):
+            return None  # a bare controller with no report: nothing to drill (the click runs the old code)
         page = self._active_page()
         name = title if title is not None else self._selected_visual
         return next((v for v in (page.get("visuals", []) if page else [])
