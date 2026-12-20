@@ -1503,3 +1503,7 @@ Thinker NOT PASS on one open MUST (relabel unmeasured `order` N/A rows, OI-088);
 ## 13.251 UX7.9 Stage UX7 close-out (2026-12-21, iteration 566)
 Core journeys source 35/43 (81.4 %), frozen app 35/43 (same 8 FAIL, no packaging defect); source studio journeys 290 PASS, frozen 145 PASS; .dmg built 00:00 (smoke OK); OPEN_ITEMS final 139 rows (OPEN 77, NEEDS-PBI-CHECK 31, FIXED 27, DECIDED-KEEP 4); no code, no gate (docs only).
 Thinker NOT PASS on one carried MUST (OI-088 relabel of unmeasured `order` rows); OI-090, OI-091 added; check list UX7_USER_CHECKLIST.md written; Team-Planner called back.
+
+## 13.253 UX8.1 Journeys D44-D58 and driver gaps D06 / D15 / D23 (2026-12-21, iteration 567)
+Tools, tests and docs only, no gate. Daily journeys: core-43 38/43 (88.4 %), core-N 53/58 (91.4 %); 15 new journeys PASS, D06 / D15 / D23 newly measured PASS; 5 FAIL (D27, D34, D35, D37, D38) already on the open list.
+Thinker PASS (0 MUST, 6 SHOULD). New open rows J-D06b, J-D23b, J-D47, J-D48, J-D49. Expectation changes 0 rows in D01-D43.
