@@ -107,13 +107,19 @@ def d29(d, ctx):
     total = sum(int(r[6]) for r in rows)
     with ctx.step("measure_made"):
         load_file(d, path)
-        make_measure(d, ctx, 'Share = DIVIDE(SUM(orders[Amount]), SUM(orders[Amount]) * 4)', percent=True)
-    with ctx.step("commit"):
+        make_measure(d, ctx, 'Share = DIVIDE(SUM(orders[Amount]), SUM(orders[Amount]) * 4)')
+    with ctx.step("percentage_format_then_commit"):
+        text = common.text_of(d)
+        ctx.check("measureFormatPercentButton" in text, "app defect: no percentage format button while the measure formula is being edited")
+        d.click("name=measureFormatPercentButton")
+        d.wait("idle")
+        ctx.shot()
         commit_measure(d)
     with ctx.step("card_text"):
         add_visual(d, "card", {"Fields": "__dax_measure__:Share"}, "orders")
         texts = card_texts(d)
-        ctx.check(texts and re.fullmatch(r"\d+(\.\d)?\s?%", texts[0].strip()), f"card text {texts} is not xx.x%")
+        ctx.check(texts and re.fullmatch(r"\d+(\.\d)?\s?%", texts[0].strip()),
+                  f"app defect: the percentage format button was clicked before the commit, yet the card text is {texts}, not xx.x% (plain Python: 25.0%)")
         ctx.check(abs(parse_number(texts[0]) - 25.0) < 0.05, f"card {texts[0]!r}, plain Python says 25.0%")
 
 
@@ -124,4 +130,20 @@ def d30(d, ctx):
     with ctx.step("load"):
         load_file(d, path)
     with ctx.step("new_column"):
-        not_probed(ctx, "the New column entry (Table tools > New column dialog and its formula box) was not probed")
+        goto(d, "Data")
+        common.click_named(d, "ribbonTab_Modeling")
+        d.click("name=ribbonCommand_model.newCalculatedColumn")
+        d.wait("visible", "name=formulaBarEditor", timeout=30)
+        d.type("name=formulaBarEditor", "Double = orders[Amount] * 2", clear=True)
+        d.wait("idle")
+        commit_measure(d)
+        ctx.shot()
+    with ctx.step("values_in_data_view"):
+        from daily.ui import data_view
+        view = data_view(d)
+        ctx.check("Double" in view.names, f"columns {view.names}")
+        i = view.names.index("Double")
+        want = [str(int(r[6]) * 2) for r in rows][:len(view.rows)]
+        got = [row[i] for row in view.rows]
+        ctx.check(got == want, f"Double {got[:6]} vs {want[:6]}")
+        ctx.shot()
