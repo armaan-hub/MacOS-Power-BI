@@ -4358,7 +4358,10 @@ class StudioController(QObject):
                     "toggleValue": bool(visual.get("show_y_axis", True)) if y_toggle else False,
                     "properties": [
                         {"key": "show_y_title", "label": "Title", "type": "boolean", "value": bool(visual.get("show_y_title", False))},
-                    ],
+                    ] + ([
+                        # UX7.4: the combo line can have its own scale on the right; off by default (the Power BI default is NEEDS-PBI-CHECK)
+                        {"key": "show_secondary_axis", "label": "Show secondary", "type": "boolean", "value": bool(visual.get("show_secondary_axis", False))},
+                    ] if v_type == "lineClusteredColumn" else []),
                 },
                 {
                     "tab": "Visual",
@@ -22738,7 +22741,7 @@ class StudioController(QObject):
                 return
         elif property_key in {
             "show_data_labels", "show_legend", "show_title",
-            "show_x_axis", "show_x_title", "show_y_axis", "show_y_title",
+            "show_x_axis", "show_x_title", "show_y_axis", "show_y_title", "show_secondary_axis",
             "show_gridlines", "show_background", "show_border"
         }:
             if type(value) is not bool:

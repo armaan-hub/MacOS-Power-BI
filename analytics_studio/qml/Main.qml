@@ -2285,6 +2285,7 @@ ApplicationWindow {
                                                     showXTitle: Boolean(modelData.show_x_title)
                                                     showYAxis: modelData.show_y_axis !== undefined ? Boolean(modelData.show_y_axis) : true
                                                     showYTitle: Boolean(modelData.show_y_title)
+                                                    showSecondaryAxis: Boolean(modelData.show_secondary_axis)
                                                     showGridlines: modelData.show_gridlines !== undefined ? Boolean(modelData.show_gridlines) : true
                                                     dataLabelColor: modelData.data_label_color ? String(modelData.data_label_color) : "#425466"
                                                     showBackground: modelData.show_background !== undefined ? Boolean(modelData.show_background) : true

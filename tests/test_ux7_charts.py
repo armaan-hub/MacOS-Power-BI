@@ -93,3 +93,100 @@ def test_ui_a_trend_line_is_drawn_on_the_real_column_and_bar_chart(tmp_path: Pat
     finally:
         win.close()
         _restore_light()
+
+
+# ---- shared helpers ---------------------------------------------------------------------------------------------------
+def _csv_controller(tmp_path: Path, header: str, rows: list[tuple]) -> StudioController:
+    from PySide6.QtCore import QSettings
+
+    from analytics_studio.file_import import parse_file
+
+    source = tmp_path / "data.csv"
+    source.write_text(header + "\n" + "".join(",".join(str(c) for c in row) + "\n" for row in rows), encoding="utf-8")
+    controller = StudioController(ux6._app(), QSettings(str(tmp_path / "u7.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(source, parse_file(source))
+    return controller
+
+
+def _prop(card, name: str):
+    value = card.property(name)
+    return value.toVariant() if hasattr(value, "toVariant") else value
+
+
+# ---- Part B: combo secondary axis -------------------------------------------------------------------------------------
+COMBO_ROWS = [("North", 10, 100), ("South", 20, 250), ("East", 30, 400), ("West", 40, 200), ("North", 5, 50), ("East", 5, 0)]
+
+
+def _combo(tmp_path: Path) -> StudioController:
+    controller = _csv_controller(tmp_path, "Region,Sales,Units", COMBO_ROWS)
+    controller.add_visual("lineClusteredColumn", "lines", 40, 40, 640, 360)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Column Y-axis", "Sales")
+    controller.add_field_to_well("Line Y-axis", "Units")
+    controller.selectVisual("lines")
+    return controller
+
+
+def test_b_secondary_axis_is_off_by_default_and_saved_only_when_set(tmp_path: Path) -> None:
+    controller = _combo(tmp_path)
+    visual = controller._drill_visual("lines")
+    assert "show_secondary_axis" not in visual  # a project from before this change has no key: single axis as it was
+    group = next(g for g in controller.activeVisualPropertyGroups if g["name"] == "Y-axis")
+    prop = next(p for p in group["properties"] if p["key"] == "show_secondary_axis")
+    assert prop["label"] == "Show secondary" and prop["value"] is False
+    controller.set_visual_property("show_secondary_axis", True)
+    assert visual["show_secondary_axis"] is True
+    controller.set_visual_property("show_secondary_axis", "yes")  # not a boolean: refused, nothing changes
+    assert visual["show_secondary_axis"] is True
+
+
+def test_ui_b_line_is_placed_on_its_own_right_hand_scale(tmp_path: Path) -> None:
+    controller = _combo(tmp_path)
+    sales = defaultdict(float)
+    units = defaultdict(float)
+    for region, s, u in COMBO_ROWS:
+        sales[region] += s
+        units[region] += u
+    win = _Win(controller)
+    try:
+        card = win.card()
+        win.settle(0.6)
+        # single axis (the default): one scale spans the columns and the line, no right-hand numbers
+        assert _prop(card, "lastSecondaryTicks") == []
+        single = [float(t) for t in _prop(card, "valueTickTexts")]
+        assert single[-1] >= max(units.values())
+        # switch it on with the real Format pane toggle
+        win.click("visualTab_format")
+        win.click("formatTabVisual")
+        win.click("visualPropertyToggle_show_secondary_axis")
+        assert controller._drill_visual("lines").get("show_secondary_axis") is True
+        win.settle(0.6)
+        card = win.card()  # the card is rebuilt when a property of the visual changes
+        right = _prop(card, "lastSecondaryTicks")
+        assert right, "the right-hand axis numbers are drawn"
+        top, bottom = max(right, key=lambda t: t["value"]), min(right, key=lambda t: t["value"])
+        assert bottom["value"] == 0 and top["value"] >= max(units.values())
+        assert top["value"] == 400  # plain Python: the largest line value 400 is a nice tick, so it is the top tick
+        left = [float(t) for t in _prop(card, "valueTickTexts")]
+        assert left[-1] < max(units.values()) and left[-1] >= max(sales.values())  # the columns have their own left scale now
+        points = {p["label"]: p for p in _prop(card, "lastComboLinePoints")}
+        assert set(points) == set(units)
+        for region, total in units.items():
+            expect_y = bottom["y"] + (top["y"] - bottom["y"]) * (total - bottom["value"]) / (top["value"] - bottom["value"])
+            assert points[region]["y"] == pytest.approx(expect_y, abs=0.5), region
+        # the max line value sits on the top tick of the right axis
+        assert points["East"]["y"] == pytest.approx(top["y"], abs=0.5)
+        # pixel test on the real window: the East marker is painted in the line colour at the top-tick height
+        mx, my = ux6._scene_xy(win, "lines", points["East"]["x"], points["East"]["y"])
+        assert win.pixel_near(mx, my, "#C65911", reach=1)
+        for palette in ("dark", "light"):
+            win.shot("combo_secondary_axis", palette)
+        # and off again: the single axis returns
+        win.click("visualPropertyToggle_show_secondary_axis")
+        win.settle(0.6)
+        card = win.card()
+        assert _prop(card, "lastSecondaryTicks") == []
+        assert [float(t) for t in _prop(card, "valueTickTexts")][-1] >= max(units.values())
+    finally:
+        win.close()
+        _restore_light()

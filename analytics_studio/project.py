@@ -1566,7 +1566,7 @@ def validate_project(value: Any) -> dict[str, Any]:
             for key in ("shape_map_file", "shape_map_key", "shape_map_object"):
                 if key in visual and not isinstance(visual[key], str):
                     raise ProjectFileError(f"Report visual {key} must be a string.")
-            for key in ("show_data_labels", "show_legend", "show_title", "show_x_axis", "show_x_title", "show_y_axis", "show_y_title", "show_gridlines", "show_background", "show_border"):
+            for key in ("show_data_labels", "show_legend", "show_title", "show_x_axis", "show_x_title", "show_y_axis", "show_y_title", "show_secondary_axis", "show_gridlines", "show_background", "show_border"):
                 if key in visual and type(visual[key]) is not bool:
                     raise ProjectFileError(f"Report visual {key} must be a boolean.")
             for key in ("title_color", "data_label_color", "background_color", "border_color"):

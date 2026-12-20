@@ -61,6 +61,10 @@ Rectangle {
     property bool showXTitle: false
     property bool showYAxis: true
     property bool showYTitle: false
+    // UX7.4: the combo's line on its own scale, tick numbers on the right (off by default: the Power BI default is not measured)
+    property bool showSecondaryAxis: false
+    property var lastSecondaryTicks: []   // [{text, y}] of the right axis as drawn (tests read it)
+    property var lastComboLinePoints: []  // [{label, value, x, y}] of the combo line as drawn
     property bool showGridlines: true
     property color dataLabelColor: "#425466"
     property bool showBackground: true
@@ -343,6 +347,36 @@ Rectangle {
         }
         return out
     }
+    // UX7.4: is the right-hand scale drawn? Only on a clustered-column combo that has line values
+    function secondaryActive() {
+        return root.showSecondaryAxis && !root.hasPanels && root.chartType === "lineClusteredColumn"
+            && (root.lineSeries || []).length > 0 && (root.series || []).length > 0
+    }
+    // UX7.4: nice ticks over the line values alone (zero included, as the left axis does)
+    function secondaryScale() {
+        const lines = root.lineSeries || []
+        let lo = 0
+        let hi = 0
+        for (let i = 0; i < lines.length; ++i) {
+            const v = Number(lines[i].value)
+            if (isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v) }
+        }
+        const ticks = niceTicks(lo, hi, 5)
+        const span = ticks[ticks.length - 1] - ticks[0] > 0 ? ticks[ticks.length - 1] - ticks[0] : 1
+        return { ticks: ticks, min: ticks[0], span: span }
+    }
+    // UX7.4: right padding of the plot: 8, plus room for the right axis numbers when they are drawn
+    function comboPadRight() {
+        if (!root.secondaryActive())
+            return 8
+        const scale = root.secondaryScale()
+        const unit = root.chooseAxisUnit(scale.ticks)
+        const step = scale.ticks.length > 1 ? scale.ticks[1] - scale.ticks[0] : 1
+        let widest = 0
+        for (let i = 0; i < scale.ticks.length; ++i)
+            widest = Math.max(widest, root.tickTextWidth(root.axisValueLabel(scale.ticks[i], unit, step)))
+        return 8 + Math.ceil(widest) + 6
+    }
     function computeValueTicks(type, seriesData, lineSeriesData) {
         const vals = []
         const lineVals = lineSeriesData || []
@@ -376,7 +410,7 @@ Rectangle {
                 count++
             }
         }
-        if (type === "lineClusteredColumn" || type === "lineStackedColumn") {
+        if ((type === "lineClusteredColumn" || type === "lineStackedColumn") && !root.secondaryActive()) {  // UX7.4: a secondary axis scales the line alone
             for (let i = 0; i < lineVals.length; ++i) {
                 const v = Number(lineVals[i].value)
                 if (isFinite(v)) {
@@ -2337,6 +2371,8 @@ Rectangle {
                 root.lastDrawnTickLabels = []  // AXIS2: bottom value ticks drawn
                 root.lastDrawnTickRects = []
                 root.lastLineMarkerCount = 0
+                root.lastSecondaryTicks = []  // UX7.4
+                root.lastComboLinePoints = []
                 root.lastPieLegendRects = []
                 root.valueTickTexts = []  // UX3.3: value-axis tick texts drawn (left or bottom)
                 root.legendEntries = []  // UX3.4: legend items drawn in this paint
@@ -2344,7 +2380,7 @@ Rectangle {
                 root.sideFitCalls = 0  // AXIS2: side label fits in this paint
                 root.barPadRightCalls = 0  // VALUE1 fix: counts the barPadRight calls of this paint
                 // Task 193 fix: only the value-axis chart family changes padding; other types keep 38 / 25
-                const padRight = root.chartType === "bar" ? root.barPadRight(root.series || [], width) : 8  // VALUE1 fix: the one call per paint
+                const padRight = root.chartType === "bar" ? root.barPadRight(root.series || [], width) : root.comboPadRight()  // VALUE1 fix: the one call per paint; UX7.4: room for the secondary axis
                 const padLeft = root.paintPadLeftWith(width, padRight)  // CLICK1: shared with the click test
                 const padTop = root.chartPadTop()
                 const padBottom = root.paintPadBottom()  // CLICK1: shared with the click test
@@ -3841,22 +3877,46 @@ Rectangle {
                                 })
                             }
                         }
+                        // UX7.4: with the secondary axis on, the line is placed on its own right-hand scale
+                        const secondary = root.secondaryActive() ? root.secondaryScale() : null
+                        const lineY = function(value) {
+                            return secondary ? padTop + plotH - plotH * (value - secondary.min) / secondary.span
+                                : padTop + plotH - plotH * (zeroFrac + value / maxValue)
+                        }
+                        if (secondary) {
+                            const secUnit = root.chooseAxisUnit(secondary.ticks)
+                            const secStep = secondary.ticks.length > 1 ? secondary.ticks[1] - secondary.ticks[0] : 1
+                            ctx.fillStyle = "#647382"
+                            ctx.font = "10px sans-serif"
+                            ctx.textAlign = "left"
+                            ctx.textBaseline = "middle"
+                            const drawnTicks = []
+                            for (let g = 0; g < secondary.ticks.length; ++g) {
+                                const gy = lineY(secondary.ticks[g])
+                                const lbl = root.axisValueLabel(secondary.ticks[g], secUnit, secStep)
+                                ctx.fillText(lbl, padLeft + plotW + 6, gy)
+                                drawnTicks.push({ text: lbl, value: secondary.ticks[g], y: gy })
+                            }
+                            root.lastSecondaryTicks = drawnTicks
+                        }
+                        const drawnPoints = []
                         ctx.strokeStyle = hasHighlights ? "#b8c2cc" : "#C65911"
                         ctx.lineWidth = 2.5
                         ctx.beginPath()
                         for (let i = 0; i < linePoints.length; ++i) {
-                            const y = padTop + plotH - plotH * (zeroFrac + linePoints[i].value / maxValue)
+                            const y = lineY(linePoints[i].value)
                             if (i === 0) ctx.moveTo(linePoints[i].x, y); else ctx.lineTo(linePoints[i].x, y)
                         }
                         ctx.stroke()
                         for (let i = 0; i < linePoints.length; ++i) {
                             const point = linePoints[i]
-                            const y = padTop + plotH - plotH * (zeroFrac + point.value / maxValue)
+                            const y = lineY(point.value)
+                            drawnPoints.push({ label: String(point.label), value: point.value, x: point.x, y: y })
                             ctx.fillStyle = hasHighlights ? "#b8c2cc" : "#C65911"
                             ctx.beginPath(); ctx.arc(point.x, y, 3.5, 0, Math.PI * 2); ctx.fill()
                             const selectedValue = root.highlightedLineValue(point.label)
                             if (selectedValue !== null) {
-                                const selectedY = padTop + plotH - plotH * (zeroFrac + selectedValue / maxValue)
+                                const selectedY = lineY(selectedValue)
                                 ctx.fillStyle = "#C65911"
                                 ctx.beginPath(); ctx.arc(point.x, selectedY, 4.5, 0, Math.PI * 2); ctx.fill()
                             }
@@ -3868,6 +3928,7 @@ Rectangle {
                                 ctx.fillText(root.noteLabel(root.labelFor(point.value, point)), point.x, Math.max(10, y - 5))
                             }
                         }
+                        root.lastComboLinePoints = drawnPoints
                     }
                 }
             }
@@ -4191,7 +4252,7 @@ Rectangle {
                 // CLICK1: column, line, area and combo use the paint's padding (value-axis family); others keep 38 / 9 / 25
                 const family = root.isValueAxisFamily()
                 const plotLeft = family ? root.paintPadLeft(chart.width) : 38
-                const plotWidth = family ? Math.max(12, chart.width - plotLeft - 8) : Math.max(1, chart.width - 46)
+                const plotWidth = family ? Math.max(12, chart.width - plotLeft - root.comboPadRight()) : Math.max(1, chart.width - 46)
                 const plotTop = family ? root.chartPadTop() : 9
                 const plotHeight = family ? Math.max(12, chart.height - plotTop - root.paintPadBottom())
                     : Math.max(1, chart.height - 34)
