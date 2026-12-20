@@ -37,7 +37,7 @@ Counts are recomputed from the table by that script. Where a SHOULD list is only
 | CL-016 | cleaning | Data view: a null cell shows the same in small-table and large-table grid; UX6.9 final: e2e4 and e2e8 `ui_data_view` PASS | docs/audits/ux5-cleaning-gaps.md | FIXED b64a2a83 |
 | CL-018 | cleaning | Split Column by Positions, applied step name (sweep p04 PASS against the guess) | docs/audits/ux5-cleaning-gaps.md | NEEDS-PBI-CHECK (Power BI step name of Split Column by Positions; the app now says `Split Column by Position` (4dfed6ee) which is a guess) |
 | CL-019 | cleaning | Combine Files (Home ribbon, disabled for every source type; sweep inventory DISABLED row) | docs/audits/ux5-cleaning-gaps.md | FIXED 7233fcb2 |
-| CL-020 | cleaning | Formula bar of a step after Changed Type (sweep u13: Count Rows after Changed Type; Group By g01 is CL-006) | docs/audits/ux5-cleaning-gaps.md | FIXED (UX6.1; commit not read here) |
+| CL-020 | cleaning | Formula bar of a step after Changed Type (sweep u13: Count Rows after Changed Type; Group By g01 is CL-006) | docs/audits/ux5-cleaning-gaps.md | FIXED c025d250 |
 | CL-022 | cleaning | Data view with 16 columns (e2e6 PNG): 4 columns (Index, Label, Name - Copy, Zone) sit off-screen at the window | docs/audits/ux5-cleaning-gaps.md | OPEN |
 | DT-009 | data-transfer | c07 Excel text cells holding ISO dates (`"2024-01-03"` typed as text in the sheet) | docs/audits/ux3-data-transfer-gaps.md | NEEDS-PBI-CHECK (do Excel text cells holding ISO dates become Date in Power BI?) |
 | DT-010 | data-transfer | c02 `12,50` with a decimal comma | docs/audits/ux3-data-transfer-gaps.md | NEEDS-PBI-CHECK (does `12,50` stay text in From Text/CSV with a decimal comma?) |
@@ -47,7 +47,7 @@ Counts are recomputed from the table by that script. Where a SHOULD list is only
 | UI-026 | ui | OneLake, Dataverse, Sensitivity, New visual calculation stay greyed; the reason is only a tooltip; audit status CHANGED | docs/audits/ux1-ui-audit.md | OPEN |
 | UI-028 | ui | The three Model buttons are outlined, unlike the ribbon; audit status CHANGED | docs/audits/ux1-ui-audit.md | OPEN |
 | CG-016 | chart-gaps | `resize`: table_S13 and matrix_S13 still report clipped cells after a resize in the in-process check (UI check passes) | docs/audits/ux5-chart-gaps.md; UX5 checklist | OPEN |
-| DT-006 | data-transfer | A repeated header is `Name`, `Name_1`, `Name_2` in Load and in Promoted Headers | docs/audits/ux3-data-transfer-gaps.md | FIXED UX4.1 (measured: tests/pq_promote_headers_answers.json) |
+| DT-006 | data-transfer | A repeated header is `Name`, `Name_1`, `Name_2` in Load and in Promoted Headers | docs/audits/ux3-data-transfer-gaps.md | FIXED 5ff125bf (measured: tests/pq_promote_headers_answers.json) |
 | DT-008 | data-transfer | A column with no value is typed `any` on a new import (rules 2); rules-1 tables keep `text` | docs/audits/ux3-data-transfer-gaps.md | NEEDS-PBI-CHECK (UX4.1 fix is from docs, not measured: what type does Power BI give an all-empty column?) |
 | DT-019 | data-transfer | Web source accepts HTTPS only (http for loopback only) | docs/audits/ux3-data-transfer-gaps.md; UX4 checklist | DECIDED-KEEP (on purpose) |
 | OI-001 | ui | UX4.5: Arrange ribbon group and the hide bar on macOS are not built | briefs/queue_run_ux4.log l.19 | OPEN |
@@ -81,7 +81,7 @@ Counts are recomputed from the table by that script. Where a SHOULD list is only
 | OI-029 | chart | UX6.7 analytics lines: the dashed Average line over blue bars has weak contrast (nit); no light-theme PNG | UX6_USER_CHECKLIST.md; briefs/queue_run_ux6.log l.15 | OPEN |
 | OI-030 | ui | Known open of the UX1 checklist: some Power Query ribbon buttons share one glyph; the File tab has no icon; "Get data" wraps to two lines | UX1_USER_CHECKLIST.md (items 4, 5) | OPEN (not re-checked after UX4) |
 | OI-031 | dax | E7: DAX tail, 70 known wrong values and 35,528 refused values (ledger 8 days old, no work since UX began) | STRATEGY_REVIEW_2026-12-19.md E7 | OPEN |
-| OI-032 | process | E8: the folder /Users/armaan/Power BI tool is on branch merge-loc1a, hundreds of commits behind GitHub; running the app from there runs old code (user's folder, not touched) | STRATEGY_REVIEW_2026-12-19.md E8 | OPEN |
+| OI-032 | process | E8: the user's own app folder (not this repo) is on branch merge-loc1a, hundreds of commits behind GitHub; running the app from there runs old code (user's folder, not touched) | STRATEGY_REVIEW_2026-12-19.md E8 | OPEN |
 | OI-033 | process | E12: Linux was never run although it is in the product name | STRATEGY_REVIEW_2026-12-19.md E12 | OPEN |
 | OI-034 | process | Power BI answer check parked (VM not cleared): every NEEDS-PBI-CHECK row waits for it | UX7 plan | OPEN |
 | OI-035 | process | Status page built but not published headless (UX5.2, UX6.3, UX6.4, UX6.6) | briefs/queue_run_ux5.log, queue_run_ux6.log | OPEN |

@@ -123,7 +123,7 @@ def d34(d, ctx):
                   f"(format names: {format_names[:8]}; total toggles: {toggles})")
 
 
-@journey("D35", "Matrix Rows Region, Columns Year, Values Sum: cells and totals", "report")
+@journey("D35", "Matrix Rows Region, Columns Product, Values Sum: cells and totals (Year in Columns not tested)", "report")
 def d35(d, ctx):
     path = ctx.data / "orders.csv"
     rows = data.write_orders_csv(path, 200)

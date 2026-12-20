@@ -34,7 +34,7 @@ STATUS_FIX = {
 }
 ADD_ROWS = [
     ("CG-016", "chart-gaps", "`resize`: table_S13 and matrix_S13 still report clipped cells after a resize in the in-process check (UI check passes)", AUD + "ux5-chart-gaps.md; UX5 checklist", "OPEN"),
-    ("DT-006", "data-transfer", "A repeated header is `Name`, `Name_1`, `Name_2` in Load and in Promoted Headers", AUD + "ux3-data-transfer-gaps.md", "FIXED UX4.1 (measured: tests/pq_promote_headers_answers.json)"),
+    ("DT-006", "data-transfer", "A repeated header is `Name`, `Name_1`, `Name_2` in Load and in Promoted Headers", AUD + "ux3-data-transfer-gaps.md", "FIXED 5ff125bf (measured: tests/pq_promote_headers_answers.json)"),
     ("DT-008", "data-transfer", "A column with no value is typed `any` on a new import (rules 2); rules-1 tables keep `text`", AUD + "ux3-data-transfer-gaps.md", "NEEDS-PBI-CHECK (UX4.1 fix is from docs, not measured: what type does Power BI give an all-empty column?)"),
     ("DT-019", "data-transfer", "Web source accepts HTTPS only (http for loopback only)", AUD + "ux3-data-transfer-gaps.md; UX4 checklist", "DECIDED-KEEP (on purpose)"),
 ]
@@ -71,7 +71,7 @@ OI = [
     ("chart", "UX6.7 analytics lines: the dashed Average line over blue bars has weak contrast (nit); no light-theme PNG", "UX6_USER_CHECKLIST.md; briefs/queue_run_ux6.log l.15", "OPEN"),
     ("ui", "Known open of the UX1 checklist: some Power Query ribbon buttons share one glyph; the File tab has no icon; \"Get data\" wraps to two lines", "UX1_USER_CHECKLIST.md (items 4, 5)", "OPEN (not re-checked after UX4)"),
     ("dax", "E7: DAX tail, 70 known wrong values and 35,528 refused values (ledger 8 days old, no work since UX began)", "STRATEGY_REVIEW_2026-12-19.md E7", "OPEN"),
-    ("process", "E8: the folder /Users/armaan/Power BI tool is on branch merge-loc1a, hundreds of commits behind GitHub; running the app from there runs old code (user's folder, not touched)", "STRATEGY_REVIEW_2026-12-19.md E8", "OPEN"),
+    ("process", "E8: the user's own app folder (not this repo) is on branch merge-loc1a, hundreds of commits behind GitHub; running the app from there runs old code (user's folder, not touched)", "STRATEGY_REVIEW_2026-12-19.md E8", "OPEN"),
     ("process", "E12: Linux was never run although it is in the product name", "STRATEGY_REVIEW_2026-12-19.md E12", "OPEN"),
     ("process", "Power BI answer check parked (VM not cleared): every NEEDS-PBI-CHECK row waits for it", "UX7 plan", "OPEN"),
     ("process", "Status page built but not published headless (UX5.2, UX6.3, UX6.4, UX6.6)", "briefs/queue_run_ux5.log, queue_run_ux6.log", "OPEN"),
