@@ -37,6 +37,19 @@ _STRUCTURED_FIELDS = {
 }
 
 
+# UX7.3 r2: no measured Power BI answer says how a relationship on a Fixed decimal number or Percentage column compares its keys
+# (NEEDS-PBI-CHECK), so such a key is refused in words instead of being compared as text ("1.5" against "1.50").
+UNMEASURED_KEY_TYPES = {"fixed_decimal": "Fixed decimal number", "percentage": "Percentage"}
+
+
+def unmeasured_key_type_message(column_type: str) -> str | None:
+    label = UNMEASURED_KEY_TYPES.get(str(column_type))
+    if label is None:
+        return None
+    return (f"A relationship on a {label} column is not available yet. "
+            "Change the column to Decimal number or Whole number first.")
+
+
 class RelationshipError(ValueError):
     """A relationship definition is invalid or cannot be used with loaded data."""
 
@@ -120,6 +133,9 @@ def propagate_relationship_filters(
             raise RelationshipError("An active relationship refers to a column that is no longer loaded.")
         source_type = str(source_table.get("column_types", {}).get(source_column, "text"))
         target_type = str(target_table.get("column_types", {}).get(target_column, "text"))
+        for key_type in (source_type, target_type):
+            if (message := unmeasured_key_type_message(key_type)) is not None:
+                raise RelationshipError(message)
         compatible = (
             source_type == target_type
             or "any" in {source_type, target_type}

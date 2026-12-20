@@ -1083,3 +1083,55 @@ def test_a_project_written_by_the_old_code_opens_with_the_same_values_and_types(
     engine, component, view = _load_data_view(app, controller)
     assert [_type_list_shows(app, view, c) for c in ("Item", "Qty", "Price")] == ["Text", "Whole number", "Decimal number"]
     view.deleteLater()
+
+
+# ---- UX7.3 r2 item 3: a relationship on a Fixed decimal number / Percentage column (no measured Power BI answer: refused in words)
+@pytest.mark.parametrize("type_name,label", [("fixed_decimal", "Fixed decimal number"), ("percentage", "Percentage")])
+def test_a_relationship_on_a_fixed_decimal_or_percentage_key_is_refused_in_words(app, tmp_path, type_name, label) -> None:
+    from analytics_studio.relationships import RelationshipError
+    regions = tmp_path / "Regions.csv"
+    orders = tmp_path / "Orders.csv"
+    regions.write_text("RegionID,Region\n1,East\n2,West\n", encoding="utf-8")
+    orders.write_text("OrderID,RegionID,Amount\n100,1,10\n101,1,5\n102,2,20\n", encoding="utf-8")
+    controller = _controller(app, tmp_path)
+    assert controller._commit_import(regions, parse_file(regions))
+    regions_id = controller.activeTableId
+    assert controller._commit_import(orders, parse_file(orders))
+    orders_id = controller.activeTableId
+    from analytics_studio.relationship_dialog import RelationshipDialog
+    from PySide6.QtWidgets import QDialog
+    # the same relationship on whole-number keys is fine (control)
+    assert controller.selectTable(regions_id) and controller.setColumnType("RegionID", "whole_number")
+    assert controller.selectTable(orders_id) and controller.setColumnType("RegionID", "whole_number")
+    dialog = RelationshipDialog(controller._table_catalog, [], lambda items: controller._validate_relationship_candidate(items))
+    dialog.from_table.setCurrentIndex(dialog.from_table.findData(regions_id))
+    dialog.from_column.setCurrentIndex(dialog.from_column.findData("RegionID"))
+    dialog.to_table.setCurrentIndex(dialog.to_table.findData(orders_id))
+    dialog.to_column.setCurrentIndex(dialog.to_column.findData("RegionID"))
+    dialog.cardinality.setCurrentIndex(dialog.cardinality.findData("one_to_many"))
+    dialog.active_check.setChecked(True)
+    dialog._apply_form()
+
+    def save() -> QDialog.DialogCode:
+        dialog._save()
+        return dialog.result()
+
+    with patch("analytics_studio.controller.RelationshipDialog", return_value=dialog), patch.object(dialog, "exec", side_effect=save):
+        assert controller.manage_relationships()
+    relationship = controller._project["model"]["relationships"][0]
+    assert controller._validate_relationship_candidate([dict(relationship)])
+    sentence = (f"A relationship on a {label} column is not available yet. "
+                "Change the column to Decimal number or Whole number first.")
+    # (a) changing the key column of an existing relationship to the new type is refused in words, the type stays
+    assert controller.selectTable(regions_id) and not controller.setColumnType("RegionID", type_name)
+    assert sentence in controller._status_message
+    assert _type_of(controller, "RegionID") == "whole_number"
+    # (b) a relationship made on a column that already has the new type is refused in words, never compared as text ("1.5" against "1.50")
+    other = _controller(app, tmp_path, "other.ini")
+    assert other._commit_import(regions, parse_file(regions)) and other._commit_import(orders, parse_file(orders))
+    ids = {src["name"]: src["id"] for src in other._project["data_sources"]}
+    assert other.selectTable(ids["Regions.csv"]) and other.setColumnType("RegionID", type_name)
+    moved = dict(relationship, from_table_id=ids["Regions.csv"], to_table_id=ids["Orders.csv"])
+    with pytest.raises(RelationshipError) as refused:
+        other._validate_relationship_candidate([moved])
+    assert str(refused.value) == sentence

@@ -194,6 +194,7 @@ from analytics_studio.relationships import (
     propagate_relationship_filters,
     relationship_filter_directions,
     unknown_member_table_ids,
+    unmeasured_key_type_message,
 )
 from analytics_studio.web_import import read_web_source
 from analytics_studio.web_import_dialog import WebImportDialog
@@ -7960,6 +7961,9 @@ class StudioController(QObject):
                 raise RelationshipError("A relationship column is missing from its loaded table.")
             from_type = str(from_table.get("columnTypes", {}).get(from_column, "text"))
             to_type = str(to_table.get("columnTypes", {}).get(to_column, "text"))
+            for key_type in (from_type, to_type):
+                if (refusal := unmeasured_key_type_message(key_type)) is not None:
+                    raise RelationshipError(refusal)
             compatible_types = (
                 from_type == to_type
                 or "any" in {from_type, to_type}
