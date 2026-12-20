@@ -2,8 +2,8 @@
 
 Core daily journeys (UX7.2, light): 35/43 (81.4 %) PASS (UX7.1: 33/43; D09 and D29 flow corrections, D34 stays NEEDS-PBI-CHECK). UX7.3 re-ran D11, D12, D19, D22: 4/4 PASS; no full run (full run is UX7.8). Run `tools/daily_journeys.py`; list in `DAILY_USE_JOURNEYS.md`. UX7.4 re-ran D31, D33, D41, D42: 4/4 PASS; no full run.
 
-By status: DECIDED-KEEP 4, FIXED 27, NEEDS-PBI-CHECK 25, OPEN 65 (total 121).
-By area: chart 28, chart-gaps 24, cleaning 27, data-transfer 13, dax 2, journey 12, process 6, ui 9.
+By status: DECIDED-KEEP 4, FIXED 27, NEEDS-PBI-CHECK 26, OPEN 71 (total 128).
+By area: chart 35, chart-gaps 24, cleaning 27, data-transfer 13, dax 2, journey 12, process 6, ui 9.
 
 Status: OPEN / NEEDS-PBI-CHECK (with the question) / DECIDED-KEEP (with the decision) / FIXED <commit>. Rows UI-, CH-, DT-, CL-, CG- come from
 docs/audits (every id whose last status line is not FIXED, re-checked against the UX6.9 last status lines in UX7.1 round 2); OI- rows are new (UX4/UX5/UX6 queue-log
@@ -133,3 +133,10 @@ Counts are recomputed from the table by that script. Where a SHOULD list is only
 | OI-071 | chart | UX7.5 Thinker SHOULD: the old-project fixture test pins bar colours and fonts but not the bar lengths and background of round 1; the Field value picture does not assert the contrast of the white text on a blue cell (C) | briefs/UX7_5_fix_r1.log; briefs/UX7_5_fix_r2.log; briefs/UX7_5_review.log; briefs/UX7_5_review2.log | OPEN |
 | OI-072 | journey | UX7.5: daily D34 and D35 (Total row / Totals toggle) were failing before this task and still fail (J-D34 NEEDS-PBI-CHECK, J-D35 OPEN); D39 and D40 pass; no Total cell is drawn, so a rule colour on a Total cell is not tested | briefs/UX7_5_fix_r1.log; briefs/UX7_5_fix_r2.log; briefs/UX7_5_review.log; briefs/UX7_5_review2.log | OPEN |
 | OI-073 | chart | UX7.5: conditional format Web URL and the Format-pane action to colour by a measure are not built | briefs/UX7_5_fix_r1.log; briefs/UX7_5_fix_r2.log; briefs/UX7_5_review.log; briefs/UX7_5_review2.log | OPEN |
+| OI-074 | chart | UX7.6 NEEDS-PBI-CHECK: Multi-row card row order (we sort A-Z, (Blank) last) and which field is the row title when several text fields are in Fields (we take the first text field; other text fields are not shown). Measure the Power BI order and the title rule | briefs/UX7_6_fix_r1.log; briefs/UX7_6_review.log | NEEDS-PBI-CHECK |
+| OI-075 | chart | UX7.6: data label display units for the card and multi-row card are not built (the brief assumed the card already had them; it has none); the new cards use each measure's number format | briefs/UX7_6_fix_r1.log; briefs/UX7_6_review.log | OPEN |
+| OI-076 | chart | UX7.6: highlight mode (cross-highlight) on tiles and rows is not built (filter mode works); reference labels, card images and callout-per-category layouts not built | briefs/UX7_6_fix_r1.log; briefs/UX7_6_review.log | OPEN |
+| OI-077 | chart | UX7.6: store path: on a large table both new cards show the large-table refusal text, never silent; real values from the store are not built (cut item of the brief) | briefs/UX7_6_fix_r1.log; briefs/UX7_6_review.log | OPEN |
+| OI-078 | chart | UX7.6 Thinker SHOULD: no test covers a Blank/None region row, a DAX measure per row, several text fields beyond one case, or scroll then resize of the multi-row card; QML binding errors not checked | briefs/UX7_6_fix_r1.log; briefs/UX7_6_review.log | OPEN |
+| OI-079 | chart | UX7.6 Thinker SHOULD: a text column holding only numeric strings (e.g. an order id) is treated as a number and summed, not used as the row title; tile labels drop the aggregation ('Region 240' is a count, the old card said 'Count of Region') | briefs/UX7_6_fix_r1.log; briefs/UX7_6_review.log | OPEN |
+| OI-080 | chart | UX7.6: cards (old and new) use hard-coded light colours in dark mode (not new; same as the old card) | briefs/UX7_6_fix_r1.log; briefs/UX7_6_review.log | OPEN |

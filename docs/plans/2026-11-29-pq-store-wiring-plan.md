@@ -1487,3 +1487,7 @@ Gate: pytest 117,743 passed (2 tests flaky under load, passed alone), Power BI a
 ## 13.247 UX7.5 conditional format rules, field value, icons; header on hover and sorting (2026-12-20, iteration 562)
 Rules and Field value styles, Icons kind, default text/bar contrast, header on hover, Sort by another field, table header sort, Model buttons in the ribbon style (branch ux7-5-report-format, 7 commits, merged fast-forward; `between` removed after Thinker 1, rule 4); Thinker 2 PASS.
 Gate: pytest 117,779 passed, Power BI answer replay 831,798 (DIFF 0, CRASH 0), journeys 246 PASS. Open: OI-065 to OI-073 in OPEN_ITEMS.md.
+
+## 13.248 UX7.6 Multi-row card and Card (new) with several values (2026-12-20, iteration 563)
+Multi-row card (new type multiRowCard), Card (new) with one callout tile per field, Format pane callout size / name / layout, type switches keep fields, sweep rows S20, feature journey F01 (branch ux7-6-cards, 4 commits, merged fast-forward); Thinker PASS, no round 2.
+Gate: pytest 117,798 passed, Power BI answer replay 831,798 (DIFF 0, CRASH 0), real app 575 equal / 0 different, journeys 246 PASS. Open: OI-074 to OI-080 in OPEN_ITEMS.md.
