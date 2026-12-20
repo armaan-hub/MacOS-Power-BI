@@ -1904,10 +1904,84 @@ ApplicationWindow {
                                             color: "#f8f8f8"
                                             border.color: "#c8c6c4"
                                             border.width: 1
+                                            // UX6.6: the drill state of the selected visual (Power BI: Drill up, Drill down, Go to the next level, Expand all down one level)
+                                            readonly property var drill: {
+                                                const refresh = mainWindow.studioController.activeVisualObjects
+                                                return target ? mainWindow.studioController.visualDrillState(String(target.title))
+                                                              : ({ "available": false })
+                                            }
                                             Row {
                                                 id: visualHeaderRow
                                                 anchors.centerIn: parent
                                                 spacing: 2
+                                                ToolButton {
+                                                    objectName: "visualHeader_drillUp"
+                                                    visible: visualHeaderBar.drill.available === true
+                                                    width: visible ? 24 : 0
+                                                    height: 22
+                                                    hoverEnabled: true
+                                                    enabled: visualHeaderBar.drill.canUp === true
+                                                    text: "\u2191"
+                                                    font.pixelSize: 14
+                                                    Accessible.name: "Drill up"
+                                                    Accessible.description: "Go up one level of the axis hierarchy."
+                                                    ToolTip.visible: hovered
+                                                    ToolTip.text: "Drill up"
+                                                    onClicked: mainWindow.studioController.drillUp()
+                                                }
+                                                ToolButton {
+                                                    objectName: "visualHeader_drillMode"
+                                                    visible: visualHeaderBar.drill.available === true
+                                                    width: visible ? 24 : 0
+                                                    height: 22
+                                                    hoverEnabled: true
+                                                    checkable: true
+                                                    checked: visualHeaderBar.drill.mode === true
+                                                    enabled: visualHeaderBar.drill.canDown === true || checked
+                                                    text: "\u2193"
+                                                    font.pixelSize: 14
+                                                    font.bold: checked
+                                                    Accessible.name: "Drill down"
+                                                    Accessible.description: "While on, click a data point to drill down into it."
+                                                    ToolTip.visible: hovered
+                                                    ToolTip.text: "Drill down (click a data point to go down one level)"
+                                                    background: Rectangle {
+                                                        radius: 3
+                                                        color: parent.checked ? "#c7e0f4" : (parent.hovered ? "#e1dfdd" : "transparent")
+                                                        border.color: parent.checked ? "#0078d4" : "transparent"
+                                                    }
+                                                    onToggled: mainWindow.studioController.setDrillMode(checked)
+                                                }
+                                                ToolButton {
+                                                    objectName: "visualHeader_drillNext"
+                                                    visible: visualHeaderBar.drill.available === true
+                                                    width: visible ? 24 : 0
+                                                    height: 22
+                                                    hoverEnabled: true
+                                                    enabled: visualHeaderBar.drill.canDown === true
+                                                    text: "\u21CA"
+                                                    font.pixelSize: 14
+                                                    Accessible.name: "Go to the next level in the hierarchy"
+                                                    Accessible.description: "Show the next level for all members."
+                                                    ToolTip.visible: hovered
+                                                    ToolTip.text: "Go to the next level in the hierarchy"
+                                                    onClicked: mainWindow.studioController.drillToNextLevel()
+                                                }
+                                                ToolButton {
+                                                    objectName: "visualHeader_drillExpand"
+                                                    visible: visualHeaderBar.drill.available === true
+                                                    width: visible ? 24 : 0
+                                                    height: 22
+                                                    hoverEnabled: true
+                                                    enabled: visualHeaderBar.drill.canDown === true
+                                                    text: "\u2442"
+                                                    font.pixelSize: 14
+                                                    Accessible.name: "Expand all down one level in the hierarchy"
+                                                    Accessible.description: "Show the next level under each member, with the levels joined in the labels."
+                                                    ToolTip.visible: hovered
+                                                    ToolTip.text: "Expand all down one level in the hierarchy"
+                                                    onClicked: mainWindow.studioController.drillExpandAll()
+                                                }
                                                 ToolButton {
                                                     objectName: "visualHeader_focus"
                                                     width: 24

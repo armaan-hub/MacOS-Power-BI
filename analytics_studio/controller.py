@@ -3221,6 +3221,8 @@ class StudioController(QObject):
         vtype = str(visual.get("type", ""))
         if vtype not in self._STORE_VISUAL_TYPES:
             return None, f"{visual_name} cannot show a large table yet."
+        if drill.has_drill_state(visual):  # UX6.6: the store groups a Date axis by Year or Month only
+            return None, f"{visual_name} is drilled down, which large tables do not support yet."
         fields = visual.get("fields", {})
         if value_well is None:
             value_well = "Column Y-axis" if vtype == "lineClusteredColumn" else "Y-axis"
