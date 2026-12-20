@@ -2144,7 +2144,8 @@ def ui_click_and_resize(d, case: Case, r: Report, folder: Path, card: str, png: 
 
 PLACEHOLDER_TILES = ["azureMaps", "rScript", "pythonScript", "keyInfluencers", "decomposition", "qa", "scorecard", "paginated", "visualFilter",
                      "quickVisual", "smartVisual"]  # gallery tiles in Main.qml with no `active: true` (Azure Maps, R, Python, Key influencers, Decomposition tree, Q&A, Scorecard, Paginated report, Visual filter, Quick visual, Smart visual)
-ABSENT_VISUALS = ["Multi-row card", "Legacy card", "Text slicer style", "Button slicer style", "List slicer style", "Smart narrative", "Power Apps visual",
+# UX7.8: "Multi-row card" removed from this list (built in UX7.6, sweep rows S20); the Thinker found the stale MISSING row
+ABSENT_VISUALS = ["Legacy card", "Text slicer style", "Button slicer style", "List slicer style", "Smart narrative", "Power Apps visual",
                   "Power Automate visual"]  # Power BI visuals the app has no tile or style for (from docs, not measured)
 
 
