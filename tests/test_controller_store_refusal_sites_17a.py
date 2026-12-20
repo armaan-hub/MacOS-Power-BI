@@ -89,6 +89,9 @@ CLASSIFIED: dict[str, str] = {
     "visualKpiData": "refuse",
     "visualMapData": "refuse",
     "_visual_matrix_data_core": "refuse",
+    "_drill_click": "refuse",  # UX6.6: a click on a large table is not a drill
+    "_drill_ready": "refuse",  # UX6.6: the drill buttons say drill is not supported on a large table
+    "drill_state": "refuse",  # UX6.6: no drill buttons on a large table
     "visualScatterData": "refuse",
     "visualShapeMapData": "refuse",
     "_visual_table_data_core": "refuse",
@@ -251,6 +254,9 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "visualKpiData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualMapData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_visual_matrix_data_core": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_drill_click": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_drill_ready": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "drill_state": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualScatterData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualShapeMapData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_visual_table_data_core": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
