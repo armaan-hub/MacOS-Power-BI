@@ -142,3 +142,11 @@ def new_measure(d, name: str, formula: str) -> None:
     d.wait("visible", "name=measureNameBox", timeout=30)
     d.type("name=measureNameBox", name, clear=True)
     d.wait("idle")
+
+
+def combo_pick(d, name: str, text: str) -> None:
+    """Choose an entry of a (editable-looking) QComboBox: click it, type the entry's text, Return (type-ahead)."""
+    d.click(f"name={name}")
+    d.type(f"name={name}", text)
+    d.key("Return")
+    d.wait("idle")
