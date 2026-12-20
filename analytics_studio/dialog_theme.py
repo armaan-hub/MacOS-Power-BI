@@ -1,6 +1,11 @@
 """Light, high-contrast styling for native authoring dialogs (one light theme, see app_theme.py)."""
 
+from pathlib import Path
+
 from analytics_studio.app_theme import LIGHT_TOKENS as T
+
+# UX7.2 C2: the tick of a checked box (white on the accent fill); a checked box was a solid square with no tick
+_CHECK_ICON = (Path(__file__).resolve().parent / "qml" / "icons" / "check_white.svg").as_posix()
 
 LIGHT_DIALOG_STYLESHEET = f"""
 QDialog {{
@@ -33,6 +38,7 @@ QTreeWidget::indicator {{
 QCheckBox::indicator:checked, QTreeWidget::indicator:checked, QListWidget::indicator:checked {{
     background-color: {T["accent"]};
     border-color: {T["accent"]};
+    image: url("{_CHECK_ICON}");
 }}
 QHeaderView::section {{
     background-color: {T["surface"]};

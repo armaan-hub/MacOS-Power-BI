@@ -563,7 +563,7 @@ class FileImportPreviewDialog(QDialog):
         self.main_splitter.addWidget(self.right_panel)
         self.main_splitter.setStretchFactor(0, 0)
         self.main_splitter.setStretchFactor(1, 1)
-        self.main_splitter.setSizes([260, 680])
+        self.main_splitter.setSizes([320, 620])
         layout.addWidget(self.main_splitter, 1)
 
         self.count_label = QLabel("Choose a supported source to see a preview.")
@@ -1012,8 +1012,10 @@ class FileImportPreviewDialog(QDialog):
         self.navigator_tree.setHeaderHidden(not ranges)
         if ranges:
             header = self.navigator_tree.header()
-            header.setStretchLastSection(False)
-            header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+            # UX7.2 C2: the Name column takes the width its longest name needs (it was a stretch column that cut "SalesTable" to
+            # "Sales..." next to the Kind column); Kind takes what is left, and a long name scrolls instead of being cut
+            header.setStretchLastSection(True)
+            header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
             header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         root_item.setIcon(0, self.style().standardIcon(QStyle.StandardPixmap.SP_DriveHDIcon))
         self.navigator_tree.addTopLevelItem(root_item)

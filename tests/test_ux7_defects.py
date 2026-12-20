@@ -244,3 +244,96 @@ def test_c1_slicer_format_pane_shows_whole_combo_text_and_switch_state(tmp_path:
         assert window.window.grabWindow().save(str(path))
     finally:
         window.close()
+
+
+# ---- C2: Expand dialog tick, Navigator Name column ----
+
+def _count_pixels(image, rect, predicate) -> int:
+    from PySide6.QtGui import QColor
+
+    total = 0
+    for x in range(rect[0], rect[0] + rect[2]):
+        for y in range(rect[1], rect[1] + rect[3]):
+            if predicate(QColor(image.pixel(x, y))):
+                total += 1
+    return total
+
+
+def test_c2_a_checked_box_of_the_expand_dialog_shows_a_tick(tmp_path: Path) -> None:
+    from PySide6.QtCore import Qt
+
+    from analytics_studio.app_theme import apply_app_theme
+    from analytics_studio.local_table_dialogs import ExpandNestedColumnDialog
+    from analytics_studio.power_query_values import NestedRecord
+
+    app = _qapp()
+    apply_app_theme(app)
+    rows = [{"id": i, "address": NestedRecord({"city": f"City{i}", "zip": 1000 + i})} for i in range(3)]
+    dialog = ExpandNestedColumnDialog("address", rows)
+    dialog.show()
+    for _ in range(5):
+        app.processEvents()
+    try:
+        assert dialog.select_all is not None and dialog.select_all.isChecked()
+        image = dialog.select_all.grab().toImage()
+        # the 13 x 13 indicator sits at the left edge, vertically centred; its inside holds blue (the fill) and white (the tick)
+        top = (image.height() - 13) // 2
+        inside = (3, top + 3, 8, 8)
+        blue = _count_pixels(image, inside, lambda c: c.blue() > 150 and c.red() < 90)
+        white = _count_pixels(image, inside, lambda c: c.red() > 235 and c.green() > 235 and c.blue() > 235)
+        assert blue > 8 and white >= 4, f"a checked box with no tick: blue {blue}, white {white} px inside the indicator"
+        # a ticked field of the list shows the same tick
+        shot = dialog.field_list.viewport().grab().toImage()
+        rect = dialog.field_list.visualItemRect(dialog.field_list.item(0))
+        row_blue = _count_pixels(shot, (rect.x() + 3, rect.y() + 3, 10, 10), lambda c: c.blue() > 150 and c.red() < 90)
+        row_white = _count_pixels(shot, (rect.x() + 3, rect.y() + 3, 10, 10), lambda c: c.red() > 235 and c.green() > 235 and c.blue() > 235)
+        assert row_blue > 8 and row_white >= 4, f"a ticked field with no tick: blue {row_blue}, white {row_white}"
+        dialog.field_list.item(1).setCheckState(Qt.CheckState.Unchecked)
+        path = _png_dir(tmp_path) / "ux7_2_C2_expand_dialog_tick.png"
+        assert dialog.grab().save(str(path))
+    finally:
+        dialog.close()
+
+
+def test_c2_the_navigator_name_column_shows_the_whole_table_name(tmp_path: Path) -> None:
+    from tests.test_ux6_transfer import _book, _controller as transfer_controller, _import
+
+    from analytics_studio.app_theme import apply_app_theme
+
+    app = _qapp()
+    apply_app_theme(app)  # the app's own stylesheet, as the real window has it
+    root = tmp_path
+    path = _book(root)
+    # a second sheet with a long table name: the Name column must still show it whole
+    import openpyxl
+    from openpyxl.worksheet.table import Table
+
+    book = openpyxl.load_workbook(path)
+    extra = book.create_sheet("Long")
+    extra.append(["Region", "Units"])
+    extra.append(["North", 1])
+    extra.add_table(Table(displayName="QuarterlyRevenueSummaryTable", ref="A1:B2"))
+    book.save(path)
+    controller = transfer_controller(app, root)
+    seen: dict = {}
+
+    def drive(dialog) -> None:
+        from tests.test_ux6_transfer import _click_select_multiple, _click_tick
+
+        _click_select_multiple(app, dialog)  # with ticks the rows are wider again
+        _click_tick(app, dialog, "SalesTable", "Table")
+        tree = dialog.navigator_tree
+        top = tree.topLevelItem(0)
+        header = tree.header()
+        names = [top.child(i).text(0) for i in range(top.childCount())]
+        assert "SalesTable" in names and "QuarterlyRevenueSummaryTable" in names
+        need = tree.sizeHintForColumn(0)  # the widest row: indent, icon, tick and the whole text
+        have = header.sectionSize(0)
+        seen["need"], seen["have"] = need, have
+        assert have >= need, f"the Name column is {have} px but its widest name needs {need} px (names are cut: 'Sales...')"
+        path_png = _png_dir(tmp_path) / "ux7_2_C2_navigator_name_column.png"
+        assert dialog.grab().save(str(path_png))
+
+    result = _import(app, controller, path, drive, expected_kind="excel")
+    assert result["result"] is True, result["messages"]
+    assert seen, "the Navigator was not driven"
