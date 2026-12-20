@@ -771,6 +771,7 @@ _DATA_NAMED_STEP_OPS = frozenset({
     "split_column_by_positions", "split_column_to_rows", "group_by", "transpose_table", "promote_headers",
     "demote_headers", "m_script", "m_sparse_boundary_helper", "table_pass_through",
     "count_rows",  # creates "Count", which its step does not name
+    "column_statistic",  # UX7.3: one value named after the statistic
 })
 
 

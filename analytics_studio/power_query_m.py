@@ -1695,6 +1695,18 @@ def _parse_table_call(
     function = match.group(1)
     arguments = _split_top_level(match.group(2), ",")
     if function == "Table.FromValue":
+        from analytics_studio import pq_column_commands as pcc
+
+        column_match = re.search(r'Table\.Column\(\s*[^,]+,\s*("(?:[^"]|"")*")\s*\)', rhs)
+        if column_match is not None:  # UX7.3: Transform > Statistics
+            column = _parse_string(column_match.group(1))
+            for key, statistic in pcc.STATISTICS.items():
+                statistic_text = (
+                    f"Table.FromValue({pcc.statistic_transform_expression(key, _m_name_reference(previous_name), column)}, "
+                    f"[DefaultColumnName = {_m_string(statistic.column_name)}])"
+                )
+                if _compact_m_whitespace(rhs) == _compact_m_whitespace(statistic_text):
+                    return [{"op": "column_statistic", "column": column, "function": key}]
         expected = (
             f"Table.FromValue(Table.RowCount({previous_name}), "
             f"[DefaultColumnName = {_m_string('Count')}])"
@@ -3069,6 +3081,12 @@ def _step_to_m_call(
         )
     if op == "reverse_rows":
         return f"Table.ReverseRows({previous})"
+    if op == "column_statistic":
+        from analytics_studio import pq_column_commands as pcc
+
+        statistic = pcc.STATISTICS[step["function"]]
+        value = pcc.statistic_transform_expression(step["function"], previous, step["column"])
+        return f"Table.FromValue({value}, [DefaultColumnName = {_m_string(statistic.column_name)}])"
     if op == "remove_blank_rows":
         return (
             f'Table.SelectRows({previous}, each not List.IsEmpty('

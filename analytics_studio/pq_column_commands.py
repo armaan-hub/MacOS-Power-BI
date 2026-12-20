@@ -312,7 +312,7 @@ def formula_output_type(expression: str, column_types: dict[str, str] | None) ->
     (``resolved_output_type``), so the M check can type formulas the expression compiler does not know."""
     found = _match_template(expression, _FIELD_PATTERN)
     if found is None:
-        return None
+        return statistic_formula_output_type(expression, column_types)
     key, args, match = found
     field = match.group("col")
     if field.startswith("[#"):
@@ -320,3 +320,92 @@ def formula_output_type(expression: str, column_types: dict[str, str] | None) ->
     else:
         column = field[1:-1]
     return resolved_output_type(key, args, (column_types or {}).get(column))
+
+
+# ---- UX7.3 B: Statistics (Sum, Minimum, Maximum, Median, Average, Standard Deviation, Count Values, Count Distinct Values)
+# The M functions are the engine's own, each with measured Power BI answers (List.Sum / Min / Max / Median / Average /
+# StandardDeviation / NonNullCount / Count / Distinct: tests/pq_audit1_answers.json, tests/pq_fix3_answers.json,
+# tests/pq_kindorder3_answers.json; Count Distinct Values is written the way the measured Group By writes it,
+# ``List.Count(List.Distinct(...))``). The column names and step names are NEEDS-PBI-CHECK labels.
+# Transform > Statistics: the query becomes one value (a one-row table of one column named after the statistic, as Count Rows does).
+# Add Column > Statistics: one new column from two or more selected columns, ``List.Sum({[A], [B]})``.
+@dataclass(frozen=True)
+class Statistic:
+    key: str
+    label: str
+    template: str          # M with {l} for the list
+    result: str            # "same" (the input number type for Sum / Min / Max), "decimal" or "count"
+    column_name: str       # the Add Column name and the header of the one-value table
+    transform_step_name: str
+    add_step_name: str
+
+
+STATISTICS: dict[str, Statistic] = {item.key: item for item in (
+    Statistic("sum", "Sum", "List.Sum({l})", "same", "Sum", "Calculated Sum", "Inserted Sum"),
+    Statistic("min", "Minimum", "List.Min({l})", "same", "Minimum", "Calculated Minimum", "Inserted Minimum"),
+    Statistic("max", "Maximum", "List.Max({l})", "same", "Maximum", "Calculated Maximum", "Inserted Maximum"),
+    Statistic("median", "Median", "List.Median({l})", "decimal", "Median", "Calculated Median", "Inserted Median"),
+    Statistic("average", "Average", "List.Average({l})", "decimal", "Average", "Calculated Average", "Inserted Average"),
+    Statistic("standard_deviation", "Standard Deviation", "List.StandardDeviation({l})", "decimal",
+              "Standard Deviation", "Calculated Standard Deviation", "Inserted Standard Deviation"),
+    Statistic("count_values", "Count Values", "List.NonNullCount({l})", "count", "Count Values",
+              "Counted Values", "Inserted Count Values"),
+    Statistic("count_distinct", "Count Distinct Values", "List.Count(List.Distinct({l}))", "count", "Count Distinct Values",
+              "Counted Distinct Values", "Inserted Count Distinct Values"),
+)}
+
+
+def statistic_disabled_reason(column_types: list[str | None], names: list[str] | None = None) -> str | None:
+    """Why a statistic cannot run on these columns (None = it can): every column must be a number column."""
+    for index, column_type in enumerate(column_types):
+        actual = column_type or "text"
+        if actual not in INPUT_TYPES["number"] and actual != "number":
+            who = f"column {names[index]!r}" if names else "the selected column"
+            return f"Statistics need number columns; {who} is {actual.replace('_', ' ')}."
+    return None
+
+
+def statistic_output_type(key: str, input_types: list[str | None]) -> str:
+    statistic = STATISTICS[key]
+    if statistic.result == "count":
+        return "whole_number"
+    if statistic.result == "same" and input_types and all(t == "whole_number" for t in input_types):
+        return "whole_number"
+    return "decimal_number"
+
+
+def statistic_transform_expression(key: str, previous: str, column: str) -> str:
+    """The value of Transform > Statistics: ``List.Sum(Table.Column(#"Changed Type", "Amount"))``."""
+    return STATISTICS[key].template.format(l=f"Table.Column({previous}, {_m_text(column)})")
+
+
+def statistic_add_expression(key: str, columns: list[str]) -> str:
+    """The formula of Add Column > Statistics over several columns: ``List.Sum({[A], [B]})``."""
+    return STATISTICS[key].template.format(l="{" + ", ".join(column_reference(c) for c in columns) + "}")
+
+
+def parse_statistic_add_expression(expression: str) -> tuple[str, list[str]] | None:
+    """The reverse of ``statistic_add_expression`` (None when the text is not one of them)."""
+    text = expression.strip()
+    for key, statistic in STATISTICS.items():
+        pattern = ""
+        for part in re.split(r"(\{l\})", statistic.template):
+            pattern += r"\{(?P<cols>[^{}]*)\}" if part == "{l}" else re.escape(part)
+        match = re.fullmatch(pattern, text)
+        if match is None:
+            continue
+        fields = re.findall(_FIELD_PATTERN, match.group("cols"))
+        if not fields or re.sub(_FIELD_PATTERN, "", match.group("cols")).replace(",", "").strip():
+            continue
+        columns = [f[3:-2].replace('""', '"') if f.startswith("[#") else f[1:-1] for f in fields]
+        return key, columns
+    return None
+
+
+def statistic_formula_output_type(expression: str, column_types: dict[str, str] | None) -> str | None:
+    """The app type of an Add Column statistic formula (None when the formula is not one of them)."""
+    found = parse_statistic_add_expression(expression)
+    if found is None:
+        return None
+    key, columns = found
+    return statistic_output_type(key, [(column_types or {}).get(c) for c in columns])

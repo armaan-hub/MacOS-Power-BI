@@ -89,6 +89,12 @@ def power_bi_step_name(step: dict[str, Any]) -> str:
         command = COMMANDS.get(str(step.get("function", "")))
         if command is not None and command.transform_step_name:
             return command.transform_step_name
+    if op == "column_statistic":
+        from analytics_studio.pq_column_commands import STATISTICS
+
+        statistic = STATISTICS.get(str(step.get("function", "")))
+        if statistic is not None:
+            return statistic.transform_step_name
     if op == "extract_text_by_delimiter":
         side = str(step.get("side", "")).casefold()
         if side == "before":

@@ -7062,6 +7062,26 @@ class TransformDataDialog(QDialog):
             ], "office"),
             ("Number Column", [
                 action(
+                    "Statistics",
+                    "Replace the query with one value: the sum, minimum, maximum, median, average, standard deviation or a count of the selected number column.",
+                    lambda: None,
+                    object_name="powerQueryTransformStatisticsButton",
+                    size="small",
+                    slot=(0, 2, 1, 1),
+                    menu_items=self._statistic_menu_items(add_column=False),
+                    menu_state=self._statistic_menu_state,
+                ),
+                action(
+                    "Trigonometry",
+                    "Replace a number column with its sine, cosine, tangent, arcsine, arccosine or arctangent.",
+                    lambda: None,
+                    object_name="powerQueryTransformTrigonometryButton",
+                    size="small",
+                    slot=(1, 0, 1, 1),
+                    menu_items=self._column_command_menu_items("trigonometry", add_column=False),
+                    menu_state=self._column_command_menu_state,
+                ),
+                action(
                     "Information",
                     "Replace a number column with whether each value is even or odd, or its sign.",
                     lambda: None,
@@ -7148,6 +7168,36 @@ class TransformDataDialog(QDialog):
                     size="small",
                     slot=(0, 1, 1, 1),
                     menu_items=self._column_command_menu_items("rounding", add_column=True),
+                    menu_state=self._column_command_menu_state,
+                ),
+                action(
+                    "Standard",
+                    "Add a column that adds, multiplies, subtracts, divides, integer-divides or takes the remainder of the selected number column with a number.",
+                    lambda: None,
+                    object_name="powerQueryAddStandardButton",
+                    size="small",
+                    slot=(2, 0, 1, 1),
+                    menu_items=self._column_command_menu_items("standard", add_column=True),
+                    menu_state=self._column_command_menu_state,
+                ),
+                action(
+                    "Statistics",
+                    "Add a column with the sum, minimum, maximum, median, average, standard deviation or a count of two or more selected number columns.",
+                    lambda: None,
+                    object_name="powerQueryAddStatisticsButton",
+                    size="small",
+                    slot=(2, 1, 1, 1),
+                    menu_items=self._statistic_menu_items(add_column=True),
+                    menu_state=self._statistic_menu_state,
+                ),
+                action(
+                    "Trigonometry",
+                    "Add a column with the sine, cosine, tangent, arcsine, arccosine or arctangent of the selected number column.",
+                    lambda: None,
+                    object_name="powerQueryAddTrigonometryButton",
+                    size="small",
+                    slot=(1, 2, 1, 1),
+                    menu_items=self._column_command_menu_items("trigonometry", add_column=True),
                     menu_state=self._column_command_menu_state,
                 ),
                 action(
@@ -7827,6 +7877,11 @@ class TransformDataDialog(QDialog):
             "powerQueryAddInformationButton": "math_symbols",
             "powerQueryTransformScientificButton": "math_symbols",
             "powerQueryAddScientificButton": "math_symbols",
+            "powerQueryTransformStatisticsButton": "math_symbols",
+            "powerQueryAddStatisticsButton": "math_symbols",
+            "powerQueryTransformTrigonometryButton": "math_symbols",
+            "powerQueryAddTrigonometryButton": "math_symbols",
+            "powerQueryAddStandardButton": "math_symbols",
         }
         label_icons = {
             "advanced editor": "code",
@@ -8469,6 +8524,81 @@ class TransformDataDialog(QDialog):
                 step = {"op": "transform_column_function", "column": column, "function": key, "args": list(args)}
                 if not self._add_step(step, power_bi_name=True):
                     break
+        added = len(self._steps) > before
+        self._finish_insert(added, prior_row)
+        return added
+
+    # ---- UX7.3 B: Statistics (analytics_studio/pq_column_commands.py STATISTICS)
+    def _statistic_menu_items(self, *, add_column: bool) -> list[tuple[Any, ...]]:
+        mode = "add" if add_column else "transform"
+        return [
+            (
+                statistic.label,
+                lambda key=statistic.key, adding=add_column: self._run_statistic(key, add_column=adding),
+                True,
+                None,
+                f"pqStatistic_{mode}_{statistic.key}",
+                None,  # not in ribbon_menu_actions (see _column_command_menu_items)
+            )
+            for statistic in pq_column_commands.STATISTICS.values()
+        ]
+
+    def _statistic_reason(self, selected: list[str], *, add_column: bool) -> str | None:
+        """Why Statistics cannot run on the selected columns (None = it can)."""
+        if not selected:
+            return "Select a column in the preview first."
+        if add_column and len(selected) < 2:
+            return "Select two or more number columns."
+        if not add_column and len(selected) != 1:
+            return "Select one number column."
+        return pq_column_commands.statistic_disabled_reason(
+            [self._column_command_type(column) for column in selected], selected
+        )
+
+    def _statistic_menu_state(self, menu: QMenu) -> None:
+        """Before a Statistics menu opens: grey the items when the selected columns are not number columns (and say why)."""
+        selected = self._selected_preview_columns()
+        for menu_action in menu.actions():
+            name = menu_action.objectName()
+            if not name.startswith("pqStatistic_"):
+                continue
+            reason = self._statistic_reason(selected, add_column=name.startswith("pqStatistic_add_"))
+            menu_action.setEnabled(reason is None)
+            menu_action.setToolTip(reason or "")
+
+    def _run_statistic(self, key: str, *, add_column: bool) -> bool:
+        """Transform > Statistics (the query becomes one value) or Add Column > Statistics (a column from two or more columns)."""
+        statistic = pq_column_commands.STATISTICS[key]
+        if not self._confirm_insert_step():
+            return False
+        prior_row = self._selected_step_index()
+        selected = self._selected_preview_columns()
+        reason = self._statistic_reason(selected, add_column=add_column)
+        if reason:
+            self._insert_at = None
+            self._show_error(reason)
+            return False
+        self._clear_step_selection()
+        before = len(self._steps)
+        if add_column:
+            taken = set(self._editor_base_candidate().headers)
+            name, suffix = statistic.column_name, 0
+            while name in taken:  # (guess) Power BI's rule for a name that is taken is not measured here
+                suffix += 1
+                name = f"{statistic.column_name} {suffix}"
+            types = [self._column_command_type(column) for column in selected]
+            self._add_step(
+                {
+                    "op": "add_custom_column", "name": name,
+                    "expression": pq_column_commands.statistic_add_expression(key, selected),
+                    "output_type": pq_column_commands.statistic_output_type(key, types),
+                },
+                step_name=statistic.add_step_name,
+            )
+        else:
+            self._add_step(
+                {"op": "column_statistic", "column": selected[0], "function": key}, power_bi_name=True,
+            )
         added = len(self._steps) > before
         self._finish_insert(added, prior_row)
         return added
@@ -14107,6 +14237,8 @@ class TransformDataDialog(QDialog):
                 detail = "rows ↔ columns; original column names are dropped"
             elif step["op"] == "reverse_rows":
                 detail = "the last row becomes the first"
+            elif step["op"] == "column_statistic":
+                detail = f"{pq_column_commands.STATISTICS[step['function']].label} of the column; the query becomes one value"
             elif step["op"] in {"remove_sparse_top_rows", "remove_sparse_bottom_rows"}:
                 detail = (
                     "consecutive boundary rows with at most one nonblank field; "

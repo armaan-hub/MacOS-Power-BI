@@ -167,6 +167,7 @@ def _menu_action(dialog, button_name, action_name):
     button = dialog.findChild(QToolButton, button_name)
     assert button is not None, button_name
     dialog._column_command_menu_state(button.menu())
+    dialog._statistic_menu_state(button.menu())
     return next(a for a in button.menu().actions() if a.objectName() == action_name), button
 
 
@@ -174,6 +175,7 @@ def _save_menu(dialog, app, button, name) -> None:
     SHOTS.mkdir(parents=True, exist_ok=True)
     menu = button.menu()
     dialog._column_command_menu_state(menu)
+    dialog._statistic_menu_state(menu)
     menu.popup(button.mapToGlobal(button.rect().bottomLeft()))
     app.processEvents()
     menu.grab().save(str(SHOTS / f"{name}.png"))
@@ -332,3 +334,177 @@ def test_trigonometry_gives_the_answer_where_the_engine_can_prove_it(key, cell, 
 def test_trigonometry_refuses_in_words_where_it_cannot_prove_the_answer(key) -> None:
     with pytest.raises(TransformationError, match="cannot be reproduced exactly"):
         _cells([TYPED, {"op": "transform_column_function", "column": "N", "function": key, "args": []}], "N", _candidate(["4"] * 6, ["2"] * 6))
+
+
+# ---- UX7.3 B: Standard (Add Column), Statistics, Trigonometry menus
+import statistics as _stats
+
+from PySide6.QtCore import QItemSelectionModel
+
+STANDARD_CASES = [  # plain Python on the synthetic cells (an M operator or Number.IntegerDivide / Number.Mod; the truncating forms)
+    ("number_add", 5, lambda v, a: v + a), ("number_multiply", 3, lambda v, a: v * a), ("number_subtract", 2, lambda v, a: v - a),
+    ("number_divide", 4, lambda v, a: v / a), ("number_integer_divide", 2, lambda v, a: float(int(v / a))),
+    ("number_mod", 2, lambda v, a: math.fmod(v, a)),
+]
+
+
+@pytest.mark.parametrize("key,arg,fn", STANDARD_CASES)
+def test_standard_commands_add_a_column_with_plain_python_values(key, arg, fn) -> None:
+    command = pcc.COMMANDS[key]
+    candidate = _candidate()
+    for column, values, in_type in (("N", WHOLE, "whole_number"), ("X", DECIMAL, "decimal_number")):
+        step = {"op": "add_custom_column", "name": command.new_column_name, "expression": pcc.expression(key, f"[{column}]", [arg]),
+                "output_type": pcc.resolved_output_type(key, [arg], in_type)}
+        got = _num(_cells([TYPED, step], command.new_column_name, candidate))
+        want = _plain(lambda v: fn(v, arg), values)
+        assert got == pytest.approx(want), (key, column)
+    whole_step = {"op": "add_custom_column", "name": "S", "expression": pcc.expression(key, "[N]", [arg]),
+                  "output_type": pcc.resolved_output_type(key, [arg], "whole_number")}
+    assert whole_step["output_type"] == ("decimal_number" if key == "number_divide" else "whole_number")
+    decimal_arg = {"op": "add_custom_column", "name": "S", "expression": pcc.expression(key, "[N]", [2.5]),
+                   "output_type": pcc.resolved_output_type(key, [2.5], "whole_number")}
+    assert decimal_arg["output_type"] == "decimal_number"
+
+
+def test_standard_with_a_negative_and_a_decimal_number_writes_plain_m() -> None:
+    assert pcc.expression("number_add", "[N]", [-2]) == "[N] + -2"
+    assert pcc.expression("number_multiply", "[N]", [0.25]) == "[N] * 0.25"
+    for step_args in ([-2], [0.25], [7]):
+        add = {"op": "add_custom_column", "name": "S", "expression": pcc.expression("number_subtract", "[X]", step_args),
+               "output_type": "decimal_number"}
+        assert parse_m_script(steps_to_m_script([TYPED, add], "Source"), "Source")[-1] == add
+
+
+def test_percentage_and_percent_of_are_not_wired() -> None:  # rule 4: no measured Power BI answer for either
+    assert not [k for k, c in pcc.COMMANDS.items() if "percent" in k or "Percent" in c.label]
+
+
+def _stat_cells(values):
+    return [float(v) for v in values if v is not None]
+
+
+STAT_CASES = [
+    ("sum", sum), ("min", min), ("max", max), ("median", _stats.median), ("average", _stats.mean),
+    ("standard_deviation", _stats.stdev), ("count_values", len), ("count_distinct", lambda cells: len(set(cells)) + 1),  # + the null cell
+]
+
+
+@pytest.mark.parametrize("key,fn", STAT_CASES)
+def test_transform_statistics_make_the_query_one_value(key, fn) -> None:
+    statistic = pcc.STATISTICS[key]
+    for column, values in (("N", WHOLE), ("X", DECIMAL)):
+        result = apply_transformations(_candidate(), [TYPED, {"op": "column_statistic", "column": column, "function": key}])
+        assert result.headers == [statistic.column_name] and len(result.rows) == 1
+        assert float(result.rows[0][statistic.column_name]) == pytest.approx(float(fn(_stat_cells(values))))
+
+
+@pytest.mark.parametrize("key,fn", STAT_CASES)
+def test_add_column_statistics_over_two_columns(key, fn) -> None:
+    statistic = pcc.STATISTICS[key]
+    step = {"op": "add_custom_column", "name": statistic.column_name, "expression": pcc.statistic_add_expression(key, ["N", "X"]),
+            "output_type": pcc.statistic_output_type(key, ["whole_number", "decimal_number"])}
+    got = _cells([TYPED, step], statistic.column_name)
+    for n, x, cell in zip(WHOLE, DECIMAL, got):
+        pair = _stat_cells([n, x])
+        if not pair:  # both cells blank: List.Count(List.Distinct({null, null})) is 1, the other statistics are null
+            assert (cell == 1) if key == "count_distinct" else (cell in (None, 0) if key == "count_values" else cell is None)
+            continue
+        if key == "standard_deviation" and len(pair) < 2:
+            continue  # the sample standard deviation of one value is undefined in plain Python; the engine's answer is not asserted here
+        want = len(set(pair)) if key == "count_distinct" else fn(pair)
+        assert float(cell) == pytest.approx(float(want)), (key, n, x)
+
+
+def test_statistic_m_text_round_trip_and_the_step_names() -> None:
+    from analytics_studio.power_query_step_names import power_bi_step_name
+    for key, statistic in pcc.STATISTICS.items():
+        step = {"op": "column_statistic", "column": "Odd Name", "function": key}
+        script = steps_to_m_script([step], "Source")
+        assert parse_m_script(script, "Source")[-1] == step, script
+        assert power_bi_step_name(step) == statistic.transform_step_name
+        assert f'DefaultColumnName = "{statistic.column_name}"' in script
+
+
+def test_statistics_refuse_a_text_column_in_words() -> None:
+    with pytest.raises(TransformationError, match="Statistics need number columns; column 'Id' is text"):
+        _cells([TYPED, {"op": "column_statistic", "column": "Id", "function": "sum"}], "Sum")
+    assert pcc.statistic_disabled_reason(["whole_number", "decimal_number"]) is None
+
+
+def _select_columns(dialog, app, *indexes) -> None:
+    dialog.preview.selectColumn(indexes[0])
+    model = dialog.preview.model()
+    for index in indexes[1:]:
+        dialog.preview.selectionModel().select(
+            model.index(0, index), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Columns)
+    app.processEvents()
+
+
+def test_statistics_menus_in_the_editor_with_real_clicks(app) -> None:
+    dialog = _dialog(app)
+    try:
+        # Transform > Statistics: one number column; the query becomes the one value
+        dialog.preview.selectColumn(1)
+        action, button = _menu_action(dialog, "powerQueryTransformStatisticsButton", "pqStatistic_transform_sum")
+        assert action.isEnabled()
+        _save_menu(dialog, app, button, "transform_statistics_menu")
+        action.trigger()
+        app.processEvents()
+        assert dialog._steps[-1] == {"op": "column_statistic", "column": "N", "function": "sum"}
+        assert dialog._preview_candidate.headers == ["Sum"] and float(dialog._preview_candidate.rows[0]["Sum"]) == 155.0  # 4+9+16+25+100+1
+        names = [dialog.step_list.item(i).text() for i in range(dialog.step_list.count())]
+        assert names[-1] == "Calculated Sum"
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        app.processEvents()
+        assert "List.Sum(Table.Column(" in dialog.formula_bar.text()
+        dialog.grab().save(str(SHOTS / "transform_statistics_after.png"))
+    finally:
+        dialog.reject()
+    dialog = _dialog(app)
+    try:
+        # Add Column > Statistics: needs two or more selected number columns
+        dialog.preview.selectColumn(1)
+        action, button = _menu_action(dialog, "powerQueryAddStatisticsButton", "pqStatistic_add_average")
+        assert not action.isEnabled() and "two or more" in action.toolTip()
+        _select_columns(dialog, app, 1, 2)
+        action, button = _menu_action(dialog, "powerQueryAddStatisticsButton", "pqStatistic_add_average")
+        assert action.isEnabled(), action.toolTip()
+        _save_menu(dialog, app, button, "add_statistics_menu")
+        action.trigger()
+        app.processEvents()
+        assert dialog._steps[-1]["expression"] == "List.Average({[N], [X]})"
+        assert [float(r["Average"]) for r in dialog._preview_candidate.rows] == [3.0, 6.0, 10.5, 16.0, 54.0, 6.0]
+        dialog.grab().save(str(SHOTS / "add_statistics_after.png"))
+    finally:
+        dialog.reject()
+
+
+def test_statistics_greyed_on_a_text_column(app) -> None:
+    dialog = _dialog(app)
+    try:
+        dialog.preview.selectColumn(0)
+        action, _ = _menu_action(dialog, "powerQueryTransformStatisticsButton", "pqStatistic_transform_sum")
+        assert not action.isEnabled() and "need number columns" in action.toolTip()
+    finally:
+        dialog.reject()
+
+
+def test_standard_and_trigonometry_menus_in_the_editor(app, monkeypatch) -> None:
+    from PySide6.QtWidgets import QInputDialog
+    monkeypatch.setattr(QInputDialog, "getDouble", staticmethod(lambda *a, **k: (10.0, True)))
+    dialog = _dialog(app)
+    try:
+        dialog.preview.selectColumn(1)
+        action, button = _menu_action(dialog, "powerQueryAddStandardButton", "pqColumnCommand_add_number_multiply")
+        assert [a.text() for a in button.menu().actions()] == [c.label for c in pcc.commands_in("standard", add_column=True)]
+        _save_menu(dialog, app, button, "add_standard_menu")
+        action.trigger()
+        app.processEvents()
+        assert dialog._steps[-1]["expression"] == "[N] * 10"
+        assert [float(r["Multiplication"]) for r in dialog._preview_candidate.rows] == [40.0, 90.0, 160.0, 250.0, 1000.0, 10.0]
+        trig = dialog.findChild(QToolButton, "powerQueryTransformTrigonometryButton")
+        assert [a.text() for a in trig.menu().actions()] == [c.label for c in pcc.commands_in("trigonometry", add_column=False)]
+        _save_menu(dialog, app, trig, "transform_trigonometry_menu")
+        assert dialog.findChild(QToolButton, "powerQueryAddTrigonometryButton") is not None
+    finally:
+        dialog.reject()

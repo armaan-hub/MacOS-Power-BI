@@ -80,6 +80,7 @@ Supported shapes::
     {"op": "demote_headers"}
     {"op": "transpose_table"}
     {"op": "reverse_rows"}
+    {"op": "column_statistic", "column": "Amount", "function": "sum"}
 
 Filter operators include exact, text, numeric, and blank-state comparisons.
 Numeric comparisons parse values as finite decimals. Null and empty text do not
@@ -424,6 +425,7 @@ _STEP_FIELDS: dict[str, set[str]] = {
     "demote_headers": {"op"},
     "transpose_table": {"op"},
     "reverse_rows": {"op"},
+    "column_statistic": {"op", "column", "function"},
     "table_pass_through": {"op"},
 }
 
@@ -524,6 +526,13 @@ def validate_steps(
                 step = {**step, "args": _pcc.check_arguments(step["function"], list(step["args"]))}
             except ValueError as exc:
                 raise TransformationError(f"Transformation step {index}: {exc}") from exc
+        if op == "column_statistic":
+            from analytics_studio import pq_column_commands as _pcc
+
+            if not isinstance(step["column"], str) or not step["column"]:
+                raise TransformationError(f"Transformation step {index} needs a column.")
+            if step["function"] not in _pcc.STATISTICS:
+                raise TransformationError(f"Transformation step {index} has an unsupported statistic.")
         if op == "add_custom_column" and "output_type" in step:
             if not isinstance(step["output_type"], str) or step["output_type"] not in {
                 "text", "whole_number", "decimal_number", "boolean", "date", "datetime"
@@ -1596,6 +1605,10 @@ def _apply_transformations(
         if op == "reverse_rows":
             result.rows = list(reversed(result.rows))  # Table.ReverseRows
             continue
+        if op == "column_statistic":
+            result = _column_statistic(result, step, column_types_before(step_index))
+            _check_candidate_limits(result.headers, result.rows)
+            continue
         if op == "remove_blank_rows":
             # Keep whitespace-only text because Power Query's blank-row operation
             # removes null and empty-text cells without trimming text.
@@ -2294,6 +2307,13 @@ def column_types_after_steps(
                 header_count = None
         elif op == "count_rows":
             types = {"Count": "whole_number"}
+            header_count = 1
+            header_names_known = True
+        elif op == "column_statistic":
+            from analytics_studio import pq_column_commands as pcc
+
+            types = {pcc.STATISTICS[step["function"]].column_name:
+                     pcc.statistic_output_type(step["function"], [types.get(step["column"])])}
             header_count = 1
             header_names_known = True
         elif op == "rename_column":
@@ -3454,6 +3474,49 @@ def _add_custom_column(
         options=candidate.options,
         notices=candidate.notices,
         source_id=candidate.source_id,
+    )
+
+
+def _column_statistic(
+    candidate: ImportCandidate, step: dict[str, Any], column_types: dict[str, str],
+) -> ImportCandidate:
+    """UX7.3 B: Transform > Statistics. The query becomes one value, the M engine's ``List.*`` answer for the column.
+
+    The value is a one-row table with one column named after the statistic (as Count Rows gives ``Count``)."""
+    from analytics_studio import pq_column_commands as pcc
+    from analytics_studio.m_custom_column import (
+        MFormulaRefused, cell_to_m, compile_m_formula, m_to_cell,
+    )
+    from analytics_studio.m_engine import values as MV
+    from analytics_studio.m_custom_column import apply_function
+
+    column = step["column"]
+    if column not in candidate.headers:
+        raise TransformationError(f"Column {column!r} does not exist.")
+    reason = pcc.statistic_disabled_reason([column_types.get(column, "text")], [column])
+    if reason:
+        raise TransformationError(reason)
+    statistic = pcc.STATISTICS[step["function"]]
+    typed = _typed_rows_for_formula(candidate.rows, {column: column_types.get(column, "text")})
+    compiled = compile_m_formula(statistic.template.format(l="[Values]"))
+    try:
+        with C.begin_evaluation(), B.limit(input_rows=len(typed), input_cells=len(typed), input_chars=B.text_chars(candidate.rows)):
+            items = tuple(cell_to_m(row[column]) for row in typed)
+            record = MV.Record((("Values", MV.List(items)),))
+            gaps_before = MV.engine_gap_count()
+            try:
+                value = m_to_cell(apply_function(compiled.function, [record]))
+            except MV.MError as err:
+                raise TransformationError(f"{statistic.label}: {err.message or err.reason}") from err
+            if MV.engine_gap_count() != gaps_before:
+                raise TransformationError(f"{statistic.label}: the engine has no measured answer for this column.")
+    except B.EvaluationLimit as stop:
+        raise TransformationError(B.refusal_text(stop)) from None
+    except MFormulaRefused as exc:
+        raise TransformationError(f"{statistic.label}: {exc}") from exc
+    return ImportCandidate(
+        kind=candidate.kind, headers=[statistic.column_name], rows=[{statistic.column_name: value}],
+        options=deepcopy(candidate.options), notices=deepcopy(candidate.notices), source_id=candidate.source_id,
     )
 
 
