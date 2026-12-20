@@ -65,6 +65,8 @@ Rectangle {
     property bool showSecondaryAxis: false
     property var lastSecondaryTicks: []   // [{text, y}] of the right axis as drawn (tests read it)
     property var lastComboLinePoints: []  // [{label, value, x, y}] of the combo line as drawn
+    property var lastTreemapGroups: []    // UX7.4: the category group rectangles drawn on a treemap with a Legend field
+    property var lastWaterfallPieces: []  // UX7.4: [{category, breakdown, value, x, y, w, h}] of a waterfall with a Breakdown field
     property bool showGridlines: true
     property color dataLabelColor: "#425466"
     property bool showBackground: true
@@ -812,7 +814,12 @@ Rectangle {
     }
     function hasMultiSeriesLegend() {
         return root.isStacked() || root.chartType === "ribbon" || root.isClusteredLegend() || root.isSegmentedFunnel()
-            || root.isClusteredColumnLine()
+            || root.isClusteredColumnLine() || root.isSegmentedWaterfallOrTreemap()
+    }
+    // UX7.4: a waterfall with a Breakdown field and a treemap with a Legend field carry one segment per breakdown / legend value
+    function isSegmentedWaterfallOrTreemap() {
+        return (root.chartType === "waterfall" || root.chartType === "treemap") && (root.series || []).length > 0
+                && Boolean((root.series[0] || {}).segments)
     }
     // UX2.1: column, bar, line and area charts split by the Legend well: one series per legend value
     function isClusteredLegend() {
@@ -1112,21 +1119,42 @@ Rectangle {
     }
     function treemapLayout(values, x, y, width, height) {
         const items = []
+        const segmented = (values || []).length > 0 && Boolean((values[0] || {}).segments)
         for (let i = 0; i < (values || []).length; ++i) {
             const value = Math.max(0, Number(values[i].value) || 0)
             if (value > 0)
-                items.push({ label: String(values[i].label || ""), value: value, text: values[i].text })
+                items.push({ label: String(values[i].label || ""), value: value, text: values[i].text, row: values[i] })
         }
         items.sort(function(left, right) {
             return right.value - left.value || left.label.localeCompare(right.label)
         })
         const tiles = []
+        let sink = null  // UX7.4: set while one category group's legend pieces are laid out inside the group's rectangle
         function layout(group, left, top, groupWidth, groupHeight) {
             if (!group.length || groupWidth <= 0 || groupHeight <= 0)
                 return
+            if (group.length === 1 && segmented && sink === null) {
+                // UX7.4: with a Legend field the category is a group: one tile per legend value, coloured by the legend value
+                const pieces = group[0].row.segments || []
+                const inner = []
+                for (let j = 0; j < pieces.length; ++j) {
+                    const pieceValue = Math.max(0, Number(pieces[j].value) || 0)
+                    if (pieceValue > 0)
+                        inner.push({ label: group[0].label, legend: String(pieces[j].label || ""), colourIndex: j,
+                                     value: pieceValue, text: pieces[j].text })
+                }
+                inner.sort(function(left, right) { return right.value - left.value || left.colourIndex - right.colourIndex })
+                sink = { left: left, top: top, width: groupWidth, height: groupHeight }
+                layout(inner, left, top, groupWidth, groupHeight)
+                sink = null
+                return
+            }
             if (group.length === 1) {
                 tiles.push({
                     label: group[0].label,
+                    legend: group[0].legend,
+                    colourIndex: group[0].colourIndex,
+                    group: sink,
                     value: group[0].value,
                     text: group[0].text,
                     x: left,
@@ -1546,6 +1574,16 @@ Rectangle {
         const ends = []
         for (let i = 0; i < (values || []).length; ++i) {
             starts.push(running)
+            // UX7.4: a Breakdown step is drawn as one piece per breakdown value (positive pieces up from the step start, negative ones down); the axis reaches every piece end
+            const pieces = values[i].segments || []
+            let up = running
+            let down = running
+            for (let j = 0; j < pieces.length; ++j) {
+                const pieceValue = Number(pieces[j].value) || 0
+                if (pieceValue > 0) up += pieceValue; else down += pieceValue
+            }
+            low = Math.min(low, down)
+            high = Math.max(high, up)
             running += Number(values[i].value) || 0
             ends.push(running)
             low = Math.min(low, running)
@@ -2372,6 +2410,8 @@ Rectangle {
                 root.lastDrawnTickRects = []
                 root.lastLineMarkerCount = 0
                 root.lastSecondaryTicks = []  // UX7.4
+                root.lastTreemapGroups = []
+                root.lastWaterfallPieces = []
                 root.lastComboLinePoints = []
                 root.lastPieLegendRects = []
                 root.valueTickTexts = []  // UX3.3: value-axis tick texts drawn (left or bottom)
@@ -2974,11 +3014,13 @@ Rectangle {
                         ctx.fillText("No positive values to display.", width / 2, height / 2)
                         return
                     }
+                    if (root.isSegmentedWaterfallOrTreemap())
+                        root.drawStackLegend(ctx, width, values, padLeft)  // UX7.4: the Legend field's values
                     for (let i = 0; i < tiles.length; ++i) {
                         const tile = tiles[i]
                         const highlighted = root.highlightedValue(tile.label) !== null
                         ctx.globalAlpha = hasHighlights && !highlighted ? 0.32 : 1
-                        ctx.fillStyle = root.pieColor(i)
+                        ctx.fillStyle = root.pieColor(tile.colourIndex !== undefined ? tile.colourIndex : i)  // UX7.4: a Legend field colours by legend value
                         ctx.fillRect(tile.x + 0.5, tile.y + 0.5,
                             Math.max(0, tile.width - 1), Math.max(0, tile.height - 1))
                         ctx.globalAlpha = 1
@@ -2987,9 +3029,10 @@ Rectangle {
                         ctx.strokeRect(tile.x + 0.5, tile.y + 0.5,
                             Math.max(0, tile.width - 1), Math.max(0, tile.height - 1))
                         if (tile.width >= 36 && tile.height >= 24) {
+                            const tileName = tile.legend !== undefined ? tile.label + " / " + tile.legend : tile.label
                             const label = root.showDataLabels
-                                    ? tile.label + " " + root.noteLabel(root.labelFor(tile.value, tile))
-                                    : tile.label
+                                    ? tileName + " " + root.noteLabel(root.labelFor(tile.value, tile))
+                                    : tileName
                             ctx.fillStyle = "#ffffff"
                             ctx.font = "10px sans-serif"
                             ctx.textAlign = "center"
@@ -2998,6 +3041,18 @@ Rectangle {
                                 Math.max(1, tile.width - 8))
                         }
                     }
+                    // UX7.4: each category group (a Legend field splits it into pieces) gets a darker outline
+                    const groupsDrawn = []
+                    for (let i = 0; i < tiles.length; ++i) {
+                        const group = tiles[i].group
+                        if (!group || groupsDrawn.indexOf(group) !== -1)
+                            continue
+                        groupsDrawn.push(group)
+                        ctx.strokeStyle = "#283746"
+                        ctx.lineWidth = 2
+                        ctx.strokeRect(group.left + 1, group.top + 1, Math.max(0, group.width - 2), Math.max(0, group.height - 2))
+                    }
+                    root.lastTreemapGroups = groupsDrawn
                 } else if (root.isClusteredLegend()) {
                     root.drawClustered(ctx, width, height, padLeft, padTop, plotW, plotH, zeroFrac, maxValue, hasHighlights)
                 } else if (root.chartType === "pie" || root.chartType === "donut") {
@@ -3293,6 +3348,8 @@ Rectangle {
                         return padTop + plotH * (axis.max - value) / span
                     }
                     root.drawStackedAxis(ctx, { padLeft: padLeft, padTop: padTop, plotW: plotW, plotH: plotH }, axis, false)
+                    if (root.isSegmentedWaterfallOrTreemap())
+                        root.drawStackLegend(ctx, width, values, padLeft)  // UX7.4: the Breakdown field's values
                     const zeroY = yFor(0)
                     ctx.strokeStyle = "#83909b"
                     ctx.lineWidth = 1.2
@@ -3308,8 +3365,30 @@ Rectangle {
                         const top = yFor(Math.max(model.starts[i], end))
                         const bottom = yFor(Math.min(model.starts[i], end))
                         const height = Math.max(1, bottom - top)
-                        ctx.fillStyle = hasHighlights ? "#d4dce3" : root.waterfallColour(delta, isTotal)
-                        ctx.fillRect(x, top, barW, height)
+                        const pieces = isTotal ? [] : (values[i].segments || [])
+                        if (pieces.length) {
+                            // UX7.4: the step is split into one piece per Breakdown value, each in its breakdown (legend) colour; the pieces add up to the step.
+                            let upCursor = model.starts[i]
+                            let downCursor = model.starts[i]
+                            for (let j = 0; j < pieces.length; ++j) {
+                                const pieceValue = Number(pieces[j].value) || 0
+                                if (pieceValue === 0)
+                                    continue
+                                // a piece never overlaps another: positive pieces stack up from the step start, negative ones down from it
+                                const from = pieceValue > 0 ? upCursor : downCursor
+                                const pieceTop = yFor(Math.max(from, from + pieceValue))
+                                const pieceBottom = yFor(Math.min(from, from + pieceValue))
+                                ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
+                                ctx.fillRect(x, pieceTop, barW, Math.max(1, pieceBottom - pieceTop))
+                                root.lastWaterfallPieces = root.lastWaterfallPieces.concat([{
+                                    category: String(values[i].label), breakdown: String(pieces[j].label), value: pieceValue,
+                                    x: x, y: pieceTop, w: barW, h: Math.max(1, pieceBottom - pieceTop) }])
+                                if (pieceValue > 0) upCursor += pieceValue; else downCursor += pieceValue
+                            }
+                        } else {
+                            ctx.fillStyle = hasHighlights ? "#d4dce3" : root.waterfallColour(delta, isTotal)
+                            ctx.fillRect(x, top, barW, height)
+                        }
                         const highlighted = isTotal ? null : root.highlightedValue(values[i].label)
                         if (highlighted !== null) {
                             const highlightedEnd = model.starts[i] + highlighted
@@ -4053,7 +4132,7 @@ Rectangle {
                 return
             } else if (root.chartType === "treemap") {
                 const plotLeft = 38
-                const plotTop = root.showDataLabels ? 20 : 9
+                const plotTop = root.chartPadTop()  // UX7.4: the same top as the paint (a legend row pushes it down)
                 const plotWidth = Math.max(12, chart.width - plotLeft - 8)
                 const plotHeight = Math.max(12, chart.height - plotTop - 25)
                 const tiles = root.treemapLayout(values, plotLeft, plotTop, plotWidth, plotHeight)
@@ -4114,7 +4193,7 @@ Rectangle {
             } else if (root.chartType === "waterfall") {
                 const plotLeft = 38
                 const plotWidth = Math.max(12, chart.width - plotLeft - 8)
-                const plotTop = root.showDataLabels ? 20 : 9
+                const plotTop = root.chartPadTop()  // UX7.4: the same top as the paint (a legend row pushes it down)
                 const plotHeight = Math.max(12, chart.height - plotTop - 25)
                 if (point.x >= plotLeft && point.x < plotLeft + plotWidth
                         && point.y >= plotTop && point.y < plotTop + plotHeight) {

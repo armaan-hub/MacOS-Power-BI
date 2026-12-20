@@ -91,7 +91,8 @@ def test_axis_cards_and_toggle_keys_per_type(tmp_path: Path) -> None:
         assert groups["X-axis"]["toggleKey"] == x_key, chart_type
         assert groups["Y-axis"]["toggleKey"] == y_key, chart_type
         assert [p["key"] for p in groups["X-axis"]["properties"]] == ["show_x_title"], chart_type
-        assert [p["key"] for p in groups["Y-axis"]["properties"]] == ["show_y_title"], chart_type
+        assert [p["key"] for p in groups["Y-axis"]["properties"]] == (  # UX7.4: the clustered combo's Y-axis card also has Show secondary
+            ["show_y_title", "show_secondary_axis"] if chart_type == "lineClusteredColumn" else ["show_y_title"]), chart_type
 
 
 def test_funnel_has_no_gridlines_card_but_other_types_keep_it(tmp_path: Path) -> None:

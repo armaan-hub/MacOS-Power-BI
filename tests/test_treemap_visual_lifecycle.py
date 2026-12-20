@@ -60,7 +60,7 @@ def test_treemap_area_selection_and_persistence(tmp_path: Path) -> None:
         assert visual["type"] == "treemap"
         assert visual["title"] == "Treemap"
         assert [well["name"] for well in controller.activeVisualWells] == [
-            "X-axis", "Y-axis", "Tooltips",
+            "X-axis", "Y-axis", "Legend", "Tooltips",  # UX7.4: the treemap gained a Legend well
         ]
         controller.add_field_to_well("X-axis", "Category")
         controller.add_field_to_well("Y-axis", "Amount")

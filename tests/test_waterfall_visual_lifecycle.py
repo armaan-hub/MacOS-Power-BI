@@ -54,7 +54,7 @@ def test_waterfall_running_totals_interaction_and_persistence(tmp_path: Path) ->
         assert visual["type"] == "waterfall"
         assert visual["title"] == "Waterfall chart"
         assert [well["name"] for well in controller.activeVisualWells] == [
-            "X-axis", "Y-axis", "Tooltips",
+            "X-axis", "Y-axis", "Breakdown", "Tooltips",  # UX7.4: the waterfall gained a Breakdown well
         ]
         controller.add_field_to_well("X-axis", "Step")
         controller.add_field_to_well("Y-axis", "Change")

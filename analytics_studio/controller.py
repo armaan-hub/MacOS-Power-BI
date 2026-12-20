@@ -3028,7 +3028,7 @@ class StudioController(QObject):
         "column100", "stackedArea", "area100", "ribbon", "lineClusteredColumn", "waterfall", "treemap", "slicer",
     })
     _STORE_VALUE_WELLS = frozenset({"Y-axis", "Column Y-axis", "Line Y-axis"})
-    _STORE_LEGEND_WELLS = frozenset({"Legend", "Column legend", "Small multiples", "Details"})
+    _STORE_LEGEND_WELLS = frozenset({"Legend", "Column legend", "Small multiples", "Details", "Breakdown"})  # UX7.4: Breakdown too, so a large table refuses it in words
     _STORE_VISUAL_BATCH_GAP_S = 0.3
 
     def _store_table(self) -> dict[str, Any] | None:
@@ -4134,9 +4134,9 @@ class StudioController(QObject):
         if v_type == "scatter":
             wells = ["X-axis", "Y-axis", "Legend", "Size", "Details", "Tooltips"]  # UX3.4: Size sets the marker radius
         elif v_type == "waterfall":
-            wells = ["X-axis", "Y-axis", "Tooltips"]
+            wells = ["X-axis", "Y-axis", "Breakdown", "Tooltips"]  # UX7.4: each step split by the Breakdown field
         elif v_type == "treemap":
-            wells = ["X-axis", "Y-axis", "Tooltips"]
+            wells = ["X-axis", "Y-axis", "Legend", "Tooltips"]  # UX7.4: rectangles grouped and coloured by the Legend field
         elif v_type == "matrix":
             wells = ["Rows", "Columns", "Values", "Tooltips"]
         elif v_type == "lineClusteredColumn":
@@ -5244,7 +5244,7 @@ class StudioController(QObject):
         }
         wells = wells_by_type.get(
             visual_type,
-            ("X-axis", "Y-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Legend"),
+            ("X-axis", "Y-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Legend", "Breakdown"),
         )
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         bound_rows = rows_by_table.get(bound_table_id, [])
@@ -22487,7 +22487,7 @@ class StudioController(QObject):
                 visual.setdefault("field_aggregations", {}).setdefault(
                     field_name, aggregation
                 )
-        if well_name in {"Legend", "Column legend"} and not visual.get("show_legend_user_set"):
+        if well_name in {"Legend", "Column legend", "Breakdown"} and not visual.get("show_legend_user_set"):
             visual["show_legend"] = True  # UX2.1: a legend split needs its legend shown; UX5.6 CG-014: also the combo's Column legend
         self._sync_pie_values_legend(visual)
         self._dirty = True
@@ -22519,7 +22519,7 @@ class StudioController(QObject):
             return
         field_name = _visual_field_column(field_binding)
         well_fields.remove(field_binding)
-        if well_name in {"Legend", "Column legend"} and not well_fields and not visual.get("show_legend_user_set"):
+        if well_name in {"Legend", "Column legend", "Breakdown"} and not well_fields and not visual.get("show_legend_user_set"):
             visual["show_legend"] = False  # UX2.1: back to the default, unless the user chose the toggle
         self._sync_pie_values_legend(visual)
         if well_name in {
@@ -24981,7 +24981,10 @@ class StudioController(QObject):
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         x_binding = _visual_well_binding(x_axis, bound_table_id)
         y_binding = _visual_well_binding(y_axis, bound_table_id)
-        legend_well_name = "Column legend" if visual.get("type") in {"lineStackedColumn", "lineClusteredColumn"} else "Legend"
+        legend_well_name = (
+            "Column legend" if visual.get("type") in {"lineStackedColumn", "lineClusteredColumn"}
+            else "Breakdown" if visual.get("type") == "waterfall" else "Legend"
+        )
         legend_binding = _visual_well_binding(fields.get(legend_well_name, []), bound_table_id)
         if visual.get("type") in {"lineStackedColumn", "lineClusteredColumn"} and value_well == "Line Y-axis":
             # The line is never split by the column legend.
@@ -24991,6 +24994,9 @@ class StudioController(QObject):
         legend_col = legend_binding[1] if legend_binding else None
         if visual.get("type") in {"pie", "donut"} and legend_col:
             # UX2.1: the legend gives the slices, as it gives the segments of a stacked chart; an axis is ignored
+            x_binding, x_col, legend_binding, legend_col = legend_binding, legend_col, None, None
+        elif visual.get("type") == "treemap" and legend_col and not x_col:
+            # UX7.4: a treemap with a Legend field and no X-axis: the legend values are the rectangles
             x_binding, x_col, legend_binding, legend_col = legend_binding, legend_col, None, None
         details_binding = _visual_well_binding(fields.get("Details", []), bound_table_id)
         details_col = details_binding[1] if details_binding and details_binding[0] == bound_table_id else None
@@ -25093,7 +25099,9 @@ class StudioController(QObject):
         is_stacked_chart = visual.get("type") in {
             "stackedBar", "stackedColumn", "bar100", "column100",
             "stackedArea", "area100", "ribbon",
-        } or (visual.get("type") == "lineStackedColumn" and value_well != "Line Y-axis" and bool(legend_col))
+        } or (visual.get("type") == "lineStackedColumn" and value_well != "Line Y-axis" and bool(legend_col)) or (
+            visual.get("type") in {"waterfall", "treemap"} and bool(legend_col)  # UX7.4: Breakdown / Legend pieces
+        )
         clustered = (
             (
                 visual.get("type") in _CLUSTERED_LEGEND_TYPES
