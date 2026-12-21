@@ -1,0 +1,443 @@
+"""Build the Power BI answer check pack: data, steps and answer file names for every NEEDS-PBI-CHECK row.
+
+    PYTHONPATH=. python3 tools/pbi_answer_pack.py --list
+    PYTHONPATH=. python3 tools/pbi_answer_pack.py --check
+    PYTHONPATH=. python3 tools/pbi_answer_pack.py --build --out <folder outside the repo>
+
+The script only reads OPEN_ITEMS.md and writes files. It does not talk to Power BI or to a VM, and imports nothing that does.
+Rows are read at run time: status starting NEEDS-PBI-CHECK ("parked"), plus OPEN rows that carry the tag ("open-tagged").
+Numbered sub-questions (1), (2) ... of a row are separate items named <id>_<n>. All data is synthetic.
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OPEN_ITEMS = ROOT / "OPEN_ITEMS.md"
+TAG = "NEEDS-PBI-CHECK"
+# OPEN rows that only mention the tag and ask nothing of their own.
+NOT_A_QUESTION = {"OI-034": "the parked-process row itself", "OI-104": "the same question as CG-015"}
+DAX, M, UI = "DAX-probe", "M-result", "UI-observed"
+PACK = "__PACK_DIR__"  # replaced by the head with the folder of the pack as Power BI sees it
+
+
+# ---- synthetic data -------------------------------------------------------------------------------------------------
+
+def _csv(*lines: str) -> bytes:
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+def _xlsx(rows: list[list]) -> bytes:
+    """A minimal one-sheet workbook ("Data") with inline strings; fixed zip dates, so two builds are byte-equal."""
+    def cell(ref: str, value) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, str):
+            text = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            return f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{text}</t></is></c>'
+        return f'<c r="{ref}"><v>{value}</v></c>'
+
+    body = "".join(
+        f'<row r="{r}">' + "".join(cell(f"{chr(65 + c)}{r}", v) for c, v in enumerate(row)) + "</row>"
+        for r, row in enumerate(rows, 1))
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    pkg = "http://schemas.openxmlformats.org/package/2006"
+    head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    parts = {
+        "[Content_Types].xml": f'{head}<Types xmlns="{pkg}/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        "</Types>",
+        "_rels/.rels": f'{head}<Relationships xmlns="{pkg}/relationships">'
+        f'<Relationship Id="rId1" Type="{rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+        "xl/workbook.xml": f'{head}<workbook xmlns="{main}" xmlns:r="{rel}"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": f'{head}<Relationships xmlns="{pkg}/relationships">'
+        f'<Relationship Id="rId1" Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        "xl/worksheets/sheet1.xml": f'{head}<worksheet xmlns="{main}"><sheetData>{body}</sheetData></worksheet>',
+    }
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        for name, text in parts.items():
+            archive.writestr(zipfile.ZipInfo(name, (2020, 1, 1, 0, 0, 0)), text.encode("utf-8"))
+    return out.getvalue()
+
+
+def _sales() -> bytes:
+    """84 rows: enough to pass a 50-row cut; several text fields, two years, one negative and one blank Region."""
+    regions, products, channels = ["East", "West", "North", "South"], ["Alpha", "Beta", "Gamma"], ["Online", "Store"]
+    lines = ["OrderID,Date,Region,Product,Channel,Amount,Qty,Share"]
+    for i in range(84):
+        region = "" if i == 83 else regions[(i * 3 + i // 7) % 4]
+        amount = -250 if i == 41 else 100 + (i * 137) % 900
+        share = [0.25, 0.5, 0.125, 0.3333333][i % 4]
+        lines.append(f"{i + 1},{2024 + i // 48}-{i % 12 + 1:02d}-{i % 28 + 1:02d},{region},{products[(i + i // 5) % 3]},"
+                     f"{channels[(i // 3) % 2]},{amount},{i % 9 + 1},{share}")
+    return _csv(*lines)
+
+
+def _ranks() -> bytes:
+    """Three series whose rank changes every month (ribbon bands), with a one-slice-is-tiny category (pie labels)."""
+    lines = ["Month,Series,Value"]
+    values = {"A": [50, 20, 30, 10], "B": [30, 50, 10, 30], "C": [20, 30, 60, 50], "Tiny": [3, 2, 1, 4]}
+    for series, row in values.items():
+        lines += [f"2024-{m:02d}-01,{series},{v}" for m, v in enumerate(row, 1)]
+    return _csv(*lines)
+
+
+DATA = {
+    "sales.csv": _sales,
+    "ranks.csv": _ranks,
+    "text_types.csv": lambda: _csv("Id,Region,Code,When,Amount,Flag", "1,  east ,AB-12,2024-01-05,10,true",
+                                   "2,West,CD-34,2024-02-10,20,false", "3,,EF-56,2024-03-15,,true",
+                                   "4,north,GH-78,2023-12-31,-5,false"),
+    "blanks.csv": lambda: _csv("Id,Label,Number", "1,first,10", "2,,", "3,,30", "4,fourth,", "5,,50"),
+    "blanks.xlsx": lambda: _xlsx([["Id", "Label", "Number"], [1, "first", 10], [2, None, None], [3, None, 30],
+                                  [4, "fourth", None], [5, None, 50]]),
+    "iso_text.xlsx": lambda: _xlsx([["Id", "IsoText"]] + [[i, f"2024-01-{i:02d}"] for i in range(1, 9)]),
+    "decimal_comma.csv": lambda: _csv("Id;Price", "1;12,50", "2;7,25", "3;1000,00", "4;0,10"),
+    "empty_column.csv": lambda: _csv("Id,Nothing,Name", "1,,a", "2,,b", "3,,c"),
+    "ties.csv": lambda: _csv("Case,Value", "1,0.00005", "2,-0.00005", "3,0.00015", "4,0.00025", "5,1.00005"),
+    "negative_root.csv": lambda: _csv("Id,X", "1,4", "2,-9", "3,16", "4,", "5,0"),
+    "numbers.csv": lambda: _csv("Id,Value,Share", "1,25,0.25", "2,50,0.5", "3,125,0.125", "4,200,0.3333333"),
+    "keys_left.csv": lambda: _csv("Key,Name", "1.5,a", "2.25,b", "3.12345,c"),
+    "keys_right.csv": lambda: _csv("Key,Amount", "1.5,10", "2.25,20", "3.12345,30", "3.12346,40"),
+    "rename_before.csv": lambda: _csv("Region,Amount", "East,10", "West,20"),
+    "rename_after.csv": lambda: _csv("Area,Amount", "East,10", "West,20"),
+    "json_text.csv": lambda: _csv("Id,Payload", '1,"{""a"": 1}"', '2,"not json"', "3,"),
+    "durations.csv": lambda: _csv("Id,Start,End", "1,2024-01-01 08:00:00,2024-01-02 10:03:04",
+                                  "2,2024-03-09 23:59:59,2024-03-10 00:00:00", "3,2022-05-05 00:00:00,2024-05-05 12:30:00"),
+    "types_probe.csv": lambda: _csv("Id,Qty,Price", "1,2,1.5", "2,3,2.25", "3,5,4"),
+}
+
+
+# ---- the items ------------------------------------------------------------------------------------------------------
+
+def _item(kind: str, data: str, steps: list[str], capture: str, changes: str, **extra) -> dict:
+    return {"kind": kind, "data": data.split(), "steps": steps, "capture": capture, "changes": changes, **extra}
+
+
+def _ui(data: str, steps: list[str], capture: str, changes: str) -> dict:
+    return _item(UI, data, steps, capture, changes)
+
+
+def _load(name: str) -> str:
+    return f"Get data: load {name} from the pack folder."
+
+
+PQ = "Get data: load {} and press Transform Data."
+CLEAN = "tools/clean_sweep.py"
+CHART = "tools/chart_sweep.py"
+
+ITEMS: dict[str, dict] = {
+    "CG-015": _ui("ranks.csv", [_load("ranks.csv"), "Add a pie chart: Legend Series, Values Value. Turn Detail labels on, leave all label options at default.",
+                                "Repeat with the pie resized small and large."],
+                  "Screenshot; which slices carry a label (value, percent of each) at each size.", f"{CHART} data_labels row of pie_S01 (now UNCHECKED, OI-104)."),
+    "CL-003": _ui("text_types.csv", [PQ.format("text_types.csv"), "Ctrl+click the Code header, then the Region header (reverse of display order).",
+                                     "Transform > Merge Columns, separator '-', OK."],
+                  "First cell of the merged column and the step formula in the formula bar.",
+                  f"{CLEAN} merge_order unchecked note; tests/test_ux6_leftovers.py test_merge_columns_follows_the_order_the_columns_were_ticked."),
+    "CL-004": _ui("text_types.csv", [PQ.format("text_types.csv"), "Make Id Whole Number, When Date, Flag True/False.",
+                                     "Select each typed column and open Transform > Format, Extract: note which commands are greyed out (Trim, Clean, Lowercase, "
+                                     "Uppercase, Capitalize Each Word, Reverse, Text Before Delimiter, Text Between Delimiters).",
+                                     "Where a command is enabled, run it and read the cell."],
+                  "Table: column type x command -> greyed out / result.", f"{CLEAN} rows q01-q12."),
+    "CL-018": _ui("text_types.csv", [PQ.format("text_types.csv"), "Select Code, Transform > Split Column > By Positions, positions 0, 4, OK."],
+                  "The exact name in Applied Steps.", f"{CLEAN} p04; analytics_studio/power_query_step_names.py; tests/test_ux6_leftovers.py."),
+    "DT-009": _ui("iso_text.xlsx", [_load("iso_text.xlsx") + " Sheet Data.", "Do not edit; open Transform Data."],
+                  "Type of IsoText and the Changed Type step formula.", "tools/transfer_sweep.py case c07."),
+    "DT-010": _ui("decimal_comma.csv", [_load("decimal_comma.csv") + " (Text/CSV, delimiter semicolon, locale left at default).", "Open Transform Data."],
+                  "Type and cells of Price, the Changed Type formula, and the Windows / file locale.",
+                  "tools/transfer_sweep.py case c02; tests/test_ux4_import_rules.py."),
+    "DT-008": _ui("empty_column.csv", [PQ.format("empty_column.csv")],
+                  "Type icon of column Nothing and the Changed Type formula.", "tests/test_ux4_import_rules.py (all-empty column type)."),
+    "OI-006": _ui("sales.csv", [_load("sales.csv"), "Matrix: Rows OrderID, Columns Channel, Values Sum of Amount. Conditional formatting > Background colour, default gradient.",
+                                "Scroll to the end; compare the colour of equal values in different columns and far-apart rows."],
+                  "Screenshots; is min / max taken over the whole field, per column, or over the loaded rows.", "tests/test_ux4_conditional_format.py."),
+    "OI-025": _ui("rename_before.csv rename_after.csv", ["Copy rename_before.csv to current.csv and load it.", "Add a column chart Region x Sum of Amount.",
+                                                          "Overwrite current.csv with rename_after.csv, press Refresh."],
+                  "Error text, or which field the chart now shows.", "the refresh-keeps-data rule; tests/test_refresh_all.py."),
+    "OI-036": _item(M, "blanks.csv blanks.xlsx", ["New blank query, Advanced Editor, paste query.m.", "Close & Apply is not needed."],
+                    "The result table: rows 1-5 of Label and Number for both sources, null shown apart from empty text.",
+                    "tools/daily/j_clean.py D26.",
+                    query=f"""let
+    Csv = Table.PromoteHeaders(Csv.Document(File.Contents("{PACK}\\blanks.csv"), [Delimiter = ",", Encoding = 65001])),
+    Xl = Table.PromoteHeaders(Excel.Workbook(File.Contents("{PACK}\\blanks.xlsx")){{[Item = "Data", Kind = "Sheet"]}}[Data]),
+    Show = (t) => Table.ToRecords(Table.FillDown(t, {{"Label", "Number"}})),
+    Result = [csv = Show(Csv), excel = Show(Xl)]
+in
+    Result"""),
+    "OI-037": _ui("blanks.csv", [PQ.format("blanks.csv"), "Select Label, Replace Values: value 'first', leave 'Replace With' empty, OK.",
+                                 "Repeat on Number (value 10)."],
+                  "Both step formulas and whether the cell shows null or empty.", "tools/daily/j_clean.py D14; Replace Values dialog."),
+    "OI-043": _ui("numbers.csv", [_load("numbers.csv"), "New measure M = DIVIDE(1, 4). In Measure tools pick Percentage format and choose no decimals.",
+                                  "Show M on a card."], "Card text and the value of the decimals box.", "tools/daily/j_model.py D29; Percentage format default."),
+    "OI-044": _ui("numbers.csv", [PQ.format("numbers.csv"), "Select Value: Add Column > Standard > Percentage, type 10. Then Percent Of, type 10.",
+                                  "Repeat both on the Transform tab."], "Result cells, step names, step formulas, new column names.",
+                  "Standard > Percentage / Percent Of (not wired today)."),
+    "OI-045": _ui("text_types.csv", [PQ.format("text_types.csv"), "Run each command of UX7.3 once: Reverse Rows, the Statistics entries, Information, Scientific, Standard, "
+                                     "Trigonometry, Date Only, the Date Filters entries with a relative clock. Delete the step after reading it.",
+                                     "Screenshot the Date Filters menu."], "Applied step name per command; the menu grouping.",
+                  "analytics_studio/power_query_step_names.py."),
+    "OI-050": _item(M, "ties.csv", ["New blank query, Advanced Editor, paste query.m."], "Column Fixed for cases 1-5.", "tests/test_ux7_clean.py.",
+                    query=f"""let
+    Source = Table.PromoteHeaders(Csv.Document(File.Contents("{PACK}\\ties.csv"), [Delimiter = ",", Encoding = 65001])),
+    Typed = Table.TransformColumnTypes(Source, {{{{"Value", type number}}}}, "en-US"),
+    Result = Table.AddColumn(Typed, "Fixed", each Currency.From([Value]))
+in
+    Result"""),
+    "OI-051": _item(M, "negative_root.csv", ["New blank query, Advanced Editor, paste query.m."],
+                    "Column X for all 5 rows: value, NaN, null or Error.", "tests/test_ux7_clean.py (Square Root refusal).",
+                    query=f"""let
+    Source = Table.PromoteHeaders(Csv.Document(File.Contents("{PACK}\\negative_root.csv"), [Delimiter = ",", Encoding = 65001])),
+    Typed = Table.TransformColumnTypes(Source, {{{{"X", type number}}}}, "en-US"),
+    Result = Table.TransformColumns(Typed, {{{{"X", Number.Sqrt, type number}}}})
+in
+    Result"""),
+    "OI-052": _ui("keys_left.csv keys_right.csv", [_load("keys_left.csv and keys_right.csv"), "Set both Key columns to Fixed decimal number; relate them.",
+                                                    "Table: Name, Sum of Amount. Repeat with both keys as Percentage."],
+                  "Relationship accepted or its error; the table rows (does 3.12346 match 3.12345?).", "analytics_studio/relationships.py refusal."),
+    "OI-053": _ui("numbers.csv", [_load("numbers.csv"), "Set Value to Fixed decimal number and Share to Percentage.", "Open the Data view."],
+                  "Exact cell texts of both columns.", "Data view number shape; tests/test_ux7_clean.py."),
+    "OI-057": _ui("sales.csv", [_load("sales.csv"), "Line and clustered column chart: X Region, Column y-axis Sum of Amount, Line y-axis Sum of Qty. Change nothing else."],
+                  "Screenshot: is a right axis drawn; the Secondary y-axis switch state.", "combo secondary axis default (OFF today)."),
+    "OI-058": _ui("sales.csv", [_load("sales.csv"), "Waterfall: Category Product, Breakdown Region, Values Sum of Amount.",
+                                "Read Max breakdowns in Format; set it to 2 and look again."],
+                  "Piece order per step, where negative pieces go, the Other bar, the default max.", "waterfall Breakdown drawing."),
+    "OI-059": _ui("sales.csv", [_load("sales.csv"), "Treemap: Category Region, Legend Channel, Values Sum of Amount. Screenshot.", "Remove Category, keep Legend. Screenshot."],
+                  "Grouping, colours, what the rectangles are without Category.", "treemap Legend layout."),
+    "OI-060": _ui("sales.csv", [_load("sales.csv"), "Pie: Legend Region then Product (two fields), Values Sum of Amount.", "Try drill down on a slice."],
+                  "Is the second field accepted; what drill shows.", "pie / donut drill over two Legend fields."),
+    "OI-064": _ui("ranks.csv", [_load("ranks.csv"), "Ribbon chart: X Month, Legend Series, Values Value."], "Screenshot where two series swap rank.",
+                  "ribbon band drawing (CH-013 Part E)."),
+    "OI-065": _ui("numbers.csv", [_load("numbers.csv"), "Table of Value; Conditional formatting, Rules: if value >= 50 and <= 125 (the 'between' style rule) red.",
+                                  "Note which operators the two boxes offer and their defaults.", "Enter the larger number first and press OK."],
+                  "Which of 25, 50, 125, 200 are red; the message for the swapped order.", "conditional format 'between' rule; tests/test_ux4_conditional_format.py."),
+    "OI-067": _ui("numbers.csv", [_load("numbers.csv"), "Table of Value; Conditional formatting > Icons. Open the default rules.",
+                                  "Then a rule with 'Percent' units for lowest / highest and apply."],
+                  "Screenshot of the default rules; the icon of each row.", "percent-of-range rules and icon defaults (not built)."),
+    "OI-074": _ui("sales.csv", [_load("sales.csv"), "Multi-row card: fields Product, Region, Channel, Sum of Amount. Screenshot.", "Move Region to the first field and screenshot again."],
+                  "Row order, where (Blank) sits, which field is the title.", "tools/daily/j_features.py F01; tests/test_ux7_cards.py."),
+    "OI-081": _ui("sales.csv", [_load("sales.csv"), "New page; drag Region into the Drill through well."], "State of the Keep all filters switch.",
+                  "analytics_studio/drill_through.py DEFAULT_KEEP_ALL_FILTERS; tests/test_ux7_drill_through.py."),
+    "OI-082": _ui("sales.csv", [_load("sales.csv"), "New page; drag Region into the Drill through well."], "Does a Back button visual appear; screenshot of the page.",
+                  "drill-through Back banner / button; tools/daily/j_features.py F02."),
+    "OI-085": _ui("sales.csv", [_load("sales.csv"), "Table (Region, Sum of Amount), matrix (Region x Product) and a column chart by Product on one page.",
+                                "Click a table row, then a matrix cell, a matrix row header."], "What the column chart does: highlight, filter or nothing.",
+                  f"{CHART} click_selects rows of table and matrix."),
+    "OI-088": _ui("sales.csv ranks.csv", [_load("sales.csv and ranks.csv"), "Build with default settings, Region (or Series) as category and Amount (or Value) as value: waterfall, ribbon, "
+                                          "both combo charts, table, scatter, card, map, filled map, shape map, slicer, KPI, gauge, line, area, stacked area.",
+                                          "Read the order of the category items in each; open '...' > Sort axis and note the ticked entry."],
+                  "Per type: sort field and direction.", f"{CHART} order rows marked UNCHECKED (ORDER_QUESTION)."),
+    "OI-090": _ui("numbers.csv", [PQ.format("numbers.csv"), "Set Share to Percentage. Read the preview, then Close & Apply and read the Data view."],
+                  "Cell texts in both places.", "Data view / preview of Percentage columns; tools/daily/j_clean.py."),
+    "OI-095": _ui("sales.csv", [_load("sales.csv"), "New matrix (Region, Product, Sum of Amount) and new table (Region, Sum of Amount); change nothing."],
+                  "Are row subtotals, column subtotals and table Totals on; the switch states.", "defaults of the Totals switches; tools/daily/j_report.py D34, D35."),
+    "OI-099": _ui("durations.csv json_text.csv", [PQ.format("durations.csv and json_text.csv"), "Add a column End - Start. Run every Duration entry on it.",
+                                                   "On When/Start run Week of Month, Start of Week, End of Week, End of Day. On Payload run Transform > Parse > JSON.",
+                                                   "Add a custom column = Json.Document(null). Close & Apply; read the duration in Data view."],
+                  "Menu labels, new column names, step names and formulas, JSON error text, Data view duration text.",
+                  f"{CLEAN} duration / JSON rows; tests/test_ux8_clean.py."),
+    "OI-105_1": _ui("sales.csv", [_load("sales.csv"), "Column chart Region x Sum of Amount; set the Y axis maximum to 1000."],
+                    "The Y axis tick texts (is 250 written 0.25K?).", "tick label style; tests/test_ux8_charts.py."),
+    "OI-105_2": _ui("sales.csv", [_load("sales.csv"), "New card from the Amount field; switch aggregation to Average, then Max."], "Label text under the value each time.",
+                    "card tile label text; tests/test_ux8_charts.py."),
+    "OI-105_3": _ui("sales.csv", [_load("sales.csv"), "Table with all 8 fields; drag it narrower until it stops shrinking or cuts columns."],
+                    "Screenshot; do columns squeeze, scroll, or stop at a width.", "table / matrix squeeze floor."),
+    "OI-105_4": _ui("sales.csv", [_load("sales.csv"), "Treemap Region x Sum of Amount with data labels; shrink it in steps."], "First tile label at each size.",
+                    "treemap label cut; tests/test_ux8_charts.py."),
+    "OI-107_1": _ui("sales.csv", [_load("sales.csv"), "Page 2: page type Tooltip, put Region in Tooltip fields, add a card. Page 1: column chart by Region, leave Tooltip type on default/Auto.",
+                                  "Hover a bar."], "Does page 2 pop up by itself.", "tooltip page auto matching; tests/test_ux8_tooltip_pages.py."),
+    "OI-107_2": _ui("sales.csv", [_load("sales.csv"), "New page, set page type Tooltip; open Canvas settings."], "Canvas type, width and height.",
+                    "tooltip canvas size (320 x 240 today); tests/test_ux8_tooltip_pages.py."),
+    "OI-107_3": _ui("sales.csv", [_load("sales.csv"), "New tooltip page; look at the Keep all filters switch."], "Switch state.",
+                    "tooltip page Keep all filters default; tests/test_ux8_tooltip_pages.py."),
+    "OI-107_4": _ui("sales.csv", [_load("sales.csv"), "Tooltip page with a card of Sum of Amount; page 1 chart by Region using it, plus a Channel slicer and a page filter on Product.",
+                                  "Pick Online, filter Product to Alpha, hover East. Then turn Keep all filters off and hover again."],
+                    "Card value in both cases.", "filters carried into a tooltip; tools/daily/j_features.py F03."),
+    "OI-107_5": _ui("sales.csv", [_load("sales.csv"), "Make a tooltip page; publish is not needed: enter Reading view in Desktop or read the hidden flag of the page tab."],
+                    "Is the tab hidden by default.", "tooltip page tab in view mode."),
+    "OI-111_1": _ui("sales.csv", [_load("sales.csv"), "View > Bookmarks > Add; open the bookmark's '...' menu."], "Which of Data, Display, Current page exist and are ticked.",
+                    "bookmark options; tests/test_ux8_bookmarks.py."),
+    "OI-111_2": _ui("sales.csv", [_load("sales.csv"), "Chart by Date: drill one level, sort ascending; add a bookmark. Drill up, sort descending; click the bookmark."],
+                    "Are the drill level and the sort restored.", "bookmark capture; tests/test_ux8_bookmarks.py."),
+    "OI-111_3": _ui("sales.csv", [_load("sales.csv"), "Add two bookmarks, rename both to Same."], "Accepted, renamed, or refused.",
+                    "bookmark name uniqueness; tests/test_ux8_bookmarks.py."),
+    "OI-111_4": _ui("sales.csv", [_load("sales.csv"), "Add three bookmarks; delete the second; add one more."], "The default names.",
+                    "bookmark default names; tools/daily/j_features.py F04."),
+    "OI-118": _ui("sales.csv", [_load("sales.csv"), "Table with OrderID and Amount; scroll to the bottom."], "Last OrderID reachable (84 rows) and any row-limit note.",
+                  "table 50-row cut; tools/daily/j_user.py D68."),
+    "OI-124": _ui("types_probe.csv", [PQ.format("types_probe.csv"), "Manage: create function (x as number) => x * 2 named Twice.", "Add Column > Invoke Custom Function: note the ribbon group and the dialog.",
+                                      "Pick Twice, parameter column Price, OK."], "Default column name, step name, step formula, group, dialog screenshot.",
+                  "analytics_studio/local_table_dialogs.py wording; tests/test_ux9_power_query.py; " + CLEAN + "."),
+    "OI-134": _ui("sales.csv", [_load("sales.csv"), "Two pages and one bookmark. Insert > Buttons: Back, Bookmark, Blank; Navigator: Page, Bookmark.",
+                                "Click and Ctrl+click each; try Back with no history; hide a page and add a tooltip and a drill-through page and look at the Page navigator.",
+                                "Delete the bookmark and the page a button points to and click again.", "Screenshot the Action card."],
+                  "What each click does, navigator entries, default button texts and glyphs, Action card labels.",
+                  "tests/test_ux9_buttons.py; tools/daily/j_features.py F05."),
+    # ---- OPEN rows that carry the tag
+    "OI-046": _ui("text_types.csv", [PQ.format("text_types.csv"), "Select When (type Date): Add Column > Date > Age."], "Cells, type, column name, step name and formula (note today's date).",
+                  "Transform > Date: Age (not built)."),
+    "OI-100": _ui("durations.csv", [PQ.format("durations.csv"), "Add End - Start. Run Total Years, Total Minutes, Subtract, Multiply, Divide, the Statistics entries; "
+                                    "on Start run Start of Day."], "Cells, column names, step names and formulas.", "rest of the Duration group (not built)."),
+    "OI-121": _ui("sales.csv", [_load("sales.csv"), "Matrix: drag Date into Columns with Amount in Values.", "Repeat after a filter that leaves one month."],
+                  "Which hierarchy level the columns show; any switch offered.", "matrix Columns date grouping; tests/test_ux9_report_canvas.py."),
+    "OI-122": _item(DAX, "sales.csv", ["Run dax_OI-122.json with tools/pbi_probe.py (it makes and drops its scratch table Facts).",
+                                        _load("sales.csv") + " Matrix Values Region: open the aggregation menu; Top N filter 'By value' with Amount."],
+                    "The four DAX answers, and the label texts of the aggregations and the Top N order-by.",
+                    "matrix Values labels; DISTINCTCOUNT with a blank; tests/test_ux9_report_canvas.py.",
+                    dax=["DISTINCTCOUNT(Facts[Note])", "DISTINCTCOUNTNOBLANK(Facts[Note])", "COUNTROWS(DISTINCT(Facts[Note]))",
+                         "COUNTROWS(FILTER(DISTINCT(Facts[Note]), ISBLANK(Facts[Note])))"]),
+    "OI-127": _ui("types_probe.csv", [PQ.format("types_probe.csv"), "Set Qty to Whole Number. Function (x as number) => x * 2.",
+                                      "Invoke Custom Function, parameter column Qty. Then try a text column."],
+                  "Accepted or the message, for both.", "Invoke Custom Function type refusal; tests/test_ux9_power_query.py."),
+    "OI-129": _ui("sales.csv", [_load("sales.csv"), "Column chart: Axis Region, Legend Channel, Values Sum of Amount and Sum of Qty as allowed. Hover a bar.",
+                                "Repeat without Legend with two values."], "Screenshot of the default hover popup: order, texts, number format.",
+                  "hover popup layout; tests/test_ux8_chart_hover.py."),
+    "OI-137": _ui("sales.csv", [_load("sales.csv"), "Region slicer on page 1; copy it and paste on page 2.", "Open View > Sync slicers; tick Visible on a third page."],
+                  "The prompt shown on paste (text, default button), pane wording, whether Visible also ticks Sync.",
+                  "paste gives unsynced slicer; tests/test_ux9_sync_slicers.py."),
+}
+
+
+# ---- reading OPEN_ITEMS.md ------------------------------------------------------------------------------------------
+
+def rows(text: str) -> list[dict]:
+    """The rows that need a Power BI answer, in file order."""
+    found = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+        if len(cells) < 5 or not re.fullmatch(r"[A-Z]+-\d+", cells[0]):
+            continue
+        ident, status, what = cells[0], cells[-1], " | ".join(cells[2:-2])
+        if status.startswith(TAG):
+            group = "parked"
+        elif status.startswith("OPEN") and TAG in status + what and ident not in NOT_A_QUESTION:
+            group = "open-tagged"
+        else:
+            continue
+        found.append({"id": ident, "group": group, "what": what, "status": status})
+    return found
+
+
+def keys_of(row: dict) -> list[str]:
+    """<id>, or <id>_1, <id>_2 ... when the row numbers its questions."""
+    text = f"{row['what']} {row['status']}"
+    numbers = []
+    while f"({len(numbers) + 1})" in text:
+        numbers.append(len(numbers) + 1)
+    return [f"{row['id']}_{n}" for n in numbers] if len(numbers) > 1 else [row["id"]]
+
+
+def answer_file(key: str) -> str:
+    return f"tests/pbi_answers_ux9_{key}.json"
+
+
+def missing(found: list[dict]) -> list[str]:
+    return [key for row in found for key in keys_of(row) if key not in ITEMS]
+
+
+def _question(row: dict, key: str) -> str:
+    text = row["what"]
+    if row["status"] not in (TAG, "OPEN") and row["status"].startswith(TAG):
+        text += f" -- {row['status']}"
+    if key == row["id"]:
+        return text
+    number = int(key.rsplit("_", 1)[1])
+    match = re.search(rf"\({number}\)\s*(.*?)(?=;?\s*\({number + 1}\)|\. None of|$)", text)
+    return match.group(1).strip() if match else text
+
+
+def items(found: list[dict]) -> list[dict]:
+    out = []
+    for row in found:
+        for key in keys_of(row):
+            if key not in ITEMS:
+                continue
+            spec = ITEMS[key]
+            out.append({"id": key, "row": row["id"], "group": row["group"], "kind": spec["kind"], "question": _question(row, key),
+                        "data": spec["data"], "steps": spec["steps"], "capture": spec["capture"], "answer_file": answer_file(key),
+                        "changes": spec["changes"],
+                        **({"query_file": f"query_{key}.m"} if "query" in spec else {}),
+                        **({"dax_file": f"dax_{key}.json"} if "dax" in spec else {})})
+    return out
+
+
+def _steps_md(listed: list[dict]) -> str:
+    lines = ["# Power BI answer check: steps", "",
+             f"Nothing here has been run. Replace {PACK} in the .m files with this folder as Power BI sees it.",
+             "Never save the Power BI project. Save each answer as the named file: "
+             '{"id": ..., "powerbi_version": ..., "captured": "YYYY-MM-DD", "answer": ...}.']
+    for item in listed:
+        lines += ["", f"## {item['id']} ({item['kind']}, {item['group']})", item["question"], "",
+                  f"Data: {', '.join(item['data'])}"]
+        extra = item.get("query_file") or item.get("dax_file")
+        if extra:
+            lines.append(f"Query: {extra}")
+        lines += [f"{n}. {step}" for n, step in enumerate(item["steps"], 1)]
+        lines += [f"Capture: {item['capture']}", f"Answer file: {item['answer_file']}", f"Then changes: {item['changes']}"]
+    return "\n".join(lines) + "\n"
+
+
+def build(out: Path, text: str) -> list[dict]:
+    out = out.resolve()
+    if out == ROOT or ROOT in out.parents:
+        raise ValueError(f"--out must be outside the repository: {out}")
+    listed = items(rows(text))
+    files: dict[str, bytes] = {name: DATA[name]() for name in sorted({n for item in listed for n in item["data"]})}
+    for item in listed:
+        spec = ITEMS[item["id"]]
+        if "query" in spec:
+            files[item["query_file"]] = (spec["query"] + "\n").encode("utf-8")
+        if "dax" in spec:
+            files[item["dax_file"]] = (json.dumps(spec["dax"], indent=1) + "\n").encode("utf-8")
+    files["steps.md"] = _steps_md(listed).encode("utf-8")
+    files["manifest.json"] = (json.dumps({"items": listed}, indent=1) + "\n").encode("utf-8")
+    out.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        (out / name).write_bytes(content)
+    return listed
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--list", action="store_true")
+    mode.add_argument("--check", action="store_true")
+    mode.add_argument("--build", action="store_true")
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args(argv)
+    text = OPEN_ITEMS.read_text(encoding="utf-8")
+    found = rows(text)
+    absent = missing(found)
+    if args.check:
+        parked = sum(r["group"] == "parked" for r in found)
+        print(f"rows: {parked} parked ({TAG} status), {len(found) - parked} open-tagged; items: {len(items(found))}")
+        if absent:
+            print("NO ENTRY in tools/pbi_answer_pack.py for: " + ", ".join(absent))
+        return 1 if absent else 0
+    if args.list:
+        for item in items(found):
+            print(f"{item['id']}\t{item['kind']}\t{item['answer_file']}")
+        return 0
+    if args.out is None:
+        parser.error("--build needs --out <folder>")
+    if absent:
+        print("not built, no entry for: " + ", ".join(absent))
+        return 1
+    print(f"built {len(build(args.out, text))} items into {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
