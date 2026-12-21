@@ -669,6 +669,38 @@ class Editor:
         self.dialog._add_step(step, power_bi_name=True)
         self.spin()
 
+    def invoke_function(self, function: dict[str, str], column: str | None = None, value: str | None = None, name: str | None = None) -> None:
+        """Add Column > Invoke Custom Function: register the function in the query, click the ribbon button, fill the dialog, click OK (UX9.3 B1)."""
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QToolButton
+
+        from analytics_studio.local_table_dialogs import InvokeCustomFunctionDialog
+
+        self.via = "ribbon"
+        d = self.dialog
+        d._query_functions = [function]
+
+        def fill() -> None:
+            sub = next(w for w in self.qt.topLevelWidgets() if isinstance(w, InvokeCustomFunctionDialog) and w.isVisible())
+            if name is not None:
+                sub.name_edit.setText(name)
+            if column is not None:
+                sub.mode_combo.setCurrentIndex(sub.mode_combo.findData("column"))
+                sub.column_combo.setCurrentIndex(sub.column_combo.findData(column))
+            else:
+                sub.mode_combo.setCurrentIndex(sub.mode_combo.findData("value"))
+                sub.value_edit.setText(value or "")
+            self.spin()
+            if not sub.ok_button.isEnabled():
+                reason = sub.reason_label.text()
+                sub.reject()
+                raise Refused(reason)
+            sub.accept()
+
+        QTimer.singleShot(200, fill)
+        next(b for b in d.findChildren(QToolButton) if b.objectName() == "powerQueryInvokeCustomFunctionButton").click()
+        self.spin(6)
+
     def check_list(self, op: str, columns: list[str]) -> None:
         """Forms that pick columns from the check list (merge, fill, duplicates, unpivot)."""
         d = self.dialog
@@ -1199,6 +1231,29 @@ def _ux83_cases() -> None:
 
 
 _ux83_cases()
+
+
+def _ux93_cases() -> None:
+    """UX9.3 B1: Add Column > Invoke Custom Function, driven through the real ribbon button and its dialog on the messy table; expected values are plain
+    Python on the synthetic rows (the function `(x) => x * 2 + 1` on Qty, and a text function on Code)."""
+    rule = "plain Python"
+    qty = [int(q) for q in col(M, "Qty")]
+    codes = col(M, "Code")
+    whole = {"op": "convert_type", "column": "Qty", "type": "whole_number"}
+    double = {"name": "DoublePlusOne", "parameter": "x", "parameter_type": "decimal_number", "return_type": "decimal_number", "expression": "x * 2 + 1"}
+    shout = {"name": "Shout", "parameter": "t", "parameter_type": "text", "return_type": "text", "expression": "Text.Upper(t) & \"!\""}
+    case("ux93_01", "ux93", "Invoke Custom Function: (x) => x * 2 + 1 on a column", "numbers stored as text, typed whole", "messy",
+         lambda e: (e.step(whole), e.invoke_function(double, column="Qty", name="Doubled")),
+         lambda: Expect(cells={"Doubled": [q * 2 + 1 for q in qty]}, rows=12, rule=rule), op="add_custom_column", rule=rule)
+    case("ux93_02", "ux93", "Invoke Custom Function: a text function on a column", "mixed-case code text", "messy",
+         lambda e: e.invoke_function(shout, column="Code", name="Loud"),
+         lambda: Expect(cells={"Loud": [c.upper() + "!" for c in codes]}, rows=12, rule=rule), op="add_custom_column", rule=rule)
+    case("ux93_03", "ux93", "Invoke Custom Function: a typed value for the parameter", "text value", "messy",
+         lambda e: e.invoke_function(shout, value="ab", name="Const"),
+         lambda: Expect(cells={"Const": ["AB!"] * 12}, rows=12, rule=rule), op="add_custom_column", rule=rule)
+
+
+_ux93_cases()
 
 
 # ------------------------------------------------------------------ shape x command grid: an empty column, an all-null Excel column, an error column

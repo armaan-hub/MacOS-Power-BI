@@ -1659,6 +1659,152 @@ class _PowerQueryConditionDialog(QDialog):
         return [edit.text().strip() if self._numeric else edit.text() for edit in self.edits]
 
 
+class InvokeCustomFunctionDialog(QDialog):
+    """Add Column > Invoke Custom Function: a new column, one saved function, and a column or a typed value for its parameter (UX9.3 B1).
+
+    Project functions (Manage Functions) take one parameter, so there is one parameter row. OK builds the formula
+    ``<function>([<column>])`` or ``<function>(<value>)`` that the Custom Column step already stores."""
+
+    DEFAULT_NAME = "Invoked Custom Function"  # NEEDS-PBI-CHECK: Power BI's own default column name (OI-098)
+
+    def __init__(
+        self,
+        columns: list[str],
+        functions: list[dict[str, str]],
+        *,
+        existing_names: list[str] | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        apply_light_dialog_theme(self)
+        self.setObjectName("powerQueryInvokeCustomFunctionDialog")
+        self.setWindowTitle("Invoke Custom Function")
+        self.setMinimumWidth(460)
+        self._columns = list(columns)
+        self._functions = [dict(item) for item in functions]
+        self._existing = {name.casefold() for name in (existing_names or columns)}
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 16, 18, 14)
+        layout.setSpacing(8)
+        intro = QLabel("Call a function on each row of this query.", self)
+        intro.setStyleSheet("color: #526477;")
+        layout.addWidget(intro)
+        layout.addWidget(QLabel("New column name", self))
+        self.name_edit = QLineEdit(self)
+        self.name_edit.setObjectName("invokeFunctionNameEdit")
+        self.name_edit.setText(self.DEFAULT_NAME)
+        layout.addWidget(self.name_edit)
+        layout.addWidget(QLabel("Function query", self))
+        self.function_combo = QComboBox(self)
+        self.function_combo.setObjectName("invokeFunctionQueryCombo")
+        for function in self._functions:
+            self.function_combo.addItem(function["name"], function["name"])
+        layout.addWidget(self.function_combo)
+        self.parameter_label = QLabel("", self)
+        self.parameter_label.setObjectName("invokeFunctionParameterLabel")
+        layout.addWidget(self.parameter_label)
+        row = QHBoxLayout()
+        self.mode_combo = QComboBox(self)
+        self.mode_combo.setObjectName("invokeFunctionParameterMode")
+        self.mode_combo.addItem("Column name", "column")
+        self.mode_combo.addItem("Value", "value")
+        row.addWidget(self.mode_combo)
+        self.column_combo = QComboBox(self)
+        self.column_combo.setObjectName("invokeFunctionParameterColumn")
+        for column in self._columns:
+            self.column_combo.addItem(column, column)
+        row.addWidget(self.column_combo, 1)
+        self.value_edit = QLineEdit(self)
+        self.value_edit.setObjectName("invokeFunctionParameterValue")
+        row.addWidget(self.value_edit, 1)
+        layout.addLayout(row)
+        self.reason_label = QLabel("", self)
+        self.reason_label.setObjectName("invokeFunctionReasonLabel")
+        self.reason_label.setWordWrap(True)
+        self.reason_label.setStyleSheet("color: #8a3b12;")
+        layout.addWidget(self.reason_label)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self.ok_button = QPushButton("OK", self)
+        self.ok_button.setObjectName("invokeFunctionOkButton")
+        self.cancel_button = QPushButton("Cancel", self)
+        self.cancel_button.setObjectName("invokeFunctionCancelButton")
+        buttons.addWidget(self.ok_button)
+        buttons.addWidget(self.cancel_button)
+        layout.addLayout(buttons)
+        self.ok_button.clicked.connect(self.accept)
+        self.cancel_button.clicked.connect(self.reject)
+        self.name_edit.textChanged.connect(self._refresh)
+        self.function_combo.currentIndexChanged.connect(self._refresh)
+        self.mode_combo.currentIndexChanged.connect(self._refresh)
+        self.column_combo.currentIndexChanged.connect(self._refresh)
+        self.value_edit.textChanged.connect(self._refresh)
+        self._refresh()
+
+    def _function(self) -> dict[str, str] | None:
+        name = self.function_combo.currentData()
+        return next((f for f in self._functions if f["name"] == name), None)
+
+    def formula(self) -> str:
+        """The row formula for the current choices ('' when the choices cannot make one)."""
+        function = self._function()
+        if function is None:
+            return ""
+        if self.mode_combo.currentData() == "column":
+            if not self._columns:
+                return ""
+            argument = pq_column_commands.column_reference(str(self.column_combo.currentData()))
+        else:
+            text = self.value_edit.text().strip() if function["parameter_type"] != "text" else self.value_edit.text()
+            kind = function["parameter_type"]
+            if kind == "text":
+                argument = '"' + text.replace('"', '""') + '"'
+            elif kind in {"whole_number", "decimal_number"}:
+                try:
+                    number = Decimal(text)
+                except Exception:
+                    return ""
+                if not number.is_finite() or (kind == "whole_number" and number != number.to_integral_value()):
+                    return ""
+                argument = text
+            elif kind == "boolean" and text.casefold() in {"true", "false"}:
+                argument = text.casefold()
+            else:
+                return ""
+        return f"{function['name']}({argument})"
+
+    def _reason(self) -> str:
+        function = self._function()
+        if function is None:
+            return "There is no function yet. Create one with Manage Functions first."
+        name = self.name_edit.text().strip()
+        if not name:
+            return "Enter a name for the new column."
+        if name.casefold() in self._existing:
+            return f"A column named {name} already exists."
+        if self.mode_combo.currentData() == "column" and not self._columns:
+            return "This query has no column to pass."
+        if not self.formula():
+            kind = function["parameter_type"].replace("_", " ")
+            return f"Enter a {kind} value for the parameter."
+        return ""
+
+    def _refresh(self, *_args: Any) -> None:
+        function = self._function()
+        if function is not None:
+            self.parameter_label.setText(
+                f"{function['parameter']} ({function['parameter_type'].replace('_', ' ')})"
+            )
+        by_column = self.mode_combo.currentData() == "column"
+        self.column_combo.setVisible(by_column)
+        self.value_edit.setVisible(not by_column)
+        set_disabled_reason(self.ok_button, self._reason(), self.reason_label)
+
+    def column(self) -> tuple[str, str, str]:
+        """(new column name, formula, function name)."""
+        return self.name_edit.text().strip(), self.formula(), str(self.function_combo.currentData())
+
+
 class AddIndexColumnDialog(QDialog):
     """Power BI's Add Index Column dialog (Add Column > Index Column > Custom...)."""
 
@@ -7154,6 +7300,7 @@ class TransformDataDialog(QDialog):
                 ),
                 command("Duplicate Column", "duplicate_column", "Copy a column under a new name.", size="medium", slot=(0, 3, 3, 1)),
                 action("Manage Functions", "Create and reuse safe typed scalar M functions in custom-column formulas.", self._manage_query_functions, object_name="managePowerQueryFunctionsButton", size="medium", slot=(0, 4, 3, 1)),
+                action("Invoke Custom Function", "Call a saved function on each row: pick the function, then a column or a value for its parameter.", self._open_invoke_custom_function_dialog, object_name="powerQueryInvokeCustomFunctionButton", size="medium", slot=(0, 5, 3, 1)),
             ], "office"),
             ("From Text", [
                 command("Merge Columns", "merge_columns", "Combine the selected columns in the order they were selected.", size="medium", slot=(0, 0, 3, 1)),
@@ -9877,6 +10024,33 @@ class TransformDataDialog(QDialog):
             self._select_step_row(editing_index)
             self._update_selected_step()
         return True
+
+    def _open_invoke_custom_function_dialog(self) -> bool:
+        """Add Column > Invoke Custom Function (UX9.3 B1): OK adds a Custom Column step ``<function>([<column>])``."""
+        if self._selected_binding() is not None:
+            self._show_error(BINDING_LOCK_TEXT)
+            return False
+        prior_row = self.step_list.currentRow() if hasattr(self, "step_list") else -1
+        self._clear_step_selection()
+        try:
+            base = self._custom_column_base(None)
+        except TransformationError as exc:
+            self._show_error(str(exc))
+            return False
+        dialog = InvokeCustomFunctionDialog(
+            base.headers, self._query_functions, existing_names=base.headers, parent=self,
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            self._reselect_step(prior_row)
+            return False
+        name, formula, function_name = dialog.column()
+        # the column holds what the function returns (its declared result type), not text
+        output_type = next(f["return_type"] for f in self._query_functions if f["name"] == function_name)
+        step: dict[str, Any] = {"op": "add_custom_column", "name": name, "expression": formula}
+        if output_type != "text":
+            step["output_type"] = output_type
+        # the step gets the Custom Column step name; NEEDS-PBI-CHECK: the name Power BI gives an Invoke Custom Function step (OI-098)
+        return self._add_step(step, power_bi_name=True)
 
     def _on_operation_combo_changed(self, *_args: Any) -> None:
         operation = self.operation_combo.currentData()
