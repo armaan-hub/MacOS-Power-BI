@@ -139,7 +139,6 @@ def test_date_menus_list_the_new_items_and_run_from_a_real_click(app) -> None:
         action, button = _menu_action(dialog, "powerQueryAddDateButton", "pqColumnCommand_add_date_week_of_month")
         assert action.isEnabled()
         SHOTS.mkdir(parents=True, exist_ok=True)
-        dialog.grab().save(str(SHOTS / "duration_column_preview.png"))  # the Span column (a duration) in the preview
         menu = button.menu()
         menu.popup(button.mapToGlobal(button.rect().bottomLeft()))
         app.processEvents()
@@ -345,6 +344,8 @@ def test_duration_menus_in_the_editor_with_real_clicks(app) -> None:
         action, button = _menu_action(dialog, "powerQueryAddDurationButton", "pqColumnCommand_add_duration_days")
         assert action.isEnabled()
         SHOTS.mkdir(parents=True, exist_ok=True)
+        assert dialog._preview_candidate.headers[2] == "Span"  # OI-101: the picture is saved once the Duration column exists
+        dialog.grab().save(str(SHOTS / "duration_column_preview.png"))  # the Span column (a duration) in the preview
         menu = button.menu()
         menu.popup(button.mapToGlobal(button.rect().bottomLeft()))
         app.processEvents()

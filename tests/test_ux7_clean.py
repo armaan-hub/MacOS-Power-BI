@@ -902,12 +902,14 @@ def test_narrow_add_column_keeps_the_old_buttons_and_lists_the_new_ones_under_mo
         page = _page_buttons(dialog, "Add Column")
         for name in OLD_ADD_COLUMN_BUTTONS:
             assert _visible(page, name), name
-        more = page.findChild(QToolButton, "powerQueryRibbonMoreButton")
-        assert more is not None and more.isVisible()
-        listed = {a.text() for a in more.menu().actions()}
-        assert listed == {"Standard", "Statistics", "Scientific", "Information", "Trigonometry", "Duration"}  # UX8.3 B: Duration added (expectation change)
+        mores = [b for b in page.findChildren(QToolButton, "powerQueryRibbonMoreButton") if b.isVisible()]
+        assert mores
+        listed = {a.text() for b in mores for a in b.menu().actions()}
+        # UX8.3 B: Duration added; UX9.3 B1: Invoke Custom Function gives way first in General, its own More menu (expectation changes; the old buttons stay visible)
+        assert listed == {"Standard", "Statistics", "Scientific", "Information", "Trigonometry", "Duration", "Invoke Custom Function"}
         assert not any(_visible(page, name) for name in NEW_ADD_COLUMN_BUTTONS)
         # the More menu runs the same command menus (Standard > Multiply is the real action of the real button)
+        more = next(b for b in mores if any(a.text() == "Standard" for a in b.menu().actions()))
         standard = next(a for a in more.menu().actions() if a.text() == "Standard")
         assert [a.text() for a in standard.menu().actions()] == [a.text() for a in dialog.findChild(
             QToolButton, "powerQueryAddStandardButton").menu().actions()]
