@@ -1596,9 +1596,12 @@ Item {
                         columnSpacing: 1
                         rowSpacing: 1
                         boundsBehavior: Flickable.StopAtBounds
-                        // CL-022: the horizontal scroll bar keeps its default policy (shown while scrolling). An always-on bar changes the saved j08
-                        // view_data picture, and UX5.6 may not re-accept j08; open as CL-022 in docs/audits/ux5-cleaning-gaps.md
-                        ScrollBar.horizontal: ScrollBar { objectName: "dataViewHorizontalScrollBar" }
+                        // CL-022 (UX9.3 B4): a table wider than the page always shows its horizontal scroll bar, so the columns past the right
+                        // edge are reachable. j08 view_data is re-accepted with the bar by the Runner (the coder runs no --accept).
+                        ScrollBar.horizontal: ScrollBar {
+                            objectName: "dataViewHorizontalScrollBar"
+                            policy: tableView.contentWidth > tableView.width ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                        }
                         ScrollBar.vertical: ScrollBar {}
                         // CL-017: a date-time column is at least 160 px so "2024-03-05 14:30:00" is not cut
                         columnWidthProvider: function(column) {

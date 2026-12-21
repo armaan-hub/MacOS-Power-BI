@@ -172,3 +172,44 @@ def test_driver_key_reaches_the_preview_when_the_editor_is_not_active(app, monke
     assert preview.currentIndex().column() == 1  # the second column of the same row
     other.close()
     dialog.reject()
+
+
+# ---- B4: the Data view with 16 columns always shows its horizontal scroll bar and the last column is reachable
+def test_wide_data_view_shows_its_scroll_bar_and_the_last_column_after_a_scroll(tmp_path) -> None:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    import test_ux8_bookmarks as bm
+    from PySide6.QtCore import QSettings
+
+    from analytics_studio.controller import StudioController
+    from analytics_studio.file_import import parse_file
+
+    headers = [f"Column number {i + 1}" for i in range(16)]
+    csv = tmp_path / "wide.csv"
+    csv.write_text(",".join(headers) + "\n" + ",".join(str(i * 7) for i in range(16)) + "\n", encoding="utf-8")
+    controller = StudioController(bm.ux6._app(), QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(csv, parse_file(csv))
+    win = bm._Win(controller)
+    controller.setCurrentView("Data")
+    win.settle(0.6)
+    table = win.find("dataViewTable")
+    bar = win.find("dataViewHorizontalScrollBar")
+    assert table is not None and bar is not None
+    page, content = float(table.property("width")), float(table.property("contentWidth"))
+    assert content > page and content >= 16 * 120  # 16 columns of at least 120 px (plain arithmetic)
+    assert bar.isVisible() and float(bar.property("height")) > 0
+    shot = win.window.grabWindow()
+    handle = win.point(bar, 0.3 * float(bar.property("size")), 0.5)  # a point inside the bar's handle at position 0
+    assert (shot.pixel(handle.x(), handle.y()) & 0xFFFFFF) != 0xFFFFFF, "the scroll bar handle is not drawn before a scroll (always-on)"
+    assert abs(float(bar.property("size")) - page / content) < 0.02
+    out = Path(os.environ.get("UX9_SHOTS", str(SHOTS)))
+    out.mkdir(parents=True, exist_ok=True)
+    for palette in ("dark", "light"):  # one light theme since UX1.8: both pictures are the same
+        assert win.window.grabWindow().save(str(out / f"data_view_16_columns_start_{palette}.png"))
+    table.setProperty("contentX", content - page)
+    win.settle(0.5)
+    assert abs(float(table.property("contentX")) - (content - page)) < 1.0
+    assert float(bar.property("position")) + float(bar.property("size")) > 0.98  # the last column is in view
+    for palette in ("dark", "light"):
+        assert win.window.grabWindow().save(str(out / f"data_view_16_columns_last_column_{palette}.png"))
