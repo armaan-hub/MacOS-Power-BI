@@ -47,7 +47,7 @@ Popup {
                 { label: "Back", icon: "arrow_left", action: "button.back", detail: "Returns to the page you came from (drill-through source or previous page)." },
                 { label: "Information", icon: "about", action: "button.information", enabled: false, detail: "Report button objects are not available in this release." },
                 { label: "Help", icon: "help", action: "button.help", enabled: false, detail: "Report button objects are not available in this release." },
-                { label: "Bookmark", icon: "bookmark", action: "button.bookmark", detail: "Applies a bookmark. Ctrl+click runs it." },
+                { label: "Bookmark", icon: "bookmark", action: "button.bookmark", detail: "Applies a bookmark." },
                 { label: "Blank", icon: "button", action: "button.blank", detail: "A button with no action yet; set one in Format > Action." },
                 { label: "Apply all slicers", icon: "checkmark", action: "button.applySlicers", enabled: false, detail: "Report slicers are not available in this release." },
                 { label: "Clear all slicers", icon: "clear", action: "button.clearSlicers", enabled: false, detail: "Report slicers are not available in this release." },

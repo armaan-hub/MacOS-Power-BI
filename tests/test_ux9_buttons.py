@@ -364,6 +364,36 @@ def test_ui_the_insert_buttons_menu_enables_back_bookmark_blank_and_the_navigato
     assert "Report button objects are not available" in block, "the entries that are still not built keep their reason"
 
 
+def test_ui_the_open_insert_buttons_menu_shows_the_enabled_and_disabled_entries_with_their_reasons(tmp_path: Path) -> None:
+    controller = ux7._controller(tmp_path)
+    win = ux8._Win(controller)
+    try:
+        win.click("ribbonTab_Insert")
+        win.click("ribbonCommand_insert.buttons")
+        entries = {
+            "Left arrow": "button.leftArrow", "Right arrow": "button.rightArrow", "Reset": "button.reset", "Back": "button.back",
+            "Information": "button.information", "Help": "button.help", "Bookmark": "button.bookmark", "Blank": "button.blank",
+            "Apply all slicers": "button.applySlicers", "Clear all slicers": "button.clearSlicers",
+        }
+        seen: dict[str, tuple[bool, list[str]]] = {}
+        for label, action in entries.items():
+            item = win.find(f"ribbonPopupItem_{action}")
+            assert item is not None, f"the open Buttons menu has no entry {label}"
+            texts = [str(i.property("text")) for i in ux8._items(item) if i.isVisible() and i.property("text") and "Text" in i.metaObject().className()]
+            seen[label] = (bool(item.property("enabled")), texts)
+        navigator = win.find("ribbonPopupItem_Navigator")
+        assert navigator is not None and bool(navigator.property("enabled"))
+        for label in ("Back", "Bookmark", "Blank"):
+            assert seen[label][0], f"{label} must be enabled"
+        for label in ("Left arrow", "Right arrow", "Reset", "Information", "Help", "Apply all slicers", "Clear all slicers"):
+            enabled, texts = seen[label]
+            assert not enabled, f"{label} must be disabled"
+            assert any("not available in this release" in t for t in texts), f"{label} shows its reason: {texts}"
+        _shot(win, "insert_buttons_menu")
+    finally:
+        win.close()
+
+
 def test_ui_ctrl_click_runs_a_bookmark_button_a_page_button_a_back_button_and_the_navigators(tmp_path: Path) -> None:
     controller, east, west = _east_west_report(tmp_path)
     controller.selectVisual("")

@@ -3058,7 +3058,7 @@ ApplicationWindow {
                                                                 mainWindow.studioController.toggleVisualSelection(String(modelData.title))
                                                                 return
                                                             }
-                                                            // UX9.5: Ctrl+click runs the action (the editing behaviour of Power BI Desktop, NEEDS-PBI-CHECK from docs); a plain click selects.
+                                                            // UX9.5 default (unmeasured): Ctrl+click runs, a plain click selects; one NEEDS-PBI-CHECK line in OPEN_ITEMS.
                                                             if (mouse.modifiers & Qt.ControlModifier) {
                                                                 mainWindow.studioController.runButtonAction(String(modelData.id))
                                                                 return
