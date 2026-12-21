@@ -2033,7 +2033,8 @@ def ui_pass(files: dict[str, Path], cases: list[Case], out: Path, palettes: list
                 enabled = set(j06.enabled_types(common.text_of(d)))
                 for case in file_cases:
                     report.case = case
-                    ui_case(d, case, report, folder, enabled, common, j06, DriveError, palette)
+                    session = (StudioDriver, files[file_id], out / "_app" / f"click_{case.id}_{palette}")
+                    ui_case(d, case, report, folder, enabled, common, j06, DriveError, palette, session)
                 try:
                     d.stop()
                 except Exception:  # noqa: BLE001
@@ -2049,22 +2050,30 @@ def ui_pass(files: dict[str, Path], cases: list[Case], out: Path, palettes: list
     report.case, report.engine, report.palette = None, "in-process", ""
 
 
-def ui_case(d, case: Case, r: Report, folder: Path, enabled: set[str], common, j06, DriveError, palette: str) -> None:
+def ui_build(d, case: Case, common, j06) -> list[str]:
+    """Pick the case's type and drag its fields into the wells; returns the wells the Build pane does not offer."""
+    d.click(f"name=visualTypeButton_{case.type_id}")
+    d.wait("idle")
+    j06.clear_wells(d)
+    wells = set(re.findall(r"#(visualFieldDrop_\w+)", common.text_of(d)))
+    missing = []
+    for well, name in case.binds:
+        locator = well_locator(well)
+        if locator not in wells:
+            missing.append(well)
+            continue
+        d.drag(f"name=reportFieldName_{name}", f"name={locator}")
+    d.wait("idle", timeout=30)
+    return missing
+
+
+def ui_case(d, case: Case, r: Report, folder: Path, enabled: set[str], common, j06, DriveError, palette: str, session: tuple) -> None:
     if case.type_id not in enabled:
         return r.missing("ui_type_button", f"visualTypeButton_{case.type_id} is not offered or is disabled", "the visual is offered in the gallery")
     started = time.time()
     try:
-        d.click(f"name=visualTypeButton_{case.type_id}")
-        d.wait("idle")
-        j06.clear_wells(d)
-        wells = set(re.findall(r"#(visualFieldDrop_\w+)", common.text_of(d)))
-        for well, name in case.binds:
-            locator = well_locator(well)
-            if locator not in wells:
-                r.missing("ui_wells", f"no drop target {locator} in the {case.type_id} Build pane", f"Power BI offers the {well} well")
-                continue
-            d.drag(f"name=reportFieldName_{name}", f"name={locator}")
-        d.wait("idle", timeout=30)
+        for well in ui_build(d, case, common, j06):
+            r.missing("ui_wells", f"no drop target {well_locator(well)} in the {case.type_id} Build pane", f"Power BI offers the {well} well")
         card = j06.card_name(d)
         if card is None:
             return r.add("ui_not_empty", "GAP", "no card on the page after the drops", f"the visual is drawn ({DOCS})")
@@ -2082,7 +2091,7 @@ def ui_case(d, case: Case, r: Report, folder: Path, enabled: set[str], common, j
         if not empty_text:  # an empty card is already a ui_not_empty GAP; a second row for the same card would only repeat it
             ui_content(case, card_text, png, r)
         if case.shape == "S01" and palette == "dark":
-            ui_click_and_resize(d, case, r, folder, card, png, common, j06)
+            ui_click_and_resize(d, case, r, folder, card, png, common, j06, session, palette)
     except DriveError as exc:
         r.add("ui_drive", "GAP", f"{exc}"[:300], f"the field can be dragged into the well ({DOCS})")
     except Exception as exc:  # noqa: BLE001
@@ -2179,72 +2188,77 @@ def _rect_of_item(text: str, name: str) -> tuple[int, int, int, int] | None:
 CLICK_SPOTS = [(fx, fy) for fy in (0.55, 0.4, 0.7) for fx in (0.2, 0.35, 0.5, 0.65, 0.8)]
 
 
+def ui_click_in_own_session(case: Case, r: Report, common, j06, session: tuple, palette: str) -> None:
+    """The click test adds a helper table to the page and the app is not relied on to delete it again, so it runs on the same chart built in an app
+    session of its own; the sweep's page (read by the ui_resize row and every later case) is never touched."""
+    t = case.type_id
+    if t in ("scatter", "slicer") or not case.expect.get("cat") or case.expect.get("cat") == "OrderDate":
+        return r.na("ui_click_selects", f"{t}: the snapshot reports no rectangle for a {'scatter mark' if t == 'scatter' else 'slicer item'}, so there is no point to click by offset")
+    driver_class, data_file, app_out = session
+    d = driver_class(palette=palette, out=app_out)
+    d.start()
+    try:
+        common.open_csv(d, data_file)
+        d.click("name=navigatorLoadButton")
+        d.wait("idle", timeout=60)
+        d.click("name=workspaceNavigationButton_Report")
+        d.wait("idle")
+        ui_build(d, case, common, j06)
+        card = j06.card_name(d)
+        if card is None:
+            return r.add("ui_click_selects", "GAP", "no card on the page after the drops", f"the chart can be clicked ({DOCS})")
+        ui_click_selects(d, case, r, card, common)
+    finally:
+        try:
+            d.stop()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def ui_click_selects(d, case: Case, r: Report, card: str, common) -> None:
     """UX9.4 B3 (OI-114): the real click by offset (the driver click with an offset, since UX8.2). A table of Region and Sales is added next to the
     chart; one click on a data point of the chart must leave exactly one Region in the table with its plain-Python Sales sum, a second click on the same
     spot clears it. The spots come from the chart canvas rectangle the snapshot reports; the first spot that hits a data point is the one used.
-    These rows are newly measured (they were N/A before UX9.4); the table is removed again so the next case starts on the same page."""
-    t = case.type_id
-    if t in ("scatter", "slicer") or not case.expect.get("cat") or case.expect.get("cat") == "OrderDate":
-        return r.na("ui_click_selects", f"{t}: the snapshot reports no rectangle for a {'scatter mark' if t == 'scatter' else 'slicer item'}, so there is no point to click by offset")
+    These rows are newly measured (they were N/A before UX9.4). The table stays on the page: call it only in a session of its own."""
     rows = file_rows(case.file_id)
     sums = group_totals(rows, "Region", "Sales")
     canvas_name = card.replace("chartCard_", "chartCanvas_", 1)
-    table_added = False
-    try:
-        common.click_named(d, "ribbonTab_Home")
-        d.click("name=ribbonCommand_insert.newVisual")
+    common.click_named(d, "ribbonTab_Home")
+    d.click("name=ribbonCommand_insert.newVisual")
+    d.wait("idle")
+    d.click("name=visualTypeButton_table")
+    d.wait("idle")
+    for field in ("Region", "Sales"):
+        d.drag(f"name=reportFieldName_{field}", "name=visualFieldDrop_Fields")
         d.wait("idle")
-        d.click("name=visualTypeButton_table")
+    text = common.text_of(d)
+    before = _table_cell_texts(text)
+    if not all(region in before for region in sums):
+        return r.add("ui_click_selects", "GAP", f"the table next to the chart does not list every region before the click: {before[:10]}", f"a click on a mark filters the other visuals ({DOCS})")
+    card_rect, canvas = _rect_of_item(text, card), _rect_of_item(text, canvas_name)
+    if card_rect is None or canvas is None:
+        return r.add("ui_click_selects", "GAP", f"the snapshot has no rectangle for {card} / {canvas_name}", f"the chart can be clicked ({DOCS})")
+    done = ""
+    for fx, fy in CLICK_SPOTS:
+        point = (int(canvas[0] + canvas[2] * fx), int(canvas[1] + canvas[3] * fy))
+        d.click(f"name={card}", offset=(point[0] - card_rect[0], point[1] - card_rect[1]))
         d.wait("idle")
-        table_added = True
-        for field in ("Region", "Sales"):
-            d.drag(f"name=reportFieldName_{field}", "name=visualFieldDrop_Fields")
+        shown = [region for region in sums if region in _table_cell_texts(common.text_of(d))]
+        if len(shown) == 1:
+            texts = _table_cell_texts(common.text_of(d))
+            numbers = [parse_cell_number(x) for x in texts]
+            ok_sum = any(n is not None and abs(n - sums[shown[0]]) <= 0.01 * max(1.0, abs(sums[shown[0]]) / 1000) for n in numbers)
+            d.click(f"name={card}", offset=(point[0] - card_rect[0], point[1] - card_rect[1]))  # the same spot again clears the selection
             d.wait("idle")
-        text = common.text_of(d)
-        before = _table_cell_texts(text)
-        if not all(region in before for region in sums):
-            return r.add("ui_click_selects", "GAP", f"the table next to the chart does not list every region before the click: {before[:10]}", f"a click on a mark filters the other visuals ({DOCS})")
-        card_rect, canvas = _rect_of_item(text, card), _rect_of_item(text, canvas_name)
-        if card_rect is None or canvas is None:
-            return r.add("ui_click_selects", "GAP", f"the snapshot has no rectangle for {card} / {canvas_name}", f"the chart can be clicked ({DOCS})")
-        done = ""
-        for fx, fy in CLICK_SPOTS:
-            point = (int(canvas[0] + canvas[2] * fx), int(canvas[1] + canvas[3] * fy))
-            d.click(f"name={card}", offset=(point[0] - card_rect[0], point[1] - card_rect[1]))
-            d.wait("idle")
-            shown = [region for region in sums if region in _table_cell_texts(common.text_of(d))]
-            if len(shown) == 1:
-                texts = _table_cell_texts(common.text_of(d))
-                numbers = [parse_cell_number(x) for x in texts]
-                ok_sum = any(n is not None and abs(n - sums[shown[0]]) <= 0.01 * max(1.0, abs(sums[shown[0]]) / 1000) for n in numbers)
-                d.click(f"name={card}", offset=(point[0] - card_rect[0], point[1] - card_rect[1]))  # the same spot again clears the selection
-                d.wait("idle")
-                cleared = all(region in _table_cell_texts(common.text_of(d)) for region in sums)
-                done = f"click at {point}: the table lists only {shown[0]}, Sales {'matches' if ok_sum else 'does NOT match'} the plain-Python sum {sums[shown[0]]:g}; second click {'clears' if cleared else 'did NOT clear'} it"
-                r.check("ui_click_selects", ok_sum and cleared, done, "a click on a data point filters the other visuals of the page to it, a second click clears it")
-                break
-            if len(shown) > 1 and shown != list(sums) and len(shown) < len(sums):
-                done = f"click at {point}: the table lists {shown}"  # several regions: not a single point
-        else:
-            r.add("ui_click_selects", "GAP", f"none of {len(CLICK_SPOTS)} clicks inside the chart canvas {canvas} left the table on one Region (it kept listing {shown})"
-                  + (f"; last: {done}" if done else ""), f"a click on a data point filters the other visuals of the page to it ({DOCS})")
-    finally:
-        if table_added:
-            try:
-                text = common.text_of(d)
-                table_card = re.search(r"#(tableCard_\S+)", text)
-                if table_card:
-                    d.click(f"name={table_card.group(1)}")
-                    d.wait("idle")
-                    d.key("Delete")
-                    d.wait("idle")
-                card_rect = _rect_of_item(common.text_of(d), card)
-                if card_rect:
-                    d.click(f"name={card}", offset=(3, 3))  # select the chart again (a corner holds no data point)
-                    d.wait("idle")
-            except Exception:  # noqa: BLE001
-                pass
+            cleared = all(region in _table_cell_texts(common.text_of(d)) for region in sums)
+            done = f"click at {point}: the table lists only {shown[0]}, Sales {'matches' if ok_sum else 'does NOT match'} the plain-Python sum {sums[shown[0]]:g}; second click {'clears' if cleared else 'did NOT clear'} it"
+            r.check("ui_click_selects", ok_sum and cleared, done, "a click on a data point filters the other visuals of the page to it, a second click clears it")
+            break
+        if len(shown) > 1 and shown != list(sums) and len(shown) < len(sums):
+            done = f"click at {point}: the table lists {shown}"  # several regions: not a single point
+    else:
+        r.add("ui_click_selects", "GAP", f"none of {len(CLICK_SPOTS)} clicks inside the chart canvas {canvas} left the table on one Region (it kept listing {shown})"
+              + (f"; last: {done}" if done else ""), f"a click on a data point filters the other visuals of the page to it ({DOCS})")
 
 
 def parse_cell_number(text: str) -> float | None:
@@ -2255,8 +2269,8 @@ def parse_cell_number(text: str) -> float | None:
         return None
 
 
-def ui_click_and_resize(d, case: Case, r: Report, folder: Path, card: str, png: Path, common, j06) -> None:
-    ui_click_selects(d, case, r, card, common)
+def ui_click_and_resize(d, case: Case, r: Report, folder: Path, card: str, png: Path, common, j06, session: tuple, palette: str) -> None:
+    ui_click_in_own_session(case, r, common, j06, session, palette)
     results = []
     ok = True
     for width, height in RESIZES:
