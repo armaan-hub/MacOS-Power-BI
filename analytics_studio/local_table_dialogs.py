@@ -10051,7 +10051,7 @@ class TransformDataDialog(QDialog):
         if self._selected_binding() is not None:
             self._show_error(BINDING_LOCK_TEXT)
             return False
-        prior_row = self.step_list.currentRow() if hasattr(self, "step_list") else -1
+        prior_row = self._selected_step_index()
         self._clear_step_selection()
         try:
             base = self._custom_column_base(None)
