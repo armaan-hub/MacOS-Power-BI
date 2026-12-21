@@ -11523,6 +11523,7 @@ class StudioController(QObject):
         self._source_warning = self._compose_source_warning()
         self._refresh_model_view()
         self._restore_slicer_ranges()  # UX6.5: the saved ranges of Between slicers filter the opened report again
+        self._restore_slicer_picks()  # UX9.2: the saved choices of list / dropdown slicers filter the opened report again
         self._refresh_report()
         self.stateChanged.emit()
         self._set_status(f"Opened {path.name}" + (" from recovery copy" if recovered else ""))
@@ -24852,6 +24853,11 @@ class StudioController(QObject):
                 image_path = visual.get("image_path") if isinstance(visual, dict) else None
                 if isinstance(image_path, str) and image_path:
                     visual["image_path"] = self._source_path_for_save(image_path, path)
+                if isinstance(visual, dict) and visual.get("type") == "slicer":
+                    visual.pop("slicerPicked", None)
+                    picked = self._cross_filters.get(str(visual.get("title", ""))) if page.get("id") == self._active_page_id else None
+                    if picked and visual.get("slicerStyle") != "between":  # UX9.2: the picked values of a list / dropdown slicer are saved (D64)
+                        visual["slicerPicked"] = [str(item) for item in picked]
 
         active_id = self._active_source_id
         active_path = self._active_source_path
@@ -27224,6 +27230,22 @@ class StudioController(QObject):
                 saved = visual.get("slicerRange") if isinstance(visual, dict) and visual.get("type") == "slicer" else None
                 if isinstance(saved, dict) and visual.get("slicerStyle") == "between":
                     self.set_slicer_range(str(visual.get("title", "")), str(saved.get("min", "")), str(saved.get("max", "")))
+
+    def _restore_slicer_picks(self) -> None:
+        """UX9.2 (D64): a project opened with list / dropdown slicers applies their saved picked values again."""
+        for page in self._project.get("report", {}).get("pages", []):
+            if page.get("id") != self._active_page_id:
+                continue
+            for visual in page.get("visuals", []):
+                if not isinstance(visual, dict) or visual.get("type") != "slicer":
+                    continue
+                picked = visual.get("slicerPicked")
+                if isinstance(picked, list) and picked and visual.get("slicerStyle") != "between":
+                    title = str(visual.get("title", ""))
+                    self._cross_filters[title] = [str(item) for item in picked]
+                    self._cross_filter_sources[title] = self._cross_filter_source_of(title)
+        if self._cross_filters:
+            self._report_filter_context_cache.clear()
 
     # ---- UX6.7: Analytics pane lines --------------------------------------------------------------------------------
     def _plotted_points(self, visual: dict[str, Any]) -> list[tuple[float, float]]:
