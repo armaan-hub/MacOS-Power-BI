@@ -43,6 +43,7 @@ CLASSIFIED: dict[str, str] = {
     "_refresh_report_async": "refuse",
     "_refresh_transform_query_preview": "refuse",
     "_report_filter_context": "refuse",
+    "_synced_slicer_filters": "refuse",  # UX9.6: synced slicer picks filter a page without a copy; a large table answers through the store binding
     "_report_view_refusal_for_user_action": "refuse",
     "_run_relationship_dialog": "refuse",
     "_validate_loaded_relationship_candidates": "refuse",
@@ -213,6 +214,7 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "_refresh_report_async": {"_store_tables_loaded": 1, "_large_data_refusal": 2},
     "_refresh_transform_query_preview": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_report_filter_context": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_synced_slicer_filters": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_report_view_refusal_for_user_action": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_run_relationship_dialog": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_validate_loaded_relationship_candidates": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
