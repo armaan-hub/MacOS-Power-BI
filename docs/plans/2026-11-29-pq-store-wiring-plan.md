@@ -1556,3 +1556,7 @@ Open: OI-129 (NEEDS-PBI-CHECK popup layout), OI-128, OI-130, OI-131, OI-132, OI-
 ## 13.266 UX9.5 Buttons, Page and Bookmark navigators (2026-12-21, iteration 579)
 Full gate PASS (second run). Insert > Buttons (Back, Bookmark, Blank), Action card, Page navigator, Bookmark navigator built; F05 PASS; user-12 12/12, core-58 58/58, core-N 70/70, F01-F05 5/5; app fixes 0 rows, expectation changes 1.
 Open: OI-134 (NEEDS-PBI-CHECK activation rule and defaults), OI-135, OI-136, OI-112 (sync slicers, groups).
+
+## 13.267 UX9.6 Sync slicers (2026-12-22, iteration 580)
+Full gate PASS (second run). View > Sync slicers pane (Sync and Visible per page), synced slicer filters the synced pages, bookmark applies it once, F06 PASS; user-12 12/12, core-58 58/58, core-N 70/70, F01-F06 6/6; app fixes 0 rows, expectation changes 0.
+Open: OI-137 (NEEDS-PBI-CHECK paste prompt, pane wording), OI-138 (sync groups, Between), OI-139 (delete_page prune), OI-112 (the rest).
