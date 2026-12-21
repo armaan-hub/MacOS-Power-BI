@@ -89,7 +89,10 @@ def table_products(d) -> dict[str, tuple[float, float]]:
 def chart_pairs(d, card: str) -> dict[str, float]:
     d.click(f"name=chartCard_{card}", offset=(4, 4))  # the middle of a chart can be a bar: a click there cross-filters the page
     d.wait("idle")
-    return {r[0]: num(r[1]) for r in chart_table(d)}
+    got = {r[0]: num(r[1]) for r in chart_table(d)}
+    d.click("name=visualHeader_back")  # back from Show as table to the chart
+    d.wait("idle")
+    return got
 
 
 def matrix_grid(d, name: str = "Matrix") -> dict[int, dict[int, str]]:
@@ -283,20 +286,6 @@ def build_page(d, ctx) -> None:
         d.wait("idle")
 
 
-def check_page(ctx, d, want: dict, card_value_want: float | None = None, regions: dict | None = None, products: dict | None = None) -> None:
-    ctx.check(near(card_value(d), card_value_want if card_value_want is not None else want["card"]), f"card {card_texts(d)}, expected {card_value_want if card_value_want is not None else want['card']}")
-    if regions is not None:
-        got = chart_pairs(d, "Column chart")
-        ctx.check(all(near(got.get(k, -1), v) for k, v in regions.items()) and set(got) == set(regions), f"column chart data {got}, expected {regions}")
-        d.click("name=visualHeader_back")
-        d.wait("idle")
-    if products is not None:
-        got = table_products(d)
-        ctx.check(set(got) == set(products), f"table lists products {sorted(got)}, expected {sorted(products)}")
-        for p, (q, a) in products.items():
-            ctx.check(got[p][0] == q and near(got[p][1], a), f"table row {p}: {got[p]}, expected ({q}, {a})")
-
-
 @journey("D61", "A 4-visual report page: card, column by Region, line by Month, table by Product", "report")
 def d61(d, ctx):
     rows = ud.write_orders_csv(ctx.data / "orders.csv")
@@ -312,14 +301,10 @@ def d61(d, ctx):
         got = chart_pairs(d, "Column chart")
         ctx.shot()
         ctx.check(set(got) == set(want["regions"]) and all(near(got[k], v) for k, v in want["regions"].items()), f"column data {got}, expected {want['regions']}")
-        d.click("name=visualHeader_back")
-        d.wait("idle")
     with ctx.step("line_chart_by_month"):
         got = chart_pairs(d, "Line chart")
         ctx.shot()
         ctx.check(set(got) == set(want["months"]) and all(near(got[k], v) for k, v in want["months"].items()), f"line data {sorted(got.items())[:4]}, expected {sorted(want['months'].items())[:4]}")
-        d.click("name=visualHeader_back")
-        d.wait("idle")
     with ctx.step("table_by_product"):
         got = table_products(d)
         ctx.shot()
@@ -396,7 +381,6 @@ def d64(d, ctx):
     with ctx.step("build_and_save"):
         want = slicer_and_filter(d, ctx)
         ctx.check(near(card_value(d), want["card"]), f"card before saving {card_texts(d)}, expected {want['card']}")
-        before = status_line(d)
         file_save_as(d, project)
         ctx.check(project.exists(), "the project file was not written")
         ctx.shot()
@@ -519,9 +503,12 @@ def d65(d, ctx):
         ctx.check("Grouped Rows" in steps(d), f"applied steps {steps(d)}")
         apply_close(d)
     with ctx.step("group_by_rows"):
-        tables = re.findall(r"#fieldTable_(\S[^ ]*)", common.text_of(d))
+        view = data_view(d, "ledger (Reference)")
         ctx.shot()
-        ctx.gap(f"second query reading not written yet; tables {tables}")
+        ctx.check(view.names == ["Account", "Net"], f"columns {view.names}")
+        ctx.check(view.total_rows == len(want["group_by"]), f"Data view {view.page_range!r}, expected {len(want['group_by'])} rows")
+        got = {r[0]: num(r[1]) for r in view.rows}
+        ctx.check(set(got) == set(want["group_by"]) and all(near(got[k], v) for k, v in want["group_by"].items()), f"Group By rows {got}, expected {want['group_by']}")
 
 
 # ------------------------------------------------------------------ D66
@@ -535,7 +522,11 @@ def d66(d, ctx):
         goto(d, "Data")
         common.click_named(d, "ribbonTab_Modeling")
         d.click("name=ribbonCommand_model.newCalculatedTable")
-        d.wait("visible", "name=formulaBarEditor", timeout=30)
+        try:
+            d.wait("visible", "name=formulaBarEditor", timeout=6)
+        except Exception:
+            ctx.check(False, "app defect: Modeling > New table opens no formula bar (no place to type Calendar = CALENDAR(...)) and creates no table; "
+                             f"the status line says: {status_line(d)!r}")
         d.type("name=formulaBarEditor", "Calendar = CALENDAR(DATE(2024,1,1), DATE(2024,3,31))", clear=True)
         d.wait("idle")
         commit_measure(d)
@@ -563,7 +554,24 @@ def d66(d, ctx):
     with ctx.step("table_monthno_rev_prev"):
         pane_table(d, "Calendar")
         add_visual(d, "table", {"Fields": "MonthNo"}, "Calendar")
-        ctx.gap("Rev and Prev are measures: dragging them into the table is not done yet")
+        for measure in ("Rev", "Prev"):
+            d.drag(f"name=reportFieldName___dax_measure__:{measure}", "name=visualFieldDrop_Fields")
+            d.wait("idle")
+        ctx.shot()
+        texts = table_texts(d)
+        start = texts.index("MonthNo") + 3 if "MonthNo" in texts else len(texts)
+        cells = texts[start:]
+        got: dict[int, tuple[str, str]] = {}
+        for i in range(0, len(cells) - 2, 3):
+            if cells[i].strip().isdigit():
+                got[int(cells[i])] = (cells[i + 1], cells[i + 2])
+        ctx.check(sorted(got) == want["months"], f"the table lists months {sorted(got)} (texts {texts[:12]}), expected {want['months']}")
+        for m in want["months"]:
+            ctx.check(near(num(got[m][0]), want["rev"][m]), f"Rev of month {m}: {got[m][0]}, expected {want['rev'][m]}")
+            if want["prev"][m] is None:
+                ctx.check(got[m][1].strip() in ("", "(Blank)", "Blank"), f"Prev of month {m}: {got[m][1]!r}, expected blank")
+            else:
+                ctx.check(near(num(got[m][1]), want["prev"][m]), f"Prev of month {m}: {got[m][1]}, expected {want['prev'][m]}")
 
 
 # ------------------------------------------------------------------ D67
@@ -588,16 +596,6 @@ def add_year_column(d) -> None:
     d.click("name=menu_action:Year")
     d.wait("idle")
     apply_close(d)
-
-
-def new_column(d, formula: str) -> None:
-    goto(d, "Data")
-    common.click_named(d, "ribbonTab_Modeling")
-    d.click("name=ribbonCommand_model.newCalculatedColumn")
-    d.wait("visible", "name=formulaBarEditor", timeout=30)
-    d.type("name=formulaBarEditor", formula, clear=True)
-    d.wait("idle")
-    commit_measure(d)
 
 
 @journey("D67", "Sales dashboard with a bookmark: pick East 2024, bookmark, change, click the bookmark", "report")
@@ -744,7 +742,35 @@ def d69(d, ctx):
         d.click("class=QPushButton text=Create query")
         d.wait("gone", "text=Create query", timeout=30)
         d.wait("idle")
-        ctx.gap("the Merge dialog is not driven yet")
+    with ctx.step("merge_queries_left_outer_with_products"):
+        common.click_tab(d, "Home")
+        menu(d, 3, "Merge Queries")
+        d.wait("visible", "text=Create query", timeout=30)
+        combo_pick(d, "class=QComboBox index=0", "Append query")  # Left table: the appended query
+        combo_pick(d, "class=QComboBox index=1", "products")  # Right table
+        text = common.text_of(d)
+        ctx.check("Left outer" in text, "the default join kind is not Left outer")
+        ctx.check(text.count('value="ProductID"') >= 2, "the key pair ProductID = ProductID is not set in the Merge dialog")
+        ctx.shot()
+        d.click("class=QPushButton text=Create query")
+        d.wait("gone", "text=Create query", timeout=30)
+        d.wait("idle")
+        apply_close(d)
+    with ctx.step("merged_rows_and_category"):
+        view = data_view(d, "Merge query")
+        ctx.shot()
+        category = next((n for n in view.names if n.endswith("Category")), None)
+        ctx.check(category is not None, f"no Category column in the merged table: {view.names}")
+        ctx.check(view.total_rows == want["rows"], f"Data view {view.page_range!r}, expected {want['rows']} rows (Q1 40 + Q2 50, a left outer merge keeps them)")
+        ctx.state["category"] = category
+    with ctx.step("column_chart_category_by_amount"):
+        goto(d, "Report")
+        pane_table(d, "Merge query")
+        add_visual(d, "column", {"X_axis": ctx.state["category"], "Y_axis": "Amount"}, "Merge query")
+        ctx.shot()
+        got = chart_pairs(d, "Column chart")
+        ctx.check(set(got) == set(want["categories"]) and all(near(got[k], v) for k, v in want["categories"].items()),
+                  f"column chart data {got}, expected {want['categories']}")
 
 
 # ------------------------------------------------------------------ D70
@@ -773,9 +799,8 @@ def d70(d, ctx):
         pick("pageFilterFieldCombo", "orders · CustomerID")
         d.click("name=pageFilterOperatorCombo")
         d.wait("idle")
-        offered = sorted(set(re.findall(r'QQuickText "([^"]*)" @', common.text_of(d, "name=pageFilterOperatorCombo"))) | {t for t in re.findall(r'text="?([^"\n]+)', common.text_of(d)) if False})
-        entries = [t for t in re.findall(r'"([^"]+)"', " ".join(l for l in common.text_of(d).splitlines() if "ItemDelegate" in l or "QQuickText" in l)) if t.startswith(("is", "Is", "contains", "begins", "ends", "Top", "Bottom"))]
-        ctx.check("Top N" in entries, f"app defect: the Filters pane offers no Top N condition for the field CustomerID of a table visual; conditions offered: {sorted(set(entries))}")
+        entries = re.findall(r'ItemDelegate\w* "([^"]+)"', common.text_of(d))
+        ctx.check("Top N" in entries, f"app defect: the Filters pane offers no Top N condition for the field CustomerID of a table visual; conditions offered: {entries}")
         d.key("Escape")
         d.wait("idle")
         pick("pageFilterOperatorCombo", "Top N")

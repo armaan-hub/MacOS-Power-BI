@@ -53,10 +53,22 @@ def is_core_43(jid: str) -> bool:
     return bool(match) and 1 <= int(match.group(1)) <= CORE_TOTAL
 
 
-def summary_line(p43: int, t43: int, pall: int, tall: int, out: str | Path) -> str:
-    """Two numbers: core-43 (D01-D43) and core-N (every D id); FAIL is the core-N failure count."""
-    return (f"DAILY JOURNEYS: core-43 {p43}/{t43} ({percent(p43, t43):g} %); core-N {pall}/{tall} ({percent(pall, tall):g} %) "
-            f"PASS, {tall - pall} FAIL, out {out}")
+def is_core_58(jid: str) -> bool:
+    """D01..D58: the UX8 set, comparable with UX8's 58/58."""
+    match = re.fullmatch(r"D(\d+)", str(jid))
+    return bool(match) and 1 <= int(match.group(1)) <= 58
+
+
+def is_user_12(jid: str) -> bool:
+    """D59..D70: the user-side journeys (UX9.1), the honest measure."""
+    match = re.fullmatch(r"D(\d+)", str(jid))
+    return bool(match) and 59 <= int(match.group(1)) <= 70
+
+
+def summary_line(p43: int, t43: int, p58: int, t58: int, pu: int, tu: int, pall: int, tall: int, out: str | Path) -> str:
+    """Four numbers: core-43 (D01-D43), core-58 (D01-D58), user-12 (D59-D70) and core-N (every D id); FAIL is the core-N failure count."""
+    return (f"DAILY JOURNEYS: core-43 {p43}/{t43} ({percent(p43, t43):g} %); core-58 {p58}/{t58} ({percent(p58, t58):g} %); "
+            f"user-12 {pu}/{tu}; core-N {pall}/{tall} ({percent(pall, tall):g} %) PASS, {tall - pall} FAIL, out {out}")
 
 
 def classify(reason: str) -> str:
