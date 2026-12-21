@@ -4040,7 +4040,7 @@ ApplicationWindow {
                                                     text: String(modelData.type)
                                                     elide: Text.ElideRight
                                                     color: "#7b8893"
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: 11
                                                 }
                                             }
                                             ToolButton {
@@ -4174,7 +4174,7 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 text: modelData.pageGone ? "Page deleted" : String(modelData.pageName)
                                                 elide: Text.ElideRight
-                                                color: "#7b8893"; font.pixelSize: 10
+                                                color: "#7b8893"; font.pixelSize: 11
                                             }
                                             RowLayout {
                                                 Layout.fillWidth: true
@@ -4185,7 +4185,7 @@ ApplicationWindow {
                                                     Layout.preferredWidth: 0
                                                     Layout.preferredHeight: 20
                                                     text: "Update"
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: 11
                                                     padding: 2
                                                     onClicked: mainWindow.studioController.updateBookmark(String(modelData.id))
                                                 }
@@ -4195,7 +4195,7 @@ ApplicationWindow {
                                                     Layout.preferredWidth: 0
                                                     Layout.preferredHeight: 20
                                                     text: "Rename"
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: 11
                                                     padding: 2
                                                     onClicked: bookmarkRow.renaming = true
                                                 }
@@ -4205,7 +4205,7 @@ ApplicationWindow {
                                                     Layout.preferredWidth: 0
                                                     Layout.preferredHeight: 20
                                                     text: "Delete"
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: 11
                                                     padding: 2
                                                     onClicked: mainWindow.studioController.deleteBookmark(String(modelData.id))
                                                 }
