@@ -3082,7 +3082,7 @@ ApplicationWindow {
                                                     border.color: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1 ? "#0078D4" : "transparent"
                                                     border.width: 1
                                                     property string kind: String(modelData.navigatorKind || "page")
-                                                    property string visualTitle: String(modelData.title)
+                                                    property string navigatorVisualTitle: String(modelData.title)
                                                     property var items: kind === "bookmark" ? mainWindow.studioController.navigatorBookmarkItems : mainWindow.studioController.navigatorPageItems
 
                                                     Row {
@@ -3121,7 +3121,7 @@ ApplicationWindow {
                                                                             mainWindow.studioController.runNavigatorItem(reportNavigatorBody.kind, String(navigatorItemBox.modelData.id))
                                                                             return
                                                                         }
-                                                                        mainWindow.studioController.selectVisual(reportNavigatorBody.visualTitle)
+                                                                        mainWindow.studioController.selectVisual(reportNavigatorBody.navigatorVisualTitle)
                                                                     }
                                                                 }
                                                             }
