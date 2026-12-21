@@ -588,6 +588,14 @@ def _relationship_value_key(value: Any, column_type: str) -> tuple[str, Any]:
         raise RelationshipError("A relationship key contains a value that does not match its model type.")
     if isinstance(value, bool):
         return "boolean", value
+    if isinstance(value, str) and column_type in {"date", "datetime"}:
+        # UX9.2 (D66): a Date column read from a CSV keeps its ISO text; it matches a generated Calendar's date objects
+        try:
+            parsed = datetime.fromisoformat(value.strip())
+        except ValueError:
+            parsed = None
+        if parsed is not None:
+            return ("date", parsed.date().isoformat()) if column_type == "date" else ("datetime", parsed.isoformat())
     if isinstance(value, datetime):
         return "datetime", value.isoformat()
     if isinstance(value, date):

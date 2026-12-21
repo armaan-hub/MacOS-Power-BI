@@ -6043,8 +6043,16 @@ class StudioController(QObject):
             return None, "A related-table Table visual needs a loaded measure home table."
 
         table_ids: set[str] = set()
+        measure_names_all = {str(item.get("name", "")).casefold() for item in self._project.get("model", {}).get("measures", [])}
         for reference in references:
             table_name, column = reference if len(reference) == 2 else ("", "")
+            if not table_name and column.casefold() in measure_names_all and column.casefold() != measure_name.casefold():
+                inner_id, inner_error = self._measure_reference_table_id(column)  # UX9.2: [Rev] inside a measure is that measure's table
+                if inner_error:
+                    return None, inner_error
+                if inner_id is not None:
+                    table_ids.add(inner_id)
+                continue
             matches = (
                 [table for table in available_tables
                  if str(table.get("name", "")).casefold() == table_name.casefold()]
@@ -6059,6 +6067,17 @@ class StudioController(QObject):
             if not any(str(header).casefold() == column.casefold() for header in context["headers"]):
                 return None, f"Measure column {table_name}[{column}] is not loaded."
             table_ids.add(str(context["id"]))
+        if len(table_ids) > 1:
+            # UX9.2 (D66): a date table named inside a time-intelligence measure is the filter side of a saved relationship;
+            # the measure's source is the fact (many) side.
+            relationships = [self._one_side_first(item) for item in self._project.get("model", {}).get("relationships", [])]
+            one_sides = {
+                str(item.get("from_table_id", "")) for item in relationships
+                if str(item.get("from_table_id", "")) in table_ids and str(item.get("to_table_id", "")) in table_ids
+                and item.get("is_active", True)
+            }
+            if table_ids - one_sides:
+                table_ids = table_ids - one_sides
         if len(table_ids) != 1:
             return None, "A related-table Table visual supports one measure source table."
         return next(iter(table_ids)), None
@@ -6282,6 +6301,22 @@ class StudioController(QObject):
         return joined, name
 
     @staticmethod
+    def _one_side_first(relationship: dict[str, Any]) -> dict[str, Any]:
+        """A saved many-to-one link (from the many side to the one side) as the same link written one-to-many."""
+        if relationship.get("cardinality") != "many_to_one":
+            return relationship
+        swapped = dict(relationship)
+        swapped.update(
+            from_table_id=relationship.get("to_table_id"), to_table_id=relationship.get("from_table_id"),
+            from_column=relationship.get("to_column"), to_column=relationship.get("from_column"),
+            cardinality="one_to_many",
+        )
+        if relationship.get("cross_filter_direction") != "both":
+            override = relationship.get("filter_direction_override")
+            swapped["filter_direction_override"] = {"from_to": "to_from", "to_from": "from_to"}.get(str(override), override) if override else "from_to"
+        return swapped
+
+    @staticmethod
     def _cross_table_relationship_error(
         dimension_id: str,
         fact_id: str,
@@ -6292,6 +6327,7 @@ class StudioController(QObject):
         dimension, fact = contexts.get(dimension_id), contexts.get(fact_id)
         if dimension is None or fact is None:
             return "Both related tables must be loaded and enabled for report visuals."
+        relationships = [StudioController._one_side_first(item) for item in relationships]  # UX9.2 (D66): many-to-one from the fact reads as one-to-many
 
         supported = [
             relationship for relationship in relationships
@@ -6385,7 +6421,7 @@ class StudioController(QObject):
         columns: list[str],
         rows_by_table: dict[str, list[dict[str, Any]]],
         table_context: list[dict[str, Any]],
-    ) -> tuple[bool, dict[str, object] | None, tuple[str, str, str] | None]:
+    ) -> tuple[bool, dict[str, object] | None, tuple[list[str], str, str] | None]:
         """Decide the related-table route without evaluating any measure or group.
 
         Returns (is_cross_table, early_result, plan). early_result is what the visual shows
@@ -6415,7 +6451,14 @@ class StudioController(QObject):
             and str(binding.get("table_id", bound_table_id)) != bound_table_id
             for binding in field_bindings
         )
-        if len(measures) != 1:
+        same_table_measures = False
+        if len(measures) > 1 and len(dimensions) == 1:  # UX9.2 (D66): several measures of one fact table by one related dimension field
+            resolved = [self._measure_reference_table_id(item) for item in measures]
+            same_table_measures = all(
+                not error and tid is not None and tid == resolved[0][0] and tid != dimensions[0][0]
+                for tid, error in resolved
+            )
+        if len(measures) != 1 and not same_table_measures:
             has_cross_measure = explicit_cross_binding
             for measure in measures:
                 measure_table_id, measure_error = self._measure_reference_table_id(measure)
@@ -6477,7 +6520,7 @@ class StudioController(QObject):
                 "error": "Power Query errors are present in this visual's data.",
             }, None
 
-        return True, None, (measures[0], dimension_id, dimension_column)
+        return True, None, (list(measures), dimension_id, dimension_column)
 
     def _cross_table_table_data(
         self,
@@ -6495,7 +6538,7 @@ class StudioController(QObject):
             return None
         if early_result is not None:
             return early_result
-        measure_name, dimension_id, dimension_column = plan
+        plan_measures, dimension_id, dimension_column = plan
         source_rows = rows_by_table.get(dimension_id, [])
         page = self._active_page()
         has_highlight = any(
@@ -6527,32 +6570,36 @@ class StudioController(QObject):
 
         rows: list[dict[str, object]] = []
         for key in list(grouped_rows)[:50]:
-            try:
-                value = self._measure_value_for_visual_group(
-                    measure_name,
-                    table_context,
-                    set(filter_table_ids),
-                    {dimension_column: group_values[key]},
-                    dimension_id,
-                )
-            except LargeTableError as exc:
-                return {
-                    "columns": columns, "rows": [], "total_rows": 0,
-                    "error": str(exc),
-                }
-            except (MeasureError, KeyError, RelationshipError, TypeError, ValueError) as exc:
-                detail = str(exc).strip() or "evaluation failed"
-                return {
-                    "columns": columns, "rows": [], "total_rows": 0,
-                    "error": f"Measure {measure_name!r} could not be evaluated: {detail}",
-                }
+            measure_values: dict[str, Any] = {}
+            for measure_name in dict.fromkeys(plan_measures):
+                try:
+                    measure_values[measure_name] = self._measure_value_for_visual_group(
+                        measure_name,
+                        table_context,
+                        set(filter_table_ids),
+                        {dimension_column: group_values[key]},
+                        dimension_id,
+                    )
+                except LargeTableError as exc:
+                    return {
+                        "columns": columns, "rows": [], "total_rows": 0,
+                        "error": str(exc),
+                    }
+                except (MeasureError, KeyError, RelationshipError, TypeError, ValueError) as exc:
+                    detail = str(exc).strip() or "evaluation failed"
+                    return {
+                        "columns": columns, "rows": [], "total_rows": 0,
+                        "error": f"Measure {measure_name!r} could not be evaluated: {detail}",
+                    }
 
             values: list[str] = []
             raw_numbers: list[float | None] = []  # UX4.7: the numbers behind the text, for conditional formats
             for binding in field_bindings:
                 column = _visual_field_column(binding)
-                if _visual_measure_name(column) is not None:
-                    values.append("" if value is None else _format_report_number(value, self._measure_format(measure_name)))
+                binding_measure = _visual_measure_name(column)
+                if binding_measure is not None:
+                    value = measure_values[binding_measure]
+                    values.append("" if value is None else _format_report_number(value, self._measure_format(binding_measure)))
                     raw_numbers.append(_conditional_format_number(value))
                 else:
                     values.append(self._visual_column_text(visual, binding, column, grouped_rows[key].get(column)))
@@ -8344,7 +8391,7 @@ class StudioController(QObject):
             "powerQueryM": self.power_query_m_editor_dialog,
             "appendQueries": self.append_queries_dialog,
             "mergeQueries": self.merge_queries_dialog,
-            "newCalculatedTable": self.calculated_table_dialog,
+            "newCalculatedTable": lambda: self._formula_bar.beginNewTable(),  # UX9.2: a formula bar draft; calculated_table_dialog stays for DISTINCT
             "newCalendarTable": self.calendar_table_dialog,
             "markDateTable": self.mark_date_table_dialog,
             "newMeasure": lambda: self._formula_bar.beginNewMeasure(),
@@ -16495,6 +16542,77 @@ class StudioController(QObject):
             dialog.query_definition,
             dialog.output_types,
         )
+
+    def _calculated_table_from_formula(self, expression: str) -> tuple[ImportCandidate, dict[str, Any], dict[str, str], list[str]]:
+        """UX9.2 (D66): parse `CALENDAR(DATE(y, m, d), DATE(y, m, d))` or `DISTINCT(Table[Column])` typed in the formula bar."""
+        from analytics_studio.calendar_tables import CalendarTableError, generate_calendar
+        from analytics_studio.measures import parse_expression
+        try:
+            node = parse_expression(expression)
+        except (MeasureError, ValueError) as exc:
+            raise MeasureError(str(exc)) from exc
+        if node[0] == "call" and str(node[1]).upper() == "CALENDAR":
+            args = node[2]
+            dates: list[str] = []
+            for arg in args:
+                if (arg[0] != "call" or str(arg[1]).upper() != "DATE" or len(arg[2]) != 3
+                        or any(part[0] != "number" for part in arg[2])):
+                    raise MeasureError("CALENDAR takes two dates written as DATE(year, month, day).")
+                try:
+                    year, month, day = (int(part[1]) for part in arg[2])
+                    dates.append(date(year, month, day).isoformat())
+                except (ValueError, OverflowError) as exc:
+                    raise MeasureError("That is not a valid date.") from exc
+            if len(dates) != 2:
+                raise MeasureError("CALENDAR takes a start date and an end date.")
+            try:
+                candidate = generate_calendar(dates[0], dates[1])
+            except CalendarTableError as exc:
+                raise MeasureError(str(exc)) from exc
+            definition = {"operation": "calendar", "source_ids": [], "start_date": dates[0], "end_date": dates[1]}
+            return candidate, definition, {"Date": "date"}, []
+        if node[0] == "table_call" and str(node[1]).upper() == "DISTINCT":
+            reference = node[2]
+            if reference[0] != "reference" or not reference[1]:
+                raise MeasureError("Use a qualified source column, such as DISTINCT(Sales[Region]).")
+            table = next((
+                item for item in self._table_catalog
+                if item.get("loaded") and item.get("loadEnabled")
+                and str(item.get("name", "")).casefold() == str(reference[1]).casefold()
+                and str(item.get("sourceId", "")) in self._loaded_candidates
+            ), None)
+            if table is None:
+                raise MeasureError(f"Table {reference[1]!r} is not loaded.")
+            source_id = str(table["sourceId"])
+            definition_core = normalize_calculated_table_expression(expression, str(table["name"]), table.get("headers", []))
+            headers, rows = evaluate_calculated_table(definition_core["expression"], self._loaded_candidates[source_id], str(table["name"]))
+            candidate = ImportCandidate(kind="query", headers=headers, rows=rows, options={}, notices=[])
+            definition = {"operation": "calculated_table", "source_ids": [source_id], "expression": definition_core["expression"],
+                          "source_table": str(table["name"])}
+            return candidate, definition, {headers[0]: str(table.get("columnTypes", {}).get(headers[0], "text"))}, [source_id]
+        raise MeasureError("New table supports CALENDAR(DATE(year, month, day), DATE(year, month, day)) and DISTINCT(Table[Column]).")
+
+    def validate_calculated_table_formula(self, name: str, expression: str) -> str:
+        """Dry-run a New table formula; return the error text, or "" when it can be created."""
+        if self._store_tables_loaded():
+            return self._large_data_refusal("DAX calculated tables")
+        if not name.strip() or "\x00" in name:
+            return "Enter a valid name for the calculated table."
+        try:
+            self._calculated_table_from_formula(expression)
+        except (MeasureError, ValueError) as exc:
+            return str(exc)
+        return ""
+
+    def save_calculated_table_formula(self, name: str, expression: str) -> str:
+        """Create the table the formula describes; return "" or the error text."""
+        error = self.validate_calculated_table_formula(name, expression)
+        if error:
+            return error
+        candidate, definition, output_types, _sources = self._calculated_table_from_formula(expression)
+        if not self._create_saved_query(name.strip(), list(definition.get("source_ids", [])), candidate, definition, output_types):
+            return self.statusMessage or "The table could not be created."
+        return ""
 
     @Slot(result=bool)
     def calendar_table_dialog(self) -> bool:

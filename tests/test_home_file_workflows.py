@@ -749,7 +749,7 @@ class HomeFileWorkflowTests(unittest.TestCase):
         merge_queries.assert_called_once_with()
 
         self.assertTrue(window.commandAvailable("model.newCalculatedTable"))
-        with patch.object(controller, "calculated_table_dialog") as calculated_table:
+        with patch.object(controller.formulaBar, "beginNewTable") as calculated_table:  # UX9.2: New table is a formula bar draft
             window.runCommand("model.newCalculatedTable")
         calculated_table.assert_called_once_with()
         transform_button = window.findChild(QObject, "transformDataButton")

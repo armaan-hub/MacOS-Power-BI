@@ -8754,6 +8754,27 @@ def evaluate_calculated_columns(
                         None if value is None else as_number(value)
                         for value in (evaluate(argument, row, row_index) for argument in arguments)
                     ])
+                if function in {"YEAR", "MONTH", "DAY"} and len(arguments) == 1:  # UX9.2 (D66): the part of a date column's value
+                    if arguments[0][0] != "reference":
+                        raise MeasureError(f"{function} in a calculated column needs a date column, such as {function}(Table[Date]).")
+                    _, ref_table, ref_column = arguments[0]
+                    if ref_table and ref_table.casefold() != table_name.casefold():
+                        raise MeasureError("A calculated column can reference columns from its own table only.")
+                    ref_actual = header_by_key.get(ref_column.casefold())
+                    if ref_actual is None:
+                        raise MeasureError(f"Column {ref_column!r} does not exist in table {table_name!r}.")
+                    ref_raw = row.get(ref_actual)
+                    _reject_power_query_error(ref_raw, ref_actual, row_index)
+                    if ref_raw is None or not cell_to_text(ref_raw).strip():
+                        return None
+                    if isinstance(ref_raw, (date, datetime)):
+                        parsed_date = ref_raw
+                    else:
+                        try:
+                            parsed_date = datetime.fromisoformat(cell_to_text(ref_raw).strip().replace("Z", ""))
+                        except ValueError as exc:
+                            raise MeasureError(f"Column {ref_actual!r} contains a value that is not a date at row {row_index}.") from exc
+                    return Decimal({"YEAR": parsed_date.year, "MONTH": parsed_date.month, "DAY": parsed_date.day}[function])
                 if function == "ROUND":
                     value = as_number(evaluate(arguments[0], row, row_index))
                     precision = as_number(evaluate(arguments[1], row, row_index))

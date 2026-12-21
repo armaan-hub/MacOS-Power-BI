@@ -570,7 +570,8 @@ class CrossTableTableVisualLifecycleTests(unittest.TestCase):
 
         data = controller.visualTableData("Two measures")
         self.assertEqual(data["rows"], [])
-        self.assertRegex(str(data.get("error", "")).casefold(), r"one dimension field and one measure")
+        # UX9.2: two measures of one fact table by one related dimension are supported; the orphan key (RegionID 99) still fails closed
+        self.assertRegex(str(data.get("error", "")).casefold(), r"unmatched fact relationship keys")
 
 
 if __name__ == "__main__":

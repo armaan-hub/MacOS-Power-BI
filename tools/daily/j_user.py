@@ -558,13 +558,12 @@ def d66(d, ctx):
             d.drag(f"name=reportFieldName___dax_measure__:{measure}", "name=visualFieldDrop_Fields")
             d.wait("idle")
         ctx.shot()
+        from daily.j_report import table_grid
         texts = table_texts(d)
-        start = texts.index("MonthNo") + 3 if "MonthNo" in texts else len(texts)
-        cells = texts[start:]
         got: dict[int, tuple[str, str]] = {}
-        for i in range(0, len(cells) - 2, 3):
-            if cells[i].strip().isdigit():
-                got[int(cells[i])] = (cells[i + 1], cells[i + 2])
+        for grid_row in table_grid(d):  # row by row, so a blank Prev cell keeps its place (driver gap: the text list drops blank cells)
+            if len(grid_row) >= 3 and grid_row[0]["text"].strip().isdigit():
+                got[int(grid_row[0]["text"])] = (grid_row[1]["text"], grid_row[2]["text"])
         ctx.check(sorted(got) == want["months"], f"the table lists months {sorted(got)} (texts {texts[:12]}), expected {want['months']}")
         for m in want["months"]:
             ctx.check(near(num(got[m][0]), want["rev"][m]), f"Rev of month {m}: {got[m][0]}, expected {want['rev'][m]}")

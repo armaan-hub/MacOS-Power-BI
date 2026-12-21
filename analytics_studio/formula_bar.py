@@ -29,7 +29,7 @@ FORMULA_HELP = (
 class FormulaBarController(QObject):
     changed = Signal()
     revisionChanged = Signal()  # the text was replaced from Python: the editor must reload it
-    committed = Signal(str, str)  # kind ("measure" | "column"), name
+    committed = Signal(str, str)  # kind ("measure" | "column" | "table"), name
     previewBusyChanged = Signal(bool)
 
     def __init__(self, studio: "StudioController") -> None:
@@ -194,7 +194,7 @@ class FormulaBarController(QObject):
         """
         if not self.dirty:
             return True
-        what = "column" if self._mode == "column" else "measure"
+        what = self._mode if self._mode in {"column", "table"} else "measure"
         answer = QMessageBox.question(
             None,
             "Unsaved formula",
@@ -288,6 +288,21 @@ class FormulaBarController(QObject):
         ]
         name = self._unique_name("Column", [*self._column_names(), *homed])
         self._open("column", f"{name} = ", is_new=True, original="",
+                   selection=(0, len(name)), home_table_id=studio._active_model_table_id())
+        return True
+
+    @Slot(result=bool)
+    def beginNewTable(self) -> bool:  # noqa: N802
+        """UX9.2 (D66): Modeling > New table opens the formula bar as ``Table = `` (CALENDAR(DATE(..), DATE(..)) or DISTINCT(T[C]))."""
+        studio = self._studio
+        if not studio.sourceLoaded:
+            studio._set_status("Load a model table before creating a calculated table.")
+            return False
+        if not self.confirmDiscardDraft():
+            return False
+        taken = [str(item.get("displayName", item.get("name", ""))) for item in studio._table_catalog]
+        name = self._unique_name("Table", taken)
+        self._open("table", f"{name} = ", is_new=True, original="",
                    selection=(0, len(name)), home_table_id=studio._active_model_table_id())
         return True
 
@@ -437,6 +452,8 @@ class FormulaBarController(QObject):
             return name, expression, (
                 "Enter a DAX expression after the equals sign." if strict else ""
             )
+        if self._mode == "table":
+            return name, expression, self._studio.validate_calculated_table_formula(name, expression.strip())
         if self._mode == "column":
             error = self._studio.validate_calculated_column(
                 name, expression.strip(), self._original_name)
@@ -481,6 +498,8 @@ class FormulaBarController(QObject):
 
     def _save(self, name: str, expression: str) -> str:
         studio = self._studio
+        if self._mode == "table":
+            return studio.save_calculated_table_formula(name, expression)
         if self._mode == "column":
             return studio.save_calculated_column(name, expression, self._original_name)
         home = self._home_table_id or None
