@@ -1548,3 +1548,7 @@ Open: OI-116, OI-120, OI-121 and OI-122 (NEEDS-PBI-CHECK), OI-123.
 ## 13.264 UX9.3 Power Query: Invoke Custom Function, Unpivot Other Columns arrow, second preview column, wide Data view (2026-12-21, iteration 577)
 Full gate PASS (second run). Part A none; Invoke Custom Function PASS (one parameter), J-D23b, J-D47, CL-022, OI-049, OI-101 (first half) closed; clean MISSING 5 -> 4, PASS 650 -> 660; user-12 12/12, core-58 58/58, core-N 70/70; app fixes 2 journeys + 5 items, expectation changes 2 (D23, D47 steps), user_expect.py unchanged. Commits 2fcec925 c94db2fb d27e5462 1bb0ec17 eb459de7 7d3784c7 63792f5f 10244ad7 eb1f6da2 f4214988 cf111734 184eb6a5 9cf42183.
 Open: OI-124 and OI-127 (NEEDS-PBI-CHECK), OI-126 (two-parameter function).
+
+## 13.265 UX9.4 Charts: Default hover popup, tooltip pages on line / pie, waterfall Breakdown and click-through sweep rows (2026-12-21, iteration 578)
+Full gate PASS (second run). Part A none; OI-096, OI-103, OI-108, OI-114 closed; chart slice PASS 791 -> 798, MISSING 3 -> 0; app fixes 0 rows, expectation changes 4 rows, newly measured 6 rows; user-12 12/12, core-58 58/58, core-N 70/70.
+Open: OI-129 (NEEDS-PBI-CHECK popup layout), OI-128, OI-130, OI-131, OI-132, OI-133.
