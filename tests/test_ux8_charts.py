@@ -170,3 +170,48 @@ def test_combo_secondary_axis_survives_save_and_reopen(tmp_path: Path) -> None:
         units[region] = units.get(region, 0.0) + u
     assert {r["label"]: r["value"] for r in reopened.visualSeries("lines")} == sales
     assert {r["label"]: r["value"] for r in reopened.visualLineSeries("lines")} == units
+
+
+# ---- Part B (OI-020): value-axis tick labels state every tick exactly in the chosen unit ----
+
+def _invoke_label(card, value: float, unit: str, step: float) -> str:
+    from PySide6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, Qt
+
+    return str(QMetaObject.invokeMethod(card, "axisValueLabel", Qt.ConnectionType.DirectConnection, Q_RETURN_ARG("QVariant"),
+                                        Q_ARG("QVariant", value), Q_ARG("QVariant", unit), Q_ARG("QVariant", step)))
+
+
+def test_axis_value_label_function_is_exact_for_the_brief_ticks(tmp_path: Path) -> None:
+    from tools.ui_charts import _find_card, _settle
+
+    app, controller, window, engine, component = _open_app(tmp_path, CSV)
+    controller.add_visual("column", "ticks", 40, 40, 640, 400)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    _settle(app, 0.6)
+    card = _find_card(window, "ticks")
+    got = [_invoke_label(card, v, "K", 250) for v in (0, 250, 500, 750, 1000, 1250)]
+    assert got == ["0", "0.25K", "0.5K", "0.75K", "1K", "1.25K"], got
+    assert [_invoke_label(card, v, "", 0.5) for v in (0, 0.5, 1, 1.5)] == ["0", "0.5", "1", "1.5"]
+    assert [_invoke_label(card, v, "M", 1e5) for v in (0, 100000, 200000, 1500000)] == ["0", "0.1M", "0.2M", "1.5M"]
+    window.hide()
+
+
+def test_painted_ticks_of_a_real_chart_are_evenly_spaced_and_unrounded(tmp_path: Path) -> None:
+    from tools.ui_charts import _find_card, _list_property, _settle
+
+    rows = [("A", 1250.0), ("B", 600.0), ("C", 100.0)]
+    csv_text = "Name,Amount\n" + "".join(f"{n},{v}\n" for n, v in rows)
+    app, controller, window, engine, component = _open_app(tmp_path, csv_text)
+    controller.add_visual("column", "ticks", 40, 40, 640, 400)
+    controller.add_field_to_well("X-axis", "Name")
+    controller.add_field_to_well("Y-axis", "Amount")
+    _settle(app, 0.8)
+    card = _find_card(window, "ticks")
+    texts = [str(t) for t in _list_property(card, "valueTickTexts")]
+    values = _tick_values(card, "valueTickTexts")
+    steps = {round(b - a, 6) for a, b in zip(values, values[1:])}
+    assert len(texts) >= 4 and len(steps) == 1, (texts, steps)  # an even step: nothing was rounded to one decimal
+    assert max(values) >= max(v for _n, v in rows)
+    _save_png(card, "b_ticks.png", window)
+    window.hide()

@@ -200,18 +200,13 @@ Rectangle {
             u = chooseAxisUnit(num)
         }
         const scaled = num / u.scale
-        let isWhole = false
-        if (step !== undefined && step !== null) {
-            const stepScaled = Number(step) / u.scale
-            isWhole = Math.abs(Math.round(stepScaled) - stepScaled) < 1e-6
-        } else {
-            isWhole = Math.abs(Math.round(scaled) - scaled) < 1e-6
-        }
-        let formatted = ""
-        if (isWhole) {
-            formatted = String(Math.round(scaled))
-        } else {
-            formatted = scaled.toFixed(1)
+        // OI-020: the fewest decimals that state this tick exactly in the chosen unit (250 with K reads 0.25K, not 0.3K)
+        let formatted = String(Number(scaled.toFixed(6)))
+        for (let decimals = 0; decimals <= 6; ++decimals) {
+            if (Math.abs(scaled - Number(scaled.toFixed(decimals))) < 1e-9 * Math.max(1, Math.abs(scaled))) {
+                formatted = scaled.toFixed(decimals)
+                break
+            }
         }
         return formatted + u.suffix
     }
