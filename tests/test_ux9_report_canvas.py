@@ -15,7 +15,8 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox
 
 import test_ux6_analytics as ux6
@@ -532,3 +533,44 @@ def test_a_new_table_distinct_formula_lists_the_distinct_regions_and_a_malformed
     assert sorted(str(item["name"]) for item in controller._table_catalog) == sorted(names)
     assert "Broken" not in [str(item["name"]) for item in controller._table_catalog]
     assert before and set(before) <= set(names)
+
+
+def test_d70_the_top_n_count_box_shows_the_typed_number(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    controller.add_visual("table", "Customers", 10, 10, 300, 200)
+    controller.add_field_to_well("Fields", "CustomerID")
+    controller.add_field_to_well("Fields", "Amount")
+    controller.selectVisual("Customers")
+    win = bm._Win(controller)
+    try:
+        win.settle(0.4)
+        everything = list(bm._items(win.window.contentItem()))
+        by_name = {i.objectName(): i for i in everything if i.objectName()}
+        spin = by_name["topNCountSpin"]
+
+        def choose(name: str, wanted: str) -> None:
+            combo = by_name[name]
+            model = combo.property("model")
+            model = model.toVariant() if hasattr(model, "toVariant") else model
+            for index, entry in enumerate(model):
+                if wanted in (entry.get("label"), entry.get("value")) if isinstance(entry, dict) else wanted == entry:
+                    combo.setProperty("currentIndex", index)
+                    win.settle(0.25)
+                    return
+            raise AssertionError((name, wanted, model))
+
+        choose("filterScopeCombo", "Selected visual")
+        choose("pageFilterFieldCombo", "orders · CustomerID")
+        choose("pageFilterOperatorCombo", "top_n")
+        assert spin.isVisible(), "choosing Top N shows the count row"
+        spin.forceActiveFocus()
+        text = next(i for i in bm._items(spin) if i.objectName() == "topNCountText")
+        text.setProperty("text", "")
+        QTest.keyClick(win.window, Qt.Key.Key_5)
+        win.settle(0.2)
+        assert text.property("text") == "5" and text.property("displayText") == "5", text.property("text")
+        assert float(text.property("width")) >= 30, text.property("width")  # room for a 3-digit count beside the -/+ buttons
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+        assert win.window.grabWindow().save(str(PNG_DIR / "d70_r2_top_n_count_light.png"))
+    finally:
+        win.close()

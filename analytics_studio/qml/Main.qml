@@ -4850,11 +4850,45 @@ ApplicationWindow {
                                                 SpinBox {
                                                     id: topNCount
                                                     objectName: "topNCountSpin"
-                                                    Layout.preferredWidth: 84
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 26
                                                     from: 1
                                                     to: 1000
                                                     value: 5
                                                     editable: true
+                                                    // UX9.2 r2: small -/+ buttons and a dark number field, so the count (5) stays readable.
+                                                    padding: 0
+                                                    leftPadding: 22
+                                                    rightPadding: 22
+                                                    background: Rectangle { radius: 3; color: "#ffffff"; border.color: topNCount.activeFocus ? "#718da1" : "#ccd4da" }
+                                                    contentItem: TextInput {
+                                                        objectName: "topNCountText"
+                                                        z: 2
+                                                        text: topNCount.textFromValue(topNCount.value, topNCount.locale)
+                                                        font.pixelSize: ThemeTokens.smallSize
+                                                        color: "#2f3d46"
+                                                        selectionColor: "#c9d8e2"
+                                                        selectedTextColor: "#2f3d46"
+                                                        horizontalAlignment: Qt.AlignHCenter
+                                                        verticalAlignment: Qt.AlignVCenter
+                                                        readOnly: !topNCount.editable
+                                                        validator: topNCount.validator
+                                                        inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                                    }
+                                                    down.indicator: Rectangle {
+                                                        x: topNCount.mirrored ? parent.width - width : 0
+                                                        height: parent.height; implicitWidth: 22; implicitHeight: 26
+                                                        color: topNCount.down.pressed ? "#dfe7ec" : "#f1f4f6"
+                                                        border.color: "#ccd4da"
+                                                        Text { anchors.centerIn: parent; text: "\u2212"; color: "#42525c"; font.pixelSize: ThemeTokens.smallSize }
+                                                    }
+                                                    up.indicator: Rectangle {
+                                                        x: topNCount.mirrored ? 0 : parent.width - width
+                                                        height: parent.height; implicitWidth: 22; implicitHeight: 26
+                                                        color: topNCount.up.pressed ? "#dfe7ec" : "#f1f4f6"
+                                                        border.color: "#ccd4da"
+                                                        Text { anchors.centerIn: parent; text: "+"; color: "#42525c"; font.pixelSize: ThemeTokens.smallSize }
+                                                    }
                                                 }
                                             }
                                             ComboBox {
