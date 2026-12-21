@@ -1169,6 +1169,38 @@ def _ux73_cases() -> None:
 _ux73_cases()
 
 
+def _ux83_cases() -> None:
+    """UX8.3 E: the commands UX8.3 added (Week of Month, Start of Week, Duration Days, Transform > JSON), each driven in the real editor on the
+    messy table; expected values are plain Python on the synthetic rows (March 2024: the 1st is a Friday; the first day of the week is Sunday)."""
+    import datetime as _dt
+
+    rule = "plain Python"
+    days = list(range(5, 17))
+    dates = [_dt.date(2024, 3, d) for d in days]
+    typed = {"op": "convert_type", "column": "Date ISO", "type": "date"}
+    case("ux83_01", "ux83", "Date: Week of Month (Transform)", "dates as text: yyyy-mm-dd, typed date", "messy",
+         lambda e: (e.step(typed), e.step({"op": "transform_column_function", "column": "Date ISO", "function": "date_week_of_month", "args": []})),
+         lambda: Expect(cells={"Date ISO": [(d.day - 1 + (_dt.date(2024, 3, 1).weekday() + 1) % 7) // 7 + 1 for d in dates]}, rows=12, rule=rule),
+         op="transform_column_function", m_has="Date.WeekOfMonth", rule=rule)
+    case("ux83_02", "ux83", "Date: Start of Week (Transform)", "dates as text: yyyy-mm-dd, typed date", "messy",
+         lambda e: (e.step(typed), e.step({"op": "transform_column_function", "column": "Date ISO", "function": "date_start_of_week", "args": []})),
+         lambda: Expect(cells={"Date ISO": [d - _dt.timedelta(days=(d.weekday() + 1) % 7) for d in dates]}, rows=12, rule=rule),
+         op="transform_column_function", m_has="Date.StartOfWeek", rule=rule)
+    case("ux83_03", "ux83", "Duration: Days of a date minus a date (Transform)", "dates typed, Custom Column [Date ISO] - #date(2024,3,1)", "messy",
+         lambda e: (e.step(typed),
+                    e.step({"op": "add_custom_column", "name": "Span", "expression": "[Date ISO] - #date(2024,3,1)", "output_type": "duration"}),
+                    e.step({"op": "transform_column_function", "column": "Span", "function": "duration_days", "args": []})),
+         lambda: Expect(cells={"Span": [d - 1 for d in days]}, rows=12, rule=rule),
+         op="transform_column_function", rule=rule)  # no m_has: the editor's formula bar is empty for a Custom Column with a #date literal (pre-existing: Date.AddDays([D], 3) is empty too); the duration M text is tested in tests/test_ux8_clean.py
+    case("ux83_04", "ux83", "Transform > JSON (numbers stored as text)", "Id holds the text 1 .. 12", "messy",
+         lambda e: e.step({"op": "transform_column_function", "column": "Id", "function": "json_parse", "args": []}),
+         lambda: Expect(cells={"Id": list(range(1, 13))}, rows=12, rule=rule),
+         op="transform_column_function", m_has="Json.Document", rule=rule)
+
+
+_ux83_cases()
+
+
 # ------------------------------------------------------------------ shape x command grid: an empty column, an all-null Excel column, an error column
 
 def _shape_cases() -> None:
@@ -1728,9 +1760,16 @@ PBI_ONLY: list[tuple[str, str, str, str]] = [
     ("Year", "Date group: Year, Month, Name of Month, Quarter, Day, Name of Day, Start / End of Month", "Transform > Date and Add Column > Date", "date parts (UX5.4)"),
     # UX7.3 r2: Date Only is built (CL-007) and has its own row; the Date group row stays MISSING for the parts that are not built
     ("Date Only", "Date Only", "Transform > Date > Date Only and Add Column > Date > Date Only", "the date part of a date/time"),
-    ("Age", "Date group: Age, Week of Month, Start / End of Week, End of Day", "Transform > Date (Age, Week of Month, Start of / End of Week, End of Day)", "age and the week-based parts: not built (CL-007 part)"),
+    # UX8.3 E: Week of Month, Start / End of Week and End of Day are built (own PASS rows); Age stays MISSING (NEEDS-PBI-CHECK: no measured answer)
+    ("Week of Month", "Date group: Week of Month", "Transform > Date > Week of Month and Add Column > Date", "Date.WeekOfMonth"),
+    ("Start of Week", "Date group: Start of Week", "Transform > Date > Start of Week and Add Column > Date", "Date.StartOfWeek"),
+    ("End of Week", "Date group: End of Week", "Transform > Date > End of Week and Add Column > Date", "Date.EndOfWeek"),
+    ("End of Day", "Date group: End of Day", "Transform > Date > End of Day and Add Column > Date", "Date.EndOfDay"),
+    ("Age", "Date group: Age", "Transform > Date > Age", "NEEDS-PBI-CHECK: what the Age command writes (no measured answer)"),
     ("Hour", "Time group", "Transform > Time (Hour, Minute, Second, Time Only, Local Time)", "time parts"),
-    ("Total Days", "Duration group", "Transform > Duration (Days, Hours, Minutes, Seconds, Total Days ...)", "duration parts"),
+    # UX8.3 E: the built Duration commands PASS; the rest of the group keeps its own MISSING row
+    ("Total Days", "Duration group: Days, Hours, Minutes, Seconds, Total Days, Total Hours, Total Seconds", "Transform > Duration and Add Column > Duration", "Duration.Days ... Duration.TotalSeconds"),
+    ("Total Minutes", "Duration group: Total Years, Total Minutes, Subtract, Multiply, Divide, Statistics", "Transform > Duration (Total Years, Total Minutes, Subtract, Multiply, Divide, Statistics)", "NEEDS-PBI-CHECK: no measured answer for Duration.TotalMinutes (0 files); the others are not built"),
     ("Add Column From Examples", "Add Column From Examples", "Add Column > Column From Examples", "infer a column from typed examples"),
     ("Invoke Custom Function", "Invoke Custom Function", "Add Column > Invoke Custom Function", "call a function on each row"),
     ("Reverse Rows", "Reverse Rows", "Transform > Reverse Rows", "Table.ReverseRows"),
