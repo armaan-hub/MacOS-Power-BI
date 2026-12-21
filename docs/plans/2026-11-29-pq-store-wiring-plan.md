@@ -1515,3 +1515,7 @@ Open: OI-092 to OI-097 (store path, matrix Min/Max fallback, Total column off-sc
 ## 13.255 UX8.3 Cleaning rows still MISSING: Week of Month, Start / End of Week, End of Day, Duration, Transform > JSON (2026-12-21, iteration 569)
 Built (measured keys in the commits): the four Date commands, the Duration type and group (Days, Hours, Minutes, Seconds, Total Days / Hours / Seconds), Transform > JSON. Inventory MISSING 5 -> 5, DISABLED 19 -> 15, PASS 16 -> 22; core-43 43/43, core-N 58/58; gate PASSED; Thinker PASS (0 MUST, 3 SHOULD).
 Open: OI-098 Invoke Custom Function, OI-099 NEEDS-PBI-CHECK names, OI-100 rest of Duration, OI-101 SHOULDs, OI-102 store tables and decimal days.
+
+## 13.256 UX8.4 Chart rows still open: saved Small multiples, exact ticks, table / matrix resize, card combo and tile label, treemap labels, Between handles, UNCHECKED rows (2026-12-21, iteration 570)
+Built (measured or plain-Python expectations): parts A to F above. Chart slice PASS 936 -> 939, GAP 7 -> 4, N/A 157 -> 135, UNCHECKED 0 -> 22 (app fixes 2 rows, expectation changes 23 rows); core-43 43/43 (100 %) (before 43/43), core-N 58/58 (100 %) (before 58/58); gate PASSED; Thinker PASS (0 MUST, 1 SHOULD).
+Open: OI-088 (default order, NEEDS-PBI-CHECK), OI-103, OI-104, OI-105 (NEEDS-PBI-CHECK), OI-106 (DECIDED-KEEP).
