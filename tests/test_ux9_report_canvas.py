@@ -415,3 +415,23 @@ def test_b3_a_hidden_visual_cannot_be_selected_from_a_selection_pane_row(tmp_pat
         assert controller.selectedVisual != "detail" and controller.selectedVisualIds != [detail_id]
     finally:
         win.close()
+
+
+# ---------------------------------------------------------------- B4
+def test_b4_back_from_a_drill_through_page_clears_the_drill_through_status(tmp_path: Path) -> None:
+    import test_ux7_drill_through as dt
+
+    controller = dt._controller(tmp_path)
+    detail_id = dt._build_report(controller)
+    controller.selectVisual("by region")
+    assert controller.drillThrough("by region", "South", detail_id)
+    assert controller.statusMessage.startswith("Drill through to Detail: Region is South"), controller.statusMessage
+    assert controller.drillThroughBack()
+    assert not controller.statusMessage.startswith("Drill through to"), controller.statusMessage
+    # an unrelated message set by the user's own action is left alone
+    controller._set_status("Added visual X")
+    controller.selectVisual("by region")
+    assert controller.drillThrough("by region", "East", detail_id)
+    controller._set_status("Applied a bookmark")
+    assert controller.drillThroughBack()
+    assert controller.statusMessage == "Applied a bookmark"

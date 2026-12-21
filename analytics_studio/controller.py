@@ -10089,6 +10089,8 @@ class StudioController(QObject):
         saved = str(state["saved_selected_visual"])
         if saved:
             self.selectVisual(saved)
+        if self._status_message.startswith("Drill through to "):
+            self._set_status("")  # UX9.2 B4 (OI-084): Back leaves the page the message was about
         self.stateChanged.emit()
         return True
 
