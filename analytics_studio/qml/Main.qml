@@ -5298,7 +5298,10 @@ ApplicationWindow {
                                                                         aggregationLabel = aggregation.charAt(0).toUpperCase() + aggregation.slice(1)
                                                                     }
                                                                     text: aggregationLabel
-                                                                    Layout.preferredWidth: visible ? 50 : 0
+                                                                    font.pixelSize: ThemeTokens.smallSize  // OI-091: the same size as the field label, so "Average" / "Count" read whole
+                                                                    leftPadding: 4
+                                                                    rightPadding: 4
+                                                                    Layout.preferredWidth: visible ? 60 : 0
                                                                     Layout.preferredHeight: 23
                                                                     Accessible.name: fieldName + " aggregation: " + text
                                                                     Component.onCompleted: refreshAggregationLabel()

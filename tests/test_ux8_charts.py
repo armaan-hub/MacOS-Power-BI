@@ -245,3 +245,53 @@ def test_table_and_matrix_cells_are_not_clipped_after_a_resize(tmp_path: Path, v
         assert _clipped_text(card) == [], (v_type, name, _clipped_text(card))
         _save_png(card, f"c_{v_type}_{name}.png", window)
     window.hide()
+
+
+# ---- Part D (OI-091 / OI-079): Fields-well aggregation combo and card tile label; a text column of numeric strings stays text ----
+
+def test_text_column_of_numeric_strings_is_the_title_of_a_multi_row_card_not_summed(tmp_path: Path) -> None:
+    from test_ux6_charts import _controller_from
+
+    rows = [("101", "North", 10), ("102", "South", 20), ("101", "North", 5)]
+    controller = _controller_from(tmp_path, "Code,Region,Sales\n" + "".join(f"{a},{b},{c}\n" for a, b, c in rows))
+    table_id = controller._active_model_table_id()
+    assert controller._model_column_type(table_id, "Code") == "text" and controller._model_column_type(table_id, "Sales") != "text"
+    controller.add_visual("multiRowCard", "M", 20, 20, 300, 300)
+    controller.add_field_to_well("Fields", "Code")
+    controller.add_field_to_well("Fields", "Sales")
+    data = controller.visualCardData("M")
+    want: dict[str, int] = {}
+    for code, _region, sales in rows:
+        want[code] = want.get(code, 0) + sales
+    assert data["category"] == "Code"
+    assert {row["title"]: row["cells"][0]["value"] for row in data["rows"]} == {k: f"{v:,}" for k, v in want.items()}
+
+
+def test_card_tile_label_reads_aggregation_of_field_and_the_combo_text_is_whole(tmp_path: Path) -> None:
+    from tools.ui_charts import _find_card, _items, _settle
+
+    csv_text = "Region,Sales\n" + "".join(f"{r},{v}\n" for r, v in (("North", 10), ("South", 20), ("East", 5)))
+    app, controller, window, engine, component = _open_app(tmp_path, csv_text)
+    controller.add_visual("card", "tiles", 20, 20, 520, 200)
+    controller.add_field_to_well("Fields", "Sales")
+    controller.add_field_to_well("Fields", "Region")
+    controller.selectVisual("tiles")
+    _settle(app, 0.8)
+    card = _find_card(window, "tiles")
+    labels = {str(i.objectName()): str(i.property("text")) for i in _items(card) if str(i.objectName()).startswith("cardTileLabel_")}
+    assert sorted(labels.values()) == ["Count of Region", "Sum of Sales"], labels  # as the one-value card writes it
+    combos = [i for i in _items(window.contentItem()) if str(i.objectName()) == "visualFieldAggregation" and i.isVisible()]
+    assert len(combos) == 2
+    label_items = [i for i in _items(window.contentItem()) if str(i.objectName()) == "visualWellField" and i.isVisible()]
+    assert label_items
+    label_size = label_items[0].property("font").pixelSize()
+    for combo in combos:
+        assert combo.property("font").pixelSize() == label_size  # the same size as the field label
+        text = str(combo.property("text"))
+        assert text in {"Sum", "Count", "Average"}
+        content = combo.property("contentItem")
+        assert not content.property("truncated"), text  # "Co…" is gone
+    image = window.grabWindow()
+    PNG_DIR.mkdir(parents=True, exist_ok=True)
+    assert image.save(str(PNG_DIR / "d_card_fields_well.png"))
+    window.hide()

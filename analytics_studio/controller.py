@@ -7646,6 +7646,16 @@ class StudioController(QObject):
             out["calloutSize"] = float(visual["card_callout_size"])
         return out
 
+    def _card_column_is_text(self, table_id: str, column: str, values: list[Any]) -> bool:
+        """UX8.4 (OI-091): a column the model types as Text stays text on a card even when every cell reads as a number
+        (a code or an id is a title, not something to add up); a column with no saved type is judged by its cells as before."""
+        if _card_field_is_text(values):
+            return True
+        table = next((item for item in self._project.get("model", {}).get("tables", []) if item.get("id") == table_id), None)
+        saved = (table or {}).get("column_types", {})
+        filled = [value for value in values if value is not None and cell_to_text(value).strip() != ""]
+        return bool(filled) and saved.get(column) == "text"
+
     def _multi_row_card_data(self, visual: dict[str, Any], visual_name: str) -> dict[str, object]:
         """UX7.6 part A: the Multi-row card. With a text field in the Fields well, one row per distinct value of the first text field,
         each row holding the value of every other field over that value's rows; with numbers only, one row. Rows are sorted A to Z
@@ -7664,7 +7674,7 @@ class StudioController(QObject):
         plain = [b for b in bindings if _visual_measure_name(b) is None]
         category = next((
             _visual_field_column(b) for b in plain
-            if _card_field_is_text([row.get(_visual_field_column(b)) for row in rows])
+            if self._card_column_is_text(bound_table_id, _visual_field_column(b), [row.get(_visual_field_column(b)) for row in rows])
         ), "")
         others = [b for b in bindings if not category or _visual_field_column(b) != category]
         base["category"] = category

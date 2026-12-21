@@ -13,6 +13,10 @@ Rectangle {
                 ? String(cardData.label)
                 : String(cardData.aggregation) + " of " + String(cardData.label)
     property color valueColor: "#0078D4"
+    function tileLabel(tile) {
+        return String(tile.aggregation) === "Measure" || String(tile.aggregation) === ""
+            ? String(tile.label) : String(tile.aggregation) + " of " + String(tile.label)
+    }
     // UX7.6: the Multi-row card (rows of values) and a card with several fields (one callout tile per field).
     readonly property string kind: String(cardData.kind || "")
     readonly property bool showsRows: kind === "multiRow"
@@ -172,7 +176,7 @@ Rectangle {
                                 objectName: "cardTileLabel_" + root.visualName + "_" + calloutTile.index
                                 visible: root.labelShown
                                 width: parent.width
-                                text: String(calloutTile.modelData.label)
+                                text: root.tileLabel(calloutTile.modelData)  // OI-079: "<Aggregation> of <Field>" as the one-value card writes it
                                 color: "#46515b"
                                 font.pixelSize: 10
                                 horizontalAlignment: Text.AlignHCenter

@@ -331,7 +331,7 @@ def test_ui_b_the_tiles_are_drawn_in_a_row_and_in_a_column(tmp_path: Path) -> No
         values = _texts(win, "cardTileValue_Card_")
         assert [values[f"cardTileValue_Card_{i}"] for i in range(3)] == [_text(_sum(3)), _text(_sum(2)), _text(len(ROWS))]
         labels = _texts(win, "cardTileLabel_Card_")
-        assert [labels[f"cardTileLabel_Card_{i}"] for i in range(3)] == ["Sales", "Units", "Region"]
+        assert [labels[f"cardTileLabel_Card_{i}"] for i in range(3)] == ["Sum of Sales", "Sum of Units", "Count of Region"]  # UX8.4 OI-079: was ["Sales", "Units", "Region"]
         tiles = [win.find(f"cardTile_Card_{i}") for i in range(3)]
         assert len({round(t.y()) for t in tiles}) == 1, "three tiles of a wide card sit in one row"
         win.shot("card_tiles_row", "light")
