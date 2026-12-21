@@ -6961,7 +6961,7 @@ class StudioController(QObject):
         )
         if cross_table_data is not None:
             return cross_table_data
-        source_rows = rows_by_table.get(bound_table_id, [])
+        source_rows = self._apply_visual_top_n_rows(visual_name, rows_by_table.get(bound_table_id, []), bound_table_id)  # UX9.2 D70
         dimension_columns = [
             binding for binding in bindings if measure_names[binding] is None
         ]
@@ -7950,9 +7950,20 @@ class StudioController(QObject):
             visual_name == "Region revenue"
             and table_id == active_table_id
             and column == region_column
-        ):
+        ) or (self._top_n_visual_ok(visual_name, table_id) and column_type not in _REPORT_FILTER_NUMERIC_TYPES):
             operators.append({"value": _REPORT_FILTER_TOP_N, "label": "Top N"})
         return operators
+
+    def _top_n_visual_ok(self, visual_name: str, table_id: str) -> bool:
+        """UX9.2 (D70): a Table or category chart on the page takes a visual-level Top N on a text field of its own table."""
+        page = self._active_page()
+        visual = next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == visual_name
+        ), None)
+        if visual is None or visual.get("type") not in ({"table"} | _RELATED_AXIS_CHART_TYPES):
+            return False
+        return str(visual.get("table_id") or self._active_model_table_id()) == table_id
 
     @Property("QVariantList", notify=stateChanged)
     def topNOrderByFields(self) -> list[dict[str, str]]:  # noqa: N802
@@ -7969,7 +7980,7 @@ class StudioController(QObject):
         return [
             {
                 "column": str(column),
-                "label": str(column),
+                "label": f"Sum of {column}",  # UX9.2: Top N ranks by the sum of the field (the app's own wording, NEEDS-PBI-CHECK)
             }
             for column in candidate.headers
             if column != _report_field(candidate.headers, "region")
@@ -10497,13 +10508,11 @@ class StudioController(QObject):
         if operator == _REPORT_FILTER_TOP_N:
             active_table_id = self._active_model_table_id()
             region_column = _report_field(candidate.headers, "region")
-            if (
-                not visual_name
-                or visual_name != "Region revenue"
-                or table_id != active_table_id
-                or column != region_column
+            if not visual_name or not (
+                (visual_name == "Region revenue" and table_id == active_table_id and column == region_column)
+                or self._top_n_visual_ok(visual_name, table_id)
             ):
-                self._set_status("Top N is available on the Region revenue chart's category field.")
+                self._set_status("Top N is available on the category field of a Table or chart visual.")
                 return False
             if second_operator or second_value or multi_values is not None:
                 self._set_status("Top N filters use one rule per visual category field.")
@@ -18881,9 +18890,10 @@ class StudioController(QObject):
                 order_table = contexts_by_id.get(order_table_id)
                 expected_region = _report_field(table["headers"], "region") if table else None
                 if (
-                    visual_name != "Region revenue"
-                    or table_id != active_table_id
-                    or column != expected_region
+                    not (
+                        (visual_name == "Region revenue" and table_id == active_table_id and column == expected_region)
+                        or self._top_n_visual_ok(visual_name, table_id)
+                    )
                     or order_table_id != active_table_id
                     or order_table is None
                     or str(order_by.get("column", "")) not in order_table["headers"]
@@ -25154,10 +25164,6 @@ class StudioController(QObject):
         source_rows: list[dict[str, Any]],
         active_table_id: str,
     ) -> list[dict[str, Any]]:
-        if visual_name != "Region revenue":
-            return source_rows
-
-
         page = self._active_page()
         if page is None:
             return source_rows
@@ -25169,7 +25175,10 @@ class StudioController(QObject):
         if candidate is None:
             return source_rows
         region_column = _report_field(candidate.headers, "region")
-        if region_column is None:
+        legacy_region = visual_name == "Region revenue"
+        if legacy_region and region_column is None:
+            return source_rows
+        if not legacy_region and not self._top_n_visual_ok(visual_name, active_table_id):
             return source_rows
 
         for report_filter in page.get("visual_filters", []):
@@ -25187,7 +25196,7 @@ class StudioController(QObject):
             order_column = str(order_by.get("column", ""))
             if (
                 str(report_filter.get("table_id", "")) != active_table_id
-                or target_column != region_column
+                or (legacy_region and target_column != region_column)
                 or order_table_id != active_table_id
                 or order_column not in candidate.headers
                 or order_column == target_column

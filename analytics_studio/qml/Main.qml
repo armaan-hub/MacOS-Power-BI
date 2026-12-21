@@ -4772,15 +4772,18 @@ ApplicationWindow {
                                                 }
                                                 SpinBox {
                                                     id: topNCount
-                                                    Layout.preferredWidth: 58
+                                                    objectName: "topNCountSpin"
+                                                    Layout.preferredWidth: 84
                                                     from: 1
                                                     to: 1000
                                                     value: 5
                                                     editable: true
                                                 }
-                                                ComboBox {
+                                            }
+                                            ComboBox {
                                                     id: topNOrderByCombo
                                                     objectName: "topNOrderByCombo"
+                                                    visible: String(pageFilterOperatorCombo.currentValue) === "top_n"
                                                     Layout.fillWidth: true
                                                     model: mainWindow.studioController.topNOrderByFields
                                                     textRole: "label"
@@ -4806,12 +4809,11 @@ ApplicationWindow {
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
                                                         contentItem: Text { text: label; color: "#42525c"; font.pixelSize: ThemeTokens.smallSize; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
                                                     }
-                                                }
                                             }
                                             Text {
                                                 visible: String(pageFilterOperatorCombo.currentValue) === "top_n"
                                                 Layout.fillWidth: true
-                                                text: "Top N ranks Region categories by the sum of the selected numeric field."
+                                                text: "Top N ranks the categories of the field by the sum of the selected numeric field."
                                                 color: "#4b5156"
                                                 font.pixelSize: ThemeTokens.smallSize
                                                 wrapMode: Text.Wrap
