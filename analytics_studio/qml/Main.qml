@@ -2471,6 +2471,9 @@ ApplicationWindow {
 
                                                     // UX4.3: a chart with a Small multiples field is a grid of panels (UX6.2: for every axis type that has the well)
                                                     readonly property var panelData: {
+                                                        // OI-019: read activeVisualObjects so the panels are asked again when a reopened project's data arrives
+                                                        const reopened = mainWindow.studioController.activeVisualObjects
+                                                        if (!reopened) return ({ panels: [], more: 0 })
                                                         const type = String(modelData.type)
                                                         const wells = modelData.fields || {}
                                                         return ["column", "bar", "line", "stackedColumn", "stackedBar", "column100", "bar100", "area",
