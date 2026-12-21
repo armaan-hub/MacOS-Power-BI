@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import ast
+import csv
+import io
 import json
+import re
 from pathlib import Path
 
 import openpyxl
@@ -86,3 +89,20 @@ def test_nothing_is_written_inside_the_repository() -> None:
     else:
         raise AssertionError("a build inside the repository was accepted")
     assert not target.exists()
+
+
+def test_the_colour_scale_data_can_tell_the_scaling_rules_apart() -> None:
+    assert pack.ITEMS["OI-006"]["data"] == ["scales.csv"]
+    cells = list(csv.DictReader(io.StringIO(pack.DATA["scales.csv"]().decode())))
+    columns = {name: [int(c["Amount"]) for c in cells if c["Channel"] == name] for name in ("Online", "Store")}
+    online, store = columns["Online"], columns["Store"]
+    assert min(online) != min(store) and max(online) != max(store)
+    assert set(online) & set(store) and all(len(set(v)) < len(v) for v in columns.values())
+    assert len({(c["Item"], c["Channel"]) for c in cells}) == len(cells)
+    assert max(online.index(min(online)), store.index(max(store))) >= 50  # an extreme past the 50-row cut
+
+
+def test_steps_name_only_query_files_that_are_built(tmp_path: Path) -> None:
+    for item in pack.build(tmp_path, TEXT):
+        named = set(re.findall(r"query[\w-]*\.m\b", " ".join(item["steps"])))
+        assert named == ({item["query_file"]} if item["kind"] == pack.M else set()), item["id"]

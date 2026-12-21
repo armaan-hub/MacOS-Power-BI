@@ -93,7 +93,20 @@ def _ranks() -> bytes:
     return _csv(*lines)
 
 
+def _scales() -> bytes:
+    """One row per Item x Channel for a matrix colour scale: each column has its own min / max, values repeat across columns and
+    far-apart rows, and the overall lowest and highest sit past row 50."""
+    lines = ["Item,Channel,Amount"]
+    for i in range(1, 61):
+        online = 5 if i == 58 else 10 * ((i - 1) % 10 + 1)  # 10..100
+        store = 2000 if i == 59 else 100 * ((i - 1) % 10 + 1)  # 100..1000
+        lines += [f"I{i:02d},Online,{online}", f"I{i:02d},Store,{store}"]
+    return _csv(*lines)
+
+
 DATA = {
+    "scales.csv": _scales,
+    "places.csv": lambda: _csv("State,Amount", "California,300", "Florida,500", "New York,100", "Ohio,400", "Texas,200"),
     "sales.csv": _sales,
     "ranks.csv": _ranks,
     "text_types.csv": lambda: _csv("Id,Region,Code,When,Amount,Flag", "1,  east ,AB-12,2024-01-05,10,true",
@@ -159,20 +172,35 @@ ITEMS: dict[str, dict] = {
                   "tools/transfer_sweep.py case c02; tests/test_ux4_import_rules.py."),
     "DT-008": _ui("empty_column.csv", [PQ.format("empty_column.csv")],
                   "Type icon of column Nothing and the Changed Type formula.", "tests/test_ux4_import_rules.py (all-empty column type)."),
-    "OI-006": _ui("sales.csv", [_load("sales.csv"), "Matrix: Rows OrderID, Columns Channel, Values Sum of Amount. Conditional formatting > Background colour, default gradient.",
-                                "Scroll to the end; compare the colour of equal values in different columns and far-apart rows."],
-                  "Screenshots; is min / max taken over the whole field, per column, or over the loaded rows.", "tests/test_ux4_conditional_format.py."),
+    "OI-006": _ui("scales.csv", [_load("scales.csv"), "Matrix: Rows Item, Columns Channel, Values Sum of Amount (one source row per cell). Conditional formatting > "
+                                 "Background colour, default gradient.",
+                                 "Online runs 5 to 100 and Store 100 to 2000. Screenshot the top rows before scrolling, then rows I51 to I60.",
+                                 "Compare the colour of 100 in Online (I10) and in Store (I01, I51), and whether the top rows change colour after scrolling."],
+                  "Screenshots; is min / max taken over the whole matrix, per column, or over the loaded rows.", "tests/test_ux4_conditional_format.py."),
     "OI-025": _ui("rename_before.csv rename_after.csv", ["Copy rename_before.csv to current.csv and load it.", "Add a column chart Region x Sum of Amount.",
                                                           "Overwrite current.csv with rename_after.csv, press Refresh."],
                   "Error text, or which field the chart now shows.", "the refresh-keeps-data rule; tests/test_refresh_all.py."),
-    "OI-036": _item(M, "blanks.csv blanks.xlsx", ["New blank query, Advanced Editor, paste query.m.", "Close & Apply is not needed."],
-                    "The result table: rows 1-5 of Label and Number for both sources, null shown apart from empty text.",
+    "OI-036": _item(M, "blanks.csv blanks.xlsx", ["Check first: load blanks.csv and blanks.xlsx the normal way and compare each automatic Changed Type formula with "
+                                                  "the one in query_OI-036.m; if they differ, edit the query to match.",
+                                                  "New blank query, Advanced Editor, paste query_OI-036.m.", "Close & Apply is not needed."],
+                    "The flat result table (rows 1-5 of each Source): Label and Number after Fill Down, null shown apart from empty text; LabelBefore and "
+                    "NumberBefore say what each cell was before it.",
                     "tools/daily/j_clean.py D26.",
                     query=f"""let
-    Csv = Table.PromoteHeaders(Csv.Document(File.Contents("{PACK}\\blanks.csv"), [Delimiter = ",", Encoding = 65001])),
-    Xl = Table.PromoteHeaders(Excel.Workbook(File.Contents("{PACK}\\blanks.xlsx")){{[Item = "Data", Kind = "Sheet"]}}[Data]),
-    Show = (t) => Table.ToRecords(Table.FillDown(t, {{"Label", "Number"}})),
-    Result = [csv = Show(Csv), excel = Show(Xl)]
+    Types = {{{{"Id", Int64.Type}}, {{"Label", type text}}, {{"Number", Int64.Type}}}},
+    CsvRaw = Csv.Document(File.Contents("{PACK}\\blanks.csv"), [Delimiter = ",", Columns = 3, Encoding = 65001, QuoteStyle = QuoteStyle.None]),
+    Csv = Table.TransformColumnTypes(Table.PromoteHeaders(CsvRaw, [PromoteAllScalars = true]), Types),
+    XlRaw = Excel.Workbook(File.Contents("{PACK}\\blanks.xlsx"), null, true){{[Item = "Data", Kind = "Sheet"]}}[Data],
+    Xl = Table.TransformColumnTypes(Table.PromoteHeaders(XlRaw, [PromoteAllScalars = true]), Types),
+    State = (v) => if v = null then "null" else if v = "" then "empty text" else "value",
+    Show = (t, source) =>
+        let
+            Named = Table.AddColumn(t, "Source", each source, type text),
+            L = Table.AddColumn(Named, "LabelBefore", each State([Label]), type text),
+            N = Table.AddColumn(L, "NumberBefore", each State([Number]), type text)
+        in
+            Table.FillDown(N, {{"Label", "Number"}}),
+    Result = Table.Combine({{Show(Csv, "csv"), Show(Xl, "excel")}})
 in
     Result"""),
     "OI-037": _ui("blanks.csv", [PQ.format("blanks.csv"), "Select Label, Replace Values: value 'first', leave 'Replace With' empty, OK.",
@@ -183,18 +211,27 @@ in
     "OI-044": _ui("numbers.csv", [PQ.format("numbers.csv"), "Select Value: Add Column > Standard > Percentage, type 10. Then Percent Of, type 10.",
                                   "Repeat both on the Transform tab."], "Result cells, step names, step formulas, new column names.",
                   "Standard > Percentage / Percent Of (not wired today)."),
-    "OI-045": _ui("text_types.csv", [PQ.format("text_types.csv"), "Run each command of UX7.3 once: Reverse Rows, the Statistics entries, Information, Scientific, Standard, "
-                                     "Trigonometry, Date Only, the Date Filters entries with a relative clock. Delete the step after reading it.",
-                                     "Screenshot the Date Filters menu."], "Applied step name per command; the menu grouping.",
+    "OI-045": _ui("text_types.csv durations.csv",
+                  [PQ.format("text_types.csv") + " Also load durations.csv. Delete each step after reading its name.",
+                   "No column: Transform > Reverse Rows.",
+                   "Column Amount (Whole Number), on the Transform tab and on Add Column where offered: Statistics (Sum, Minimum, Maximum, Median, Average, "
+                   "Standard Deviation, Count Values, Count Distinct Values); Information (Is Even, Is Odd, Sign); Scientific (Absolute Value, Power, Square Root, "
+                   "Exponent, Logarithm Base-10, Natural Logarithm, Factorial); Standard (Add, Multiply, Subtract, Divide, Integer-Divide, Modulo; use 2); "
+                   "Trigonometry (Sine, Cosine, Tangent, Arcsine, Arccosine, Arctangent).",
+                   "durations.csv, column Start (Date/Time): Date > Date Only.",
+                   "text_types.csv, column When (Date): every relative-clock entry of the Date Filters menu, meaning one whose result depends on the computer's "
+                   "current date (Today, Tomorrow, Yesterday, This / Next / Previous Week, Month, Quarter, Year, Year to Date, In the Next..., In the "
+                   "Previous...). An empty result is fine. Note today's date.",
+                   "Screenshot the Date Filters menu."], "Applied step name per command; the menu grouping.",
                   "analytics_studio/power_query_step_names.py."),
-    "OI-050": _item(M, "ties.csv", ["New blank query, Advanced Editor, paste query.m."], "Column Fixed for cases 1-5.", "tests/test_ux7_clean.py.",
+    "OI-050": _item(M, "ties.csv", ["New blank query, Advanced Editor, paste query_OI-050.m."], "Column Fixed for cases 1-5.", "tests/test_ux7_clean.py.",
                     query=f"""let
     Source = Table.PromoteHeaders(Csv.Document(File.Contents("{PACK}\\ties.csv"), [Delimiter = ",", Encoding = 65001])),
     Typed = Table.TransformColumnTypes(Source, {{{{"Value", type number}}}}, "en-US"),
     Result = Table.AddColumn(Typed, "Fixed", each Currency.From([Value]))
 in
     Result"""),
-    "OI-051": _item(M, "negative_root.csv", ["New blank query, Advanced Editor, paste query.m."],
+    "OI-051": _item(M, "negative_root.csv", ["New blank query, Advanced Editor, paste query_OI-051.m."],
                     "Column X for all 5 rows: value, NaN, null or Error.", "tests/test_ux7_clean.py (Square Root refusal).",
                     query=f"""let
     Source = Table.PromoteHeaders(Csv.Document(File.Contents("{PACK}\\negative_root.csv"), [Delimiter = ",", Encoding = 65001])),
@@ -218,10 +255,15 @@ in
                   "Is the second field accepted; what drill shows.", "pie / donut drill over two Legend fields."),
     "OI-064": _ui("ranks.csv", [_load("ranks.csv"), "Ribbon chart: X Month, Legend Series, Values Value."], "Screenshot where two series swap rank.",
                   "ribbon band drawing (CH-013 Part E)."),
-    "OI-065": _ui("numbers.csv", [_load("numbers.csv"), "Table of Value; Conditional formatting, Rules: if value >= 50 and <= 125 (the 'between' style rule) red.",
-                                  "Note which operators the two boxes offer and their defaults.", "Enter the larger number first and press OK."],
-                  "Which of 25, 50, 125, 200 are red; the message for the swapped order.", "conditional format 'between' rule; tests/test_ux4_conditional_format.py."),
-    "OI-067": _ui("numbers.csv", [_load("numbers.csv"), "Table of Value; Conditional formatting > Icons. Open the default rules.",
+    "OI-065": _ui("numbers.csv", [_load("numbers.csv"), "Table of Id and Value, both set to 'Don't summarize' in the field well; check it shows 4 rows (25, 50, 125, 200).",
+                                  "Conditional formatting on Value > Background colour, style Rules (if asked for a summarization, pick Sum). Before changing "
+                                  "anything, record the default operators and units of the two boxes.",
+                                  "Keep the default operators; set both units to Number, not Percent; values 50 and 125, colour red. OK.",
+                                  "Then swap the values (125 first, 50 second), same operators, and press OK."],
+                  "Default operators and units; which of 25, 50, 125, 200 are red; the message or result for the swapped order.",
+                  "conditional format 'between' rule; tests/test_ux4_conditional_format.py."),
+    "OI-067": _ui("numbers.csv", [_load("numbers.csv"), "Table of Id and Value, both set to 'Don't summarize'; check it shows 4 rows.",
+                                  "Conditional formatting on Value > Icons (if asked for a summarization, pick Sum). Open the default rules.",
                                   "Then a rule with 'Percent' units for lowest / highest and apply."],
                   "Screenshot of the default rules; the icon of each row.", "percent-of-range rules and icon defaults (not built)."),
     "OI-074": _ui("sales.csv", [_load("sales.csv"), "Multi-row card: fields Product, Region, Channel, Sum of Amount. Screenshot.", "Move Region to the first field and screenshot again."],
@@ -233,17 +275,27 @@ in
     "OI-085": _ui("sales.csv", [_load("sales.csv"), "Table (Region, Sum of Amount), matrix (Region x Product) and a column chart by Product on one page.",
                                 "Click a table row, then a matrix cell, a matrix row header."], "What the column chart does: highlight, filter or nothing.",
                   f"{CHART} click_selects rows of table and matrix."),
-    "OI-088": _ui("sales.csv ranks.csv", [_load("sales.csv and ranks.csv"), "Build with default settings, Region (or Series) as category and Amount (or Value) as value: waterfall, ribbon, "
-                                          "both combo charts, table, scatter, card, map, filled map, shape map, slicer, KPI, gauge, line, area, stacked area.",
-                                          "Read the order of the category items in each; open '...' > Sort axis and note the ticked entry."],
-                  "Per type: sort field and direction.", f"{CHART} order rows marked UNCHECKED (ORDER_QUESTION)."),
+    "OI-088": _ui("ranks.csv places.csv",
+                  [_load("ranks.csv and places.csv") + " Build every visual with default settings; open '...' > Sort axis (or Sort by) and note the ticked entry.",
+                   "Category visuals (ranks.csv: category Series, value Sum of Value; value order and name order differ): waterfall, both combo charts, table, "
+                   "line, area, stacked area, slicer (Series only). Ribbon: X-axis Series, Legend Month. Scatter: Values Series, X and Y Sum of Value. "
+                   "Read the order of the category items.",
+                   "Map visuals (places.csv: Location State, size or colour Sum of Amount): map, filled map, shape map (US states). Check first that map "
+                   "visuals are enabled in Options (Security; Shape map may be under Preview features). Record the sort entry, if any, and the row order of "
+                   "'Show as a table'.",
+                   "Card, KPI, gauge (value Sum of Amount, KPI trend axis State): there may be no category order to read. Check whether '...' offers a sort; "
+                   "record it, or 'no sort offered'."],
+                  "Per type: sort field and direction, or 'no sort offered'.", f"{CHART} order rows marked UNCHECKED (ORDER_QUESTION)."),
     "OI-090": _ui("numbers.csv", [PQ.format("numbers.csv"), "Set Share to Percentage. Read the preview, then Close & Apply and read the Data view."],
                   "Cell texts in both places.", "Data view / preview of Percentage columns; tools/daily/j_clean.py."),
     "OI-095": _ui("sales.csv", [_load("sales.csv"), "New matrix (Region, Product, Sum of Amount) and new table (Region, Sum of Amount); change nothing."],
                   "Are row subtotals, column subtotals and table Totals on; the switch states.", "defaults of the Totals switches; tools/daily/j_report.py D34, D35."),
-    "OI-099": _ui("durations.csv json_text.csv", [PQ.format("durations.csv and json_text.csv"), "Add a column End - Start. Run every Duration entry on it.",
-                                                   "On When/Start run Week of Month, Start of Week, End of Week, End of Day. On Payload run Transform > Parse > JSON.",
-                                                   "Add a custom column = Json.Document(null). Close & Apply; read the duration in Data view."],
+    "OI-099": _ui("durations.csv json_text.csv",
+                  [PQ.format("durations.csv and json_text.csv"), "durations.csv: add a custom column Span = [End] - [Start], type Duration.",
+                   "Column Span, on the Transform tab and on Add Column: Duration > Days, Hours, Minutes, Seconds, Total Days, Total Hours, Total Seconds.",
+                   "Column Start (Date/Time): Week of Month, Start of Week, End of Week (on a copy of Start changed to Date if greyed out), End of Day.",
+                   "json_text.csv, column Payload: Transform > Parse > JSON.",
+                   "No column: add a custom column = Json.Document(null). Close & Apply; read Span in Data view."],
                   "Menu labels, new column names, step names and formulas, JSON error text, Data view duration text.",
                   f"{CLEAN} duration / JSON rows; tests/test_ux8_clean.py."),
     "OI-105_1": _ui("sales.csv", [_load("sales.csv"), "Column chart Region x Sum of Amount; set the Y axis maximum to 1000."],
@@ -273,8 +325,8 @@ in
                     "bookmark name uniqueness; tests/test_ux8_bookmarks.py."),
     "OI-111_4": _ui("sales.csv", [_load("sales.csv"), "Add three bookmarks; delete the second; add one more."], "The default names.",
                     "bookmark default names; tools/daily/j_features.py F04."),
-    "OI-118": _ui("sales.csv", [_load("sales.csv"), "Table with OrderID and Amount; scroll to the bottom."], "Last OrderID reachable (84 rows) and any row-limit note.",
-                  "table 50-row cut; tools/daily/j_user.py D68."),
+    "OI-118": _ui("sales.csv", [_load("sales.csv"), "Table with OrderID and Amount, both set to 'Don't summarize' in the field well; scroll to the bottom."],
+                  "Last OrderID reachable (84 rows) and any row-limit note.", "table 50-row cut; tools/daily/j_user.py D68."),
     "OI-124": _ui("types_probe.csv", [PQ.format("types_probe.csv"), "Manage: create function (x as number) => x * 2 named Twice.", "Add Column > Invoke Custom Function: note the ribbon group and the dialog.",
                                       "Pick Twice, parameter column Price, OK."], "Default column name, step name, step formula, group, dialog screenshot.",
                   "analytics_studio/local_table_dialogs.py wording; tests/test_ux9_power_query.py; " + CLEAN + "."),
@@ -291,7 +343,9 @@ in
     "OI-121": _ui("sales.csv", [_load("sales.csv"), "Matrix: drag Date into Columns with Amount in Values.", "Repeat after a filter that leaves one month."],
                   "Which hierarchy level the columns show; any switch offered.", "matrix Columns date grouping; tests/test_ux9_report_canvas.py."),
     "OI-122": _item(DAX, "sales.csv", ["Run dax_OI-122.json with tools/pbi_probe.py (it makes and drops its scratch table Facts).",
-                                        _load("sales.csv") + " Matrix Values Region: open the aggregation menu; Top N filter 'By value' with Amount."],
+                                        _load("sales.csv") + " Matrix: Rows Region, Values Region. Open the aggregation menu of the text field and list its entries.",
+                                        "Add Amount to Values; pick Minimum, Maximum, Count (Distinct) in turn and read the column header each time.",
+                                        "With Region on Rows: Filters pane, Region, filter type Top N, Top 2, By value Amount. Read the label of the By value field."],
                     "The four DAX answers, and the label texts of the aggregations and the Top N order-by.",
                     "matrix Values labels; DISTINCTCOUNT with a blank; tests/test_ux9_report_canvas.py.",
                     dax=["DISTINCTCOUNT(Facts[Note])", "DISTINCTCOUNTNOBLANK(Facts[Note])", "COUNTROWS(DISTINCT(Facts[Note]))",
@@ -299,8 +353,9 @@ in
     "OI-127": _ui("types_probe.csv", [PQ.format("types_probe.csv"), "Set Qty to Whole Number. Function (x as number) => x * 2.",
                                       "Invoke Custom Function, parameter column Qty. Then try a text column."],
                   "Accepted or the message, for both.", "Invoke Custom Function type refusal; tests/test_ux9_power_query.py."),
-    "OI-129": _ui("sales.csv", [_load("sales.csv"), "Column chart: Axis Region, Legend Channel, Values Sum of Amount and Sum of Qty as allowed. Hover a bar.",
-                                "Repeat without Legend with two values."], "Screenshot of the default hover popup: order, texts, number format.",
+    "OI-129": _ui("sales.csv", [_load("sales.csv"), "Clustered column chart: X-axis Region, Y-axis Sum of Amount, Legend Channel, Tooltips well empty. Hover a bar.",
+                                "Second chart: X-axis Region, Y-axis Sum of Amount and Sum of Qty, Legend empty, Tooltips well empty. Hover a bar."],
+                  "Screenshot of the default hover popup: order, texts, number format.",
                   "hover popup layout; tests/test_ux8_chart_hover.py."),
     "OI-137": _ui("sales.csv", [_load("sales.csv"), "Region slicer on page 1; copy it and paste on page 2.", "Open View > Sync slicers; tick Visible on a third page."],
                   "The prompt shown on paste (text, default button), pane wording, whether Visible also ticks Sync.",
