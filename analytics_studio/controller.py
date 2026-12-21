@@ -7864,6 +7864,7 @@ class StudioController(QObject):
             or bool(self._project.get("report", {}).get("filters"))
             or bool(page and (page.get("filters") or page.get("visual_filters")))
             or self._drill_state() is not None
+            or bool(self._synced_slicer_filters())
         )
 
     @Property(str, notify=stateChanged)
@@ -9831,6 +9832,7 @@ class StudioController(QObject):
             return
         self._previous_page_id = str(self._active_page_id or "")  # UX9.5: the page a Back button returns to when there is no drill-through
         self._current_bookmark_id = ""  # UX9.5: leaving the page ends "the current bookmark" of a Bookmark navigator
+        self._sync_push_all()  # UX9.6: the synced slicers of the page that is left hand their picks to their group
         self._active_page_id = page_id
         self._project["report"]["active_page_id"] = page_id
         self._drill_through = None  # UX7.7: leaving a page by its tab ends the drill-through (no stale filter)
@@ -9840,6 +9842,7 @@ class StudioController(QObject):
         self._creating_visual = False
         self._dirty = True
         self._restore_slicer_ranges()  # UX6.5: a Between slicer keeps its saved range when its page is shown again
+        self._restore_synced_picks()  # UX9.6: a synced slicer shows the group's picks again
         self._report_view_refusal_for_user_action()
         self._refresh_report()
         self.stateChanged.emit()
@@ -9860,11 +9863,13 @@ class StudioController(QObject):
     def _drill_through_filters(self) -> list[dict[str, Any]]:
         """The filters the running drill-through puts on its target page: the clicked value, then (Keep all filters) the source's."""
         state = self._drill_state()
+        synced = self._synced_slicer_filters()  # UX9.6: synced slicers that have no copy on this page filter it too
         if state is None:
-            return []
+            return synced
         return [
             drill_through.value_filter(state["table_id"], state["column"], state["values"]),
             *deepcopy(state["carried"]),
+            *synced,
         ]
 
     @Property("QVariantMap", notify=stateChanged)
@@ -10260,6 +10265,7 @@ class StudioController(QObject):
             visual = by_id.get(visual_id)
             if visual is not None:
                 self._cross_filters[str(visual["title"])] = list(picked)
+        self._sync_push_all()  # UX9.6: a synced slicer is captured once (on its page); applying hands its picks to the group
         page["filters"] = deepcopy(current["page_filters"])
         page["visual_filters"] = []
         for entry in current["visual_filters"]:
@@ -24736,6 +24742,10 @@ class StudioController(QObject):
         new_page = copy.deepcopy(source_page)
         new_page["id"] = str(uuid4())
         new_page["name"] = source_page["name"] + " (Copy)"
+        for item in new_page.get("visuals", []):  # UX9.6: a duplicated page's slicers start unsynced
+            if isinstance(item, dict):
+                item.pop("sync", None)
+                item.pop("slicerPicked", None)
         
         # Insert adjacent to the source page
         original_idx = pages.index(source_page)
@@ -24828,6 +24838,7 @@ class StudioController(QObject):
             return
         self._current_region = None
         self._cross_filters.clear()
+        self._sync_push_all()  # UX9.6: clearing the slicers of the page clears their group
         self._project.setdefault("report", {})["filters"] = []
         if page is not None:
             page["filters"] = []
@@ -25295,6 +25306,8 @@ class StudioController(QObject):
                 if isinstance(image_path, str) and image_path:
                     visual["image_path"] = self._source_path_for_save(image_path, path)
                 if isinstance(visual, dict) and visual.get("type") == "slicer":
+                    if self._sync_list(visual) and page.get("id") != self._active_page_id:
+                        continue  # UX9.6: a synced slicer of another page keeps the group's picks it was handed
                     visual.pop("slicerPicked", None)
                     picked = self._cross_filters.get(str(visual.get("title", ""))) if page.get("id") == self._active_page_id else None
                     if picked and visual.get("slicerStyle") != "between":  # UX9.2: the picked values of a list / dropdown slicer are saved (D64)
@@ -27521,6 +27534,10 @@ class StudioController(QObject):
             self._cross_filters.pop(title, None)  # the other style starts without a pick
             self._cross_filter_sources.pop(title, None)
             visual.pop("slicerRange", None)
+            if self._sync_list(visual):  # UX9.6: the group sees the cleared pick; a Between slicer leaves the group
+                self._sync_push(title)
+                if style == "between":
+                    self._sync_leave(page, visual)
             visual["slicerStyle"] = style
             return True
         if key == "slicerSelection":
@@ -27532,6 +27549,7 @@ class StudioController(QObject):
             picked = self._cross_filters.get(title, [])
             if selection == "single" and len(picked) > 1:
                 self._cross_filters[title] = picked[-1:]  # a single-select slicer holds one value
+                self._sync_push(title)  # UX9.6
             return True
         if type(value) is not bool:
             self._set_status("Choose whether to show this slicer element.")
@@ -27593,6 +27611,7 @@ class StudioController(QObject):
             return
         del self._cross_filters[title]
         self._cross_filter_sources.pop(title, None)
+        self._sync_push(title)  # UX9.6
         self._report_view_refusal_for_user_action()
         self._refresh_report_async()
         self.stateChanged.emit()
@@ -27686,6 +27705,255 @@ class StudioController(QObject):
                     self._cross_filter_sources[title] = self._cross_filter_source_of(title)
         if self._cross_filters:
             self._report_filter_context_cache.clear()
+
+    # ---- UX9.6: View > Sync slicers. A slicer saves `sync`: the page ids (its own included) that share its selection. Absent in an
+    # old project = not synced. The group is the slicers of the same field on those pages; every member saves the group's picks in
+    # `slicerPicked`, so a page without a copy still reads them (see _synced_slicer_filters). Between slicers are not synced. ---
+    @staticmethod
+    def _sync_list(visual: object) -> list[str]:
+        value = visual.get("sync") if isinstance(visual, dict) else None
+        out: list[str] = []
+        for item in value if isinstance(value, list) else []:
+            if isinstance(item, str) and item and item not in out:
+                out.append(item)
+        return out
+
+    @staticmethod
+    def _slicer_field_key(visual: dict[str, Any]) -> str:
+        fields = visual.get("fields", {})
+        if not isinstance(fields, dict):
+            return ""
+        return json.dumps([fields.get("Fields"), fields.get("X-axis")], sort_keys=True, default=str)
+
+    def _sync_members(self, page: dict[str, Any], visual: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """(page, slicer) of the group of `visual`: its own plus the same-field slicers on the pages of its sync list."""
+        ids = set(self._sync_list(visual))
+        if not ids:
+            return [(page, visual)]
+        key = self._slicer_field_key(visual)
+        members: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        for other in self._project["report"]["pages"]:
+            if other is not page and other.get("id") not in ids:
+                continue
+            for item in other.get("visuals", []):
+                if isinstance(item, dict) and item.get("type") == "slicer" and (item is visual or self._slicer_field_key(item) == key):
+                    members.append((other, item))
+        return members
+
+    def _sync_push(self, title: str) -> None:
+        """A pick of the synced slicer `title` on the active page (its live selection) goes to every member of its group."""
+        page = self._active_page()
+        visual = self._slicer_visual(title)
+        if page is None or visual is None or not self._sync_list(visual) or self._slicer_style(visual) == "between":
+            return
+        picked = [str(item) for item in self._cross_filters.get(title, [])]
+        for other, member in self._sync_members(page, visual):
+            if picked:
+                member["slicerPicked"] = list(picked)
+            else:
+                member.pop("slicerPicked", None)
+            member_title = str(member.get("title", ""))
+            if other is page and member is not visual:  # a second copy on this page follows at once
+                if picked:
+                    self._cross_filters[member_title] = list(picked)
+                    self._cross_filter_sources[member_title] = self._cross_filter_source_of(member_title)
+                else:
+                    self._cross_filters.pop(member_title, None)
+                    self._cross_filter_sources.pop(member_title, None)
+        self._report_filter_context_cache.clear()
+
+    def _sync_leave(self, page: dict[str, Any], visual: dict[str, Any]) -> None:
+        """`visual` stops being synced: the others lose its page from their list (a group of one is no group)."""
+        new = [i for i in self._sync_list(visual) if i != page.get("id")]
+        for _, member in self._sync_members(page, visual):
+            if member is visual:
+                continue
+            if len(new) <= 1:
+                member.pop("sync", None)
+            else:
+                member["sync"] = list(new)
+        visual.pop("sync", None)
+        visual.pop("slicerPicked", None)
+
+    def _sync_push_all(self) -> None:
+        page = self._active_page()
+        for visual in (page.get("visuals", []) if page else []):
+            if isinstance(visual, dict) and visual.get("type") == "slicer" and self._sync_list(visual):
+                self._sync_push(str(visual.get("title", "")))
+
+    def _restore_synced_picks(self) -> None:
+        """A page shown again: its synced slicers take the group's picks (the live selection is per page and was cleared)."""
+        page = self._active_page()
+        for visual in (page.get("visuals", []) if page else []):
+            if not isinstance(visual, dict) or visual.get("type") != "slicer" or not self._sync_list(visual):
+                continue
+            picked = visual.get("slicerPicked")
+            if isinstance(picked, list) and picked and self._slicer_style(visual) != "between":
+                title = str(visual.get("title", ""))
+                self._cross_filters[title] = [str(item) for item in picked]
+                self._cross_filter_sources[title] = self._cross_filter_source_of(title)
+        self._report_filter_context_cache.clear()
+
+    def _synced_slicer_filters(self) -> list[dict[str, Any]]:
+        """The filters the active page takes from synced slicers that have no copy on it: one "is any of the picked values" per field."""
+        pages = self._project["report"]["pages"]
+        page = self._active_page()
+        if page is None or not any(isinstance(v, dict) and v.get("sync") for p in pages for v in p.get("visuals", [])):
+            return []
+        page_id = str(page.get("id", ""))
+        shown = {
+            self._slicer_field_key(v) for v in page.get("visuals", [])
+            if isinstance(v, dict) and v.get("type") == "slicer" and page_id in self._sync_list(v)
+        }
+        wanted: dict[str, dict[str, Any]] = {}
+        for other in pages:
+            if other is page:
+                continue
+            for visual in other.get("visuals", []):
+                if not isinstance(visual, dict) or visual.get("type") != "slicer" or page_id not in self._sync_list(visual):
+                    continue
+                picked = visual.get("slicerPicked")
+                key = self._slicer_field_key(visual)
+                if key in shown or key in wanted or not isinstance(picked, list) or not picked or self._slicer_style(visual) == "between":
+                    continue
+                wanted[key] = visual
+        filters: list[dict[str, Any]] = []
+        contexts_by_id: dict[str, dict[str, Any]] | None = None
+        for visual in wanted.values():
+            if self._store_tables_loaded():
+                binding = self._store_category_binding(visual)
+            else:
+                if contexts_by_id is None:
+                    contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
+                binding = self._visual_category_binding(visual, contexts_by_id)
+            if binding is not None:
+                filters.append(drill_through.value_filter(binding[0], binding[1], [str(item) for item in visual["slicerPicked"]]))
+        return filters
+
+    def _sync_page_rows(self, page: dict[str, Any], visual: dict[str, Any]) -> list[dict[str, Any]]:
+        """The Sync slicers pane rows of the slicer `visual` on `page`: one per page that is not a tooltip page."""
+        ids = self._sync_list(visual)
+        key = self._slicer_field_key(visual)
+        rows: list[dict[str, Any]] = []
+        for other in self._project["report"]["pages"]:
+            if tooltip_pages.is_tooltip_page(other):
+                continue
+            has = any(isinstance(item, dict) and item.get("type") == "slicer" and self._slicer_field_key(item) == key
+                      for item in other.get("visuals", []))
+            own = other is page
+            rows.append({
+                "pageId": str(other.get("id", "")), "pageName": str(other.get("name", "")), "own": own,
+                "sync": bool(ids) and (str(other.get("id", "")) in ids if not own else len(ids) > 1),
+                "visible": own or has,
+            })
+        return rows
+
+    @Property("QVariantMap", notify=stateChanged)
+    def syncSlicersPane(self) -> dict[str, Any]:  # noqa: N802
+        """The Sync slicers pane: the selected slicer's title and a Sync / Visible row per page ('' and no rows when none is selected)."""
+        page = self._active_page()
+        visual = self._slicer_visual(self._selected_visual) if self._selected_visual else None
+        if page is None or visual is None:
+            return {"title": "", "rows": []}
+        return {"title": str(visual.get("title", "")), "rows": self._sync_page_rows(page, visual)}
+
+    @Slot(str, str, bool, result=bool)
+    def setSlicerSync(self, title: str, page_id: str, on: bool) -> bool:  # noqa: N802
+        """Sync tick of page `page_id` for the slicer `title` on the active page. The first tick makes the group (this page + that one)."""
+        page = self._active_page()
+        visual = self._slicer_visual(title)
+        pages = self._project["report"]["pages"]
+        target = next((p for p in pages if p.get("id") == page_id), None)
+        if page is None or visual is None or target is None or target is page or tooltip_pages.is_tooltip_page(target):
+            return False
+        if self._slicer_style(visual) == "between":
+            self._set_status("A Between slicer cannot be synced.")
+            return False
+        order = [str(p.get("id", "")) for p in pages]
+        current = [i for i in self._sync_list(visual) if i in order]
+        members = self._sync_members(page, visual)
+        if on:
+            if page_id in current:
+                return True
+            new = [i for i in order if i in {*current, str(page.get("id", "")), page_id}]
+            # a same-field slicer already on the target page joins the group
+            key = self._slicer_field_key(visual)
+            joined = [(target, item) for item in target.get("visuals", [])
+                      if isinstance(item, dict) and item.get("type") == "slicer" and self._slicer_field_key(item) == key]
+            for _, member in [*members, *joined]:
+                member["sync"] = list(new)
+            self._sync_push(title)  # the group's pick replaces a joiner's own
+        else:
+            if page_id not in current:
+                return True
+            new = [i for i in current if i != page_id]
+            leaving = [item for other, item in members if other is target]
+            for item in leaving:
+                item.pop("sync", None)
+            for _, member in members:
+                if member in leaving:
+                    continue
+                if len(new) <= 1:
+                    member.pop("sync", None)
+                else:
+                    member["sync"] = list(new)
+        self._dirty = True
+        self._report_filter_context_cache.clear()
+        self._report_view_refusal_for_user_action()
+        self._refresh_report_async()
+        self.stateChanged.emit()
+        return True
+
+    @Slot(str, str, bool, result=bool)
+    def setSlicerVisibleOn(self, title: str, page_id: str, on: bool) -> bool:  # noqa: N802
+        """Visible tick of page `page_id`: puts a copy of the slicer on that page (same field, picks and sync list), or removes the
+        synced copy (the Sync tick stays)."""
+        page = self._active_page()
+        visual = self._slicer_visual(title)
+        pages = self._project["report"]["pages"]
+        target = next((p for p in pages if p.get("id") == page_id), None)
+        if page is None or visual is None or target is None or target is page or tooltip_pages.is_tooltip_page(target):
+            return False
+        key = self._slicer_field_key(visual)
+        here = [item for item in target.get("visuals", [])
+                if isinstance(item, dict) and item.get("type") == "slicer" and self._slicer_field_key(item) == key]
+        if on:
+            if here:
+                return True
+            if page_id not in self._sync_list(visual) and not self.setSlicerSync(title, page_id, True):
+                return False
+            copy = deepcopy(visual)
+            copy["id"] = str(uuid4())
+            copy.pop("group_id", None)
+            taken = {str(item.get("title", "")) for item in target.get("visuals", []) if isinstance(item, dict)}
+            name, number = str(visual.get("title", "")), 1
+            while name in taken:
+                number += 1
+                name = f"{visual.get('title', '')} ({number})"
+            copy["title"] = name
+            copy["sync"] = self._sync_list(visual)
+            target.setdefault("visuals", []).append(copy)
+        else:
+            synced = [item for item in here if page_id in self._sync_list(item)]
+            if not synced:
+                self._set_status("That page has no synced copy of this slicer to hide.")
+                return False
+            for item in synced:
+                name, removed_id = str(item.get("title", "")), str(item.get("id", ""))
+                target["visuals"] = [v for v in target["visuals"] if v is not item]
+                if "visual_interactions" in target:
+                    target["visual_interactions"] = [
+                        i for i in target["visual_interactions"]
+                        if i.get("source_visual_id") != removed_id and i.get("target_visual_id") != removed_id
+                    ]
+                if "visual_filters" in target:
+                    target["visual_filters"] = [f for f in target["visual_filters"] if f.get("visual_name") != name]
+        self._dirty = True
+        self._report_filter_context_cache.clear()
+        self._report_view_refusal_for_user_action()
+        self._refresh_report_async()
+        self.stateChanged.emit()
+        return True
 
     # ---- UX6.7: Analytics pane lines --------------------------------------------------------------------------------
     def _plotted_points(self, visual: dict[str, Any]) -> list[tuple[float, float]]:
@@ -28046,6 +28314,7 @@ class StudioController(QObject):
             del self._cross_filters[visual_title]
         if visual_title in self._cross_filters:
             self._cross_filter_sources[visual_title] = self._cross_filter_source_of(visual_title)  # XFILTER1
+        self._sync_push(visual_title)  # UX9.6: a synced slicer hands its pick to its group
 
         self._report_view_refusal_for_user_action()
         self._refresh_report_async()
@@ -28228,6 +28497,8 @@ class StudioController(QObject):
         new_visual = deepcopy(self._clipboard_visual_config)
         new_visual["id"] = str(uuid4())
         new_visual.pop("group_id", None)
+        new_visual.pop("sync", None)  # UX9.6: a pasted slicer is not synced (the Power BI paste prompt is NEEDS-PBI-CHECK)
+        new_visual.pop("slicerPicked", None)
         
         # Offset coordinates by a small amount to make it visible it was pasted
         new_visual["x"] = new_visual.get("x", 10) + 20
