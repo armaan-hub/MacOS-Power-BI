@@ -199,3 +199,78 @@ def test_b1_a_report_page_tooltip_chart_keeps_its_page_and_shows_no_default_popu
         assert _popup_text(win) is None
     finally:
         win.close()
+
+
+# ---- B4: Report page tooltips on line / area points and pie / donut slices ------------------------------------------------------
+def _report_with_tip_charts(controller: StudioController) -> None:
+    """Overview: a column "by region", a slicer, a line "line by region", an area "area by region", a pie "pie by region", a donut "donut by region"
+    (all Region / Sales), each choosing the Report page "Tip" (a Sales card and a Units card)."""
+    ux85._build_report(controller, choose=False)
+    controller.add_visual("line", "line by region", 700, 20, 330, 300)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_visual("area", "area by region", 470, 340, 300, 300)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_visual("pie", "pie by region", 20, 340, 420, 300)
+    controller.add_field_to_well("Legend", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_visual("donut", "donut by region", 800, 340, 300, 300)
+    controller.add_field_to_well("Legend", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    for title in ("line by region", "area by region", "pie by region", "donut by region"):
+        controller.selectVisual(title)
+        controller.set_visual_property("tooltip_type", "Report page")
+        controller.set_visual_property("tooltip_page", "Tip")
+    controller.selectVisual("")
+
+
+@pytest.mark.parametrize("title", ["line by region", "area by region", "pie by region", "donut by region"])
+@pytest.mark.parametrize("region", ux85.REGIONS)
+def test_b4_the_tooltip_page_is_filtered_to_the_hovered_point(tmp_path: Path, title: str, region: str) -> None:
+    controller = ux85._controller(tmp_path)
+    _report_with_tip_charts(controller)
+    assert controller.visualTooltipPageId(title) != ""
+    content = controller.tooltipPageContent(title, region)
+    assert content["ok"] is True
+    assert ux85._card(content, "tip total") == _fmt(_sum(3, lambda r: r[0] == region))
+    assert ux85._card(content, "tip units") == _fmt(_sum(2, lambda r: r[0] == region))
+
+
+def test_b4_the_card_is_offered_on_line_area_pie_and_donut_with_both_choices(tmp_path: Path) -> None:
+    controller = ux85._controller(tmp_path)
+    _report_with_tip_charts(controller)
+    for title in ("line by region", "area by region", "pie by region", "donut by region"):
+        controller.selectVisual(title)
+        card = ux85._tooltip_card(controller)
+        assert card is not None, title
+        assert [p["key"] for p in card["properties"]] == ["tooltip_type", "tooltip_page"]
+        assert card["properties"][0]["options"] == ["Default", "Report page"]
+        assert card["properties"][1]["value"] == "Tip"
+
+
+def test_b4_hover_a_line_point_and_a_pie_slice_shows_the_tooltip_page(tmp_path: Path) -> None:
+    controller = ux85._controller(tmp_path)
+    _report_with_tip_charts(controller)
+    win = ux85._Win(controller)
+    try:
+        win.settle(0.5)
+        labels = [row["label"] for row in controller.visualSeries("line by region")]
+        win.hover(_plot_point(win, "chartCard_line by region", labels.index("East"), len(labels)))
+        assert win.popup_open("tooltipPopup"), "after the delay the tooltip page shows for the line point"
+        assert win.popup_card_value("tip total") == _fmt(_sum(3, lambda r: r[0] == "East"))
+        assert win.popup_card_value("tip units") == _fmt(_sum(2, lambda r: r[0] == "East"))
+        assert _popup_text(win) is None, "a chart with a Report page shows no Default popup"
+        _shot(win, "b4_line_east")
+        assert controller.selectedCrossFiltersForVisual("line by region") == [], "a hover is not a click"
+        _away(win)
+        assert not win.popup_open("tooltipPopup")
+        win.hover(_pie_point(win, "chartCard_pie by region", "West", controller.visualSeries("pie by region")))
+        assert win.popup_open("tooltipPopup"), "the tooltip page shows for the pie slice"
+        assert win.popup_card_value("tip total") == _fmt(_sum(3, lambda r: r[0] == "West"))
+        assert win.popup_card_value("tip units") == _fmt(_sum(2, lambda r: r[0] == "West"))
+        _shot(win, "b4_pie_west")
+        _away(win)
+        assert controller.selectedCrossFiltersForVisual("pie by region") == []
+    finally:
+        win.close()

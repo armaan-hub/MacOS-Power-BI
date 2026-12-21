@@ -2,7 +2,7 @@
 
 A report page may be a tooltip page. It is saved on the page (a page without the key is a normal page):
   tooltipPage: {"width": int, "height": int}      # our small canvas size; the Power BI default size is NEEDS-PBI-CHECK
-A chart (column, bar, clustered or stacked types) chooses its tooltip in the Format pane. It is saved on the visual:
+A chart (column, bar, clustered or stacked types, line, area, pie, donut) chooses its tooltip in the Format pane. It is saved on the visual:
   tooltip_type: "Default" | "Report page"          # a visual without the key is "Default" (today's behaviour)
   tooltip_page: <page id>                          # the tooltip page shown on hover (only read with "Report page")
 The filter of a hovered point is never saved: it is built while the popup is shown (same filter as UX7.7 drill through).
@@ -21,8 +21,8 @@ MAX_HEIGHT = 720
 TOOLTIP_TYPE_DEFAULT = "Default"
 TOOLTIP_TYPE_PAGE = "Report page"
 TOOLTIP_TYPES = (TOOLTIP_TYPE_DEFAULT, TOOLTIP_TYPE_PAGE)
-# column, bar, clustered and stacked types (a line point / pie slice tooltip is not built: OPEN row)
-TOOLTIP_VISUAL_TYPES = frozenset({"column", "bar", "stackedColumn", "stackedBar", "column100", "bar100"})
+# column, bar, clustered and stacked types; UX9.4 B4 (OI-108): line and area points, pie and donut slices too
+TOOLTIP_VISUAL_TYPES = frozenset({"column", "bar", "stackedColumn", "stackedBar", "column100", "bar100", "line", "area", "pie", "donut"})
 # UX9.4 B1: the types whose data points show the Default hover popup (category and value fields of the hovered point)
 DEFAULT_TOOLTIP_TYPES = frozenset({"column", "bar", "stackedColumn", "stackedBar", "column100", "bar100", "line", "area", "pie", "donut"})
 

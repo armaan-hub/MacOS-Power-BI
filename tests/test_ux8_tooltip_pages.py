@@ -137,7 +137,10 @@ def test_b_default_type_and_the_card_only_on_column_and_bar_types(tmp_path: Path
         title = f"v_{visual_type}"
         controller.add_visual(visual_type, title, 20, 400, 200, 150)
         assert _tooltip_card(controller) is not None, visual_type
-    for visual_type in ("line", "pie", "table", "card"):
+    for visual_type in ("line", "area", "pie", "donut"):  # UX9.4 B4: line points and pie slices have the Tooltips card too
+        controller.add_visual(visual_type, f"w_{visual_type}", 20, 400, 200, 150)
+        assert _tooltip_card(controller) is not None, visual_type
+    for visual_type in ("table", "card"):
         controller.add_visual(visual_type, f"w_{visual_type}", 20, 400, 200, 150)
         assert _tooltip_card(controller) is None, visual_type
 
