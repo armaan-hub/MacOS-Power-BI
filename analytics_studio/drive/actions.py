@@ -291,6 +291,12 @@ def cmd_key(ctx, args: dict, finish: Callable) -> None:
             elif target.kind == "widget":
                 target.obj.setFocus(Qt.FocusReason.OtherFocusReason)
         receiver = QApplication.focusWidget()
+        # UX9.3 B3: a widget the caller named gets the key even when its window is not the active one (the Power Query editor loses
+        # activation after a ribbon menu closes: focusWidget() is then None and the key went to the main window)
+        if target is not None and target.kind == "widget" and (
+            receiver is None or not (receiver is target.obj or target.obj.isAncestorOf(receiver))
+        ):
+            receiver = target.obj
         if receiver is None:
             receiver = next(iter(ctx.quick_windows()), None)
         if receiver is None:

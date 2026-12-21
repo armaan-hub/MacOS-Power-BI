@@ -139,3 +139,36 @@ def test_invoke_function_value_must_fit_the_parameter(app) -> None:
     assert seen["ok_enabled"]
     assert [r["Five"] for r in dialog._preview_candidate.rows] == [Decimal(11)] * 4
     dialog.reject()
+
+
+# ---- B3: the key goes to the widget the driver names, also when its window is not the active one
+def test_driver_key_reaches_the_preview_when_the_editor_is_not_active(app, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QWidget
+
+    from analytics_studio.drive import actions
+
+    dialog = _editor(app)
+    preview = dialog.preview
+    dialog._add_step({"op": "convert_type", "column": "Qty", "type": "decimal_number"}, power_bi_name=True)
+    _spin(app)
+    first = preview.visualRect(preview.model().index(0, 0))
+    QTest.mouseClick(preview.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, first.center())
+    _spin(app)
+    assert preview.currentIndex().column() == 0
+    other = QWidget()  # another window takes the activation, as the main window does after a ribbon menu closes
+    other.show()
+    other.activateWindow()
+    other.setFocus()
+    _spin(app, 12)
+    sent = []
+    monkeypatch.setattr(actions, "perform", lambda ctx, finish, inject, label, extra=None: (inject(), sent.append(label)))
+    monkeypatch.setattr(actions.locators, "resolve", lambda text: SimpleNamespace(kind="widget", obj=preview, label=text))
+    ctx = SimpleNamespace(quick_windows=lambda: [])
+    actions.cmd_key(ctx, {"keys": "Right", "on": "name=powerQueryDataPreview"}, lambda *a, **k: None)
+    _spin(app)
+    assert sent == ["key"]
+    assert preview.currentIndex().column() == 1  # the second column of the same row
+    other.close()
+    dialog.reject()

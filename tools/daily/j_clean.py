@@ -627,20 +627,22 @@ def d47(d, ctx):
     rate = ["0.25", "0.5", "0.125", "0.75", "0.2", "0.05"]
     data.write_csv(path, ["Price", "Rate", "Key"], [[p, r, f"K{i}"] for i, (p, r) in enumerate(zip(price, rate))])
     want_price = [str(Decimal(p).quantize(Decimal("0.0001"), rounding=ROUND_HALF_EVEN).normalize()) for p in price]
-    with ctx.step("percentage_on_rate"):
+    with ctx.step("fixed_decimal_on_price"):
         to_editor(d, path)
         _wide(d, "fx")
-        select_first(d)
-        d.key("Right", on="name=powerQueryDataPreview")  # the next column of the same row (works before the first step is added)
-        d.wait("idle")
-        data_type(d, "Percentage")
-        bar = _last_step_bar(d)
-        ctx.check("Percentage.Type" in bar and '"Rate"' in bar, f"formula bar {bar[:200]!r}")
-    with ctx.step("fixed_decimal_on_price"):
         select_first(d)
         data_type(d, "Fixed decimal number")
         bar = _last_step_bar(d)
         ctx.check("Currency.Type" in bar and '"Price"' in bar, f"formula bar {bar[:200]!r}")
+    with ctx.step("percentage_on_rate_after_a_step"):
+        # UX9.3 B3: the second column after the first applied step. The Home > Data Type menu closes with the editor not the active window, so
+        # the driver's key went to the main window (focusWidget() was None); the driver now sends the key to the widget it names (drive/actions.py cmd_key)
+        select_first(d)
+        d.key("Right", on="name=powerQueryDataPreview")
+        d.wait("idle")
+        data_type(d, "Percentage")
+        bar = _last_step_bar(d)
+        ctx.check("Percentage.Type" in bar and '"Rate"' in bar, f"formula bar {bar[:200]!r}")
         ctx.shot(target="window=fx - Power Query Editor")
     with ctx.step("values_in_the_data_view"):
         apply_close(d)
