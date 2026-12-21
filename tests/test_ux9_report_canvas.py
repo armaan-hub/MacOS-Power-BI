@@ -484,3 +484,28 @@ def test_b5_the_header_bar_and_table_overlay_follow_the_page_width(tmp_path: Pat
         block = qml[qml.index(f'objectName: "{name}"'):][:700]
         assert re.search(r"width: mainWindow\.pageW", block), name
     assert "width: headerShown ? mainWindow.pageW" in qml
+
+
+# ---------------------------------------------------------------- old projects (fixture written by fix37 code)
+def test_old_fix37_project_opens_with_the_same_values_and_visuals(tmp_path: Path) -> None:
+    import json
+    import shutil
+
+    for name in ("ux92_old_project.npa", "ux92_old_source.csv"):
+        shutil.copy(FIXTURES / name, tmp_path / name)
+    saved = json.loads((tmp_path / "ux92_old_project.npa").read_text(encoding="utf-8"))
+    visuals = [v for page in saved["report"]["pages"] for v in page["visuals"]]
+    assert all("slicerPicked" not in v and "matrix_column_date_group" not in v for v in visuals), "written by fix37 code"
+    want = json.loads((FIXTURES / "ux92_old_expected_fix37.json").read_text(encoding="utf-8"))
+    controller = StudioController(ux6._app(), QSettings(str(tmp_path / "o.ini"), QSettings.Format.IniFormat))
+    assert controller.open_project_path(tmp_path / "ux92_old_project.npa"), controller.statusMessage
+    controller.setCurrentView("Report")
+    matrix = controller.visualMatrixData("Old matrix")
+    assert matrix["columns"] == want["matrix_columns"], "a matrix with Sum is unchanged, no Total column"
+    assert [r["values"] for r in matrix["rows"]] == want["matrix_rows"], "no Total row: the Total switches are still off"
+    assert [r["values"] for r in controller.visualTableData("Orders table")["rows"]] == want["table_rows"]
+    assert controller.visualCardData("Total")["value"] == want["card"]
+    assert sorted(v["title"] for v in controller._active_page()["visuals"]) == ["Old matrix", "Orders table", "Product slicer", "Total"]
+    assert controller._cross_filters == {}
+    visual = _visual(controller, "Old matrix")
+    assert not visual.get("matrix_row_subtotals") and not visual.get("matrix_column_subtotals")

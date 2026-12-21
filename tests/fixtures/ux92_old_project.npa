@@ -1,0 +1,153 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 95,
+  "project_id": "ac503a01-1c2c-49db-90dd-3cc67c4e63f8",
+  "name": "ux92_old_project",
+  "created_at": "2026-12-21T10:19:37Z",
+  "modified_at": "2026-12-21T10:19:37Z",
+  "active_view": "Report",
+  "active_source_id": "2b47950e-40cf-4588-bffb-649aef43afdf",
+  "data_sources": [
+    {
+      "id": "2b47950e-40cf-4588-bffb-649aef43afdf",
+      "name": "ux92_old_source.csv",
+      "kind": "csv",
+      "path": "ux92_old_source.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": []
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "906f13c1-16a4-4df7-b0bb-f0c2085d9dc6",
+        "name": "Overview",
+        "visuals": [
+          {
+            "id": "7973d7ca-75e9-48fa-997a-1a9bb6b06276",
+            "type": "matrix",
+            "title": "Old matrix",
+            "x": 20,
+            "y": 20,
+            "width": 420,
+            "height": 240,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Rows": [
+                "Region"
+              ],
+              "Columns": [
+                "Product"
+              ],
+              "Values": [
+                "Amount"
+              ]
+            },
+            "table_id": "2b47950e-40cf-4588-bffb-649aef43afdf",
+            "field_aggregations": {
+              "Amount": "sum"
+            }
+          },
+          {
+            "id": "c4626b7c-ab1f-41fa-bea7-4213c29e0cf5",
+            "type": "slicer",
+            "title": "Product slicer",
+            "x": 460,
+            "y": 20,
+            "width": 160,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Fields": [
+                "Product"
+              ]
+            },
+            "table_id": "2b47950e-40cf-4588-bffb-649aef43afdf"
+          },
+          {
+            "id": "9b196b5f-0da7-408c-bd8e-3f5d02ff05ef",
+            "type": "table",
+            "title": "Orders table",
+            "x": 20,
+            "y": 280,
+            "width": 420,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Fields": [
+                "CustomerID",
+                "Amount"
+              ]
+            },
+            "table_id": "2b47950e-40cf-4588-bffb-649aef43afdf"
+          },
+          {
+            "id": "c15ccd42-9064-4fe8-907b-2aba8024a305",
+            "type": "card",
+            "title": "Total",
+            "x": 460,
+            "y": 240,
+            "width": 200,
+            "height": 100,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Fields": [
+                "Amount"
+              ]
+            },
+            "table_id": "2b47950e-40cf-4588-bffb-649aef43afdf",
+            "field_aggregations": {
+              "Amount": "sum"
+            }
+          }
+        ],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "906f13c1-16a4-4df7-b0bb-f0c2085d9dc6",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "2b47950e-40cf-4588-bffb-649aef43afdf",
+        "name": "ux92_old_source",
+        "source_id": "2b47950e-40cf-4588-bffb-649aef43afdf",
+        "column_types": {
+          "OrderID": "text",
+          "CustomerID": "text",
+          "Region": "text",
+          "Product": "text",
+          "Amount": "decimal_number",
+          "OrderDate": "date"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}

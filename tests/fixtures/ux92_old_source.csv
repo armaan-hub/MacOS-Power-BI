@@ -1,0 +1,7 @@
+OrderID,CustomerID,Region,Product,Amount,OrderDate
+O1,C1,East,Gadget,120.50,2023-02-03
+O2,C1,West,Widget,80.25,2024-03-09
+O3,C2,East,Gadget,45.00,2023-07-21
+O4,C3,West,Gadget,300.10,2024-01-15
+O5,C4,East,Widget,60.00,2024-05-30
+O6,C3,East,Gizmo,210.40,2023-11-02
