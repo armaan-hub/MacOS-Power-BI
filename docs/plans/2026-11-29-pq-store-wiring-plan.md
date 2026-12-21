@@ -1519,3 +1519,7 @@ Open: OI-098 Invoke Custom Function, OI-099 NEEDS-PBI-CHECK names, OI-100 rest o
 ## 13.256 UX8.4 Chart rows still open: saved Small multiples, exact ticks, table / matrix resize, card combo and tile label, treemap labels, Between handles, UNCHECKED rows (2026-12-21, iteration 570)
 Built (measured or plain-Python expectations): parts A to F above. Chart slice PASS 936 -> 939, GAP 7 -> 4, N/A 157 -> 135, UNCHECKED 0 -> 22 (app fixes 2 rows, expectation changes 23 rows); core-43 43/43 (100 %) (before 43/43), core-N 58/58 (100 %) (before 58/58); gate PASSED; Thinker PASS (0 MUST, 1 SHOULD).
 Open: OI-088 (default order, NEEDS-PBI-CHECK), OI-103, OI-104, OI-105 (NEEDS-PBI-CHECK), OI-106 (DECIDED-KEEP).
+
+## 13.257 UX8.5 Report page tooltips (2026-12-21, iteration 571)
+Built: Tooltip page type (320 x 240, marked in the tabs), Format > Tooltips (Default / Report page) on column, bar, clustered and stacked charts, hover popup with the tooltip page (card, table / matrix, chart) filtered to the hovered category plus the source visual's filters; F03 feature journey PASS; gate PASSED (pytest 117941); app fixes: new feature, expectation changes 2 test rows (Tooltips group, tooltipPageContent refusal site).
+Open: OI-107 (NEEDS-PBI-CHECK), OI-108 (line / pie), OI-109 (store values), OI-110 (SHOULDs).
