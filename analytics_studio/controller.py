@@ -27904,6 +27904,27 @@ class StudioController(QObject):
         self.stateChanged.emit()
         return True
 
+    @staticmethod
+    def _free_spot(page: dict[str, Any], visual: dict[str, Any]) -> tuple[Any, Any]:
+        """The visual's own place when nothing on `page` covers it, else the first free place scanning the page from its top left."""
+        width, height = float(visual.get("width", 180) or 180), float(visual.get("height", 200) or 200)
+        boxes = [
+            (float(v.get("x", 0) or 0), float(v.get("y", 0) or 0), float(v.get("width", 0) or 0), float(v.get("height", 0) or 0))
+            for v in page.get("visuals", []) if isinstance(v, dict)
+        ]
+
+        def free(x: float, y: float) -> bool:
+            return all(x + width <= bx or bx + bw <= x or y + height <= by or by + bh <= y for bx, by, bw, bh in boxes)
+
+        own = (visual.get("x", 20), visual.get("y", 20))
+        if free(float(own[0] or 0), float(own[1] or 0)):
+            return own
+        for y in range(20, 1200, 20):
+            for x in range(20, 1500, 20):
+                if free(float(x), float(y)):
+                    return x, y
+        return own
+
     @Slot(str, str, bool, result=bool)
     def setSlicerVisibleOn(self, title: str, page_id: str, on: bool) -> bool:  # noqa: N802
         """Visible tick of page `page_id`: puts a copy of the slicer on that page (same field, picks and sync list), or removes the
@@ -27932,6 +27953,7 @@ class StudioController(QObject):
                 name = f"{visual.get('title', '')} ({number})"
             copy["title"] = name
             copy["sync"] = self._sync_list(visual)
+            copy["x"], copy["y"] = self._free_spot(target, copy)  # placed apart: never on top of a visual of that page
             target.setdefault("visuals", []).append(copy)
         else:
             synced = [item for item in here if page_id in self._sync_list(item)]

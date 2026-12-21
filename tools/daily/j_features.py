@@ -507,3 +507,112 @@ def f05(d, ctx):
         d.wait("idle")
         ctx.check("#reportNavigator_" in common.text_of(d), "after reopening, Ctrl+click on the Back button did not return to page 1")
         ctx.shot()
+
+
+@journey("F06", "Sync slicers: Region slicer on page 1 synced to page 2; East on page 1 filters page 2; a copy on page 2 shows East; West there reaches page 1; save, reopen", "feature")
+def f06(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    sums = data.sum_by(rows, "Region", "Amount")  # plain Python; "Region A" plays the part of "East", "Region B" of "West"
+    east, west = "Region A", "Region B"
+    everything = sum(sums.values())
+    project = ctx.out / f"F06_saved_{ctx.palette}.npa"
+
+    def card_is(want: float, label: str) -> None:
+        ctx.check(abs(parse_number(card_texts(d)[0]) - want) < 1, f"{label}: the card shows {card_texts(d)}, plain-Python sum {want}")
+
+    def select_slicer() -> None:
+        """Click a value twice (on, off): the click selects the slicer and leaves its pick as it was."""
+        d.click(f"name=slicerItem_{east}")
+        d.wait("idle")
+        d.click(f"name=slicerItem_{east}")
+        d.wait("idle")
+
+    with ctx.step("build_two_pages_with_a_card_each_and_a_slicer_on_page_1"):
+        load_file(d, path)
+        add_visual(d, "slicer", {"Fields": "Region"}, "orders", new=True)
+        add_visual(d, "card", {"Fields": "Amount"}, "orders", new=True)
+        d.click("name=addReportPageButton")
+        d.wait("idle")
+        add_visual(d, "card", {"Fields": "Amount"}, "orders", new=True)
+        card_is(everything, "page 2 before any sync")
+        d.click("name=reportPageTab_Overview")
+        d.wait("idle")
+        card_is(everything, "page 1 before any pick")
+    with ctx.step("sync_page_2_with_the_pane_visible_off"):
+        common.click_named(d, "ribbonTab_View")
+        d.click("name=ribbonCommand_view.syncSlicers")
+        d.wait("idle")
+        select_slicer()
+        text = common.text_of(d)
+        ctx.check("#syncSlicersPane" in text and "#syncSlicerTitle" in text, "View > Sync slicers did not open the Sync slicers pane")
+        ticks = _named(d, "syncTick_")
+        ctx.check(len(ticks) == 2, f"the pane lists the Sync ticks {ticks}, expected one per page (2)")
+        d.click(f"name={ticks[1]}")  # page 2 (the first row is this page, fixed)
+        d.wait("idle")
+        ctx.shot()
+        d.click(f"name=slicerItem_{east}")
+        d.wait("idle")
+        card_is(sums[east], "page 1 after East")
+    with ctx.step("page_2_card_is_the_east_sum_without_a_slicer"):
+        d.click("name=reportPageTab_Page 2")
+        d.wait("idle")
+        card_is(sums[east], "page 2 (synced, Visible off)")
+        ctx.check("#slicerBody_" not in common.text_of(d), "page 2 shows a slicer although Visible is off")
+        ctx.shot()
+    with ctx.step("tick_visible_on_page_2_the_copy_shows_east"):
+        d.click("name=reportPageTab_Overview")
+        d.wait("idle")
+        select_slicer()  # leaves the pick as it was: East on
+        card_is(sums[east], "page 1 still East")
+        visible = _named(d, "syncVisibleTick_")
+        ctx.check(len(visible) == 2, f"the pane lists the Visible ticks {visible}, expected 2")
+        d.click(f"name={visible[1]}")
+        d.wait("idle")
+        d.click("name=reportPageTab_Page 2")
+        d.wait("idle")
+        ctx.check("#slicerBody_" in common.text_of(d), "page 2 shows no slicer copy after Visible was ticked")
+        card_is(sums[east], "page 2 with the copy")
+        d.click(f"name=slicerItem_{east}")  # the copy shows East ticked: this click takes it off
+        d.wait("idle")
+        card_is(everything, "page 2 after the copy's East was clicked off (it was ticked)")
+        d.click(f"name=slicerItem_{west}")
+        d.wait("idle")
+        card_is(sums[west], "page 2 after West on the copy")
+        ctx.shot()
+    with ctx.step("back_on_page_1_the_slicer_shows_west"):
+        d.click("name=reportPageTab_Overview")
+        d.wait("idle")
+        card_is(sums[west], "page 1 after West on page 2")
+        d.click(f"name=slicerItem_{west}")  # ticked: this click takes it off
+        d.wait("idle")
+        card_is(everything, "page 1 after its West was clicked off (it was ticked)")
+        d.click(f"name=slicerItem_{west}")
+        d.wait("idle")
+        card_is(sums[west], "page 1 West again")
+        ctx.shot()
+    with ctx.step("saved"):
+        d.click("name=ribbonTab_File")
+        d.wait("idle")
+        d.files(project)
+        d.click("name=ribbonCommand_project.saveAs")
+        d.wait("idle", timeout=30)
+        ctx.check(project.exists(), "the project file was not written")
+    d.stop()
+    d.project = str(project)
+    d.start()
+    with ctx.step("reopened_the_sync_and_the_pick_are_back"):
+        d.wait("visible", "name=workspaceNavigationButton_Report", timeout=common.wait_cap(60))
+        goto(d, "Report")
+        card_is(sums[west], "after reopening, page 1")
+        d.click("name=reportPageTab_Page 2")
+        d.wait("idle")
+        ctx.check("#slicerBody_" in common.text_of(d), "after reopening, page 2 has no slicer copy")
+        card_is(sums[west], "after reopening, page 2")
+        d.click(f"name=slicerItem_{west}")  # the copy shows West ticked: off
+        d.wait("idle")
+        card_is(everything, "after reopening, page 2 after West off")
+        d.click("name=reportPageTab_Overview")
+        d.wait("idle")
+        card_is(everything, "after reopening, page 1 follows the copy")
+        ctx.shot()

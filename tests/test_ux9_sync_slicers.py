@@ -344,3 +344,22 @@ def test_b_ticks_with_real_clicks_sync_a_page_and_put_a_copy_on_it(tmp_path: Pat
         assert _byte_equal("pane_nothing_synced") and _byte_equal("pane_two_pages_synced_copy_on_page_two")
     finally:
         win.close()
+
+
+def _overlap(a: dict, b: dict) -> bool:
+    return not (a["x"] + a["width"] <= b["x"] or b["x"] + b["width"] <= a["x"] or a["y"] + a["height"] <= b["y"] or b["y"] + b["height"] <= a["y"])
+
+
+def test_b_the_copy_is_placed_apart_from_the_visuals_of_its_page(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    p2, _p3 = _build(controller)  # page 2's card sits at 20, 20: exactly where the slicer is on page 1
+    controller.setSlicerVisibleOn("region slicer", p2, True)
+    page = _page(controller, 1)
+    copy = _slicers(page)[0]
+    card = next(v for v in page["visuals"] if v["type"] == "card")
+    assert not _overlap(copy, card), (copy["x"], copy["y"], card["x"], card["y"])
+    assert (copy["width"], copy["height"]) == (180, 200)
+    controller.setSlicerVisibleOn("region slicer", p2, False)
+    controller.setSlicerVisibleOn("region slicer", str(_page(controller, 2)["id"]), True)  # page 3: its card sits there too
+    third = _page(controller, 2)
+    assert not _overlap(_slicers(third)[0], next(v for v in third["visuals"] if v["type"] == "card"))
