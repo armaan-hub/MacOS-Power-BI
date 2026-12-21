@@ -102,8 +102,16 @@ Rectangle {
             // borders reach the right edge like the row striping does. UX8.4 (CG-016): a card made smaller squeezes up to four
             // columns down to 72 px each (a floor and a count of ours; the text elides) before the table scrolls sideways, so
             // a few columns are not cut by the card edge; 130 px each is the width a wide table keeps when it does scroll.
+            // UX9.2 B1 (OI-094): a matrix with Column subtotals ends in a Total column; up to five columns squeeze down to 52 px each so
+            // the Total column stays in view at the default 300 px card width (the floor and the count are ours).
+            readonly property bool hasTotalColumn: root.columns.length > 0 && String(root.columns[root.columns.length - 1]) === "Total"
+            readonly property int fitCount: hasTotalColumn ? 5 : 4
+            readonly property int fitFloor: hasTotalColumn ? 52 : 72
+            readonly property bool squeezed: hasTotalColumn && columnWidth < 90  // narrow cells also take smaller side margins
+            readonly property int padLeft: squeezed ? 4 : 8
+            readonly property int padRight: squeezed ? 3 : 6
             readonly property real columnWidth: root.columns.length > 0
-                                                ? (root.columns.length <= 4 && Math.floor(width / root.columns.length) >= 72
+                                                ? (root.columns.length <= fitCount && Math.floor(width / root.columns.length) >= fitFloor
                                                    ? Math.floor(width / root.columns.length)
                                                    : Math.max(130, Math.floor(width / root.columns.length))) : 130
             contentWidth: Math.max(width, root.columns.length * columnWidth)
@@ -161,8 +169,8 @@ Rectangle {
                                 }
                                 Text {
                                     anchors.fill: parent
-                                    anchors.leftMargin: 8
-                                    anchors.rightMargin: 6 + (index === root.columns.length - 1 ? tableView.vBarRoom : 0)
+                                    anchors.leftMargin: tableView.padLeft
+                                    anchors.rightMargin: tableView.padRight + (index === root.columns.length - 1 ? tableView.vBarRoom : 0)
                                     verticalAlignment: Text.AlignVCenter
                                     text: String(modelData) + (sortedHere ? (root.sortDirection === "desc" ? "  \u25BC" : "  \u25B2") : "")
                                     color: "#344251"
@@ -257,8 +265,8 @@ Rectangle {
                                     }
                                     Text {
                                         anchors.fill: parent
-                                        anchors.leftMargin: cellIcon.visible ? 22 : 8
-                                        anchors.rightMargin: 6 + (index === root.columns.length - 1 ? tableView.vBarRoom : 0)
+                                        anchors.leftMargin: cellIcon.visible ? 22 : tableView.padLeft
+                                        anchors.rightMargin: tableView.padRight + (index === root.columns.length - 1 ? tableView.vBarRoom : 0)
                                         verticalAlignment: Text.AlignVCenter
                                         text: String(tableRow.rowData.values[index] || "")
                                         color: dataCell.cellFormat && dataCell.cellFormat.font ? dataCell.cellFormat.font : "#344251"

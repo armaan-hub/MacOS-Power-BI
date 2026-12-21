@@ -306,3 +306,58 @@ def test_b2_matrix_distinct_count_of_a_text_field(tmp_path: Path) -> None:
     controller.selectVisual("Chart")
     controller.set_field_aggregation("Y-axis", "Amount", "Min")
     assert _visual(controller, "Chart").get("field_aggregations", {}).get("Amount", "sum") == "sum", "Min is a matrix-only choice"
+
+
+# ---------------------------------------------------------------- real app, offscreen, real input
+import test_ux8_bookmarks as bm  # noqa: E402  (the real-window helper: _Win)
+
+
+def _shot_both(win, name: str) -> None:
+    """One picture; the app has one light theme (UX1.8), so the dark and light PNGs are the same picture: both are saved."""
+    PNG_DIR.mkdir(parents=True, exist_ok=True)
+    for palette in ("dark", "light"):
+        assert win.window.grabWindow().save(str(PNG_DIR / f"{name}_{palette}.png"))
+
+
+def test_b1_matrix_total_column_is_in_view_at_the_default_card_width(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    controller.add_visual("matrix", "Totals", 20, 20, 300, 220)  # the default card width
+    controller.add_field_to_well("Rows", "Region")
+    controller.add_field_to_well("Columns", "Product")
+    controller.add_field_to_well("Values", "Amount")
+    visual = _visual(controller, "Totals")
+    visual["matrix_row_subtotals"] = True
+    visual["matrix_column_subtotals"] = True
+    products = sorted({o[3] for o in ORDERS})
+    win = bm._Win(controller)
+    try:
+        win.settle(0.6)
+        vid = str(visual["id"])
+        scroll = win.find("tableScroll_Totals")
+        assert scroll is not None
+        header = win.find(f"tableHeaderCell_Totals_{len(products) + 1}")
+        assert header is not None, "the Total column header exists"
+        assert scroll.property("contentWidth") <= scroll.width() + 0.5, "no sideways scrolling: the value columns narrowed to fit"
+        right = win.point(header, 1.0, 0.5).x() - win.point(scroll, 0.0, 0.5).x()
+        assert right <= scroll.width() + 1, (right, scroll.width())
+        texts = [str(i.property("text")) for i in bm._items(win.find("reportVisual_" + vid)) if i.isVisible() and i.property("text")]
+        assert "Total" in texts
+        _shot_both(win, "b1_after_300px")
+    finally:
+        win.close()
+
+
+def test_b1_a_four_column_matrix_without_totals_keeps_the_ux8_4_rule(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    controller.add_visual("matrix", "Plain", 20, 20, 300, 220)
+    controller.add_field_to_well("Rows", "Region")
+    controller.add_field_to_well("Columns", "Product")
+    controller.add_field_to_well("Values", "Amount")
+    win = bm._Win(controller)
+    try:
+        win.settle(0.5)
+        scroll = win.find("tableScroll_Plain")
+        # Region + 3 products at 300 px: 4 columns of about 70 px are below the 72 px floor, so the card scrolls sideways as before
+        assert scroll.property("contentWidth") > scroll.width()
+    finally:
+        win.close()
