@@ -65,6 +65,7 @@ Rectangle {
     property bool showSecondaryAxis: false
     property var lastSecondaryTicks: []   // [{text, y}] of the right axis as drawn (tests read it)
     property var lastComboLinePoints: []  // [{label, value, x, y}] of the combo line as drawn
+    property var lastTreemapLabels: []    // UX8.4: the label text drawn in each treemap tile (after eliding) and that tile's width
     property var lastTreemapGroups: []    // UX7.4: the category group rectangles drawn on a treemap with a Legend field
     property var lastWaterfallPieces: []  // UX7.4: [{category, breakdown, value, x, y, w, h}] of a waterfall with a Breakdown field
     property bool showGridlines: true
@@ -1121,6 +1122,19 @@ Rectangle {
             ctx.fillText(lineLabel, legendX + 13, legendY, maxWidth)
         }
     }
+    // UX8.4 (OI-062): `text` cut with "…" so it fits `maxWidth` in the context's current font; "" when not even
+    // three characters (and the "…") fit.
+    function elideCanvasText(ctx, text, maxWidth) {
+        if (ctx.measureText(text).width <= maxWidth)
+            return text
+        for (let count = text.length - 1; count >= 3; --count) {
+            const cut = text.slice(0, count) + "\u2026"
+            if (ctx.measureText(cut).width <= maxWidth)
+                return cut
+        }
+        return ""
+    }
+
     function treemapLayout(values, x, y, width, height) {
         const items = []
         const segmented = (values || []).length > 0 && Boolean((values[0] || {}).segments)
@@ -2418,6 +2432,7 @@ Rectangle {
                 root.lastLineMarkerCount = 0
                 root.lastSecondaryTicks = []  // UX7.4
                 root.lastTreemapGroups = []
+                root.lastTreemapLabels = []
                 root.lastWaterfallPieces = []
                 root.lastComboLinePoints = []
                 root.lastPieLegendRects = []
@@ -3025,6 +3040,7 @@ Rectangle {
                     }
                     if (root.isSegmentedWaterfallOrTreemap())
                         root.drawStackLegend(ctx, width, values, padLeft)  // UX7.4: the Legend field's values
+                    const treemapLabels = []
                     for (let i = 0; i < tiles.length; ++i) {
                         const tile = tiles[i]
                         const highlighted = root.highlightedValue(tile.label) !== null
@@ -3046,10 +3062,15 @@ Rectangle {
                             ctx.font = "10px sans-serif"
                             ctx.textAlign = "center"
                             ctx.textBaseline = "middle"
-                            ctx.fillText(label, tile.x + tile.width / 2, tile.y + tile.height / 2,
-                                Math.max(1, tile.width - 8))
+                            // OI-062: the label is cut with "…" to fit inside the tile; a tile too small for three characters has none
+                            const fitted = root.elideCanvasText(ctx, label, Math.max(1, tile.width - 8))
+                            if (fitted.length) {
+                                ctx.fillText(fitted, tile.x + tile.width / 2, tile.y + tile.height / 2)
+                                treemapLabels.push({ text: fitted, full: label, tileWidth: tile.width })
+                            }
                         }
                     }
+                    root.lastTreemapLabels = treemapLabels
                     // UX7.4: each category group (a Legend field splits it into pieces) is set apart by a wide white gutter
                     const groupsDrawn = []
                     for (let i = 0; i < tiles.length; ++i) {

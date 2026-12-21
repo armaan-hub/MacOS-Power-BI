@@ -295,3 +295,60 @@ def test_card_tile_label_reads_aggregation_of_field_and_the_combo_text_is_whole(
     PNG_DIR.mkdir(parents=True, exist_ok=True)
     assert image.save(str(PNG_DIR / "d_card_fields_well.png"))
     window.hide()
+
+
+# ---- Part E (OI-062 / OI-021): treemap labels elide inside the tile; a Between slicer draws both handles ----
+
+def test_treemap_labels_are_cut_inside_their_tiles_and_tiny_tiles_have_none(tmp_path: Path) -> None:
+    from tools.ui_charts import _find_card, _list_property, _settle
+
+    rows = [("Very long region name alpha", 900.0), ("Very long region name beta", 500.0), ("Gamma regional office", 300.0),
+            ("Delta", 120.0), ("Epsilon extended", 60.0), ("Zeta", 30.0), ("Eta", 12.0), ("Theta long name", 6.0)]
+    csv_text = "Name,Amount\n" + "".join(f"{n},{v}\n" for n, v in rows)
+    app, controller, window, engine, component = _open_app(tmp_path, csv_text)
+    controller.add_visual("treemap", "tm", 20, 20, 420, 300)
+    controller.add_field_to_well("X-axis", "Name")
+    controller.add_field_to_well("Y-axis", "Amount")
+    _settle(app, 0.8)
+    card = _find_card(window, "tm")
+    window.grabWindow()
+    _settle(app, 0.3)
+    labels = [dict(x.toVariant()) if hasattr(x, "toVariant") else dict(x) for x in _list_property(card, "lastTreemapLabels")]
+    assert labels, "no treemap label drawn"
+    names = {n for n, _v in rows}
+    for label in labels:
+        text, full = str(label["text"]), str(label["full"])
+        assert text == full or (text.endswith("\u2026") and len(text) >= 4 and full.startswith(text[:-1])), (text, full)
+        assert full in names
+    assert any(str(l["text"]).endswith("\u2026") for l in labels), "the long names were expected to be cut"
+    assert len(labels) < len(rows)  # the smallest tiles (3 characters do not fit) carry no label
+    _save_png(card, "e_treemap_labels.png", window)
+    window.hide()
+
+
+def test_between_slicer_draws_both_handles_after_a_project_is_reopened(tmp_path: Path) -> None:
+    from PySide6.QtQml import QQmlProperty
+
+    from tools.ui_charts import _items, _settle
+
+    csv_text = "OrderDate,Sales\n" + "".join(f"2023-0{i}-1{i},{i * 10}\n" for i in range(1, 9))
+    app, controller, window, engine, component = _open_app(tmp_path, csv_text)
+    controller.add_visual("slicer", "SliceDate", 20, 20, 300, 200)
+    controller.add_field_to_well("Fields", "OrderDate")
+    controller.selectVisual("SliceDate")
+    controller.set_visual_property("slicerStyle", "Between")
+    project = tmp_path / "between.npa"
+    assert controller._save_to(project)
+    window.hide()
+    app2, controller2, window2, engine2, component2 = _fresh_app(tmp_path / "second")
+    assert controller2.open_project_path(project), controller2.statusMessage
+    _settle(app2, 1.5)
+    sliders = [i for i in _items(window2.contentItem()) if str(i.objectName()).startswith("slicerRange_")]
+    assert len(sliders) == 1
+    low, high = float(QQmlProperty.read(sliders[0], "first.value")), float(QQmlProperty.read(sliders[0], "second.value"))
+    bound_low, bound_high = float(sliders[0].property("from")), float(sliders[0].property("to"))
+    assert (low, high) == (bound_low, bound_high) and bound_high > bound_low  # no range typed: the handles sit at the two ends
+    from tools.ui_charts import _find_card
+
+    _save_png(_find_card(window2, "SliceDate"), "e_between_reopened.png", window2)
+    window2.hide()

@@ -3107,6 +3107,15 @@ ApplicationWindow {
                                                                 to: Math.max(slicerBody.cfg.boundHigh, slicerBody.cfg.boundLow + 1)
                                                                 first.value: slicerBody.cfg.lowValue
                                                                 second.value: slicerBody.cfg.highValue
+                                                                // OI-021: the handle values are set again once the bounds have moved (a reopened project's date or number
+                                                                // bounds arrive after the values, and a value above the old `to` was clamped to it)
+                                                                function syncHandles() {
+                                                                    second.value = slicerBody.cfg.highValue
+                                                                    first.value = slicerBody.cfg.lowValue
+                                                                    second.value = slicerBody.cfg.highValue
+                                                                }
+                                                                onFromChanged: syncHandles()
+                                                                onToChanged: syncHandles()
                                                                 first.onPressedChanged: if (!first.pressed) mainWindow.studioController.slicer_range_from_slider(slicerBody.visualTitle, first.value, second.value)
                                                                 second.onPressedChanged: if (!second.pressed) mainWindow.studioController.slicer_range_from_slider(slicerBody.visualTitle, first.value, second.value)
                                                             }
