@@ -1535,3 +1535,7 @@ Open: OI-114 (stale ui_click_selects N/A), OI-115 (104 order rows PASS on docs),
 ## 13.260 UX8.8 UX8 close-out: journeys on source and frozen, .dmg, check list (2026-12-21, iteration 574)
 Docs only, no gate. core-43 43/43 (100 %) source and frozen, core-N 58/58 (100 %) source and frozen, F01-F04 4/4; studio journeys 290 steps source / 145 frozen all PASS; .dmg /Users/armaan/pbi_scratch/pkgbuild/Analytics-Studio-0.1.0-arm64.dmg (286 MB, smoke OK); Thinker PASS, 5 documentation defects fixed; OPEN_ITEMS 80 OPEN, 36 NEEDS-PBI-CHECK, 47 FIXED, 5 DECIDED-KEEP.
 Open: OI-094, OI-101, OI-113 (UX8 SHOULDs, see OPEN_ITEMS.md); check list /Users/armaan/pbi_scratch/UX8_USER_CHECKLIST.md.
+
+## 13.262 UX9.1 12 user journeys D59-D70, expected values first (2026-12-21, iteration 575)
+Tools, tests and docs only, no gate. user-12 8/12, core-58 58/58 (100 %), core-N 66/70 (94.3 %); FAIL D60 (report), D64 (report / project), D66 (model), D70 (report), all app defects; app fixes 0, expectation changes 1 (summary line test). Commits a0c0a1ce (A, before any run) 35ab3571 3dc62d87.
+Open: J-D60, J-D64, J-D66, J-D70, OI-116, OI-117, OI-118 (NEEDS-PBI-CHECK), OI-119.
