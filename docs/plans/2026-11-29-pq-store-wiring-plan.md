@@ -1560,3 +1560,7 @@ Open: OI-134 (NEEDS-PBI-CHECK activation rule and defaults), OI-135, OI-136, OI-
 ## 13.267 UX9.6 Sync slicers (2026-12-22, iteration 580)
 Full gate PASS (second run). View > Sync slicers pane (Sync and Visible per page), synced slicer filters the synced pages, bookmark applies it once, F06 PASS; user-12 12/12, core-58 58/58, core-N 70/70, F01-F06 6/6; app fixes 0 rows, expectation changes 0.
 Open: OI-137 (NEEDS-PBI-CHECK paste prompt, pane wording), OI-138 (sync groups, Between), OI-139 (delete_page prune), OI-112 (the rest).
+
+## 13.268 UX9.7 Answer-check pack and sweeps (2026-12-22, iteration 581)
+Pack of 56 items built, not run; sweeps transfer 190/0, clean 660/0, charts 3282/19/129 UNCHECKED, core-58 58/58, user-12 12/12, core-N 70/70, F01-F06 6/6.
+No gate (tools, tests, docs). Open: OI-140, OI-141, OI-142; chart click-test harness fixed 02186b97.
