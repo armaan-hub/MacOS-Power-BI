@@ -10088,6 +10088,16 @@ class StudioController(QObject):
                     entry["cardData"] = self.visualCardData(title)
                 elif kind in {"column", "bar", "line", "area", "stackedColumn", "stackedBar", "pie", "donut", "funnel"}:
                     entry["series"] = self.visualSeries(title)
+                elif kind == "table":
+                    entry["tableData"] = self.visualTableData(title)
+                    entry["totalsData"] = self.visualTableTotals(title)
+                elif kind == "matrix":
+                    entry["tableData"] = self.visualMatrixData(title)
+                    entry["totalsData"] = {}
+                elif kind == "slicer":
+                    pass  # a slicer is not drawn in a tooltip (no note: it is a control, not a picture)
+                else:  # a visual type the popup cannot draw: said in one line inside the popup, never a silent blank
+                    entry["note"] = f"{kind} is not drawn in a tooltip yet"
                 out.append(entry)
         finally:
             self._active_page_id, self._drill_through, self._cross_filters, self._cross_filter_sources = saved

@@ -628,6 +628,25 @@ ApplicationWindow {
                             chartType: String(modelData.type)
                             series: modelData.series !== undefined ? modelData.series : []
                         }
+                        TableCard {
+                            objectName: (modelData.type === "matrix" ? "tooltipMatrix_" : "tooltipTable_") + String(modelData.title)
+                            visible: modelData.tableData !== undefined
+                            anchors.fill: parent
+                            title: String(modelData.title)
+                            visualName: "tooltip:" + String(modelData.title)
+                            tableData: modelData.tableData !== undefined ? modelData.tableData : ({ columns: [], rows: [], total_rows: 0 })
+                            totalsData: modelData.totalsData !== undefined ? modelData.totalsData : ({})
+                            filterOnCategory: false
+                        }
+                        Text {
+                            objectName: "tooltipNote_" + String(modelData.title)
+                            visible: modelData.note !== undefined && String(modelData.note).length > 0
+                            anchors.fill: parent
+                            text: modelData.note !== undefined ? String(modelData.note) : ""
+                            wrapMode: Text.WordWrap
+                            color: "#606060"
+                            font.pixelSize: ThemeTokens.smallSize
+                        }
                     }
                 }
             }
