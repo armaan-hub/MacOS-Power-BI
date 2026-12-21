@@ -361,6 +361,14 @@ class _Win:
         item = next((i for i in self.popup_items("tooltipPopup") if i.objectName() == f"tooltipCard_{title}" and i.isVisible()), None)
         return None if item is None else str(item.property("cardData")["value"])
 
+    def popup_table_rows(self, title: str) -> list[list[str]] | None:
+        item = next((i for i in self.popup_items("tooltipPopup") if i.objectName() == f"tooltipTable_{title}" and i.isVisible()), None)
+        return None if item is None else [[str(v) for v in row["values"]] for row in item.property("rows")]
+
+    def popup_chart_labels(self, title: str) -> list[str] | None:
+        item = next((i for i in self.popup_items("tooltipPopup") if i.objectName() == f"tooltipChart_{title}" and i.isVisible()), None)
+        return None if item is None else [str(row["label"]) for row in item.property("series")]
+
     def shot(self, name: str) -> Path:
         PNG_DIR.mkdir(parents=True, exist_ok=True)
         path = PNG_DIR / f"ux8_5_{name}.png"
@@ -447,5 +455,103 @@ def test_ui_c_a_default_chart_shows_no_popup_and_a_large_table_shows_the_refusal
         message = next(i for i in win.popup_items("tooltipPopup") if i.objectName() == "tooltipPopupMessage")
         assert "large-data" in str(message.property("text"))
         win.shot("c_large")
+    finally:
+        win.close()
+
+
+# ---- UX8.5 r2: a table and a chart on the tooltip page are drawn in the popup -------------------------------------------
+def _add_table_and_chart_to_tip(controller: StudioController) -> None:
+    controller.setActivePage(1)
+    controller.add_visual("table", "tip table", 20, 150, 200, 80)
+    controller.add_field_to_well("Fields", "Product")
+    controller.add_field_to_well("Fields", "Sales")
+    controller.add_visual("column", "tip chart", 240, 150, 70, 80)
+    controller.add_field_to_well("X-axis", "Product")
+    controller.add_field_to_well("Y-axis", "Sales")
+    layout = {"tip total": (10, 10, 150, 60), "tip units": (165, 10, 145, 60), "tip table": (10, 80, 210, 150), "tip chart": (230, 80, 80, 150)}
+    for visual in controller._project["report"]["pages"][1]["visuals"]:  # everything fits the 320 x 240 tooltip canvas
+        visual["x"], visual["y"], visual["width"], visual["height"] = layout[visual["title"]]
+    controller.setActivePage(0)
+    controller.selectVisual("")
+
+
+def _expected_rows(region: str) -> list[list[str]]:
+    products = sorted({r[1] for r in ROWS if r[0] == region})
+    return [[p, _text(_sales(lambda r: r[0] == region and r[1] == p))] for p in products]
+
+
+def test_c_the_popup_content_holds_the_table_rows_of_the_hovered_category(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _build_report(controller)
+    _add_table_and_chart_to_tip(controller)
+    for region in REGIONS:
+        content = controller.tooltipPageContent("by region", region)
+        table = next(v for v in content["visuals"] if v["title"] == "tip table")
+        assert [[str(x) for x in row["values"]] for row in table["tableData"]["rows"]] == _expected_rows(region), region
+        assert _card(content, "tip total") == _text(_sales(lambda r: r[0] == region))
+        chart = next(v for v in content["visuals"] if v["title"] == "tip chart")
+        assert sorted(row["label"] for row in chart["series"]) == sorted({r[1] for r in ROWS if r[0] == region})
+
+
+def test_c_a_visual_type_the_popup_cannot_draw_says_so_and_a_slicer_draws_nothing(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _build_report(controller)
+    controller.setActivePage(1)
+    controller.add_visual("slicer", "tip slicer", 20, 150, 100, 80)
+    controller.add_field_to_well("Fields", "Product")
+    controller.add_visual("shape", "tip shape", 130, 150, 80, 80)
+    controller.setActivePage(0)
+    visuals = {v["title"]: v for v in controller.tooltipPageContent("by region", "East")["visuals"]}
+    assert "note" not in visuals["tip slicer"] and not {"cardData", "series", "tableData"} & set(visuals["tip slicer"])
+    assert visuals["tip shape"]["note"] == "shape is not drawn in a tooltip yet"
+
+
+def test_ui_c_the_popup_draws_the_table_with_the_hovered_categorys_rows(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _build_report(controller)
+    _add_table_and_chart_to_tip(controller)
+    win = _Win(controller)
+    try:
+        win.settle(0.4)
+        labels = [row["label"] for row in controller.visualSeries("by region")]
+        east, north = labels.index("East"), labels.index("North")
+        assert win.popup_table_rows("tip table") is None
+        win.hover(win.column_point("chartCard_by region", east, len(labels)))
+        assert win.popup_open("tooltipPopup")
+        assert win.popup_table_rows("tip table") == _expected_rows("East") == [["A", "3"], ["B", "9"]]
+        assert win.popup_card_value("tip total") == _text(_sales(lambda r: r[0] == "East"))
+        assert win.popup_chart_labels("tip chart") == ["A", "B"] or sorted(win.popup_chart_labels("tip chart") or []) == ["A", "B"]
+        win.shot("c_east_table")
+        win.hover(win.column_point("chartCard_by region", north, len(labels)))
+        assert win.popup_table_rows("tip table") == _expected_rows("North") == [["A", "10"], ["B", "7"]], "another bar: other rows"
+        assert win.popup_card_value("tip total") == _text(_sales(lambda r: r[0] == "North"))
+        win.shot("c_north_table")
+        QTest.mouseMove(win.window, QPoint(win.window.width() - 5, win.window.height() - 5), delay=30)
+        win.settle(0.5)
+        assert not win.popup_open("tooltipPopup") and win.popup_table_rows("tip table") is None, "leaving hides it"
+    finally:
+        win.close()
+
+
+def test_ui_b_the_format_pane_tooltips_card_with_report_page_and_a_page_chosen(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _build_report(controller, choose=False)
+    win = _Win(controller)
+    try:
+        controller.selectVisual("by region")
+        win.settle(0.4)
+        win.click("visualTab_format")
+        win.click("formatTabVisual")
+        for name, key_presses in (("formatProp_tooltip_type", 1), ("formatProp_tooltip_page", 1)):
+            win.click(name)  # opens the list
+            for _ in range(key_presses):
+                QTest.keyClick(win.window, Qt.Key.Key_Down)
+            QTest.keyClick(win.window, Qt.Key.Key_Return)
+            win.settle(0.4)
+        assert controller.visualTooltipPageId("by region") != "", controller.statusMessage
+        assert win.find("formatProp_tooltip_type").property("currentText") == "Report page"
+        assert win.find("formatProp_tooltip_page").property("currentText") == "Tip"
+        win.settle(0.3)
+        win.shot("format_tooltips")
     finally:
         win.close()
