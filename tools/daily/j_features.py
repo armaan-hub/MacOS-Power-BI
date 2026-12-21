@@ -131,7 +131,7 @@ def d55(d, ctx):
         ctx.check(len(shown) == 3, f"the card shows {texts}, expected three tiles")
         ctx.check(shown == [float(w) for w in want], f"tile values {shown} ({texts}), plain sums of {fields} are {want}")
         for field in fields:
-            ctx.check(field in texts, f"no tile label {field!r} in {texts}")
+            ctx.check(f"Sum of {field}" in texts, f"no tile label 'Sum of {field}' in {texts}")  # UX8.4 OI-079: was the bare field name
 
 
 journey("D56", "Multi-row card by Region: one row per Region with the Amount sum (as F01)", "report")(f01)
