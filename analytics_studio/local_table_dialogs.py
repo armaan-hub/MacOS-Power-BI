@@ -11293,7 +11293,16 @@ class TransformDataDialog(QDialog):
         if length_reason:
             length_item.setEnabled(False)
             length_item.setToolTip(length_reason)
-        add_item(transform_sub, "JSON", None)  # UX7.3 E: not wired: the engine cannot store a record or list in a cell (NEEDS item in the report)
+        json_item = add_item(
+            transform_sub, "JSON", None,
+            action_fn=lambda: self._run_column_command("json_parse", add_column=False),  # UX8.3 C: Json.Document per cell -> Record / List
+        )
+        json_reason = pq_column_commands.disabled_reason(
+            "json_parse", self._column_command_type(column) if column else None, column_name=column or None
+        )
+        if json_reason:
+            json_item.setEnabled(False)
+            json_item.setToolTip(json_reason)
         add_item(transform_sub, "XML", None)
         menu.addMenu(transform_sub)
 

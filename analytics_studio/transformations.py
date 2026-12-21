@@ -3583,6 +3583,8 @@ def _transform_column_function(
     out_type = pcc.resolved_output_type(step["function"], step["args"], column_types.get(column))
     temp = "\u0001transform_column_function"
     formula = pcc.expression(step["function"], pcc.column_reference(column), step["args"])
+    if step["function"] == "json_parse":
+        return _parse_json_column(candidate, column, formula)
     widened = _add_custom_column(
         candidate, temp, formula, parameters, output_type=out_type, column_types=column_types,
     )
@@ -3590,6 +3592,31 @@ def _transform_column_function(
         row[column] = row.pop(temp)
     return ImportCandidate(
         kind=candidate.kind, headers=list(candidate.headers), rows=widened.rows, options=candidate.options,
+        notices=candidate.notices, source_id=candidate.source_id,
+    )
+
+
+def _parse_json_column(candidate: ImportCandidate, column: str, formula: str) -> ImportCandidate:
+    """UX8.3 C: Transform > JSON. Json.Document on each text cell (the M engine; measured, see pq_column_commands json_parse) gives a
+    Record / List / scalar cell; a cell that is not valid JSON holds the engine's own error (Expression.Error / DataFormat.Error text)."""
+    compiled = usable_m_formula(formula)
+    if compiled is None:
+        raise TransformationError("Transform > JSON is not available for this column.")
+    rows: list[dict[str, Any]] = []
+    for row_index, row in enumerate(candidate.rows, 1):
+        new_row = dict(row)
+        try:
+            value = evaluate_m_formula(compiled, {column: row.get(column)}, nested=True)
+        except MStorageRefused as exc:
+            raise TransformationError(f"Transform > JSON, row {row_index}: {exc}") from exc
+        except MFormulaRefused as exc:
+            raise TransformationError(f"Transform > JSON, row {row_index}: {exc}") from exc
+        if is_cell_error(value):
+            value = dataclasses.replace(value, target_type="any", row=row_index)
+        new_row[column] = value
+        rows.append(new_row)
+    return ImportCandidate(
+        kind=candidate.kind, headers=list(candidate.headers), rows=rows, options=candidate.options,
         notices=candidate.notices, source_id=candidate.source_id,
     )
 

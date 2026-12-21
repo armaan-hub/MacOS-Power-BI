@@ -4706,7 +4706,7 @@ def _m_type(value: str) -> str:
         "decimal_number": "type number", "number": "type number",
         "fixed_decimal": "Currency.Type", "percentage": "Percentage.Type",
         "boolean": "type logical", "date": "type date",
-        "datetime": "type datetime", "time": "type time", "duration": "type duration",
+        "datetime": "type datetime", "time": "type time", "duration": "type duration", "any": "type any",
     }[value]
 
 

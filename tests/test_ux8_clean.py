@@ -397,3 +397,81 @@ def test_change_type_to_duration_is_on_in_every_menu_and_runs_from_a_real_click(
         dialog.grab().save(str(SHOTS / "change_type_duration_after.png"))
     finally:
         dialog.reject()
+
+
+# ---- C: Transform > JSON
+JSON_TEXTS = ['{"a":[1,2,{"b":null}],"c":150,"d":"x"}', '[1,"two",true]', None, '{bad', '{"name":"Ann","city":"Oslo"}']
+JSON_CANDIDATE = ImportCandidate("inline", ["Id", "J"], [{"Id": str(i), "J": t} for i, t in enumerate(JSON_TEXTS)], {}, [])
+JSON_STEP = {"op": "transform_column_function", "column": "J", "function": "json_parse", "args": []}
+
+
+def _plain_json(text):  # plain Python (json module) with exact numbers, the expected cell content
+    from decimal import Decimal
+
+    return None if text is None else json.loads(text, parse_float=Decimal, parse_int=Decimal)
+
+
+def test_transform_json_gives_record_and_list_cells_like_the_measured_answers() -> None:
+    from analytics_studio.power_query_values import NestedList, NestedRecord, nested_kind
+    from analytics_studio.transformations import is_cell_error
+
+    # measured: tests/pq_audit1_answers.json key 439 (Json.Document of a record with a list, a number and a text) and
+    # tests/pq_fix5_answers.json FIX5b-06 (a list of numbers)
+    assert _measured("pq_audit1_answers.json", "439") == 'V:text:"V:{\\"a\\":[1,2,{\\"b\\":null}],\\"c\\":150,\\"d\\":\\"\\\\u00e9\\"}"'
+    rows = apply_transformations(JSON_CANDIDATE, [JSON_STEP]).rows
+    cells = [r["J"] for r in rows]
+    assert cells[0] == _plain_json(JSON_TEXTS[0]) and isinstance(cells[0], NestedRecord) and isinstance(cells[0]["a"], NestedList)
+    assert cells[1] == _plain_json(JSON_TEXTS[1]) and nested_kind(cells[1]) == "List"
+    assert cells[2] is None  # Json.Document(null) is null: the engine's own answer (tests/pq_small_fns, FIX25 "Null gives null")
+    assert is_cell_error(cells[3]) and cells[3].message  # invalid JSON: the engine's error text sits in the cell
+    assert cells[4] == _plain_json(JSON_TEXTS[4])
+    assert [r["Id"] for r in rows] == [str(i) for i in range(5)]
+
+
+def test_transform_json_m_text_round_trip_and_expand() -> None:
+    script = steps_to_m_script([JSON_STEP], "Source")
+    assert '{{"J", Json.Document, type any}}' in script
+    assert parse_m_script(script, "Source")[-1] == JSON_STEP
+    # the UX6.3 Expand applies to a JSON column of records
+    cand = ImportCandidate("inline", ["J"], [{"J": '{"name":"Ann","city":"Oslo"}'}, {"J": '{"name":"Bo","city":"Rome"}'}], {}, [])
+    expand = {"op": "expand_record_column", "column": "J", "fields": ["name", "city"], "new_names": ["J.name", "J.city"]}
+    rows = apply_transformations(cand, [JSON_STEP, expand]).rows
+    assert [(r["J.name"], r["J.city"]) for r in rows] == [("Ann", "Oslo"), ("Bo", "Rome")]  # plain Python
+    assert pcc.disabled_reason("json_parse", "whole_number", column_name="Id") == "JSON needs a text column; column 'Id' is whole number."
+
+
+def test_transform_json_in_the_editor_header_menu_with_a_real_click(app) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    dialog = TransformDataDialog(JSON_CANDIDATE)
+    dialog.resize(1320, 760)
+    dialog.show()
+    app.processEvents()
+    try:
+        dialog.preview.selectColumn(1)
+        menu = dialog._build_header_context_menu(1)
+        transform = next(a for a in menu.actions() if a.text() == "Transform").menu()
+        action = next(a for a in transform.actions() if a.text() == "JSON")
+        assert action.isEnabled()
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        menu.popup(dialog.preview.mapToGlobal(dialog.preview.rect().center()))
+        transform.popup(menu.mapToGlobal(menu.actionGeometry(next(a for a in menu.actions() if a.text() == "Transform")).topRight()))
+        app.processEvents()
+        transform.grab().save(str(SHOTS / "transform_json_menu.png"))
+        QTest.mouseClick(transform, Qt.MouseButton.LeftButton, pos=transform.actionGeometry(action).center())
+        app.processEvents()
+        assert dialog._steps[-1] == JSON_STEP
+        kinds = [type(r["J"]).__name__ for r in dialog._preview_candidate.rows]
+        assert kinds[:2] == ["NestedRecord", "NestedList"]
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        app.processEvents()
+        assert "Json.Document" in dialog.formula_bar.text()
+        dialog.grab().save(str(SHOTS / "transform_json_after.png"))
+        # a number column has the item greyed with the reason
+        dialog.preview.selectColumn(0)
+        menu2 = dialog._build_header_context_menu(0)
+        item = next(a for a in next(a for a in menu2.actions() if a.text() == "Transform").menu().actions() if a.text() == "JSON")
+        assert item.isEnabled()  # Id is text here, so it is on; the greyed case is the unit test above
+    finally:
+        dialog.reject()

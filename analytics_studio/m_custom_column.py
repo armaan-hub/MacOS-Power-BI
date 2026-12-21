@@ -112,7 +112,7 @@ def _syntax_error(exc: MSyntaxError, expression: str) -> PowerQueryExpressionErr
     return error
 
 
-def evaluate_m_formula(compiled: CompiledMFormula, row: dict[str, Any]) -> Any:
+def evaluate_m_formula(compiled: CompiledMFormula, row: dict[str, Any], *, nested: bool = False) -> Any:
     """Run one compiled formula on one row (the row is the record ``_``) and return the stored cell value.
 
     The cells must already be values of their column types (see ``transformations``: Power BI's Changed Type step
@@ -125,7 +125,7 @@ def evaluate_m_formula(compiled: CompiledMFormula, row: dict[str, Any]) -> Any:
     try:
         record = _row_record(row)
         result = apply_function(compiled.function, [record])
-        cell = m_to_cell(result)
+        cell = m_to_nested(result) if nested else m_to_cell(result)
     except MFormulaRefused:
         raise
     except MError as err:
@@ -206,6 +206,19 @@ def cell_to_m(value: Any) -> Any:
     if isinstance(value, _dt.timedelta):  # UX8.3 B: a duration cell
         return V.make_duration(((value.days * 86400 + value.seconds) * 1_000_000 + value.microseconds) * 10)
     raise MFormulaRefused("A cell of this type is not supported by custom columns.")
+
+
+def m_to_nested(value: Any, depth: int = 0) -> Any:
+    """UX8.3 C: ``m_to_cell`` that also keeps a Record as a NestedRecord and a List as a NestedList (a Transform > JSON result)."""
+    from analytics_studio.power_query_values import MAX_NESTED_DEPTH, NestedList, NestedRecord
+
+    if depth > MAX_NESTED_DEPTH:
+        raise MStorageRefused("The nested values go deeper than the supported depth.")
+    if isinstance(value, V.Record):
+        return NestedRecord((name, m_to_nested(V.force(item), depth + 1)) for name, item in value.fields)
+    if isinstance(value, V.List):
+        return NestedList(m_to_nested(V.force(item), depth + 1) for item in value.items)
+    return m_to_cell(value)
 
 
 def m_to_cell(value: Any) -> Any:

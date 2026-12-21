@@ -132,6 +132,11 @@ _COMMAND_LIST = (
                   "Total Hours", "Inserted Total Hours", "Calculated Total Hours"),
     ColumnCommand("duration_total_seconds", "duration", "Total Seconds", "duration", "Duration.TotalSeconds({c})", "decimal_number", (),
                   "Total Seconds", "Inserted Total Seconds", "Calculated Total Seconds"),
+    # UX8.3 C: Transform > JSON (a text column of JSON text -> Record / List cells). Json.Document of text: measured, tests/pq_audit1_answers.json
+    # key 439 (record with a list, a number and a text), tests/pq_kinds_answers.json r7_json (a record that Table.ExpandRecordColumn expands),
+    # tests/pq_fix5_answers.json FIX5b-06 (a list of numbers). Transform only. The step name "Parsed JSON" is NEEDS-PBI-CHECK.
+    ColumnCommand("json_parse", "json", "JSON", "text", "Json.Document({c})", "any", (),
+                  None, None, "Parsed JSON"),
     # Rounding (number)
     ColumnCommand("round", "rounding", "Round...", "number", "Number.Round({c}, {0})", "round", ("digits",),
                   "Rounded Off", "Inserted Rounded Off", "Rounded Off"),
@@ -197,7 +202,7 @@ _COMMAND_LIST = (
                   None, None, "Added Suffix"),
 )
 COMMANDS: dict[str, ColumnCommand] = {command.key: command for command in _COMMAND_LIST}
-GROUP_KEYS = ("extract", "date", "time", "duration", "rounding", "format", "information", "scientific", "standard", "trigonometry")
+GROUP_KEYS = ("extract", "date", "time", "duration", "json", "rounding", "format", "information", "scientific", "standard", "trigonometry")
 
 
 def commands_in(group: str, *, add_column: bool) -> list[ColumnCommand]:
