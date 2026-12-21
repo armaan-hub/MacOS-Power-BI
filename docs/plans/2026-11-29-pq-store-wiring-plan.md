@@ -1552,3 +1552,7 @@ Open: OI-124 and OI-127 (NEEDS-PBI-CHECK), OI-126 (two-parameter function).
 ## 13.265 UX9.4 Charts: Default hover popup, tooltip pages on line / pie, waterfall Breakdown and click-through sweep rows (2026-12-21, iteration 578)
 Full gate PASS (second run). Part A none; OI-096, OI-103, OI-108, OI-114 closed; chart slice PASS 791 -> 798, MISSING 3 -> 0; app fixes 0 rows, expectation changes 4 rows, newly measured 6 rows; user-12 12/12, core-58 58/58, core-N 70/70.
 Open: OI-129 (NEEDS-PBI-CHECK popup layout), OI-128, OI-130, OI-131, OI-132, OI-133.
+
+## 13.266 UX9.5 Buttons, Page and Bookmark navigators (2026-12-21, iteration 579)
+Full gate PASS (second run). Insert > Buttons (Back, Bookmark, Blank), Action card, Page navigator, Bookmark navigator built; F05 PASS; user-12 12/12, core-58 58/58, core-N 70/70, F01-F05 5/5; app fixes 0 rows, expectation changes 1.
+Open: OI-134 (NEEDS-PBI-CHECK activation rule and defaults), OI-135, OI-136, OI-112 (sync slicers, groups).
