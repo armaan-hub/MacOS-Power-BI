@@ -6,7 +6,7 @@ import re
 
 from daily import data
 from daily.core import journey
-from daily.ui import add_visual, card_texts, ensure_field, load_file, parse_number
+from daily.ui import add_visual, card_texts, centre, chart_geometry, ensure_field, load_file, parse_number, rect_in
 from journeys import common
 
 
@@ -171,3 +171,72 @@ def d58(d, ctx):
         second = [parse_number(t) for t in card_texts(d)]
         ctx.check(second and abs(second[0] - sums["Region B"]) < 1,
                   f"card after Region B {card_texts(d)}, plain sum of Region B {sums['Region B']} (A and B together would be {sums['Region A'] + sums['Region B']})")
+
+
+@journey("F03", "Report page tooltip: hover a Region bar, the tooltip page card shows that Region's sum", "feature")
+def f03(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    sums = data.sum_by(rows, "Region", "Amount")
+    regions = sorted(sums, key=lambda region: (-sums[region], region))  # a column chart's bars run largest first
+    target = regions[1]
+    canvas_name = "chartCanvas_Column chart"
+    with ctx.step("build_chart_and_tooltip_page"):
+        load_file(d, path)
+        add_visual(d, "column", {"Y_axis": "Amount", "X_axis": "Region"}, "orders", new=True)
+        d.click("name=addReportPageButton")
+        d.wait("idle")
+        add_visual(d, "card", {"Fields": "Amount"}, "orders", new=True)
+        d.click("name=reportPageTab_Overview")  # a page tab leaves no visual selected: the page setup shows
+        d.wait("idle")
+        d.click("name=reportPageTab_Page 2")
+        d.wait("idle")
+        d.click("name=pageTooltipSwitch")
+        d.wait("idle")
+        ctx.check("Page 2 (tooltip)" in common.text_of(d), "the page tab does not say Page 2 is a tooltip page")
+        ctx.shot()
+        d.click("name=reportPageTab_Overview")
+        d.wait("idle")
+    with ctx.step("chart_tooltip_is_the_report_page"):
+        d.click(f"name=chartCard_Column chart")
+        d.wait("idle")
+        d.click("name=visualTab_format")
+        d.wait("idle")
+        d.click("name=formatTabVisual")
+        d.wait("idle")
+        d.click("name=formatProp_tooltip_type")
+        d.wait("idle")
+        d.click("name=label text=Report page")
+        d.wait("idle")
+        d.click("name=formatProp_tooltip_page")
+        d.wait("idle")
+        d.click("name=label text=Page 2")
+        d.wait("idle")
+        ctx.check("Page 2" in common.text_of(d, "name=formatProp_tooltip_page"), "the Tooltips Page combo does not show Page 2")
+        d.click("name=visualTab_build")
+        d.wait("idle")
+        ctx.shot()
+    with ctx.step("hover_a_bar_reads_the_popup_card"):
+        text = common.text_of(d)
+        plot, bars = chart_geometry(text, "Column chart")
+        ctx.check(sorted(bars) == sorted(regions), f"the chart reports bars {sorted(bars)}, expected {sorted(regions)}")
+        canvas = rect_in(text, canvas_name)
+        point = centre(bars[target])
+        d.hover(f"name={canvas_name}", offset=(point[0] - canvas[0], point[1] - canvas[1]))
+        d.wait("visible", "name=tooltipCard_Card", timeout=20)
+        d.wait("idle")
+        ctx.shot()
+        lines = card_text_lines(d, "tooltipCard_Card")
+        ctx.check(any(abs(parse_number(line) - sums[target]) < 0.5 for line in lines if re.search(r"\d", line)),
+                  f"the popup card shows {lines[:4]}, plain-Python Amount sum of {target} is {sums[target]}")
+    with ctx.step("another_bar_re_renders_the_popup"):
+        other = regions[0]
+        point = centre(bars[other])
+        d.hover(f"name={canvas_name}", offset=(point[0] - canvas[0], point[1] - canvas[1]))
+        d.wait("idle")
+        d.wait("visible", "name=tooltipCard_Card", timeout=20)
+        d.wait("idle")
+        ctx.shot()
+        lines = card_text_lines(d, "tooltipCard_Card")
+        ctx.check(any(abs(parse_number(line) - sums[other]) < 0.5 for line in lines if re.search(r"\d", line)),
+                  f"the popup card shows {lines[:4]}, plain-Python Amount sum of {other} is {sums[other]}")
