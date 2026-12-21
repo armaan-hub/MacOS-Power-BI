@@ -114,6 +114,7 @@ Rectangle {
     property point clickScenePoint: Qt.point(0, 0)
     // UX8.5: a chart with a Report page tooltip: hovering finds the same data point as a click; no selection, no menu
     property string tooltipPageId: ""
+    property bool defaultTooltip: false  // UX9.4 B1: the Default hover popup (category and value fields of the hovered point)
     property bool hoverProbe: false
     property string hoverLabel: ""
     signal tooltipHover(string label, real sceneX, real sceneY)
@@ -4411,7 +4412,7 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        hoverEnabled: root.tooltipPageId !== ""
+        hoverEnabled: root.tooltipPageId !== "" || root.defaultTooltip
         onClicked: function(mouse) {
             root.clickIsRight = mouse.button === Qt.RightButton  // UX7.7: a right click finds the same data point, then opens the Drill through menu
             root.clickScenePoint = root.mapToItem(null, mouse.x, mouse.y)
@@ -4421,7 +4422,7 @@ Rectangle {
             root.hitTest(mouse.x, mouse.y)
         }
         onPositionChanged: function(mouse) {
-            if (root.tooltipPageId === "")
+            if (root.tooltipPageId === "" && !root.defaultTooltip)
                 return
             root.hoverMove(mouse.x, mouse.y)
         }

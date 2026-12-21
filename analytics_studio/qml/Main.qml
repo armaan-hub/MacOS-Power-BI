@@ -544,17 +544,21 @@ ApplicationWindow {
     property real tooltipHoverX: 0
     property real tooltipHoverY: 0
     property rect tooltipCardRect: Qt.rect(0, 0, 0, 0)  // UX9.2 B5: the hovered chart card in window coordinates
-    function tooltipHoverAt(visualName, label, sceneX, sceneY, cardRect) {
+    property bool tooltipHoverDefault: false  // UX9.4 B1: the hovered chart shows the Default popup, not a Report page
+    function tooltipHoverAt(visualName, label, sceneX, sceneY, cardRect, isDefault) {
         const sameBar = tooltipHoverVisual === visualName && tooltipHoverLabel === label
+        tooltipHoverDefault = isDefault === true
         tooltipHoverVisual = visualName
         tooltipHoverLabel = label
         tooltipHoverX = sceneX
         tooltipHoverY = sceneY
         tooltipCardRect = cardRect || Qt.rect(sceneX, sceneY, 0, 0)
-        if (sameBar && tooltipPopup.opened)
+        if (sameBar && (tooltipPopup.opened || defaultTooltipPopup.opened))
             return
-        if (!sameBar && tooltipPopup.opened)
+        if (!sameBar && (tooltipPopup.opened || defaultTooltipPopup.opened)) {
+            defaultTooltipPopup.close()
             tooltipPopup.close()  // moving to another bar: the old page goes, the new one shows after the delay
+        }
         tooltipDelay.restart()
     }
     function tooltipHoverEnd() {
@@ -562,6 +566,7 @@ ApplicationWindow {
         tooltipHoverVisual = ""
         tooltipHoverLabel = ""
         tooltipPopup.close()
+        defaultTooltipPopup.close()
     }
     Timer {
         id: tooltipDelay
@@ -570,6 +575,14 @@ ApplicationWindow {
         onTriggered: {
             if (mainWindow.tooltipHoverVisual === "")
                 return
+            if (mainWindow.tooltipHoverDefault) {
+                const shown = mainWindow.studioController.defaultTooltipContent(mainWindow.tooltipHoverVisual, mainWindow.tooltipHoverLabel)
+                if (shown.ok) {
+                    defaultTooltipPopup.rows = shown.rows
+                    defaultTooltipPopup.open()
+                }
+                return
+            }
             tooltipPopup.content = mainWindow.studioController.tooltipPageContent(mainWindow.tooltipHoverVisual, mainWindow.tooltipHoverLabel)
             if (tooltipPopup.content.ok || String(tooltipPopup.content.message) !== "") {
                 tooltipPopup.label = mainWindow.tooltipHoverLabel
@@ -598,6 +611,45 @@ ApplicationWindow {
         }
         return Qt.point(Math.max(margin, Math.min(mainWindow.width - w - margin, tooltipHoverX + 14)),
                         Math.max(margin, Math.min(mainWindow.height - h - margin, tooltipHoverY + 14)))
+    }
+    // UX9.4 B1 (OI-096): the Default tooltip: the category field and its value, then each value field and its value, beside the pointer
+    Popup {
+        id: defaultTooltipPopup
+        objectName: "defaultTooltipPopup"
+        parent: Overlay.overlay
+        modal: false
+        focus: false
+        closePolicy: Popup.NoAutoClose
+        padding: 8
+        property var rows: []
+        readonly property string plainText: rows.map(function(row) { return String(row.name) + ": " + String(row.value) }).join("\n")
+        x: Math.max(4, Math.min(mainWindow.width - width - 4, mainWindow.tooltipHoverX + 14))
+        y: Math.max(4, Math.min(mainWindow.height - height - 4, mainWindow.tooltipHoverY + 14))
+        background: Rectangle { color: "#ffffff"; border.color: "#aab0b4"; radius: 4 }
+        contentItem: Column {
+            spacing: 2
+            Repeater {
+                model: defaultTooltipPopup.rows
+                delegate: Row {
+                    required property var modelData
+                    required property int index
+                    spacing: 12
+                    Text {
+                        objectName: "defaultTooltipName_" + index
+                        text: String(modelData.name)
+                        color: "#5d6975"
+                        font.pixelSize: ThemeTokens.smallSize
+                    }
+                    Text {
+                        objectName: "defaultTooltipValue_" + index
+                        text: String(modelData.value)
+                        color: "#1f2933"
+                        font.bold: true
+                        font.pixelSize: ThemeTokens.smallSize
+                    }
+                }
+            }
+        }
     }
     Popup {
         id: tooltipPopup
@@ -2776,10 +2828,15 @@ ApplicationWindow {
                                                         return modelData.tooltip_type === "Report page" && pagesNow
                                                             ? mainWindow.studioController.visualTooltipPageId(String(modelData.title)) : ""
                                                     }
+                                                    // UX9.4 B1 (OI-096): the Default tooltip shows the category and value fields of the hovered point
+                                                    defaultTooltip: tooltipPageId === ""
+                                                        && ["column", "bar", "stackedColumn", "stackedBar", "column100", "bar100",
+                                                            "line", "area", "pie", "donut"].indexOf(String(modelData.type)) >= 0
                                                     onTooltipHover: function(label, sceneX, sceneY) {
                                                         const origin = reportChartCard.mapToItem(null, 0, 0)
                                                         mainWindow.tooltipHoverAt(String(modelData.title), label, sceneX, sceneY,
-                                                                                  Qt.rect(origin.x, origin.y, reportChartCard.width, reportChartCard.height))
+                                                                                  Qt.rect(origin.x, origin.y, reportChartCard.width, reportChartCard.height),
+                                                                                  reportChartCard.tooltipPageId === "")
                                                     }
                                                     onTooltipLeave: mainWindow.tooltipHoverEnd()
 

@@ -23,6 +23,8 @@ TOOLTIP_TYPE_PAGE = "Report page"
 TOOLTIP_TYPES = (TOOLTIP_TYPE_DEFAULT, TOOLTIP_TYPE_PAGE)
 # column, bar, clustered and stacked types (a line point / pie slice tooltip is not built: OPEN row)
 TOOLTIP_VISUAL_TYPES = frozenset({"column", "bar", "stackedColumn", "stackedBar", "column100", "bar100"})
+# UX9.4 B1: the types whose data points show the Default hover popup (category and value fields of the hovered point)
+DEFAULT_TOOLTIP_TYPES = frozenset({"column", "bar", "stackedColumn", "stackedBar", "column100", "bar100", "line", "area", "pie", "donut"})
 
 
 def validate_page(setup: Any) -> str:

@@ -1,0 +1,201 @@
+"""UX9.4: charts. B1 the Default hover popup (OI-096), B4 Report page tooltips on line points and pie / donut slices (OI-108),
+B5 the Small multiples reopen test compares panel values (OI-103).
+
+Values are plain Python on the synthetic rows of test_ux8_tooltip_pages. Pictures (dark and light, the app has one light theme so
+both are the same picture) go to UX9_4_PNG_DIR, never into the repo.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import pytest
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtTest import QTest
+
+import test_ux8_tooltip_pages as ux85
+from analytics_studio.controller import StudioController
+from analytics_studio import tooltip_pages
+
+PNG_DIR = Path(os.environ.get("UX9_4_PNG_DIR") or "/Users/armaan/pbi_scratch/ux9_shots/ux9_4_png")
+ROWS = ux85.ROWS
+
+
+def _shot(win: "ux85._Win", name: str) -> None:
+    PNG_DIR.mkdir(parents=True, exist_ok=True)
+    for palette in ("dark", "light"):
+        assert win.window.grabWindow().save(str(PNG_DIR / f"{name}_{palette}.png"))
+
+
+def _popup_text(win: "ux85._Win") -> str | None:
+    popup = win.popup("defaultTooltipPopup")
+    if popup is None or not popup.property("visible"):
+        return None
+    return str(popup.property("plainText"))
+
+
+def _sum(index: int, keep) -> int:
+    return sum(row[index] for row in ROWS if keep(row))
+
+
+def _fmt(number: int) -> str:
+    return f"{number:,}"
+
+
+def _away(win: "ux85._Win") -> None:
+    QTest.mouseMove(win.window, QPoint(win.window.width() - 5, win.window.height() - 5), delay=30)
+    win.settle(0.5)
+
+
+def _plot_point(win: "ux85._Win", card_name: str, index: int, count: int) -> QPoint:
+    """The middle of slot `index` of the card's plot rectangle (as the chart paint reports it), in window pixels."""
+    card = win.find(card_name)
+    assert card is not None, card_name
+    chart = next(i for i in ux85._items(card) if i.objectName().startswith("chartCanvas_"))
+    plot = chart.property("plotRect").toVariant()
+    scene = chart.mapToScene(QPointF(plot["x"] + plot["w"] / count * (index + 0.5), plot["y"] + plot["h"] * 0.6))
+    return QPoint(round(scene.x()), round(scene.y()))
+
+
+def _pie_point(win: "ux85._Win", card_name: str, label: str, series: list[dict]) -> QPoint:
+    """The middle of the slice `label` (pie / donut), from the chart's own geometry rule (centre, radius, clockwise from the top)."""
+    import math
+
+    card = win.find(card_name)
+    assert card is not None
+    chart = next(i for i in ux85._items(card) if i.objectName().startswith("chartCanvas_"))
+    width, height = chart.width(), chart.height()
+    with_legend = bool(card.property("showLegend"))
+    centre_x = width * 0.30 if with_legend else width / 2
+    radius = max(8, min(width * 0.60 if with_legend else width, height) * 0.40)
+    total = sum(float(item["value"]) for item in series if float(item["value"]) > 0)
+    start = 0.0
+    for item in series:
+        value = float(item["value"])
+        if value <= 0:
+            continue
+        sweep = value / total * 2 * math.pi
+        if str(item["label"]) == label:
+            angle = start + sweep / 2 - math.pi / 2
+            scene = chart.mapToScene(QPointF(centre_x + math.cos(angle) * radius * 0.75, height / 2 + math.sin(angle) * radius * 0.75))
+            return QPoint(round(scene.x()), round(scene.y()))
+        start += sweep
+    raise AssertionError(f"no slice {label}")
+
+
+def _chart_report(controller: StudioController) -> None:
+    """Page 1: a column "by region" (Sales), a line "line by region" and a pie "pie by region" (all Region / Sales)."""
+    controller.add_visual("column", "by region", 20, 20, 420, 300)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_visual("line", "line by region", 470, 20, 420, 300)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_visual("pie", "pie by region", 20, 340, 420, 300)
+    controller.add_field_to_well("Legend", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.selectVisual("")
+
+
+# ---- B1: the Default hover popup -----------------------------------------------------------------------------------------------
+def test_b1_content_is_the_category_then_each_value_field(tmp_path: Path) -> None:
+    controller = ux85._controller(tmp_path)
+    controller.add_visual("column", "two values", 20, 20, 420, 300)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_field_to_well("Y-axis", "Units")
+    content = controller.defaultTooltipContent("two values", "East")
+    assert content["ok"] is True
+    assert content["rows"] == [
+        {"name": "Region", "value": "East"},
+        {"name": "Sales", "value": _fmt(_sum(3, lambda r: r[0] == "East"))},
+        {"name": "Units", "value": _fmt(_sum(2, lambda r: r[0] == "East"))},
+    ]
+    assert controller.defaultTooltipContent("two values", "Atlantis")["ok"] is False, "a label that is not a point of the chart"
+    assert controller.defaultTooltipContent("nobody", "East")["ok"] is False
+
+
+def test_b1_a_legend_gives_one_row_per_legend_value(tmp_path: Path) -> None:
+    controller = ux85._controller(tmp_path)
+    controller.add_visual("stackedColumn", "by product", 20, 20, 420, 300)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_field_to_well("Legend", "Product")
+    content = controller.defaultTooltipContent("by product", "North")
+    assert content["rows"] == [
+        {"name": "Region", "value": "North"},
+        {"name": "Sales (A)", "value": _fmt(_sum(3, lambda r: r[0] == "North" and r[1] == "A"))},
+        {"name": "Sales (B)", "value": _fmt(_sum(3, lambda r: r[0] == "North" and r[1] == "B"))},
+    ]
+
+
+def test_b1_a_visual_without_a_default_popup_gives_nothing(tmp_path: Path) -> None:
+    controller = ux85._controller(tmp_path)
+    controller.add_visual("card", "a card", 20, 20, 200, 120)
+    controller.add_field_to_well("Fields", "Sales")
+    assert controller.defaultTooltipContent("a card", "x")["ok"] is False
+    controller._store_tables_loaded = lambda: True  # type: ignore[method-assign]
+    controller.add_visual("column", "big", 20, 200, 420, 300)
+    assert controller.defaultTooltipContent("big", "East")["ok"] is False, "a large table: no default popup"
+
+
+def test_b1_hover_two_bars_reads_the_popup_text_and_leaving_hides_it(tmp_path: Path) -> None:
+    controller = ux85._controller(tmp_path)
+    ux85._build_report(controller, choose=False)  # a Default column chart "by region" (Region / Sales)
+    win = ux85._Win(controller)
+    try:
+        controller.selectVisual("")
+        win.settle(0.4)
+        labels = [row["label"] for row in controller.visualSeries("by region")]
+        assert sorted(labels) == ux85.REGIONS
+        assert _popup_text(win) is None
+        for region in ("East", "West"):
+            win.hover(win.column_point("chartCard_by region", labels.index(region), len(labels)))
+            assert _popup_text(win) == f"Region: {region}\nSales: {_fmt(_sum(3, lambda r, g=region: r[0] == g))}"
+            assert not win.popup_open("tooltipPopup"), "the Default popup is not the Report page popup"
+            _shot(win, f"b1_default_{region.lower()}")
+        assert controller.selectedCrossFiltersForVisual("by region") == [], "a hover is not a click"
+        _away(win)
+        assert _popup_text(win) is None, "gone when the pointer leaves"
+    finally:
+        win.close()
+
+
+def test_b1_a_line_point_and_a_pie_slice_show_the_default_popup(tmp_path: Path) -> None:
+    controller = ux85._controller(tmp_path)
+    _chart_report(controller)
+    win = ux85._Win(controller)
+    try:
+        win.settle(0.5)
+        labels = [row["label"] for row in controller.visualSeries("line by region")]
+        win.hover(_plot_point(win, "chartCard_line by region", labels.index("South"), len(labels)))
+        assert _popup_text(win) == f"Region: South\nSales: {_fmt(_sum(3, lambda r: r[0] == 'South'))}"
+        _shot(win, "b1_default_line")
+        _away(win)
+        assert _popup_text(win) is None
+        win.hover(_pie_point(win, "chartCard_pie by region", "West", controller.visualSeries("pie by region")))
+        assert _popup_text(win) == f"Region: West\nSales: {_fmt(_sum(3, lambda r: r[0] == 'West'))}"
+        _shot(win, "b1_default_pie")
+        _away(win)
+    finally:
+        win.close()
+
+
+def test_b1_a_report_page_tooltip_chart_keeps_its_page_and_shows_no_default_popup(tmp_path: Path) -> None:
+    controller = ux85._controller(tmp_path)
+    ux85._build_report(controller)  # "by region" shows the Report page "Tip"
+    win = ux85._Win(controller)
+    try:
+        controller.selectVisual("")
+        win.settle(0.4)
+        labels = [row["label"] for row in controller.visualSeries("by region")]
+        win.hover(win.column_point("chartCard_by region", labels.index("East"), len(labels)))
+        assert win.popup_open("tooltipPopup")
+        assert _popup_text(win) is None
+    finally:
+        win.close()

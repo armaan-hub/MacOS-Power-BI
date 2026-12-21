@@ -10410,6 +10410,55 @@ class StudioController(QObject):
             self._report_filter_context_cache.clear()
         return {**empty, "ok": True, "pageName": str(tooltip_page.get("name", "")), "width": width, "height": height, "visuals": out}
 
+    @Slot(str, str, result="QVariantMap")
+    def defaultTooltipContent(self, visual_title: str, label: str) -> dict[str, Any]:  # noqa: N802
+        """UX9.4 B1 (OI-096): the text of the Default hover popup of a column / bar / line / area / pie / donut data point.
+
+        {"ok": bool, "rows": [{"name", "value"}]}: the first row is the category field name and the hovered category, then one row per
+        value field with its value as the data label shows it (the measure's number format when it has one, else the plain label rule).
+        With a Legend the rows are "<value field> (<legend value>)". The exact Power BI layout is NEEDS-PBI-CHECK. A large table, a
+        point that is not in the series, or another visual type gives ok False (no popup)."""
+        none: dict[str, Any] = {"ok": False, "rows": []}
+        page = self._active_page()
+        visual = next((item for item in (page.get("visuals", []) if page else [])
+                       if isinstance(item, dict) and item.get("title") == visual_title), None)
+        if visual is None or str(visual.get("type", "")) not in tooltip_pages.DEFAULT_TOOLTIP_TYPES or self._store_tables_loaded():
+            return none
+        row = next((item for item in self._generate_dynamic_visual_series(visual_title) if str(item.get("label", "")) == str(label)), None)
+        if row is None:
+            return none
+        fields = visual.get("fields", {}) if isinstance(visual.get("fields"), dict) else {}
+        found = self._cross_filter_source_of(visual_title)
+        category_name = found[1][1] if found and found[1] else ""
+        if not category_name:
+            axis_well = "Legend" if visual.get("type") in {"pie", "donut"} and fields.get("Legend") else "X-axis"
+            category_name = _visual_field_column((fields.get(axis_well) or [""])[0])
+        value_well = fields.get("Y-axis") or fields.get("Values") or []
+        value_names = []
+        for binding in value_well:
+            column = _visual_field_column(binding)
+            value_names.append(_visual_measure_name(column) or column)
+
+        def _text(item: dict[str, Any]) -> str:
+            text = item.get("text")
+            return str(text) if text is not None else _format_report_number(Decimal(repr(float(item.get("value") or 0))))
+
+        rows: list[dict[str, str]] = [{"name": category_name or "Category", "value": str(row.get("label", ""))}]
+        segments = row.get("segments")
+        several_fields = len(value_names) >= 2 and not fields.get("Legend")
+        if isinstance(segments, list) and segments:
+            for index, segment in enumerate(segments):
+                if segment.get("empty"):
+                    continue
+                if several_fields:
+                    name = str(segment.get("label", "")) or (value_names[index] if index < len(value_names) else "")
+                else:
+                    name = f"{value_names[0] if value_names else 'Value'} ({segment.get('label', '')})"
+                rows.append({"name": name, "value": _text(segment)})
+        else:
+            rows.append({"name": value_names[0] if value_names else "Value", "value": _text(row)})
+        return {"ok": True, "rows": rows}
+
     @Slot(result=bool)
     def beginReportPageCapture(self) -> bool:  # noqa: N802
         if self._current_view != "Report" or self._report_page_capture_state is not None:
