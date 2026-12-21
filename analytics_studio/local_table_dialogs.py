@@ -6775,9 +6775,15 @@ class TransformDataDialog(QDialog):
                 entry["menu_button_popup"] = True
             return entry
 
-        def extra(entry: dict[str, Any]) -> dict[str, Any]:
-            """Mark a ribbon entry that gives way first on a narrow ribbon (see _relayout_ribbon_page)."""
+        def extra(entry: dict[str, Any], first: bool = False) -> dict[str, Any]:
+            """Mark a ribbon entry that gives way first on a narrow ribbon (see _relayout_ribbon_page).
+
+            ``first``: the entry gives way before every other extra of its group (UX9.3 r3), alone in the More menu,
+            so the older buttons of the group stay in place at the widths where only this one does not fit.
+            """
             entry["extra"] = True
+            if first:
+                entry["overflow_first"] = True
             return entry
 
         def action(
@@ -7427,8 +7433,8 @@ class TransformDataDialog(QDialog):
                     size="small",
                     slot=(0, 3, 1, 1),
                     width=132,
-                )),
-            ], "office", {"more_slot": (1, 1, 1, 1)}),
+                ), first=True),
+            ], "office", {"more_slot": (1, 1, 1, 1), "first_more_slot": (0, 3, 1, 1)}),
         ]
 
         self.advanced_editor_button = QToolButton(self)
@@ -7788,8 +7794,15 @@ class TransformDataDialog(QDialog):
                 more_menu = QMenu(more_button)
                 self._wire_member_menu(more_menu, extra_buttons)
                 more_button.setMenu(more_menu)
+                more_button.pq_menu_all = more_menu
+                more_button.pq_menu_first = None
+                first_buttons = [(member, entry) for member, entry in extra_buttons if entry.get("overflow_first")]
+                if first_buttons and len(first_buttons) < len(extra_buttons):
+                    more_button.pq_menu_first = QMenu(more_button)
+                    self._wire_member_menu(more_button.pq_menu_first, first_buttons)
                 more_button.setFixedSize(self._fit_ribbon_button_size(more_button, QSize(0, 23)))
                 more_button.pq_slot = group_options.get("more_slot", (2, 0, 1, 1))
+                more_button.pq_first_slot = group_options.get("first_more_slot", more_button.pq_slot)
             group_layout.addLayout(grid)
             group_layout.addStretch(1)
             caption = QLabel(title, group)
@@ -7822,6 +7835,8 @@ class TransformDataDialog(QDialog):
                     "collapsed": collapsed_button,
                     "separator": separator,
                     "extras": [member for member, _entry in extra_buttons],
+                    "first": [member for member, entry in extra_buttons if entry.get("overflow_first")],
+                    "slots": {member: tuple(entry.get("slot") or (0, 0, 1, 1)) for member, entry in extra_buttons},
                     "more": more_button,
                     "grid": grid,
                     "fold": fold,
@@ -8042,23 +8057,41 @@ class TransformDataDialog(QDialog):
         margins = row.contentsMargins()
         fixed = margins.left() + margins.right() + 2
 
-        def group_width(item: dict[str, Any], extras_shown: bool) -> int:
+        def group_width(item: dict[str, Any], level: int) -> int:
             # UX7.3 r2: "extra" buttons leave a group first; the group is measured with or without them.
+            # level 0: all shown; 1 (UX9.3 r3): only the "first" extras leave, alone in the More menu; 2: all leave.
+            first = item["first"]
             for member in item["extras"]:
-                member.setVisible(extras_shown)
+                if member in first:
+                    # a button that left is parked outside the group (hidden), so only its More menu entry shows it
+                    if level == 0 and member.parent() is not item["group"]:
+                        member.setParent(item["group"])
+                        item["grid"].addWidget(member, *item["slots"][member])
+                        member.show()
+                    elif level > 0 and member.parent() is item["group"]:
+                        item["grid"].removeWidget(member)
+                        member.hide()
+                        member.setParent(item["group"].parentWidget())
+                else:
+                    member.setVisible(level < 2)
             more = item["more"]
             if more is not None:
-                if extras_shown and more.parent() is not None:
+                use_first = level == 1 and more.pq_menu_first is not None
+                slot = more.pq_first_slot if use_first else more.pq_slot
+                if (level == 0 or getattr(more, "pq_placed", None) != slot) and more.parent() is not None:
                     item["grid"].removeWidget(more)
                     more.hide()
                     more.setParent(None)
-                elif not extras_shown and more.parent() is None:
+                    more.pq_placed = None
+                if level > 0 and more.parent() is None:
+                    more.setMenu(more.pq_menu_first if use_first else more.pq_menu_all)
                     more.setParent(item["group"])
                     more.setMinimumSize(0, 0)
                     more.setMaximumSize(16777215, 16777215)
                     more.ensurePolished()
                     more.setFixedSize(self._fit_ribbon_button_size(more, QSize(0, 23)))  # sized under the group's style
-                    item["grid"].addWidget(more, *more.pq_slot)
+                    item["grid"].addWidget(more, *slot)
+                    more.pq_placed = slot
                     more.show()
             item["grid"].invalidate()
             item["group"].layout().invalidate()
@@ -8066,7 +8099,7 @@ class TransformDataDialog(QDialog):
             separator_width = separator.sizeHint().width() if separator is not None else 0
             return item["group"].sizeHint().width() + separator_width
 
-        full_widths = [group_width(item, True) for item in items]
+        full_widths = [group_width(item, 0) for item in items]
         collapsed_widths: list[int] = []
         for item in items:
             separator = item["separator"]
@@ -8077,7 +8110,11 @@ class TransformDataDialog(QDialog):
             if total <= available:
                 break
             if items[index]["extras"]:
-                narrower = group_width(items[index], False)
+                levels = (1, 2) if items[index]["first"] and items[index]["more"].pq_menu_first is not None else (2,)
+                for level in levels:
+                    narrower = group_width(items[index], level)
+                    if total - (full_widths[index] - narrower) <= available:
+                        break
                 total -= full_widths[index] - narrower
                 full_widths[index] = narrower
         collapsed_indexes: set[int] = set()
