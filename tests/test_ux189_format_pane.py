@@ -48,11 +48,11 @@ def test_column_chart_groups_tabs_and_toggles(tmp_path: Path) -> None:
 
     groups = controller.activeVisualPropertyGroups
     assert [g["tab"] for g in groups] == [
-        "Visual", "Visual", "Visual", "Visual", "Visual", "Visual",
+        "Visual", "Visual", "Visual", "Visual", "Visual", "Visual", "Visual",
         "General", "General", "General", "General"
     ]
     assert [g["name"] for g in groups] == [
-        "X-axis", "Y-axis", "Gridlines", "Colors", "Data labels", "Legend",
+        "X-axis", "Y-axis", "Gridlines", "Colors", "Data labels", "Legend", "Tooltips",
         "Properties", "Title", "Effects > Background", "Effects > Visual border"
     ]
     toggles = {g["name"]: (g["toggleKey"], g["toggleValue"]) for g in groups}
