@@ -1539,3 +1539,8 @@ Open: OI-094, OI-101, OI-113 (UX8 SHOULDs, see OPEN_ITEMS.md); check list /Users
 ## 13.262 UX9.1 12 user journeys D59-D70, expected values first (2026-12-21, iteration 575)
 Tools, tests and docs only, no gate. user-12 8/12, core-58 58/58 (100 %), core-N 66/70 (94.3 %); FAIL D60 (report), D64 (report / project), D66 (model), D70 (report), all app defects; app fixes 0, expectation changes 1 (summary line test). Commits a0c0a1ce (A, before any run) 35ab3571 3dc62d87.
 Open: J-D60, J-D64, J-D66, J-D70, OI-116, OI-117, OI-118 (NEEDS-PBI-CHECK), OI-119.
+
+## 13.263 UX9.2 report canvas: the UX9.1 report / model FAILs and OI-094, OI-093, OI-113, OI-084, OI-110 (2026-12-21, iteration 576)
+Full gate PASS (second run; first run failed two registry tests, fixed in e3fb964b). user-12 12/12 (was 8/12), core-58 58/58 (100 %), core-N 70/70 (100 %); app fixes 4 journeys (D60, D64, D66, D70) + 5 items, user_expect.py unchanged, 5 existing tests adapted and listed apart. Commits 17101f0a faa38fa4 b6eb1da3 fd0dbe6c 53325e3d 59478bc4 931ca1e5 5f721976 07aa94ff d9ad0b73 f004cc2f e3fb964b.
+Open: OI-116, OI-120, OI-121 and OI-122 (NEEDS-PBI-CHECK), OI-123.
+
