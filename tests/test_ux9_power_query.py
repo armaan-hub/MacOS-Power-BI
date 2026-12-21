@@ -116,6 +116,18 @@ def test_invoke_function_on_a_column_adds_the_results(app) -> None:
     bar = dialog.formula_bar.text()
     assert "unavailable" not in dialog.formula_bar.placeholderText() and dialog.formula_bar.isEnabled()
     assert "Table.AddColumn" in bar and "DoublePlusOne([Qty])" in bar
+    from analytics_studio.local_table_dialogs import PowerQueryMEditorDialog
+
+    advanced = PowerQueryMEditorDialog(
+        dialog._source_candidate, dialog._steps, dialog._query_name, dialog,
+        step_names=dialog._step_names_for(dialog._steps), source_column_types=_real_types(dialog),
+        query_functions=dialog._query_functions,
+    )
+    try:
+        text = advanced.editor.toPlainText()
+    finally:
+        advanced.reject()
+    assert "Table.AddColumn" in text and "DoublePlusOne([Qty])" in text  # the Advanced Editor shows the step too
     dialog.grab().save(str(SHOTS / "invoke_function_applied.png"))
     dialog.reject()
 
