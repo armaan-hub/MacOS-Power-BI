@@ -771,6 +771,8 @@ _VISUAL_FIELD_AGGREGATIONS = {
     "count": "Count",
     "average": "Average",
 }
+# UX9.2 B2 (OI-093): the extra aggregations a matrix Values field can take (the app's own labels, NEEDS-PBI-CHECK wording)
+_MATRIX_EXTRA_AGGREGATIONS = {"min": "Min", "max": "Max", "distinctcount": "Distinct count"}
 _MODEL_COLUMN_SUMMARIZATIONS = {"auto", "sum", "average", "count"}
 _NUMERIC_MODEL_COLUMN_TYPES = {"whole_number", "decimal_number"}
 # COLFMT1: steps that only choose or drop rows (names in them do not change any column).
@@ -4375,6 +4377,8 @@ class StudioController(QObject):
         ):
             return ""
         key = str(visual.get("field_aggregations", {}).get(field_name, "sum")).casefold()
+        if visual.get("type") == "matrix" and key in _MATRIX_EXTRA_AGGREGATIONS:
+            return _MATRIX_EXTRA_AGGREGATIONS[key]
         return _VISUAL_FIELD_AGGREGATIONS.get(key, "Sum")
 
     @Property("QVariantList", notify=stateChanged)
@@ -7387,9 +7391,11 @@ class StudioController(QObject):
         for value_field in value_fields:
             measure_name = _visual_measure_name(value_field)
             aggregation = str(visual.get("field_aggregations", {}).get(value_field, "sum")).casefold()
-            if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
+            if aggregation not in _VISUAL_FIELD_AGGREGATIONS and aggregation not in _MATRIX_EXTRA_AGGREGATIONS:
                 aggregation = "sum"
             grouped: defaultdict[tuple[tuple[Any, ...], tuple[Any, ...]], Decimal | None] = defaultdict(Decimal)
+            extremes: dict[tuple[tuple[Any, ...], tuple[Any, ...]], Decimal] = {}  # UX9.2 B2: Min / Max over the rows of each cell and total
+            distinct_members: defaultdict[tuple[tuple[Any, ...], tuple[Any, ...]], set[Any]] = defaultdict(set)
             counts: defaultdict[tuple[tuple[Any, ...], tuple[Any, ...]], int] = defaultdict(int)
             errors: dict[tuple[tuple[Any, ...], tuple[Any, ...]], str] = {}
             raw_values_by_cell: dict[
@@ -7410,6 +7416,20 @@ class StudioController(QObject):
                         for key in keys:
                             errors[key] = "Error"
                         continue
+                    if aggregation == "distinctcount":
+                        if raw_value is None or raw_value == "":
+                            continue
+                        for key in keys:
+                            distinct_members[key].add(cell_key(raw_value))
+                        continue
+                    if aggregation in {"min", "max"}:
+                        amount = _report_number(raw_value)
+                        if amount is None:
+                            continue
+                        for key in keys:
+                            if key not in extremes or (amount < extremes[key] if aggregation == "min" else amount > extremes[key]):
+                                extremes[key] = amount
+                        continue
                     if aggregation == "count":
                         if raw_value is None or raw_value == "":
                             continue
@@ -7421,6 +7441,10 @@ class StudioController(QObject):
                     for key in keys:
                         grouped[key] += amount
                         counts[key] += 1
+            if not measure_name and aggregation in {"min", "max"}:
+                grouped = defaultdict(Decimal, extremes)
+            elif not measure_name and aggregation == "distinctcount":
+                grouped = defaultdict(Decimal, {key: Decimal(len(members)) for key, members in distinct_members.items()})
             if measure_name:
                 for key, (row_raw_values, column_raw_values) in raw_values_by_cell.items():
                     if date_members is not None:  # the group's own days, not the group label
@@ -7516,7 +7540,7 @@ class StudioController(QObject):
                     values.append("")
                 elif grouped_cells[data_key] is None:
                     values.append("")
-                elif not measure_name and aggregation == "count":
+                elif not measure_name and aggregation in {"count", "distinctcount"}:
                     values.append(f"{int(grouped_cells[data_key]):,}")
                 else:
                     values.append(_format_report_number(grouped_cells[data_key], self._measure_format(measure_name) if measure_name else None))
@@ -23900,15 +23924,17 @@ class StudioController(QObject):
         if _visual_measure_name(field_name) is not None:
             self._set_status("DAX measures are already evaluated values and cannot be re-aggregated.")
             return
-        key = aggregation.strip().casefold()
-        if key not in _VISUAL_FIELD_AGGREGATIONS:
-            self._set_status("Choose Sum, Count, or Average for this field.")
-            return
+        key = aggregation.strip().casefold().replace(" ", "")
         page = self._active_page()
         visual = next((
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == self._selected_visual
         ), None)
+        matrix_values = visual is not None and visual.get("type") == "matrix" and well_name == "Values"
+        if key not in _VISUAL_FIELD_AGGREGATIONS and not (matrix_values and key in _MATRIX_EXTRA_AGGREGATIONS):
+            self._set_status("Choose Sum, Count, or Average for this field." if not matrix_values
+                             else "Choose Sum, Count, Average, Min, Max, or Distinct count for this field.")
+            return
         allowed_well = (
             well_name in {"Y-axis", "Column Y-axis", "Line Y-axis"}
             or (

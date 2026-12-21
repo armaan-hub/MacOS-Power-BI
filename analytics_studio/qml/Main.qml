@@ -5725,7 +5725,7 @@ ApplicationWindow {
                                                                                 ? visual.field_aggregations[fieldName] || "sum"
                                                                                 : "sum"
                                                                         )
-                                                                        aggregationLabel = aggregation.charAt(0).toUpperCase() + aggregation.slice(1)
+                                                                        aggregationLabel = aggregation === "distinctcount" ? "Distinct count" : aggregation.charAt(0).toUpperCase() + aggregation.slice(1)
                                                                     }
                                                                     text: aggregationLabel
                                                                     font.pixelSize: ThemeTokens.smallSize  // OI-091: the same size as the field label, so "Average" / "Count" read whole
@@ -5755,7 +5755,8 @@ ApplicationWindow {
                                                                         visualAggregationMenu.visualName = selected
                                                                         visualAggregationMenu.wellName = visualWellDelegate.wellName
                                                                         visualAggregationMenu.fieldName = fieldName
-                                                                        visualAggregationMenu.aggregation = aggregation.charAt(0).toUpperCase() + aggregation.slice(1)
+                                                                        visualAggregationMenu.aggregation = aggregation === "distinctcount" ? "Distinct count" : aggregation.charAt(0).toUpperCase() + aggregation.slice(1)
+                                                                        visualAggregationMenu.isMatrix = !!visual && visual.type === "matrix"
                                                                         visualAggregationMenu.targetButton = visualAggregationButton
                                                                         visualAggregationMenu.popup()
                                                                     }
@@ -5907,6 +5908,7 @@ ApplicationWindow {
                                         property string wellName: ""
                                         property string fieldName: ""
                                         property string aggregation: "Sum"
+                                        property bool isMatrix: false
                                         property var targetButton: null
                                         MenuItem {
                                             text: "Sum"
@@ -5925,6 +5927,33 @@ ApplicationWindow {
                                             checkable: true
                                             checked: visualAggregationMenu.aggregation === "Average"
                                             onTriggered: visualAggregationMenu.chooseAggregation("Average")
+                                        }
+                                        MenuItem {
+                                            objectName: "visualAggregationMin"
+                                            text: "Min"
+                                            visible: visualAggregationMenu.isMatrix
+                                            height: visible ? implicitHeight : 0
+                                            checkable: true
+                                            checked: visualAggregationMenu.aggregation === "Min"
+                                            onTriggered: visualAggregationMenu.chooseAggregation("Min")
+                                        }
+                                        MenuItem {
+                                            objectName: "visualAggregationMax"
+                                            text: "Max"
+                                            visible: visualAggregationMenu.isMatrix
+                                            height: visible ? implicitHeight : 0
+                                            checkable: true
+                                            checked: visualAggregationMenu.aggregation === "Max"
+                                            onTriggered: visualAggregationMenu.chooseAggregation("Max")
+                                        }
+                                        MenuItem {
+                                            objectName: "visualAggregationDistinctcount"
+                                            text: "Distinct count"
+                                            visible: visualAggregationMenu.isMatrix
+                                            height: visible ? implicitHeight : 0
+                                            checkable: true
+                                            checked: visualAggregationMenu.aggregation === "Distinct count"
+                                            onTriggered: visualAggregationMenu.chooseAggregation("Distinct count")
                                         }
                                         function chooseAggregation(value) {
                                             mainWindow.studioController.set_field_aggregation(
