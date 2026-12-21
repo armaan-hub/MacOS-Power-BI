@@ -905,7 +905,7 @@ def test_narrow_add_column_keeps_the_old_buttons_and_lists_the_new_ones_under_mo
         mores = [b for b in page.findChildren(QToolButton, "powerQueryRibbonMoreButton") if b.isVisible()]
         assert mores
         listed = {a.text() for b in mores for a in b.menu().actions()}
-        # UX8.3 B: Duration added; UX9.3 B1: Invoke Custom Function gives way first in General, its own More menu (expectation changes; the old buttons stay visible)
+        # UX8.3 B: Duration added; UX9.3 B1: Invoke Custom Function sits in the From Date and Number group, so it joins that More menu (expectation change; the old buttons stay visible)
         assert listed == {"Standard", "Statistics", "Scientific", "Information", "Trigonometry", "Duration", "Invoke Custom Function"}
         assert not any(_visible(page, name) for name in NEW_ADD_COLUMN_BUTTONS)
         # the More menu runs the same command menus (Standard > Multiply is the real action of the real button)

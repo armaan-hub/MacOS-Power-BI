@@ -7300,7 +7300,6 @@ class TransformDataDialog(QDialog):
                 ),
                 command("Duplicate Column", "duplicate_column", "Copy a column under a new name.", size="medium", slot=(0, 3, 3, 1)),
                 action("Manage Functions", "Create and reuse safe typed scalar M functions in custom-column formulas.", self._manage_query_functions, object_name="managePowerQueryFunctionsButton", size="medium", slot=(0, 4, 3, 1)),
-                extra(action("Invoke Custom Function", "Call a saved function on each row: pick the function, then a column or a value for its parameter.", self._open_invoke_custom_function_dialog, object_name="powerQueryInvokeCustomFunctionButton", size="medium", slot=(0, 5, 3, 1))),
             ], "office"),
             ("From Text", [
                 command("Merge Columns", "merge_columns", "Combine the selected columns in the order they were selected.", size="medium", slot=(0, 0, 3, 1)),
@@ -7407,6 +7406,15 @@ class TransformDataDialog(QDialog):
                     slot=(0, 2, 1, 1),
                     menu_items=self._column_command_menu_items("scientific", add_column=True),
                     menu_state=self._column_command_menu_state,
+                )),
+                extra(action(
+                    "Invoke Custom Function",
+                    "Call a saved function on each row: pick the function, then a column or a value for its parameter.",
+                    self._open_invoke_custom_function_dialog,
+                    object_name="powerQueryInvokeCustomFunctionButton",
+                    size="small",
+                    slot=(0, 3, 1, 1),
+                    width=132,
                 )),
             ], "office", {"more_slot": (1, 1, 1, 1)}),
         ]
@@ -8156,6 +8164,7 @@ class TransformDataDialog(QDialog):
             "managePowerQueryParametersButton": "math_symbols",
             "powerQueryManageParametersViewButton": "math_symbols",
             "managePowerQueryFunctionsButton": "code",
+            "powerQueryInvokeCustomFunctionButton": "code",
             "openPowerQueryMEditorHomeButton": "code",
             "openPowerQueryMEditorButton": "code",
             "powerQueryAppendQueriesButton": "table_multiple",
