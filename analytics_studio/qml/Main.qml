@@ -525,6 +525,115 @@ ApplicationWindow {
         drillThroughMenu.popup(sceneX, sceneY)
     }
 
+    // UX8.5: hovering a bar / column of a chart with a Report page tooltip shows that page, filtered to the hovered category, after a short delay
+    property string tooltipHoverVisual: ""
+    property string tooltipHoverLabel: ""
+    property real tooltipHoverX: 0
+    property real tooltipHoverY: 0
+    function tooltipHoverAt(visualName, label, sceneX, sceneY) {
+        const sameBar = tooltipHoverVisual === visualName && tooltipHoverLabel === label
+        tooltipHoverVisual = visualName
+        tooltipHoverLabel = label
+        tooltipHoverX = sceneX
+        tooltipHoverY = sceneY
+        if (sameBar && tooltipPopup.opened)
+            return
+        if (!sameBar && tooltipPopup.opened)
+            tooltipPopup.close()  // moving to another bar: the old page goes, the new one shows after the delay
+        tooltipDelay.restart()
+    }
+    function tooltipHoverEnd() {
+        tooltipDelay.stop()
+        tooltipHoverVisual = ""
+        tooltipHoverLabel = ""
+        tooltipPopup.close()
+    }
+    Timer {
+        id: tooltipDelay
+        objectName: "tooltipDelay"
+        interval: 300
+        onTriggered: {
+            if (mainWindow.tooltipHoverVisual === "")
+                return
+            tooltipPopup.content = mainWindow.studioController.tooltipPageContent(mainWindow.tooltipHoverVisual, mainWindow.tooltipHoverLabel)
+            if (tooltipPopup.content.ok || String(tooltipPopup.content.message) !== "") {
+                tooltipPopup.label = mainWindow.tooltipHoverLabel
+                tooltipPopup.open()
+            }
+        }
+    }
+    Popup {
+        id: tooltipPopup
+        objectName: "tooltipPopup"
+        parent: Overlay.overlay
+        modal: false
+        focus: false
+        closePolicy: Popup.NoAutoClose
+        padding: 6
+        property var content: ({ ok: false, message: "", pageName: "", width: 0, height: 0, visuals: [] })
+        property string label: ""
+        readonly property var items: content.visuals || []
+        readonly property real extentRight: Math.max(1, items.reduce(function(m, v) { return Math.max(m, Number(v.x) + Number(v.width)) }, 1))
+        readonly property real extentBottom: Math.max(1, items.reduce(function(m, v) { return Math.max(m, Number(v.y) + Number(v.height)) }, 1))
+        readonly property real pageWidth: Math.max(160, Number(content.width) || 320)
+        readonly property real pageHeight: Math.max(80, Number(content.height) || 240)
+        readonly property real fit: Math.min(1, pageWidth / extentRight, pageHeight / extentBottom)
+        x: Math.max(4, Math.min(mainWindow.width - width - 4, mainWindow.tooltipHoverX + 14))
+        y: Math.max(4, Math.min(mainWindow.height - height - 4, mainWindow.tooltipHoverY + 14))
+        width: (content.ok ? pageWidth : 300) + 12
+        height: (content.ok ? pageHeight : messageText.implicitHeight + 12) + 12
+        background: Rectangle { color: "#ffffff"; border.color: "#aab0b4"; radius: 4 }
+        contentItem: Item {
+            Text {
+                id: messageText
+                objectName: "tooltipPopupMessage"
+                visible: !tooltipPopup.content.ok
+                anchors.fill: parent
+                text: String(tooltipPopup.content.message || "")
+                wrapMode: Text.WordWrap
+                color: "#303030"
+                font.pixelSize: ThemeTokens.smallSize
+            }
+            Item {
+                id: tooltipCanvas
+                objectName: "tooltipPopupCanvas"
+                visible: tooltipPopup.content.ok
+                anchors.fill: parent
+                clip: true
+                Repeater {
+                    model: tooltipPopup.items
+                    delegate: Item {
+                        required property var modelData
+                        x: Number(modelData.x) * tooltipPopup.fit
+                        y: Number(modelData.y) * tooltipPopup.fit
+                        width: Number(modelData.width)
+                        height: Number(modelData.height)
+                        scale: tooltipPopup.fit
+                        transformOrigin: Item.TopLeft
+                        CardVisual {
+                            objectName: "tooltipCard_" + String(modelData.title)
+                            visible: modelData.cardData !== undefined
+                            anchors.fill: parent
+                            title: String(modelData.title)
+                            visualName: String(modelData.title)
+                            cardData: modelData.cardData !== undefined ? modelData.cardData : ({ label: "", value: "", aggregation: "", highlight_value: "", has_highlights: false })
+                            valueColor: modelData.color ? String(modelData.color) : "#0078D4"
+                        }
+                        ChartCard {
+                            objectName: "tooltipChart_" + String(modelData.title)
+                            visible: modelData.series !== undefined
+                            anchors.fill: parent
+                            title: String(modelData.title)
+                            visualName: "tooltip:" + String(modelData.title)
+                            chartType: String(modelData.type)
+                            series: modelData.series !== undefined ? modelData.series : []
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Menu {
         id: drillThroughMenu
         objectName: "drillThroughMenu"
@@ -2596,6 +2705,17 @@ ApplicationWindow {
                                                     }
 
                                                     filterOnCategory: true
+
+                                                    // UX8.5: a Report page tooltip (the Default tooltip: tooltipPageId is empty)
+                                                    tooltipPageId: {
+                                                        const pagesNow = mainWindow.studioController.pages
+                                                        return modelData.tooltip_type === "Report page" && pagesNow
+                                                            ? mainWindow.studioController.visualTooltipPageId(String(modelData.title)) : ""
+                                                    }
+                                                    onTooltipHover: function(label, sceneX, sceneY) {
+                                                        mainWindow.tooltipHoverAt(String(modelData.title), label, sceneX, sceneY)
+                                                    }
+                                                    onTooltipLeave: mainWindow.tooltipHoverEnd()
 
                                                     onCategoryRequested: function(label) {
                                                         mainWindow.studioController.toggle_cross_filter(String(modelData.title), label)
@@ -5518,6 +5638,58 @@ ApplicationWindow {
                                             }
                                         }
                                     }
+                                    RowLayout {
+                                        objectName: "pageTooltipRow"
+                                        visible: !mainWindow.studioController.selectedVisual
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: visible ? 24 : 0
+                                        Layout.leftMargin: 7
+                                        Layout.rightMargin: 17
+                                        Text { Layout.fillWidth: true; text: "Tooltip page"; color: "#303030"; font.pixelSize: ThemeTokens.smallSize }
+                                        Item {
+                                            id: tooltipPageSwitch
+                                            objectName: "pageTooltipSwitch"
+                                            readonly property bool on: Boolean((mainWindow.studioController.activePageTooltip || {}).enabled)
+                                            Layout.preferredWidth: 30
+                                            Layout.preferredHeight: 16
+                                            Accessible.name: "Tooltip page; " + (on ? "on" : "off")
+                                            Accessible.role: Accessible.CheckBox
+                                            Accessible.checked: on
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                radius: 9
+                                                color: tooltipPageSwitch.on ? "#107c71" : "#ffffff"
+                                                border.color: tooltipPageSwitch.on ? "#107c71" : "#aab0b4"
+                                                border.width: 1
+                                                Rectangle {
+                                                    width: 10
+                                                    height: 10
+                                                    anchors.left: tooltipPageSwitch.on ? undefined : parent.left
+                                                    anchors.right: tooltipPageSwitch.on ? parent.right : undefined
+                                                    anchors.leftMargin: 2
+                                                    anchors.rightMargin: 2
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    radius: 5
+                                                    color: tooltipPageSwitch.on ? "#ffffff" : "#737b80"
+                                                }
+                                                Text {
+                                                    anchors.left: tooltipPageSwitch.on ? parent.left : undefined
+                                                    anchors.right: tooltipPageSwitch.on ? undefined : parent.right
+                                                    anchors.leftMargin: 4
+                                                    anchors.rightMargin: 3
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: tooltipPageSwitch.on ? "On" : "Off"
+                                                    color: tooltipPageSwitch.on ? "#ffffff" : "#4b5155"
+                                                    font.pixelSize: ThemeTokens.smallSize
+                                                    font.weight: Font.DemiBold
+                                                }
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                onClicked: mainWindow.studioController.setPageTooltip(!tooltipPageSwitch.on)
+                                            }
+                                        }
+                                    }
                                     Text {
                                         Layout.fillWidth: true
                                         Layout.leftMargin: 7
@@ -6702,7 +6874,7 @@ ApplicationWindow {
                             Text {
                                 id: pageLabel
                                 anchors.fill: parent
-                                text: String(modelData.name)
+                                text: String(modelData.name) + (modelData.tooltip ? " (tooltip)" : "")  // UX8.5: ours: a tooltip page is marked in the tabs
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                                 color: modelData.hidden ? "#5f6d78" : "#3d4c59"

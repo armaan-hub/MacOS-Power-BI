@@ -65,7 +65,7 @@ from analytics_studio.project import (
     source_path_for_save,
     validate_project,
 )
-from analytics_studio import analytics_lines, drill, drill_through
+from analytics_studio import analytics_lines, drill, drill_through, tooltip_pages
 from analytics_studio.data_sources import DATA_SOURCE_CATALOG
 from analytics_studio.file_import import (
     IMPORT_RULES_CURRENT,
@@ -4157,7 +4157,8 @@ class StudioController(QObject):
     @Property("QVariantList", notify=stateChanged)
     def pages(self) -> list[dict[str, str]]:
         return [
-            {"id": str(page["id"]), "name": str(page["name"]), "hidden": bool(page.get("hidden", False))}
+            {"id": str(page["id"]), "name": str(page["name"]), "hidden": bool(page.get("hidden", False)),
+             "tooltip": tooltip_pages.is_tooltip_page(page)}  # UX8.5: the page tabs mark a tooltip page
             for page in self._project["report"]["pages"]
         ]
 
@@ -4468,6 +4469,8 @@ class StudioController(QObject):
                     ],
                 },
             ]
+            if v_type in tooltip_pages.TOOLTIP_VISUAL_TYPES:
+                visual_tab_groups.append(self._tooltip_group(visual))
 
             general_tab_groups = [
                 {
@@ -9977,6 +9980,119 @@ class StudioController(QObject):
             self.selectVisual(saved)
         self.stateChanged.emit()
         return True
+
+    # --- UX8.5: report page tooltips (page type saved on the page, chart choice saved on the visual; the hover filter is never saved) ---
+    def _tooltip_group(self, visual: dict[str, Any]) -> dict[str, object]:
+        """The Tooltips card of a column / bar chart in the Format pane: Type (Default / Report page) and Page."""
+        pages = self._project["report"]["pages"]
+        names = [item["name"] for item in tooltip_pages.tooltip_pages(pages)]
+        chosen = next((item["name"] for item in tooltip_pages.tooltip_pages(pages) if item["id"] == visual.get("tooltip_page")), "")
+        properties: list[dict[str, object]] = [
+            {"key": "tooltip_type", "label": "Type", "type": "choice",
+             "value": str(visual.get("tooltip_type", tooltip_pages.TOOLTIP_TYPE_DEFAULT)), "options": list(tooltip_pages.TOOLTIP_TYPES)},
+        ]
+        if visual.get("tooltip_type", tooltip_pages.TOOLTIP_TYPE_DEFAULT) == tooltip_pages.TOOLTIP_TYPE_PAGE:
+            properties.append({"key": "tooltip_page", "label": "Page", "type": "choice", "value": chosen, "options": names})
+        return {"tab": "Visual", "name": "Tooltips", "toggleKey": None, "toggleValue": False, "properties": properties}
+
+    @Property("QVariantMap", notify=stateChanged)
+    def activePageTooltip(self) -> dict[str, Any]:  # noqa: N802
+        """The Tooltip page setup of the active page for the page setup section of the Visualizations pane."""
+        page = self._active_page()
+        width, height = tooltip_pages.size_of(page)
+        return {"enabled": tooltip_pages.is_tooltip_page(page), "width": width, "height": height}
+
+    @Slot(bool)
+    def setPageTooltip(self, enabled: bool) -> None:  # noqa: N802
+        """Turn the active page into a tooltip page (a small canvas) or back into a normal page."""
+        page = self._active_page()
+        if page is None or tooltip_pages.is_tooltip_page(page) == bool(enabled):
+            return
+        if enabled:
+            page["tooltipPage"] = {"width": tooltip_pages.DEFAULT_WIDTH, "height": tooltip_pages.DEFAULT_HEIGHT}
+            self._set_status(f"{page.get('name', 'This page')} is a tooltip page now")
+        else:
+            page.pop("tooltipPage", None)
+            self._set_status(f"{page.get('name', 'This page')} is a normal page again")
+        self._dirty = True
+        self.stateChanged.emit()
+
+    @Slot(str, result=str)
+    def visualTooltipPageId(self, visual_name: str) -> str:  # noqa: N802
+        """The tooltip page a chart of the active page shows on hover ('' for the Default tooltip)."""
+        page = self._active_page()
+        visual = next((item for item in (page.get("visuals", []) if page else [])
+                       if isinstance(item, dict) and item.get("title") == visual_name), None)
+        return tooltip_pages.visual_page_id(visual, self._project["report"]["pages"])
+
+    def _tooltip_filters(self, source_page: dict[str, Any], source_title: str) -> list[dict[str, Any]]:
+        """The source visual's own filters and the source page's filters and slicer / click selections (not the hovered visual's own click)."""
+        carried = [deepcopy(item) for item in source_page.get("filters", []) if isinstance(item, dict)]
+        carried.extend(
+            {key: item[key] for key in item if key != "visual_name"}
+            for item in source_page.get("visual_filters", [])
+            if isinstance(item, dict) and item.get("visual_name") == source_title
+        )
+        for title, selected in self._cross_filters.items():
+            if title == source_title or not isinstance(selected, list) or not selected:
+                continue
+            found = self._cross_filter_source_of(title)
+            binding = found[1] if found else None
+            if binding is not None:
+                carried.append(drill_through.value_filter(binding[0], binding[1], [str(value) for value in selected]))
+        return carried
+
+    @Slot(str, str, result="QVariantMap")
+    def tooltipPageContent(self, visual_title: str, label: str) -> dict[str, Any]:  # noqa: N802
+        """What the hover popup of a chart with a Report page tooltip shows for the data point `label`.
+
+        {"ok": bool, "message": str, "pageName", "width", "height", "visuals": [{"title", "type", "x", "y", "width", "height",
+        "cardData" (cards) or "series" (charts)}]}. The values are the tooltip page's own visuals computed with the filter of the
+        hovered category plus the source visual's filters, by the same code as the page itself. A large table says why it is empty.
+        """
+        empty: dict[str, Any] = {"ok": False, "message": "", "pageName": "", "width": 0, "height": 0, "visuals": []}
+        source_page = self._active_page()
+        pages = self._project["report"]["pages"]
+        source = next((item for item in (source_page.get("visuals", []) if source_page else [])
+                       if isinstance(item, dict) and item.get("title") == visual_title), None)
+        page_id = tooltip_pages.visual_page_id(source, pages)
+        if source_page is None or not page_id:
+            return empty
+        tooltip_page = next(page for page in pages if page.get("id") == page_id)
+        if self._store_tables_loaded():  # a large table: the refusal in words, never silent
+            return {**empty, "message": self._large_data_refusal("A report page tooltip"), "pageName": str(tooltip_page.get("name", ""))}
+        point = self._drill_point(visual_title, label)
+        if point is None:
+            return {**empty, "message": "This data point has no field to filter the tooltip page by."}
+        table_id, column, values = point
+        carried = self._tooltip_filters(source_page, visual_title)
+        saved = (self._active_page_id, self._drill_through, self._cross_filters, self._cross_filter_sources)
+        width, height = tooltip_pages.size_of(tooltip_page)
+        out: list[dict[str, Any]] = []
+        self._cross_filters = {}
+        self._cross_filter_sources = {}
+        self._active_page_id = page_id
+        self._drill_through = {  # the same filter source as a running drill through, shown only while the popup is built
+            "project_id": id(self._project), "target_page_id": page_id,
+            "table_id": table_id, "column": column, "values": values, "carried": carried,
+        }
+        self._report_filter_context_cache.clear()
+        try:
+            for visual in tooltip_page.get("visuals", []):
+                if not isinstance(visual, dict):
+                    continue
+                entry: dict[str, Any] = {key: visual.get(key) for key in ("title", "type", "x", "y", "width", "height", "color")}
+                kind = str(visual.get("type", ""))
+                title = str(visual.get("title", ""))
+                if kind in {"card", "multiRowCard"}:
+                    entry["cardData"] = self.visualCardData(title)
+                elif kind in {"column", "bar", "line", "area", "stackedColumn", "stackedBar", "pie", "donut", "funnel"}:
+                    entry["series"] = self.visualSeries(title)
+                out.append(entry)
+        finally:
+            self._active_page_id, self._drill_through, self._cross_filters, self._cross_filter_sources = saved
+            self._report_filter_context_cache.clear()
+        return {**empty, "ok": True, "pageName": str(tooltip_page.get("name", "")), "width": width, "height": height, "visuals": out}
 
     @Slot(result=bool)
     def beginReportPageCapture(self) -> bool:  # noqa: N802
@@ -23661,6 +23777,22 @@ class StudioController(QObject):
             if normalized not in {"top", "bottom"}:
                 self._set_status("Choose a legend position of top or bottom.")
                 return
+        elif property_key in {"tooltip_type", "tooltip_page"}:  # UX8.5: report page tooltips
+            if visual.get("type") not in tooltip_pages.TOOLTIP_VISUAL_TYPES:
+                self._set_status("This visual has no tooltip setting yet.")
+                return
+            normalized = str(value)
+            if property_key == "tooltip_type":
+                if normalized not in tooltip_pages.TOOLTIP_TYPES:
+                    self._set_status("Choose a tooltip type of Default or Report page.")
+                    return
+            else:
+                chosen = next((item for item in tooltip_pages.tooltip_pages(self._project["report"]["pages"])
+                               if normalized in {item["name"], item["id"]}), None)
+                if chosen is None:
+                    self._set_status("Choose one of the tooltip pages (turn on Tooltip page in a page's setup first).")
+                    return
+                normalized = chosen["id"]
         elif property_key in {"sort_by", "sort_order"}:  # UX4.6: Sort axis in the visual header
             normalized = str(value)
             if normalized not in (_SORT_BY_CHOICES if property_key == "sort_by" else _SORT_ORDER_CHOICES):

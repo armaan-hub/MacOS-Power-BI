@@ -112,7 +112,40 @@ Rectangle {
     signal contextRequested(string label, real sceneX, real sceneY)  // UX7.7: right click on a data point
     property bool clickIsRight: false
     property point clickScenePoint: Qt.point(0, 0)
+    // UX8.5: a chart with a Report page tooltip: hovering finds the same data point as a click; no selection, no menu
+    property string tooltipPageId: ""
+    property bool hoverProbe: false
+    property string hoverLabel: ""
+    signal tooltipHover(string label, real sceneX, real sceneY)
+    signal tooltipLeave()
+    function hoverMove(mx, my) {
+        hoverProbe = true
+        hoverFound = false
+        hitTest(mx, my)
+        hoverProbe = false
+        if (hoverFound) {
+            const scene = root.mapToItem(null, mx, my)
+            hoverLabel = hoverFoundLabel
+            root.tooltipHover(hoverFoundLabel, scene.x, scene.y)
+        } else if (hoverLabel !== "") {
+            hoverLeft()
+        }
+    }
+    function hoverLeft() {
+        if (hoverLabel === "" && !hoverProbe)
+            return
+        hoverLabel = ""
+        root.tooltipLeave()
+    }
+    property bool hoverFound: false
+    property string hoverFoundLabel: ""
+
     function pointHit(label) {
+        if (hoverProbe) {
+            hoverFound = true
+            hoverFoundLabel = String(label)
+            return
+        }
         if (clickIsRight)
             root.contextRequested(String(label), clickScenePoint.x, clickScenePoint.y)
         else
@@ -4090,295 +4123,308 @@ Rectangle {
         }
     }
 
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: function(mouse) {
-            root.clickIsRight = mouse.button === Qt.RightButton  // UX7.7: a right click finds the same data point, then opens the Drill through menu
-            root.clickScenePoint = root.mapToItem(null, mouse.x, mouse.y)
-            if (!root.requestSelection(mouse.modifiers))
-                return
-            if (!root.filterOnCategory || (root.chartType === "scatter"
-                    ? !(root.scatterPoints || []).length
-                    : root.chartType === "filledMap" || root.chartType === "shapeMap"
-                        ? !(root.shapeRegions || []).length
-                    : root.chartType === "map"
-                        ? !(root.mapPoints || []).length
-                        : (!root.series || root.series.length === 0)))
-                return
-            const point = chart.mapFromItem(root, mouse.x, mouse.y)
-            const values = root.series
-            let index = -1
-            if (root.signedStackPath()) {
-                index = root.signedStackIndex(point.x, point.y, chart.width, chart.height)  // CLICK2
-            } else if (root.chartType === "filledMap" || root.chartType === "shapeMap") {
-                const layout = root.shapeMapLayout(root.shapeRegions || [], chart.width, chart.height)
-                for (let i = layout.regions.length - 1; i >= 0; --i) {
-                    const region = layout.regions[i]
-                    if (region.matched && root.pointInRegion(point.x, point.y, region)) {
-                        root.pointHit(region.filterValue)
-                        return
-                    }
-                }
-                return
-            } else if (root.chartType === "map") {
-                const layout = root.mapLayout(root.mapPoints || [], chart.width, chart.height)
-                let nearest = null
-                let nearestDistance = 400
-                for (let i = 0; i < layout.points.length; ++i) {
-                    const candidate = layout.points[i]
-                    const dx = point.x - candidate.x
-                    const dy = point.y - candidate.y
-                    const distance = dx * dx + dy * dy
-                    if (distance < nearestDistance) {
-                        nearest = candidate
-                        nearestDistance = distance
-                    }
-                }
-                if (nearest)
-                    root.pointHit(nearest.label)
-                return
-            } else if (root.chartType === "kpi") {
-                const trend = (root.kpiData || {}).trend || []
-                if (!trend.length || point.y < chart.height * 0.40)
+    // UX8.5: the hit test the click and the hover share: the data point under (mx, my) in this card -> pointHit(label)
+    function hitTest(mx, my) {
+        if (!root.filterOnCategory || (root.chartType === "scatter"
+                ? !(root.scatterPoints || []).length
+                : root.chartType === "filledMap" || root.chartType === "shapeMap"
+                    ? !(root.shapeRegions || []).length
+                : root.chartType === "map"
+                    ? !(root.mapPoints || []).length
+                    : (!root.series || root.series.length === 0)))
+            return
+        const point = chart.mapFromItem(root, mx, my)
+        const values = root.series
+        let index = -1
+        if (root.signedStackPath()) {
+            index = root.signedStackIndex(point.x, point.y, chart.width, chart.height)  // CLICK2
+        } else if (root.chartType === "filledMap" || root.chartType === "shapeMap") {
+            const layout = root.shapeMapLayout(root.shapeRegions || [], chart.width, chart.height)
+            for (let i = layout.regions.length - 1; i >= 0; --i) {
+                const region = layout.regions[i]
+                if (region.matched && root.pointInRegion(point.x, point.y, region)) {
+                    root.pointHit(region.filterValue)
                     return
-                const plotLeft = 14
-                const plotRight = chart.width - 14
-                index = trend.length === 1 ? 0 : Math.round(
-                    Math.max(0, Math.min(1, (point.x - plotLeft) / Math.max(1, plotRight - plotLeft))) * (trend.length - 1)
-                )
-                if (index >= 0 && index < trend.length)
-                    root.pointHit(String(trend[index].label || ""))
+                }
+            }
+            return
+        } else if (root.chartType === "map") {
+            const layout = root.mapLayout(root.mapPoints || [], chart.width, chart.height)
+            let nearest = null
+            let nearestDistance = 400
+            for (let i = 0; i < layout.points.length; ++i) {
+                const candidate = layout.points[i]
+                const dx = point.x - candidate.x
+                const dy = point.y - candidate.y
+                const distance = dx * dx + dy * dy
+                if (distance < nearestDistance) {
+                    nearest = candidate
+                    nearestDistance = distance
+                }
+            }
+            if (nearest)
+                root.pointHit(nearest.label)
+            return
+        } else if (root.chartType === "kpi") {
+            const trend = (root.kpiData || {}).trend || []
+            if (!trend.length || point.y < chart.height * 0.40)
                 return
-            } else if (root.chartType === "scatter") {
-                const layout = root.scatterLayout(root.scatterPoints || [], chart.width, chart.height)
-                let nearest = null
-                let nearestDistance = 100
-                for (let i = 0; i < layout.points.length; ++i) {
-                    const candidate = layout.points[i]
-                    const dx = point.x - candidate.x
-                    const dy = point.y - candidate.y
-                    const distance = dx * dx + dy * dy
-                    if (distance < nearestDistance) {
-                        nearest = candidate
-                        nearestDistance = distance
-                    }
+            const plotLeft = 14
+            const plotRight = chart.width - 14
+            index = trend.length === 1 ? 0 : Math.round(
+                Math.max(0, Math.min(1, (point.x - plotLeft) / Math.max(1, plotRight - plotLeft))) * (trend.length - 1)
+            )
+            if (index >= 0 && index < trend.length)
+                root.pointHit(String(trend[index].label || ""))
+            return
+        } else if (root.chartType === "scatter") {
+            const layout = root.scatterLayout(root.scatterPoints || [], chart.width, chart.height)
+            let nearest = null
+            let nearestDistance = 100
+            for (let i = 0; i < layout.points.length; ++i) {
+                const candidate = layout.points[i]
+                const dx = point.x - candidate.x
+                const dy = point.y - candidate.y
+                const distance = dx * dx + dy * dy
+                if (distance < nearestDistance) {
+                    nearest = candidate
+                    nearestDistance = distance
                 }
-                if (nearest)
-                    root.pointHit(nearest.label)
-                return
-            } else if (root.chartType === "treemap") {
-                const plotLeft = 38
-                const plotTop = root.chartPadTop()  // UX7.4: the same top as the paint (a legend row pushes it down)
-                const plotWidth = Math.max(12, chart.width - plotLeft - 8)
-                const plotHeight = Math.max(12, chart.height - plotTop - 25)
-                const tiles = root.treemapLayout(values, plotLeft, plotTop, plotWidth, plotHeight)
-                for (let i = 0; i < tiles.length; ++i) {
-                    const tile = tiles[i]
-                    if (point.x >= tile.x && point.x <= tile.x + tile.width
-                            && point.y >= tile.y && point.y <= tile.y + tile.height) {
-                        root.pointHit(tile.label)
-                        return
-                    }
+            }
+            if (nearest)
+                root.pointHit(nearest.label)
+            return
+        } else if (root.chartType === "treemap") {
+            const plotLeft = 38
+            const plotTop = root.chartPadTop()  // UX7.4: the same top as the paint (a legend row pushes it down)
+            const plotWidth = Math.max(12, chart.width - plotLeft - 8)
+            const plotHeight = Math.max(12, chart.height - plotTop - 25)
+            const tiles = root.treemapLayout(values, plotLeft, plotTop, plotWidth, plotHeight)
+            for (let i = 0; i < tiles.length; ++i) {
+                const tile = tiles[i]
+                if (point.x >= tile.x && point.x <= tile.x + tile.width
+                        && point.y >= tile.y && point.y <= tile.y + tile.height) {
+                    root.pointHit(tile.label)
+                    return
                 }
-                return
-            } else if (root.chartType === "pie" || root.chartType === "donut") {
-                const label = root.pieCategoryAt(point.x, point.y, chart.width, chart.height)
-                if (label)
-                    root.pointHit(label)
-                return
-            } else if (root.chartType === "funnel") {
-                const plotLeft = 38
-                const plotWidth = Math.max(12, chart.width - 46)
-                const plotTop = 9
-                const plotHeight = Math.max(12, chart.height - 34)
-                const step = plotHeight / values.length
-                const segmentHeight = Math.max(5, step * 0.76)
-                if (point.y >= plotTop && point.y < plotTop + plotHeight) {
-                    const candidate = Math.floor((point.y - plotTop) / step)
-                    if (candidate >= 0 && candidate < values.length) {
-                        const segmentTop = plotTop + candidate * step + (step - segmentHeight) / 2
-                        if (point.y >= segmentTop && point.y <= segmentTop + segmentHeight) {
-                            let maxValue = 0
-                            for (let i = 0; i < values.length; ++i)
-                                maxValue = Math.max(maxValue, Number(values[i].value) || 0)
-                            maxValue = maxValue || 1
-                            const current = Math.max(0, Number(values[candidate].value) || 0)
-                            const previous = candidate === 0
-                                    ? current
-                                    : Math.max(0, Number(values[candidate - 1].value) || 0)
-                            const topWidth = plotWidth * previous / maxValue
-                            const bottomWidth = plotWidth * current / maxValue
-                            const fraction = (point.y - segmentTop) / segmentHeight
-                            const widthAtPoint = topWidth + (bottomWidth - topWidth) * fraction
-                            const left = plotLeft + (plotWidth - widthAtPoint) / 2
-                            if (point.x >= left && point.x <= left + widthAtPoint)
-                                index = candidate
-                        }
-                    }
-                }
-            } else if (root.chartType === "ribbon") {
-                const plotLeft = 38
-                const plotWidth = Math.max(12, chart.width - plotLeft - 8)
-                const plotTop = root.showLegend
-                        ? Math.max(27, root.showDataLabels ? 20 : 0)
-                        : (root.showDataLabels ? 20 : 9)
-                const plotHeight = Math.max(12, chart.height - plotTop - 25)
-                if (point.x >= plotLeft && point.x < plotLeft + plotWidth
-                        && point.y >= plotTop && point.y < plotTop + plotHeight)
-                    index = Math.floor((point.x - plotLeft) / (plotWidth / values.length))
-            } else if (root.chartType === "waterfall") {
-                const plotLeft = 38
-                const plotWidth = Math.max(12, chart.width - plotLeft - 8)
-                const plotTop = root.chartPadTop()  // UX7.4: the same top as the paint (a legend row pushes it down)
-                const plotHeight = Math.max(12, chart.height - plotTop - 25)
-                if (point.x >= plotLeft && point.x < plotLeft + plotWidth
-                        && point.y >= plotTop && point.y < plotTop + plotHeight) {
-                    const step = plotWidth / (values.length + 1)  // UX3.4: the Total bar takes the last slot
-                    const candidate = Math.floor((point.x - plotLeft) / step)
-                    const barWidth = Math.max(5, step * 0.56)
-                    const x = plotLeft + candidate * step + (step - barWidth) / 2
-                    const model = root.waterfallModel(values)
-                    const span = model.axis.max - model.axis.min > 0 ? model.axis.max - model.axis.min : 1
-                    const yFor = function(value) {
-                        return plotTop + plotHeight * (model.axis.max - value) / span
-                    }
-                    if (candidate >= 0 && candidate < values.length
-                            && point.x >= x && point.x <= x + barWidth) {
-                        const top = yFor(Math.max(model.starts[candidate], model.ends[candidate]))
-                        const bottom = yFor(Math.min(model.starts[candidate], model.ends[candidate]))
-                        if (point.y >= top && point.y <= bottom)
-                            index = candidate
-                    }
-                }
-            } else if (root.isStackedArea()) {
-                const plotLeft = 38
-                const plotWidth = Math.max(12, chart.width - plotLeft - 8)
-                const plotTop = root.showLegend ? Math.max(27, root.showDataLabels ? 20 : 0) : (root.showDataLabels ? 20 : 9)
-                const plotHeight = Math.max(12, chart.height - plotTop - 25)
-                if (point.x >= plotLeft && point.x < plotLeft + plotWidth
-                        && point.y >= plotTop && point.y < plotTop + plotHeight) {
-                    const step = plotWidth / values.length
-                    const candidate = Math.floor((point.x - plotLeft) / step)
-                    let maxValue = 0
-                    for (let i = 0; i < values.length; ++i)
-                        maxValue = Math.max(maxValue, Number(values[i].value) || 0)
-                    const total = Number(values[candidate] ? values[candidate].value : 0) || 0
-                    const top = root.isHundredPercent()
-                            ? plotTop
-                            : plotTop + plotHeight - plotHeight * total / (maxValue || 1)
-                    if (candidate >= 0 && candidate < values.length && point.y >= top)
-                        index = candidate
-                }
-            } else if (root.chartType === "stackedBar" || root.chartType === "bar100") {
-                const plotLeft = root.sideBarPadLeft(chart.width)  // AXIS2: same left as the paint
-                const plotWidth = Math.max(12, chart.width - plotLeft - 8)
-                const plotTop = root.showLegend ? Math.max(27, root.showDataLabels ? 20 : 0) : (root.showDataLabels ? 20 : 9)
-                const plotHeight = Math.max(1, chart.height - plotTop - 25)
-                const step = plotHeight / values.length
-                if (point.y >= plotTop && point.y < plotTop + plotHeight) {
-                    const candidate = Math.floor((point.y - plotTop) / step)
-                    if (candidate >= 0 && candidate < values.length) {
-                        const y = plotTop + candidate * step + step * 0.18
-                        const barHeight = Math.max(3, step * 0.64)
-                        let total = 0
-                        const segments = values[candidate].segments || []
-                        for (let i = 0; i < segments.length; ++i)
-                            total += Math.max(0, Number(segments[i].value) || 0)
-                        const maxValue = root.stackedScaleMax(values)  // UX3.3: the paint's nice scale
-                        const barWidth = plotWidth * (root.isHundredPercent() ? 1 : total / (maxValue || 1))
-                        if (point.y >= y && point.y <= y + barHeight
-                                && point.x >= plotLeft && point.x <= plotLeft + barWidth)
-                            index = candidate
-                    }
-                }
-            } else if (root.chartType === "stackedColumn" || root.chartType === "column100" || (root.chartType === "lineStackedColumn" && (root.series || []).length > 0 && Boolean((root.series[0] || {}).segments))) {
-                const plotLeft = 38
-                const plotWidth = Math.max(12, chart.width - plotLeft - 8)
-                const plotTop = root.showLegend ? Math.max(27, root.showDataLabels ? 20 : 0) : (root.showDataLabels ? 20 : 9)
-                const plotHeight = Math.max(12, chart.height - plotTop - 25)
-                if (point.x >= plotLeft && point.x < plotLeft + plotWidth
-                        && point.y >= plotTop && point.y < plotTop + plotHeight) {
-                    const step = plotWidth / values.length
-                    const candidate = Math.floor((point.x - plotLeft) / step)
-                    if (candidate >= 0 && candidate < values.length) {
-                        const barWidth = Math.max(5, step * 0.56)
-                        const x = plotLeft + candidate * step + (step - barWidth) / 2
+            }
+            return
+        } else if (root.chartType === "pie" || root.chartType === "donut") {
+            const label = root.pieCategoryAt(point.x, point.y, chart.width, chart.height)
+            if (label)
+                root.pointHit(label)
+            return
+        } else if (root.chartType === "funnel") {
+            const plotLeft = 38
+            const plotWidth = Math.max(12, chart.width - 46)
+            const plotTop = 9
+            const plotHeight = Math.max(12, chart.height - 34)
+            const step = plotHeight / values.length
+            const segmentHeight = Math.max(5, step * 0.76)
+            if (point.y >= plotTop && point.y < plotTop + plotHeight) {
+                const candidate = Math.floor((point.y - plotTop) / step)
+                if (candidate >= 0 && candidate < values.length) {
+                    const segmentTop = plotTop + candidate * step + (step - segmentHeight) / 2
+                    if (point.y >= segmentTop && point.y <= segmentTop + segmentHeight) {
                         let maxValue = 0
                         for (let i = 0; i < values.length; ++i)
                             maxValue = Math.max(maxValue, Number(values[i].value) || 0)
-                        if (root.stackedAxisType())
-                            maxValue = root.stackedScaleMax(values)  // UX3.3: the paint's nice scale
-                        const barHeight = plotHeight * (root.isHundredPercent()
-                                ? 1
-                                : (Number(values[candidate].value) || 0) / (maxValue || 1))
-                        const barTop = plotTop + plotHeight - barHeight
-                        if (point.x >= x && point.x <= x + barWidth
-                                && point.y >= barTop && point.y <= plotTop + plotHeight)
+                        maxValue = maxValue || 1
+                        const current = Math.max(0, Number(values[candidate].value) || 0)
+                        const previous = candidate === 0
+                                ? current
+                                : Math.max(0, Number(values[candidate - 1].value) || 0)
+                        const topWidth = plotWidth * previous / maxValue
+                        const bottomWidth = plotWidth * current / maxValue
+                        const fraction = (point.y - segmentTop) / segmentHeight
+                        const widthAtPoint = topWidth + (bottomWidth - topWidth) * fraction
+                        const left = plotLeft + (plotWidth - widthAtPoint) / 2
+                        if (point.x >= left && point.x <= left + widthAtPoint)
                             index = candidate
                     }
                 }
-            } else if (root.chartType === "bar") {
-                // FMT2 clip fix: the same padding as the paint (left, right, top and bottom)
-                const plotLeft = root.sideBarPadLeft(chart.width)  // AXIS2: same left as the paint
-                const plotWidth = Math.max(12, chart.width - plotLeft - root.barPadRight(root.series || [], chart.width))
-                const plotTop = root.chartPadTop()
-                const plotHeight = Math.max(12, chart.height - plotTop - root.barPadBottom())
-                // CLICK1: (1) a point inside a painted bar rectangle selects the topmost (last painted) bar it is in;
-                // (2) otherwise the row band rule: a bar between the zero line and bar end, a bar under 6 px gets a 6 px area.
-                const step = plotHeight / values.length
-                const ticks = root.computeValueTicks("bar", values, root.lineSeries || [])
+            }
+        } else if (root.chartType === "ribbon") {
+            const plotLeft = 38
+            const plotWidth = Math.max(12, chart.width - plotLeft - 8)
+            const plotTop = root.showLegend
+                    ? Math.max(27, root.showDataLabels ? 20 : 0)
+                    : (root.showDataLabels ? 20 : 9)
+            const plotHeight = Math.max(12, chart.height - plotTop - 25)
+            if (point.x >= plotLeft && point.x < plotLeft + plotWidth
+                    && point.y >= plotTop && point.y < plotTop + plotHeight)
+                index = Math.floor((point.x - plotLeft) / (plotWidth / values.length))
+        } else if (root.chartType === "waterfall") {
+            const plotLeft = 38
+            const plotWidth = Math.max(12, chart.width - plotLeft - 8)
+            const plotTop = root.chartPadTop()  // UX7.4: the same top as the paint (a legend row pushes it down)
+            const plotHeight = Math.max(12, chart.height - plotTop - 25)
+            if (point.x >= plotLeft && point.x < plotLeft + plotWidth
+                    && point.y >= plotTop && point.y < plotTop + plotHeight) {
+                const step = plotWidth / (values.length + 1)  // UX3.4: the Total bar takes the last slot
+                const candidate = Math.floor((point.x - plotLeft) / step)
+                const barWidth = Math.max(5, step * 0.56)
+                const x = plotLeft + candidate * step + (step - barWidth) / 2
+                const model = root.waterfallModel(values)
+                const span = model.axis.max - model.axis.min > 0 ? model.axis.max - model.axis.min : 1
+                const yFor = function(value) {
+                    return plotTop + plotHeight * (model.axis.max - value) / span
+                }
+                if (candidate >= 0 && candidate < values.length
+                        && point.x >= x && point.x <= x + barWidth) {
+                    const top = yFor(Math.max(model.starts[candidate], model.ends[candidate]))
+                    const bottom = yFor(Math.min(model.starts[candidate], model.ends[candidate]))
+                    if (point.y >= top && point.y <= bottom)
+                        index = candidate
+                }
+            }
+        } else if (root.isStackedArea()) {
+            const plotLeft = 38
+            const plotWidth = Math.max(12, chart.width - plotLeft - 8)
+            const plotTop = root.showLegend ? Math.max(27, root.showDataLabels ? 20 : 0) : (root.showDataLabels ? 20 : 9)
+            const plotHeight = Math.max(12, chart.height - plotTop - 25)
+            if (point.x >= plotLeft && point.x < plotLeft + plotWidth
+                    && point.y >= plotTop && point.y < plotTop + plotHeight) {
+                const step = plotWidth / values.length
+                const candidate = Math.floor((point.x - plotLeft) / step)
                 let maxValue = 0
                 for (let i = 0; i < values.length; ++i)
                     maxValue = Math.max(maxValue, Number(values[i].value) || 0)
-                let zeroFrac = 0
-                if (ticks.length > 0) {
-                    const scale = root.zeroAndSpan(ticks)
-                    maxValue = scale.span
-                    zeroFrac = scale.zeroFrac
-                }
-                const barH = Math.max(3, step * 0.58)  // same as the paint
-                // the paint can run a little past the plot bottom, so painted rectangles are tested without the plot gate
-                for (let i = values.length - 1; i >= 0; --i) {
-                    const rect = root.barRect(Number(values[i].value) || 0, plotLeft, plotWidth, zeroFrac, maxValue)
-                    const rectTop = plotTop + i * step + step * 0.2  // same as the paint
-                    if (point.x >= rect.x && point.x < rect.x + rect.w
-                            && point.y >= rectTop && point.y < rectTop + barH) {  // fillRect covers [x, x+w) and [y, y+h)
-                        index = i
-                        break
-                    }
-                }
-                if (index < 0 && point.x >= plotLeft && point.x < plotLeft + plotWidth
-                        && point.y >= plotTop && point.y < plotTop + plotHeight) {
-                    const candidate = Math.floor((point.y - plotTop) / step)
-                    if (candidate >= 0 && candidate < values.length) {
-                        const rect = root.barRect(Number(values[candidate].value) || 0, plotLeft, plotWidth, zeroFrac, maxValue)
-                        let start = rect.x
-                        let end = rect.x + rect.w
-                        if (end - start < 6) {
-                            const middle = (start + end) / 2
-                            start = middle - 3
-                            end = middle + 3
-                        }
-                        if (point.x >= start && point.x <= end)
-                            index = candidate
-                    }
-                }
-            } else {
-                // CLICK1: column, line, area and combo use the paint's padding (value-axis family); others keep 38 / 9 / 25
-                const family = root.isValueAxisFamily()
-                const plotLeft = family ? root.paintPadLeft(chart.width) : 38
-                const plotWidth = family ? Math.max(12, chart.width - plotLeft - root.comboPadRight()) : Math.max(1, chart.width - 46)
-                const plotTop = family ? root.chartPadTop() : 9
-                const plotHeight = family ? Math.max(12, chart.height - plotTop - root.paintPadBottom())
-                    : Math.max(1, chart.height - 34)
-                if (point.x >= plotLeft && point.x < plotLeft + plotWidth
-                        && point.y >= plotTop && point.y < plotTop + plotHeight)
-                    index = Math.floor((point.x - plotLeft) / (plotWidth / values.length))
+                const total = Number(values[candidate] ? values[candidate].value : 0) || 0
+                const top = root.isHundredPercent()
+                        ? plotTop
+                        : plotTop + plotHeight - plotHeight * total / (maxValue || 1)
+                if (candidate >= 0 && candidate < values.length && point.y >= top)
+                    index = candidate
             }
-            if (index >= 0 && index < values.length)
-                root.pointHit(String(values[index].label || ""))
+        } else if (root.chartType === "stackedBar" || root.chartType === "bar100") {
+            const plotLeft = root.sideBarPadLeft(chart.width)  // AXIS2: same left as the paint
+            const plotWidth = Math.max(12, chart.width - plotLeft - 8)
+            const plotTop = root.showLegend ? Math.max(27, root.showDataLabels ? 20 : 0) : (root.showDataLabels ? 20 : 9)
+            const plotHeight = Math.max(1, chart.height - plotTop - 25)
+            const step = plotHeight / values.length
+            if (point.y >= plotTop && point.y < plotTop + plotHeight) {
+                const candidate = Math.floor((point.y - plotTop) / step)
+                if (candidate >= 0 && candidate < values.length) {
+                    const y = plotTop + candidate * step + step * 0.18
+                    const barHeight = Math.max(3, step * 0.64)
+                    let total = 0
+                    const segments = values[candidate].segments || []
+                    for (let i = 0; i < segments.length; ++i)
+                        total += Math.max(0, Number(segments[i].value) || 0)
+                    const maxValue = root.stackedScaleMax(values)  // UX3.3: the paint's nice scale
+                    const barWidth = plotWidth * (root.isHundredPercent() ? 1 : total / (maxValue || 1))
+                    if (point.y >= y && point.y <= y + barHeight
+                            && point.x >= plotLeft && point.x <= plotLeft + barWidth)
+                        index = candidate
+                }
+            }
+        } else if (root.chartType === "stackedColumn" || root.chartType === "column100" || (root.chartType === "lineStackedColumn" && (root.series || []).length > 0 && Boolean((root.series[0] || {}).segments))) {
+            const plotLeft = 38
+            const plotWidth = Math.max(12, chart.width - plotLeft - 8)
+            const plotTop = root.showLegend ? Math.max(27, root.showDataLabels ? 20 : 0) : (root.showDataLabels ? 20 : 9)
+            const plotHeight = Math.max(12, chart.height - plotTop - 25)
+            if (point.x >= plotLeft && point.x < plotLeft + plotWidth
+                    && point.y >= plotTop && point.y < plotTop + plotHeight) {
+                const step = plotWidth / values.length
+                const candidate = Math.floor((point.x - plotLeft) / step)
+                if (candidate >= 0 && candidate < values.length) {
+                    const barWidth = Math.max(5, step * 0.56)
+                    const x = plotLeft + candidate * step + (step - barWidth) / 2
+                    let maxValue = 0
+                    for (let i = 0; i < values.length; ++i)
+                        maxValue = Math.max(maxValue, Number(values[i].value) || 0)
+                    if (root.stackedAxisType())
+                        maxValue = root.stackedScaleMax(values)  // UX3.3: the paint's nice scale
+                    const barHeight = plotHeight * (root.isHundredPercent()
+                            ? 1
+                            : (Number(values[candidate].value) || 0) / (maxValue || 1))
+                    const barTop = plotTop + plotHeight - barHeight
+                    if (point.x >= x && point.x <= x + barWidth
+                            && point.y >= barTop && point.y <= plotTop + plotHeight)
+                        index = candidate
+                }
+            }
+        } else if (root.chartType === "bar") {
+            // FMT2 clip fix: the same padding as the paint (left, right, top and bottom)
+            const plotLeft = root.sideBarPadLeft(chart.width)  // AXIS2: same left as the paint
+            const plotWidth = Math.max(12, chart.width - plotLeft - root.barPadRight(root.series || [], chart.width))
+            const plotTop = root.chartPadTop()
+            const plotHeight = Math.max(12, chart.height - plotTop - root.barPadBottom())
+            // CLICK1: (1) a point inside a painted bar rectangle selects the topmost (last painted) bar it is in;
+            // (2) otherwise the row band rule: a bar between the zero line and bar end, a bar under 6 px gets a 6 px area.
+            const step = plotHeight / values.length
+            const ticks = root.computeValueTicks("bar", values, root.lineSeries || [])
+            let maxValue = 0
+            for (let i = 0; i < values.length; ++i)
+                maxValue = Math.max(maxValue, Number(values[i].value) || 0)
+            let zeroFrac = 0
+            if (ticks.length > 0) {
+                const scale = root.zeroAndSpan(ticks)
+                maxValue = scale.span
+                zeroFrac = scale.zeroFrac
+            }
+            const barH = Math.max(3, step * 0.58)  // same as the paint
+            // the paint can run a little past the plot bottom, so painted rectangles are tested without the plot gate
+            for (let i = values.length - 1; i >= 0; --i) {
+                const rect = root.barRect(Number(values[i].value) || 0, plotLeft, plotWidth, zeroFrac, maxValue)
+                const rectTop = plotTop + i * step + step * 0.2  // same as the paint
+                if (point.x >= rect.x && point.x < rect.x + rect.w
+                        && point.y >= rectTop && point.y < rectTop + barH) {  // fillRect covers [x, x+w) and [y, y+h)
+                    index = i
+                    break
+                }
+            }
+            if (index < 0 && point.x >= plotLeft && point.x < plotLeft + plotWidth
+                    && point.y >= plotTop && point.y < plotTop + plotHeight) {
+                const candidate = Math.floor((point.y - plotTop) / step)
+                if (candidate >= 0 && candidate < values.length) {
+                    const rect = root.barRect(Number(values[candidate].value) || 0, plotLeft, plotWidth, zeroFrac, maxValue)
+                    let start = rect.x
+                    let end = rect.x + rect.w
+                    if (end - start < 6) {
+                        const middle = (start + end) / 2
+                        start = middle - 3
+                        end = middle + 3
+                    }
+                    if (point.x >= start && point.x <= end)
+                        index = candidate
+                }
+            }
+        } else {
+            // CLICK1: column, line, area and combo use the paint's padding (value-axis family); others keep 38 / 9 / 25
+            const family = root.isValueAxisFamily()
+            const plotLeft = family ? root.paintPadLeft(chart.width) : 38
+            const plotWidth = family ? Math.max(12, chart.width - plotLeft - root.comboPadRight()) : Math.max(1, chart.width - 46)
+            const plotTop = family ? root.chartPadTop() : 9
+            const plotHeight = family ? Math.max(12, chart.height - plotTop - root.paintPadBottom())
+                : Math.max(1, chart.height - 34)
+            if (point.x >= plotLeft && point.x < plotLeft + plotWidth
+                    && point.y >= plotTop && point.y < plotTop + plotHeight)
+                index = Math.floor((point.x - plotLeft) / (plotWidth / values.length))
         }
+        if (index >= 0 && index < values.length)
+            root.pointHit(String(values[index].label || ""))
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        hoverEnabled: root.tooltipPageId !== ""
+        onClicked: function(mouse) {
+            root.clickIsRight = mouse.button === Qt.RightButton  // UX7.7: a right click finds the same data point, then opens the Drill through menu
+            root.clickScenePoint = root.mapToItem(null, mouse.x, mouse.y)
+            root.hoverProbe = false
+            if (!root.requestSelection(mouse.modifiers))
+                return
+            root.hitTest(mouse.x, mouse.y)
+        }
+        onPositionChanged: function(mouse) {
+            if (root.tooltipPageId === "")
+                return
+            root.hoverMove(mouse.x, mouse.y)
+        }
+        onExited: root.hoverLeft()
     }
 
     onSeriesChanged: chart.requestPaint()

@@ -13,7 +13,7 @@ import tempfile
 from typing import Any
 from uuid import uuid4
 
-from analytics_studio import analytics_lines, drill_through
+from analytics_studio import analytics_lines, drill_through, tooltip_pages
 
 
 FORMAT_ID = "com.analytics-studio.project"
@@ -1617,6 +1617,9 @@ def validate_project(value: Any) -> dict[str, Any]:
                 lines_problem = analytics_lines.validate_lines(visual["analyticsLines"])
                 if lines_problem:
                     raise ProjectFileError(lines_problem)
+            tooltip_visual_problem = tooltip_pages.validate_visual(visual)  # UX8.5: report page tooltips
+            if tooltip_visual_problem:
+                raise ProjectFileError(tooltip_visual_problem)
             if "sort_by" in visual and visual["sort_by"] not in {"value", "category", "field"}:
                 raise ProjectFileError("Report visual sort_by must be value, category or field.")
             if "sort_field" in visual and (not isinstance(visual["sort_field"], str) or not visual["sort_field"]):
@@ -1646,6 +1649,10 @@ def validate_project(value: Any) -> dict[str, Any]:
             drill_through_problem = drill_through.validate(page["drillThrough"])
             if drill_through_problem:
                 raise ProjectFileError(drill_through_problem)
+        if "tooltipPage" in page:  # UX8.5: a page without the key is a normal page
+            tooltip_problem = tooltip_pages.validate_page(page["tooltipPage"])
+            if tooltip_problem:
+                raise ProjectFileError(tooltip_problem)
         _validate_report_filters(page.get("filters"), scope_name="page")
         _validate_report_filters(page.get("visual_filters"), scope_name="visual", visual=True)
         interactions = page.get("visual_interactions", [])
