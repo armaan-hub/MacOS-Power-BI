@@ -85,6 +85,7 @@ CLASSIFIED: dict[str, str] = {
     "set_model_column_sort_by": "refuse",
     "set_model_key_column": "refuse",
     "tooltipPageContent": "refuse",
+    "defaultTooltipContent": "refuse",  # UX9.4: the Default hover popup shows nothing on a large table
     "transform_data_dialog": "refuse",
     "update_measure": "refuse",
     "validate_calculated_column": "refuse",
@@ -255,6 +256,7 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "set_model_key_column": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "transform_data_dialog": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "tooltipPageContent": {"_store_tables_loaded": 1, "_large_data_refusal": 1},  # UX8.5: the report page tooltip says why in the popup on a large table
+    "defaultTooltipContent": {"_store_tables_loaded": 1, "_large_data_refusal": 0},  # UX9.4: the Default hover popup shows nothing on a large table
     "update_measure": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "validate_calculated_column": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "visualCardData": {"_store_tables_loaded": 1, "_large_data_refusal": 1},  # UX7.6: the cards with several fields show the refusal text in the card
