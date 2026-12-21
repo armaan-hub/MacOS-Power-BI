@@ -89,6 +89,9 @@ AXIS_TYPES = set(CAT_TYPES) - {"funnel", "treemap"} | set(COMBO_TYPES) | {"scatt
 CLICK_TYPES = set(CAT_TYPES) | set(PIE_TYPES) | set(COMBO_TYPES) | {"scatter", "slicer"}
 # the type, then the legend-like role, has a Power BI well (from docs, not measured); the app lacks it when the type has no such well
 PBI_LEGEND_WELL = {"treemap": "Legend (Group)", "waterfall": "Breakdown"}
+# UX9.4 B2: the well a type's legend-like field goes into in the app (S13 binds it; the sweep used "Legend" for every type before)
+LEGEND_WELL_OF = {"waterfall": "Breakdown"}
+LEGEND_WELLS = ("Legend", "Column legend", "Breakdown")
 
 REGIONS = ["North", "South", "East", "West"]
 CHANNELS = ["Online", "Store", "Partner"]
@@ -212,7 +215,7 @@ def build_cases() -> list[Case]:
         for shape in [p for p in plain if applies(t, p)]:
             binds = [("X-axis", _cat_for(shape))] + [("Y-axis", v) for v in values(shape)]
             if shape == "S13":
-                binds.append(("Legend", "Channel"))
+                binds.append((LEGEND_WELL_OF.get(t, "Legend"), "Channel"))  # UX9.4 B2: the type's own well (a waterfall's is Breakdown)
             cases.append(Case(t, shape, binds, cat=_cat_for(shape), vals=values(shape), legend="Channel" if shape == "S13" else None))
     for t in PIE_TYPES:
         for shape in [p for p in plain if applies(t, p)]:
@@ -627,11 +630,11 @@ def check_case_inprocess(env: Env, case: Case, r: Report, messages: list[str], c
     messages.clear()
     env.clear()
     title, offered, refused = env.add(case)
-    legend_role = next((w for w, _ in case.binds if w in ("Legend", "Column legend")), None)
+    legend_role = next((w for w, _ in case.binds if w in LEGEND_WELLS), None)
     problems = [p for p in refused if not p.startswith("Legend: not offered")]
     for p in refused:
         well = p.split(":")[0]
-        if p.endswith("not offered") and well in ("Legend", "Column legend"):
+        if p.endswith("not offered") and well in LEGEND_WELLS:
             if t in PBI_LEGEND_WELL:
                 r.missing("legend_well", f"the {t} type offers no {well} well", f"Power BI has the {PBI_LEGEND_WELL[t]} well on this visual")
             else:
@@ -681,7 +684,7 @@ def check_case_inprocess(env: Env, case: Case, r: Report, messages: list[str], c
     r.check("data_labels_default", not bool(card.property("showDataLabels")), f"showDataLabels={card.property('showDataLabels')}",
             "data labels are off by default")
     legend_fields = ex.get("legend")
-    legend_missing = any(p.endswith("not offered") and p.split(":")[0] in ("Legend", "Column legend") for p in refused)
+    legend_missing = any(p.endswith("not offered") and p.split(":")[0] in LEGEND_WELLS for p in refused)
     wants_legend = (bool(legend_fields) or t in PIE_TYPES) and not legend_missing
     if wants_legend and t not in ("matrix",):
         entries = [dict(e) for e in ui_charts._list_property(card, "legendEntries") if isinstance(e, dict)]
@@ -772,6 +775,14 @@ def check_values(env: Env, case: Case, r: Report, data: dict[str, Any], title: s
         if t in PIE_TYPES:
             r.check("slices_share", abs(sum(app.values()) - sum(want.values())) < 0.01 * max(1, len(app)),
                     f"slices add to {sum(app.values()):g}, expected {sum(want.values()):g}", "pie slices are the shares of the total")
+        if ex.get("legend") and t == "waterfall":
+            # UX9.4 B2: each step is split into one piece per Breakdown value; each piece is the plain-Python sum of its rows
+            want_p = {f"{label} / {ch}": v for ch in sorted({str(row["Channel"]) for row in rows})
+                      for label, v in group_totals(rows, ex["cat"], value_field("Sales"), lambda row, ch=ch: str(row["Channel"]) == ch).items()}
+            got_p = {f"{item.get('label')} / {seg.get('label')}": float(seg.get("value", 0) or 0)
+                     for item in data["raw"] if isinstance(item, dict) for seg in (item.get("segments") or [])}
+            r.check("values_pieces", bool(got_p) and same_totals(got_p, want_p), f"pieces {fmt_pairs(got_p, 4)}; expected {fmt_pairs(want_p, 4)}",
+                    "each waterfall step is split into one piece per Breakdown value, each the sum of its rows")
         if ex.get("legend") and t not in ("treemap", "waterfall"):
             labels = {str(s.get("label")) for item in data["raw"] for s in (item.get("segments") or []) if isinstance(item, dict)}
             want_labels = {str(row["Channel"]) for row in rows}
@@ -2139,9 +2150,113 @@ def ui_content(case: Case, card_text: str, png: Path, r: Report) -> None:
 
 
 
+def _table_cell_texts(text: str) -> list[str]:
+    """Every QQuickText inside the first table visual card of a snapshot text, in snapshot order."""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if "#tableCard_" in line:
+            indent = len(line) - len(line.lstrip())
+            out: list[str] = []
+            for follow in lines[i + 1:]:
+                if len(follow) - len(follow.lstrip()) <= indent:
+                    break
+                match = re.search(r'QQuickText[^"]*"([^"]*)" @', follow)
+                if match:
+                    out.append(match.group(1))
+            return out
+    return []
+
+
+def _rect_of_item(text: str, name: str) -> tuple[int, int, int, int] | None:
+    for line in text.splitlines():
+        match = re.search(rf"#{re.escape(name)}(?: \"[^\"]*\")? @(-?\d+),(-?\d+) (\d+)x(\d+)", line)
+        if match:
+            return tuple(int(g) for g in match.groups())  # type: ignore[return-value]
+    return None
+
+
+# the click spots tried on a chart canvas, as fractions of its width and height (a bar, a point, a slice, a step or a tile lies under one of them)
+CLICK_SPOTS = [(fx, fy) for fy in (0.55, 0.4, 0.7) for fx in (0.2, 0.35, 0.5, 0.65, 0.8)]
+
+
+def ui_click_selects(d, case: Case, r: Report, card: str, common) -> None:
+    """UX9.4 B3 (OI-114): the real click by offset (the driver click with an offset, since UX8.2). A table of Region and Sales is added next to the
+    chart; one click on a data point of the chart must leave exactly one Region in the table with its plain-Python Sales sum, a second click on the same
+    spot clears it. The spots come from the chart canvas rectangle the snapshot reports; the first spot that hits a data point is the one used.
+    These rows are newly measured (they were N/A before UX9.4); the table is removed again so the next case starts on the same page."""
+    t = case.type_id
+    if t in ("scatter", "slicer") or not case.expect.get("cat") or case.expect.get("cat") == "OrderDate":
+        return r.na("ui_click_selects", f"{t}: the snapshot reports no rectangle for a {'scatter mark' if t == 'scatter' else 'slicer item'}, so there is no point to click by offset")
+    rows = file_rows(case.file_id)
+    sums = group_totals(rows, "Region", "Sales")
+    canvas_name = card.replace("chartCard_", "chartCanvas_", 1)
+    table_added = False
+    try:
+        common.click_named(d, "ribbonTab_Home")
+        d.click("name=ribbonCommand_insert.newVisual")
+        d.wait("idle")
+        d.click("name=visualTypeButton_table")
+        d.wait("idle")
+        table_added = True
+        for field in ("Region", "Sales"):
+            d.drag(f"name=reportFieldName_{field}", "name=visualFieldDrop_Fields")
+            d.wait("idle")
+        text = common.text_of(d)
+        before = _table_cell_texts(text)
+        if not all(region in before for region in sums):
+            return r.add("ui_click_selects", "GAP", f"the table next to the chart does not list every region before the click: {before[:10]}", f"a click on a mark filters the other visuals ({DOCS})")
+        card_rect, canvas = _rect_of_item(text, card), _rect_of_item(text, canvas_name)
+        if card_rect is None or canvas is None:
+            return r.add("ui_click_selects", "GAP", f"the snapshot has no rectangle for {card} / {canvas_name}", f"the chart can be clicked ({DOCS})")
+        done = ""
+        for fx, fy in CLICK_SPOTS:
+            point = (int(canvas[0] + canvas[2] * fx), int(canvas[1] + canvas[3] * fy))
+            d.click(f"name={card}", offset=(point[0] - card_rect[0], point[1] - card_rect[1]))
+            d.wait("idle")
+            shown = [region for region in sums if region in _table_cell_texts(common.text_of(d))]
+            if len(shown) == 1:
+                texts = _table_cell_texts(common.text_of(d))
+                numbers = [parse_cell_number(x) for x in texts]
+                ok_sum = any(n is not None and abs(n - sums[shown[0]]) <= 0.01 * max(1.0, abs(sums[shown[0]]) / 1000) for n in numbers)
+                d.click(f"name={card}", offset=(point[0] - card_rect[0], point[1] - card_rect[1]))  # the same spot again clears the selection
+                d.wait("idle")
+                cleared = all(region in _table_cell_texts(common.text_of(d)) for region in sums)
+                done = f"click at {point}: the table lists only {shown[0]}, Sales {'matches' if ok_sum else 'does NOT match'} the plain-Python sum {sums[shown[0]]:g}; second click {'clears' if cleared else 'did NOT clear'} it"
+                r.check("ui_click_selects", ok_sum and cleared, done, "a click on a data point filters the other visuals of the page to it, a second click clears it")
+                break
+            if len(shown) > 1 and shown != list(sums) and len(shown) < len(sums):
+                done = f"click at {point}: the table lists {shown}"  # several regions: not a single point
+        else:
+            r.add("ui_click_selects", "GAP", f"none of {len(CLICK_SPOTS)} clicks inside the chart canvas {canvas} left the table on one Region (it kept listing {shown})"
+                  + (f"; last: {done}" if done else ""), f"a click on a data point filters the other visuals of the page to it ({DOCS})")
+    finally:
+        if table_added:
+            try:
+                text = common.text_of(d)
+                table_card = re.search(r"#(tableCard_\S+)", text)
+                if table_card:
+                    d.click(f"name={table_card.group(1)}")
+                    d.wait("idle")
+                    d.key("Delete")
+                    d.wait("idle")
+                card_rect = _rect_of_item(common.text_of(d), card)
+                if card_rect:
+                    d.click(f"name={card}", offset=(3, 3))  # select the chart again (a corner holds no data point)
+                    d.wait("idle")
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def parse_cell_number(text: str) -> float | None:
+    cleaned = text.replace(",", "").strip()
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
+
+
 def ui_click_and_resize(d, case: Case, r: Report, folder: Path, card: str, png: Path, common, j06) -> None:
-    r.na("ui_click_selects", "studio_drive clicks the centre of an object and takes no coordinates, so a mark cannot be clicked from the UI pass; "
-                             "the in-process click_selects row calls toggle_cross_filter, the call Main.qml makes on a click")
+    ui_click_selects(d, case, r, card, common)
     results = []
     ok = True
     for width, height in RESIZES:
