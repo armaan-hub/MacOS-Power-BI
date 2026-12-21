@@ -33,6 +33,27 @@ def _panel_titles(card) -> list[str]:
     return [str(loader.property("item").property("title")) for loader in loaders if loader.property("item") is not None]
 
 
+def _panel_values(card, prop: str = "series") -> dict[str, dict[str, float]]:
+    """UX9.4 B5 (OI-103): the values each Small multiples panel draws, {panel title: {category label: value}} (series or lineSeries)."""
+    from tools.ui_charts import _items, _list_property
+
+    out: dict[str, dict[str, float]] = {}
+    for loader in (i for i in _items(card) if str(i.objectName()).startswith("smallMultiplePanel_")):
+        item = loader.property("item")
+        if item is not None:
+            out[str(item.property("title"))] = {str(row["label"]): float(row["value"]) for row in _list_property(item, prop) if isinstance(row, dict)}
+    return out
+
+
+def _expected_panels(column: int) -> dict[str, dict[str, float]]:
+    """Plain Python on ROWS: per Region (panel) the sum of the ROWS column (2 = Sales, 3 = Cost) per Product."""
+    out: dict[str, dict[str, float]] = {}
+    for row in ROWS:
+        panel = out.setdefault(row[0], {})
+        panel[row[1]] = panel.get(row[1], 0.0) + float(row[column])
+    return out
+
+
 def _fresh_app(tmp_path: Path):
     """A newly started app with no project loaded (what a user sees on launch)."""
     from PySide6.QtCore import QSettings, QUrl
@@ -81,6 +102,11 @@ def test_saved_small_multiples_reopen_with_the_same_panels(tmp_path: Path, v_typ
     want = sorted({r[0] for r in ROWS})
     before = _panel_titles(card)
     assert before == want, before
+    values_before = _panel_values(card)
+    assert values_before == _expected_panels(2), values_before  # UX9.4 B5: the panels hold the right numbers, not only the right titles
+    lines_before = _panel_values(card, "lineSeries") if v_type == "lineClusteredColumn" else {}
+    if lines_before:
+        assert lines_before == _expected_panels(3), lines_before
     _save_png(card, f"a_sm_{v_type}_before.png", window)
     project = tmp_path / "sm.npa"
     assert controller._save_to(project)
@@ -94,6 +120,9 @@ def test_saved_small_multiples_reopen_with_the_same_panels(tmp_path: Path, v_typ
     after = _panel_titles(card)
     _save_png(card, f"a_sm_{v_type}_after.png", window)
     assert after == want, (before, after)
+    assert _panel_values(card) == values_before == _expected_panels(2), (values_before, _panel_values(card))
+    if lines_before:
+        assert _panel_values(card, "lineSeries") == lines_before
     window.hide()
 
 
