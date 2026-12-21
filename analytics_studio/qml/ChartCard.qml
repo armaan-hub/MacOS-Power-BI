@@ -2262,9 +2262,10 @@ Rectangle {
     Keys.onSpacePressed: requestedSelection(visualName)
     activeFocusOnTab: true
 
+    property int contentMargin: 14  // UX9.2 B5: the Report page tooltip popup draws its charts with a smaller margin
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 14
+        anchors.margins: root.contentMargin
         spacing: 8
 
         RowLayout {

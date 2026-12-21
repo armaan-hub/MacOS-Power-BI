@@ -435,3 +435,52 @@ def test_b4_back_from_a_drill_through_page_clears_the_drill_through_status(tmp_p
     controller._set_status("Applied a bookmark")
     assert controller.drillThroughBack()
     assert controller.statusMessage == "Applied a bookmark"
+
+
+# ---------------------------------------------------------------- B5
+def test_b5_tooltip_popup_sits_beside_the_hovered_card_never_over_the_bar_and_keeps_the_page_title_whole(tmp_path: Path) -> None:
+    from PySide6.QtCore import QPointF, QRectF
+    import test_ux8_tooltip_pages as tp
+
+    controller = tp._controller(tmp_path)
+    tp._build_report(controller)
+    controller.setActivePage(1)
+    controller.add_visual("column", "tip chart", 20, 150, 280, 80)
+    controller.add_field_to_well("X-axis", "Product")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.setActivePage(0)
+    controller.selectVisual("")
+    win = tp._Win(controller)
+    try:
+        win.settle(0.4)
+        labels = [row["label"] for row in controller.visualSeries("by region")]
+        for region in ("East", "North"):
+            point = win.column_point("chartCard_by region", labels.index(region), len(labels))
+            win.hover(point)
+            assert win.popup_open("tooltipPopup"), region
+            popup = win.popup("tooltipPopup")
+            card = win.find("chartCard_by region")
+            card_rect = QRectF(card.mapToScene(QPointF(0, 0)), card.mapToScene(QPointF(card.width(), card.height())))
+            popup_rect = QRectF(float(popup.property("x")), float(popup.property("y")), float(popup.property("width")), float(popup.property("height")))
+            assert not popup_rect.intersects(card_rect), (region, popup_rect, card_rect)
+            assert not popup_rect.contains(QPointF(point)), "the pointer is not under the popup"
+            assert popup_rect.left() >= 0 and popup_rect.top() >= 0 and popup_rect.right() <= win.window.width() and popup_rect.bottom() <= win.window.height()
+            assert abs(float(popup.property("width")) - 332) < 2 and abs(float(popup.property("height")) - 252) < 2, "the 320 x 240 page plus its padding"
+            chart = next(i for i in win.popup_items("tooltipPopup") if i.objectName() == "tooltipChart_tip chart" and i.isVisible())
+            title = next(i for i in tp._items(chart) if i.objectName() == "chartTitleText")
+            assert not bool(title.property("truncated")), "the title 'tip chart' is not cut"
+            assert win.popup_card_value("tip total") == tp._text(tp._sales(lambda r: r[0] == region))
+            PNG_DIR.mkdir(parents=True, exist_ok=True)
+            for palette in ("dark", "light"):
+                assert win.window.grabWindow().save(str(PNG_DIR / f"b5_after_{region.lower()}_{palette}.png"))
+    finally:
+        win.close()
+
+
+def test_b5_the_header_bar_and_table_overlay_follow_the_page_width(tmp_path: Path) -> None:
+    import re
+    qml = (Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "Main.qml").read_text(encoding="utf-8")
+    for name in ("visualHeader_backBar", "visualHeader_table"):
+        block = qml[qml.index(f'objectName: "{name}"'):][:700]
+        assert re.search(r"width: mainWindow\.pageW", block), name
+    assert "width: headerShown ? mainWindow.pageW" in qml

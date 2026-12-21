@@ -543,12 +543,14 @@ ApplicationWindow {
     property string tooltipHoverLabel: ""
     property real tooltipHoverX: 0
     property real tooltipHoverY: 0
-    function tooltipHoverAt(visualName, label, sceneX, sceneY) {
+    property rect tooltipCardRect: Qt.rect(0, 0, 0, 0)  // UX9.2 B5: the hovered chart card in window coordinates
+    function tooltipHoverAt(visualName, label, sceneX, sceneY, cardRect) {
         const sameBar = tooltipHoverVisual === visualName && tooltipHoverLabel === label
         tooltipHoverVisual = visualName
         tooltipHoverLabel = label
         tooltipHoverX = sceneX
         tooltipHoverY = sceneY
+        tooltipCardRect = cardRect || Qt.rect(sceneX, sceneY, 0, 0)
         if (sameBar && tooltipPopup.opened)
             return
         if (!sameBar && tooltipPopup.opened)
@@ -575,6 +577,28 @@ ApplicationWindow {
             }
         }
     }
+    // UX9.2 B5 (OI-110): the popup sits beside the hovered chart card (right, left, below, above, the first place it fits in the
+    // window), so it never covers the hovered bar (a bar is inside its card); the old place beside the pointer is the last resort
+    function tooltipSpot(w, h) {
+        const margin = 4, gap = 8
+        const card = tooltipCardRect
+        const cy = Math.max(margin, Math.min(mainWindow.height - h - margin, tooltipHoverY - h / 2))
+        const cx = Math.max(margin, Math.min(mainWindow.width - w - margin, tooltipHoverX - w / 2))
+        const places = [
+            Qt.point(card.x + card.width + gap, cy),
+            Qt.point(card.x - gap - w, cy),
+            Qt.point(cx, card.y + card.height + gap),
+            Qt.point(cx, card.y - gap - h)
+        ]
+        for (let i = 0; i < places.length; ++i) {
+            const place = places[i]
+            if (card.width > 0 && place.x >= margin && place.y >= margin
+                    && place.x + w <= mainWindow.width - margin && place.y + h <= mainWindow.height - margin)
+                return place
+        }
+        return Qt.point(Math.max(margin, Math.min(mainWindow.width - w - margin, tooltipHoverX + 14)),
+                        Math.max(margin, Math.min(mainWindow.height - h - margin, tooltipHoverY + 14)))
+    }
     Popup {
         id: tooltipPopup
         objectName: "tooltipPopup"
@@ -591,8 +615,9 @@ ApplicationWindow {
         readonly property real pageWidth: Math.max(160, Number(content.width) || 320)
         readonly property real pageHeight: Math.max(80, Number(content.height) || 240)
         readonly property real fit: Math.min(1, pageWidth / extentRight, pageHeight / extentBottom)
-        x: Math.max(4, Math.min(mainWindow.width - width - 4, mainWindow.tooltipHoverX + 14))
-        y: Math.max(4, Math.min(mainWindow.height - height - 4, mainWindow.tooltipHoverY + 14))
+        readonly property point spot: mainWindow.tooltipSpot(width, height)
+        x: spot.x
+        y: spot.y
         width: (content.ok ? pageWidth : 300) + 12
         height: (content.ok ? pageHeight : messageText.implicitHeight + 12) + 12
         background: Rectangle { color: "#ffffff"; border.color: "#aab0b4"; radius: 4 }
@@ -640,6 +665,8 @@ ApplicationWindow {
                             visualName: "tooltip:" + String(modelData.title)
                             chartType: String(modelData.type)
                             series: modelData.series !== undefined ? modelData.series : []
+                            contentMargin: 6      // UX9.2 B5: the popup chart keeps its title whole at the default 320 x 240 page
+                            titleFontSize: 11
                         }
                         TableCard {
                             objectName: (modelData.type === "matrix" ? "tooltipMatrix_" : "tooltipTable_") + String(modelData.title)
@@ -2387,7 +2414,7 @@ ApplicationWindow {
                                             z: 600
                                             x: 0
                                             y: 0
-                                            width: 1280
+                                            width: mainWindow.pageW
                                             height: 56
                                             color: "#f3f2f1"
                                             Button {
@@ -2412,7 +2439,7 @@ ApplicationWindow {
                                             z: 150
                                             x: 0
                                             y: 368
-                                            width: 1280
+                                            width: mainWindow.pageW
                                             height: 344
                                             color: "#ffffff"
                                             border.color: "#d9e0e6"
@@ -2524,7 +2551,7 @@ ApplicationWindow {
                                                 function labelFor(number, item) { return reportChartCard.labelFor(number, item) }
                                                 x: headerShown ? 0 : Number(modelData.x)
                                                 y: headerShown ? 60 : Number(modelData.y)
-                                                width: headerShown ? 1280 : Number(modelData.width)
+                                                width: headerShown ? mainWindow.pageW : Number(modelData.width)
                                                 height: headerShown ? (mainWindow.activeHeaderMode === "table" ? 300 : 652) : Number(modelData.height)
                                                 visible: !Boolean(modelData.hidden) && (mainWindow.activeHeaderMode === "" || headerShown)
                                                 z: headerShown ? 100 : 0
@@ -2750,7 +2777,9 @@ ApplicationWindow {
                                                             ? mainWindow.studioController.visualTooltipPageId(String(modelData.title)) : ""
                                                     }
                                                     onTooltipHover: function(label, sceneX, sceneY) {
-                                                        mainWindow.tooltipHoverAt(String(modelData.title), label, sceneX, sceneY)
+                                                        const origin = reportChartCard.mapToItem(null, 0, 0)
+                                                        mainWindow.tooltipHoverAt(String(modelData.title), label, sceneX, sceneY,
+                                                                                  Qt.rect(origin.x, origin.y, reportChartCard.width, reportChartCard.height))
                                                     }
                                                     onTooltipLeave: mainWindow.tooltipHoverEnd()
 
