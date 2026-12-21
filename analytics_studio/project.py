@@ -13,7 +13,7 @@ import tempfile
 from typing import Any
 from uuid import uuid4
 
-from analytics_studio import analytics_lines, drill_through, tooltip_pages
+from analytics_studio import analytics_lines, bookmarks, drill_through, tooltip_pages
 
 
 FORMAT_ID = "com.analytics-studio.project"
@@ -1502,6 +1502,16 @@ def validate_project(value: Any) -> dict[str, Any]:
     if not isinstance(pages, list) or not pages:
         raise ProjectFileError("A project must contain at least one report page.")
     _validate_report_filters(report.get("filters"), scope_name="report")
+    if "bookmarks" in report:  # UX8.6: a project without the key has no bookmarks
+        bookmark_problem = bookmarks.validate_list(report["bookmarks"])
+        if bookmark_problem:
+            raise ProjectFileError(bookmark_problem)
+        for bookmark in report["bookmarks"]:
+            _validate_report_filters(bookmark["report_filters"], scope_name="bookmark report")
+            _validate_report_filters(bookmark["page_filters"], scope_name="bookmark page")
+            _validate_report_filters(
+                [item["filter"] for item in bookmark["visual_filters"]], scope_name="bookmark visual", visual=True,
+            )
     page_ids: set[str] = set()
     for page in pages:
         if not isinstance(page, dict):
@@ -1617,6 +1627,8 @@ def validate_project(value: Any) -> dict[str, Any]:
                 lines_problem = analytics_lines.validate_lines(visual["analyticsLines"])
                 if lines_problem:
                     raise ProjectFileError(lines_problem)
+            if "hidden" in visual and visual["hidden"] is not True:  # UX8.6: a shown visual has no key
+                raise ProjectFileError("Report visual hidden must be true when present.")
             tooltip_visual_problem = tooltip_pages.validate_visual(visual)  # UX8.5: report page tooltips
             if tooltip_visual_problem:
                 raise ProjectFileError(tooltip_visual_problem)

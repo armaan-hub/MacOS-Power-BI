@@ -65,7 +65,7 @@ from analytics_studio.project import (
     source_path_for_save,
     validate_project,
 )
-from analytics_studio import analytics_lines, drill, drill_through, tooltip_pages
+from analytics_studio import analytics_lines, bookmarks, drill, drill_through, tooltip_pages
 from analytics_studio.data_sources import DATA_SOURCE_CATALOG
 from analytics_studio.file_import import (
     IMPORT_RULES_CURRENT,
@@ -9981,6 +9981,199 @@ class StudioController(QObject):
         self.stateChanged.emit()
         return True
 
+    # --- UX8.6: Selection pane (a visual's hidden flag) and Bookmarks (a saved view of one page; see bookmarks.py) ---
+    def _visual_by_id(self, page: dict[str, Any] | None, visual_id: str) -> dict[str, Any] | None:
+        return next((item for item in (page.get("visuals", []) if page else [])
+                     if isinstance(item, dict) and str(item.get("id", "")) == str(visual_id)), None)
+
+    @Slot(str, bool, result=bool)
+    def setVisualHidden(self, visual_id: str, hidden: bool) -> bool:  # noqa: N802
+        """Selection pane eye: hide or show one visual of the active page (saved on the visual as hidden: true; shown = no key)."""
+        visual = self._visual_by_id(self._active_page(), visual_id)
+        if visual is None:
+            return False
+        if bool(visual.get("hidden", False)) == bool(hidden):
+            return True
+        if hidden:
+            visual["hidden"] = True
+            if str(visual.get("id")) in self._selected_visual_ids:  # a hidden visual takes no clicks: it cannot stay selected
+                self._selected_visual_ids = [item for item in self._selected_visual_ids if item != str(visual.get("id"))]
+                if self._selected_visual == visual.get("title"):
+                    self._selected_visual = ""
+        else:
+            visual.pop("hidden", None)
+        self._dirty = True
+        self._set_status(f"{'Hid' if hidden else 'Showed'} {visual.get('title', '')}")
+        self.stateChanged.emit()
+        return True
+
+    @Slot(str)
+    def toggleVisualHidden(self, visual_id: str) -> None:  # noqa: N802
+        visual = self._visual_by_id(self._active_page(), visual_id)
+        if visual is not None:
+            self.setVisualHidden(visual_id, not bool(visual.get("hidden", False)))
+
+    @Property("QVariantList", notify=stateChanged)
+    def bookmarks(self) -> list[dict[str, object]]:
+        pages = {str(page.get("id")): str(page.get("name", "")) for page in self._project["report"]["pages"]}
+        return [
+            {"id": str(item["id"]), "name": str(item["name"]), "pageId": str(item["page_id"]),
+             "pageName": pages.get(str(item["page_id"]), ""), "pageGone": str(item["page_id"]) not in pages}
+            for item in self._project["report"].get("bookmarks", [])
+        ]
+
+    def _capture_bookmark(self, bookmark_id: str, name: str) -> dict[str, Any] | None:
+        page = self._active_page()
+        if page is None:
+            return None
+        visuals = [item for item in page.get("visuals", []) if isinstance(item, dict)]
+        id_of = {str(item.get("title")): str(item.get("id")) for item in visuals}
+        ranges: dict[str, dict[str, str]] = {}
+        for item in visuals:
+            saved = item.get("slicerRange")
+            if item.get("type") == "slicer" and isinstance(saved, dict):
+                ranges[str(item["id"])] = {"min": str(saved.get("min", "")), "max": str(saved.get("max", ""))}
+        return {
+            "id": bookmark_id,
+            "name": name,
+            "page_id": str(page["id"]),
+            "visuals": [str(item["id"]) for item in visuals],
+            "hidden": [str(item["id"]) for item in visuals if item.get("hidden")],
+            "cross_filters": {id_of[title]: [str(label) for label in picked]
+                              for title, picked in self._cross_filters.items() if title in id_of},
+            "slicer_ranges": ranges,
+            "page_filters": deepcopy([item for item in page.get("filters", []) if isinstance(item, dict)]),
+            "report_filters": deepcopy([item for item in self._project["report"].get("filters", []) if isinstance(item, dict)]),
+            "visual_filters": [
+                {"visual_id": id_of[str(item.get("visual_name"))], "filter": deepcopy(item)}
+                for item in page.get("visual_filters", []) if isinstance(item, dict) and str(item.get("visual_name")) in id_of
+            ],
+        }
+
+    @Slot(result=str)
+    def addBookmark(self) -> str:  # noqa: N802
+        """Bookmarks pane Add: capture the active page (slicer selections, filters, hidden visuals) as "Bookmark N". Returns its id."""
+        report = self._project["report"]
+        items = report.get("bookmarks", [])
+        if len(items) >= bookmarks.MAX_BOOKMARKS:
+            self._set_status(f"A report can hold at most {bookmarks.MAX_BOOKMARKS} bookmarks.")
+            return ""
+        captured = self._capture_bookmark(str(uuid4()), bookmarks.next_name(items))
+        if captured is None:
+            return ""
+        report["bookmarks"] = [*items, captured]
+        self._dirty = True
+        self._set_status(f"Added {captured['name']}")
+        self.stateChanged.emit()
+        return str(captured["id"])
+
+    def _bookmark(self, bookmark_id: str) -> dict[str, Any] | None:
+        return next((item for item in self._project["report"].get("bookmarks", []) if item.get("id") == bookmark_id), None)
+
+    @Slot(str, result=bool)
+    def updateBookmark(self, bookmark_id: str) -> bool:  # noqa: N802
+        """Bookmarks pane Update: capture the active page again under the same id and name."""
+        current = self._bookmark(bookmark_id)
+        captured = self._capture_bookmark(bookmark_id, str(current["name"])) if current else None
+        if current is None or captured is None:
+            return False
+        current.clear()
+        current.update(captured)
+        self._dirty = True
+        self._set_status(f"Updated {current['name']}")
+        self.stateChanged.emit()
+        return True
+
+    @Slot(str, result=bool)
+    def deleteBookmark(self, bookmark_id: str) -> bool:  # noqa: N802
+        report = self._project["report"]
+        current = self._bookmark(bookmark_id)
+        if current is None:
+            return False
+        report["bookmarks"] = [item for item in report["bookmarks"] if item is not current]
+        if not report["bookmarks"]:
+            report.pop("bookmarks")  # no bookmark: the file is the same as a project that never had one
+        self._dirty = True
+        self._set_status(f"Deleted {current['name']}")
+        self.stateChanged.emit()
+        return True
+
+    @Slot(str, str, result=bool)
+    def renameBookmark(self, bookmark_id: str, name: str) -> bool:  # noqa: N802
+        current = self._bookmark(bookmark_id)
+        text = bookmarks.clean_name(name)
+        if current is None:
+            return False
+        if not text:
+            self._set_status(f"A bookmark name must be 1 to {bookmarks.MAX_NAME} characters.")
+            return False
+        if text != current["name"]:
+            current["name"] = text
+            self._dirty = True
+            self.stateChanged.emit()
+        return True
+
+    @Slot(str, result=bool)
+    def applyBookmark(self, bookmark_id: str) -> bool:  # noqa: N802
+        """Bookmarks pane click: switch to the bookmark's page and restore its slicer selections, filters and hidden visuals.
+        Whatever no longer exists (a deleted visual or page) is skipped and named in the status bar."""
+        current = self._bookmark(bookmark_id)
+        if current is None:
+            return False
+        name = str(current["name"])
+        pages = self._project["report"]["pages"]
+        index = next((i for i, page in enumerate(pages) if page.get("id") == current["page_id"]), -1)
+        if index < 0:
+            self._set_status(f"{name}: its page was deleted, nothing was applied.")
+            return False
+        self.setActivePage(index)
+        page = pages[index]
+        skipped: list[str] = []
+        by_id = {str(item.get("id")): item for item in page.get("visuals", []) if isinstance(item, dict)}
+        gone = [visual_id for visual_id in current["visuals"] if visual_id not in by_id]
+        if gone:
+            skipped.append(f"{len(gone)} deleted visual{'s' if len(gone) != 1 else ''}")
+        hidden = set(current["hidden"])
+        for visual_id in current["visuals"]:
+            visual = by_id.get(visual_id)
+            if visual is None:
+                continue
+            if visual_id in hidden:
+                visual["hidden"] = True
+            else:
+                visual.pop("hidden", None)
+            if visual.get("type") == "slicer":
+                saved = current["slicer_ranges"].get(visual_id)
+                if saved is not None:
+                    visual["slicerRange"] = dict(saved)
+                else:
+                    visual.pop("slicerRange", None)
+        self._cross_filters.clear()
+        self._cross_filter_sources.clear()  # re-derived from the visuals by the refresh below
+        for visual_id, picked in current["cross_filters"].items():
+            visual = by_id.get(visual_id)
+            if visual is not None:
+                self._cross_filters[str(visual["title"])] = list(picked)
+        page["filters"] = deepcopy(current["page_filters"])
+        page["visual_filters"] = []
+        for entry in current["visual_filters"]:
+            visual = by_id.get(entry["visual_id"])
+            if visual is None:
+                continue
+            restored = deepcopy(entry["filter"])
+            restored["visual_name"] = str(visual["title"])
+            page["visual_filters"].append(restored)
+        self._project["report"]["filters"] = deepcopy(current["report_filters"])
+        self._selected_visual = ""
+        self._selected_visual_ids.clear()
+        self._dirty = True
+        self._report_filter_context_cache.clear()
+        self._report_view_refusal_for_user_action()
+        self._refresh_report()
+        self._set_status(f"Applied {name}" + (f" (skipped: {', '.join(skipped)})" if skipped else ""))
+        self.stateChanged.emit()
+        return True
+
     # --- UX8.5: report page tooltips (page type saved on the page, chart choice saved on the visual; the hover filter is never saved) ---
     def _tooltip_group(self, visual: dict[str, Any]) -> dict[str, object]:
         """The Tooltips card of a column / bar chart in the Format pane: Type (Default / Report page) and Page."""
@@ -10079,7 +10272,7 @@ class StudioController(QObject):
         self._report_filter_context_cache.clear()
         try:
             for visual in tooltip_page.get("visuals", []):
-                if not isinstance(visual, dict):
+                if not isinstance(visual, dict) or visual.get("hidden"):  # UX8.6: a hidden visual is not drawn in the popup either
                     continue
                 entry: dict[str, Any] = {key: visual.get(key) for key in ("title", "type", "x", "y", "width", "height", "color")}
                 kind = str(visual.get("type", ""))
