@@ -27,10 +27,19 @@ ApplicationWindow {
     property bool filtersExpanded: true
     property bool selectionPaneVisible: false   // UX8.6: View > Selection (the page's visuals with an eye each)
     property bool bookmarksPaneVisible: false   // UX8.6: View > Bookmarks
-    property string sidePaneTab: "selection"    // UX9.2: the tab shown when both panes are open
-    readonly property bool sidePaneVisible: selectionPaneVisible || bookmarksPaneVisible
-    readonly property string shownSidePane: (selectionPaneVisible && bookmarksPaneVisible) ? sidePaneTab
-                                            : (bookmarksPaneVisible ? "bookmarks" : (selectionPaneVisible ? "selection" : ""))
+    property bool syncPaneVisible: false        // UX9.6: View > Sync slicers (a Sync and a Visible tick per page for the selected slicer)
+    property string sidePaneTab: "selection"    // UX9.2: the tab shown when more than one pane is open
+    readonly property var openSidePanes: {
+        var list = []
+        if (bookmarksPaneVisible) list.push("bookmarks")
+        if (selectionPaneVisible) list.push("selection")
+        if (syncPaneVisible) list.push("sync")
+        return list
+    }
+    readonly property bool sidePaneVisible: openSidePanes.length > 0
+    readonly property string shownSidePane: openSidePanes.length === 0 ? ""
+                                            : (openSidePanes.length === 1 ? openSidePanes[0]
+                                               : (openSidePanes.indexOf(sidePaneTab) >= 0 ? sidePaneTab : openSidePanes[0]))
     property bool dataPaneExpanded: mainWindow.studioController.sourceLoaded
     property bool fieldDragActive: false
     property point fieldDragPosition: Qt.point(0, 0)
@@ -1012,7 +1021,7 @@ ApplicationWindow {
                 { label: "Bookmarks", visibleLabel: "Bookmarks", iconName: "bookmark", commandId: "view.bookmarks", description: "Show or hide the Bookmarks pane." },
                 { label: "Selection", visibleLabel: "Selection", iconName: "visual", commandId: "view.selection", description: "Show or hide the Selection pane." },
                 { label: "Performance analyzer", visibleLabel: "Performance\nanalyzer", iconName: "optimize", commandId: "disabled.performance", available: false, description: "Performance analysis is not available in this release." },
-                { label: "Sync slicers", visibleLabel: "Sync\nslicers", iconName: "refresh", commandId: "disabled.syncSlicers", available: false, description: "Slicer synchronization is not available in this release." }
+                { label: "Sync slicers", visibleLabel: "Sync\nslicers", iconName: "refresh", commandId: "view.syncSlicers", description: "Show or hide the Sync slicers pane: choose the pages a slicer filters and where it is shown." }
             ]},
             { title: "Workspace", actions: [
                 { label: "Visualizations pane", visibleLabel: "Visualizations", iconName: "visual", commandId: "view.visualizations", description: "Show or hide the Visualizations pane." },
@@ -1361,6 +1370,7 @@ ApplicationWindow {
         case "view.filters": filtersExpanded = !filtersExpanded; break
         case "view.selection": selectionPaneVisible = !selectionPaneVisible; if (selectionPaneVisible) { inspectorVisible = true; sidePaneTab = "selection" } break
         case "view.bookmarks": bookmarksPaneVisible = !bookmarksPaneVisible; if (bookmarksPaneVisible) { inspectorVisible = true; sidePaneTab = "bookmarks" } break
+        case "view.syncSlicers": syncPaneVisible = !syncPaneVisible; if (syncPaneVisible) { inspectorVisible = true; sidePaneTab = "sync" } break
         case "view.visualizations": visualizationsVisible = !visualizationsVisible; break
         case "view.dataPane": dataPaneExpanded = !dataPaneExpanded; break
         case "view.navigation": navigationVisible = !navigationVisible; break
@@ -1368,7 +1378,7 @@ ApplicationWindow {
         case "view.zoomFit": zoomToFit(); break
         case "view.resetLayout":
             navigationVisible = true; filtersExpanded = true; dataPaneExpanded = false
-            selectionPaneVisible = false; bookmarksPaneVisible = false
+            selectionPaneVisible = false; bookmarksPaneVisible = false; syncPaneVisible = false
             visualizationsVisible = true; inspectorVisible = true; zoomToFit(); break
         case "view.zoomIn": fitZoom = false; reportZoom = Math.min(1.5, reportZoom + 0.1); break
         case "view.zoomOut": fitZoom = false; reportZoom = Math.max(0.15, reportZoom - 0.1); break
@@ -1536,7 +1546,7 @@ ApplicationWindow {
                 || commandId === "ai.qa") return false
         const reportOnly = commandId.startsWith("report.") || commandId.startsWith("chart.type.")
                 || commandId === "filter.clear" || commandId === "view.filters"
-                || commandId === "view.selection" || commandId === "view.bookmarks"
+                || commandId === "view.selection" || commandId === "view.bookmarks" || commandId === "view.syncSlicers"
                 || commandId === "view.visualizations" || commandId === "view.dataPane"
                 || commandId === "view.togglePanes" || commandId === "view.zoomFit"
                 || commandId === "view.zoomIn" || commandId === "view.zoomOut"
@@ -1572,7 +1582,7 @@ ApplicationWindow {
             return "Q&A and natural-language report authoring are not available in this release."
         const reportOnly = commandId.startsWith("report.") || commandId.startsWith("chart.type.")
                 || commandId === "filter.clear" || commandId === "view.filters"
-                || commandId === "view.selection" || commandId === "view.bookmarks"
+                || commandId === "view.selection" || commandId === "view.bookmarks" || commandId === "view.syncSlicers"
                 || commandId === "view.visualizations" || commandId === "view.dataPane"
                 || commandId === "view.togglePanes" || commandId === "view.zoomFit"
                 || commandId === "view.zoomIn" || commandId === "view.zoomOut"
@@ -4150,14 +4160,15 @@ ApplicationWindow {
                             spacing: 0
                             RowLayout {
                                 objectName: "sidePaneTabs"
-                                visible: mainWindow.selectionPaneVisible && mainWindow.bookmarksPaneVisible
+                                visible: mainWindow.openSidePanes.length > 1
                                 Layout.fillWidth: true
                                 Layout.fillHeight: false
                                 Layout.preferredHeight: visible ? 26 : 0
                                 Layout.maximumHeight: visible ? 26 : 0
                                 spacing: 0
                                 Repeater {
-                                    model: [{ "key": "bookmarks", "label": "Bookmarks" }, { "key": "selection", "label": "Selection" }]
+                                    model: [{ "key": "bookmarks", "label": "Bookmarks" }, { "key": "selection", "label": "Selection" },
+                                            { "key": "sync", "label": "Sync" }].filter(function (tab) { return mainWindow.openSidePanes.indexOf(tab.key) >= 0 })
                                     delegate: Button {
                                         required property var modelData
                                         objectName: "sidePaneTab_" + modelData.key
@@ -4182,6 +4193,107 @@ ApplicationWindow {
                             Item {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
+                                    // UX9.6: Sync slicers pane (View > Sync slicers): for the selected slicer, a Sync and a Visible tick per page
+                                    Item {
+                                        id: syncPaneRoot
+                                        objectName: "syncSlicersPane"
+                                        visible: mainWindow.shownSidePane === "sync"
+                                        anchors.fill: parent
+                                        readonly property var info: mainWindow.studioController.syncSlicersPane
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            color: "#ffffff"
+                                            border.color: "#e0e3e6"
+                                            ColumnLayout {
+                                                anchors.fill: parent
+                                                spacing: 0
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 29
+                                                    Layout.leftMargin: 7
+                                                    Icon { name: "refresh"; color: "#61798b"; implicitWidth: 14; implicitHeight: 14 }
+                                                    Text { Layout.fillWidth: true; text: "Sync slicers"; color: "#354755"; font.pixelSize: ThemeTokens.paneHeaderSize; font.weight: Font.DemiBold }
+                                                    ToolButton {
+                                                        objectName: "closeSyncPaneButton"
+                                                        onClicked: mainWindow.syncPaneVisible = false
+                                                        Accessible.name: "Close Sync slicers pane"
+                                                        background: Rectangle { color: parent.hovered ? "#f1f4f6" : "transparent" }
+                                                        contentItem: Icon { name: "close"; color: "#45515a"; implicitWidth: 14; implicitHeight: 14 }
+                                                    }
+                                                }
+                                                Text {
+                                                    objectName: "syncSlicerTitle"
+                                                    Layout.fillWidth: true
+                                                    Layout.leftMargin: 8
+                                                    Layout.rightMargin: 8
+                                                    Layout.bottomMargin: 4
+                                                    wrapMode: Text.WordWrap
+                                                    text: String(syncPaneRoot.info.title) === "" ? "Select a slicer on the page to sync it." : String(syncPaneRoot.info.title)
+                                                    color: String(syncPaneRoot.info.title) === "" ? "#7b8893" : "#2f3d49"
+                                                    font.pixelSize: ThemeTokens.smallSize
+                                                    font.weight: String(syncPaneRoot.info.title) === "" ? Font.Normal : Font.DemiBold
+                                                }
+                                                RowLayout {
+                                                    visible: String(syncPaneRoot.info.title) !== ""
+                                                    Layout.fillWidth: true
+                                                    Layout.leftMargin: 8
+                                                    Layout.rightMargin: 4
+                                                    Layout.preferredHeight: visible ? 20 : 0
+                                                    Text { Layout.fillWidth: true; text: "Page"; color: "#475158"; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold }
+                                                    Text { Layout.preferredWidth: 44; text: "Sync"; horizontalAlignment: Text.AlignHCenter; color: "#475158"; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold }
+                                                    Text { Layout.preferredWidth: 48; text: "Visible"; horizontalAlignment: Text.AlignHCenter; color: "#475158"; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold }
+                                                }
+                                                ListView {
+                                                    id: syncRowList
+                                                    objectName: "syncRowList"
+                                                    Layout.fillWidth: true
+                                                    Layout.fillHeight: true
+                                                    clip: true
+                                                    spacing: 1
+                                                    model: syncPaneRoot.info.rows
+                                                    delegate: Rectangle {
+                                                        id: syncRow
+                                                        required property var modelData
+                                                        objectName: "syncRow_" + String(modelData.pageId)
+                                                        width: syncRowList.width
+                                                        height: 32
+                                                        color: modelData.own ? "#eef6fc" : "#ffffff"
+                                                        RowLayout {
+                                                            anchors.fill: parent
+                                                            anchors.leftMargin: 8
+                                                            anchors.rightMargin: 4
+                                                            spacing: 0
+                                                            Text {
+                                                                objectName: "syncPageName_" + String(syncRow.modelData.pageId)
+                                                                Layout.fillWidth: true
+                                                                text: String(syncRow.modelData.pageName)
+                                                                elide: Text.ElideRight
+                                                                color: "#2f3d49"; font.pixelSize: ThemeTokens.smallSize
+                                                                font.weight: syncRow.modelData.own ? Font.DemiBold : Font.Normal
+                                                            }
+                                                            CheckBox {
+                                                                objectName: "syncTick_" + String(syncRow.modelData.pageId)
+                                                                Layout.preferredWidth: 44
+                                                                enabled: !syncRow.modelData.own
+                                                                checked: Boolean(syncRow.modelData.sync)
+                                                                Accessible.name: "Sync " + String(syncRow.modelData.pageName)
+                                                                onToggled: if (!mainWindow.studioController.setSlicerSync(String(syncPaneRoot.info.title), String(syncRow.modelData.pageId), checked)) checked = !checked
+                                                            }
+                                                            CheckBox {
+                                                                objectName: "syncVisibleTick_" + String(syncRow.modelData.pageId)
+                                                                Layout.preferredWidth: 48
+                                                                enabled: !syncRow.modelData.own
+                                                                checked: Boolean(syncRow.modelData.visible)
+                                                                Accessible.name: "Show on " + String(syncRow.modelData.pageName)
+                                                                onToggled: if (!mainWindow.studioController.setSlicerVisibleOn(String(syncPaneRoot.info.title), String(syncRow.modelData.pageId), checked)) checked = !checked
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     // UX8.6: Selection pane (View > Selection): the page's visuals, topmost first, an eye each
                                     Item {
                                         objectName: "selectionPane"

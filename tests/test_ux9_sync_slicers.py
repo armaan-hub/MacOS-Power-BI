@@ -268,3 +268,79 @@ def test_a_an_old_project_opens_unsynced_and_saves_no_sync_key(tmp_path: Path) -
     assert controller._save_to(tmp_path / "again.npa")
     again = json.loads((tmp_path / "again.npa").read_text(encoding="utf-8"))
     assert all("sync" not in v for page in again["report"]["pages"] for v in page["visuals"])
+
+
+# ---- Part B: the Sync slicers pane in the real window (offscreen), real mouse -----------------------------------------------
+import test_ux8_bookmarks as bm  # noqa: E402  (the real-window helper: _Win)
+
+
+def _shot_both(win, name: str) -> None:
+    """One picture; the app has one light theme (UX1.8), so the dark and light PNGs are the same picture: both are saved."""
+    PNG_DIR.mkdir(parents=True, exist_ok=True)
+    for palette in ("dark", "light"):
+        assert win.window.grabWindow().save(str(PNG_DIR / f"ux9_6_{name}_{palette}.png"))
+
+
+def _byte_equal(name: str) -> bool:
+    return (PNG_DIR / f"ux9_6_{name}_dark.png").read_bytes() == (PNG_DIR / f"ux9_6_{name}_light.png").read_bytes()
+
+
+def test_b_the_ribbon_button_is_enabled_and_opens_the_pane_next_to_the_other_two(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _build(controller)
+    win = bm._Win(controller)
+    try:
+        assert win.window.commandAvailable("view.syncSlicers")
+        win.window.runCommand("view.syncSlicers")
+        win.settle(0.4)
+        assert win.find("syncSlicersPane") is not None and win.find("sidePaneTabs") is None, "one pane: no tabs"
+        assert "Select a slicer" in win.find("syncSlicerTitle").property("text")
+        win.window.runCommand("view.bookmarks")
+        win.window.runCommand("view.selection")
+        win.settle(0.4)
+        for key in ("bookmarks", "selection", "sync"):
+            assert win.find("sidePaneTab_" + key) is not None, key
+        win.click("sidePaneTab_sync")
+        assert win.find("syncSlicersPane") is not None and win.find("selectionPane") is None and win.find("bookmarksPane") is None
+        win.click("closeSyncPaneButton")
+        assert win.find("syncSlicersPane") is None and win.find("sidePaneTab_sync") is None
+        assert win.find("selectionPane") is not None or win.find("bookmarksPane") is not None
+    finally:
+        win.close()
+
+
+def test_b_ticks_with_real_clicks_sync_a_page_and_put_a_copy_on_it(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    p2, p3 = _build(controller)
+    win = bm._Win(controller)
+    try:
+        win.window.runCommand("view.syncSlicers")
+        controller.selectVisual("region slicer")
+        win.settle(0.4)
+        assert win.find("syncPageName_" + p2).property("text") == "Other" and win.find("syncPageName_" + p3).property("text") == "Third"
+        assert win.find("syncTick_" + p2).property("checked") is False and win.find("syncVisibleTick_" + p2).property("checked") is False
+        assert win.find("syncTick_" + _page(controller, 0)["id"]).property("enabled") is False, "own page row is fixed"
+        _shot_both(win, "pane_nothing_synced")
+        win.click("syncTick_" + p2)
+        assert win.find("syncTick_" + p2).property("checked") is True and win.find("syncVisibleTick_" + p2).property("checked") is False
+        assert len(_slicers(_page(controller, 1))) == 0
+        controller.toggle_cross_filter("region slicer", "East")
+        win.settle(0.3)
+        _shot_both(win, "pane_page_two_synced_east")
+        controller.setActivePage(1)
+        win.settle(0.4)
+        assert _card(controller, "other total") == EAST
+        _shot_both(win, "page_two_filtered_without_a_copy")
+        controller.setActivePage(0)
+        controller.selectVisual("region slicer")
+        win.settle(0.4)
+        win.click("syncVisibleTick_" + p2)
+        assert len(_slicers(_page(controller, 1))) == 1 and win.find("syncVisibleTick_" + p2).property("checked") is True
+        win.click("syncTick_" + p3)
+        assert _slicers(_page(controller, 0))[0]["sync"] == [str(_page(controller, i)["id"]) for i in range(3)]
+        _shot_both(win, "pane_two_pages_synced_copy_on_page_two")
+        win.click("syncVisibleTick_" + p2)  # off: the copy goes, the sync stays
+        assert len(_slicers(_page(controller, 1))) == 0 and win.find("syncTick_" + p2).property("checked") is True
+        assert _byte_equal("pane_nothing_synced") and _byte_equal("pane_two_pages_synced_copy_on_page_two")
+    finally:
+        win.close()
