@@ -509,3 +509,26 @@ def test_old_fix37_project_opens_with_the_same_values_and_visuals(tmp_path: Path
     assert controller._cross_filters == {}
     visual = _visual(controller, "Old matrix")
     assert not visual.get("matrix_row_subtotals") and not visual.get("matrix_column_subtotals")
+
+
+def test_a_new_table_distinct_formula_lists_the_distinct_regions_and_a_malformed_one_creates_nothing(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    bar = controller.formulaBar
+    before = [str(item["name"]) for item in controller._table_catalog]
+    assert bar.beginNewTable()
+    bar.setText("Regions = DISTINCT(orders[Region])")
+    assert bar.commit(), bar.error
+    names = [str(item["name"]) for item in controller._table_catalog]
+    assert "Regions" in names
+    candidate = controller._loaded_candidates[next(str(i["sourceId"]) for i in controller._table_catalog if i["name"] == "Regions")]
+    expected = sorted({o[2] for o in ORDERS})  # plain Python, outside the app
+    got = [str(next(iter(r.values()))) for r in candidate.rows]
+    assert sorted(got) == expected and len(got) == len(expected)
+    # a missing bracket says why and creates no table
+    assert bar.beginNewTable()
+    bar.setText("Broken = DISTINCT(orders[Region)")
+    assert not bar.commit() and bar.error
+    bar.cancel()
+    assert sorted(str(item["name"]) for item in controller._table_catalog) == sorted(names)
+    assert "Broken" not in [str(item["name"]) for item in controller._table_catalog]
+    assert before and set(before) <= set(names)
