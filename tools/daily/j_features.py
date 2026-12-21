@@ -306,7 +306,12 @@ def f04(d, ctx):
         d.click("name=ribbonCommand_view.selection")
         d.wait("idle")
         text = common.text_of(d)
-        ctx.check("#bookmarksPane" in text and "#selectionPane" in text, "View > Bookmarks / Selection did not open the panes")
+        # UX9.2 B3: both panes share one pane column with two tabs (Bookmarks | Selection); the tab opened last is shown
+        ctx.check("#sidePaneTab_bookmarks" in text and "#sidePaneTab_selection" in text and ("#bookmarksPane" in text or "#selectionPane" in text),
+                  "View > Bookmarks / Selection did not open the pane column with its two tabs")
+        d.click("name=sidePaneTab_bookmarks")
+        d.wait("idle")
+        ctx.check("#bookmarksPane" in common.text_of(d), "the Bookmarks tab does not show the Bookmarks pane")
         ctx.shot()
     with ctx.step("add_bookmark_with_east"):
         d.click(f"name=slicerItem_{east}")
@@ -324,11 +329,15 @@ def f04(d, ctx):
         d.wait("idle")
         d.click(f"name=slicerItem_{west}")
         d.wait("idle")
+        d.click("name=sidePaneTab_selection")
+        d.wait("idle")
         eyes = _named(d, "selectionEye_")
         ctx.check(len(eyes) == 3, f"the Selection pane lists eyes {eyes}, expected one per visual (3)")
         d.click(f"name={eyes[0]}")  # topmost layer = the table added last
         d.wait("idle")
         ctx.check("#tableCard_" not in common.text_of(d), "the table is still drawn after its eye was clicked")
+        d.click("name=sidePaneTab_bookmarks")
+        d.wait("idle")
         ctx.check(abs(parse_number(card_texts(d)[0]) - sums[west]) < 1, f"card after {west}: {card_texts(d)}, plain sum {sums[west]}")
         ctx.shot()
     with ctx.step("click_bookmark_restores_everything"):
