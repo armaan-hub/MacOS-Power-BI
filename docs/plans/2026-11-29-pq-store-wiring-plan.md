@@ -1527,3 +1527,7 @@ Open: OI-107 (NEEDS-PBI-CHECK), OI-108 (line / pie), OI-109 (store values), OI-1
 ## 13.258 UX8.6 Bookmarks pane and Selection pane (2026-12-21, iteration 572)
 Built: View > Selection (eye toggle, saved `hidden` per visual) and View > Bookmarks (Add, apply, Update, Rename, Delete; captures page, slicer selections, ranges, page / visual / report filters, hidden visuals; saved as `report.bookmarks`); apply skips and reports deleted visuals / pages; F04 feature journey PASS; core-43 43/43, core-N 58/58; gate PASS (second run, after a 10 -> 11 px text fix).
 Open: OI-111 (NEEDS-PBI-CHECK), OI-112 (groups, navigator, buttons, Sync slicers, layer order), OI-113 (SHOULDs).
+
+## 13.259 UX8.7 Sweeps and daily journeys re-run on the UX8 code (2026-12-21, iteration 573)
+Tools / docs only, no gate. Transfer 190/0/0; clean 650/0/0 (5 MISSING, 15 DISABLED, 16 UNCHECKED); charts 3261 PASS / 19 GAP / 0 CRASH / 362 N/A / 21 MISSING / 129 UNCHECKED (honest, the Thinker rejected pie_S01 data_labels PASS); core-43 43/43 (100 %), core-N 58/58 (100 %), F01-F04 4/4; 0 CRASH, 0 regressions. Compare: briefs/UX8_7_compare.md.
+Open: OI-114 (stale ui_click_selects N/A), OI-115 (104 order rows PASS on docs), OI-104 (pie 6 %), J-D23b retry.

@@ -86,3 +86,8 @@ Clean sweep on the UX7 code (report ux7_shots/ux7_8_clean): PASS 635 / GAP 0 / C
 - CL-010 UX7.8: Fixed decimal number and Percentage Change Type rows enabled, ux73_06 PASS. CL-012 UX7.8: In the Next / In the Previous / This / Next / Previous Year, Quarter, Month, Week, Day enabled and PASS; hf29 and hf30 only check no crash (OI-089).
 - CL-013 UX7.8: Transform > Length enabled, PASS. CL-014 UX7.8: Reverse Rows PASS (ux73_01).
 - Sweep tool fix: the menu cases blocked at hf29 on the new In the Next dialog (22:36 re-run); the dialog is now accepted with its defaults.
+
+## UX8.7 final sweep (2026-12-21)
+Clean sweep on the UX8 code (report ux8_shots/ux8_7_clean): PASS 650 / GAP 0 / CRASH 0 / MISSING 5 / DISABLED 15 / UNCHECKED 16 (UX7.8: 635 / 0 / 0 / 5 / 19 / 16); no row PASS before and not PASS now; 686 rows (UX7.8: 675).
+- CL-007 UX8.7: Date group Week of Month, Start of Week, End of Week, End of Day and Duration group Days, Hours, Minutes, Seconds, Total Days / Hours / Seconds rows PASS (UX8.3); Date group Age and the rest of Duration (Total Years, Total Minutes, Subtract, Multiply, Divide, Statistics) stay MISSING.
+- CL-010 UX8.7: Change Type > Duration enabled in the ribbon, right-click and Change Type menus (UX8.3). CL-013 UX8.7: Transform > JSON enabled, ux83 case PASS. MISSING left: Standard Percentage, Standard Percent Of (NEEDS-PBI-CHECK), Date group Age, Duration group rest, Invoke Custom Function.
