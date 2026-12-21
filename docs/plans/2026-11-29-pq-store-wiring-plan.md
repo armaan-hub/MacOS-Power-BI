@@ -1531,3 +1531,7 @@ Open: OI-111 (NEEDS-PBI-CHECK), OI-112 (groups, navigator, buttons, Sync slicers
 ## 13.259 UX8.7 Sweeps and daily journeys re-run on the UX8 code (2026-12-21, iteration 573)
 Tools / docs only, no gate. Transfer 190/0/0; clean 650/0/0 (5 MISSING, 15 DISABLED, 16 UNCHECKED); charts 3261 PASS / 19 GAP / 0 CRASH / 362 N/A / 21 MISSING / 129 UNCHECKED (honest, the Thinker rejected pie_S01 data_labels PASS); core-43 43/43 (100 %), core-N 58/58 (100 %), F01-F04 4/4; 0 CRASH, 0 regressions. Compare: briefs/UX8_7_compare.md.
 Open: OI-114 (stale ui_click_selects N/A), OI-115 (104 order rows PASS on docs), OI-104 (pie 6 %), J-D23b retry.
+
+## 13.260 UX8.8 UX8 close-out: journeys on source and frozen, .dmg, check list (2026-12-21, iteration 574)
+Docs only, no gate. core-43 43/43 (100 %) source and frozen, core-N 58/58 (100 %) source and frozen, F01-F04 4/4; studio journeys 290 steps source / 145 frozen all PASS; .dmg /Users/armaan/pbi_scratch/pkgbuild/Analytics-Studio-0.1.0-arm64.dmg (286 MB, smoke OK); Thinker PASS, 5 documentation defects fixed; OPEN_ITEMS 80 OPEN, 36 NEEDS-PBI-CHECK, 47 FIXED, 5 DECIDED-KEEP.
+Open: OI-094, OI-101, OI-113 (UX8 SHOULDs, see OPEN_ITEMS.md); check list /Users/armaan/pbi_scratch/UX8_USER_CHECKLIST.md.
