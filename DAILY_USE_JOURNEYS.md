@@ -1,8 +1,8 @@
-# Daily-use journeys (UX7.1, UX8.1): the 58 core user goals (D01-D43 are the first 43)
+# Daily-use journeys (UX7.1, UX8.1, UX9.1): the 70 core user goals (D01-D43 are the first 43, D01-D58 the UX8 set, D59-D70 the user journeys)
 
 Run: `QT_QPA_PLATFORM=offscreen PYTHONPATH=. python3 tools/daily_journeys.py --jobs 3 --out <dir>` (`--only D01,D07`, `--palettes light,dark`,
 `--app <.app>` for the frozen app). One fresh app process per journey, offscreen, 180 s watchdog, one PNG per checked screen in `<out>/<Dnn>_<step>.png`,
-`<out>/report.json`. Last line: `DAILY JOURNEYS: core-43 P/43 (X %); core-N Q/N (Y %) PASS, F FAIL, out <dir>` (core-43 = D01-D43, the number every earlier stage was measured by; core-N = every `D` id, 58 from UX8.1; on an `--only` run the denominators are the ids that ran; the feature aliases F01, F02 are counted apart). `report.json` holds `{"summary": {core_43, core_n}, "rows": [...]}`. The percent is the result, not a gate (exit 0).
+`<out>/report.json`. Last line: `DAILY JOURNEYS: core-43 a/43 (x %); core-58 b/58 (y %); user-12 c/12; core-N d/70 (z %) PASS, f FAIL, out <dir>` (core-43 = D01-D43, the number every earlier stage was measured by; core-58 = D01-D58, the UX8 set; user-12 = D59-D70, the user journeys of UX9.1; core-N = every `D` id, 70 from UX9.1; on an `--only` run the denominators are the ids that ran; the feature aliases F01, F02 are counted apart). `report.json` holds `{"summary": {core_43, core_58, user_12, core_n}, "rows": [...]}`. The percent is the result, not a gate (exit 0).
 
 Rules: every expected value is computed in plain Python from the synthetic rows the journey wrote (`tools/daily/data.py`), never read from the app.
 No pixel baselines, no `--accept`. A journey the driver cannot drive fails with `driver gap: <what>` (an OPEN_ITEMS row `J-Dnn`); a journey whose flow
@@ -70,3 +70,29 @@ What it cannot: chart canvases (bars, slices, data labels), Power Query preview 
 | D56 | report | orders CSV | Multi-row card by Region (the code of F01) | one row per Region with its Amount sum |
 | D57 | report | orders CSV | drill through to a detail page and Back (the code of F02) | detail page filtered to the clicked Region, Back returns |
 | D58 | report | orders CSV | slicer on Region, Format pane > Selection > Single select; click Region A, then Region B | the card shows the Region B sum only |
+
+## User journeys D59-D70 (UX9.1)
+
+Written from the user's side (a whole job, not one feature), expected values written first: `tools/daily/user_data.py` (seeded files) and
+`tools/daily/user_expect.py` (plain Python, committed in `a0c0a1ce` before any of these ran; a later edit of that file is an expectation change, listed apart).
+Every step is real input; a step the driver cannot do is `driver gap`, a step the app has no way to do or that gives a wrong number is `app defect`, never an adjusted value.
+Data rules: dot decimals, no all-empty column, `yyyy-mm-dd` dates, no ties in a Top N, every foreign key matches, two decimals at most.
+
+| id | area | file shape | steps | expected screen and check |
+|---|---|---|---|---|
+| D59 | clean | `sales_messy.csv`, 240 rows: Region with spaces and mixed case, 12 exact duplicate rows, 8 empty Amount | Get data > Text/CSV > Transform Data; Region > Transform > Trim, Capitalize Each Word; select all columns, Home > Remove Rows > Remove Duplicates; Amount filter arrow > Remove Empty; Close & Apply | Data view 220 rows; card Sum of Amount; table of Region = East, North, South, West (plain Python in the same order) |
+| D60 | model | `customers.csv` (20), `orders.csv` (300, 2 years) | Model view: relate CustomerID; matrix Rows Segment, Columns Year of OrderDate, Values Sum of Amount; Format > Subtotals Row and Column | every cell, the Total row and Total column (FAIL since UX9.1: the matrix is bound to one table) |
+| D61 | report | `orders.csv` | card Sum of Amount; column Region x Sum of Amount; line Month x Sum of Amount; table Product, Sum of Qty, Sum of Amount | card, 4 bars, 24 points, 6 table rows equal plain sums (Show as table for the charts) |
+| D62 | report | D61's page | click the East bar, click it again | card and table = East, then back to the totals |
+| D63 | report | D61's page + Product slicer | pick Gadget; Filters pane, Page: Amount is greater than 100 | card and the 4 Region bars = rows with Gadget and Amount > 100 |
+| D64 | files | D63's page | File > Save as, File > New, File > Open | 5 visuals, the slicer choice, the page filter, the card value (FAIL since UX9.1: the slicer choice is not restored) |
+| D65 | clean | `ledger.csv`, Jan-Mar 2024, 6 accounts, rows on 01-31, 02-01, 02-29, 03-01 | Custom Column Net = [Debit] - [Credit]; Date Filters > Between 2024-02-01 and 2024-02-29; Close & Apply; matrix Account x Net with Row subtotals; measure Net Total on a card; Manage > Reference Query, Group By Account Sum of Net | 40 rows, per-account Net, Total, card, the 6 Group By rows |
+| D66 | model | `sales_daily.csv`, 90 days | Modeling > New table Calendar = CALENDAR(...); MonthNo; relate Date; measures Rev, Prev (DATEADD -1 MONTH); table MonthNo, Rev, Prev | Rev per month; Prev = previous month, blank for month 1 (FAIL since UX9.1: New table has no formula bar; the table is named `sales_daily`, so the formulas say `sales_daily[Revenue]`) |
+| D67 | report | `orders.csv` | slicers Region (Tile) and Year (Year added in Power Query: Add Column > Date > Year); column Product x Sum of Amount; card; pick East 2024, View > Bookmarks > Add, rename East 2024; pick West 2023; click the bookmark | card and bars for East 2024; card changes for West 2023; back to East 2024 after the bookmark |
+| D68 | report | `orders.csv` | Details page: table OrderID, CustomerID, Amount, Region, a card, Region in the Drill through well; right-click the West bar > Drill through | table counter "of 84 rows", card = West sum, Back returns to the overview page |
+| D69 | clean | `sales_q1.csv` (40), `sales_q2.csv` (50), `products.csv` (8) | Append Queries as new; Merge Queries (Append query + products on ProductID, Left outer); Close & Apply; column chart Category x Sum of Amount | merged table 90 rows; 3 category sums |
+| D70 | report | `orders.csv` | table CustomerID x Sum of Amount; Filters pane on this visual: CustomerID, Top N 5 by Sum of Amount; click the Amount header | 5 rows, the 5 largest customers, descending (FAIL since UX9.1: no Top N condition for this field) |
+
+Run: `QT_QPA_PLATFORM=offscreen PYTHONPATH=. python3 tools/daily_journeys.py --only D59,D60,D61,D62,D63,D64,D65,D66,D67,D68,D69,D70 --jobs 3 --out <dir>`
+(UX9.1 result on that subset: `DAILY JOURNEYS: core-43 0/0 (0 %); core-58 0/0 (0 %); user-12 8/12; core-N 8/12 (66.7 %) PASS, 4 FAIL`).
+How the driver selects a Power Query column after the first: click a cell of the first column, then the Right arrow key (a click on a column header opens its sort / filter popup, which takes the next click).
