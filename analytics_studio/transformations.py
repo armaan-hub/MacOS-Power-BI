@@ -3403,6 +3403,11 @@ def _add_custom_column(
             if formula is None:
                 raise TransformationError(f"Custom column formula: {exc}") from exc
             m_values = None
+    if m_values is not None and output_type != "duration" and any(isinstance(value, timedelta) for value in m_values):
+        # UX8.3 B: a duration result is stored only in a column typed Duration; any other output type is refused as before (old steps keep their result)
+        raise TransformationError(
+            "Custom column formula: A duration value cannot be stored in a custom column that is not typed Duration."
+        )
     if m_values is None and formula is not None and any(
         isinstance(cell, UnconvertedCell) for typed in typed_rows for cell in typed.values()
     ):
