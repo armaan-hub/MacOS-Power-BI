@@ -274,3 +274,79 @@ def f03(d, ctx):
         ctx.check(
             popup_table_pairs(d, "tooltipTable_Table") == {k: float(v) for k, v in want_products(rows, other).items()},
             f"the popup table shows {popup_table_pairs(d, 'tooltipTable_Table')}, plain-Python Product sums of {other} are {want_products(rows, other)}")
+
+
+def _named(d, prefix: str) -> list[str]:
+    """The object names that start with `prefix` in the visible snapshot, in snapshot order (no repeats)."""
+    out: list[str] = []
+    for name in re.findall(rf"#({re.escape(prefix)}\S*)", common.text_of(d)):
+        if name not in out:
+            out.append(name)
+    return out
+
+
+@journey("F04", "Bookmarks: save East, change the slicer and hide the table, click the bookmark: slicer, table and card are back", "feature")
+def f04(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    sums = data.sum_by(rows, "Region", "Amount")  # plain Python; "Region A" plays the part of "East"
+    east, west = "Region A", "Region B"
+    with ctx.step("build_slicer_card_table"):
+        load_file(d, path)
+        add_visual(d, "slicer", {"Fields": "Region"}, "orders", new=True)
+        add_visual(d, "card", {"Fields": "Amount"}, "orders", new=True)
+        add_visual(d, "table", {"Fields": "Product"}, "orders", new=True)
+        ensure_field(d, "orders", "Amount")
+        d.drag("name=reportFieldName_Amount", "name=visualFieldDrop_Fields")
+        d.wait("idle")
+        ctx.check("#tableCard_" in common.text_of(d), "the table visual is not on the page before the bookmark")
+        common.click_named(d, "ribbonTab_View")
+        d.click("name=ribbonCommand_view.bookmarks")
+        d.wait("idle")
+        d.click("name=ribbonCommand_view.selection")
+        d.wait("idle")
+        text = common.text_of(d)
+        ctx.check("#bookmarksPane" in text and "#selectionPane" in text, "View > Bookmarks / Selection did not open the panes")
+        ctx.shot()
+    with ctx.step("add_bookmark_with_east"):
+        d.click(f"name=slicerItem_{east}")
+        d.wait("idle")
+        ctx.check(abs(parse_number(card_texts(d)[0]) - sums[east]) < 1, f"card after {east}: {card_texts(d)}, plain sum {sums[east]}")
+        d.click("name=bookmarkAddButton")
+        d.wait("idle")
+        rows_now = _named(d, "bookmarkRow_")
+        ctx.check(len(rows_now) == 1, f"after Add the pane lists {rows_now}")
+        ctx.check("Bookmark 1" in common.text_of(d), "the first bookmark is not named Bookmark 1")
+        ctx.shot()
+    first = _named(d, "bookmarkRow_")[0].removeprefix("bookmarkRow_")
+    with ctx.step("change_slicer_and_hide_the_table"):
+        d.click(f"name=slicerItem_{east}")  # East off
+        d.wait("idle")
+        d.click(f"name=slicerItem_{west}")
+        d.wait("idle")
+        eyes = _named(d, "selectionEye_")
+        ctx.check(len(eyes) == 3, f"the Selection pane lists eyes {eyes}, expected one per visual (3)")
+        d.click(f"name={eyes[0]}")  # topmost layer = the table added last
+        d.wait("idle")
+        ctx.check("#tableCard_" not in common.text_of(d), "the table is still drawn after its eye was clicked")
+        ctx.check(abs(parse_number(card_texts(d)[0]) - sums[west]) < 1, f"card after {west}: {card_texts(d)}, plain sum {sums[west]}")
+        ctx.shot()
+    with ctx.step("click_bookmark_restores_everything"):
+        d.click(f"name=bookmarkRow_{first}", offset=(170, 6))
+        d.wait("idle")
+        ctx.check("#tableCard_" in common.text_of(d), "the table is not back after clicking the bookmark")
+        ctx.check(abs(parse_number(card_texts(d)[0]) - sums[east]) < 1,
+                  f"card after the bookmark: {card_texts(d)}, plain-Python sum of {east} is {sums[east]}")
+        ctx.shot()
+    with ctx.step("rename_then_delete"):
+        d.click(f"name=bookmarkRename_{first}")
+        d.wait("visible", f"name=bookmarkRenameField_{first}", timeout=10)
+        d.type(f"name=bookmarkRenameField_{first}", "East view", clear=True)
+        d.key("Return")
+        d.wait("idle")
+        ctx.check("East view" in common.text_of(d), "the bookmark is not named East view after Rename")
+        ctx.shot()
+        d.click(f"name=bookmarkDelete_{first}")
+        d.wait("idle")
+        ctx.check(not _named(d, "bookmarkRow_"), f"the bookmark is still listed after Delete: {_named(d, 'bookmarkRow_')}")
+        ctx.shot()
