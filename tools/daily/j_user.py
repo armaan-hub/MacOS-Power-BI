@@ -112,6 +112,24 @@ def matrix_grid(d, name: str = "Matrix") -> dict[int, dict[int, str]]:
     return grid
 
 
+def matrix_headers(d, name: str = "Matrix") -> dict[int, str]:
+    """The header texts of the matrix by column (driver gap: matrix_grid reads the body cells only, so row 0 there is the first data row)."""
+    lines = common.text_of(d).splitlines()
+    headers: dict[int, str] = {}
+    for i, line in enumerate(lines):
+        m = re.search(rf"#tableHeaderCell_{name}_(\d+) ", line)
+        if not m:
+            continue
+        indent = len(line) - len(line.lstrip())
+        for follow in lines[i + 1:]:
+            if len(follow) - len(follow.lstrip()) <= indent:
+                break
+            tm = re.search(r'QQuickText\w* "([^"]*)" @', follow)
+            if tm:
+                headers.setdefault(int(m.group(1)), tm.group(1))
+    return headers
+
+
 def file_save_as(d, project: Path) -> None:
     d.click("name=ribbonTab_File")
     d.wait("idle")
@@ -243,7 +261,7 @@ def d60(d, ctx):
                   f"app defect: a matrix cannot combine Segment (customers) with fields of orders over the saved relationship; the status line says: {status!r}")
         grid = matrix_grid(d)
         ctx.check(grid, "the matrix shows no cells: " + status)
-        header = grid.get(0, {})
+        header = matrix_headers(d)
         ctx.check([header.get(c) for c in range(1, len(want["years"]) + 1)] == [str(y) for y in want["years"]],
                   f"the matrix column headers are {header}, expected the years {want['years']} (Year of OrderDate)")
     with ctx.step("cells"):

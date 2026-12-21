@@ -6263,6 +6263,17 @@ class StudioController(QObject):
                 return "fact"
         return None
 
+    def _matrix_related_plan(self, visual: dict[str, Any], well_name: str, field_table_id: str, bound_table_id: str) -> str | None:
+        """UX9.2 D60: "dimension" (the field is a Rows / Columns column of the one side of the relationship to the visual's table),
+        "fact" (the field is on the many side: its table becomes the visual's table) or None (refused as before)."""
+        if visual.get("type") != "matrix" or well_name not in {"Rows", "Columns", "Values"}:
+            return None
+        if well_name in {"Rows", "Columns"} and self._related_dimension_link(field_table_id, bound_table_id) is not None:
+            return "dimension"
+        if self._related_dimension_link(bound_table_id, field_table_id) is not None:
+            return "fact"
+        return None
+
     def _related_category_rows(
         self,
         rows: list[dict[str, Any]],
@@ -7308,6 +7319,15 @@ class StudioController(QObject):
 
         rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
         source_rows = rows_by_table.get(bound_table_id, [])
+        for related_binding in (row_binding, column_binding):  # UX9.2 D60: a Rows / Columns field of a related table joins in over the relationship
+            if related_binding and related_binding[0] != bound_table_id and _visual_measure_name(related_binding[1]) is None:
+                joined = self._related_category_rows(source_rows, rows_by_table, bound_table_id, related_binding[0], related_binding[1])
+                if joined is not None:
+                    source_rows, joined_name = joined
+                    if related_binding is row_binding:
+                        row_field = joined_name
+                    else:
+                        column_field = joined_name
         # UX8.2 D: Format > Subtotals. Row subtotals add a Total row, Column subtotals a Total column (only with a Columns field).
         # Both are off unless the user turns them on, so a project saved before them draws as it did.
         total_row = bool(visual.get("matrix_row_subtotals", False))
@@ -7323,6 +7343,15 @@ class StudioController(QObject):
             grouped_dates = _date_axis_groups(source_rows, row_field)
             if grouped_dates is not None:
                 source_rows, date_members, date_order = grouped_dates
+        column_date_order: dict[tuple[Any, ...], tuple[str, tuple]] | None = None
+        if (
+            column_field and visual.get("matrix_column_date_group") and column_binding and not _visual_measure_name(column_field)
+            and column_binding[0] == bound_table_id and self._model_column_type(bound_table_id, column_field) in {"date", "datetime"}
+        ):
+            # UX9.2 D60: a Date field added to Columns groups by year (month when every day is in one year), as a Date in Rows does
+            grouped_columns = _date_axis_groups(source_rows, column_field)
+            if grouped_columns is not None:
+                source_rows, _column_members, column_date_order = grouped_columns
 
         from collections import defaultdict
         from decimal import Decimal
@@ -7420,10 +7449,10 @@ class StudioController(QObject):
         row_model_order = date_order if date_order is not None else self._active_model_column_sort_order(
             row_binding[0] if row_binding else "", row_field, bound_table_id, row_values,
         )
-        column_model_order = self._active_model_column_sort_order(
+        column_model_order = (column_date_order if column_date_order is not None else self._active_model_column_sort_order(
             column_binding[0] if column_binding else "", column_field,
             bound_table_id, column_values,
-        ) if column_field else None
+        )) if column_field else None
         sorted_rows = self._ordered_category_keys(
             list(row_values), row_model_order,
             lambda key: (row_displays[key].casefold(), row_displays[key], repr(key)),
@@ -23650,6 +23679,21 @@ class StudioController(QObject):
                         for item in fields.get(dimension_well, [])
                     ]
                 visual["table_id"] = table_id
+        elif bound_table_id and bound_table_id != table_id and not is_measure and (
+            matrix_plan := self._matrix_related_plan(visual, well_name, table_id, bound_table_id)
+        ) is not None:
+            # UX9.2 D60: a matrix takes Rows / Columns fields of a table related to the table of its values
+            if matrix_plan == "dimension":
+                stored_binding = {"table_id": table_id, "column": field_name}
+            else:  # the field's table is the fact table: it becomes the visual's table; the fields already in place keep their own table
+                for kept_well in ("Rows", "Columns", "Values"):
+                    fields[kept_well] = [
+                        {"table_id": bound_table_id, "column": _visual_field_column(item)}
+                        if not isinstance(item, dict) and _visual_measure_name(item) is None else item
+                        for item in fields.get(kept_well, [])
+                    ]
+                well_fields = fields.setdefault(well_name, [])
+                visual["table_id"] = table_id
         elif bound_table_id and bound_table_id != table_id and not is_measure:
             self._set_status(
                 "This visual is bound to another table. Select a related-table field only for a Table visual with one measure."
@@ -23744,6 +23788,9 @@ class StudioController(QObject):
                     }
         visual.setdefault("table_id", table_id)
         well_fields.append(stored_binding)
+        if (visual.get("type") == "matrix" and well_name == "Columns" and not is_measure
+                and self._model_column_type(table_id, field_name) in {"date", "datetime"}):
+            visual["matrix_column_date_group"] = True  # UX9.2 D60: only a Date added from now on groups by year; an older matrix keeps its dates
         if not is_measure:
             visual_type = str(visual.get("type", ""))
             fallback_aggregation: str | None = None
