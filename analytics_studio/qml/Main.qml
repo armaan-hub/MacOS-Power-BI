@@ -36,6 +36,11 @@ ApplicationWindow {
     property string activeFormatSubTab: "Visual"
     property bool fitZoom: true
     property real reportZoom: 0.7
+    // UX8.5: the editing canvas of a tooltip page is its small size (320 x 240 ours), any other page is 1280 x 720
+    readonly property real pageW: (studioController.activePageTooltip || {}).enabled ? Number(studioController.activePageTooltip.width) : 1280
+    readonly property real pageH: (studioController.activePageTooltip || {}).enabled ? Number(studioController.activePageTooltip.height) : 720
+    onPageWChanged: if (fitZoom) Qt.callLater(zoomToFit)
+    onPageHChanged: if (fitZoom) Qt.callLater(zoomToFit)
     // UX4.6: visual header. Focus mode and Show as table are view state only (Power BI does not save focus mode).
     property string headerMode: ""        // "", "focus" or "table"
     property string headerVisualId: ""
@@ -303,8 +308,8 @@ ApplicationWindow {
         const width = isMeasure ? 300 : 460
         const height = isMeasure ? 180 : 300
         const point = reportPageBody.mapFromItem(null, fieldDragPosition.x, fieldDragPosition.y)
-        const x = Math.max(0, Math.min(1280 - width, Math.round((point.x - width / 2) / 10) * 10))
-        const y = Math.max(0, Math.min(720 - height, Math.round((point.y - height / 2) / 10) * 10))
+        const x = Math.max(0, Math.min(pageW - width, Math.round((point.x - width / 2) / 10) * 10))
+        const y = Math.max(0, Math.min(pageH - height, Math.round((point.y - height / 2) / 10) * 10))
         const baseTitle = isMeasure ? "Card" : "Table"
         let title = baseTitle
         let suffix = 2
@@ -1511,8 +1516,8 @@ ApplicationWindow {
         fitZoom = true
         if (reportViewport.width > 0 && reportViewport.height > 0)
             reportZoom = Math.max(0.15, Math.min(1.25,
-                                     (reportViewport.width - 8) / 1280,
-                                     (reportViewport.height - 48) / 720))
+                                     (reportViewport.width - 8) / pageW,
+                                     (reportViewport.height - 48) / pageH))
     }
 
     // UX2.7: one small down chevron for the Filters pane combos (the platform style draws an up/down pair).
@@ -2102,8 +2107,8 @@ ApplicationWindow {
                         anchors.fill: parent
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
-                        contentWidth: Math.max(width, 1280 * mainWindow.reportZoom + 8)
-                        contentHeight: Math.max(height, 720 * mainWindow.reportZoom + 48)
+                        contentWidth: Math.max(width, mainWindow.pageW * mainWindow.reportZoom + 8)
+                        contentHeight: Math.max(height, mainWindow.pageH * mainWindow.reportZoom + 48)
                         ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                         onWidthChanged: if (mainWindow.fitZoom) Qt.callLater(mainWindow.zoomToFit)
@@ -2115,8 +2120,8 @@ ApplicationWindow {
                             height: reportViewport.contentHeight
                             Rectangle {
                                 id: reportPage
-                                width: 1280 * mainWindow.reportZoom
-                                height: 720 * mainWindow.reportZoom
+                                width: mainWindow.pageW * mainWindow.reportZoom
+                                height: mainWindow.pageH * mainWindow.reportZoom
                                 anchors.centerIn: parent
                                 color: "#ffffff"
                                 border.color: "#d0d4d8"
@@ -2125,8 +2130,8 @@ ApplicationWindow {
                                 Item {
                                     id: reportPageBody
                                     objectName: "reportPageBody"
-                                    width: 1280
-                                    height: 720
+                                    width: mainWindow.pageW
+                                    height: mainWindow.pageH
                                     transform: Scale { xScale: mainWindow.reportZoom; yScale: mainWindow.reportZoom; origin.x: 0; origin.y: 0 }
                                     HoverHandler {
                                         objectName: "reportPageHover"

@@ -555,3 +555,23 @@ def test_ui_b_the_format_pane_tooltips_card_with_report_page_and_a_page_chosen(t
         win.shot("format_tooltips")
     finally:
         win.close()
+
+
+def test_ui_a_the_editing_canvas_of_a_tooltip_page_is_the_small_size(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    _build_report(controller)
+    win = _Win(controller)
+    try:
+        body = win.find("reportPageBody")
+        assert (body.width(), body.height()) == (1280, 720), "a normal page is unchanged"
+        controller.setActivePage(1)
+        win.settle(0.5)
+        body = win.find("reportPageBody")
+        assert (body.width(), body.height()) == (320, 240), "a tooltip page edits on its small canvas"
+        win.shot("small_canvas")
+        controller.setPageTooltip(False)
+        win.settle(0.5)
+        body = win.find("reportPageBody")
+        assert (body.width(), body.height()) == (1280, 720)
+    finally:
+        win.close()
