@@ -1544,3 +1544,7 @@ Open: J-D60, J-D64, J-D66, J-D70, OI-116, OI-117, OI-118 (NEEDS-PBI-CHECK), OI-1
 Full gate PASS (second run; first run failed two registry tests, fixed in e3fb964b). user-12 12/12 (was 8/12), core-58 58/58 (100 %), core-N 70/70 (100 %); app fixes 4 journeys (D60, D64, D66, D70) + 5 items, user_expect.py unchanged, 5 existing tests adapted and listed apart. Commits 17101f0a faa38fa4 b6eb1da3 fd0dbe6c 53325e3d 59478bc4 931ca1e5 5f721976 07aa94ff d9ad0b73 f004cc2f e3fb964b.
 Open: OI-116, OI-120, OI-121 and OI-122 (NEEDS-PBI-CHECK), OI-123.
 
+
+## 13.264 UX9.3 Power Query: Invoke Custom Function, Unpivot Other Columns arrow, second preview column, wide Data view (2026-12-21, iteration 577)
+Full gate PASS (second run). Part A none; Invoke Custom Function PASS (one parameter), J-D23b, J-D47, CL-022, OI-049, OI-101 (first half) closed; clean MISSING 5 -> 4, PASS 650 -> 660; user-12 12/12, core-58 58/58, core-N 70/70; app fixes 2 journeys + 5 items, expectation changes 2 (D23, D47 steps), user_expect.py unchanged. Commits 2fcec925 c94db2fb d27e5462 1bb0ec17 eb459de7 7d3784c7 63792f5f 10244ad7 eb1f6da2 f4214988 cf111734 184eb6a5 9cf42183.
+Open: OI-124 and OI-127 (NEEDS-PBI-CHECK), OI-126 (two-parameter function).
