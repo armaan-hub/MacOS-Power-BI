@@ -3595,3 +3595,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-22 (UX9.6): sync slicers: View > Sync slicers is now enabled; for the selected slicer it lists every page with a Sync tick and a Visible tick. A choice made on one synced page filters the other synced pages (and a Visible tick puts a copy of the slicer on that page that shows the same choice); a bookmark applies the synced choice once; saving and reopening keeps it, and old projects open unchanged because nothing is synced by default. Sync groups and the paste prompt are not built.
 
 - 2026-12-22 (UX9.7): a ready-to-run list of questions to check in Power BI Desktop was prepared (not run), and all automatic checks were re-run: all 70 daily journeys and 6 feature journeys pass; no loss against the last run.
+
+- 2026-12-22 (UX9.8): the UX9 stage is closed: all 70 daily journeys pass on the source app and on the packaged app, a new installer (.dmg) was built, and a 12-step check list for a real Mac was written. Nothing was checked in Power BI.

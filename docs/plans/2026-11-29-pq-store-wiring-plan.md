@@ -1564,3 +1564,6 @@ Open: OI-137 (NEEDS-PBI-CHECK paste prompt, pane wording), OI-138 (sync groups, 
 ## 13.268 UX9.7 Answer-check pack and sweeps (2026-12-22, iteration 581)
 Pack of 56 items built, not run; sweeps transfer 190/0, clean 660/0, charts 3282/19/129 UNCHECKED, core-58 58/58, user-12 12/12, core-N 70/70, F01-F06 6/6.
 No gate (tools, tests, docs). Open: OI-140, OI-141, OI-142; chart click-test harness fixed 02186b97.
+
+## 13.269 UX9.8 UX9 stage close-out (2026-12-22, iteration 582)
+Source and frozen journeys: core-58 58/58, user-12 12/12, core-N 70/70; .dmg built; OPEN_ITEMS 94 OPEN, 41 NEEDS-PBI-CHECK. No gate (docs only).
