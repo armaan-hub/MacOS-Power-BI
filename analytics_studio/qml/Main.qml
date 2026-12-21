@@ -27,6 +27,10 @@ ApplicationWindow {
     property bool filtersExpanded: true
     property bool selectionPaneVisible: false   // UX8.6: View > Selection (the page's visuals with an eye each)
     property bool bookmarksPaneVisible: false   // UX8.6: View > Bookmarks
+    property string sidePaneTab: "selection"    // UX9.2: the tab shown when both panes are open
+    readonly property bool sidePaneVisible: selectionPaneVisible || bookmarksPaneVisible
+    readonly property string shownSidePane: (selectionPaneVisible && bookmarksPaneVisible) ? sidePaneTab
+                                            : (bookmarksPaneVisible ? "bookmarks" : (selectionPaneVisible ? "selection" : ""))
     property bool dataPaneExpanded: mainWindow.studioController.sourceLoaded
     property bool fieldDragActive: false
     property point fieldDragPosition: Qt.point(0, 0)
@@ -1277,8 +1281,8 @@ ApplicationWindow {
         case "view.data": navigateToView("Data"); break
         case "view.model": navigateToView("Model"); break
         case "view.filters": filtersExpanded = !filtersExpanded; break
-        case "view.selection": selectionPaneVisible = !selectionPaneVisible; if (selectionPaneVisible) inspectorVisible = true; break
-        case "view.bookmarks": bookmarksPaneVisible = !bookmarksPaneVisible; if (bookmarksPaneVisible) inspectorVisible = true; break
+        case "view.selection": selectionPaneVisible = !selectionPaneVisible; if (selectionPaneVisible) { inspectorVisible = true; sidePaneTab = "selection" } break
+        case "view.bookmarks": bookmarksPaneVisible = !bookmarksPaneVisible; if (bookmarksPaneVisible) { inspectorVisible = true; sidePaneTab = "bookmarks" } break
         case "view.visualizations": visualizationsVisible = !visualizationsVisible; break
         case "view.dataPane": dataPaneExpanded = !dataPaneExpanded; break
         case "view.navigation": navigationVisible = !navigationVisible; break
@@ -3951,8 +3955,7 @@ ApplicationWindow {
             Rectangle {
                 id: reportDock
                 visible: mainWindow.studioController.currentView === "Report" && mainWindow.inspectorVisible
-                Layout.preferredWidth: visible ? ((mainWindow.selectionPaneVisible ? 200 : 0)
-                                                  + (mainWindow.bookmarksPaneVisible ? 200 : 0)
+                Layout.preferredWidth: visible ? ((mainWindow.sidePaneVisible ? 200 : 0)
                                                   + (mainWindow.filtersExpanded ? 176 : 32)
                                                   + (mainWindow.visualizationsVisible ? 172 : 24)
                                                   + (mainWindow.dataPaneExpanded ? 160 : 33)) : 0
@@ -3962,266 +3965,311 @@ ApplicationWindow {
                 RowLayout {
                     anchors.fill: parent
                     spacing: 0
-                    // UX8.6: Selection pane (View > Selection): the page's visuals, topmost first, an eye each
+                    // UX9.2 B3 (OI-113): Selection and Bookmarks share ONE pane column (200 px) with two tabs, so opening both leaves the canvas
+                    // as wide as opening one
                     Item {
-                        objectName: "selectionPane"
-                        visible: mainWindow.selectionPaneVisible
-                        Layout.preferredWidth: mainWindow.selectionPaneVisible ? 200 : 0
+                        objectName: "sidePaneColumn"
+                        visible: mainWindow.sidePaneVisible
+                        Layout.preferredWidth: mainWindow.sidePaneVisible ? 200 : 0
                         Layout.fillHeight: true
-                        Rectangle {
+                        ColumnLayout {
                             anchors.fill: parent
-                            color: "#ffffff"
-                            border.color: "#e0e3e6"
-                            ColumnLayout {
-                                anchors.fill: parent
+                            spacing: 0
+                            RowLayout {
+                                objectName: "sidePaneTabs"
+                                visible: mainWindow.selectionPaneVisible && mainWindow.bookmarksPaneVisible
+                                Layout.fillWidth: true
+                                Layout.fillHeight: false
+                                Layout.preferredHeight: visible ? 26 : 0
+                                Layout.maximumHeight: visible ? 26 : 0
                                 spacing: 0
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 29
-                                    Layout.leftMargin: 7
-                                    Icon { name: "visual"; color: "#61798b"; implicitWidth: 14; implicitHeight: 14 }
-                                    Text { Layout.fillWidth: true; text: "Selection"; color: "#354755"; font.pixelSize: ThemeTokens.paneHeaderSize; font.weight: Font.DemiBold }
-                                    ToolButton {
-                                        objectName: "closeSelectionPaneButton"
-                                        onClicked: mainWindow.selectionPaneVisible = false
-                                        Accessible.name: "Close Selection pane"
-                                        background: Rectangle { color: parent.hovered ? "#f1f4f6" : "transparent" }
-                                        contentItem: Icon { name: "close"; color: "#45515a"; implicitWidth: 14; implicitHeight: 14 }
-                                    }
-                                }
-                                Text {
-                                    Layout.leftMargin: 8
-                                    Layout.bottomMargin: 4
-                                    text: "Layer order"
-                                    color: "#475158"; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold
-                                }
-                                ListView {
-                                    id: selectionList
-                                    objectName: "selectionList"
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    clip: true
-                                    spacing: 1
-                                    model: (mainWindow.studioController.activeVisualObjects || []).slice().reverse()
-                                    delegate: Rectangle {
-                                        id: selectionRow
-                                        objectName: "selectionRow_" + String(modelData.id)
-                                        width: selectionList.width
-                                        height: 30
-                                        readonly property bool isHidden: Boolean(modelData.hidden)
-                                        readonly property bool isSelected: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1
-                                        color: isSelected ? "#e5f1f8" : (rowArea.containsMouse ? "#f4f6f8" : "#ffffff")
-                                        MouseArea {
-                                            id: rowArea
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            enabled: !selectionRow.isHidden
-                                            onClicked: mainWindow.studioController.selectVisual(String(modelData.title))
+                                Repeater {
+                                    model: [{ "key": "bookmarks", "label": "Bookmarks" }, { "key": "selection", "label": "Selection" }]
+                                    delegate: Button {
+                                        required property var modelData
+                                        objectName: "sidePaneTab_" + modelData.key
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 26
+                                        text: modelData.label
+                                        checkable: false
+                                        onClicked: mainWindow.sidePaneTab = modelData.key
+                                        background: Rectangle {
+                                            color: mainWindow.shownSidePane === modelData.key ? "#ffffff" : "#eef3f6"
+                                            border.color: "#e0e3e6"
+                                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: mainWindow.shownSidePane === modelData.key ? "#118dff" : "transparent" }
                                         }
-                                        RowLayout {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: 8
-                                            anchors.rightMargin: 4
-                                            spacing: 6
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 0
-                                                Text {
-                                                    objectName: "selectionTitle_" + String(modelData.id)
-                                                    Layout.fillWidth: true
-                                                    text: String(modelData.title)
-                                                    elide: Text.ElideRight
-                                                    color: selectionRow.isHidden ? "#8a96a0" : "#2f3d49"
-                                                    font.pixelSize: ThemeTokens.smallSize
-                                                    font.italic: selectionRow.isHidden
-                                                }
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    text: String(modelData.type)
-                                                    elide: Text.ElideRight
-                                                    color: "#7b8893"
-                                                    font.pixelSize: 11
-                                                }
-                                            }
-                                            ToolButton {
-                                                id: eyeButton
-                                                objectName: "selectionEye_" + String(modelData.id)
-                                                Layout.preferredWidth: 26
-                                                Layout.preferredHeight: 26
-                                                padding: 0
-                                                Accessible.name: (selectionRow.isHidden ? "Show " : "Hide ") + String(modelData.title)
-                                                ToolTip.visible: hovered
-                                                ToolTip.text: selectionRow.isHidden ? "Show this visual" : "Hide this visual"
-                                                onClicked: mainWindow.studioController.setVisualHidden(String(modelData.id), !selectionRow.isHidden)
-                                                background: Rectangle { color: eyeButton.hovered ? "#e8edf1" : "transparent"; radius: 3 }
-                                                contentItem: Item {
-                                                    Icon {
-                                                        anchors.centerIn: parent
-                                                        name: "eye"
-                                                        color: selectionRow.isHidden ? "#aab4bc" : "#45515a"
-                                                        implicitWidth: 16; implicitHeight: 16
-                                                    }
-                                                    Rectangle {
-                                                        visible: selectionRow.isHidden
-                                                        anchors.centerIn: parent
-                                                        width: 20; height: 2; rotation: -40
-                                                        color: "#7b8893"
-                                                    }
-                                                }
-                                            }
+                                        contentItem: Text {
+                                            text: parent.text; color: "#354755"; font.pixelSize: ThemeTokens.smallSize
+                                            font.weight: mainWindow.shownSidePane === modelData.key ? Font.DemiBold : Font.Normal
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                                         }
-                                    }
-                                    Text {
-                                        anchors.centerIn: parent
-                                        visible: selectionList.count === 0
-                                        text: "This page has no visuals."
-                                        color: "#7b8893"; font.pixelSize: ThemeTokens.smallSize
                                     }
                                 }
                             }
-                        }
-                    }
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                    // UX8.6: Selection pane (View > Selection): the page's visuals, topmost first, an eye each
+                                    Item {
+                                        objectName: "selectionPane"
+                                        visible: mainWindow.shownSidePane === "selection"
+                                        anchors.fill: parent
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            color: "#ffffff"
+                                            border.color: "#e0e3e6"
+                                            ColumnLayout {
+                                                anchors.fill: parent
+                                                spacing: 0
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 29
+                                                    Layout.leftMargin: 7
+                                                    Icon { name: "visual"; color: "#61798b"; implicitWidth: 14; implicitHeight: 14 }
+                                                    Text { Layout.fillWidth: true; text: "Selection"; color: "#354755"; font.pixelSize: ThemeTokens.paneHeaderSize; font.weight: Font.DemiBold }
+                                                    ToolButton {
+                                                        objectName: "closeSelectionPaneButton"
+                                                        onClicked: mainWindow.selectionPaneVisible = false
+                                                        Accessible.name: "Close Selection pane"
+                                                        background: Rectangle { color: parent.hovered ? "#f1f4f6" : "transparent" }
+                                                        contentItem: Icon { name: "close"; color: "#45515a"; implicitWidth: 14; implicitHeight: 14 }
+                                                    }
+                                                }
+                                                Text {
+                                                    Layout.leftMargin: 8
+                                                    Layout.bottomMargin: 4
+                                                    text: "Layer order"
+                                                    color: "#475158"; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold
+                                                }
+                                                ListView {
+                                                    id: selectionList
+                                                    objectName: "selectionList"
+                                                    Layout.fillWidth: true
+                                                    Layout.fillHeight: true
+                                                    clip: true
+                                                    spacing: 1
+                                                    model: (mainWindow.studioController.activeVisualObjects || []).slice().reverse()
+                                                    delegate: Rectangle {
+                                                        id: selectionRow
+                                                        objectName: "selectionRow_" + String(modelData.id)
+                                                        width: selectionList.width
+                                                        height: 30
+                                                        readonly property bool isHidden: Boolean(modelData.hidden)
+                                                        readonly property bool isSelected: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1
+                                                        color: isSelected ? "#e5f1f8" : (rowArea.containsMouse ? "#f4f6f8" : "#ffffff")
+                                                        MouseArea {
+                                                            id: rowArea
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            enabled: !selectionRow.isHidden
+                                                            onClicked: mainWindow.studioController.selectVisual(String(modelData.title))
+                                                        }
+                                                        RowLayout {
+                                                            anchors.fill: parent
+                                                            anchors.leftMargin: 8
+                                                            anchors.rightMargin: 4
+                                                            spacing: 6
+                                                            ColumnLayout {
+                                                                Layout.fillWidth: true
+                                                                spacing: 0
+                                                                Text {
+                                                                    objectName: "selectionTitle_" + String(modelData.id)
+                                                                    Layout.fillWidth: true
+                                                                    text: String(modelData.title)
+                                                                    elide: Text.ElideRight
+                                                                    color: selectionRow.isHidden ? "#8a96a0" : "#2f3d49"
+                                                                    font.pixelSize: ThemeTokens.smallSize
+                                                                    font.italic: selectionRow.isHidden
+                                                                }
+                                                                Text {
+                                                                    Layout.fillWidth: true
+                                                                    text: String(modelData.type)
+                                                                    elide: Text.ElideRight
+                                                                    color: "#7b8893"
+                                                                    font.pixelSize: 11
+                                                                }
+                                                            }
+                                                            ToolButton {
+                                                                id: eyeButton
+                                                                objectName: "selectionEye_" + String(modelData.id)
+                                                                Layout.preferredWidth: 26
+                                                                Layout.preferredHeight: 26
+                                                                padding: 0
+                                                                Accessible.name: (selectionRow.isHidden ? "Show " : "Hide ") + String(modelData.title)
+                                                                ToolTip.visible: hovered
+                                                                ToolTip.text: selectionRow.isHidden ? "Show this visual" : "Hide this visual"
+                                                                onClicked: mainWindow.studioController.setVisualHidden(String(modelData.id), !selectionRow.isHidden)
+                                                                background: Rectangle { color: eyeButton.hovered ? "#e8edf1" : "transparent"; radius: 3 }
+                                                                contentItem: Item {
+                                                                    Icon {
+                                                                        anchors.centerIn: parent
+                                                                        name: "eye"
+                                                                        color: selectionRow.isHidden ? "#aab4bc" : "#45515a"
+                                                                        implicitWidth: 16; implicitHeight: 16
+                                                                    }
+                                                                    Rectangle {
+                                                                        visible: selectionRow.isHidden
+                                                                        anchors.centerIn: parent
+                                                                        width: 20; height: 2; rotation: -40
+                                                                        color: "#7b8893"
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        visible: selectionList.count === 0
+                                                        text: "This page has no visuals."
+                                                        color: "#7b8893"; font.pixelSize: ThemeTokens.smallSize
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
 
-                    // UX8.6: Bookmarks pane (View > Bookmarks): Add, click to apply, Update, Rename, Delete
-                    Item {
-                        objectName: "bookmarksPane"
-                        visible: mainWindow.bookmarksPaneVisible
-                        Layout.preferredWidth: mainWindow.bookmarksPaneVisible ? 200 : 0
-                        Layout.fillHeight: true
-                        Rectangle {
-                            anchors.fill: parent
-                            color: "#ffffff"
-                            border.color: "#e0e3e6"
-                            ColumnLayout {
-                                anchors.fill: parent
-                                spacing: 0
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 29
-                                    Layout.leftMargin: 7
-                                    Icon { name: "bookmark"; color: "#61798b"; implicitWidth: 14; implicitHeight: 14 }
-                                    Text { Layout.fillWidth: true; text: "Bookmarks"; color: "#354755"; font.pixelSize: ThemeTokens.paneHeaderSize; font.weight: Font.DemiBold }
-                                    ToolButton {
-                                        objectName: "closeBookmarksPaneButton"
-                                        onClicked: mainWindow.bookmarksPaneVisible = false
-                                        Accessible.name: "Close Bookmarks pane"
-                                        background: Rectangle { color: parent.hovered ? "#f1f4f6" : "transparent" }
-                                        contentItem: Icon { name: "close"; color: "#45515a"; implicitWidth: 14; implicitHeight: 14 }
-                                    }
-                                }
-                                Button {
-                                    objectName: "bookmarkAddButton"
-                                    Layout.fillWidth: true
-                                    Layout.leftMargin: 8
-                                    Layout.rightMargin: 8
-                                    Layout.preferredHeight: 28
-                                    text: "Add"
-                                    Accessible.name: "Add bookmark"
-                                    onClicked: mainWindow.studioController.addBookmark()
-                                }
-                                Item { Layout.preferredHeight: 6 }
-                                ListView {
-                                    id: bookmarkList
-                                    objectName: "bookmarkList"
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    clip: true
-                                    spacing: 2
-                                    model: mainWindow.studioController.bookmarks
-                                    delegate: Rectangle {
-                                        id: bookmarkRow
-                                        objectName: "bookmarkRow_" + String(modelData.id)
-                                        width: bookmarkList.width
-                                        height: renaming ? 62 : 58
-                                        property bool renaming: false
-                                        color: rowMouse.containsMouse ? "#f4f6f8" : "#ffffff"
-                                        border.color: "#e6eaed"
-                                        MouseArea {
-                                            id: rowMouse
+                                    // UX8.6: Bookmarks pane (View > Bookmarks): Add, click to apply, Update, Rename, Delete
+                                    Item {
+                                        objectName: "bookmarksPane"
+                                        visible: mainWindow.shownSidePane === "bookmarks"
+                                        anchors.fill: parent
+                                        Rectangle {
                                             anchors.fill: parent
-                                            hoverEnabled: true
-                                            enabled: !bookmarkRow.renaming
-                                            onClicked: mainWindow.studioController.applyBookmark(String(modelData.id))
-                                        }
-                                        ColumnLayout {
-                                            anchors.fill: parent
-                                            anchors.margins: 6
-                                            spacing: 2
-                                            Text {
-                                                objectName: "bookmarkName_" + String(modelData.id)
-                                                visible: !bookmarkRow.renaming
-                                                Layout.fillWidth: true
-                                                text: String(modelData.name)
-                                                elide: Text.ElideRight
-                                                color: "#2f3d49"; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold
-                                            }
-                                            TextField {
-                                                id: renameField
-                                                objectName: "bookmarkRenameField_" + String(modelData.id)
-                                                visible: bookmarkRow.renaming
-                                                Layout.fillWidth: true
-                                                Layout.preferredHeight: 24
-                                                text: String(modelData.name)
-                                                font.pixelSize: ThemeTokens.smallSize
-                                                onAccepted: {
-                                                    mainWindow.studioController.renameBookmark(String(modelData.id), text)
-                                                    bookmarkRow.renaming = false
-                                                }
-                                                Keys.onEscapePressed: bookmarkRow.renaming = false
-                                                onVisibleChanged: if (visible) { forceActiveFocus(); selectAll() }
-                                            }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: modelData.pageGone ? "Page deleted" : String(modelData.pageName)
-                                                elide: Text.ElideRight
-                                                color: "#7b8893"; font.pixelSize: 11
-                                            }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 4
-                                                Button {
-                                                    objectName: "bookmarkUpdate_" + String(modelData.id)
+                                            color: "#ffffff"
+                                            border.color: "#e0e3e6"
+                                            ColumnLayout {
+                                                anchors.fill: parent
+                                                spacing: 0
+                                                RowLayout {
                                                     Layout.fillWidth: true
-                                                    Layout.preferredWidth: 0
-                                                    Layout.preferredHeight: 20
-                                                    text: "Update"
-                                                    font.pixelSize: 11
-                                                    padding: 2
-                                                    onClicked: mainWindow.studioController.updateBookmark(String(modelData.id))
+                                                    Layout.preferredHeight: 29
+                                                    Layout.leftMargin: 7
+                                                    Icon { name: "bookmark"; color: "#61798b"; implicitWidth: 14; implicitHeight: 14 }
+                                                    Text { Layout.fillWidth: true; text: "Bookmarks"; color: "#354755"; font.pixelSize: ThemeTokens.paneHeaderSize; font.weight: Font.DemiBold }
+                                                    ToolButton {
+                                                        objectName: "closeBookmarksPaneButton"
+                                                        onClicked: mainWindow.bookmarksPaneVisible = false
+                                                        Accessible.name: "Close Bookmarks pane"
+                                                        background: Rectangle { color: parent.hovered ? "#f1f4f6" : "transparent" }
+                                                        contentItem: Icon { name: "close"; color: "#45515a"; implicitWidth: 14; implicitHeight: 14 }
+                                                    }
                                                 }
                                                 Button {
-                                                    objectName: "bookmarkRename_" + String(modelData.id)
+                                                    objectName: "bookmarkAddButton"
                                                     Layout.fillWidth: true
-                                                    Layout.preferredWidth: 0
-                                                    Layout.preferredHeight: 20
-                                                    text: "Rename"
-                                                    font.pixelSize: 11
-                                                    padding: 2
-                                                    onClicked: bookmarkRow.renaming = true
+                                                    Layout.leftMargin: 8
+                                                    Layout.rightMargin: 8
+                                                    Layout.preferredHeight: 28
+                                                    text: "Add"
+                                                    Accessible.name: "Add bookmark"
+                                                    onClicked: mainWindow.studioController.addBookmark()
                                                 }
-                                                Button {
-                                                    objectName: "bookmarkDelete_" + String(modelData.id)
+                                                Item { Layout.preferredHeight: 6 }
+                                                ListView {
+                                                    id: bookmarkList
+                                                    objectName: "bookmarkList"
                                                     Layout.fillWidth: true
-                                                    Layout.preferredWidth: 0
-                                                    Layout.preferredHeight: 20
-                                                    text: "Delete"
-                                                    font.pixelSize: 11
-                                                    padding: 2
-                                                    onClicked: mainWindow.studioController.deleteBookmark(String(modelData.id))
+                                                    Layout.fillHeight: true
+                                                    clip: true
+                                                    spacing: 2
+                                                    model: mainWindow.studioController.bookmarks
+                                                    delegate: Rectangle {
+                                                        id: bookmarkRow
+                                                        objectName: "bookmarkRow_" + String(modelData.id)
+                                                        width: bookmarkList.width
+                                                        height: renaming ? 62 : 58
+                                                        property bool renaming: false
+                                                        color: rowMouse.containsMouse ? "#f4f6f8" : "#ffffff"
+                                                        border.color: "#e6eaed"
+                                                        MouseArea {
+                                                            id: rowMouse
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            enabled: !bookmarkRow.renaming
+                                                            onClicked: mainWindow.studioController.applyBookmark(String(modelData.id))
+                                                        }
+                                                        ColumnLayout {
+                                                            anchors.fill: parent
+                                                            anchors.margins: 6
+                                                            spacing: 2
+                                                            Text {
+                                                                objectName: "bookmarkName_" + String(modelData.id)
+                                                                visible: !bookmarkRow.renaming
+                                                                Layout.fillWidth: true
+                                                                text: String(modelData.name)
+                                                                elide: Text.ElideRight
+                                                                color: "#2f3d49"; font.pixelSize: ThemeTokens.smallSize; font.weight: Font.DemiBold
+                                                            }
+                                                            TextField {
+                                                                id: renameField
+                                                                objectName: "bookmarkRenameField_" + String(modelData.id)
+                                                                visible: bookmarkRow.renaming
+                                                                Layout.fillWidth: true
+                                                                Layout.preferredHeight: 24
+                                                                text: String(modelData.name)
+                                                                font.pixelSize: ThemeTokens.smallSize
+                                                                onAccepted: {
+                                                                    mainWindow.studioController.renameBookmark(String(modelData.id), text)
+                                                                    bookmarkRow.renaming = false
+                                                                }
+                                                                Keys.onEscapePressed: bookmarkRow.renaming = false
+                                                                onVisibleChanged: if (visible) { forceActiveFocus(); selectAll() }
+                                                            }
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                text: modelData.pageGone ? "Page deleted" : String(modelData.pageName)
+                                                                elide: Text.ElideRight
+                                                                color: "#7b8893"; font.pixelSize: 11
+                                                            }
+                                                            RowLayout {
+                                                                Layout.fillWidth: true
+                                                                spacing: 4
+                                                                Button {
+                                                                    objectName: "bookmarkUpdate_" + String(modelData.id)
+                                                                    Layout.fillWidth: true
+                                                                    Layout.preferredWidth: 0
+                                                                    Layout.preferredHeight: 20
+                                                                    text: "Update"
+                                                                    font.pixelSize: 11
+                                                                    padding: 2
+                                                                    onClicked: mainWindow.studioController.updateBookmark(String(modelData.id))
+                                                                }
+                                                                Button {
+                                                                    objectName: "bookmarkRename_" + String(modelData.id)
+                                                                    Layout.fillWidth: true
+                                                                    Layout.preferredWidth: 0
+                                                                    Layout.preferredHeight: 20
+                                                                    text: "Rename"
+                                                                    font.pixelSize: 11
+                                                                    padding: 2
+                                                                    onClicked: bookmarkRow.renaming = true
+                                                                }
+                                                                Button {
+                                                                    objectName: "bookmarkDelete_" + String(modelData.id)
+                                                                    Layout.fillWidth: true
+                                                                    Layout.preferredWidth: 0
+                                                                    Layout.preferredHeight: 20
+                                                                    text: "Delete"
+                                                                    font.pixelSize: 11
+                                                                    padding: 2
+                                                                    onClicked: mainWindow.studioController.deleteBookmark(String(modelData.id))
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        width: parent.width - 20
+                                                        horizontalAlignment: Text.AlignHCenter
+                                                        wrapMode: Text.Wrap
+                                                        visible: bookmarkList.count === 0
+                                                        text: "No bookmarks yet. Add one to save this page's view."
+                                                        color: "#7b8893"; font.pixelSize: ThemeTokens.smallSize
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                    Text {
-                                        anchors.centerIn: parent
-                                        width: parent.width - 20
-                                        horizontalAlignment: Text.AlignHCenter
-                                        wrapMode: Text.Wrap
-                                        visible: bookmarkList.count === 0
-                                        text: "No bookmarks yet. Add one to save this page's view."
-                                        color: "#7b8893"; font.pixelSize: ThemeTokens.smallSize
-                                    }
-                                }
                             }
                         }
                     }

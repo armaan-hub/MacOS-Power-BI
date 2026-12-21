@@ -361,3 +361,57 @@ def test_b1_a_four_column_matrix_without_totals_keeps_the_ux8_4_rule(tmp_path: P
         assert scroll.property("contentWidth") > scroll.width()
     finally:
         win.close()
+
+
+def _bookmark_controller(tmp: Path) -> StudioController:
+    controller = bm._controller(tmp)
+    bm._build_report(controller)
+    return controller
+
+
+def test_b3_both_panes_share_one_column_so_the_zoom_is_the_same_as_with_one_open(tmp_path: Path) -> None:
+    controller = _bookmark_controller(tmp_path)
+    win = bm._Win(controller)
+    try:
+        win.window.resize(1440, 900)
+        win.settle(0.5)
+        none_zoom = float(win.window.property("reportZoom"))
+        win.window.runCommand("view.selection")
+        win.settle(0.5)
+        one = float(win.window.property("reportZoom"))
+        assert win.find("selectionPane") is not None
+        win.window.runCommand("view.bookmarks")
+        win.settle(0.5)
+        both = float(win.window.property("reportZoom"))
+        print("ZOOM none/one/both", none_zoom, one, both)
+        assert abs(both - one) / one <= 0.01, (none_zoom, one, both)
+        column = win.find("sidePaneColumn")
+        assert column is not None and abs(column.width() - 200) < 1.0, "one pane column of 200 px"
+        assert win.find("sidePaneTab_bookmarks") is not None and win.find("sidePaneTab_selection") is not None
+        # the tabs switch the pane with real clicks; the column never gets wider
+        win.click("sidePaneTab_selection")
+        assert win.find("selectionPane") is not None and win.find("bookmarksPane") is None
+        assert abs(float(win.window.property("reportZoom")) - one) / one <= 0.01
+        win.click("sidePaneTab_bookmarks")
+        assert win.find("bookmarksPane") is not None and win.find("selectionPane") is None
+        _shot_both(win, "b3_both_panes_1440x900")
+    finally:
+        win.close()
+
+
+def test_b3_a_hidden_visual_cannot_be_selected_from_a_selection_pane_row(tmp_path: Path) -> None:
+    controller = _bookmark_controller(tmp_path)
+    detail_id = bm._id(controller, "detail")
+    controller.selectVisual("total")
+    visual = _visual(controller, "detail")
+    visual["hidden"] = True
+    controller.selectVisual("detail")
+    assert controller.selectedVisual == "total", "the hidden visual stayed unselected"
+    win = bm._Win(controller)
+    try:
+        win.window.runCommand("view.selection")
+        win.settle(0.4)
+        win.click("selectionRow_" + detail_id, 0.3, 0.5)
+        assert controller.selectedVisual != "detail" and controller.selectedVisualIds != [detail_id]
+    finally:
+        win.close()

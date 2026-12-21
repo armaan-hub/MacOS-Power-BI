@@ -511,9 +511,14 @@ def test_ui_a_the_ribbon_buttons_open_and_close_the_panes(tmp_path: Path) -> Non
         win.window.runCommand("view.selection")
         win.window.runCommand("view.bookmarks")
         win.settle(0.4)
-        assert win.find("selectionPane") is not None and win.find("bookmarksPane") is not None
+        # UX9.2 (OI-113): both open share one pane column with two tabs; the tab of the pane opened last is shown
+        assert win.find("bookmarksPane") is not None and win.find("selectionPane") is None
+        assert win.find("sidePaneTab_bookmarks") is not None and win.find("sidePaneTab_selection") is not None
         win.shot("ribbon_both_panes")
+        win.click("sidePaneTab_selection")
+        assert win.find("selectionPane") is not None and win.find("bookmarksPane") is None
         win.click("closeSelectionPaneButton")
+        assert win.find("selectionPane") is None and win.find("bookmarksPane") is not None, "the other pane takes the column"
         win.click("closeBookmarksPaneButton")
         assert win.find("selectionPane") is None and win.find("bookmarksPane") is None
         assert win.window.commandAvailable("view.selection") and win.window.commandAvailable("view.bookmarks")
@@ -529,6 +534,7 @@ def test_ui_b_bookmarks_pane_add_apply_update_rename_delete_with_real_clicks(tmp
         win.window.runCommand("view.bookmarks")
         win.window.runCommand("view.selection")
         win.settle(0.4)
+        win.click("sidePaneTab_bookmarks")  # UX9.2: one pane column, two tabs
         win.shot("b_empty")
         controller.toggle_cross_filter("region slicer", "East")
         win.settle(0.3)
@@ -539,7 +545,9 @@ def test_ui_b_bookmarks_pane_add_apply_update_rename_delete_with_real_clicks(tmp
         # change the view: West, the table hidden through the Selection pane eye
         controller.toggle_cross_filter("region slicer", "East")
         controller.toggle_cross_filter("region slicer", "West")
+        win.click("sidePaneTab_selection")
         win.click("selectionEye_" + _id(controller, "detail"))
+        win.click("sidePaneTab_bookmarks")
         win.settle(0.3)
         assert _snapshot(controller)["total"] == _text(_sales(lambda r: r[0] == "West"))
         win.shot("b_changed")

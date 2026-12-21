@@ -10482,7 +10482,7 @@ class StudioController(QObject):
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == visual_name
         ), None)
-        if visual is None:
+        if visual is None or visual.get("hidden"):  # UX9.2 B3: a hidden visual cannot be selected (not from a Selection-pane row either)
             return
         visual_id = str(visual.get("id", ""))
         if self._selected_visual == visual_name and self._selected_visual_ids == [visual_id]:
