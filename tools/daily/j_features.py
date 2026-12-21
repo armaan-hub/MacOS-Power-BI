@@ -71,6 +71,10 @@ def f02(d, ctx):
         d.click("name=addReportPageButton")
         d.wait("idle")
         add_visual(d, "card", {"Fields": "Amount"}, "orders", new=True)
+        add_visual(d, "table", {"Fields": "Product"}, "orders", new=True)  # UX8.5 r2: a table of Product x Sum of Amount in the popup
+        ensure_field(d, "orders", "Amount")
+        d.drag("name=reportFieldName_Amount", "name=visualFieldDrop_Fields")
+        d.wait("idle")
         d.click("name=reportPageTab_Overview")  # a page tab leaves no visual selected: the page's Drill through well shows
         d.wait("idle")
         d.click("name=reportPageTab_Page 2")
@@ -173,6 +177,26 @@ def d58(d, ctx):
                   f"card after Region B {card_texts(d)}, plain sum of Region B {sums['Region B']} (A and B together would be {sums['Region A'] + sums['Region B']})")
 
 
+def want_products(rows: list[list[str]], region: str) -> dict[str, int]:
+    """Plain Python: Product -> sum of Amount over the orders of one Region."""
+    out: dict[str, int] = {}
+    for row in rows:
+        if row[data.ORDER_HEADER.index("Region")] == region:
+            key = row[data.ORDER_HEADER.index("Product")]
+            out[key] = out.get(key, 0) + int(row[data.ORDER_HEADER.index("Amount")])
+    return out
+
+
+def popup_table_pairs(d, table: str) -> dict[str, float]:
+    """The Product -> amount pairs of the table in the hover popup, read from its text lines (header cells skipped)."""
+    lines = card_text_lines(d, table)
+    pairs: dict[str, float] = {}
+    for i, line in enumerate(lines):
+        if re.fullmatch(r"P\d", line.strip()) and i + 1 < len(lines):
+            pairs[line.strip()] = parse_number(lines[i + 1])
+    return pairs
+
+
 @journey("F03", "Report page tooltip: hover a Region bar, the tooltip page card shows that Region's sum", "feature")
 def f03(d, ctx):
     path = ctx.data / "orders.csv"
@@ -187,6 +211,10 @@ def f03(d, ctx):
         d.click("name=addReportPageButton")
         d.wait("idle")
         add_visual(d, "card", {"Fields": "Amount"}, "orders", new=True)
+        add_visual(d, "table", {"Fields": "Product"}, "orders", new=True)  # UX8.5 r2: a table of Product x Sum of Amount in the popup
+        ensure_field(d, "orders", "Amount")
+        d.drag("name=reportFieldName_Amount", "name=visualFieldDrop_Fields")
+        d.wait("idle")
         d.click("name=reportPageTab_Overview")  # a page tab leaves no visual selected: the page setup shows
         d.wait("idle")
         d.click("name=reportPageTab_Page 2")
@@ -229,6 +257,9 @@ def f03(d, ctx):
         lines = card_text_lines(d, "tooltipCard_Card")
         ctx.check(any(abs(parse_number(line) - sums[target]) < 0.5 for line in lines if re.search(r"\d", line)),
                   f"the popup card shows {lines[:4]}, plain-Python Amount sum of {target} is {sums[target]}")
+        ctx.check(
+            popup_table_pairs(d, "tooltipTable_Table") == {k: float(v) for k, v in want_products(rows, target).items()},
+            f"the popup table shows {popup_table_pairs(d, 'tooltipTable_Table')}, plain-Python Product sums of {target} are {want_products(rows, target)}")
     with ctx.step("another_bar_re_renders_the_popup"):
         other = regions[0]
         point = centre(bars[other])
@@ -240,3 +271,6 @@ def f03(d, ctx):
         lines = card_text_lines(d, "tooltipCard_Card")
         ctx.check(any(abs(parse_number(line) - sums[other]) < 0.5 for line in lines if re.search(r"\d", line)),
                   f"the popup card shows {lines[:4]}, plain-Python Amount sum of {other} is {sums[other]}")
+        ctx.check(
+            popup_table_pairs(d, "tooltipTable_Table") == {k: float(v) for k, v in want_products(rows, other).items()},
+            f"the popup table shows {popup_table_pairs(d, 'tooltipTable_Table')}, plain-Python Product sums of {other} are {want_products(rows, other)}")
