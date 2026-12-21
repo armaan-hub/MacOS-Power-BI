@@ -1523,3 +1523,7 @@ Open: OI-088 (default order, NEEDS-PBI-CHECK), OI-103, OI-104, OI-105 (NEEDS-PBI
 ## 13.257 UX8.5 Report page tooltips (2026-12-21, iteration 571)
 Built: Tooltip page type (320 x 240, marked in the tabs), Format > Tooltips (Default / Report page) on column, bar, clustered and stacked charts, hover popup with the tooltip page (card, table / matrix, chart) filtered to the hovered category plus the source visual's filters; F03 feature journey PASS; gate PASSED (pytest 117941); app fixes: new feature, expectation changes 2 test rows (Tooltips group, tooltipPageContent refusal site).
 Open: OI-107 (NEEDS-PBI-CHECK), OI-108 (line / pie), OI-109 (store values), OI-110 (SHOULDs).
+
+## 13.258 UX8.6 Bookmarks pane and Selection pane (2026-12-21, iteration 572)
+Built: View > Selection (eye toggle, saved `hidden` per visual) and View > Bookmarks (Add, apply, Update, Rename, Delete; captures page, slicer selections, ranges, page / visual / report filters, hidden visuals; saved as `report.bookmarks`); apply skips and reports deleted visuals / pages; F04 feature journey PASS; core-43 43/43, core-N 58/58; gate PASS (second run, after a 10 -> 11 px text fix).
+Open: OI-111 (NEEDS-PBI-CHECK), OI-112 (groups, navigator, buttons, Sync slicers, layer order), OI-113 (SHOULDs).
