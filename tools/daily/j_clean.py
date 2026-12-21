@@ -384,28 +384,32 @@ def d22(d, ctx):
         ctx.check([r[mi] for r in view.rows] == want, f"Month Name {[r[mi] for r in view.rows]} vs {want}")
 
 
-@journey("D23", "Unpivot the month columns of a month-per-column table (Unpivot Columns, three month columns selected)", "clean")
+@journey("D23", "Unpivot Other Columns on a month-per-column table (the Item column selected, the arrow half of the Unpivot Columns button)", "clean")
 def d23(d, ctx):
     path = ctx.data / "months.csv"
     items = [f"Item {i}" for i in range(1, 6)]
     months = ["Jan", "Feb", "Mar"]
-    table = [[str(i * 10), str(i * 10 + 1), str(i * 10 + 2), it] for i, it in enumerate(items, 1)]  # the month columns come first: only they can be selected with the keyboard
+    table = [[str(i * 10), str(i * 10 + 1), str(i * 10 + 2), it] for i, it in enumerate(items, 1)]
     data.write_csv(path, months + ["Item"], table)
     want = [[row[3], month, row[k]] for row in table for k, month in enumerate(months)]
-    with ctx.step("unpivot_selected_month_columns"):
+    with ctx.step("unpivot_other_columns_with_item_selected"):
         to_editor(d, path)
         common.click_tab(d, "Transform")
         select_first(d)
-        for _ in range(len(months) - 1):
-            d.key("shift+Right", on="name=powerQueryDataPreview")  # extend the selection to Feb, then Mar
+        for _ in range(len(months)):
+            d.key("Right", on="name=powerQueryDataPreview")  # Jan -> Feb -> Mar -> Item (the Right key works before the first step)
         d.wait("idle")
-        # The arrow half of the split button (Unpivot Other Columns) cannot be reached: Alt+Down and F4 open no menu, Space presses the main half.
-        # The main half unpivots the selected columns, which here are the three months, so the table is the one Unpivot Other Columns gives.
-        d.key("space", on="name=powerQueryCommand_unpivot_columns")
+        # UX9.3 B2: the arrow half of the split button opens its menu with the offset click (UX8.2), (its width is read from the snapshot)
+        import re as _re
+        found = _re.search(r"QToolButton#powerQueryCommand_unpivot_columns .*? @\d+,\d+ (\d+)x(\d+)", common.text_of(d, "name=powerQueryCommand_unpivot_columns"))
+        width, height = (int(found.group(1)), int(found.group(2))) if found else (105, 23)
+        d.click("name=powerQueryCommand_unpivot_columns", offset=(width - 6, height // 2))  # the arrow is the right 12 px of the button
+        d.wait("idle")
+        d.click("name=menu_action:Unpivot Other Columns")
         d.wait("idle")
         got = steps(d)
         bar = common.text_of(d, "name=powerQueryFormulaBar")
-        ctx.check("Table.Unpivot(" in bar and '{"Jan", "Feb", "Mar"}' in bar, f"formula bar {bar[:200]!r}, expected the three month columns to be unpivoted")
+        ctx.check("Table.UnpivotOtherColumns(" in bar and '{"Item"}' in bar, f"formula bar {bar[:200]!r}, expected Table.UnpivotOtherColumns on the Item column")
         ctx.shot(target="window=months - Power Query Editor")
         apply_close(d)
     with ctx.step("unpivoted_rows"):
