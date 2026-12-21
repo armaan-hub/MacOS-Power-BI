@@ -1665,7 +1665,7 @@ class InvokeCustomFunctionDialog(QDialog):
     Project functions (Manage Functions) take one parameter, so there is one parameter row. OK builds the formula
     ``<function>([<column>])`` or ``<function>(<value>)`` that the Custom Column step already stores."""
 
-    DEFAULT_NAME = "Invoked Custom Function"  # NEEDS-PBI-CHECK: Power BI's own default column name (OI-098)
+    DEFAULT_NAME = "Invoked Custom Function"  # NEEDS-PBI-CHECK, not measured (OI-124): Power BI's own default column name
 
     def __init__(
         self,
@@ -1673,11 +1673,15 @@ class InvokeCustomFunctionDialog(QDialog):
         functions: list[dict[str, str]],
         *,
         existing_names: list[str] | None = None,
+        column_types: dict[str, str] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
         self.setObjectName("powerQueryInvokeCustomFunctionDialog")
+        # the types the query gives its columns now: a column whose type is not the parameter's type cannot be passed (the same
+        # exact-type rule the Custom Column check applies to a function call), so OK is disabled and the reason says why
+        self._column_types = dict(column_types or {})
         self.setWindowTitle("Invoke Custom Function")
         self.setMinimumWidth(460)
         self._columns = list(columns)
@@ -1784,6 +1788,14 @@ class InvokeCustomFunctionDialog(QDialog):
             return f"A column named {name} already exists."
         if self.mode_combo.currentData() == "column" and not self._columns:
             return "This query has no column to pass."
+        if self.mode_combo.currentData() == "column":
+            column = str(self.column_combo.currentData())
+            column_type = self._column_types.get(column)
+            if column_type is not None and column_type != function["parameter_type"]:
+                return (
+                    f"Column {column} is {column_type.replace('_', ' ')}, but the parameter {function['parameter']} takes "
+                    f"{function['parameter_type'].replace('_', ' ')}. Change the column type first, or pick another column."
+                )
         if not self.formula():
             kind = function["parameter_type"].replace("_", " ")
             return f"Enter a {kind} value for the parameter."
@@ -10047,7 +10059,8 @@ class TransformDataDialog(QDialog):
             self._show_error(str(exc))
             return False
         dialog = InvokeCustomFunctionDialog(
-            base.headers, self._query_functions, existing_names=base.headers, parent=self,
+            base.headers, self._query_functions, existing_names=base.headers,
+            column_types=self._custom_column_types(base, None), parent=self,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             self._reselect_step(prior_row)
@@ -10058,7 +10071,7 @@ class TransformDataDialog(QDialog):
         step: dict[str, Any] = {"op": "add_custom_column", "name": name, "expression": formula}
         if output_type != "text":
             step["output_type"] = output_type
-        # the step gets the Custom Column step name; NEEDS-PBI-CHECK: the name Power BI gives an Invoke Custom Function step (OI-098)
+        # the step gets the Custom Column step name; NEEDS-PBI-CHECK, not measured (OI-124): the name Power BI gives an Invoke Custom Function step
         return self._add_step(step, power_bi_name=True)
 
     def _on_operation_combo_changed(self, *_args: Any) -> None:

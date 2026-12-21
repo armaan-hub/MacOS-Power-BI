@@ -2,7 +2,7 @@
 the wide Data view (B4) and the 800 px Number Column group (B5).
 
 Expected values are plain Python on the synthetic rows below. Labels, the default column name and the step name of Invoke Custom
-Function are NEEDS-PBI-CHECK (OPEN_ITEMS OI-098)."""
+Function are NEEDS-PBI-CHECK (OPEN_ITEMS OI-124: NEEDS-PBI-CHECK, not measured)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QToolButton
 
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.local_table_dialogs import InvokeCustomFunctionDialog, TransformDataDialog
-from analytics_studio.power_query_m import steps_to_m_script
+from analytics_studio.power_query_m import m_compatibility_issues, steps_to_m_script
 
 SHOTS = Path(os.environ.get("UX9_SHOTS", str(Path(tempfile.gettempdir()) / "ux9_3_png")))
 SHOTS.mkdir(parents=True, exist_ok=True)
@@ -92,19 +92,43 @@ def _drive_invoke(app, dialog, *, name=None, function=None, mode=None, column=No
     return seen
 
 
+def _real_types(dialog) -> dict:
+    return dialog._query_states.get(dialog._active_query_id, {}).get("source_column_types", {})
+
+
 def test_invoke_function_on_a_column_adds_the_results(app) -> None:
     dialog = _editor(app)
+    # the function takes a decimal number: the column is typed decimal first (Change Type), as a user must
+    dialog._add_step({"op": "convert_type", "column": "Qty", "type": "decimal_number"}, power_bi_name=True)
+    _spin(app)
     seen = _drive_invoke(app, dialog, function="DoublePlusOne", column="Qty", shot="invoke_function_dialog.png")
-    assert seen["ok_enabled"]
+    assert seen["ok_enabled"], seen["reason"]
     assert dialog._steps[-1]["op"] == "add_custom_column"
     assert dialog._steps[-1]["expression"] == "DoublePlusOne([Qty])"
     assert dialog._preview_candidate.headers[-1] == InvokeCustomFunctionDialog.DEFAULT_NAME
     got = [r[InvokeCustomFunctionDialog.DEFAULT_NAME] for r in dialog._preview_candidate.rows]
     assert got == [Decimal(q["Qty"] * 2 + 1) for q in _rows()]  # plain Python: 3, 5, 7, 9
     assert dialog.step_list.item(dialog.step_list.count() - 1).text() == "Added Custom"
-    m = steps_to_m_script(dialog._steps, "Q", query_functions=dialog._query_functions)
+    # the M text: no compatibility issue with the editor's real column types, and the formula bar shows the step's M
+    assert m_compatibility_issues(dialog._steps, query_functions=dialog._query_functions, initial_column_types=_real_types(dialog)) == []
+    m = steps_to_m_script(dialog._steps, "Q", query_functions=dialog._query_functions, initial_column_types=_real_types(dialog))
     assert 'Table.AddColumn' in m and 'each DoublePlusOne([Qty])' in m and f'"{InvokeCustomFunctionDialog.DEFAULT_NAME}"' in m
+    bar = dialog.formula_bar.text()
+    assert "unavailable" not in dialog.formula_bar.placeholderText() and dialog.formula_bar.isEnabled()
+    assert "Table.AddColumn" in bar and "DoublePlusOne([Qty])" in bar
     dialog.grab().save(str(SHOTS / "invoke_function_applied.png"))
+    dialog.reject()
+
+
+def test_invoke_function_refuses_a_column_whose_type_does_not_fit_the_parameter(app) -> None:
+    dialog = _editor(app)
+    before = len(dialog._steps)
+    # Qty is still a whole number here and the function takes a decimal number; Code is text
+    seen = _drive_invoke(app, dialog, function="DoublePlusOne", column="Qty")
+    assert not seen["ok_enabled"] and "Qty" in seen["reason"] and "decimal number" in seen["reason"]
+    seen = _drive_invoke(app, dialog, function="DoublePlusOne", column="Code")
+    assert not seen["ok_enabled"] and "text" in seen["reason"]
+    assert len(dialog._steps) == before
     dialog.reject()
 
 
@@ -114,6 +138,8 @@ def test_invoke_function_text_function_and_typed_value(app) -> None:
     assert [r["Loud"] for r in dialog._preview_candidate.rows] == [r["Code"].upper() + "!" for r in _rows()]
     _drive_invoke(app, dialog, name="Const", function="Shout", mode="value", value='ab"c')
     assert [r["Const"] for r in dialog._preview_candidate.rows] == ['AB"C!'] * 4
+    assert m_compatibility_issues(dialog._steps, query_functions=dialog._query_functions, initial_column_types=_real_types(dialog)) == []
+    assert "Shout(" in dialog.formula_bar.text() and "Table.AddColumn" in dialog.formula_bar.text()
     dialog.reject()
 
 

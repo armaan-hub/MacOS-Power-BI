@@ -1239,18 +1239,18 @@ def _ux93_cases() -> None:
     rule = "plain Python"
     qty = [int(q) for q in col(M, "Qty")]
     codes = col(M, "Code")
-    whole = {"op": "convert_type", "column": "Qty", "type": "whole_number"}
+    whole = {"op": "convert_type", "column": "Qty", "type": "decimal_number"}  # the function parameter is a decimal number: a whole-number column does not fit
     double = {"name": "DoublePlusOne", "parameter": "x", "parameter_type": "decimal_number", "return_type": "decimal_number", "expression": "x * 2 + 1"}
     shout = {"name": "Shout", "parameter": "t", "parameter_type": "text", "return_type": "text", "expression": "Text.Upper(t) & \"!\""}
-    case("ux93_01", "ux93", "Invoke Custom Function: (x) => x * 2 + 1 on a column", "numbers stored as text, typed whole", "messy",
+    case("ux93_01", "ux93", "Invoke Custom Function: (x) => x * 2 + 1 on a column", "numbers stored as text, typed decimal", "messy",
          lambda e: (e.step(whole), e.invoke_function(double, column="Qty", name="Doubled")),
-         lambda: Expect(cells={"Doubled": [q * 2 + 1 for q in qty]}, rows=12, rule=rule), op="add_custom_column", rule=rule)
+         lambda: Expect(cells={"Doubled": [q * 2 + 1 for q in qty]}, rows=12, rule=rule), op="add_custom_column", m_has=("Table.AddColumn", "DoublePlusOne([Qty])"), rule=rule)
     case("ux93_02", "ux93", "Invoke Custom Function: a text function on a column", "mixed-case code text", "messy",
          lambda e: e.invoke_function(shout, column="Code", name="Loud"),
-         lambda: Expect(cells={"Loud": [c.upper() + "!" for c in codes]}, rows=12, rule=rule), op="add_custom_column", rule=rule)
+         lambda: Expect(cells={"Loud": [c.upper() + "!" for c in codes]}, rows=12, rule=rule), op="add_custom_column", m_has=("Table.AddColumn", "Shout([Code])"), rule=rule)
     case("ux93_03", "ux93", "Invoke Custom Function: a typed value for the parameter", "text value", "messy",
          lambda e: e.invoke_function(shout, value="ab", name="Const"),
-         lambda: Expect(cells={"Const": ["AB!"] * 12}, rows=12, rule=rule), op="add_custom_column", rule=rule)
+         lambda: Expect(cells={"Const": ["AB!"] * 12}, rows=12, rule=rule), op="add_custom_column", m_has=("Table.AddColumn", 'Shout("ab")'), rule=rule)
 
 
 _ux93_cases()
@@ -2642,11 +2642,13 @@ def run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, A
         if c.op in PBI_STEP or c.step_name:
             last = names[-1] if names else ""
             want = c.step_name or PBI_STEP[c.op]
+            basis = "NEEDS-PBI-CHECK, not measured (OI-124)" if c.op == "add_custom_column" and c.m_has and "Table.AddColumn" in c.m_has else DOCS
             report.add("step_name", "PASS" if last.rstrip("0123456789") == want else "GAP", f"applied step '{last}'",
-                       f"'{want}' ({DOCS})", via=editor.via)
+                       f"'{want}' ({basis})", via=editor.via)
         if c.m_has:
             formula = editor.formula()
-            report.add("m_text", "PASS" if c.m_has in formula else "GAP", formula[:300], f"M text contains {c.m_has} ({DOCS})", via=editor.via)
+            wanted = [c.m_has] if isinstance(c.m_has, str) else list(c.m_has)
+            report.add("m_text", "PASS" if all(h in formula for h in wanted) else "GAP", formula[:300], f"M text contains {' and '.join(wanted)} ({DOCS})", via=editor.via)
         return {"headers": headers, "rows": rows, "types": types, "steps": names}
     except Refused as exc:
         if c.expect().robust:
