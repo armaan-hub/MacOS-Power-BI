@@ -65,6 +65,7 @@ Rectangle {
     property bool showSecondaryAxis: false
     property var lastSecondaryTicks: []   // [{text, y}] of the right axis as drawn (tests read it)
     property var lastComboLinePoints: []  // [{label, value, x, y}] of the combo line as drawn
+    property var lastPieLabels: []        // UX8.4 (CG-015): the percent text drawn on each labelled pie / donut slice
     property var lastTreemapLabels: []    // UX8.4: the label text drawn in each treemap tile (after eliding) and that tile's width
     property var lastTreemapGroups: []    // UX7.4: the category group rectangles drawn on a treemap with a Legend field
     property var lastWaterfallPieces: []  // UX7.4: [{category, breakdown, value, x, y, w, h}] of a waterfall with a Breakdown field
@@ -2433,6 +2434,7 @@ Rectangle {
                 root.lastSecondaryTicks = []  // UX7.4
                 root.lastTreemapGroups = []
                 root.lastTreemapLabels = []
+                root.lastPieLabels = []
                 root.lastWaterfallPieces = []
                 root.lastComboLinePoints = []
                 root.lastPieLegendRects = []
@@ -3137,6 +3139,7 @@ Rectangle {
                             ctx.textAlign = "center"
                             ctx.textBaseline = "middle"
                             ctx.fillText(Math.round(fraction * 100) + "%", labelX, labelY)
+                            root.lastPieLabels = root.lastPieLabels.concat([Math.round(fraction * 100) + "%"])
                         }
                         startAngle = endAngle
                     }

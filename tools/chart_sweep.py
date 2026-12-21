@@ -64,6 +64,11 @@ LARGE_SIZE = (900, 560)
 CAT_TYPES = ["bar", "column", "stackedBar", "stackedColumn", "bar100", "column100", "line", "area", "stackedArea", "area100",
              "ribbon", "waterfall", "funnel", "treemap"]
 PIE_TYPES = ["pie", "donut"]
+# UX8.4 (OI-088): the one open question behind every UNCHECKED "order" row
+ORDER_QUESTION = "which default order does Power BI give the marks of this chart type on a text axis (axis order, or sorted by the value descending)?"
+# UX8.4 (CG-015): the share below which the app draws no percent label on a pie / donut slice (the app's own threshold, not a Power BI rule)
+PIE_LABEL_MIN_SHARE = 0.06
+PIE_LABEL_QUESTION = "which slices does Power BI label with its default Data labels (a minimum share, the label text: percent, value or both)?"
 COMBO_TYPES = ["lineStackedColumn", "lineClusteredColumn"]
 MAP_TYPES = ["map", "filledMap", "shapeMap"]
 ALL_TYPES = CAT_TYPES + PIE_TYPES + COMBO_TYPES + ["scatter", "card", "kpi", "gauge"] + MAP_TYPES + ["slicer", "table", "matrix"]
@@ -377,6 +382,10 @@ class Report:
     def na(self, check: str, why: str) -> None:
         self.add(check, "N/A", why)
 
+    def unchecked(self, check: str, why: str, question: str) -> None:
+        """UX8.4: the expected value is not measured (no Power BI answer, not a plain-Python fact): nothing is compared; the one open question is in the row."""
+        self.add(check, "UNCHECKED", f"{why}. NEEDS-PBI-CHECK: {question}")
+
     def missing(self, check: str, app: Any, pbi: str) -> None:
         self.add(check, "MISSING", app, f"{pbi} ({DOCS})")
 
@@ -389,7 +398,7 @@ class Report:
         self.add(check, "CRASH", text, "no exception")
 
     def counts(self, key: str | None = None) -> dict[str, Any]:
-        order = ["PASS", "GAP", "CRASH", "N/A", "MISSING"]
+        order = ["PASS", "GAP", "CRASH", "N/A", "UNCHECKED", "MISSING"]
         if key is None:
             out = {s: 0 for s in order}
             for row in self.rows:
@@ -693,9 +702,9 @@ def check_case_inprocess(env: Env, case: Case, r: Report, messages: list[str], c
         ok, text = sorted_ok(case, labels, first_field_totals(case, data.get("raw"), data["totals"]))
         r.check("order", ok, text, "a text axis is sorted by the first value field descending, a date axis ascending")
     elif t in SORTED_TYPES and ex.get("cat") and not legend_fields:
-        r.na("order", f"Power BI keeps the axis order of a {t} chart on a text axis ((guess): the docs do not say)")
+        r.unchecked("order", f"the order of a {t} chart on a text axis is not measured", ORDER_QUESTION)
     elif t in COMBO_TYPES or t in ("waterfall", "ribbon", "scatter", "slicer") or not ex.get("cat"):
-        r.na("order", f"no default value sort measured for {t}")
+        r.unchecked("order", f"no default value sort is measured for {t}", ORDER_QUESTION)
     # percent types: the axis shows 100%
     if t in PERCENT_TYPES:
         r.check("percent_axis", any("100" in x for x in ticks), f"value tick texts {ticks[:6]}", "a 100% chart's axis ends at 100%")
@@ -901,6 +910,17 @@ def check_data_labels_on(env: Env, case: Case, r: Report, title: str) -> None:
     card = env.card(title)  # the delegate may be rebuilt by the property change
     env.window.grabWindow()  # force a paint, the labels are recorded by the canvas paint
     env.settle(0.3)
+    if t in PIE_TYPES:
+        # UX8.4 (CG-015): a pie / donut draws a percent label on every slice whose share is at least the app's own threshold (ours, PIE_LABEL_MIN_SHARE)
+        shares = group_totals(env.rows, case.expect["cat"], value_field(case.expect["vals"][0]))
+        total = sum(v for v in shares.values() if v > 0)
+        want = sorted(f"{int(100 * v / total + 0.5)}%" for v in shares.values() if v > 0 and v / total >= PIE_LABEL_MIN_SHARE)
+        got = sorted(str(x) for x in ui_charts._list_property(card, "lastPieLabels")) if card is not None else []
+        r.check("data_labels", got == want, f"percent labels drawn {got}; plain-Python percents of the slices >= {PIE_LABEL_MIN_SHARE:.0%} (our threshold) {want}",
+                f"the Data labels toggle labels the slices (NEEDS-PBI-CHECK: {PIE_LABEL_QUESTION})")
+        env.controller.set_visual_property("show_data_labels", False)
+        env.settle(0.2)
+        return
     drawn = ui_charts._list_property(card, "lastDrawnValueLabels") if card is not None else []
     r.check("data_labels", bool(drawn) or t in ("funnel",), f"value labels drawn {len(drawn)} after the Data labels toggle", "the Data labels toggle draws a value label on every mark")
     env.controller.set_visual_property("show_data_labels", False)
@@ -2237,9 +2257,9 @@ def write_report(report: Report, out: Path, args: dict[str, Any], elapsed: float
     lines = ["# chart sweep", "", f"Counts: {counts}  (run time {elapsed / 60:.1f} min)", "",
              f"Power BI column is {DOCS} (the Power BI answer check on the VM is parked). Expected values are plain Python on the synthetic rows.", ""]
     for title, key in (("Counts per type", "type"), ("Counts per shape", "shape")):
-        lines += [f"## {title}", "", "| " + key + " | PASS | GAP | CRASH | N/A | MISSING |", "|---|---|---|---|---|---|"]
+        lines += [f"## {title}", "", "| " + key + " | PASS | GAP | CRASH | N/A | UNCHECKED | MISSING |", "|---|---|---|---|---|---|---|"]
         for name, bucket in sorted(report.counts(key).items()):
-            lines.append(f"| {name} | {bucket['PASS']} | {bucket['GAP']} | {bucket['CRASH']} | {bucket['N/A']} | {bucket['MISSING']} |")
+            lines.append(f"| {name} | {bucket['PASS']} | {bucket['GAP']} | {bucket['CRASH']} | {bucket['N/A']} | {bucket['UNCHECKED']} | {bucket['MISSING']} |")
         lines.append("")
     lines += ["## Rows that are not PASS or N/A", "", "| case | engine | check | status | what the app shows | what Power BI does |", "|---|---|---|---|---|---|"]
     for row in report.rows:
@@ -2247,6 +2267,10 @@ def write_report(report: Report, out: Path, args: dict[str, Any], elapsed: float
             engine = row["engine"] + (f" {row['palette']}" if row["palette"] else "")
             cells = [row["case"], engine, row["check"], row["status"], row["app"], row["power_bi"]]
             lines.append("| " + " | ".join(str(c).replace("|", "\\|").replace("\n", " ") for c in cells) + " |")
+    unchecked = [row for row in report.rows if row["status"] == "UNCHECKED"]
+    questions = sorted({row["app"].split("NEEDS-PBI-CHECK: ", 1)[-1] for row in unchecked})
+    lines += ["", "## UNCHECKED", "", f"{len(unchecked)} rows have no measured expected value, so nothing is compared (counted apart from PASS and N/A). Open question(s):", ""]
+    lines += [f"- NEEDS-PBI-CHECK: {q}" for q in questions]
     lines += ["", "## MISSING", "", "Counted in the MISSING column of the totals, never as GAP: the 11 placeholder tiles, the Power BI visuals the app lacks, and the wells the app lacks.", "",
               "| case | engine | check | what the app shows | what Power BI does |", "|---|---|---|---|---|"]
     for row in report.rows:

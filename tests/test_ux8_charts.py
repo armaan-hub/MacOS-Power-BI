@@ -352,3 +352,44 @@ def test_between_slicer_draws_both_handles_after_a_project_is_reopened(tmp_path:
 
     _save_png(_find_card(window2, "SliceDate"), "e_between_reopened.png", window2)
     window2.hide()
+
+
+# ---- Part F: chart_sweep UNCHECKED status and the pie percent-label check ----
+
+def test_sweep_counts_unchecked_apart_from_pass_and_na() -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    import chart_sweep
+
+    report = chart_sweep.Report()
+    report.add("a", "PASS", "x")
+    report.na("b", "not applicable")
+    report.unchecked("order", "not measured", chart_sweep.ORDER_QUESTION)
+    counts = report.counts()
+    assert counts["PASS"] == 1 and counts["N/A"] == 1 and counts["UNCHECKED"] == 1
+    assert "NEEDS-PBI-CHECK" in report.rows[-1]["app"] and report.rows[-1]["status"] == "UNCHECKED"
+    assert list(counts)[:6] == ["PASS", "GAP", "CRASH", "N/A", "UNCHECKED", "MISSING"]
+
+
+def test_pie_draws_the_percent_labels_of_the_slices_at_or_above_the_threshold(tmp_path: Path) -> None:
+    from tools.ui_charts import _find_card, _list_property, _settle
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    import chart_sweep
+
+    rows = [("A", 500.0), ("B", 300.0), ("C", 150.0), ("D", 40.0), ("E", 10.0)]  # D = 4 %, E = 1 %: below the 6 % threshold
+    csv_text = "Name,Amount\n" + "".join(f"{n},{v}\n" for n, v in rows)
+    app, controller, window, engine, component = _open_app(tmp_path, csv_text)
+    controller.add_visual("pie", "p", 20, 20, 420, 300)
+    controller.add_field_to_well("Legend", "Name")
+    controller.add_field_to_well("Y-axis", "Amount")
+    controller.selectVisual("p")
+    controller.set_visual_property("show_data_labels", True)
+    _settle(app, 0.8)
+    card = _find_card(window, "p")
+    window.grabWindow()
+    _settle(app, 0.3)
+    total = sum(v for _n, v in rows)
+    want = sorted(f"{int(100 * v / total + 0.5)}%" for _n, v in rows if v / total >= chart_sweep.PIE_LABEL_MIN_SHARE)
+    got = sorted(str(x) for x in _list_property(card, "lastPieLabels"))
+    assert got == want == ["15%", "30%", "50%"], (got, want)
+    window.hide()
