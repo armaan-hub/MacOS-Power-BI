@@ -99,9 +99,13 @@ Rectangle {
             visible: root.tableError.length === 0
             clip: true
             // UX2.7 (NEW-2): columns share the full width when they are fewer than the card is wide, so the cell
-            // borders reach the right edge like the row striping does (130 px each once they no longer fit).
+            // borders reach the right edge like the row striping does. UX8.4 (CG-016): a card made smaller squeezes up to four
+            // columns down to 72 px each (a floor and a count of ours; the text elides) before the table scrolls sideways, so
+            // a few columns are not cut by the card edge; 130 px each is the width a wide table keeps when it does scroll.
             readonly property real columnWidth: root.columns.length > 0
-                                                ? Math.max(130, Math.floor(width / root.columns.length)) : 130
+                                                ? (root.columns.length <= 4 && Math.floor(width / root.columns.length) >= 72
+                                                   ? Math.floor(width / root.columns.length)
+                                                   : Math.max(130, Math.floor(width / root.columns.length))) : 130
             contentWidth: Math.max(width, root.columns.length * columnWidth)
             function widthOf(index) {
                 return index === root.columns.length - 1 ? contentWidth - index * columnWidth : columnWidth

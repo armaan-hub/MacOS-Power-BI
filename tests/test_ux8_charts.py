@@ -215,3 +215,33 @@ def test_painted_ticks_of_a_real_chart_are_evenly_spaced_and_unrounded(tmp_path:
     assert max(values) >= max(v for _n, v in rows)
     _save_png(card, "b_ticks.png", window)
     window.hide()
+
+
+# ---- Part C (CG-016): a table / matrix of a few columns is not cut by the card edge after a resize ----
+
+@pytest.mark.parametrize("v_type", ["table", "matrix"])
+def test_table_and_matrix_cells_are_not_clipped_after_a_resize(tmp_path: Path, v_type: str) -> None:
+    from tools.ui_charts import _clipped_text, _find_card, _settle
+
+    regions = ["North", "South", "East", "West"]
+    channels = ["Web", "Shop", "Phone"]
+    csv_text = "Region,Channel,Sales\n" + "".join(f"{r},{c},{i * 10 + j}\n" for i, r in enumerate(regions) for j, c in enumerate(channels))
+    app, controller, window, engine, component = _open_app(tmp_path, csv_text)
+    controller.add_visual(v_type, "T", 20, 20, 640, 400)
+    if v_type == "table":
+        for field in ("Region", "Channel", "Sales"):
+            controller.add_field_to_well("Fields", field)
+    else:
+        controller.add_field_to_well("Rows", "Region")
+        controller.add_field_to_well("Columns", "Channel")
+        controller.add_field_to_well("Values", "Sales")
+    _settle(app, 0.6)
+    vid = next(str(v["id"]) for v in controller.activeVisualObjects if v["title"] == "T")
+    for name, size in (("small", (320, 220)), ("large", (900, 560)), ("back", (640, 400))):
+        controller.resize_visual(vid, *size)
+        _settle(app, 0.6)
+        card = _find_card(window, "T")
+        assert abs(card.width() - size[0]) < 1.0
+        assert _clipped_text(card) == [], (v_type, name, _clipped_text(card))
+        _save_png(card, f"c_{v_type}_{name}.png", window)
+    window.hide()
