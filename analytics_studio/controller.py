@@ -65,7 +65,7 @@ from analytics_studio.project import (
     source_path_for_save,
     validate_project,
 )
-from analytics_studio import analytics_lines, bookmarks, drill, drill_through, tooltip_pages
+from analytics_studio import analytics_lines, bookmarks, drill, drill_through, report_buttons, tooltip_pages
 from analytics_studio.data_sources import DATA_SOURCE_CATALOG
 from analytics_studio.file_import import (
     IMPORT_RULES_CURRENT,
@@ -4232,7 +4232,7 @@ class StudioController(QObject):
             "line", "area", "funnel", "ribbon",
         }:
             wells = ["X-axis", "Y-axis", "Legend", "Tooltips"]
-        elif v_type in {"shape", "text_box", "image"}:
+        elif v_type in {"shape", "text_box", "image", "navigator"}:
             return []
         else:
             wells = ["Fields", "Tooltips"]
@@ -4394,7 +4394,7 @@ class StudioController(QObject):
             return []
 
         v_type = str(visual.get("type", ""))
-        non_chart_types = {"button", "text_box", "image", "shape", "card", "multiRowCard", "table", "matrix"}
+        non_chart_types = {"button", "navigator", "text_box", "image", "shape", "card", "multiRowCard", "table", "matrix"}
         is_chart = v_type not in non_chart_types and not v_type.startswith("shape:")
 
         slicer_groups: list[dict[str, object]] = []
@@ -4556,16 +4556,7 @@ class StudioController(QObject):
                     {"key": "show_legend", "label": "Legend", "type": "boolean", "value": visual.get("show_legend", False)},
                 ]
             },
-            {
-                "tab": "General",
-                "name": "Action",
-                "toggleKey": None,
-                "toggleValue": False,
-                "properties": [
-                    {"key": "actionUrl", "label": "Web URL", "type": "string", "value": visual.get("actionUrl", "")},
-                    {"key": "text", "label": "Button Text", "type": "string", "value": visual.get("text", "")},
-                ]
-            } if visual.get("type") == "button" else None
+            self._button_action_group(visual) if visual.get("type") == "button" else None
         ]
         card_fields = visual.get("fields", {}).get("Fields", []) if isinstance(visual.get("fields"), dict) else []
         if v_type == "multiRowCard" or (v_type == "card" and len(card_fields) > 1):
@@ -9838,6 +9829,8 @@ class StudioController(QObject):
         page_id = pages[index]["id"]
         if self._active_page_id == page_id:
             return
+        self._previous_page_id = str(self._active_page_id or "")  # UX9.5: the page a Back button returns to when there is no drill-through
+        self._current_bookmark_id = ""  # UX9.5: leaving the page ends "the current bookmark" of a Bookmark navigator
         self._active_page_id = page_id
         self._project["report"]["active_page_id"] = page_id
         self._drill_through = None  # UX7.7: leaving a page by its tab ends the drill-through (no stale filter)
@@ -10283,9 +10276,139 @@ class StudioController(QObject):
         self._report_filter_context_cache.clear()
         self._report_view_refusal_for_user_action()
         self._refresh_report()
+        self._current_bookmark_id = str(bookmark_id)
         self._set_status(f"Applied {name}" + (f" (skipped: {', '.join(skipped)})" if skipped else ""))
         self.stateChanged.emit()
         return True
+
+    # --- UX9.5: report buttons (Back, Bookmark, Page navigation, Web URL) and Page / Bookmark navigators; see report_buttons.py ---
+    _previous_page_id = ""
+    _current_bookmark_id = ""
+
+    @Property(str, notify=stateChanged)
+    def currentBookmarkId(self) -> str:  # noqa: N802
+        """The bookmark applied last on the active page ('' when none or when the page was left): a Bookmark navigator marks it."""
+        current = self._bookmark(self._current_bookmark_id) if self._current_bookmark_id else None
+        return str(current["id"]) if current is not None and current.get("page_id") == self._active_page_id else ""
+
+    @Property("QVariantList", notify=stateChanged)
+    def navigatorPageItems(self) -> list[dict[str, object]]:  # noqa: N802
+        """The items of a Page navigator: the pages that are not hidden and not tooltip pages, in order; `current` marks the active one."""
+        pages = self._project["report"]["pages"]
+        tooltip_ids = {str(page.get("id", "")) for page in pages if tooltip_pages.is_tooltip_page(page)}
+        return [{**item, "current": item["id"] == self._active_page_id} for item in report_buttons.navigator_pages(pages, tooltip_ids)]
+
+    @Property("QVariantList", notify=stateChanged)
+    def navigatorBookmarkItems(self) -> list[dict[str, object]]:  # noqa: N802
+        """The items of a Bookmark navigator: every bookmark, in order; `current` marks the one applied last."""
+        current = self.currentBookmarkId
+        return [{"id": str(item["id"]), "name": str(item["name"]), "current": str(item["id"]) == current}
+                for item in self._project["report"].get("bookmarks", [])]
+
+    def _unique_visual_title(self, base: str) -> str:
+        page = self._active_page()
+        taken = {str(item.get("title", "")) for item in (page.get("visuals", []) if page else []) if isinstance(item, dict)}
+        number = len(taken) + 1
+        while f"{base} {number}" in taken:
+            number += 1
+        return f"{base} {number}"
+
+    @Slot(str, result=str)
+    def insertReportButton(self, kind: str) -> str:  # noqa: N802
+        """Insert > Buttons > Back / Bookmark / Blank: a button on the active page with that action (Blank has none yet)."""
+        if kind not in {"back", "bookmark", "blank"} or self._active_page() is None:
+            return ""
+        visual_id = self.add_visual("button", self._unique_visual_title("Button"), 100, 100, 100, 35)
+        visual = self._visual_by_id(self._active_page(), visual_id)
+        if visual is not None and kind in report_buttons.DEFAULT_TEXT:
+            visual["actionType"] = kind
+            visual["text"] = report_buttons.DEFAULT_TEXT[kind]
+            self._refresh_report()
+            self.stateChanged.emit()
+        return visual_id
+
+    @Slot(str, result=str)
+    def insertNavigator(self, kind: str) -> str:  # noqa: N802
+        """Insert > Buttons > Navigator > Page navigator / Bookmark navigator."""
+        if kind not in report_buttons.NAVIGATOR_KINDS or self._active_page() is None:
+            return ""
+        base = "Page navigator" if kind == "page" else "Bookmark navigator"
+        count = len(self.navigatorPageItems if kind == "page" else self.navigatorBookmarkItems)
+        width, height = 520, 44
+        visual_id = self.add_visual("navigator", self._unique_visual_title(base), 100, 100, width, height)
+        visual = self._visual_by_id(self._active_page(), visual_id)
+        if visual is not None:
+            visual["navigatorKind"] = kind
+            self._refresh_report()
+            self.stateChanged.emit()
+        self._set_status(f"Added {base.lower()} ({count} item{'s' if count != 1 else ''})")
+        return visual_id
+
+    def _button_back(self) -> bool:
+        """Back: the drill-through Back (to the source page) or, with no drill-through, the page viewed before this one."""
+        if self._drill_state() is not None:
+            return self.drillThroughBack()
+        pages = self._project["report"]["pages"]
+        ids = [str(page.get("id")) for page in pages]
+        target = self._previous_page_id if self._previous_page_id in ids and self._previous_page_id != self._active_page_id else ""
+        if not target:  # NEEDS-PBI-CHECK: which page Back shows with no history; ours is the page before this one in the page order
+            here = ids.index(str(self._active_page_id)) if str(self._active_page_id) in ids else 0
+            target = ids[here - 1] if here > 0 else ""
+        if not target:
+            self._set_status("Back: there is no previous page.")
+            return False
+        self.setActivePage(ids.index(target))
+        return True
+
+    def _go_to_page(self, page_id: str, name: str) -> bool:
+        ids = [str(page.get("id")) for page in self._project["report"]["pages"]]
+        if page_id not in ids:
+            self._set_status(f"Page navigation: the page {name!r} no longer exists, nothing was done.")
+            return False
+        if page_id == self._active_page_id:
+            return True
+        self.setActivePage(ids.index(page_id))
+        return True
+
+    @Slot(str, result=bool)
+    def runButtonAction(self, visual_id: str) -> bool:  # noqa: N802
+        """Ctrl+click on a button of the active page: run its action. A missing page or bookmark does nothing and is named in the status bar."""
+        visual = self._visual_by_id(self._active_page(), visual_id)
+        if visual is None or visual.get("type") != "button":
+            return False
+        action = report_buttons.action_type(visual)
+        target_id, target_name = str(visual.get("actionTargetId", "")), str(visual.get("actionTargetName", ""))
+        if action == "back":
+            return self._button_back()
+        if action == "bookmark":
+            if not target_id:
+                self._set_status("This Bookmark button has no bookmark chosen (Format > Action).")
+                return False
+            if self._bookmark(target_id) is None:
+                self._set_status(f"Bookmark button: the bookmark {target_name!r} no longer exists, nothing was done.")
+                return False
+            return self.applyBookmark(target_id)
+        if action == "page":
+            if not target_id:
+                self._set_status("This Page navigation button has no page chosen (Format > Action).")
+                return False
+            return self._go_to_page(target_id, target_name)
+        if action == "url":
+            return self.open_button_action(str(visual.get("actionUrl", "")))
+        self._set_status("This button has no action (Format > Action).")
+        return False
+
+    @Slot(str, str, result=bool)
+    def runNavigatorItem(self, kind: str, item_id: str) -> bool:  # noqa: N802
+        """Ctrl+click on one item of a Page / Bookmark navigator."""
+        if kind == "page":
+            return self._go_to_page(str(item_id), str(item_id))
+        if kind == "bookmark":
+            if self._bookmark(str(item_id)) is None:
+                self._set_status("Bookmark navigator: that bookmark no longer exists, nothing was done.")
+                return False
+            return self.applyBookmark(str(item_id))
+        return False
 
     # --- UX8.5: report page tooltips (page type saved on the page, chart choice saved on the visual; the hover filter is never saved) ---
     def _tooltip_group(self, visual: dict[str, Any]) -> dict[str, object]:
@@ -10300,6 +10423,31 @@ class StudioController(QObject):
         if visual.get("tooltip_type", tooltip_pages.TOOLTIP_TYPE_DEFAULT) == tooltip_pages.TOOLTIP_TYPE_PAGE:
             properties.append({"key": "tooltip_page", "label": "Page", "type": "choice", "value": chosen, "options": names})
         return {"tab": "Visual", "name": "Tooltips", "toggleKey": None, "toggleValue": False, "properties": properties}
+
+    def _button_action_group(self, visual: dict[str, Any]) -> dict[str, object]:
+        """UX9.5: the Action card of a button: Type (None / Back / Bookmark / Page navigation / Web URL), its target, and the Text."""
+        action = report_buttons.action_type(visual)
+        properties: list[dict[str, object]] = [
+            {"key": "actionType", "label": "Type", "type": "choice", "value": report_buttons.ACTION_LABELS[action],
+             "options": list(report_buttons.ACTION_LABELS.values())},
+        ]
+        target_id, saved_name = str(visual.get("actionTargetId", "")), str(visual.get("actionTargetName", ""))
+        if action == "bookmark":
+            items = self._project["report"].get("bookmarks", [])
+            current = next((str(item["name"]) for item in items if item["id"] == target_id), "")
+            properties.append({"key": "actionTarget", "label": "Bookmark", "type": "choice",
+                               "value": current or (f"{saved_name} (deleted)" if target_id and saved_name else ""),
+                               "options": [str(item["name"]) for item in items]})
+        elif action == "page":
+            pages = self._project["report"]["pages"]
+            current = next((str(page["name"]) for page in pages if page["id"] == target_id), "")
+            properties.append({"key": "actionTarget", "label": "Page", "type": "choice",
+                               "value": current or (f"{saved_name} (deleted)" if target_id and saved_name else ""),
+                               "options": [str(page["name"]) for page in pages]})
+        elif action == "url":
+            properties.append({"key": "actionUrl", "label": "Web URL", "type": "string", "value": visual.get("actionUrl", "")})
+        properties.append({"key": "text", "label": "Button Text", "type": "string", "value": visual.get("text", "")})
+        return {"tab": "General", "name": "Action", "toggleKey": None, "toggleValue": False, "properties": properties}
 
     @Property("QVariantMap", notify=stateChanged)
     def activePageTooltip(self) -> dict[str, Any]:  # noqa: N802
@@ -24302,6 +24450,9 @@ class StudioController(QObject):
             normalized = str(value)
         elif property_key == "actionUrl" and visual.get("type") == "button":
             normalized = str(value)
+        elif property_key in {"actionType", "actionTarget"} and visual.get("type") == "button":
+            self._set_button_action(visual, property_key, str(value))
+            return
         elif property_key == "image_path" and visual.get("type") == "image":
             image_path = str(value).strip()
             if image_path:
@@ -24333,6 +24484,42 @@ class StudioController(QObject):
         self._report_view_refusal_for_user_action()
         self._refresh_report()
         self._dirty = True
+        self.stateChanged.emit()
+
+    def _set_button_action(self, visual: dict[str, Any], property_key: str, value: str) -> None:
+        """Format > Action: the Type of a button (a choice label) or its target (a bookmark or page name)."""
+        if property_key == "actionType":
+            action = report_buttons.label_to_type(value)
+            if action is None:
+                self._set_status("Choose an action type of None, Back, Bookmark, Page navigation or Web URL.")
+                return
+            if action == report_buttons.action_type(visual) and (action or "actionType" not in visual):
+                return
+            if action:
+                visual["actionType"] = action
+            else:
+                visual.pop("actionType", None)
+                visual.pop("actionUrl", None)  # None: the old Web URL goes too, or the button would still open it
+            visual.pop("actionTargetId", None)  # a new type starts without a target (no default is guessed)
+            visual.pop("actionTargetName", None)
+        else:
+            action = report_buttons.action_type(visual)
+            if action == "bookmark":
+                chosen = next((item for item in self._project["report"].get("bookmarks", []) if item["name"] == value), None)
+            elif action == "page":
+                chosen = next((page for page in self._project["report"]["pages"] if page["name"] == value), None)
+            else:
+                self._set_status("This button has no bookmark or page to choose.")
+                return
+            if chosen is None:
+                self._set_status(f"Choose one of the {'bookmarks' if action == 'bookmark' else 'pages'} of this report.")
+                return
+            if visual.get("actionTargetId") == chosen["id"]:
+                return
+            visual["actionTargetId"] = str(chosen["id"])
+            visual["actionTargetName"] = str(chosen["name"])
+        self._dirty = True
+        self._refresh_report()
         self.stateChanged.emit()
 
     @Slot()

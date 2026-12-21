@@ -13,7 +13,7 @@ import tempfile
 from typing import Any
 from uuid import uuid4
 
-from analytics_studio import analytics_lines, bookmarks, drill_through, tooltip_pages
+from analytics_studio import analytics_lines, bookmarks, drill_through, report_buttons, tooltip_pages
 
 
 FORMAT_ID = "com.analytics-studio.project"
@@ -1540,6 +1540,9 @@ def validate_project(value: Any) -> dict[str, Any]:
                 raise ProjectFileError("Report visual title must be a non-empty string.")
             if not isinstance(visual.get("type"), str):
                 raise ProjectFileError("Report visual type must be a string.")
+            button_problem = report_buttons.validate_visual(visual)  # UX9.5: button action keys and the navigator kind
+            if button_problem:
+                raise ProjectFileError(button_problem)
             field_aggregations = visual.get("field_aggregations", {})
             if not isinstance(field_aggregations, dict) or any(
                 not isinstance(field, str)

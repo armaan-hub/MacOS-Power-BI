@@ -65,6 +65,7 @@ def test_button_url_action_is_editable_persisted_and_uses_desktop_handler(
     )
     action_properties = {item["key"]: item["value"] for item in action_group["properties"]}
     assert action_properties == {
+        "actionType": "Web URL",  # UX9.5: the Action card now starts with the Type row (a button with a Web URL is Type "Web URL")
         "actionUrl": "https://example.com/report",
         "text": "Visit dashboard",
     }

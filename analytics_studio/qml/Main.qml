@@ -97,7 +97,7 @@ ApplicationWindow {
         if (!visual)
             return false
         const type = String(visual.type)
-        return type !== "button" && type !== "text_box" && type !== "image" && type !== "shape"
+        return type !== "button" && type !== "navigator" && type !== "text_box" && type !== "image" && type !== "shape"
             && type.indexOf("shape:") !== 0
     }
     function visualSupportsTableView(visual) {
@@ -948,7 +948,7 @@ ApplicationWindow {
             ]},
             { title: "Elements", compact: true, actions: [
                 { label: "Text box", visibleLabel: "Text\nbox", width: 38, appearanceAvailable: true, iconName: "text", commandId: "insert.textBox", description: "Insert an editable report text box." },
-                { label: "Buttons", visibleLabel: "Buttons", width: 46, hasDropdown: false, appearanceAvailable: true, iconName: "button", commandId: "insert.buttons", description: "Insert a clickable report button to trigger actions." },
+                { label: "Buttons", visibleLabel: "Buttons", width: 46, hasDropdown: true, appearanceAvailable: true, iconName: "button", commandId: "insert.buttons", description: "Insert a clickable report button to trigger actions." },
                 { label: "Shapes", visibleLabel: "Shapes", width: 43, hasDropdown: true, appearanceAvailable: true, iconName: "shape", commandId: "insert.shapes", description: "Insert a report shape." },
                 { label: "Image", visibleLabel: "Image", width: 34, appearanceAvailable: true, iconName: "image", commandId: "insert.image", description: "Insert an image from a local file." }
             ]},
@@ -1353,8 +1353,7 @@ ApplicationWindow {
             mainWindow.studioController.insert_image();
             break
         case "insert.buttons":
-            let bc = mainWindow.studioController.activeVisualObjects.length + 1;
-            mainWindow.studioController.add_visual("button", "Button " + bc, 100, 100, 100, 35);
+            mainWindow.studioController.insertReportButton("blank")
             break
         case "view.report": navigateToView("Report"); break
         case "view.data": navigateToView("Data"); break
@@ -1432,7 +1431,7 @@ ApplicationWindow {
             mainWindow.studioController.executeCommand("enterData")
             return
         case "insert.moreVisuals": showRibbonPopup("moreVisuals", sourceItem, sourceItem); return
-        case "insert.buttons": mainWindow.runCommand(commandId); return
+        case "insert.buttons": showRibbonPopup("buttons", sourceItem, sourceItem); return
         case "insert.shapes": shapePalette.openAt(Overlay.overlay, sourceItem, sourceItem); return
         default: runCommand(commandId); return
         }
@@ -1441,9 +1440,20 @@ ApplicationWindow {
     function handleRibbonDropdown(commandId, sourceItem) {
         if (commandId === "data.openPicker")
             showRibbonPopup("commonSources", sourceItem, sourceItem)
+        else if (commandId === "insert.buttons")
+            showRibbonPopup("buttons", sourceItem, sourceItem)
     }
 
     function handlePopupAction(action, label, focusTarget) {
+        const reportButtonKinds = { "button.back": "back", "button.bookmark": "bookmark", "button.blank": "blank" }
+        if (reportButtonKinds[action] !== undefined) {  // UX9.5: Insert > Buttons
+            mainWindow.studioController.insertReportButton(reportButtonKinds[action])
+            return
+        }
+        if (action === "button.pageNavigator" || action === "button.bookmarkNavigator") {
+            mainWindow.studioController.insertNavigator(action === "button.pageNavigator" ? "page" : "bookmark")
+            return
+        }
         if (action === "data.more") {
             Qt.callLater(function() { mainWindow.openGetDataPicker(focusTarget) })
             return
@@ -2617,7 +2627,7 @@ ApplicationWindow {
                                                 ChartCard {
                                                     id: reportChartCard
                                                     objectName: "chartCard_" + String(modelData.title)
-                                                    visible: modelData.type !== "button" && modelData.type !== "text_box" && modelData.type !== "image" && modelData.type !== "table" && modelData.type !== "matrix" && modelData.type !== "card" && modelData.type !== "multiRowCard" && String(modelData.type).indexOf("shape:") !== 0 && modelData.type !== "shape"
+                                                    visible: modelData.type !== "button" && modelData.type !== "navigator" && modelData.type !== "text_box" && modelData.type !== "image" && modelData.type !== "table" && modelData.type !== "matrix" && modelData.type !== "card" && modelData.type !== "multiRowCard" && String(modelData.type).indexOf("shape:") !== 0 && modelData.type !== "shape"
                                                     anchors.fill: parent
                                                     title: String(modelData.title)
                                                     visualName: String(modelData.title)
@@ -3020,38 +3030,115 @@ ApplicationWindow {
                                                 }
 
                                                 Rectangle {
+                                                    id: reportButtonBody
+                                                    objectName: "reportButton_" + String(modelData.id)
                                                     visible: String(modelData.type) === "button"
                                                     anchors.fill: parent
                                                     color: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1 ? "#e5f1f8" : "#f3f2f1"
                                                     border.color: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1 ? "#0078D4" : "#cccccc"
                                                     border.width: 1
                                                     radius: 4
+                                                    property string actionType: String(modelData.actionType || "")
 
                                                     Text {
                                                         anchors.centerIn: parent
-                                                        text: modelData.text || modelData.title
+                                                        width: parent.width - 12
+                                                        horizontalAlignment: Text.AlignHCenter
+                                                        elide: Text.ElideRight
+                                                        text: (reportButtonBody.actionType === "back" ? "\u2190 " : (reportButtonBody.actionType === "bookmark" ? "\u2691 " : "")) + String(modelData.text || modelData.title)
                                                         font.pixelSize: 12
                                                         color: "#333333"
                                                     }
-                                                    
+
                                                     MouseArea {
+                                                        objectName: "reportButtonArea_" + String(modelData.id)
                                                         anchors.fill: parent
                                                         onClicked: function(mouse) {
                                                             if (mouse.modifiers & Qt.ShiftModifier) {
                                                                 mainWindow.studioController.toggleVisualSelection(String(modelData.title))
                                                                 return
                                                             }
-                                                            mainWindow.studioController.selectVisual(String(modelData.title))
-                                                            // Execute Button Action (Control-click is standard, but here double click or regular click in view mode)
-                                                            if (modelData.actionUrl && mouse.modifiers & Qt.ControlModifier) {
-                                                                mainWindow.studioController.open_button_action(String(modelData.actionUrl))
+                                                            // UX9.5: Ctrl+click runs the action (the editing behaviour of Power BI Desktop, NEEDS-PBI-CHECK from docs); a plain click selects.
+                                                            if (mouse.modifiers & Qt.ControlModifier) {
+                                                                mainWindow.studioController.runButtonAction(String(modelData.id))
+                                                                return
                                                             }
+                                                            mainWindow.studioController.selectVisual(String(modelData.title))
                                                         }
                                                         onDoubleClicked: {
-                                                            if (modelData.actionUrl) {
+                                                            if (modelData.actionUrl && reportButtonBody.actionType === "") {  // before UX9.5 a double click opened the Web URL
                                                                 mainWindow.studioController.open_button_action(String(modelData.actionUrl))
                                                             }
                                                         }
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    id: reportNavigatorBody
+                                                    objectName: "reportNavigator_" + String(modelData.id)
+                                                    visible: String(modelData.type) === "navigator"
+                                                    anchors.fill: parent
+                                                    color: "transparent"
+                                                    border.color: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1 ? "#0078D4" : "transparent"
+                                                    border.width: 1
+                                                    property string kind: String(modelData.navigatorKind || "page")
+                                                    property string visualTitle: String(modelData.title)
+                                                    property var items: kind === "bookmark" ? mainWindow.studioController.navigatorBookmarkItems : mainWindow.studioController.navigatorPageItems
+
+                                                    Row {
+                                                        anchors.fill: parent
+                                                        anchors.margins: 3
+                                                        spacing: 4
+                                                        Repeater {
+                                                            model: reportNavigatorBody.items
+                                                            delegate: Rectangle {
+                                                                id: navigatorItemBox
+                                                                required property int index
+                                                                required property var modelData
+                                                                objectName: "reportNavigatorItem_" + String(reportNavigatorBody.kind) + "_" + String(index)
+                                                                property bool isCurrent: modelData.current === true
+                                                                height: parent.height
+                                                                width: Math.max(40, Math.min(160, (reportNavigatorBody.width - 6 - 4 * (reportNavigatorBody.items.length - 1)) / Math.max(1, reportNavigatorBody.items.length)))
+                                                                radius: 4
+                                                                color: isCurrent ? "#dbeaf6" : "#f3f2f1"
+                                                                border.color: isCurrent ? "#0078D4" : "#cccccc"
+                                                                border.width: isCurrent ? 2 : 1
+                                                                Text {
+                                                                    anchors.centerIn: parent
+                                                                    width: parent.width - 8
+                                                                    horizontalAlignment: Text.AlignHCenter
+                                                                    elide: Text.ElideRight
+                                                                    text: String(navigatorItemBox.modelData.name)
+                                                                    font.pixelSize: 12
+                                                                    font.bold: navigatorItemBox.isCurrent
+                                                                    color: "#333333"
+                                                                }
+                                                                MouseArea {
+                                                                    objectName: "reportNavigatorItemArea_" + String(reportNavigatorBody.kind) + "_" + String(navigatorItemBox.index)
+                                                                    anchors.fill: parent
+                                                                    onClicked: function(mouse) {
+                                                                        if (mouse.modifiers & Qt.ControlModifier) {
+                                                                            mainWindow.studioController.runNavigatorItem(reportNavigatorBody.kind, String(navigatorItemBox.modelData.id))
+                                                                            return
+                                                                        }
+                                                                        mainWindow.studioController.selectVisual(reportNavigatorBody.visualTitle)
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    Text {
+                                                        visible: reportNavigatorBody.items.length === 0
+                                                        anchors.centerIn: parent
+                                                        text: reportNavigatorBody.kind === "bookmark" ? "No bookmarks yet" : "No pages"
+                                                        font.pixelSize: 11
+                                                        color: "#605e5c"
+                                                    }
+                                                    // an empty strip (between the items) selects the navigator
+                                                    MouseArea {
+                                                        z: -1
+                                                        anchors.fill: parent
+                                                        onClicked: mainWindow.studioController.selectVisual(String(modelData.title))
                                                     }
                                                 }
 
@@ -3470,7 +3557,7 @@ ApplicationWindow {
                                                     id: visualBusyOverlay
                                                     objectName: "visualBusyOverlay_" + String(modelData.id)
                                                     anchors.fill: parent
-                                                    visible: mainWindow.studioController.reportBusy && (modelData.type !== "button" && modelData.type !== "text_box" && modelData.type !== "image" && String(modelData.type) !== "shape" && String(modelData.type).indexOf("shape:") !== 0)
+                                                    visible: mainWindow.studioController.reportBusy && (modelData.type !== "button" && modelData.type !== "navigator" && modelData.type !== "text_box" && modelData.type !== "image" && String(modelData.type) !== "shape" && String(modelData.type).indexOf("shape:") !== 0)
                                                     color: "#80FFFFFF"
                                                     radius: 4
                                                     z: 999
