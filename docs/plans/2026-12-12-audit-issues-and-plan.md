@@ -1039,3 +1039,107 @@ UX6.P Power BI answer check (VM not cleared; 31+ NEEDS-PBI-CHECK rows are its in
 DAX query view / TMDL (P7), .pbix (P8, decide only), more connectors, the 11 placeholder and 8 absent visuals, Column From Examples, Age, DAX tail (E7),
 Linux run (E12), the old `/Users/armaan/Power BI tool` working tree (E8, not touched), OI-085 / OI-086 table and map click cross-filter, and every row
 OPEN_ITEMS.md still lists after UX8.8.
+
+## 20. Stage UX9: journeys written from the user's side, the defects they find, open items a daily user meets, buttons and sync slicers, the Power BI answer-check pack (plan 13.261, Team-Planner, 2026-12-21)
+Input: UX8 closed 2026-12-21 12:51 (all 8 tasks merged, GitHub main = fix37 `47910bad`); the user: no gap between stages, no step ends in a question.
+Facts this plan starts from (read on fix37 with `git show` / `git grep`, and in briefs/queue_run_ux8.log, UX8_USER_CHECKLIST.md, briefs/UX8_7_compare.md,
+ux8_shots/ux8_7_*/report.json):
+- Journeys: core-43 43/43, core-N 58/58, F01-F04 4/4, source and frozen. D44-D58 and F01-F04 were written after their features and passed first time.
+  The percent is at its ceiling and no longer measures progress. UX9 adds a measure that can fail: 12 user journeys D59-D70 (20.3 item 1).
+- OPEN_ITEMS.md on fix37: 168 rows: OPEN 80, NEEDS-PBI-CHECK 36, FIXED 47, DECIDED-KEEP 5. Of the 80 OPEN, about 44 are workable by the team; the rest are
+  process rows (OI-031 DAX tail, OI-032 E8, OI-033 Linux, OI-034 answer check, OI-035 status page) or depend on a NEEDS-PBI-CHECK answer.
+- Sweeps after UX8.7: transfer 190/0/0; clean 650 PASS / 0 / 0 / 5 MISSING / 15 DISABLED / 16 UNCHECKED; charts 3261 PASS / 19 GAP / 0 CRASH / 362 N/A /
+  21 MISSING / 129 UNCHECKED. Since UX7.8 only 2 chart rows moved by app commits, 129 by expectation changes.
+- What the sweep rows really are (read in ux8_7 report.json, checked against the code):
+  - 19 chart GAP: 18 `blank_label` S05 rows = CG-005 DECIDED-KEEP (locked BLANK1 tests) and slicer_S03 = CG-012 (the default style of a date slicer is
+    not measured). None of the 19 can move without breaking rule 4 or a user decision. UX9 plans 0 of them and says so (the brief asked for them).
+  - 21 chart MISSING: 3 rows waterfall_S13 `legend_well` / `ui_wells` look for a "Legend" well, but the waterfall has a Breakdown well since UX7.4
+    (controller.py ~:4208 wells `["X-axis", "Y-axis", "Breakdown", "Tooltips"]`; chart_sweep.py ~:636 asks for `PBI_LEGEND_WELL`): the check is stale, fixing
+    it is an expectation change (UX9.4). 18 rows are whole visuals (Azure Maps, R, Python, Key influencers, Decomposition tree, Q&A, Scorecard, Paginated,
+    Visual filter, Quick / Smart visual; Legacy card, Text / Button / List slicer styles, Smart narrative, Power Apps, Power Automate): not daily-use
+    fixes, not planned.
+  - 5 clean MISSING: Standard > Percentage and Percent Of (OI-044 NEEDS-PBI-CHECK), Date > Age (formula unmeasured, OI-046), the rest of the Duration
+    group (Total Years and Total Minutes unmeasured, OI-100), Invoke Custom Function (OI-098, buildable). Only the last is planned (UX9.3): clean MISSING
+    can fall from 5 to 4 at best in UX9, and the plan says so.
+- List C on fix37 (`git grep -i` in analytics_studio): button slicer 0 hits (the Tile slicer style since UX6.5 shows values as buttons); Q&A = a disabled
+  ribbon entry and a gallery tile (Main.qml ~:905, ~:1479, ~:5525); Insert > Buttons menu lists Back, Bookmark ... with `enabled: false` and a Page /
+  Bookmark navigator sub-list (RibbonPopupMenu.qml ~:47-50, ~:249-250); Sync slicers = `disabled.syncSlicers`, `available: false` (Main.qml ~:932);
+  Total Years: a comment only (pq_column_commands.py ~:120); report page tooltips exist for column / bar only (OI-108).
+- UX8 task times 40 min to 2 h 40 min (UX8.2 with a round 3 for a gate regression); UX8.8 45 min. The HARD STOP held.
+
+### 20.1 Tasks, budgets, deadlines (if the queue starts 2026-12-21 13:30 +04 and each task uses its full budget; a late start shifts every row)
+| Task | What the user will see | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|
+| UX9.1 User journeys D59-D70 (tools only, no gate) | 12 end-to-end jobs (messy CSV, two tables, 4-visual page, cross-filter, slicer + filter, save / reopen, month-end ledger, month-over-month, bookmark dashboard, drill through, append + merge, Top N); the new numbers user-12 and core-N | 2 h | Dec 21 13:30 | 15:30 | D70, D69 (written as "journey not written", counted FAIL) |
+| UX9.2 Report canvas: UX9.1 report defects, matrix Total column, Min / Max / Distinct count totals, two panes at one pane's width, drill-through Back status, tooltip popup | the defects the user journeys found in the report view; the matrix Total column in view; Min / Max / Distinct count subtotals right; opening Bookmarks + Selection costs one pane | 2 h | 15:30 | 17:30 | OI-110, OI-084 |
+| UX9.3 Power Query: UX9.1 cleaning / import defects, Invoke Custom Function, Unpivot Other Columns arrow, second preview column, wide Data view, 800 px Number Column | the defects the user journeys found in Power Query; Add Column > Invoke Custom Function; Unpivot Other Columns from the split button | 2 h | 17:30 | 19:30 | OI-049, CL-022 |
+| UX9.4 Charts: UX9.1 chart defects, bar hover popup, waterfall Breakdown rows, click-through-UI sweep rows, tooltip pages on line / pie | the defects the user journeys found on charts; hovering a bar shows its category and value; tooltip pages on line points and pie slices | 2 h | 19:30 | 21:30 | OI-108, OI-114 |
+| UX9.5 Buttons and navigators (list C, OI-112 part) | Insert > Buttons: Back, Bookmark, Blank with an action; Page navigator; Bookmark navigator; Ctrl+click runs the action | 2 h | 21:30 | 23:30 | Blank button action Page navigation, button format card |
+| UX9.6 Sync slicers (list C, OI-112 part) | View > Sync slicers: per page Sync / Visible ticks; a slicer choice on page 1 filters page 2 | 2 h | 23:30 | Dec 22 01:30 | Visible tick (copy on the other page), sync groups |
+| UX9.7 Power BI answer-check pack (tools / docs only), then every sweep and all journeys, honest counts | one script + one document for the 36 NEEDS-PBI-CHECK rows, ready to run when the user clears the check (NOT run); sweep counts with app fixes, expectation changes and newly measured rows apart | 3 h | Dec 22 01:30 | 04:30 | pack: per-row data for the UI-only rows (steps only); sweeps: UI chart pass |
+| UX9.8 Close-out, .dmg, frozen journeys, check list (RESULT: REPLAN) | fresh .dmg; core-58, user-12 and core-N on source and frozen (filled numbers only); UX9_USER_CHECKLIST.md with 12 checks and the re-accepted baselines | 1.5 h | 04:30 | 06:00 | frozen j01-j08 run |
+Total 16.5 h of budget (UX8 used about 12 h of 20 h, so the real end is likely near Dec 22 02:00 (guess)). 8 tasks, the cap. The brief's shape (1 + 3 + 2 + 1 + 1 + 1)
+adds up to 9; the pack and the sweep re-run are both tools / docs only and run one after the other in UX9.7 (pack first, so the sweeps also run on it).
+If UX9.1-UX9.4 overrun: cut UX9.6 first, then UX9.5; never cut UX9.1, UX9.2, UX9.7 or UX9.8; never extend a task. Gates PARITY_WORKERS=6
+PARITY_REPLAY_WORKERS=4, alone; no step runs two gates or a gate beside journeys or sweeps.
+
+### 20.2 What counts as progress in UX9 (rule 6)
+- Progress = a D59-D70 journey, a sweep row or an OPEN_ITEMS row that moves to PASS / FIXED because an APP commit changed (named by hash), or a new feature
+  journey (F05, F06) that PASSes with plain-Python values.
+- The first UX9.1 run of D59-D70 is the BASELINE, not a gain. Expected values are committed before that run (`tools/daily/user_expect.py`, Part A of
+  UX9.1); `git log` must show that commit before any commit that drives the journeys. Any later edit of that file is an expectation change.
+- Not progress, listed apart: expectation changes (the waterfall Breakdown check, any added journey step); newly measured rows (OI-114: the 27
+  `ui_click_selects` N/A rows driven with the offset click; their first result is a baseline); driver fixes.
+- Numbers in every record: core-58 (comparable with UX8: 58/58), user-12 (D59-D70), core-N (D01-D70). core-43 stays in the tool output.
+
+### 20.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+1. The 12 user journeys (fixed list, written here so the coder cannot fit them to the code): D59 messy CSV clean-up; D60 two tables, relationship,
+   matrix with subtotals; D61 a 4-visual page (card, column, line, table); D62 cross-filter by clicking a bar and clearing it; D63 slicer plus a page
+   filter; D64 save, open another project, reopen; D65 month-end ledger (Custom Column, Group By, matrix, a measure); D66 month-over-month with a
+   calendar table and DATEADD; D67 sales dashboard with two slicers and a bookmark; D68 drill through to a detail page and Back; D69 append two
+   quarterly files and merge a product lookup; D70 Top N 5 customers sorted. Each states the expected numbers from plain Python on the synthetic input.
+   The data avoids every NEEDS-PBI-CHECK behaviour (no decimal comma, no all-empty column, no ISO dates held as text, no Percentage type, no unmeasured
+   default), so a FAIL is an app defect or a driver gap, never an open measurement. Each journey runs in one fresh app (the tool's rule); D64 reopens the
+   file in the same process after File > New, and the frozen run in UX9.8 repeats it on the packaged app.
+2. UX9.2-UX9.4: each starts with the UX9.1 FAILs of its area (report / Power Query / charts; read from the UX9.1 RESULT line and the J-D59 ... J-D70 rows
+   of OPEN_ITEMS.md). The Runner writes them as Part A of its coder brief, capped at 60 min of coder time; the open items follow. A FAIL that is a driver
+   gap goes to the task of its area as a client fix (tools/) or a server fix (analytics_studio/drive/, gate).
+3. Picked from the open items a daily user meets (not NEEDS-PBI-CHECK): OI-094 matrix Total column behind the scrollbar; OI-093 Min / Max / Distinct count
+   totals (the total of a Min field is MIN over the rows in the filter: DAX semantics, measured by the saved DAX answers, so not a guess); OI-113 the
+   Bookmarks and Selection panes share one pane column with two tabs (zoom with both open = zoom with one open); OI-084 Back clears the drill-through
+   status; OI-110 popup not cramped and not over the hovered bar; OI-098 Invoke Custom Function (step name: the app's own wording + a NEEDS-PBI-CHECK line);
+   J-D23b Unpivot Other Columns through the split button arrow (the offset click exists since UX8.2); J-D47 the second Power Query preview column after a
+   step; CL-022 the 16-column Data view; OI-049 Number Column at 800 px; OI-101 the Duration test picture; OI-096 a bar hover popup with Tooltip Type
+   Default (category and value; the exact text format is a NEEDS-PBI-CHECK line); waterfall Breakdown sweep rows; OI-114 click-through-UI sweep rows;
+   OI-108 tooltip pages on line points and pie slices; OI-103 Small multiples reopen test compares values.
+4. Not planned, with the reason: the 19 chart GAP rows (above); 18 MISSING visuals (above); Percentage / Percent Of, Age, Total Years / Total Minutes,
+   Start of Day (NEEDS-PBI-CHECK, parked); OI-064 / CH-013 ribbon bands (NEEDS-PBI-CHECK); CG-012 date slicer default (unmeasured default).
+5. List C picks: Buttons with Page and Bookmark navigators (UX9.5) and Sync slicers (UX9.6): both serve the multi-page report a daily user builds and
+   both are the cut part of UX8.6 (OI-112). Not picked: button slicer (the Tile slicer style already gives buttons), Q&A (natural-language parsing, not
+   cheap), Age / Total Years (formula unmeasured, NEEDS-PBI-CHECK), more tooltip pages (folded into UX9.4 as OI-108, cut first). Button activation:
+   Ctrl+click runs the action, a plain click selects the button like any visual (the Power BI Desktop editing behaviour from docs; one NEEDS-PBI-CHECK line).
+   Sync slicers: no slicer is synced unless the user ticks it (old projects unchanged); what Power BI does when a slicer is pasted to another page is a
+   NEEDS-PBI-CHECK line.
+6. Answer-check PACK (UX9.7 part 1): `tools/pbi_answer_pack.py` (no import of any VM or Power BI module; `--build --out <dir>` writes the synthetic files
+   and `manifest.json`, `--list` prints the rows), `docs/pbi_answer_check_pack.md` (per NEEDS-PBI-CHECK row: id, question, data file, exact steps in Power
+   BI Desktop, what to capture, the saved-answer file name `tests/pbi_answers_ux9_<id>.json`, the app test / sweep row / journey that changes when the
+   answer lands, and the kind: DAX-probe, M-result or UI-observed) and `briefs/Q_UX9_P_answer_check.md` (PARKED, not queued: the one run the head starts
+   when the user clears the check). Nothing is run against Power BI; the VM and Parallels are not touched.
+7. Coder: Sonnet fixer from round 1 (assumption of the 2026-12-16 user decision; the user may revert by a head NOTE). HARD STOP by reference in every brief.
+8. Gate: full gate when analytics_studio/ or packaging/ changes (UX9.2-UX9.6, UX9.7 only if a CRASH / regression fix changes app code); no gate for UX9.1,
+   UX9.7 without fixes, UX9.8 (tools, tests and docs only; the UX6.8 rule, unchanged). D-A, D-B, D-C not approved, not planned on.
+9. Status page: Runners build it, the head publishes. The .dmg is built once, in UX9.8.
+
+### 20.4 Strongest objection and answer
+Objection: the team again writes the journeys that measure the team, so user-12 will be tuned until it passes, and the stage reports progress made by
+the measure. Answer: (a) the 12 journeys, their data rules and their checks are fixed in this plan before any code; (b) expected values are committed
+before the first run and any later edit is an expectation change the Thinker must sign, and a change that turns a FAIL into a PASS is a MUST; (c) the
+first run is a baseline; only app commits count; (d) UX9.2-UX9.4 start with those FAILs. What this cannot fix: the journeys still run offscreen on our
+synthetic data, so the user's report that charts and cleaning "looked wrong" on the real `.dmg` stays unconfirmed until D-A is approved; UX9_USER_CHECKLIST
+asks the user to run D61, D62 and D59 by hand on the Mac. Second objection: 2 h per defect task with an unknown Part A. Answer: Part A is capped at 60
+min of coder time; what does not fit goes to OPEN_ITEMS with an id; the cut list drops the open items, never the Part A journeys.
+
+### 20.5 Open list carried (not planned in UX9)
+Power BI answer check (parked; UX9.7 prepares the pack, 36 rows), real-screen runs (D-A), gate skip (D-C), field and what-if parameters (P6), DAX query view
+/ TMDL (P7), .pbix (P8, decide only), more connectors, 18 MISSING visuals, Column From Examples, Age, DAX tail (OI-031), Linux run (OI-033), the old
+`/Users/armaan/Power BI tool` working tree (OI-032, not touched), OI-085 / OI-086 table and map click cross-filter, every row OPEN_ITEMS.md lists after UX9.8.
