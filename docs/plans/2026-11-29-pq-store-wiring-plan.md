@@ -1511,3 +1511,7 @@ Thinker PASS (0 MUST, 6 SHOULD). New open rows J-D06b, J-D23b, J-D47, J-D48, J-D
 ## 13.254 UX8.2 App defects behind the failing daily journeys (2026-12-21, iteration 568)
 D27 chart over a saved relationship, D38 typed number filter, matrix / table Totals switches (default off), driver click offset + hover (D37), OI-039, OI-023. Gate PASSED on the second run (first run: one real regression, fixed); Thinker PASS (round 1 NOT PASS 0 MUST, round 2 PASS, round 3 PASS). core-43 43/43 (was 38/43), core-N 58/58 (was 53/58); expectation changes 4 rows.
 Open: OI-092 to OI-097 (store path, matrix Min/Max fallback, Total column off-screen, Power BI default NEEDS-PBI-CHECK, no bar-level hover, order-dependent driver test).
+
+## 13.255 UX8.3 Cleaning rows still MISSING: Week of Month, Start / End of Week, End of Day, Duration, Transform > JSON (2026-12-21, iteration 569)
+Built (measured keys in the commits): the four Date commands, the Duration type and group (Days, Hours, Minutes, Seconds, Total Days / Hours / Seconds), Transform > JSON. Inventory MISSING 5 -> 5, DISABLED 19 -> 15, PASS 16 -> 22; core-43 43/43, core-N 58/58; gate PASSED; Thinker PASS (0 MUST, 3 SHOULD).
+Open: OI-098 Invoke Custom Function, OI-099 NEEDS-PBI-CHECK names, OI-100 rest of Duration, OI-101 SHOULDs, OI-102 store tables and decimal days.
