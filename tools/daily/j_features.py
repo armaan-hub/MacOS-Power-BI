@@ -6,7 +6,7 @@ import re
 
 from daily import data
 from daily.core import journey
-from daily.ui import add_visual, card_texts, centre, chart_geometry, ensure_field, load_file, parse_number, rect_in
+from daily.ui import add_visual, card_texts, centre, chart_geometry, ensure_field, goto, load_file, parse_number, rect_in
 from journeys import common
 
 
@@ -358,4 +358,152 @@ def f04(d, ctx):
         d.click(f"name=bookmarkDelete_{first}")
         d.wait("idle")
         ctx.check(not _named(d, "bookmarkRow_"), f"the bookmark is still listed after Delete: {_named(d, 'bookmarkRow_')}")
+        ctx.shot()
+
+
+def _insert_button_menu(d, item: str, sub: str | None = None) -> None:
+    """Insert > Buttons > <item> (and, for the Navigator entry, its sub-entry <sub>), driven through the real ribbon and popup."""
+    common.click_named(d, "ribbonTab_Insert")
+    d.click("name=ribbonCommand_insert.buttons")
+    d.wait("idle")
+    d.click(f"name=ribbonPopupItem_{item}")
+    d.wait("idle")
+    if sub:
+        d.click(f"name=ribbonNavigatorItem_{sub}")
+        d.wait("idle")
+
+
+@journey("F05", "Buttons and navigators: Ctrl+click West in a Bookmark navigator, page 2 in a Page navigator, Back on a drill-through page; save, reopen", "feature")
+def f05(d, ctx):
+    path = ctx.data / "orders.csv"
+    rows = data.write_orders_csv(path, 200)
+    sums = data.sum_by(rows, "Region", "Amount")  # plain Python; "Region A" plays the part of "East", "Region B" of "West"
+    east, west = "Region A", "Region B"
+    everything = sum(sums.values())
+    project = ctx.out / f"F05_saved_{ctx.palette}.npa"
+
+    def card_is(want: float, label: str) -> None:
+        ctx.check(abs(parse_number(card_texts(d)[0]) - want) < 1, f"{label}: the card shows {card_texts(d)}, plain-Python sum {want}")
+
+    with ctx.step("build_overview_slicer_card_bars"):
+        load_file(d, path)
+        add_visual(d, "slicer", {"Fields": "Region"}, "orders", new=True)
+        add_visual(d, "card", {"Fields": "Amount"}, "orders", new=True)
+        add_visual(d, "column", {"X_axis": "Region", "Y_axis": "Amount"}, "orders", new=True)
+        found = re.findall(r"#chartCard_([^\s\"]+(?: [^\s\"#]+)*) ", common.text_of(d))
+        ctx.check("Column chart" in found, f"no 'Column chart' card on the page after adding the column chart (cards: {found})")
+        ctx.state["chart"] = "Column chart"
+        card_is(everything, "all regions")
+    with ctx.step("two_bookmarks_east_and_west"):
+        common.click_named(d, "ribbonTab_View")
+        d.click("name=ribbonCommand_view.bookmarks")
+        d.wait("idle")
+        ctx.check("#bookmarksPane" in common.text_of(d), "View > Bookmarks did not open the Bookmarks pane")
+        for region, name in ((east, "East"), (west, "West")):
+            d.click(f"name=slicerItem_{region}")
+            d.wait("idle")
+            card_is(sums[region], region)
+            before = set(_named(d, "bookmarkRow_"))
+            d.click("name=bookmarkAddButton")
+            d.wait("idle")
+            new = [row for row in _named(d, "bookmarkRow_") if row not in before]
+            ctx.check(len(new) == 1, f"Add did not list one new bookmark: {_named(d, 'bookmarkRow_')}")
+            bookmark_id = new[0].removeprefix("bookmarkRow_")
+            d.click(f"name=bookmarkRename_{bookmark_id}")
+            d.wait("visible", f"name=bookmarkRenameField_{bookmark_id}", timeout=10)
+            d.type(f"name=bookmarkRenameField_{bookmark_id}", name, clear=True)
+            d.key("Return")
+            d.wait("idle")
+            d.click(f"name=slicerItem_{region}")  # off again
+            d.wait("idle")
+        card_is(everything, "slicer cleared")
+        ctx.shot()
+    with ctx.step("page_2_is_a_drill_through_page_with_a_back_button"):
+        d.click("name=addReportPageButton")
+        d.wait("idle")
+        add_visual(d, "card", {"Fields": "Amount"}, "orders", new=True)
+        d.click("name=reportPageTab_Overview")
+        d.wait("idle")
+        d.click("name=reportPageTab_Page 2")
+        d.wait("idle")
+        ensure_field(d, "orders", "Region")
+        d.drag("name=reportFieldName_Region", "name=drillThroughWell")
+        d.wait("idle")
+        ctx.check("drillThroughField" in common.text_of(d), "the Region field did not land in the Drill through well")
+        _insert_button_menu(d, "button.back")
+        ctx.check("#reportButton_" in common.text_of(d), "Insert > Buttons > Back put no button on page 2")
+        ctx.shot()
+        d.click("name=reportPageTab_Overview")
+        d.wait("idle")
+    with ctx.step("back_button_returns_from_the_drill_through_page"):
+        text = common.text_of(d)
+        plot, bars = chart_geometry(text, ctx.state["chart"])  # the bars' own rectangles from the snapshot: a right click must land on a bar
+        box, spot = rect_in(text, f"chartCard_{ctx.state['chart']}"), centre(bars[east])
+        d.click(f"name=chartCard_{ctx.state['chart']}", button="right", offset=(spot[0] - box[0], spot[1] - box[1]))
+        d.wait("idle")
+        d.click("text=Drill through index=0")
+        d.wait("idle")
+        d.click("name=drillThroughTarget_Page 2")
+        d.wait("idle")
+        ctx.check("drillThroughBackButton" in common.text_of(d), "not on the drill-through page (no Back banner)")
+        back = _named(d, "reportButtonArea_")
+        ctx.check(len(back) == 1, f"page 2 shows the Back buttons {back}")
+        d.click(f"name={back[0]}", modifiers=["ctrl"])
+        d.wait("idle")
+        text = common.text_of(d)
+        ctx.check("drillThroughBackButton" not in text and f"chartCard_{ctx.state['chart']}" in text,
+                  "Ctrl+click on the Back button did not return to the source page")
+        ctx.shot()
+    with ctx.step("bookmark_navigator_ctrl_click_west"):
+        _insert_button_menu(d, "Navigator", "button.bookmarkNavigator")
+        text = common.text_of(d)
+        ctx.check("#reportNavigatorItem_bookmark_0" in text and "#reportNavigatorItem_bookmark_1" in text
+                  and "#reportNavigatorItem_bookmark_2" not in text, "the Bookmark navigator does not show one button per bookmark (2)")
+        d.click("name=reportNavigatorItemArea_bookmark_1", modifiers=["ctrl"])
+        d.wait("idle")
+        card_is(sums[west], "after Ctrl+click West")
+        d.click("name=reportNavigatorItemArea_bookmark_0", modifiers=["ctrl"])
+        d.wait("idle")
+        card_is(sums[east], "after Ctrl+click East")
+        d.click("name=reportNavigatorItemArea_bookmark_1", modifiers=["ctrl"])
+        d.wait("idle")
+        card_is(sums[west], "after Ctrl+click West again")
+        ctx.shot()
+    with ctx.step("page_navigator_ctrl_click_page_2"):
+        _insert_button_menu(d, "Navigator", "button.pageNavigator")
+        text = common.text_of(d)
+        ctx.check("#reportNavigatorItem_page_0" in text and "#reportNavigatorItem_page_1" in text
+                  and "#reportNavigatorItem_page_2" not in text, "the Page navigator does not show one button per page (2)")
+        d.click("name=reportNavigatorItemArea_page_1", modifiers=["ctrl"])
+        d.wait("idle")
+        ctx.check("#reportButton_" in common.text_of(d) and "#reportNavigator_" not in common.text_of(d),
+                  "Ctrl+click on page 2 in the Page navigator did not show page 2 (Back button there, navigators on page 1)")
+        ctx.shot()
+        d.click("name=reportPageTab_Overview")
+        d.wait("idle")
+    with ctx.step("saved"):
+        d.click("name=ribbonTab_File")
+        d.wait("idle")
+        d.files(project)
+        d.click("name=ribbonCommand_project.saveAs")
+        d.wait("idle", timeout=30)
+        ctx.check(project.exists(), "the project file was not written")
+    d.stop()
+    d.project = str(project)
+    d.start()
+    with ctx.step("reopened_navigators_and_back_button_still_work"):
+        d.wait("visible", "name=workspaceNavigationButton_Report", timeout=common.wait_cap(60))
+        goto(d, "Report")
+        text = common.text_of(d)
+        ctx.check("#reportNavigatorItem_bookmark_1" in text and "#reportNavigatorItem_page_1" in text, "the navigators are not on page 1 after reopening")
+        d.click("name=reportNavigatorItemArea_bookmark_1", modifiers=["ctrl"])
+        d.wait("idle")
+        card_is(sums[west], "after reopening, Ctrl+click West")
+        d.click("name=reportNavigatorItemArea_page_1", modifiers=["ctrl"])
+        d.wait("idle")
+        back = _named(d, "reportButtonArea_")
+        ctx.check(len(back) == 1 and "#reportNavigator_" not in common.text_of(d), f"after reopening, page 2 shows the buttons {back}")
+        d.click(f"name={back[0]}", modifiers=["ctrl"])
+        d.wait("idle")
+        ctx.check("#reportNavigator_" in common.text_of(d), "after reopening, Ctrl+click on the Back button did not return to page 1")
         ctx.shot()

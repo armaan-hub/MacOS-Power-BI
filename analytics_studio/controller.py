@@ -10318,7 +10318,8 @@ class StudioController(QObject):
         """Insert > Buttons > Back / Bookmark / Blank: a button on the active page with that action (Blank has none yet)."""
         if kind not in {"back", "bookmark", "blank"} or self._active_page() is None:
             return ""
-        visual_id = self.add_visual("button", self._unique_visual_title("Button"), 100, 100, 100, 35)
+        placed = sum(1 for item in self._active_page().get("visuals", []) if item.get("type") == "button")  # type: ignore[union-attr]
+        visual_id = self.add_visual("button", self._unique_visual_title("Button"), 100 + 110 * (placed % 10), 100, 100, 35)  # side by side, not on top
         visual = self._visual_by_id(self._active_page(), visual_id)
         if visual is not None and kind in report_buttons.DEFAULT_TEXT:
             visual["actionType"] = kind
@@ -10335,7 +10336,8 @@ class StudioController(QObject):
         base = "Page navigator" if kind == "page" else "Bookmark navigator"
         count = len(self.navigatorPageItems if kind == "page" else self.navigatorBookmarkItems)
         width, height = 520, 44
-        visual_id = self.add_visual("navigator", self._unique_visual_title(base), 100, 100, width, height)
+        placed = sum(1 for item in self._active_page().get("visuals", []) if item.get("type") == "navigator")  # type: ignore[union-attr]
+        visual_id = self.add_visual("navigator", self._unique_visual_title(base), 100, 160 + 54 * (placed % 8), width, height)  # one under the other
         visual = self._visual_by_id(self._active_page(), visual_id)
         if visual is not None:
             visual["navigatorKind"] = kind

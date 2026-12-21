@@ -150,6 +150,7 @@ Popup {
             }
             Button {
                 id: menuButton
+                objectName: "ribbonPopupItem_" + String(menuRow.modelData.action || menuRow.modelData.label || "")
                 visible: !menuRow.modelData.divider
                 anchors.fill: parent
                 padding: 5
@@ -251,6 +252,7 @@ Popup {
                 ]
                 delegate: Button {
                     id: navigatorItem
+                    objectName: "ribbonNavigatorItem_" + String(modelData.action)
                     required property int index
                     required property var modelData
                     Layout.fillWidth: true
