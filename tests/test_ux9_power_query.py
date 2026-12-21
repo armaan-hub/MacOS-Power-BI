@@ -213,3 +213,87 @@ def test_wide_data_view_shows_its_scroll_bar_and_the_last_column_after_a_scroll(
     assert float(bar.property("position")) + float(bar.property("size")) > 0.98  # the last column is in view
     for palette in ("dark", "light"):
         assert win.window.grabWindow().save(str(out / f"data_view_16_columns_last_column_{palette}.png"))
+
+
+# ---- B5: at 800 px the Add Column > From Date and Number group is one folded button; it still opens its menu with every entry
+FOLDED_NUMBER_ENTRIES = {  # the entries the same group shows as separate buttons at 1300 px (the ribbon at full width), written out here
+    "Date", "Time", "Rounding", "Duration", "Standard", "Statistics", "Trigonometry", "Information", "Scientific",
+}
+
+
+def _add_column_tab(app, dialog):
+    from PySide6.QtWidgets import QTabWidget
+
+    tabs = next(t for t in dialog.findChildren(QTabWidget) if t.objectName() == "powerQueryRibbonTabs")
+    for i in range(tabs.count()):
+        if tabs.tabText(i) == "Add Column":
+            tabs.setCurrentIndex(i)
+    _spin(app, 10)
+    return tabs.currentWidget()
+
+
+def _open_dialog_at(app, width):
+    dialog = TransformDataDialog(_candidate(), query_functions=[])
+    dialog.resize(width, 700)
+    dialog.show()
+    _spin(app, 10)
+    return dialog
+
+
+def test_number_group_at_1300_px_has_the_entries_as_buttons(app) -> None:
+    dialog = _open_dialog_at(app, 1300)
+    page = _add_column_tab(app, dialog)
+    shown = {b.text().replace("\n", " ") for b in page.findChildren(QToolButton) if b.isVisible()}
+    assert FOLDED_NUMBER_ENTRIES <= shown
+    dialog.reject()
+
+
+@pytest.mark.parametrize("width", [800, 760])
+def test_folded_number_group_opens_its_menu_with_every_entry_and_runs_a_command(app, width) -> None:
+    dialog = _open_dialog_at(app, width)
+    page = _add_column_tab(app, dialog)
+    folded = [b for b in page.findChildren(QToolButton) if b.isVisible() and b.objectName() == "powerQueryRibbonCollapsedGroup"]
+    assert folded, "at this width the number group is folded into one button"
+    button = next(b for b in folded if "Number" in b.text() or "Number" in b.toolTip())
+    dialog._add_step({"op": "convert_type", "column": "Qty", "type": "whole_number"}, power_bi_name=True)  # Information needs a number column
+    _spin(app)
+    page = _add_column_tab(app, dialog)
+    button = next(b for b in page.findChildren(QToolButton) if b.isVisible() and b.objectName() == "powerQueryRibbonCollapsedGroup" and "Number" in b.text())
+    preview = dialog.preview
+    from PySide6.QtCore import QItemSelectionModel
+
+    preview.clearSelection()
+    preview.selectionModel().select(preview.model().index(0, 0), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Columns)
+    _spin(app)
+    seen: dict = {}
+
+    def inspect_open_menu() -> None:  # the click opens the popup with its own event loop: look at it from a timer, like a user's eyes
+        menu = button.menu()
+        seen["visible"] = menu is not None and menu.isVisible()
+        seen["labels"] = {a.text() for a in menu.actions()}
+        seen["subs"] = {a.text(): [x.text() for x in a.menu().actions()] for a in menu.actions() if a.menu() is not None}
+        menu.grab().save(str(SHOTS / f"number_column_folded_menu_{width}px.png"))
+        dialog.grab().save(str(SHOTS / f"number_column_folded_{width}px.png"))
+        information = next(a for a in menu.actions() if a.text() == "Information")
+        menu.setActiveAction(information)
+        QTest.keyClick(menu, Qt.Key.Key_Right)  # opens the Information submenu (its items are enabled or greyed as it opens)
+        _spin(app, 8)
+        seen["sub_visible"] = information.menu().isVisible()
+        total = next(a for a in information.menu().actions() if a.text() == "Is Even")
+        seen["sum_enabled"] = total.isEnabled()
+        total.trigger()  # a click on Information > Is Even
+        menu.close()
+
+    QTimer.singleShot(400, inspect_open_menu)
+    QTest.mouseClick(button, Qt.MouseButton.LeftButton)  # opens the folded group's menu
+    _spin(app, 10)
+    assert seen["visible"], "the folded group opens its menu"
+    assert FOLDED_NUMBER_ENTRIES <= seen["labels"], FOLDED_NUMBER_ENTRIES - seen["labels"]
+    assert seen["subs"]["Statistics"][:3] == ["Sum", "Minimum", "Maximum"]
+    assert seen["subs"]["Information"] == ["Is Even", "Is Odd", "Sign"]
+    assert seen["subs"]["Rounding"][:3] == ["Round...", "Round Up", "Round Down"]
+    assert seen["sub_visible"] and seen["sum_enabled"]
+    # Add Column > Information > Is Even on the Qty column (1, 2, 3, 4): a new column holds False, True, False, True (plain Python)
+    assert dialog._preview_candidate.headers[:3] == ["Qty", "Code", "Label"] and len(dialog._preview_candidate.headers) == 4
+    assert [r[dialog._preview_candidate.headers[3]] for r in dialog._preview_candidate.rows] == [int(r["Qty"]) % 2 == 0 for r in _rows()]
+    dialog.reject()
