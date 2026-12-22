@@ -115,6 +115,17 @@ def test_the_summary_counts_a_journey_only_when_it_also_passed():
     assert daily_journeys.targets_summary([]) == ("", [])
 
 
+@pytest.mark.parametrize("colours,tail", [(True, " 7.1:1 fg#000000 bg#ffffff"), (False, "")])
+def test_the_table_readout_has_the_cell_texts_with_and_without_colours(colours, tail):
+    from daily.j_report import table_grid
+
+    asked = []
+    text = f'QQuickItem#tableCell_Table_0_0 @1,1 9x9\n  QQuickText "12.50" @1,1 9x9{tail}'
+    driver = SimpleNamespace(snapshot=lambda scope=None, contrast=True: asked.append(contrast) or {"text": text})
+    cell = table_grid(driver, colours=colours)[0][0]
+    assert cell["text"] == "12.50" and cell["bg"] == ("ffffff" if colours else None) and asked == [colours]
+
+
 def test_split_and_compare():
     assert large_timing.split(3.0, 1.0, 0.5) == {"app": 3.0, "query": 1.0, "build": 0.5, "rest": 1.5}
     assert large_timing.split(1.0, 1.0, 0.5)["rest"] == 0.0

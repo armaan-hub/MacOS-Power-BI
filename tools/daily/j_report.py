@@ -395,7 +395,7 @@ def d40(d, ctx):
         d.click("name=visualPropertyToggle_cf_background")
         d.wait("idle")
         ctx.shot()
-        lines = common.text_of(d).splitlines()
+        lines = common.text_of(d, contrast=True).splitlines()
         cells: dict[str, str] = {}
         for i, line in enumerate(lines):
             if "#tableCard_" in line:
@@ -510,9 +510,10 @@ def region_amount_rows(path, n: int = 200):
     return rows, data.sum_by(rows, "Region", "Amount")
 
 
-def table_grid(d, name: str = "Table") -> list[list[dict]]:
-    """The table visual's cells by row: [{"text", "bg", "icon"}]. bg is the colour behind the text (the Rules / gradient colour), icon is True when a cellIcon is drawn."""
-    lines = common.text_of(d).splitlines()
+def table_grid(d, name: str = "Table", colours: bool = True) -> list[list[dict]]:
+    """The table visual's cells by row: [{"text", "bg", "icon"}]. bg is the colour behind the text (the Rules / gradient colour), icon is True when a cellIcon is drawn.
+    colours=False is the fast readout (no window grab): the same texts, bg stays None."""
+    lines = common.text_of(d, contrast=colours).splitlines()
     grid: dict[int, dict[int, dict]] = {}
     here = None
     base = 0
@@ -531,7 +532,9 @@ def table_grid(d, name: str = "Table") -> list[list[dict]]:
         if "#cellIcon" in line:
             cell["icon"] = True
             continue
-        t = re.search(r'QQuickText\w* "([^"]*)" @.* bg#([0-9a-f]{6})', line)
+        t = re.search(r'QQuickText\w* "([^"]*)" @(?:.* bg#([0-9a-f]{6}))?', line)
+        if t and colours and t.group(2) is None:
+            continue  # as before: with colours, only a text whose colour could be measured counts
         if t:
             cell["text"], cell["bg"] = t.group(1), t.group(2)
     return [[grid[r][c] for c in sorted(grid[r])] for r in sorted(grid)]

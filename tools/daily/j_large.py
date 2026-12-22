@@ -322,7 +322,7 @@ def d83(d, ctx):
             drawn = 0
             footer = card_text_lines(d, "tableTotal_Table")  # the pinned Total row
             total = footer[-1] if footer else None
-            for row in table_grid(d):
+            for row in table_grid(d, colours=False):
                 text = [c["text"] for c in row]
                 if len(text) > 2 and (text[0], text[1]) in view["table"]:
                     drawn += 1
