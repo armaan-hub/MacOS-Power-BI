@@ -475,6 +475,12 @@ class Env:
         self.clear()
         self.window.hide()
         self.settle(0.1)
+        # Destroy the window while the application is whole (as main.py does); left to interpreter exit, its bindings run
+        # inside ~QGuiApplication and the process dies with SIGSEGV.
+        from PySide6.QtCore import QCoreApplication, QEvent
+
+        self.window.deleteLater()
+        QCoreApplication.sendPostedEvents(self.window, QEvent.Type.DeferredDelete)
 
     def field(self, name: str) -> str:
         from analytics_studio.controller import _visual_measure_binding
