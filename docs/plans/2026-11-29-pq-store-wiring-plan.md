@@ -1580,3 +1580,6 @@ Rename in the Data pane, measure matrix and related sums over relationships; D74
 
 ## 13.274 UX10.4 Power Query (2026-12-22, iteration 586)
 OI-126, OI-101, OI-117, OI-048 fixed; OI-158 to OI-161 added. Full gate PASS; clean sweep 667 PASS; core-N 80/82 (D80, D82 open).
+
+## 13.275 UX10.5 Undo and Redo on the report (2026-12-22, iteration 587)
+One recorder, shortcuts and two buttons; D80 PASS. Full gate PASS on the second run; OI-162 to OI-165 added; new-12 11/12, core-N 81/82.
