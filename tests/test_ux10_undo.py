@@ -18,7 +18,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QMetaObject, QObject, Qt
+from PySide6.QtCore import QMetaObject, QObject, QPoint, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
 
@@ -566,5 +566,56 @@ def test_ui_the_buttons_say_that_the_model_changed(tmp_path: Path) -> None:
         controller.move_visual(_id(controller, "total"), 420, 330)
         win.settle(0.4)
         assert undo.property("enabled") and redo.property("disabledReason") == "Nothing to redo"
+    finally:
+        win.close()
+
+
+# ---- round 2: real mouse drag, and the chart before / deleted / undone ----
+def test_ui_a_mouse_drag_is_one_step(tmp_path: Path) -> None:
+    controller = _report_controller(tmp_path)
+    controller._reset_report_history()
+    win = ux6._Window(controller)
+    try:
+        before = _doc(controller)
+        card = win.find("chartCard_by product")
+        start = win._scene_point(card, 0.5, 0.04)  # the header strip moves the visual
+        none = Qt.KeyboardModifier.NoModifier
+        QTest.mousePress(win.window, Qt.MouseButton.LeftButton, none, start)
+        for n in range(1, 9):
+            QTest.mouseMove(win.window, start + QPoint(10 * n, 6 * n), 20)
+            win.settle(0.05)
+        QTest.mouseRelease(win.window, Qt.MouseButton.LeftButton, none, start + QPoint(80, 48))
+        win.settle(0.6)
+        assert _doc(controller) != before, "the drag did not move the visual"
+        assert len(controller._history.undo_steps) == 1
+        _chord(win, QKeySequence.StandardKey.Undo)
+        assert _doc(controller) == before and not controller.canUndo
+    finally:
+        win.close()
+
+
+def test_ui_chart_before_delete_after_delete_and_after_undo(tmp_path: Path) -> None:
+    controller = _report_controller(tmp_path)
+    controller._reset_report_history()
+    win = ux6._Window(controller)
+    try:
+        win.window.resize(1280, 800)
+        win.settle(0.8)
+        visual, numbers = _visual(controller, "by product"), controller.visualSeries("by product")
+        assert numbers and win.find("chartCard_by product") is not None
+        visual = copy.deepcopy(visual)
+        _shot(win, "chart_before")
+        controller.selectVisual("by product")
+        win.settle(0.3)
+        win.key(Qt.Key.Key_Delete)
+        win.settle(0.6)
+        assert win.find("chartCard_by product") is None
+        _shot(win, "chart_deleted")
+        _chord(win, QKeySequence.StandardKey.Undo)
+        win.settle(0.6)
+        assert win.find("chartCard_by product") is not None
+        assert _visual(controller, "by product") == visual
+        assert controller.visualSeries("by product") == numbers
+        _shot(win, "chart_undone")
     finally:
         win.close()
