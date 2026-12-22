@@ -19,6 +19,7 @@ from uuid import uuid4
 from PySide6.QtCore import (
     QByteArray,
     QEvent,
+    QObject,
     QPoint,
     QRegularExpression,
     QRect,
@@ -852,6 +853,27 @@ class _RibbonScrollArea(QScrollArea):
         self._relayout()
 
 
+class _HeaderClickOutsideMenu(QObject):
+    """A left press on another column's header while a column popup is open closes the popup and remembers the column."""
+
+    def __init__(self, header: QHeaderView, owner_section: int, menu: QMenu) -> None:
+        super().__init__(menu)
+        self._header = header
+        self._owner = owner_section
+        self.clicked_section: int | None = None
+
+    def eventFilter(self, watched: Any, event: Any) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            if not watched.rect().contains(event.position().toPoint()):
+                pos = self._header.viewport().mapFromGlobal(event.globalPosition().toPoint())
+                section = self._header.logicalIndexAt(pos) if self._header.viewport().rect().contains(pos) else -1
+                if section >= 0 and section != self._owner:
+                    self.clicked_section = section
+                    watched.close()
+                    return True
+        return False
+
+
 class _PowerQueryProfileHeader(QHeaderView):
     """Power Query style column names with quality and distribution summaries."""
 
@@ -882,12 +904,12 @@ class _PowerQueryProfileHeader(QHeaderView):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName("Power Query preview column headers")
         self.setAccessibleDescription(
-            "Use each column's sort and filter button, or click elsewhere in the "
-            "column header, to open its options."
+            "Click a column header to select the column. Use its sort and filter "
+            "button to open its options."
         )
         self.setToolTip(
-            "Click a column header for sort and filter options. Filter by values "
-            "to keep selected values, or filter by condition."
+            "Click to select the column. The arrow opens sort and filter options: "
+            "filter by values to keep selected values, or filter by condition."
         )
         self.setMinimumSectionSize(150)
         self.setDefaultSectionSize(220)
@@ -6525,9 +6547,8 @@ class TransformDataDialog(QDialog):
         header_palette.setColor(QPalette.ColorRole.Base, QColor("#edf2f5"))
         self.preview_header.setPalette(header_palette)
         self.preview.verticalHeader().setPalette(header_palette)
-        self.preview_header.sectionClicked.connect(
-            self._show_preview_column_menu
-        )
+        # OI-117: a click on a header's name area only selects the column (Qt's own header selection, on press);
+        # the sort and filter popup opens from the header's arrow.
         self.preview_header.filterRequested.connect(
             self._show_preview_column_menu
         )
@@ -11737,7 +11758,13 @@ class TransformDataDialog(QDialog):
             return
         info = self._build_preview_column_menu(logical_index)
         self._column_menu_info = info
+        # OI-117: with the popup open, a click on another header closes it and selects that column
+        outside = _HeaderClickOutsideMenu(self.preview_header, logical_index, info.menu)
+        info.menu.installEventFilter(outside)
         chosen = info.menu.exec(self._preview_column_menu_position(logical_index))
+        if outside.clicked_section is not None:
+            self.preview.selectColumn(outside.clicked_section)
+            return
         handler = info.handler_for(chosen)
         if handler is not None:
             handler()

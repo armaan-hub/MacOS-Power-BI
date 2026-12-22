@@ -3571,7 +3571,7 @@ in
         dialog = TransformDataDialog(self.source)
         menu_type, record = recording_menu_type(action_named("Sort Descending"))
         with patch("analytics_studio.local_table_dialogs.QMenu", menu_type):
-            dialog.preview_header.sectionClicked.emit(0)
+            dialog.preview_header.filterRequested.emit(0)
 
         self.assertEqual(len(record.positions), 1)
         self.assertEqual(dialog._steps[-1], {
@@ -3607,7 +3607,7 @@ in
 
         menu_type, record = recording_menu_type(uncheck_west_and_press_ok)
         with patch("analytics_studio.local_table_dialogs.QMenu", menu_type):
-            dialog.preview_header.sectionClicked.emit(0)
+            dialog.preview_header.filterRequested.emit(0)
 
         self.assertEqual(
             [row["Amount"] for row in dialog._preview_candidate.rows],
@@ -3724,7 +3724,7 @@ in
         self.assertFalse(header.eventFilter(button, alt_tab))
         dialog.deleteLater()
 
-    def test_header_filter_button_preserves_clicks_elsewhere_on_the_header(self) -> None:
+    def test_header_name_click_opens_no_menu_and_the_arrow_does(self) -> None:
         dialog = TransformDataDialog(self.source, query_name="Sales Data")
         dialog.resize(1100, 720)
         dialog.show()
@@ -3749,6 +3749,9 @@ in
             )
             self.app.processEvents()
 
+            # OI-117 (UX10.4): the name area only selects the column; the popup opens from the arrow
+            self.assertEqual(record.created, [])
+            button.click()
         self.assertEqual(record.created, [(dialog,)])
         self.assertEqual(record.positions, [expected_menu_position])
         dialog.deleteLater()
@@ -4024,11 +4027,7 @@ in
 
         menu_type, record = recording_menu_type()
         with patch("analytics_studio.local_table_dialogs.QMenu", menu_type):
-            QTest.mouseClick(
-                viewport,
-                Qt.MouseButton.LeftButton,
-                pos=QPoint(click_x, 12),
-            )
+            header.filterRequested.emit(0)  # OI-117 (UX10.4): a name-area click no longer opens the menu
             self.app.processEvents()
 
         self.assertEqual(record.positions, [expected_position])

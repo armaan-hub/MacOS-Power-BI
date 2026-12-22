@@ -256,3 +256,48 @@ def test_formula_bar_shows_date_and_function_formulas(app, formula, output_type,
         parse_m_script(wrong, "Q", initial_column_types=types, script_fallback="never")
     _shot(dialog, f"formula_bar_{output_type}")
     dialog.hide()
+
+
+def _header_point(header, section):
+    """The middle of a column's name area."""
+    return QPoint(header.sectionViewportPosition(section) + header.sectionSize(section) // 2, 13)
+
+
+def _selected(dialog):
+    return sorted({index.column() for index in dialog.preview.selectionModel().selectedIndexes()})
+
+
+def test_header_name_click_selects_and_only_the_arrow_opens_the_popup(app) -> None:
+    """OI-117: two header clicks in a row both select; no popup until the arrow."""
+    from PySide6.QtWidgets import QMenu
+
+    dialog = _editor(app)
+    header = dialog.preview_header
+    opened: list = []
+    for section in (1, 0):
+        QTimer.singleShot(150, lambda: opened.append(app.activePopupWidget()) or (opened[-1] and opened[-1].close()))
+        QTest.mouseClick(header.viewport(), Qt.MouseButton.LeftButton, pos=_header_point(header, section))
+        QTest.qWait(200)
+        assert _selected(dialog) == [section]
+    assert opened == [None, None]
+    _shot(dialog, "header_selected")
+
+    seen: dict = {}
+
+    def click_other_header() -> None:
+        menu = app.activePopupWidget()
+        seen["menu"] = isinstance(menu, QMenu) and menu.objectName()
+        _shot(menu, "header_popup")
+        target = header.viewport().mapToGlobal(_header_point(header, 1))
+        QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.mapFromGlobal(target))
+        seen["closed"] = not menu.isVisible()
+        if menu.isVisible():
+            menu.close()
+
+    QTimer.singleShot(200, click_other_header)
+    button = next(b for b in header._filter_buttons if b.property("logicalIndex") == 0 and b.isVisible())
+    QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+    _spin(app)
+    assert seen == {"menu": "powerQueryColumnMenu", "closed": True}
+    assert _selected(dialog) == [1]
+    dialog.hide()
