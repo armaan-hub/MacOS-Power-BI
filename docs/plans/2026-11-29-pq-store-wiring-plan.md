@@ -1567,3 +1567,7 @@ No gate (tools, tests, docs). Open: OI-140, OI-141, OI-142; chart click-test har
 
 ## 13.269 UX9.8 UX9 stage close-out (2026-12-22, iteration 582)
 Source and frozen journeys: core-58 58/58, user-12 12/12, core-N 70/70; .dmg built; OPEN_ITEMS 94 OPEN, 41 NEEDS-PBI-CHECK. No gate (docs only).
+
+## 13.271 UX10.1 User journeys D71-D82 (2026-12-22, iteration 583)
+core-58 58/58, user-12 12/12, new-12 6/12, core-N 76/82; FAIL D74 D75 D79 D80 D81 D82, all missing features; app fixes 0, expectation changes 1.
+No gate (tools, tests, docs). Open: J-D74, J-D75, J-D79 to J-D82, OI-148, OI-149.
