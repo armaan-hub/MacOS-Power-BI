@@ -751,9 +751,9 @@ def d81(d, ctx):
             ctx.shot()
             ctx.check('"New measure"' in text, "the field's right-click menu did not open")
             ctx.check('"Rename"' in text, "missing feature: right-click on a field in the Data pane offers no Rename (only New measure, New column)")
-            d.click("text=Rename")
+            d.click("name=fieldMenuRename")  # driver: text=Rename also matches the labels inside the menu item
             d.wait("idle")
-            d.type("class=QQuickTextInput focus=true", new, clear=True)
+            d.type("name=fieldRenameInput", new, clear=True)  # driver: "focus=true" is not a locator key
             d.key("Return")
             d.wait("idle")
     with ctx.step("new_names_same_numbers"):

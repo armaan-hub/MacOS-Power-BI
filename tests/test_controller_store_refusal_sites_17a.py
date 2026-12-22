@@ -90,6 +90,7 @@ CLASSIFIED: dict[str, str] = {
     "defaultTooltipContent": "refuse",  # UX9.4: the Default hover popup shows nothing on a large table
     "transform_data_dialog": "refuse",
     "update_measure": "refuse",
+    "fieldRenameBlock": "refuse",  # UX10.3: the Data pane Rename is off with a reason on a large table
     "validate_calculated_column": "refuse",
     "visualCardData": "refuse",
     "visualGaugeData": "refuse",
@@ -262,6 +263,7 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "tooltipPageContent": {"_store_tables_loaded": 1, "_large_data_refusal": 1},  # UX8.5: the report page tooltip says why in the popup on a large table
     "defaultTooltipContent": {"_store_tables_loaded": 1, "_large_data_refusal": 0},  # UX9.4: the Default hover popup shows nothing on a large table
     "update_measure": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
+    "fieldRenameBlock": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "validate_calculated_column": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "visualCardData": {"_store_tables_loaded": 1, "_large_data_refusal": 1},  # UX7.6: the cards with several fields show the refusal text in the card
     "visualGaugeData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},

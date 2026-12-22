@@ -65,7 +65,7 @@ from analytics_studio.project import (
     source_path_for_save,
     validate_project,
 )
-from analytics_studio import analytics_lines, bookmarks, drill, drill_through, report_buttons, tooltip_pages
+from analytics_studio import analytics_lines, bookmarks, drill, drill_through, field_rename, report_buttons, tooltip_pages
 from analytics_studio.data_sources import DATA_SOURCE_CATALOG
 from analytics_studio.file_import import (
     IMPORT_RULES_CURRENT,
@@ -18323,6 +18323,114 @@ class StudioController(QObject):
         value = self._measure_values.get(measure["name"], "—")
         self._set_status(f"Updated measure {measure['name']} = {value}")
         return True
+
+    @Slot(str, str, result=str)
+    def fieldRenameBlock(self, table_id: str, binding: str) -> str:  # noqa: N802
+        """UX10.3 D81: why the Data pane's Rename is off for this field; "" when it can be renamed."""
+        if self._store_tables_loaded():
+            return "Rename is not available for large tables here. Use Rename column in the Data view."
+        if _visual_measure_name(binding) is not None:
+            return ""
+        table_id = table_id or self._active_model_table_id()
+        table = next((
+            item for item in self._project.get("model", {}).get("tables", []) if str(item.get("id", "")) == table_id
+        ), None)
+        if table is None:
+            return "Choose a field of a loaded table."
+        if any(str(item.get("name", "")).casefold() == binding.casefold() for item in table.get("calculated_columns", []) or []):
+            return "A calculated column cannot be renamed yet."
+        return ""
+
+    @Slot(str, str, str, result=bool)
+    def renameField(self, table_id: str, binding: str, new_name: str) -> bool:  # noqa: N802
+        """UX10.3 D81: rename a source column (a Renamed Columns step of its query) or a measure, with every saved reference.
+
+        Nothing changes when the rename is refused."""
+        block = self.fieldRenameBlock(table_id, binding)
+        if block:
+            self._set_status(block)
+            return False
+        self._cancel_and_wait_worker()
+        new = str(new_name).strip()
+        measure_name = _visual_measure_name(binding)
+        old = measure_name or binding
+        if not new:
+            self._set_status(f"Could not rename {old}: the name must not be empty.")
+            return False
+        if new == old:
+            return True
+        try:
+            if measure_name is not None:
+                return self._rename_measure_field(measure_name, new)
+            return self._rename_column_field(table_id or self._active_model_table_id(), binding, new)
+        except (MeasureError, OSError, ProjectFileError, QueryError, StopIteration, TypeError, ValueError) as exc:
+            self._set_status(f"Could not rename {old}: {exc}")
+            return False
+
+    def _rename_measure_field(self, old: str, new: str) -> bool:
+        measures = self._project.get("model", {}).get("measures", [])
+        current = next(item for item in measures if str(item.get("name", "")).casefold() == old.casefold())
+        if new.casefold() != old.casefold() and any(str(item.get("name", "")).casefold() == new.casefold() for item in measures):
+            raise MeasureError(f"a measure named {new!r} already exists.")
+        clash = self._measure_column_clash(new, str(current.get("name", "")))
+        if clash:
+            raise MeasureError(clash)
+        normalize_measure(new, str(current.get("expression", "")))  # the name rules of a new measure
+        next_project = deepcopy(self._project)
+        field_rename.rename_measure(next_project, str(current.get("name", "")), new, _VISUAL_MEASURE_PREFIX)
+        self._project = validate_project(next_project)
+        self._dirty = True
+        self._refresh_model_view()
+        self._refresh_report()
+        self.stateChanged.emit()
+        self._set_status(f"Renamed {old} to {new}")
+        return True
+
+    def _rename_column_field(self, table_id: str, old: str, new: str) -> bool:
+        model = self._project.get("model", {})
+        table = next(item for item in model.get("tables", []) if str(item.get("id", "")) == table_id)
+        source_id = str(table.get("source_id") or table_id)
+        source = next(item for item in self._project.get("data_sources", []) if item.get("id") == source_id)
+        candidate = self._loaded_candidates.get(source_id)
+        headers = list(candidate.headers) if candidate else []
+        if old not in headers:
+            raise ValueError("the column is not in the loaded table.")
+        taken = [name for name in headers if name != old] + [
+            str(item.get("name", "")) for item in table.get("calculated_columns", []) or []
+        ] + [str(item.get("name", "")) for item in model.get("measures", [])]
+        if any(name.casefold() == new.casefold() for name in taken):
+            raise ValueError(f"the name {new!r} is already used (names that differ only by letter case are the same).")
+        table_name = str(table.get("name") or source.get("name", ""))
+        for other in self._project.get("data_sources", []):
+            if other.get("id") == source_id:
+                continue
+            reads = json.dumps({key: other.get(key) for key in ("query_definition", "transform_steps", "m_script")}, default=str)
+            if source_id in reads or (table_name and table_name in reads):
+                raise ValueError(f"the query {other.get('query_name') or other.get('name')!r} reads this table.")
+        steps = validate_steps([*source.get("transform_steps", []), {"op": "rename_column", "column": old, "new_name": new}])
+        raw_candidate = self._raw_candidate_for_edit(source)
+        types = (
+            self._query_input_column_types(source, self._project, candidate=raw_candidate)
+            if source.get("kind") == "query" else {}
+        ) or source_types_of_candidate(raw_candidate)
+        transformed = apply_transformations(
+            raw_candidate, steps,
+            parameters=parameter_values(self._project.get("query_parameters", []), self._project.get("query_functions", [])),
+            initial_types=types,
+        )
+        next_project = deepcopy(self._project)
+        field_rename.rename_column(next_project, table_id, table_name, old, new)
+        previous = self._project
+        self._project = next_project
+        done = False
+        try:
+            done = self._commit_transform_steps(source_id, steps, transformed, previewed_source=raw_candidate)
+        finally:
+            if not done:
+                self._project = previous
+        if done:
+            self._set_status(f"Renamed {old} to {new}")
+        return done
 
     @Slot(str, str, result=bool)
     def setMeasureFormat(self, name: str, format_string: str) -> bool:  # noqa: N802

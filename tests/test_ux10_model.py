@@ -9,13 +9,15 @@ import os
 import sys
 import tempfile
 from collections import defaultdict
+from copy import deepcopy
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import pytest
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtTest import QTest
 
 import test_ux6_analytics as ux6
 import test_ux8_tooltip_pages as ux85
@@ -196,3 +198,86 @@ def test_d75_the_same_with_a_dax_measure(tmp_path: Path) -> None:
     rows, cells = _table(controller, ids, [("people", "Name"), ("accounts", "__dax_measure__:Held")])
     assert rows == _balances(), controller.statusMessage
     assert cells[0] == "Total" and float(cells[1].replace(",", "")) == sum(v for _a, v in ACCOUNTS), cells
+
+
+# ---- D81: Rename a field in use ---------------------------------------------------------------------------------------
+SALES = [("North", 10), ("South", 7), ("North", 5), ("East", 8)]
+
+
+def _sales(tmp: Path):
+    controller = _app_controller(tmp)
+    table = _load(controller, tmp, "sales", "Region,Amount", SALES)
+    controller.setCurrentView("Report")
+    assert controller.create_measure("Total", "SUM(sales[Amount])", home_table_id=table), controller.statusMessage
+    assert controller.create_measure("Twice", "[Total] * 2", home_table_id=table), controller.statusMessage
+    controller.add_visual("column", "chart", 20, 20, 420, 300)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Amount")
+    controller.add_visual("card", "card", 460, 20, 200, 120)
+    controller.add_field_to_well("Fields", "__dax_measure__:Total")
+    controller.add_visual("table", "table", 460, 160, 300, 240)
+    controller.add_field_to_well("Fields", "Region")
+    controller.add_field_to_well("Fields", "__dax_measure__:Twice")
+    assert controller.addPageMultiValueFilterInteractive(table, "Region", "is_any_of", '["North", "South"]'), controller.statusMessage
+    return controller, table
+
+
+def _view(controller: StudioController) -> tuple:
+    return (
+        [(row["category"], row["values"][1:]) for row in controller.visualTableData("table")["rows"]],
+        controller.visualCardData("card")["value"],
+        [(item["label"], item["value"]) for item in controller.visualSeries("chart")],
+    )
+
+
+def test_d81_renaming_columns_and_a_measure_keeps_every_number_and_survives_refresh_and_reopen(tmp_path: Path) -> None:
+    controller, table = _sales(tmp_path)
+    before = _view(controller)
+    assert before[1] not in ("", None)
+    assert controller.renameField(table, "Region", "Area"), controller.statusMessage
+    assert controller.renameField(table, "Amount", "Sales"), controller.statusMessage
+    assert controller.renameField(table, "__dax_measure__:Total", "Turnover"), controller.statusMessage
+    assert controller._headers == ["Area", "Sales"]
+    expressions = {m["name"]: m["expression"] for m in controller._project["model"]["measures"]}
+    assert expressions == {"Turnover": "SUM(sales[Sales])", "Twice": "[Turnover] * 2"}
+    assert _view(controller) == before
+    steps = controller._project["data_sources"][0]["transform_steps"]
+    assert [(s["column"], s["new_name"]) for s in steps if s["op"] == "rename_column"] == [("Region", "Area"), ("Amount", "Sales")]
+    controller.refresh_all_sources()
+    assert _view(controller) == before, controller.statusMessage
+    target = tmp_path / "renamed.npa"
+    assert controller._save_to(target), controller.statusMessage
+    reopened = _app_controller(tmp_path)
+    assert reopened.open_project_path(target), reopened.statusMessage
+    reopened.setCurrentView("Report")
+    assert _view(reopened) == before
+
+
+def test_d81_a_refused_rename_changes_nothing(tmp_path: Path) -> None:
+    controller, table = _sales(tmp_path)
+    before = deepcopy(controller._project)
+    for binding, name in (("Region", "  "), ("Region", "amount"), ("Region", "Total"), ("__dax_measure__:Total", "Twice"),
+                          ("__dax_measure__:Total", "Region")):
+        assert not controller.renameField(table, binding, name), (binding, name)
+        assert controller.statusMessage.startswith("Could not rename"), controller.statusMessage
+    assert controller._project == before
+
+
+def test_d81_rename_from_the_data_pane_with_real_input(tmp_path: Path) -> None:
+    controller, table = _sales(tmp_path)
+    win = ux85._Win(controller)
+    name = win.find("reportFieldName_Region")
+    assert name is not None
+    QTest.mouseClick(win.window, Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier, win.point(name))
+    win.settle(0.4)
+    entry = next(i for i in win.popup_items("fieldContextMenu") if i.objectName() == "fieldMenuRename")
+    QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, win.point(entry))
+    win.settle(0.4)
+    _shot(win, "d81_rename_box")
+    for character in "Area":
+        QTest.keyClick(win.window, character)
+    QTest.keyClick(win.window, Qt.Key.Key_Return)
+    win.settle(0.6)
+    assert controller._headers == ["Area", "Amount"], controller.statusMessage
+    assert win.find("reportFieldName_Area") is not None
+    _shot(win, "d81_renamed")

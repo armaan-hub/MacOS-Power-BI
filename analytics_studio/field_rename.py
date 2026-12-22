@@ -1,0 +1,199 @@
+"""UX10.3: rename a model column or a DAX measure and every saved reference to it (pure functions on the project dict).
+
+Holders of a column name: relationships (from/to column), measure and calculated column DAX, the model table's type,
+format, summarization, sort-by, group-by, key, date and hidden-column settings, visual field wells (text or
+{table_id, column}), field_aggregations, conditional_formats (key and "field"), sort_field, and every
+{table_id, column} item of the report (report / page / visual filters, Top N order_by, drill-through fields, bookmarks).
+Holders of a measure name: other DAX, field wells, field_aggregations, conditional_formats, sort_field.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from analytics_studio.measures import _TOKEN_PATTERN, _comment_end, _qualified_column_start, MeasureError
+
+
+class FieldRenameError(ValueError):
+    """The rename is refused; the text says why."""
+
+
+def _bare(token: str) -> str:
+    return token.strip()[1:-1].replace("]]", "]")
+
+
+def rewrite_dax(expression: str, old: str, new: str, *, tables: set[str], unqualified: bool) -> str:
+    """Rename [old] in one DAX text: Table[old] when the table (casefold) is in ``tables``, a bare [old] when
+    ``unqualified``. A text constant "old" beside such a use could name an extension column, so that is refused."""
+    old_fold = old.casefold()
+    escaped = "[" + new.replace("]", "]]") + "]"
+    output: list[str] = []
+    position, changed, quoted = 0, False, False
+    while position < len(expression):
+        try:
+            comment_end = _comment_end(expression, position)
+        except MeasureError:
+            comment_end = len(expression)
+        if comment_end is not None:
+            output.append(expression[position:comment_end])
+            position = comment_end
+            continue
+        match = _TOKEN_PATTERN.match(expression, position)
+        if match is None:
+            output.append(expression[position])
+            position += 1
+            continue
+        token, kind = match.group(), match.lastgroup
+        if kind == "table_ref":
+            at = _qualified_column_start(token)
+            table = token[:at].strip()
+            if table.startswith("'"):
+                table = table[1:-1].replace("''", "'")
+            if table.casefold() in tables and _bare(token[at:]).casefold() == old_fold:
+                token, changed = token[:at] + escaped, True
+        elif kind == "ref" and unqualified and _bare(token).casefold() == old_fold:
+            token, changed = escaped, True
+        elif kind == "string" and token[1:-1].strip("[]").casefold() == old_fold:
+            quoted = True
+        output.append(token)
+        position = match.end()
+    if changed and quoted:
+        raise FieldRenameError(f'a formula also uses the text "{old}", which may name a column of its own')
+    return "".join(output) if changed else expression
+
+
+def _same(value: Any, old: str) -> bool:
+    return isinstance(value, str) and value.casefold() == old.casefold()
+
+
+def _move_key(mapping: Any, old: str, new: str) -> Any:
+    if not isinstance(mapping, dict):
+        return mapping
+    return {(new if _same(key, old) else key): value for key, value in mapping.items()}
+
+
+def _rename_in_visual(visual: dict[str, Any], old: str, new: str) -> None:
+    """The name-keyed settings of one visual that shows the renamed field."""
+    for key in ("field_aggregations", "conditional_formats"):
+        if key in visual:
+            visual[key] = _move_key(visual[key], old, new)
+    for rules in (visual.get("conditional_formats") or {}).values():
+        for rule in rules.values() if isinstance(rules, dict) else []:
+            if isinstance(rule, dict) and _same(rule.get("field"), old):
+                rule["field"] = new
+    if _same(visual.get("sort_field"), old):
+        visual["sort_field"] = new
+
+
+def _visuals(project: dict[str, Any]):
+    for page in project.get("report", {}).get("pages", []):
+        yield from page.get("visuals", [])
+
+
+def _walk_column_items(node: Any, table_id: str, old: str, new: str) -> None:
+    if isinstance(node, dict):
+        if str(node.get("table_id", "")) == table_id and _same(node.get("column"), old):
+            node["column"] = new
+        for value in node.values():
+            _walk_column_items(value, table_id, old, new)
+    elif isinstance(node, list):
+        for value in node:
+            _walk_column_items(value, table_id, old, new)
+
+
+def rename_column(project: dict[str, Any], table_id: str, table_name: str, old: str, new: str) -> None:
+    """Rewrite ``project`` in place for column ``old`` of one table becoming ``new`` (the query step is the caller's)."""
+    model = project.get("model", {})
+    tables = {table_name.casefold()}
+    measure_names = {str(item.get("name", "")).casefold() for item in model.get("measures", [])}
+    bare_is_column = old.casefold() not in measure_names
+
+    for visual in _visuals(project):
+        bound = str(visual.get("table_id", "")) or table_id
+        shows = False
+        for wells in visual.get("fields", {}).values():
+            for index, item in enumerate(wells):
+                if isinstance(item, str) and bound == table_id and _same(item, old):
+                    wells[index], shows = new, True
+                elif isinstance(item, dict) and str(item.get("table_id", bound)) == table_id and _same(item.get("column"), old):
+                    item["column"], shows = new, True
+        if shows or bound == table_id:
+            _rename_in_visual(visual, old, new)
+    _walk_column_items(project.get("report", {}), table_id, old, new)
+
+    for relationship in model.get("relationships", []):
+        for side in ("from", "to"):
+            if str(relationship.get(f"{side}_table_id", "")) == table_id and _same(relationship.get(f"{side}_column"), old):
+                relationship[f"{side}_column"] = new
+                label = relationship.get(side)
+                if isinstance(label, str) and "[" in label:
+                    relationship[side] = f"{label[:label.index('[')]}[{new}]"
+
+    for measure in model.get("measures", []):
+        bare = bare_is_column and str(measure.get("home_table_id", "")) == table_id
+        for key, value in list(measure.items()):
+            if "expression" in key and isinstance(value, str):
+                measure[key] = rewrite_dax(value, old, new, tables=tables, unqualified=bare)
+    for table in model.get("tables", []):
+        own = str(table.get("id", "")) == table_id
+        for column in table.get("calculated_columns", []) or []:
+            column["expression"] = rewrite_dax(
+                column["expression"], old, new, tables=tables, unqualified=own and bare_is_column,
+            )
+        if not own:
+            continue
+        for key in ("column_types", "column_summarizations", "column_formats"):
+            if key in table:
+                table[key] = _move_key(table[key], old, new)
+        for key in ("column_sort_by", "group_by_columns"):
+            if key in table:
+                table[key] = {
+                    name: ([new if _same(item, old) else item for item in value] if isinstance(value, list)
+                           else new if _same(value, old) else value)
+                    for name, value in _move_key(table[key], old, new).items()
+                }
+        for key in ("key_column", "date_column"):
+            if _same(table.get(key), old):
+                table[key] = new
+        for key in ("hidden_columns", "hiddenColumns"):
+            if isinstance(table.get(key), list):
+                table[key] = [new if _same(item, old) else item for item in table[key]]
+
+
+def rename_measure(project: dict[str, Any], old: str, new: str, prefix: str) -> None:
+    """Rewrite ``project`` in place for measure ``old`` becoming ``new``. ``prefix`` marks a measure in a field well."""
+    model = project.get("model", {})
+    tables = {str(item.get("name", "")).casefold() for item in model.get("tables", [])}
+    for measure in model.get("measures", []):
+        if _same(measure.get("name"), old):
+            measure["name"] = new
+        for key, value in list(measure.items()):
+            if "expression" in key and isinstance(value, str):
+                measure[key] = rewrite_dax(value, old, new, tables=tables, unqualified=True)
+    for table in model.get("tables", []):
+        for column in table.get("calculated_columns", []) or []:
+            column["expression"] = rewrite_dax(column["expression"], old, new, tables=tables, unqualified=True)
+    old_binding, new_binding = prefix + old, prefix + new
+
+    def rebind(node: Any) -> Any:
+        if _same(node, old_binding):
+            return new_binding
+        if isinstance(node, dict):
+            return {(new_binding if _same(key, old_binding) else key): rebind(value) for key, value in node.items()}
+        if isinstance(node, list):
+            return [rebind(value) for value in node]
+        return node
+
+    for visual in _visuals(project):
+        shows = any(_same(item.get("column") if isinstance(item, dict) else item, old_binding)
+                    for wells in visual.get("fields", {}).values() for item in wells)
+        rebound = rebind(visual)
+        rebound["title"] = visual.get("title")  # a title is the person's text, never a reference
+        visual.clear()
+        visual.update(rebound)
+        if shows:
+            _rename_in_visual(visual, old, new)
+    report = project.get("report", {})
+    for key in ("bookmarks",):
+        if key in report:
+            report[key] = rebind(report[key])

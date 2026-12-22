@@ -1213,6 +1213,8 @@ ApplicationWindow {
         id: fieldContextMenu
         objectName: "fieldContextMenu"
         property string binding: ""
+        property string fieldTableId: ""
+        property string fieldName: ""
         readonly property string measureName: mainWindow.measureNameForBinding(binding)
         readonly property bool calculatedColumn: binding !== "" && measureName === ""
                 && mainWindow.studioController.formulaBar.isCalculatedColumn(binding)
@@ -1243,11 +1245,74 @@ ApplicationWindow {
             onTriggered: mainWindow.studioController.formulaBar.beginEditColumn(fieldContextMenu.binding)
         }
         MenuItem {
+            objectName: "fieldMenuRename"
+            readonly property string blocked: fieldContextMenu.opened && fieldContextMenu.binding !== ""
+                    ? mainWindow.studioController.fieldRenameBlock(fieldContextMenu.fieldTableId, fieldContextMenu.binding) : ""
+            text: "Rename"
+            enabled: blocked === ""
+            ToolTip.visible: hovered && !enabled
+            ToolTip.text: blocked
+            onTriggered: fieldRenamePopup.begin(fieldContextMenu.fieldTableId, fieldContextMenu.binding, fieldContextMenu.fieldName)
+        }
+        MenuItem {
             objectName: "fieldMenuDeleteMeasure"
             text: "Delete measure"
             visible: fieldContextMenu.measureName !== ""
             height: visible ? implicitHeight : 0
             onTriggered: mainWindow.studioController.deleteMeasure(fieldContextMenu.measureName)
+        }
+    }
+
+
+    Popup {
+        id: fieldRenamePopup
+        objectName: "fieldRenamePopup"
+        property string fieldTableId: ""
+        property string binding: ""
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        padding: 16
+        function begin(tableId, fieldBinding, fieldName) {
+            fieldTableId = tableId
+            binding = fieldBinding
+            fieldRenameInput.text = fieldName
+            open()
+            fieldRenameInput.forceActiveFocus()
+            fieldRenameInput.selectAll()
+        }
+        background: Rectangle { color: "#ffffff"; border.color: "#c8d2da"; radius: 6 }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text { text: "Rename"; color: "#1f2d3a"; font.pixelSize: ThemeTokens.smallSize; font.bold: true }
+            Rectangle {
+                Layout.preferredWidth: 260
+                Layout.preferredHeight: 30
+                border.color: fieldRenameInput.activeFocus ? "#0078d4" : "#c8d2da"
+                radius: 4
+                TextInput {
+                    id: fieldRenameInput
+                    objectName: "fieldRenameInput"
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    clip: true
+                    selectByMouse: true
+                    color: "#1f2d3a"
+                    onAccepted: {
+                        if (mainWindow.studioController.renameField(fieldRenamePopup.fieldTableId, fieldRenamePopup.binding, text))
+                            fieldRenamePopup.close()
+                    }
+                }
+            }
+            Text {
+                Layout.preferredWidth: 260
+                wrapMode: Text.WordWrap
+                color: "#5d6b78"
+                font.pixelSize: ThemeTokens.smallSize
+                text: "Enter applies, Esc cancels. " + (mainWindow.studioController.statusMessage.indexOf("Could not rename") === 0
+                                                     ? mainWindow.studioController.statusMessage : "")
+            }
         }
     }
 
@@ -3909,6 +3974,8 @@ ApplicationWindow {
                                                 acceptedButtons: Qt.RightButton
                                                 onTapped: {
                                                     mainWindow.selectedFieldBinding = dataNodeDelegate.bindingName
+                                                    fieldContextMenu.fieldTableId = dataNodeDelegate.tableId
+                                                    fieldContextMenu.fieldName = mainWindow.measureNameForBinding(dataNodeDelegate.bindingName) || dataNodeDelegate.bindingName
                                                     fieldContextMenu.binding = dataNodeDelegate.bindingName
                                                     fieldContextMenu.popup()
                                                 }
@@ -7353,6 +7420,8 @@ ApplicationWindow {
                                                     acceptedButtons: Qt.RightButton
                                                     onTapped: {
                                                         mainWindow.selectedFieldBinding = reportNodeDelegate.bindingName
+                                                        fieldContextMenu.fieldTableId = reportNodeDelegate.tableId
+                                                        fieldContextMenu.fieldName = mainWindow.measureNameForBinding(reportNodeDelegate.bindingName) || reportNodeDelegate.bindingName
                                                         fieldContextMenu.binding = reportNodeDelegate.bindingName
                                                         fieldContextMenu.popup()
                                                     }
