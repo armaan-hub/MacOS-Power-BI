@@ -2301,7 +2301,8 @@ def _multi_group_sql(resolved: list[tuple[Any, str | None]], overrides: Mapping[
             # UX11.5 drill: keep only the named date parts (y, q, m, d), so "Qtr 1" of every year is one group
             kept = grain[6:]
             year = f"year({expr})" if "y" in kept else "2000"
-            month = f"month({expr})" if "m" in kept else f"(quarter({expr}) - 1) * 3 + 1" if "q" in kept else "1"
+            # a quarter stands as a month of 31 days (1, 5, 7, 10), so a kept day 31 is still a date
+            month = f"month({expr})" if "m" in kept else f"[1, 5, 7, 10][quarter({expr})]" if "q" in kept else "1"
             day = f"day({expr})" if "d" in kept else "1"
             expr = f"make_date({year}, {month}, {day})"
         elif grain and grain != "day":
