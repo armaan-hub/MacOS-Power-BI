@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import sys
+import time
 from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
@@ -144,3 +147,116 @@ def test_no_group_is_one_total_row(env):
 def test_row_cap_is_refused_in_words(env):
     answer = rows_of(env, [("t", "id", None)], [("v", "SUM(t[qty])")], limit=1000)
     assert isinstance(answer, dax_route.RouteRefusal) and "more than 1,000 groups" in answer.message
+
+
+# ---------------------------------------------------------------------------------------------- the two table paths
+def _controllers(tmp_path: Path):
+    """The sweep's two controllers over one synthetic table: in memory, and in the large-table store."""
+    root = Path(__file__).resolve().parents[1]
+    if str(root / "tools") not in sys.path:
+        sys.path.insert(0, str(root / "tools"))
+    import store_sweep
+
+    return store_sweep, store_sweep.build_controllers(tmp_path, store_sweep.rows())
+
+
+@pytest.fixture(scope="module")
+def pair(tmp_path_factory: pytest.TempPathFactory):
+    return _controllers(tmp_path_factory.mktemp("ux112_pair"))
+
+
+@pytest.mark.parametrize("how", ["average", "count"])
+def test_average_and_count_per_legend_segment_are_taken_once(pair, how):
+    sweep, (app, memory, store) = pair
+    data = sweep.rows()
+    col = {name: i for i, name in enumerate(sweep.HEADERS)}
+    cells = defaultdict(list)
+    for row in data:
+        cells[(row[col["Region"]], row[col["Channel"]])].append(Decimal(row[col["Amount"]]))
+    wells = [("X-axis", "Region"), ("Y-axis", "Amount"), ("Legend", "Channel")]
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, "column", wells, agg={("Y-axis", "Amount"): how})
+    got = sweep.settle(app, store, lambda c: c.visualSeries("v"))
+    assert got == sweep.settle(app, memory, lambda c: c.visualSeries("v"))
+    seen = 0
+    for point in got:
+        region = "" if point["label"] in ("(Blank)", "") else point["label"]
+        for segment in point["segments"]:
+            values = cells[(region, segment["label"])]
+            want = len(values) if how == "count" else sum(values) / len(values)
+            assert segment["value"] == pytest.approx(float(want), rel=1e-9)
+            seen += 1
+        assert point["value"] == pytest.approx(sum(s["value"] for s in point["segments"]))
+    assert seen == len(cells)
+
+
+def test_a_changed_setting_never_draws_the_old_answer(pair):
+    sweep, (app, _memory, store) = pair
+    sweep.reset(store)
+    sweep.add(store, "column", [("X-axis", "Region"), ("Y-axis", "Amount")])
+    summed = sweep.settle(app, store, lambda c: c.visualSeries("v"))
+    store.set_field_aggregation("Y-axis", "Amount", "count")
+    first = store.visualSeries("v")  # the new request is running: nothing, never the sums
+    assert first == []
+    counted = sweep.settle(app, store, lambda c: c.visualSeries("v"))
+    assert counted and counted != summed and sum(p["value"] for p in counted) == sweep.ROWS
+
+
+def test_an_old_result_that_arrives_late_is_dropped(pair):
+    sweep, (app, _memory, store) = pair
+    sweep.reset(store)
+    sweep.add(store, "column", [("X-axis", "Product"), ("Y-axis", "Amount")])
+    store.visualSeries("v")
+    store.set_field_aggregation("Y-axis", "Amount", "average")  # while the first request is out
+    averaged = sweep.settle(app, store, lambda c: c.visualSeries("v"))
+    assert averaged and max(p["value"] for p in averaged) < 100_000
+
+
+@pytest.mark.skipif(not os.environ.get("UX11_SHOTS"), reason="set UX11_SHOTS to save the real-app pictures")
+def test_real_app_pictures(tmp_path: Path):
+    root = Path(__file__).resolve().parents[1]
+    for extra in (root, root / "tools"):
+        if str(extra) not in sys.path:
+            sys.path.insert(0, str(extra))
+    from daily import user_data2
+    from daily.ui import add_visual, goto
+    from journeys import common
+    from studio_drive import StudioDriver
+
+    out = Path(os.environ["UX11_SHOTS"])
+    out.mkdir(parents=True, exist_ok=True)
+    path = tmp_path / "big.csv"
+    user_data2.write_big(path)
+    driver = StudioDriver(palette="light", out=tmp_path)
+    driver.start()
+    try:
+        driver.resize(1440, 900)
+        driver.click("name=ribbonCommandPrimary_data.openPicker")
+        driver.files(path)
+        driver.click("name=getDataSource_Text/CSV")
+        driver.click("name=getDataConnectButton")
+        driver.wait("visible", "name=navigatorLoadButton", timeout=240)
+        for _ in range(120):
+            if "[disabled]" not in common.text_of(driver, "name=navigatorLoadButton"):
+                break
+            time.sleep(1)
+        driver.click("name=navigatorLoadButton")
+        driver.wait("idle", timeout=120)
+        driver.click("class=QPushButton window=Large-data table summary text=OK")
+        driver.wait("idle")
+        goto(driver, "Report")
+        add_visual(driver, "card", {"Fields": "Amount"}, "big")
+        add_visual(driver, "column", {"X_axis": "Region", "Y_axis": "Amount"}, "big", new=True)
+        driver.drag("name=reportFieldName_Qty", "name=visualFieldDrop_Y_axis")
+        driver.wait("idle")
+        add_visual(driver, "stackedColumn", {"X_axis": "Region", "Y_axis": "Amount"}, "big", new=True)
+        driver.drag("name=reportFieldName_Channel", "name=visualFieldDrop_Legend")
+        driver.wait("idle")
+        time.sleep(3)
+        driver.wait("idle")
+        driver.shot(out / "card_two_values_stacked.png")
+        text = common.text_of(driver)
+        assert "cannot show a large table" not in text and "Only the first value field" not in text
+    finally:
+        driver.stop()
