@@ -3707,6 +3707,12 @@ class StudioController(QObject):
         if self._project_store is None or table is None or table_id != str(table.get("id") or table.get("source_id") or ""):
             self._notice_silent_message("Values of another table cannot be listed on a large table yet.")
             return None
+        # UX11.2: the Region list and the filter value lists are read again on every screen update; the same table
+        # version has the same values, so the store is asked once (a value list of 100,000 cost 1 s per added field)
+        cache_key = (self._store_key_base(), column, search)
+        cache = self.__dict__.setdefault("_store_list_cache", {})
+        if cache_key in cache:
+            return list(cache[cache_key])
         try:
             values = route.route_distinct_values(
                 self._project, str(table.get("name", "")), column, project_store=self._project_store, search=search,
@@ -3719,6 +3725,9 @@ class StudioController(QObject):
         if isinstance(values, route.RouteRefusal):
             self._notice_silent_message(values.message)
             return None
+        if len(cache) >= 32:
+            cache.clear()
+        cache[cache_key] = tuple(values)
         return values
 
     def _store_regions(self) -> list[str]:
