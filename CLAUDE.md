@@ -33,8 +33,14 @@ when it is completed, and from then on it is re-tested on every change so it nev
 
 - A slice is finished only when: (1) its Power BI answers are saved (`PYTHONPATH=. python tools/parity_check.py --freeze`
   for DAX batteries, `tools/table_oracle_diff.py` for workbooks), (2) the gate passes, (3) it is locked with `--accept`.
-- Before and after any code change run `PYTHONPATH=. python tools/parity_check.py --tests`
-  (replays every saved Power BI answer, the pytest suite and the real-app run). It must say PARITY GATE PASSED.
+- CHAPTER RULE (user decision 2026-12-22, replaces the per-task full gate): a chapter is one stage. The FULL gate
+  `PYTHONPATH=. python tools/parity_check.py --tests` (replays every saved Power BI answer, the pytest suite and the real-app
+  run) runs ONCE, at the chapter close-out, on fix37, and again only when the user asks for a full check; it must say PARITY
+  GATE PASSED. A task does not run it. A task merges on: final Thinker PASS plus the FAST check green (guard tests, the coder
+  brief's test command, every tests/ file that imports a changed module, the sweep slice, the named journeys). Only when the
+  branch changes engine files (analytics_studio paths with dax, m_, store, import or model in the name) add
+  `PYTHONPATH=. python tools/parity_check.py --sample 20` (must say PARITY GATE (SAMPLE) PASSED). Closed chapters are
+  re-checked only when a task touches their code. Records say "task check: fast + sample" or "task check: fast", never "gate pass".
 - A locked item that stops matching is a regression: fix the code, never edit the saved Power BI answers.
 - `PARITY_LEDGER.md` is the status board (locked / pending / differs). Pending items are the work list.
 - Test data: `tests/Data/Vat File -Aug 2026.xlsx`, sheet `VAT 5%`, header row 12.
