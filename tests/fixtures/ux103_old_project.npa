@@ -1,0 +1,220 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 95,
+  "project_id": "686adb9f-24c6-4362-b194-4ca6d3403326",
+  "name": "ux103_old_project",
+  "created_at": "2026-12-22T03:30:15Z",
+  "modified_at": "2026-12-22T03:30:15Z",
+  "active_view": "Report",
+  "active_source_id": "05b07366-4eed-4a41-8bea-9aa03bbcef8e",
+  "data_sources": [
+    {
+      "id": "05b07366-4eed-4a41-8bea-9aa03bbcef8e",
+      "name": "ux103_orders.csv",
+      "kind": "csv",
+      "path": "ux103_orders.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": []
+    },
+    {
+      "id": "531600de-6272-420f-a80a-7e322ad2acce",
+      "name": "ux103_customers.csv",
+      "kind": "csv",
+      "path": "ux103_customers.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": []
+    },
+    {
+      "id": "ad1953af-7f43-4754-b0f8-b0c87db385ef",
+      "name": "ux103_products.csv",
+      "kind": "csv",
+      "path": "ux103_products.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": []
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "39eb79d5-2048-4bda-a62b-9555717e6490",
+        "name": "Overview",
+        "visuals": [
+          {
+            "id": "a62ca9f4-595e-4a06-88f1-1371bac99bac",
+            "type": "matrix",
+            "title": "Old matrix",
+            "x": 20,
+            "y": 20,
+            "width": 420,
+            "height": 300,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Rows": [
+                "CustomerID"
+              ],
+              "Columns": [
+                "ProductID"
+              ],
+              "Values": [
+                "Amount"
+              ]
+            },
+            "table_id": "05b07366-4eed-4a41-8bea-9aa03bbcef8e",
+            "field_aggregations": {
+              "Amount": "sum"
+            }
+          },
+          {
+            "id": "87e161e8-fca8-4e46-90cc-e1f453d2e026",
+            "type": "table",
+            "title": "Measure table",
+            "x": 460,
+            "y": 20,
+            "width": 300,
+            "height": 240,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Fields": [
+                "CustomerID",
+                "__dax_measure__:Total"
+              ]
+            },
+            "table_id": "05b07366-4eed-4a41-8bea-9aa03bbcef8e"
+          },
+          {
+            "id": "d311d3aa-07a3-419f-8ee5-da942a29a947",
+            "type": "slicer",
+            "title": "Customer slicer",
+            "x": 780,
+            "y": 20,
+            "width": 200,
+            "height": 200,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Fields": [
+                "CustomerID"
+              ]
+            },
+            "table_id": "05b07366-4eed-4a41-8bea-9aa03bbcef8e",
+            "slicerPicked": [
+              "C1"
+            ]
+          }
+        ],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "39eb79d5-2048-4bda-a62b-9555717e6490",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "05b07366-4eed-4a41-8bea-9aa03bbcef8e",
+        "name": "ux103_orders",
+        "source_id": "05b07366-4eed-4a41-8bea-9aa03bbcef8e",
+        "column_types": {
+          "CustomerID": "text",
+          "ProductID": "text",
+          "Amount": "whole_number"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      },
+      {
+        "id": "531600de-6272-420f-a80a-7e322ad2acce",
+        "name": "ux103_customers",
+        "source_id": "531600de-6272-420f-a80a-7e322ad2acce",
+        "column_types": {
+          "CustomerID": "text",
+          "Segment": "text"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      },
+      {
+        "id": "ad1953af-7f43-4754-b0f8-b0c87db385ef",
+        "name": "ux103_products",
+        "source_id": "ad1953af-7f43-4754-b0f8-b0c87db385ef",
+        "column_types": {
+          "ProductID": "text",
+          "Category": "text"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [
+      {
+        "id": "rel0",
+        "relationship_version": 1,
+        "from_table_id": "531600de-6272-420f-a80a-7e322ad2acce",
+        "from_column": "CustomerID",
+        "to_table_id": "05b07366-4eed-4a41-8bea-9aa03bbcef8e",
+        "to_column": "CustomerID",
+        "from": "531600de-6272-420f-a80a-7e322ad2acce[CustomerID]",
+        "to": "05b07366-4eed-4a41-8bea-9aa03bbcef8e[CustomerID]",
+        "cardinality": "one_to_many",
+        "cross_filter_direction": "single",
+        "is_active": true
+      },
+      {
+        "id": "rel1",
+        "relationship_version": 1,
+        "from_table_id": "ad1953af-7f43-4754-b0f8-b0c87db385ef",
+        "from_column": "ProductID",
+        "to_table_id": "05b07366-4eed-4a41-8bea-9aa03bbcef8e",
+        "to_column": "ProductID",
+        "from": "ad1953af-7f43-4754-b0f8-b0c87db385ef[ProductID]",
+        "to": "05b07366-4eed-4a41-8bea-9aa03bbcef8e[ProductID]",
+        "cardinality": "one_to_many",
+        "cross_filter_direction": "single",
+        "is_active": true
+      }
+    ],
+    "measures": [
+      {
+        "name": "Total",
+        "expression": "SUM(ux103_orders[Amount])",
+        "home_table_id": "05b07366-4eed-4a41-8bea-9aa03bbcef8e"
+      }
+    ]
+  }
+}

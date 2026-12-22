@@ -1,0 +1,41 @@
+{
+ "matrix_columns": [
+  "CustomerID",
+  "P1",
+  "P2"
+ ],
+ "matrix_rows": [
+  [
+   "C1",
+   "10",
+   "7"
+  ]
+ ],
+ "table_columns": [
+  "CustomerID",
+  "Total"
+ ],
+ "table_rows": [
+  [
+   "C1",
+   "17"
+  ]
+ ],
+ "picked": [
+  "C1"
+ ],
+ "visuals": [
+  [
+   "Old matrix",
+   "matrix"
+  ],
+  [
+   "Measure table",
+   "table"
+  ],
+  [
+   "Customer slicer",
+   "slicer"
+  ]
+ ]
+}

@@ -5,7 +5,9 @@ The real app offscreen. Values are plain Python on the synthetic rows. Pictures 
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import sys
 import tempfile
 from collections import defaultdict
@@ -474,3 +476,22 @@ def test_r2_bare_columns_of_the_home_table_and_qualified_ones_are_still_rewritte
     win.settle(0.4)
     assert [_number(controller.visualCardData(n)["value"]) for n in ("Here", "There")] == [15, 15]
     _shot(win, "r2_rewritten")
+
+
+# ---- old projects (fixture written by fix37 code) ---------------------------------------------------------------------
+def test_old_fix37_project_opens_with_the_same_values_visuals_and_slicer_selection(tmp_path: Path) -> None:
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    for name in ("old_project.npa", "orders.csv", "customers.csv", "products.csv"):
+        shutil.copy(fixtures / f"ux103_{name}", tmp_path / f"ux103_{name}")
+    want = json.loads((fixtures / "ux103_old_expected_fix37.json").read_text(encoding="utf-8"))
+    controller = _app_controller(tmp_path)
+    assert controller.open_project_path(tmp_path / "ux103_old_project.npa"), controller.statusMessage
+    controller.setCurrentView("Report")
+    win = ux85._Win(controller)
+    assert len(controller._project["model"]["relationships"]) == 2
+    matrix, table = controller.visualMatrixData("Old matrix"), controller.visualTableData("Measure table")
+    assert (matrix["columns"], [r["values"] for r in matrix["rows"]]) == (want["matrix_columns"], want["matrix_rows"])
+    assert (table["columns"], [r["values"] for r in table["rows"]]) == (want["table_columns"], want["table_rows"])
+    assert controller.selectedCrossFiltersForVisual("Customer slicer") == want["picked"] == ["C1"]
+    assert [[v["title"], v["type"]] for v in controller._active_page()["visuals"]] == want["visuals"]
+    _shot(win, "r2_old_project")
