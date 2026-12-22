@@ -1485,15 +1485,12 @@ def test_route_grouped_own_sentences_and_no_type_names(env: Env) -> None:
     slicer = dax_route.route_grouped(
         env.project, "SUM(t[qty])", ("t", "region"), project_store=env.ps, filter_context=('t[region] = "East"',)
     )
-    assert isinstance(slicer, RouteRefusal)
-    assert slicer.message == (
-        "A slicer on region cannot be used with a visual grouped by the same column on a large table yet."
-    )
+    assert isinstance(slicer, StoreAnswer)  # UX11.5: it only chooses rows
     own = dax_route.route_grouped(
         env.project, 'CALCULATE(SUM(t[qty]), t[region] = "East")', ("t", "region"), project_store=env.ps
     )
     assert isinstance(own, RouteRefusal) and "CALCULATE filter of its own" in own.message
-    for refusal in (by_number, slicer, own):
+    for refusal in (by_number, own):
         assert not re.search(r"whole_number|decimal_number|string|group_by|plan", refusal.message), refusal.message
 
 
@@ -1586,8 +1583,8 @@ def test_route_filter_context_round_trips_the_apps_value_tokens(env: Env) -> Non
         "'t'[region] IN {\"East\", \"West\"}", "'t'[qty] = 4 || 't'[qty] = 5", "'t'[product] = \"__npa_pqv1__:odd\"",
     )
     for blank in (_encode_report_filter_value(""), _encode_report_filter_value(None), ""):
-        refused = dax_route.route_filter_context(env.project, [_flt("region", "is_any_of", values=["East", blank])])
-        assert isinstance(refused, RouteRefusal) and "a blank value cannot be chosen" in refused.message
+        out = dax_route.route_filter_context(env.project, [_flt("region", "is_any_of", values=["East", blank])])
+        assert isinstance(out, tuple) and isinstance(out[0], dax_sql.RowCondition), out
     mismatch = dax_route.route_filter_context(env.project, [_flt("region", "equals", _encode_report_filter_value(5))])
     assert isinstance(mismatch, RouteRefusal) and "not plain text" in mismatch.message
     bad = dax_route.route_filter_context(env.project, [_flt("region", "equals", "__npa_pqv1__:value:!!")])
@@ -1595,6 +1592,23 @@ def test_route_filter_context_round_trips_the_apps_value_tokens(env: Env) -> Non
 
 
 REFUSED_FILTERS: list[tuple[dict[str, Any], str]] = [
+    (_flt("region", "is_any_of", values=[]), "no value is chosen"),
+    (_flt("qty", "equals", "x"), "a chosen value is not a number"),
+    (_flt("qty", "equals", "NaN"), "a chosen value is not a number"),
+    (_flt("qty", "greater_than", "Infinity"), "a chosen value is not a number"),
+    (_flt("qty", "less_than", "-Infinity"), "a chosen value is not a number"),
+    (_flt("qty", "is_any_of", values=["3", "sNaN"]), "a chosen value is not a number"),
+    (_flt("pay", "relative_date"), "The filter on pay (relative date) cannot be used on a large table yet"),
+    (_flt("pay", "relative_time"), "The filter on pay (relative time) cannot be used on a large table yet"),
+    (_flt("region", "top_n"), "The filter on region (Top N) cannot be used on a large table yet"),
+    (_flt("region", "report_month", "2024-01"), "The filter on region (month is) cannot be used on a large table yet"),
+    (_flt("region", "equals", "East", table="other"), "it belongs to another table"),
+    (_flt("nope", "equals", "East"), "Column 'nope' was not found in table t."),
+]
+
+
+# UX11.5 (expectation change: refused before): a filter only chooses rows, so these are now row conditions.
+ROW_FILTERS: list[tuple[dict[str, Any], str]] = [
     (_flt("region", "not_equals", "East"),
      "The filter on region (is not) cannot be used on a large table yet: only 'is' and 'is any of' work on a text column."),
     (_flt("region", "is_none_of", values=["East"]),
@@ -1603,7 +1617,6 @@ REFUSED_FILTERS: list[tuple[dict[str, Any], str]] = [
     (_flt("region", "begins_with", "Ea"), "The filter on region (begins with) cannot be used on a large table yet"),
     (_flt("region", "is_blank"), "The filter on region (is blank) cannot be used on a large table yet"),
     (_flt("region", "equals", ""), "a blank value cannot be chosen"),
-    (_flt("region", "is_any_of", values=[]), "no value is chosen"),
     (_flt("qty", "not_equals", "3"), "The filter on qty (is not) cannot be used on a large table yet: this kind of filter does not work on a number column."),
     (_flt("qty", "is_none_of", values=["3"]), "The filter on qty (is none of) cannot be used on a large table yet"),
     (_flt("qty", "is_not_blank"), "The filter on qty (is not blank) cannot be used on a large table yet"),
@@ -1613,26 +1626,21 @@ REFUSED_FILTERS: list[tuple[dict[str, Any], str]] = [
     (_flt("qty", "greater_than", "-1"), "it would also select blank cells"),
     (_flt("qty", "equals", "0"), "it would also select blank cells"),
     (_flt("qty", "is_any_of", values=["3", "0"]), "it would also select blank cells"),
-    (_flt("qty", "equals", "x"), "a chosen value is not a number"),
-    (_flt("qty", "equals", "NaN"), "a chosen value is not a number"),
-    (_flt("qty", "greater_than", "Infinity"), "a chosen value is not a number"),
-    (_flt("qty", "less_than", "-Infinity"), "a chosen value is not a number"),
-    (_flt("qty", "is_any_of", values=["3", "sNaN"]), "a chosen value is not a number"),
     (_flt("qty", "equals", "1.5"), "The filter on qty (is) cannot be computed on a large table yet: a number in a filter does not fit"),
     (_flt("amt", "equals", "1"), "a decimal number column cannot be filtered yet"),
     (_flt("pay", "greater_than", "2024-01-01"), "a date column cannot be filtered yet"),
-    (_flt("pay", "relative_date"), "The filter on pay (relative date) cannot be used on a large table yet"),
-    (_flt("pay", "relative_time"), "The filter on pay (relative time) cannot be used on a large table yet"),
-    (_flt("region", "top_n"), "The filter on region (Top N) cannot be used on a large table yet"),
-    (_flt("region", "report_month", "2024-01"), "The filter on region (month is) cannot be used on a large table yet"),
-    (_flt("region", "equals", "East", table="other"), "it belongs to another table"),
-    (_flt("nope", "equals", "East"), "Column 'nope' was not found in table t."),
     (_flt("qty", "greater_than", "1", logic="or") | {"clauses": [
         {"operator": "greater_than", "value": "1"}, {"operator": "less_than", "value": "-9"}]},
      "two conditions joined by OR are not available"),
     (_flt("region", "equals", "a b"), "special space character"),
     (_flt("region", "is_any_of", values=[f"v{i}" for i in range(400)]), "holds too many items"),
 ]
+
+
+@pytest.mark.parametrize("item", [item for item, _old in ROW_FILTERS])
+def test_route_filter_context_takes_these_as_row_conditions(env: Env, item: dict[str, Any]) -> None:
+    out = dax_route.route_filter_context(env.project, [item])
+    assert isinstance(out, tuple) and len(out) == 1 and isinstance(out[0], dax_sql.RowCondition), out
 
 
 @pytest.mark.parametrize("item,text", REFUSED_FILTERS)
@@ -1648,13 +1656,14 @@ def test_route_filter_context_refused_shapes_name_the_field_and_the_type(env: En
 def test_route_filter_context_refuses_what_the_whitelist_refuses_even_when_the_shape_is_allowed(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    item = _flt("region", "equals", "a b")
-    assert isinstance(dax_route.route_filter_context(env.project, [item]), RouteRefusal)
+    item = _flt("region", "equals", "a\u00a0b")
+    # UX11.5: what the DAX whitelist refuses is never sent as DAX; it becomes an exact row condition
+    assert isinstance(dax_route.route_filter_context(env.project, [item])[0], dax_sql.RowCondition)
     monkeypatch.setattr(
         dax_whitelist, "classify_filter_context",
         lambda *a, **k: dax_whitelist.WhitelistDecision(True, "t", "filter_context", ()),
     )
-    assert dax_route.route_filter_context(env.project, [item]) == ('\'t\'[region] = "a b"',)
+    assert dax_route.route_filter_context(env.project, [item]) == ('\'t\'[region] = "a\u00a0b"',)
 
 
 def test_route_filter_context_shape_gate(env: Env) -> None:
@@ -1711,16 +1720,14 @@ def test_filter_context_with_an_alias_chain_equals_the_engine_or_is_refused(env:
         assert same(value, want), (key, value, want)
 
 
-def test_slicer_on_the_group_column_is_refused_for_every_filter_form(env: Env) -> None:
-    for predicate in ('t[region] = "East"', 't[region] IN {"East", "West"}'):
+def test_slicer_on_the_group_column_keeps_only_its_groups(env: Env) -> None:
+    every = dax_route.route_grouped(env.project, "SUM(t[qty])", ("t", "region"), project_store=env.ps)
+    for predicate, chosen in (('t[region] = "East"', {"east"}), ('t[region] IN {"East", "West"}', {"east", "west"})):
         out = dax_route.route_grouped(
             env.project, "SUM(t[qty])", ("t", "region"), project_store=env.ps, filter_context=(predicate,)
         )
-        assert isinstance(out, RouteRefusal) and out.message.startswith("A slicer on region cannot be used")
-    ok = dax_route.route_grouped(
-        env.project, "SUM(t[qty])", ("t", "region"), project_store=env.ps, filter_context=('t[product] = "P01"',)
-    )
-    assert isinstance(ok, StoreAnswer)
+        assert isinstance(out, StoreAnswer)
+        assert out.rows == [row for row in every.rows if row[0].casefold() in chosen]
 
 
 # --- route_distinct_values ---------------------------------------------------------------------------
@@ -1901,8 +1908,8 @@ def test_slicer_message_finds_the_group_column_whatever_its_case(env: Env) -> No
     out = dax_route.route_grouped(
         env.project, "SUM(t[qty])", ("T", "REGION"), project_store=env.ps, filter_context=('t[region] = "East"',)
     )
-    assert isinstance(out, RouteRefusal)
-    assert out.message == "A slicer on REGION cannot be used with a visual grouped by the same column on a large table yet."
+    assert isinstance(out, StoreAnswer)  # UX11.5: allowed, whatever the case of the group column's name
+    assert [row[0] for row in out.rows] == ["east"]
 
 
 # ===================================================================================================

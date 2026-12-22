@@ -95,9 +95,9 @@ CLASSIFIED: dict[str, str] = {
     "visualKpiData": "refuse",
     "visualMapData": "refuse",
     "_visual_matrix_data_core": "refuse",
-    "_drill_click": "refuse",  # UX6.6: a click on a large table is not a drill
-    "_drill_ready": "refuse",  # UX6.6: the drill buttons say drill is not supported on a large table
-    "drill_state": "refuse",  # UX6.6: no drill buttons on a large table
+    "_drill_click": "housekeeping",  # UX11.5: drill works on a large table; the click reads the store's rows
+    "_drill_levels": "housekeeping",  # UX11.5: the years of a Date axis come from the store
+    "_nan_visual_refusal": "housekeeping",  # OI-051: a large table holds no NaN cell
     "visualScatterData": "refuse",
     "_generate_dynamic_visual_series": "housekeeping",  # UX11.2: a large table gets the store's grouped rows first
     "_field_has_numbers": "housekeeping",  # UX11.2: Sum or Count for a dropped field, by the column type
@@ -274,8 +274,8 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "visualMapData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_visual_matrix_data_core": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_drill_click": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
-    "_drill_ready": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
-    "drill_state": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_drill_levels": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_nan_visual_refusal": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualScatterData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualShapeMapData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualPanels": {"_store_tables_loaded": 1, "_large_data_refusal": 0},

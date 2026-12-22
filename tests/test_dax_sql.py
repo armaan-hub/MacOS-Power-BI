@@ -1266,7 +1266,9 @@ def test_group_by_refusals_have_stable_reasons(gb_case: EngineCase) -> None:
         column_meta=case.meta,
     )
     assert isinstance(other, Refusal)
-    assert gb(case, "SUM(t[v])", "cat", ctx=('t[cat] = "A"',)).reason == REASON_SLICER_SAME_COLUMN
+    # UX11.5: a slicer on the grouped column only chooses rows (it was refused before)
+    everything = gb(case, "SUM(t[v])", "cat")
+    assert gb(case, "SUM(t[v])", "cat", ctx=('t[cat] = "A"',)) == [row for row in everything if row[0].casefold() == "a"]
 
 
 def test_group_by_own_filter_on_another_column_is_the_engine_value_per_group(gb_case: EngineCase) -> None:

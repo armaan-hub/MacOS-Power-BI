@@ -34,6 +34,7 @@ from analytics_studio.store.dax_whitelist import (
     ITERATOR_FUNCTIONS,
     MAX_PREDICATES,
     REASON_CAP_PREDICATES,
+    REASON_SLICER_SAME_COLUMN,
     _canonical_type,
     REASON_IN_FOLD_EQ_MIX,
     REASON_ITERATOR_RISKY_ZERO_NAN,
@@ -1634,7 +1635,7 @@ def _plan_parts(
         for row in row_parts:
             if (row.table.casefold(), row.column.casefold()) in own_columns or any(
                     kind == "all" or col == row.column.casefold() for kind, col in clears):
-                return Refusal(f"the formula filters or clears {row.column}, which this filter also uses")
+                return Refusal(REASON_SLICER_SAME_COLUMN)
         # a slicer on the field the chart is grouped by only chooses rows too (not when the formula uses the column)
         blocked = {(t.casefold(), c.casefold()) for t, c in blocked_columns} - set(own_columns)
         on_group: list[Any] = []

@@ -1347,7 +1347,7 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
     blanks: list[str] = []
     for item in raw:
         kind, text = _filter_value(item)
-        if kind == "bad":
+        if kind == "bad" or (column_type == "text" and _decode_value(item)[0] in ("number", "other")):
             return None
         if kind == "blank" or (multi and text == ""):
             token = str(item)[len(_TOKEN_PREFIX):] if str(item).startswith(_TOKEN_PREFIX) else ""
