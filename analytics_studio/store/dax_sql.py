@@ -2237,6 +2237,9 @@ def _multi_group_sql(resolved: list[tuple[Any, str | None]], overrides: Mapping[
     folded members, the key its JSON text. Spellings are looked up from the whole column by the caller."""
     members = []
     for index, (column, grain) in enumerate(resolved):
+        if grain == "raw":
+            members.append(f"c{index} := {quote_identifier(column.column)}")
+            continue
         expr = _group_key_sql(quote_identifier(column.column), column.col_type, STORE_ORDER_COLUMN, overrides)[0]
         if grain and grain != "day":
             expr = f"CAST(date_trunc('{grain}', {expr}) AS DATE)"
@@ -2310,9 +2313,10 @@ def plan_group_by(
         resolved = probe.resolve(("reference", item[0], item[1]))
         if isinstance(resolved, Refusal):
             return resolved
-        if resolved.col_type not in ("text", "date", "boolean"):
+        # "raw": a map's Latitude / Longitude, grouped by the stored cell text (the in-memory path tells points apart so)
+        if resolved.col_type not in ("text", "date", "boolean") and item[2] != "raw":
             return Refusal(REASON_GROUP_BY_TYPE)
-        if item[2] is not None and (resolved.col_type != "date" or item[2] not in GROUP_DATE_GRAINS):
+        if item[2] is not None and item[2] != "raw" and (resolved.col_type != "date" or item[2] not in GROUP_DATE_GRAINS):
             return Refusal(REASON_GROUP_BY_SHAPE)
         groups.append((resolved, item[2]))
     resolved_group = groups[0][0]

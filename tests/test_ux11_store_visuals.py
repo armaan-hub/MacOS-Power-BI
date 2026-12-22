@@ -181,3 +181,37 @@ def test_small_multiples_over_nine_and_a_combo(pair):
     combo = [("X-axis", "Region"), ("Column Y-axis", "Amount"), ("Line Y-axis", "Qty"), ("Small multiples", "Channel")]
     want, got = both(pair, "lineClusteredColumn", combo, lambda c: c.visualPanels("v"))
     assert got == want
+
+
+@pytest.mark.parametrize("wells", [
+    [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Product")],
+    [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Size", "Price"), ("Details", "Product"), ("Legend", "Channel")],
+    [("X-axis", "Qty"), ("Y-axis", "Amount")],
+])
+def test_scatter(pair, wells):
+    want, got = both(pair, "scatter", wells, lambda c: c.visualScatterData("v", False))
+    assert got == want and got
+    if len(wells) == 3 and wells[-1][0] == "Details":
+        sums = defaultdict(Decimal)
+        for row in pair[0]:
+            sums[row[COL["Product"]]] += Decimal(row[COL["Amount"]])
+        assert {p["label"]: p["y"] for p in got} == pytest.approx({k: float(v) for k, v in sums.items()})
+
+
+@pytest.mark.parametrize("extra", [[], [("Size", "Amount")], [("Size", "Amount"), ("Legend", "Channel")]])
+def test_map(pair, extra):
+    wells = [("Location", "City"), ("Latitude", "Lat"), ("Longitude", "Long")] + extra
+    want, got = both(pair, "map", wells, lambda c: c.visualMapData("v", False))
+    # the in-memory map adds Size as floats (drift in the 7th decimal); the store's exact sum is checked against Python
+    assert got and [{**p, "size": round(p["size"], 4)} for p in got] == [{**p, "size": round(p["size"], 4)} for p in want]
+    if extra == [("Size", "Amount")]:
+        sums = defaultdict(Decimal)
+        for row in pair[0]:
+            sums[row[COL["City"]]] += Decimal(row[COL["Amount"]])
+        assert {p["label"]: p["size"] for p in got} == {k: float(v) for k, v in sums.items()}
+
+
+def test_scatter_panels(pair):
+    wells = [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Product"), ("Small multiples", "Channel")]
+    want, got = both(pair, "scatter", wells, lambda c: c.visualPanels("v"))
+    assert got == want and len(got["panels"]) == 3

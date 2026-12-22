@@ -3121,6 +3121,7 @@ class StudioController(QObject):
     })
     _STORE_ROW_COUNT = "__row_count__"
     _STORE_PANELS = "|panels"
+    _STORE_POINT_TYPES = frozenset({"scatter", "map"})
     _STORE_GRID_TYPES = frozenset({"table", "matrix", "multiRowCard"})  # UX11.3: their totals are grains of their own
     _store_rows: dict[str, Any] | None = None  # set only while a builder runs on the store's grouped rows
 
@@ -3319,6 +3320,9 @@ class StudioController(QObject):
         fields = visual.get("fields", {})
         if vtype in self._STORE_GRID_TYPES or (vtype == "card" and len(fields.get("Fields", [])) > 1):
             return self._store_grid_spec(visual, visual_name, include_highlights)
+        if vtype in self._STORE_POINT_TYPES:
+            return self._store_points_spec(
+                visual, visual_name, include_highlights, str(value_well or "").endswith(self._STORE_PANELS))
         if vtype not in self._STORE_VISUAL_TYPES and vtype not in self._STORE_ROWS_TYPES:
             return None, f"{visual_name} cannot show a large table yet."
         if drill.has_drill_state(visual):  # UX6.6: the store groups a Date axis by Year or Month only
@@ -3586,6 +3590,67 @@ class StudioController(QObject):
             "measure_name": None, "include_highlights": include_highlights, "column_type": "text",
             "groups": grouped(groups_of), "values": tuple(values), "measure_aliases": tuple(measure_aliases.items()),
             "grains": tuple(grouped(grain) for grain in dict.fromkeys(grains)), "keep": keep,
+        }, ""
+
+    def _store_points_spec(
+        self, visual: dict[str, Any], visual_name: str, include_highlights: bool, panels: bool
+    ) -> tuple[dict[str, Any] | None, str]:
+        """UX11.3: a scatter groups by Details and Legend and sums X, Y and Size; a map groups by Location, Latitude,
+        Longitude and Legend and sums Size. The in-memory builders then draw one point per group."""
+        vtype = str(visual.get("type", ""))
+        fields = visual.get("fields", {})
+        if include_highlights:
+            return None, "Highlight interactions are not available on a large table yet."
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        table = self._store_table()
+        table_name = str(table.get("name", "")) if table else ""
+        elsewhere = f"{visual_name} refers to a table that large tables cannot show yet."
+        if table is None or bound_table_id != str(table.get("id") or table.get("source_id") or "") or not table_name:
+            return None, elsewhere
+        types = table.get("column_types", {})
+        bound = {
+            well: _visual_well_binding(fields.get(well, []), bound_table_id)
+            for well in ("X-axis", "Y-axis", "Size", "Details", "Legend", "Location", "Latitude", "Longitude")
+        }
+        if any(found and found[0] != bound_table_id for found in bound.values()):
+            return None, elsewhere
+        names = {well: found[1] if found else "" for well, found in bound.items()}
+        if vtype == "scatter":
+            needed, group_wells, value_wells = ("X-axis", "Y-axis"), ("Details", "Legend"), ("X-axis", "Y-axis", "Size")
+        else:
+            needed, group_wells, value_wells = (
+                ("Latitude", "Longitude"), ("Location", "Latitude", "Longitude", "Legend"), ("Size",))
+        if not all(names[well] for well in needed):
+            return None, ""
+        group_columns = list(dict.fromkeys(names[well] for well in group_wells if names[well]))
+        value_columns = list(dict.fromkeys(names[well] for well in value_wells if names[well]))
+        if panels:
+            panel = self._small_multiples_column(visual, bound_table_id)
+            if panel and panel not in group_columns:
+                group_columns.append(panel)
+        coordinates = {names["Latitude"], names["Longitude"]} if vtype == "map" else set()
+        route = self._dax_route()
+        for column in value_columns:
+            if column in group_columns or _visual_measure_name(column) or types.get(column) not in _NUMERIC_MODEL_COLUMN_TYPES:
+                return None, f"{visual_name}: large tables can only add up number columns here for now."
+        values = [(column, f"SUM({route._dax_column(table_name, column)})") for column in value_columns]
+        if not values:
+            values = [(self._STORE_ROW_COUNT, f"COUNTROWS({route._dax_name(table_name)})")]
+        if any(_visual_measure_name(column) for column in group_columns):
+            return None, f"{visual_name} cannot group by a measure."
+        if self._project_store is None:
+            return None, ""
+        context, refusal = self._store_filter_context(visual_name, include_highlights=include_highlights)
+        if refusal:
+            return None, refusal
+        return {
+            "visual_name": visual_name, "vtype": vtype, "table_name": table_name,
+            "value_well": "points" + (self._STORE_PANELS if panels else ""),
+            "column": "", "x_table_id": bound_table_id, "bound_table_id": bound_table_id, "context": context,
+            "measure_name": None, "include_highlights": include_highlights, "column_type": "text",
+            "groups": tuple(
+                (table_name, column, "raw" if column in coordinates else None) for column in group_columns),
+            "values": tuple(values), "measure_aliases": (),
         }, ""
 
     def _on_store_rows(
@@ -3967,7 +4032,8 @@ class StudioController(QObject):
         if visual is None:
             return ""
         title, vtype = str(visual.get("title", "")), str(visual.get("type", ""))
-        if vtype not in self._STORE_VISUAL_TYPES | self._STORE_ROWS_TYPES | self._STORE_GRID_TYPES:
+        known = self._STORE_VISUAL_TYPES | self._STORE_ROWS_TYPES | self._STORE_GRID_TYPES | self._STORE_POINT_TYPES
+        if vtype not in known:
             return f"A {vtype} visual cannot show a large table yet."
         measure_name = _visual_measure_name(field_name)
         if measure_name is not None:
@@ -3976,7 +4042,7 @@ class StudioController(QObject):
             route = self._dax_route()
             answer = self._route_store_measure(measure_name, budget_s=route.VALIDATE_BUDGET_S)
             return answer.message if isinstance(answer, route.RouteRefusal) else ""
-        if vtype in self._STORE_GRID_TYPES:  # UX11.3: what cannot be grouped or added up says so in the visual itself
+        if vtype in self._STORE_GRID_TYPES | self._STORE_POINT_TYPES:  # UX11.3: what cannot be grouped or added up says so in the visual itself
             return ""
         if vtype in self._STORE_ROWS_TYPES:  # UX11.2: a column is a value too, and a Legend (a pie's Details) groups with it
             if well_name in self._STORE_VALUE_WELLS or (vtype == "card" and well_name == "Fields"):
@@ -5745,7 +5811,8 @@ class StudioController(QObject):
         stored: dict[str, dict[str, Any]] = {}
         if self._store_rows is None and self._store_tables_loaded() and self._store_s1():
             combo = visual_type == "lineClusteredColumn"
-            for well in (("Column Y-axis", "Line Y-axis") if combo else ("Y-axis",)):
+            wells = ("Column Y-axis", "Line Y-axis") if combo else ("points",) if visual_type == "scatter" else ("Y-axis",)
+            for well in wells:
                 found = self._store_rows_for(visual_name, value_well=well + self._STORE_PANELS)
                 if found is None:
                     return none
@@ -5792,6 +5859,7 @@ class StudioController(QObject):
         for key in keys[:_SMALL_MULTIPLE_MAX_PANELS]:
             label = _report_cell_text(values[key]) or BLANK_MEMBER_LABEL
             if visual_type == "scatter":  # UX6.2: a scatter panel draws the points of its own rows
+                only(first_well, key)
                 points = self._scatter_data(visual_name, small_value=key)
                 panels.append({"label": label, "series": [], "scatterPoints": [dict(item) for item in points]})
                 continue
@@ -6172,7 +6240,9 @@ class StudioController(QObject):
     def visualMapData(
         self, visual_name: str, include_highlights: bool = False
     ) -> list[dict[str, object]]:  # noqa: N802
-        if self._store_tables_loaded():
+        if self._store_rows is None and self._store_tables_loaded():
+            if self._store_s1() and not include_highlights:
+                return self._on_store_rows(visual_name, lambda: self.visualMapData(visual_name), [], value_well="points")
             self._notice_silent_refusal("Report visual data")
             return []
         page = self._active_page()
@@ -6416,6 +6486,8 @@ class StudioController(QObject):
         self, visual_name: str, include_highlights: bool = False
     ) -> list[dict[str, object]]:  # noqa: N802
         if self._store_tables_loaded():
+            if self._store_s1() and not include_highlights:
+                return self._on_store_rows(visual_name, lambda: self._scatter_data(visual_name), [], value_well="points")
             self._notice_silent_refusal("Report visual data")
             return []
         return self._scatter_data(visual_name, include_highlights=include_highlights)

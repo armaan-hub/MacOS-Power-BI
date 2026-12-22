@@ -1086,10 +1086,10 @@ def route_rows(
                 )
         column_types = dict(model_table.get("column_types", {}))
         spellings: list[dict[str, str] | None] = []
-        for _table, column, _grain in items:
+        for _table, column, grain in items:
             spellings.append(
                 dict(reader.execute(dax_sql.group_dictionary_sql(physical, column)))
-                if column_types.get(column, "text") == "text" else None
+                if column_types.get(column, "text") == "text" and grain != "raw" else None
             )
         rows = []
         for key, found in itertools.islice(merged.items(), keep):
