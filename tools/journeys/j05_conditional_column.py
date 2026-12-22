@@ -51,7 +51,7 @@ def run(d, ctx) -> None:
         ctx.shot(DIALOG)
 
     with ctx.step("clause_labels_contrast"):
-        text = common.text_of(d, DIALOG)
+        text = common.text_of(d, DIALOG, contrast=True)
         ratio = common.contrast_of(text, '"Then"')
         ctx.check(ratio is not None and ratio >= 4.5, f"the Then label contrast is {ratio}:1 (need 4.5:1)")
         ctx.shot(DIALOG)

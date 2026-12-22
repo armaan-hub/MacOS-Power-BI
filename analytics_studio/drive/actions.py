@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CONTROLLER_CALLS = ("add_field_to_well", "set_visual_type", "add_blank_visual")
 ACTION_TIMEOUT_S = 30.0
 WAIT_TIMEOUT_S = 10.0
-IDLE_QUIET_MS = 300
+IDLE_QUIET_MS = 100  # UX12.1: was 300; the busy sources in server.py make the shorter tail safe
 KEY_NAMES = {
     "enter": "Key_Return", "return": "Key_Return", "escape": "Key_Escape", "esc": "Key_Escape", "tab": "Key_Tab",
     "backtab": "Key_Backtab", "backspace": "Key_Backspace", "delete": "Key_Delete", "space": "Key_Space",
@@ -111,10 +111,11 @@ def perform(ctx, finish: Callable, inject: Callable[[], None], label: str, extra
 
     before = ctx.window_ids()
     before_top = ctx.window_ids(popups=False)
-    state = {"injected": False, "error": None, "done": False}
+    state = {"injected": False, "error": None, "done": False, "started": None}
     deadline = time.monotonic() + ACTION_TIMEOUT_S
 
     def run_inject() -> None:
+        state["started"] = time.monotonic()
         try:
             inject()
         except Exception as exc:
@@ -141,7 +142,9 @@ def perform(ctx, finish: Callable, inject: Callable[[], None], label: str, extra
         state["done"] = True
         poll.stop()
         result = {"action": label, "focus": focus_description(ctx), "opened": opened, "closed": closed,
-                  "idle": bool(idle and not timed_out and state["injected"]), "via": "ui"}
+                  "idle": bool(idle and not timed_out and state["injected"]), "via": "ui",
+                  # UX12.1: the app's own time, from the injected input to its last activity (the quiet tail is not counted)
+                  "busy_s": round(max(0.0, ctx._last_busy - state["started"]), 3) if state["started"] else 0.0}
         if extra:
             result.update(extra)
         if state["error"]:
@@ -184,7 +187,7 @@ def cmd_snapshot(ctx, args: dict, finish: Callable) -> None:
     from analytics_studio.drive import snapshot as snap
 
     result = snap.snapshot(scope=args.get("scope"), findings=args.get("findings", True), all=bool(args.get("all")),
-                           as_json=bool(args.get("json")))
+                           as_json=bool(args.get("json")), contrast=bool(args.get("contrast", True)))
     finish(result)
 
 

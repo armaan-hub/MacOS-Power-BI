@@ -69,7 +69,8 @@ def _editable_widget_types():
 
 
 class _Builder:
-    def __init__(self, include_hidden: bool, findings: bool) -> None:
+    def __init__(self, include_hidden: bool, findings: bool, contrast: bool = True) -> None:
+        self.contrast_on = contrast  # False: no window grab and no measured colours (UX12.1)
         self.include_hidden = include_hidden
         self.findings_on = findings
         self.findings: list[dict[str, Any]] = []
@@ -89,6 +90,8 @@ class _Builder:
         return self._images[key]
 
     def _contrast(self, top, rect, text: str):
+        if not self.contrast_on:
+            return None
         from PySide6.QtCore import QRect
 
         image, dpr = self._image(top)
@@ -584,10 +587,11 @@ def render_text(nodes: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def snapshot(scope: str | None = None, findings: bool = True, all: bool = False, as_json: bool = False) -> dict:
+def snapshot(scope: str | None = None, findings: bool = True, all: bool = False, as_json: bool = False,
+             contrast: bool = True) -> dict:
     """Return {"text", "findings", "counts", "nodes", "tree"?} for every visible window, or for one scope."""
     target = locators.resolve(scope) if scope else None
-    builder = _Builder(include_hidden=all, findings=findings)
+    builder = _Builder(include_hidden=all, findings=findings, contrast=contrast)
     if target is not None:
         tops = [target.window]
         here = f"window[{locators.window_names(target.window)[0]}]"

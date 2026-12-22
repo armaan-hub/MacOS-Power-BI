@@ -171,8 +171,8 @@ class StudioDriver:
         return reply.get("result")
 
     def snapshot(self, scope: str | None = None, all: bool = False, findings: bool = True,
-                 json: bool = False) -> dict[str, Any]:
-        return self.request("snapshot", scope=scope, all=all, findings=findings, json=json)
+                 json: bool = False, contrast: bool = True) -> dict[str, Any]:
+        return self.request("snapshot", scope=scope, all=all, findings=findings, json=json, contrast=contrast)
 
     def click(self, locator: str, double: bool = False, button: str = "left",
               modifiers: list[str] | None = None, offset: tuple[int, int] | None = None) -> dict[str, Any]:

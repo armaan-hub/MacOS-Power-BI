@@ -18,8 +18,9 @@ def wait_cap(seconds: float) -> float:
     return max(seconds, GATE_WAIT_CAP_S) if os.environ.get("STUDIO_JOURNEY_GATE") else seconds
 
 
-def text_of(d: StudioDriver, scope: str | None = None) -> str:
-    return d.snapshot(scope=scope)["text"]
+def text_of(d: StudioDriver, scope: str | None = None, contrast: bool = False) -> str:
+    """The snapshot text. contrast=True adds the measured "N:1 fg.. bg.." of each text (slower: it grabs the window)."""
+    return d.snapshot(scope=scope, contrast=contrast)["text"]
 
 
 def row_state(text: str, label: str) -> str | None:

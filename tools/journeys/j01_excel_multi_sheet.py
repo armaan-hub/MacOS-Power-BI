@@ -35,7 +35,7 @@ def run(d, ctx) -> None:
     for sheet in SHEET_COLUMNS:
         with ctx.step(f"navigator_preview_{sheet.lower()}"):
             d.click(f"{BOOK_ITEM}/{sheet}")
-            label = common.line_with(common.text_of(d, "window=Navigator"), "rows total") or ""
+            label = common.line_with(common.text_of(d, "window=Navigator", contrast=True), "rows total") or ""
             want = f"{len(SHEET_COLUMNS[sheet])} columns"
             match = re.search(r"(\d+) rows total", label)
             rows = int(match.group(1)) if match else -1
@@ -44,7 +44,7 @@ def run(d, ctx) -> None:
 
     with ctx.step("navigator_text_contrast"):
         d.click(f"{BOOK_ITEM}/Sales")
-        ratio = common.contrast_of(common.text_of(d, "window=Navigator"), "rows total")
+        ratio = common.contrast_of(common.text_of(d, "window=Navigator", contrast=True), "rows total")
         ctx.check(ratio is not None and ratio >= 4.5, f"navigator count text contrast {ratio}:1 (need 4.5:1)")
 
     with ctx.step("navigator_three_ticked"):

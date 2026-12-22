@@ -20,6 +20,8 @@ from analytics_studio.drive import actions
 from analytics_studio.drive.locators import LocatorError
 
 NEW_LOG_LIMIT = 100
+BLOCKED_GAP_S = 0.1  # UX12.1: ticks are 20 ms apart; a longer gap means the window thread was blocked
+DEBOUNCE_QML = ("tooltipDelay",)  # QML one-shot timers as long as the quiet tail or longer, by objectName
 QT_LEVELS = {"QtDebugMsg": "debug", "QtInfoMsg": "info", "QtWarningMsg": "warning", "QtCriticalMsg": "error",
              "QtFatalMsg": "critical"}
 
@@ -84,6 +86,7 @@ class DriveServer:
         self.file_queue: list[str] = []
         self.last_call_result = None
         self._last_busy = time.monotonic()
+        self._last_tick = time.monotonic()
         self._current: object | None = None
         self._queue: deque = deque()
         self._buffers: dict[int, bytearray] = {}
@@ -175,24 +178,48 @@ class DriveServer:
 
     # ------------------------------------------------------------ idle
     def _tick_busy(self) -> None:
-        busy = bool(getattr(self.controller, "reportBusy", False))
+        now = time.monotonic()
+        busy = now - self._last_tick > BLOCKED_GAP_S  # the thread was blocked until just now
+        self._last_tick = now
+        busy = busy or bool(getattr(self.controller, "reportBusy", False))
+        busy = busy or bool(getattr(self.controller, "storeCalculating", 0))  # queued or running large-table requests
         busy = busy or any(pool.activeThreadCount() for pool in self._pools)
+        busy = busy or self._debounce_pending()
         if busy:
             self._last_busy = time.monotonic()
+
+    def _debounce_pending(self) -> bool:
+        """A one-shot UI delay that will change the screen (the hover tooltip, the M editor's preview) is still running."""
+        window = getattr(self, "window", None)
+        if window is not None:
+            if not hasattr(self, "_debounces"):
+                from PySide6.QtCore import QObject
+
+                self._debounces = [t for t in (window.findChild(QObject, name) for name in DEBOUNCE_QML) if t is not None]
+            if any(timer.property("running") for timer in self._debounces):
+                return True
+        app = getattr(self, "app", None)
+        if app is None or not hasattr(app, "activeModalWidget"):
+            return False
+        timer = getattr(app.activeModalWidget(), "_evaluation_timer", None)
+        return timer is not None and timer.isActive()
 
     def touch(self) -> None:
         self._last_busy = time.monotonic()
 
     def is_idle(self, quiet_ms: int) -> bool:
+        if time.monotonic() - self._last_tick > BLOCKED_GAP_S:
+            return False  # blocked, and the tick that would say so has not run yet
         return time.monotonic() - self._last_busy >= quiet_ms / 1000.0
 
     def observed_for_idle(self) -> list[str]:
         return [
             "Qt events delivered to any object (application event filter; timer events excluded)",
-            "controller.reportBusy",
+            "controller.reportBusy and controller.storeCalculating (large-table requests)",
+            f"a gap over {BLOCKED_GAP_S:g} s between ticks (blocked window thread); tooltip and M preview delays",
             "QThreadPool.globalInstance() activeThreadCount (controller store jobs)",
             "measure route-request pool (controller._store_requests._pool), when present",
-            "NOT observed: DuckDB/ProjectStore internal threads, QTimer-only delays, native file dialogs",
+            "NOT observed: DuckDB/ProjectStore internal threads, other QTimer-only delays, native file dialogs",
         ]
 
     # ------------------------------------------------------------ windows (used by actions)

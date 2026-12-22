@@ -74,7 +74,7 @@ def run(d, ctx) -> None:
                   f"the error does not give a line and a column: {line[:160]!r}")
 
     with ctx.step("bad_formula_colour"):
-        colour = common.fg_of(common.text_of(d, "name=customColumnSyntaxStatus"))
+        colour = common.fg_of(common.text_of(d, "name=customColumnSyntaxStatus", contrast=True))
         ctx.check(is_red(colour), f"the error text colour is {colour}, not an error colour")
 
     with ctx.step("add_disabled_with_reason"):
