@@ -2,7 +2,7 @@
 
 Run: `QT_QPA_PLATFORM=offscreen PYTHONPATH=. python3 tools/daily_journeys.py --jobs 3 --out <dir>` (`--only D01,D07`, `--palettes light,dark`,
 `--app <.app>` for the frozen app). One fresh app process per journey, offscreen, 180 s watchdog, one PNG per checked screen in `<out>/<Dnn>_<step>.png`,
-`<out>/report.json`. Last line: `DAILY JOURNEYS: core-43 a/43 (x %); core-58 b/58 (y %); user-12 c/12; core-N d/70 (z %) PASS, f FAIL, out <dir>` (core-43 = D01-D43, the number every earlier stage was measured by; core-58 = D01-D58, the UX8 set; user-12 = D59-D70, the user journeys of UX9.1; core-N = every `D` id, 70 from UX9.1; on an `--only` run the denominators are the ids that ran; the feature aliases F01, F02 are counted apart). `report.json` holds `{"summary": {core_43, core_58, user_12, core_n}, "rows": [...]}`. The percent is the result, not a gate (exit 0).
+`<out>/report.json`. Last line: `DAILY JOURNEYS: core-43 a/43 (x %); core-58 b/58 (y %); user-12 c/12; new-12 e/12; core-N d/82 (z %) PASS, f FAIL, out <dir>` (core-43 = D01-D43, the number every earlier stage was measured by; core-58 = D01-D58, the UX8 set; user-12 = D59-D70, the user journeys of UX9.1; new-12 = D71-D82, the user journeys of UX10.1; core-N = every `D` id, 82 from UX10.1; on an `--only` run the denominators are the ids that ran; the feature aliases F01, F02 are counted apart). `report.json` holds `{"summary": {core_43, core_58, user_12, new_12, core_n}, "rows": [...]}`. The percent is the result, not a gate (exit 0).
 
 Rules: every expected value is computed in plain Python from the synthetic rows the journey wrote (`tools/daily/data.py`), never read from the app.
 No pixel baselines, no `--accept`. A journey the driver cannot drive fails with `driver gap: <what>` (an OPEN_ITEMS row `J-Dnn`); a journey whose flow
@@ -96,3 +96,25 @@ Data rules: dot decimals, no all-empty column, `yyyy-mm-dd` dates, no ties in a 
 Run: `QT_QPA_PLATFORM=offscreen PYTHONPATH=. python3 tools/daily_journeys.py --only D59,D60,D61,D62,D63,D64,D65,D66,D67,D68,D69,D70 --jobs 3 --out <dir>`
 (UX9.1 result on that subset: `DAILY JOURNEYS: core-43 0/0 (0 %); core-58 0/0 (0 %); user-12 8/12; core-N 8/12 (66.7 %) PASS, 4 FAIL`).
 How the driver selects a Power Query column after the first: click a cell of the first column, then the Right arrow key (a click on a column header opens its sort / filter popup, which takes the next click).
+
+## User journeys D71-D82 (UX10.1)
+
+Data: `tools/daily/user_data2.py`; expected values: `tools/daily/user_expect2.py` (committed before the first run, 46f761cb). A FAIL row has `not_reached` in report.json.
+
+| id | area | job | result 2026-12-22 |
+|---|---|---|---|
+| D71 | clean | Split column, conditional column, Group By with two aggregations | PASS |
+| D72 | clean | Unpivot Other Columns; Remove Columns + Pivot Column (Sum); matrix | PASS |
+| D73 | clean | Replace Errors with 0, Remove Errors, card sum | PASS |
+| D74 | model | Star model, two measures, chart, slicer, matrix across two related tables | FAIL: missing feature |
+| D75 | model | Bridge table with a Both relationship: balance per person | FAIL: missing feature |
+| D76 | model | Role-playing date with USERELATIONSHIP | PASS |
+| D77 | model | Date table, year to date and last year | PASS |
+| D78 | report | Sort by column, title, colour rule, theme, save and reopen | PASS |
+| D79 | report | Drill down and up, export the chart's data | FAIL: missing feature (Export data) |
+| D80 | report | Delete a chart, undo and redo | FAIL: missing feature (Undo) |
+| D81 | model | Rename fields that visuals use | FAIL: missing feature (Rename in the Data pane) |
+| D82 | report | 100,000 rows: card, chart, slicer, page filter, timed | FAIL: missing feature (card on a large table) |
+
+Run: `QT_QPA_PLATFORM=offscreen PYTHONPATH=. python3 tools/daily_journeys.py --only D71,D72,D73,D74,D75,D76,D77,D78,D79,D80,D81,D82 --jobs 3 --out <dir>`
+(UX10.1 result on that subset: `new-12 6/12; core-N 6/12 (50 %) PASS, 6 FAIL`).
