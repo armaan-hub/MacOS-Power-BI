@@ -105,6 +105,8 @@ CLASSIFIED: dict[str, str] = {
     "_field_has_numbers": "housekeeping",  # UX11.2: Sum or Count for a dropped field, by the column type
     "visualShapeMapData": "refuse",
     "visualPanels": "housekeeping",  # UX11.3: the panels of a large table come from the store's grouped rows
+    "_store_refusal_words": "housekeeping",  # UX11.3: an empty table or matrix says why in the card
+    "visualErrorMessage": "housekeeping",  # UX11.3: the words of a request refused while it is set up
     "_visual_table_data_core": "refuse",
     "visualTableTotals": "refuse",
 }
@@ -281,6 +283,8 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "visualScatterData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualShapeMapData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualPanels": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_store_refusal_words": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "visualErrorMessage": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_visual_table_data_core": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualTableTotals": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
 }
