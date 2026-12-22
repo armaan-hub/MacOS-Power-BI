@@ -39,6 +39,12 @@ CITIES = [("Ashport", "51.50", "-0.12"), ("Brookmere", "48.85", "2.35"), ("Cliff
           ("Elmcross", "52.52", "13.40"), ("Fairholt", "59.33", "18.07"), ("Glenrock", "55.75", "37.62"), ("Hillford", "30.04", "31.24")]
 MEASURE = "__dax_measure__:Total"
 LIMIT_S = 120.0
+# OI-179: the cases the large table refuses with a sentence today. A REFUSED case outside this list fails the run.
+EXPECTED_REFUSED = frozenset({
+    "matrix_distinct", "date_one_year", "drill_next", "drill_expand", "drill_click_2024", "filter_text_is_not",
+    "filter_text_contains", "filter_decimal_over", "filter_date_range", "filter_blank_number", "filter_blank_text",
+    "filter_or", "filter_top_n", "slicer_own_field",
+})
 
 
 def rows() -> list[list[str]]:
@@ -523,7 +529,10 @@ def main(argv: list[str] | None = None) -> int:
     (out / "report.json").write_text(json.dumps({"counts": counts, "cases": len(selected), "rows": report}, indent=2), encoding="utf-8")
     print(f"REFERENCE-WRONG rows: {counts['REFERENCE-WRONG']}")
     print(line)
-    return 1 if counts["CRASH"] else 0
+    newly = [r["id"] for r in report if r["verdict"] == "REFUSED" and r["id"] not in EXPECTED_REFUSED]
+    if newly:
+        print(f"NEWLY REFUSED (not in EXPECTED_REFUSED): {', '.join(newly)}")
+    return 1 if counts["CRASH"] or newly else 0
 
 
 if __name__ == "__main__":
