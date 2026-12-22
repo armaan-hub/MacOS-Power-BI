@@ -411,3 +411,16 @@ def test_a_second_key_in_the_small_table_refuses_after_reopen(made):
     text = again._store_refusal_note()
     assert "customers[CustomerID]" in text and "more than once" in text, (text, again.statusMessage)
     again._close_project_store()
+
+
+def test_the_small_tables_only_sentence_is_cleared_once_the_setup_is_served(made):
+    app, controller, _work = made
+    add(controller, "matrix", "m", [("Rows", "customers", "Segment")])
+    pump(app, controller, lambda c: c.visualMatrixData("m"))
+    add(controller, "matrix", "n", [])
+    controller._set_status("m uses only small tables, which cannot be shown beside a large table yet.")
+    controller.selectVisual("m")
+    controller.selectTable(table_source(controller, "sales"))
+    controller.add_field_to_well("Values", "Amount")
+    assert matrix(app, controller)
+    assert "only small tables" not in controller.statusMessage, controller.statusMessage

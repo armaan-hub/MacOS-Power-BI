@@ -3591,6 +3591,10 @@ class StudioController(QObject):
         refusal = self._star_visual_refusal(visual)
         if refusal:
             return None, refusal
+        # a half-built setup was refused in the status bar: it is served now, so that sentence is no longer true
+        title = str(visual.get("title", ""))
+        if any(part in self.statusMessage for part in (f"{title} uses only small tables", f"{title} adds up a column of a small")):
+            self._set_status("")
         with self._star_view(visual):
             return self._store_visual_spec_of(visual, visual_name, include_highlights, value_well)
 
