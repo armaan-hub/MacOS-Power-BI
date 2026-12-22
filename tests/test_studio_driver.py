@@ -772,6 +772,7 @@ class TabAndWindowLocatorTest(unittest.TestCase):
 
     def test_click_offset_and_hover_reach_the_chosen_point(self) -> None:
         """UX8.2 A: click `offset` (x, y from the target's top-left) lands there; `hover` moves the mouse without a press."""
+        from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
         class Probe(QWidget):
@@ -796,6 +797,9 @@ class TabAndWindowLocatorTest(unittest.TestCase):
         layout.addWidget(probe)
         window.resize(300, 200)
         window.show()
+        window.raise_()  # windows left by earlier tests must not sit above this one (OI-097)
+        window.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowExposed(window))
         app.processEvents()
         try:
             reply = _run_action(app, "click", {"locator": "name=offsetProbe", "offset": [17, 23]})
@@ -804,6 +808,10 @@ class TabAndWindowLocatorTest(unittest.TestCase):
             self.assertEqual(reply["result"]["offset"], [17, 23])
             reply = _run_action(app, "hover", {"locator": "name=offsetProbe", "offset": [40, 50]})
             self.assertTrue(reply["ok"], reply)
+            for _ in range(100):  # wait for the move to arrive, not for a fixed time
+                if (40, 50) in probe.moves:
+                    break
+                QTest.qWait(20)
             self.assertEqual(probe.moves[-1], (40, 50))
             self.assertEqual(probe.clicks, [(17, 23)])  # a hover presses nothing
             _run_action(app, "click", {"locator": "name=offsetProbe"})  # no offset: still the centre
