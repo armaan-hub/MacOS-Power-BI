@@ -1948,6 +1948,22 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.SaveAs]; onActivated: mainWindow.runCommand("project.saveAs") }
     Shortcut { sequences: [StandardKey.Quit]; onActivated: studioController.executeCommand("quit") }
 
+    // UX10.5: report Undo / Redo. Report view only; a focused text field keeps its own undo.
+    readonly property bool reportUndoReachable: mainWindow.studioController.currentView === "Report"
+    readonly property bool textFieldFocused: mainWindow.activeFocusItem instanceof TextInput || mainWindow.activeFocusItem instanceof TextEdit
+    Shortcut {
+        sequences: [StandardKey.Undo]
+        enabled: mainWindow.reportUndoReachable && !mainWindow.textFieldFocused
+        onActivated: mainWindow.studioController.undo()
+        onActivatedAmbiguously: mainWindow.studioController.undo()
+    }
+    Shortcut {
+        sequences: [StandardKey.Redo, "Ctrl+Y"]
+        enabled: mainWindow.reportUndoReachable && !mainWindow.textFieldFocused
+        onActivated: mainWindow.studioController.redo()
+        onActivatedAmbiguously: mainWindow.studioController.redo()  // Ctrl+Y is also StandardKey.Redo on some platforms
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -1964,6 +1980,48 @@ ApplicationWindow {
                 anchors.leftMargin: 12
                 anchors.rightMargin: 9
                 spacing: 0
+                // UX10.5: Undo / Redo, always in reach at the top
+                Repeater {
+                    model: [
+                        { name: "undoButton", label: "Undo", nothing: "Nothing to undo" },
+                        { name: "redoButton", label: "Redo", nothing: "Nothing to redo" }
+                    ]
+                    delegate: Item {
+                        id: historySlot
+                        required property var modelData
+                        Layout.preferredWidth: historyButton.implicitWidth + 2
+                        Layout.fillHeight: true
+                        HoverHandler { id: historyHover }  // a disabled button gets no hover of its own
+                        ToolTip.visible: historyHover.hovered
+                        ToolTip.text: historyButton.enabled ? modelData.label : historyButton.disabledReason
+                        Button {
+                            id: historyButton
+                            objectName: historySlot.modelData.name
+                            anchors.centerIn: parent
+                            height: 22
+                            padding: 4
+                            leftPadding: 7
+                            rightPadding: 7
+                            focusPolicy: Qt.NoFocus
+                            property string disabledReason: !mainWindow.reportUndoReachable ? "Undo and Redo work in Report view."
+                                : historySlot.modelData.nothing
+                            enabled: mainWindow.reportUndoReachable
+                                && (historySlot.modelData.name === "undoButton" ? mainWindow.studioController.canUndo : mainWindow.studioController.canRedo)
+                            text: historySlot.modelData.label
+                            Accessible.name: text
+                            Accessible.description: enabled ? "" : disabledReason
+                            background: Rectangle { radius: 3; color: historyButton.hovered ? "#eef0f1" : "transparent" }
+                            contentItem: Text {
+                                text: historyButton.text
+                                verticalAlignment: Text.AlignVCenter
+                                color: historyButton.enabled ? "#263a49" : "#a9b0b6"
+                                font.pixelSize: ThemeTokens.smallSize
+                            }
+                            onClicked: historySlot.modelData.name === "undoButton"
+                                ? mainWindow.studioController.undo() : mainWindow.studioController.redo()
+                        }
+                    }
+                }
                 Repeater {
                     model: mainWindow.visibleRibbonTabs
                     delegate: Button {

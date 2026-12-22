@@ -311,3 +311,101 @@ def test_comparison_is_cheap_on_five_pages_of_twenty_visuals(tmp_path: Path) -> 
     changed = sorted(times)[len(times) // 2]
     print(f"undo comparison: unchanged {unchanged:.2f} ms, one visual changed {changed:.2f} ms")
     assert unchanged < 5 and changed < 5
+
+
+# ---- the real window: keys and buttons ----
+def _button(win, name: str):
+    item = win.find(name)
+    assert item is not None, f"no visible item {name}"
+    return item
+
+
+def _chord(win, standard=None, key=None, modifiers=None) -> None:
+    if standard is not None:
+        combo = QKeySequence.keyBindings(standard)[0][0]
+        key, modifiers = combo.key(), combo.keyboardModifiers()
+    QTest.keyClick(win.window, key, modifiers)
+    win.settle(0.4)
+
+
+def _shot(win, name: str) -> None:
+    from analytics_studio.drive.palettes import apply_simulated_palette
+
+    PNG_DIR.mkdir(parents=True, exist_ok=True)
+    for palette in ("dark", "light"):
+        if palette == "light":
+            win.app.setPalette(win.app.style().standardPalette())
+        apply_simulated_palette(win.app, palette)
+        win.settle(0.4)
+        assert win.window.grabWindow().save(str(PNG_DIR / f"ux10_5_{name}_{palette}.png"))
+
+
+def test_ui_keys_and_buttons_undo_and_redo(tmp_path: Path) -> None:
+    controller = _report_controller(tmp_path)
+    controller._reset_report_history()
+    win = ux6._Window(controller)
+    try:
+        win.window.resize(1280, 800)
+        win.settle(0.5)
+        undo, redo = _button(win, "undoButton"), _button(win, "redoButton")
+        assert not undo.property("enabled") and undo.property("disabledReason") == "Nothing to undo"
+        assert not redo.property("enabled") and redo.property("disabledReason") == "Nothing to redo"
+        for button in (undo, redo):
+            label = button.property("contentItem")
+            assert label.property("truncated") is False and label.width() >= label.implicitWidth()
+        _shot(win, "nothing_to_undo")
+        before = _doc(controller)
+        controller.selectVisual("by product")
+        win.settle(0.3)
+        win.key(Qt.Key.Key_Delete)
+        after = _doc(controller)
+        assert after != before and undo.property("enabled")
+        _chord(win, QKeySequence.StandardKey.Undo)
+        assert _doc(controller) == before and win.find("chartCard_by product") is not None
+        assert redo.property("enabled")
+        _shot(win, "undone")
+        _chord(win, QKeySequence.StandardKey.Redo)
+        assert _doc(controller) == after
+        _chord(win, QKeySequence.StandardKey.Undo)
+        _chord(win, key=Qt.Key.Key_Y, modifiers=Qt.KeyboardModifier.ControlModifier)
+        assert _doc(controller) == after
+        win.click("undoButton")
+        assert _doc(controller) == before
+        win.click("redoButton")
+        assert _doc(controller) == after
+    finally:
+        win.close()
+
+
+def test_ui_no_undo_in_data_or_model_view_in_a_dialog_or_while_typing(tmp_path: Path) -> None:
+    controller = _report_controller(tmp_path)
+    controller._reset_report_history()
+    controller.move_visual(_id(controller, "total"), 400, 320)
+    win = ux6._Window(controller)
+    try:
+        moved = _doc(controller)
+        for view in ("Data", "Model"):
+            controller.setCurrentView(view)
+            win.settle(0.5)
+            _chord(win, QKeySequence.StandardKey.Undo)
+            assert _doc(controller) == moved, f"Ctrl+Z acted in {view} view"
+            assert not _button(win, "undoButton").property("enabled")
+        controller.setCurrentView("Report")
+        win.settle(0.5)
+        dialog = win.window.findChild(QObject, "getDataDialog")
+        QMetaObject.invokeMethod(dialog, "open")
+        win.settle(0.8)
+        assert dialog.property("visible")
+        _chord(win, QKeySequence.StandardKey.Undo)
+        assert _doc(controller) == moved, "Ctrl+Z acted while a dialog was open"
+        QMetaObject.invokeMethod(dialog, "close")
+        win.settle(0.8)
+        field = win.find("reportFieldSearch")
+        assert field is not None, "no text field to type in"
+        win.click(field.objectName())
+        QTest.keyClick(win.window, "a")
+        win.settle(0.3)
+        _chord(win, QKeySequence.StandardKey.Undo)
+        assert _doc(controller) == moved, "Ctrl+Z in a focused text field undid a report change"
+    finally:
+        win.close()

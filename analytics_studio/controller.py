@@ -25343,7 +25343,8 @@ class StudioController(QObject):
             None,
             "Keyboard shortcuts",
             "New Project: ⌘N / Ctrl+N\nOpen Project: ⌘O / Ctrl+O\n"
-            "Save Project: ⌘S / Ctrl+S\nSave As: ⇧⌘S / Ctrl+Shift+S",
+            "Save Project: ⌘S / Ctrl+S\nSave As: ⇧⌘S / Ctrl+Shift+S\n"
+            "Undo (report): ⌘Z / Ctrl+Z\nRedo (report): ⌘Y / Ctrl+Y",
         )
 
     def show_project_format(self) -> None:
