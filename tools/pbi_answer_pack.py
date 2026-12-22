@@ -232,14 +232,9 @@ in
     Result = Table.AddColumn(Typed, "Fixed", each Currency.From([Value]))
 in
     Result"""),
-    "OI-051": _item(M, "negative_root.csv", ["New blank query, Advanced Editor, paste query_OI-051.m."],
-                    "Column X for all 5 rows: value, NaN, null or Error.", "tests/test_ux7_clean.py (Square Root refusal).",
-                    query=f"""let
-    Source = Table.PromoteHeaders(Csv.Document(File.Contents("{PACK}\\negative_root.csv"), [Delimiter = ",", Encoding = 65001])),
-    Typed = Table.TransformColumnTypes(Source, {{{{"X", type number}}}}, "en-US"),
-    Result = Table.TransformColumns(Typed, {{{{"X", Number.Sqrt, type number}}}})
-in
-    Result"""),
+    "OI-201": _ui("negative_root.csv", [_load("negative_root.csv"), "Power Query: set X to Decimal number, Transform > Scientific > Square Root, Close & Apply.",
+                                        "Card: Sum of X. Table: X. Column chart of X. Page filter X > 1."],
+                  "Card text, the NaN cell text, the chart, the filtered rows.", "the NaN refusal of visuals (controller._nan_visual_refusal)."),
     "OI-052": _ui("keys_left.csv keys_right.csv", [_load("keys_left.csv and keys_right.csv"), "Set both Key columns to Fixed decimal number; relate them.",
                                                     "Table: Name, Sum of Amount. Repeat with both keys as Percentage."],
                   "Relationship accepted or its error; the table rows (does 3.12346 match 3.12345?).", "analytics_studio/relationships.py refusal."),
