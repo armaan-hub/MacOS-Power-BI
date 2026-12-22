@@ -1571,3 +1571,6 @@ Source and frozen journeys: core-58 58/58, user-12 12/12, core-N 70/70; .dmg bui
 ## 13.271 UX10.1 User journeys D71-D82 (2026-12-22, iteration 583)
 core-58 58/58, user-12 12/12, new-12 6/12, core-N 76/82; FAIL D74 D75 D79 D80 D81 D82, all missing features; app fixes 0, expectation changes 1.
 No gate (tools, tests, docs). Open: J-D74, J-D75, J-D79 to J-D82, OI-148, OI-149.
+
+## 13.272 UX10.2 Report canvas and charts (2026-12-22, iteration 584)
+D79 PASS, OI-139, OI-140, OI-145 (most types), OI-128, OI-135 (a)(d); new-12 7/12, core-N 77/82; full gate PASS on the second run. Open: OI-150 to OI-154.

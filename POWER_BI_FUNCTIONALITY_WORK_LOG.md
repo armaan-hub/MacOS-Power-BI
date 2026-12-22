@@ -3598,3 +3598,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 
 - 2026-12-22 (UX9.8): the UX9 stage is closed: all 70 daily journeys pass on the source app and on the packaged app, a new installer (.dmg) was built, and a 12-step check list for a real Mac was written. Nothing was checked in Power BI.
 - 2026-12-22 (UX10.1): twelve new whole-job tests were written from the user's side; 6 pass. The other 6 stop on things the app does not have yet (export a chart's data, undo on the report, renaming a field, a card on a 100,000-row file, and two cases that combine columns from related tables). No app code changed.
+- 2026-12-22 (UX10.2): a visual's numbers can now be exported as a CSV file, the clicked bar or slice is outlined, Delete removes the selected visual after typing in a side box, and deleted pages drop out of synced slicers. Nothing was checked in Power BI.
