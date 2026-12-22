@@ -307,3 +307,13 @@ def test_oi083_keep_all_filters_carries_a_between_slicer_range(tmp_path: Path) -
     assert controller.drillThrough("chart", "North", target), controller.statusMessage
     want = sum(amount for region, qty, amount in rows if region == "North" and 2 <= qty <= 3)
     assert float(str(controller.visualCardData("amount")["value"]).replace(",", "")) == want, table
+
+
+def test_d81_rename_keeps_a_column_format_and_is_not_blocked_by_a_look_alike_table_name(tmp_path: Path) -> None:
+    controller = _app_controller(tmp_path)
+    product = _load(controller, tmp_path, "Product", "Code,Price", [("A", 1250)])
+    _load(controller, tmp_path, "lines", "Product,ProductID", [("A", "1")])  # names the other table only as a column
+    assert controller.setColumnFormat(product, "Price", "#,0.00"), controller.statusMessage
+    assert controller.renameField(product, "Price", "Cost"), controller.statusMessage
+    table = next(t for t in controller._project["model"]["tables"] if t["id"] == product)
+    assert table.get("column_formats") == {"Cost": "#,0.00"}, table

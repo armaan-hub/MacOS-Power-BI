@@ -18404,8 +18404,11 @@ class StudioController(QObject):
         for other in self._project.get("data_sources", []):
             if other.get("id") == source_id:
                 continue
-            reads = json.dumps({key: other.get(key) for key in ("query_definition", "transform_steps", "m_script")}, default=str)
-            if source_id in reads or (table_name and table_name in reads):
+            formulas = [
+                step.get(key) for step in other.get("transform_steps", []) for key in ("script", "formula", "expression") if step.get(key)
+            ]
+            reads = json.dumps([other.get("query_definition"), other.get("m_script"), formulas], default=str)
+            if source_id in reads or (table_name and re.search(rf"(?<!\w){re.escape(table_name)}(?!\w)", reads)):
                 raise ValueError(f"the query {other.get('query_name') or other.get('name')!r} reads this table.")
         steps = validate_steps([*source.get("transform_steps", []), {"op": "rename_column", "column": old, "new_name": new}])
         raw_candidate = self._raw_candidate_for_edit(source)
@@ -18420,6 +18423,9 @@ class StudioController(QObject):
         )
         next_project = deepcopy(self._project)
         field_rename.rename_column(next_project, table_id, table_name, old, new)
+        renamed_formats = next(
+            item for item in next_project["model"]["tables"] if str(item.get("id", "")) == table_id
+        ).get("column_formats")
         previous = self._project
         self._project = next_project
         done = False
@@ -18429,6 +18435,16 @@ class StudioController(QObject):
             if not done:
                 self._project = previous
         if done:
+            if renamed_formats and new in renamed_formats:  # the commit drops the format of a column name that went away
+                next(
+                    item for item in self._project["model"]["tables"] if str(item.get("id", "")) == table_id
+                ).setdefault("column_formats", {})[new] = renamed_formats[new]
+                self._table_model.replace_data(
+                    self._headers, self._rows, table_key=self._active_source_id,
+                    column_types=self._active_column_type_map(), column_formats=self._active_column_format_map(),
+                )
+                self._refresh_report()
+                self.stateChanged.emit()
             self._set_status(f"Renamed {old} to {new}")
         return done
 
