@@ -3418,7 +3418,17 @@ class StudioController(QObject):
             if any(c.get("operator") == _REPORT_FILTER_TOP_N for c in visual_filter.get("clauses", [])):
                 return [], "A Top N filter cannot be used on a large table yet."
             filters.append(visual_filter)
-        leaked = self._leaked_filter_column(filters)
+        # Only filters a project file can name are checked: the app's own (synced slicers, clicked values) name the wide copy.
+        state = self._drill_state()
+        source_id = state["source_page_id"] if state and state["carried"] else None
+        saved = [
+            *self._project.get("report", {}).get("filters", []),
+            *(page.get("filters", []) if page else []),
+            *next((p.get("filters", []) for p in self._project["report"]["pages"] if p.get("id") == source_id), []),
+            *(f for f in (page.get("visual_filters", []) if page else [])
+              if visual_name is not None and f.get("visual_name") == visual_name),
+        ]
+        leaked = self._leaked_filter_column([f for f in saved if isinstance(f, dict)])
         if leaked:
             return [], f"The filter on {leaked} cannot be used: the large table has no such column."
         visuals = [item for item in (page.get("visuals", []) if page else []) if isinstance(item, dict)]

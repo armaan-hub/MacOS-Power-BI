@@ -424,3 +424,41 @@ def test_the_small_tables_only_sentence_is_cleared_once_the_setup_is_served(made
     controller.add_field_to_well("Values", "Amount")
     assert matrix(app, controller)
     assert "only small tables" not in controller.statusMessage, controller.statusMessage
+
+
+def _channel_chart_on_new_page(controller) -> str:
+    controller.add_page()
+    add(controller, "column", "p2", [("X-axis", "sales", "Channel"), ("Y-axis", "sales", "Amount")])
+    return str(controller._active_page()["id"])
+
+
+def test_a_synced_slicer_on_the_small_table_filters_the_other_page(made):
+    app, controller, _work = made
+    second = _channel_chart_on_new_page(controller)
+    controller.setActivePage(0)
+    add(controller, "slicer", "s", [("Fields", "customers", "Country")])
+    pump(app, controller, lambda c: c.visualSeries("s"))
+    assert controller.setSlicerSync("s", second, True), controller.statusMessage
+    controller.toggle_cross_filter("s", "UK")
+    controller.setActivePage(1)
+    uk = lambda r: COUNTRY.get(r[0].casefold()) == "UK"
+    assert series(app, controller, "p2") == total_by(lambda r: r[1], uk), controller.statusMessage
+
+
+def test_keep_all_filters_drill_through_carries_a_related_selection(made):
+    app, controller, _work = made
+    controller.add_page()
+    second = str(controller._active_page()["id"])
+    controller.selectTable(table_source(controller, "sales"))
+    assert controller.addDrillThroughField("Channel"), controller.statusMessage
+    add(controller, "column", "p2", [("X-axis", "customers", "Segment"), ("Y-axis", "sales", "Amount")])
+    assert controller.activePageDrillThrough["keepAllFilters"]
+    controller.setActivePage(0)
+    add(controller, "column", "d", [("X-axis", "sales", "Channel"), ("Y-axis", "sales", "Amount")])
+    add(controller, "slicer", "s", [("Fields", "customers", "Country")])
+    pump(app, controller, lambda c: c.visualSeries("s"))
+    controller.toggle_cross_filter("s", "UK")
+    pump(app, controller, lambda c: c.visualSeries("d"))
+    assert controller.drillThrough("d", "Web", second), controller.statusMessage
+    uk_web = lambda r: COUNTRY.get(r[0].casefold()) == "UK" and r[1] == "Web"
+    assert series(app, controller, "p2") == total_by(by_segment, uk_web), controller.statusMessage
