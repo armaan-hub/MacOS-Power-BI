@@ -13,6 +13,8 @@ import dataclasses
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, DecimalException
 import itertools
+import functools
+from analytics_studio.power_query_values import NAN_CELL
 import json
 import logging
 import math
@@ -2715,6 +2717,21 @@ def _import_rules_entry(rules: int) -> dict[str, int]:
     """The ``import_rules`` key a record carries: only a table imported under rules 2 or later writes it."""
     return {"import_rules": int(rules)} if rules and int(rules) >= IMPORT_RULES_CURRENT else {}
 
+def _refused_on_nan(function: Callable[..., Any]) -> Callable[..., Any]:
+    """OI-051: a visual that meets a NaN cell says so in words and shows no number (how Power BI draws it is not measured)."""
+    listed = str(function.__annotations__.get("return", "")).startswith("list")
+
+    @functools.wraps(function)
+    def guarded(self: Any, title: str, *args: Any, **kwargs: Any) -> Any:
+        message = self._nan_visual_refusal(title)
+        if not message:
+            return function(self, title, *args, **kwargs)
+        self._notice_silent_message(message)
+        return [] if listed else {"value": "", "columns": [], "rows": [], "has_value": False, "error": message}
+
+    return guarded
+
+
 class StudioController(QObject):
     """Owns application state and exposes deliberate, synchronous QML APIs."""
 
@@ -3492,6 +3509,32 @@ class StudioController(QObject):
         if isinstance(context, route.RouteRefusal):
             return (), context.message
         return context, ""
+
+    def _nan_visual_refusal(self, title: str) -> str:
+        """The sentence when a column this visual, its filters or its measures read holds a NaN cell, else empty."""
+        if self._store_tables_loaded() or not any(
+            step.get("function") == "number_sqrt"
+            for source in self._project.get("data_sources", []) for step in source.get("transform_steps", [])
+        ):
+            return ""
+        page = self._active_page() or {}
+        visual = next((v for v in page.get("visuals", []) if v.get("title") == title), None)
+        if visual is None:
+            return ""
+        used = json.dumps([
+            visual.get("fields", {}), page.get("filters", []),
+            [f for f in page.get("visual_filters", []) if f.get("visual_name") == title],
+            self._project.get("report", {}).get("filters", []),
+        ], default=str)
+        for measure in self._project.get("model", {}).get("measures", []):
+            if f"__dax_measure__:{measure.get('name')}" in used:
+                used += str(measure.get("expression", ""))
+        for table in self._measure_table_context():
+            for column in table["headers"]:
+                if (f'"{column}"' in used or f"[{column}]" in used) and any(row.get(column) is NAN_CELL for row in table["rows"]):
+                    return (f"{title}: column {column} holds NaN (Square Root of a negative number). "
+                            "How NaN is added up, filtered or drawn is not measured yet, so no number is shown.")
+        return ""
 
     def _store_visual_deadline(self) -> float:
         """One deadline for the visuals of one page refresh: visuals asked for back to back share it."""
@@ -6127,6 +6170,7 @@ class StudioController(QObject):
         return [dict(item) for item in series]
 
     @Slot(str, result="QVariantList")
+    @_refused_on_nan
     def visualSeries(self, visual_name: str) -> list[dict[str, object]]:
         series = self._generate_dynamic_visual_series(visual_name)
         return [dict(item) for item in series]
@@ -6371,6 +6415,7 @@ class StudioController(QObject):
         return ""
 
     @Slot(str, result="QVariantList")
+    @_refused_on_nan
     def visualLineSeries(self, visual_name: str) -> list[dict[str, object]]:  # noqa: N802
         series = self._generate_dynamic_visual_series(
             visual_name, value_well="Line Y-axis"
@@ -6378,6 +6423,7 @@ class StudioController(QObject):
         return [dict(item) for item in series]
 
     @Slot(str, result="QVariantList")
+    @_refused_on_nan
     def visualLineHighlightSeries(self, visual_name: str) -> list[dict[str, object]]:  # noqa: N802
         if not self.visualHighlightSeries(visual_name):
             return []
@@ -6387,6 +6433,7 @@ class StudioController(QObject):
         return [dict(item) for item in series]
 
     @Slot(str, bool, result="QVariantMap")
+    @_refused_on_nan
     def visualGaugeData(
         self, visual_name: str, include_highlights: bool = False
     ) -> dict[str, object]:  # noqa: N802
@@ -6490,6 +6537,7 @@ class StudioController(QObject):
         return result
 
     @Slot(str, result="QVariantMap")
+    @_refused_on_nan
     def visualGaugeHighlightData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
         page = self._active_page()
         target = next((
@@ -6512,6 +6560,7 @@ class StudioController(QObject):
         return self.visualGaugeData(visual_name, True)
 
     @Slot(str, bool, result="QVariantMap")
+    @_refused_on_nan
     def visualKpiData(
         self, visual_name: str, include_highlights: bool = False
     ) -> dict[str, object]:  # noqa: N802
@@ -6598,6 +6647,7 @@ class StudioController(QObject):
         return result
 
     @Slot(str, bool, result="QVariantList")
+    @_refused_on_nan
     def visualMapData(
         self, visual_name: str, include_highlights: bool = False
     ) -> list[dict[str, object]]:  # noqa: N802
@@ -6693,6 +6743,7 @@ class StudioController(QObject):
         return points
 
     @Slot(str, bool, result="QVariantList")
+    @_refused_on_nan
     def visualShapeMapData(
         self, visual_name: str, include_highlights: bool = False
     ) -> list[dict[str, object]]:  # noqa: N802
@@ -6843,6 +6894,7 @@ class StudioController(QObject):
         return feature_rows
 
     @Slot(str, bool, result="QVariantList")
+    @_refused_on_nan
     def visualScatterData(
         self, visual_name: str, include_highlights: bool = False
     ) -> list[dict[str, object]]:  # noqa: N802
@@ -7963,6 +8015,7 @@ class StudioController(QObject):
         self.stateChanged.emit()
 
     @Slot(str, result="QVariantMap")
+    @_refused_on_nan
     def visualTableData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
         data = self._store_refusal_words(visual_name, self._visual_table_data_core(visual_name))
         self._apply_table_sort(visual_name, data)
@@ -8224,6 +8277,7 @@ class StudioController(QObject):
         return {"columns": columns, "rows": rows, "total_rows": total_rows}
 
     @Slot(str, result="QVariantMap")
+    @_refused_on_nan
     def visualTableTotals(self, visual_name: str) -> dict[str, object]:  # noqa: N802
         """Total cells of a Table visual: each measure once over the whole filter context.
 
@@ -8382,6 +8436,7 @@ class StudioController(QObject):
         return {"cells": cells}
 
     @Slot(str, result="QVariantMap")
+    @_refused_on_nan
     def visualMatrixData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
         data = self._store_refusal_words(visual_name, self._visual_matrix_data_core(visual_name))
         return self._attach_cell_formats(visual_name, data, "matrix")
@@ -8668,6 +8723,7 @@ class StudioController(QObject):
         }
 
     @Slot(str, result="QVariantMap")
+    @_refused_on_nan
     def visualCardData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
         page = self._active_page()
         visual = next((
@@ -9518,6 +9574,7 @@ class StudioController(QObject):
         return self._cross_filters.get(visual_title, [])
 
     @Slot(str, result="QVariantList")
+    @_refused_on_nan
     def visualHighlightSeries(self, visual_name: str) -> list[dict[str, str | float]]:  # noqa: N802
         page = self._active_page()
         target = next((

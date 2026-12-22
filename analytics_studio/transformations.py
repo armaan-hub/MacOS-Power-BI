@@ -214,6 +214,7 @@ from analytics_studio.m_custom_column import (
     usable_m_formula,
 )
 from analytics_studio.power_query_values import (
+    NAN_CELL,
     PowerQueryCellError,
     cell_key,
     cell_to_text,
@@ -3595,11 +3596,23 @@ def _transform_column_function(
     formula = pcc.expression(step["function"], pcc.column_reference(column), step["args"])
     if step["function"] == "json_parse":
         return _parse_json_column(candidate, column, formula)
+    negative: list[int] = []
+    if step["function"] == "number_sqrt":
+        # OI-051, measured in Power BI: Number.Sqrt of a negative number is NaN and every row is kept. The M engine
+        # computes the other rows; only this function may store a non-finite number.
+        for index, row in enumerate(_typed_rows_for_formula(candidate.rows, column_types)):
+            value = row.get(column)
+            if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool) and value < 0:
+                negative.append(index)
+        if negative:
+            formula = pcc.expression(step["function"], f"Number.Abs({pcc.column_reference(column)})", step["args"])
     widened = _add_custom_column(
         candidate, temp, formula, parameters, output_type=out_type, column_types=column_types,
     )
     for row in widened.rows:
         row[column] = row.pop(temp)
+    for index in negative:
+        widened.rows[index][column] = NAN_CELL
     return ImportCandidate(
         kind=candidate.kind, headers=list(candidate.headers), rows=widened.rows, options=candidate.options,
         notices=candidate.notices, source_id=candidate.source_id,
@@ -4529,6 +4542,9 @@ def _convert_column(rows: list[dict[str, Any]], column: str, target_type: str) -
     converted_values: list[Any] = []
     for row_index, row in enumerate(rows, 1):
         value = row[column]
+        if value is NAN_CELL and target_type == "decimal_number":
+            converted_values.append(value)  # OI-051: stays the NaN cell
+            continue
         if isinstance(value, str) and _convert_null_cell(value, target_type):
             converted_values.append(None)
             continue

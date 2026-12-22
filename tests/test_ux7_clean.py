@@ -1154,24 +1154,22 @@ def test_a_relationship_on_a_fixed_decimal_or_percentage_key_is_refused_in_words
     assert str(refused.value) == sentence
 
 
-# ---- UX7.3 r2 item 6: Square Root of a column with one negative value is refused in words, not a crash
-def test_square_root_of_a_column_with_a_negative_value_is_refused_in_words_and_changes_nothing(app) -> None:
-    # Measured: Number.Sqrt(-1) = NaN and Number.Sqrt(-2.5) = NaN (docs/plans/2026-11-09-m-number-93-spec.json), so Power BI computes the other rows.
-    # NEEDS-PBI-CHECK: whether a Power Query step may keep the NaN cell and load it; the app cannot store a non-finite number, so the whole step is refused.
-    candidate = _candidate(["4", "-9", "16", None, "25", "1"], DECIMAL)
+# ---- OI-051: Square Root of a negative number is NaN and every row is kept (measured in Power BI, 2026-12-22)
+def test_square_root_of_a_column_with_a_negative_value_gives_nan_and_keeps_every_row(app) -> None:
+    candidate = _candidate(["4", "-1", "16", None, "0"], DECIMAL)
     step = {"op": "transform_column_function", "column": "N", "function": "number_sqrt", "args": []}
-    with pytest.raises(TransformationError) as refused:
-        apply_transformations(candidate, [TYPED, step])
-    assert "non-finite number cannot be stored" in str(refused.value)
+    result = apply_transformations(candidate, [TYPED, step])
+    assert [None if row["N"] is None else str(row["N"]) for row in result.rows] == ["2", "NaN", "4", None, "0"]
     dialog = TransformDataDialog(candidate)
     dialog.resize(1320, 760)
     dialog.show()
     app.processEvents()
     try:
         assert dialog._add_step(dict(TYPED))
-        before = list(dialog._steps)
-        assert not dialog._add_step(dict(step))
-        assert dialog._steps == before  # no step was added
-        assert "non-finite number cannot be stored" in dialog.error_label.text()
+        assert dialog._add_step(dict(step)), dialog.error_label.text()
+        app.processEvents()
+        shots = Path(os.environ.get("NPA_SHOTS", tempfile.gettempdir())) / "ux11_5_png"
+        shots.mkdir(parents=True, exist_ok=True)
+        assert dialog.grab().save(str(shots / "square_root_nan.png"))
     finally:
         dialog.reject()

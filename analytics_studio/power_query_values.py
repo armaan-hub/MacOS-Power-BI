@@ -10,6 +10,8 @@ from typing import Any
 
 
 MAX_SOURCE_LINEAGE_ROWS = 128
+# OI-051: the NaN cell of Square Root on a negative number (measured). One object, so two equal results compare equal.
+NAN_CELL = Decimal("NaN")
 
 
 @dataclass(frozen=True)
@@ -146,7 +148,7 @@ def is_supported_cell_value(value: Any) -> bool:
     if value is None or isinstance(value, (str, bool, int, date, datetime, time, timedelta)):
         return True
     if isinstance(value, Decimal):
-        return value.is_finite()
+        return value.is_finite() or value is NAN_CELL
     if isinstance(value, float):
         return value == value and value not in {float("inf"), float("-inf")}
     if isinstance(value, PowerQueryCellError):
@@ -191,6 +193,8 @@ def cell_key(value: Any) -> tuple[Any, ...]:
         return ("nested", nested_kind(value), repr(value))
     if isinstance(value, bool):
         return ("boolean", value)
+    if value is NAN_CELL:
+        return ("nan",)
     if isinstance(value, (int, float, Decimal)):
         return ("number", Decimal(str(value)))
     if value is None:
