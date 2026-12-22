@@ -1202,3 +1202,50 @@ over every kind of change.
 ### 21.5 Open list carried (not planned in UX10)
 Power BI answer check (parked, pack ready), real-screen runs (D-A), gate skip (D-C), page size, what-if and field parameters (P6), DAX query view / TMDL (P7), .pbix (P8, decide only), more connectors, 18 MISSING visuals, Column From Examples, DAX tail (OI-031), Linux run (OI-033), the old
 `/Users/armaan/Power BI tool` working tree (OI-032, not touched), undo of model and Power Query changes, OI-085 / OI-086, OI-123, every row OPEN_ITEMS.md lists after UX10.7.
+
+## 22. Stage UX11: chapter "Large tables": the store path does what the in-memory path does (plan 13.278, Team-Planner, 2026-12-22)
+Input: briefs/PLAN_UX11_planner_brief.md; user decisions of 2026-12-22 (one theme per chapter, one full gate per chapter, the Sonnet fixer codes round 1 until 2027-01-02, no guest screen, no real-screen runs). Read on fix37 60dd8992 (after UX10.5) with `git show`; UX10.6 and UX10.7 were
+still running, so their final numbers are not in this text.
+
+Facts this plan starts from:
+- Journeys after UX10.5: core-58 58/58, user-12 12/12, new-12 11/12 (D82 fails), core-N 81/82. OPEN_ITEMS.md: 101 OPEN, 41 NEEDS-PBI-CHECK by its own count line.
+- THE CAUSE. A large table goes through a second, smaller chart engine. `_store_visual_spec` and `_store_well_refusal` allow one grouping field and one DAX measure; card, table, matrix, scatter, map, KPI, gauge and hover popups return empty with a refusal. The in-memory builders only
+  need rows. So the change is one: the store returns the rows of a visual already grouped at the visual's own grain (several fields, several values), and the existing builders draw them. OI-012, OI-056, OI-077, OI-109, OI-155, CH-008 and most of OI-013 hang on it.
+- WORSE THAN THE OPEN LIST SAID: plain Table and Matrix visuals are refused on a large table too (no own row), and `store_shape` accepts only a project with exactly one table and no relationship, so a second table or a relationship switches the WHOLE report off, not only
+  related charts (OI-092). Report filters on decimal and date columns, "is not", "contains", OR, and a slicer on the chart's own field are refused as well.
+- "LARGE" STARTS EARLIER THAN THE APP SAYS: more than 100,000 rows, or 500,000 cells, or 10 MB. 100,000 rows x 8 columns is large; the app's sentence "Tables up to 100,000 rows work everywhere" is wrong for it. A file of 40,000 rows x 15 columns is refused the same things.
+- Probe (DuckDB, 1,000,000 synthetic rows, 4 threads, SQL only, without the app's own guard queries): two grouping columns, the filtered form, a year grain and a join to a 1,900-row table each took about 10 ms. The speed risk is in the import and in Python, not in the query.
+
+### 22.1 Tasks, budgets, deadlines (if the queue starts 2026-12-22 18:00 +04 and each task uses its full budget; a late start shifts every row)
+| Task | What the user will see | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|
+| UX11.1 Large journeys D83-D93 with time limits + store sweep (tools only) | the number large-11 and a list of what a large table refuses | 1.5 h | Dec 22 18:00 | 19:30 | KPI, gauge, drill cases; D86, D91 |
+| UX11.2 The store answers with grouped rows; cards and charts use them | card, plain Sum of a column, two values and a legend on a large file; D82 to its end | 1.5 h | 19:30 | 21:00 | number column as category; combo |
+| UX11.3 Table, matrix, several-value cards, panels, pieces, scatter, map, popups | the visuals of a daily report all draw | 1.5 h | 21:00 | 22:30 | KPI and gauge; shape map; report page tooltip |
+| UX11.4 Large table related to small tables | Segment x Channel over a relationship; Country slicer | 1.5 h | 22:30 | Dec 23 00:00 | small file after the large one; clicked related bar |
+| UX11.5 Filters, slicer on the chart's field, drill, Duration; Square Root NaN (OI-051) | date, decimal and text filters; drill to quarters | 1.5 h | 00:00 | 01:30 | leftovers; Duration; expand |
+| UX11.6 Store slice, full chart sweep, all journeys, honest counts | the real numbers | 1.5 h | 01:30 | 03:00 | UI part of the chart sweep |
+| UX11.7 CHAPTER CLOSE: full gate first, .dmg, frozen journeys, check list (RESULT: REPLAN) | fresh .dmg and UX11_USER_CHECKLIST.md with 10 checks | 1.5 h | 03:00 | 04:30 | j01-j08 light; frozen D92, D93 |
+Total 10.5 h in 7 tasks. Every task stops at 3 h. If tasks overrun, cut inside UX11.5, then UX11.4 item 6; never cut UX11.1, UX11.2, UX11.6 or UX11.7. A failed chapter gate adds about 1 h to UX11.7 (fixer round + second run).
+
+### 22.2 What counts as progress (rule 6)
+- Progress = a D82-D93 journey, a store sweep row or an OPEN_ITEMS row that moves because a named APP commit changed. The first UX11.1 run is the BASELINE; expected values are committed before it (`tools/daily/user_expect3.py`).
+- PREDICTED: all eleven new journeys fail in the first run. Their value is not discovery; it is that a person's whole job is measured, with seconds. The discovery comes from the store sweep (about 70 cases, small and large path side by side).
+- Not progress, listed apart: expectation changes (a test that pins a refusal which is now wrong; the measured OI-051 answer; new wording), newly measured rows.
+- Numbers in every record: large-11 (D83-D93), new-12, user-12, core-58, core-N (D01-D93), and the store sweep's four counts.
+
+### 22.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+1. ROWS, NOT A SECOND ENGINE. The existing one-column planner is widened to several grouping columns by one opaque group expression; every value keeps its proven query. Rejected: raising the in-memory limits (Python row dictionaries for 1,000,000 rows; the limits exist for memory) and a store version of each visual (eight fixes, two
+   behaviours for ever). Main risk: a builder that adds up again an Average, a Count or a measure that is already grouped. The store sweep, 4 to 6 hand-checked values per task and a named Thinker attack stand against it.
+2. RELATIONSHIPS = A WIDE COPY. For one large table plus small tables with active many-to-one single-direction links, the store keeps a joined copy, rebuilt on open and on change and never saved. It costs disk and a short job; it leaves the planner alone. All other shapes stay refused in words.
+3. REPORT FILTERS ARE ROW CONDITIONS. They reuse the grid filters' SQL beside the DAX whitelist, which is not loosened. A measure that itself filters or clears the same column stays refused, because the row condition would give a wrong number.
+4. OI-051: only what was measured is coded (Square Root, NaN in the cell, all rows kept). Loading, summing or drawing a NaN is unmeasured: refused in words, one NEEDS-PBI-CHECK row.
+5. TIME LIMITS are the team's own: load 60 s (100,000 rows) and 120 s (1,000,000), a report change 10 s and 15 s, measured until the visual shows its value. If only D92 or D93 misses its limit, the journey FAILS and gets a row; the limit is not raised.
+6. Not in this chapter: Transform Data in the import preview of a large CSV (OI-148) and Power Query on large tables (a chapter of its own), Excel files over the limits (only CSV and Parquet reach the store), two large tables in one model.
+7. TEST LISTS INSTEAD OF "EVERY FILE THAT IMPORTS": 300 test files import controller.py, so the literal rule would be most of the gate. Tasks run lists made by grep on the functions UX11 changes (94 store files, 80 visual files, 18 relationship files, 24 type files, with overlaps). The rest is seen first by the chapter gate.
+
+### 22.4 Risks
+- The chapter gate is the first full gate after five code tasks on one 1.4 MB file. In UX9 and UX10 gates often failed on tests nobody had run. UX11.7 has one fixer round for that; if it fails twice the chapter closes with "chapter gate FAILED" and the failures as OPEN rows, not hidden.
+- UX11.3, UX11.4 and UX11.5 need UX11.2. If UX11.2 does not merge, UX11.3 answers REPLAN and the queue stops: that is wanted.
+- UX11.4 and UX11.5 are the two tasks most likely to pass 1.5 h (guess). Their cut lists are short on purpose.
+- The open list: 10 theme rows and OI-051 can close; at the usual pace of about 4 new rows per feature task it shrinks little or not at all. The honest measure is large-11 and the REFUSED count.
