@@ -3,7 +3,8 @@
 Usage: python3 tools/daily/open_items.py [--seed] [--report <report.json>]
 --seed   apply the status fixes and the OI rows (UX7.1 round 2, read from the audits, queue logs, checklists)
 --report replace every J- row by one row per FAIL in the report and write the percent line
-Always: recount rows by status and area from the table and rewrite lines 3 and 4 of the counts block.
+--report only adds a J-Dnn row for a new FAIL; every existing row is kept
+Always: recount rows by status and area from the table and rewrite the "By status:" and "By area:" lines, found by their text.
 """
 import json
 import sys
@@ -116,20 +117,23 @@ def main():
     if "--report" in args:
         rep = json.load(open(args[args.index("--report") + 1]))
         rep = rep["rows"] if isinstance(rep, dict) else rep  # report.json: {"summary": {core_43, core_n}, "rows": [...]}; older runs: a bare list
-        rows = [r for r in rows if not r[0].startswith("J-")]
+        have = {r[0] for r in rows}
         gap = next((r[0] for r in rows if "Reading chart values" in r[2]), "")
         for j in rep:
-            if j["status"] == "FAIL":
-                reason = j["reason"] or ""
-                kind = "driver gap" if reason.startswith("driver gap") else ("app defect" if reason.startswith("app defect") else "check")
-                rows.append(["J-" + j["id"], "journey", "%s: %s" % (j["title"], reason), "tools/daily_journeys.py report.json", "OPEN (%s%s)" % (kind, ", see " + gap if gap and "canvas" in reason else "")])
-        p = sum(1 for j in rep if j["status"] == "PASS")
-        pct = "%.1f" % (100.0 * p / len(rep))
-        text[2] = "Core daily journeys (UX7.1 round 2, light): %d/%d (%s %%) PASS. Run `tools/daily_journeys.py`; list in `DAILY_USE_JOURNEYS.md`." % (p, len(rep), pct)
+            if j["status"] != "FAIL" or "J-" + j["id"] in have:
+                continue
+            reason = " ".join((j["reason"] or "").split()).replace("|", "/")
+            kind = next((k for k in ("driver gap", "missing feature", "app defect") if reason.startswith(k)), "check")
+            later = ", ".join(j.get("not_reached") or []) or "none"
+            what = "%s: step %s: %s (not reached: %s)" % (j["title"], j.get("failing_step"), reason[:220], later)
+            see = ", see " + gap if gap and "canvas" in reason else ""
+            rows.append(["J-" + j["id"], "journey", what, "tools/daily_journeys.py report.json", "OPEN (%s%s)" % (kind, see)])
     st = Counter(r[4].split(" ")[0] for r in rows)
     ar = Counter(r[1] for r in rows)
-    text[4] = "By status: " + ", ".join("%s %d" % (k, st[k]) for k in sorted(st)) + " (total %d)." % len(rows)
-    text[5] = "By area: " + ", ".join("%s %d" % (k, ar[k]) for k in sorted(ar)) + "."
+    counts = {"By status:": "By status: " + ", ".join("%s %d" % (k, st[k]) for k in sorted(st)) + " (total %d)." % len(rows),
+              "By area:": "By area: " + ", ".join("%s %d" % (k, ar[k]) for k in sorted(ar)) + "."}
+    for start, line in counts.items():
+        text[next(i for i, l in enumerate(text[:head_end]) if l.startswith(start))] = line
     body = ["| id | area | what is missing (one line) | source | status |", "|---|---|---|---|---|"]
     body += ["| " + " | ".join(r) + " |" for r in rows]
     open(PATH, "w").write("\n".join(text[:head_end] + body) + "\n")
