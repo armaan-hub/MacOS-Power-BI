@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable
 from copy import copy, deepcopy
+import contextlib
 import base64
 import calendar
 import csv
@@ -3016,6 +3017,7 @@ class StudioController(QObject):
         """
         if self._project_store is None:
             return False
+        self._ensure_wide()
         return self._dax_route().store_shape(self._project, self._loaded_candidates).ok
 
     def _store_refusal_note(self) -> str:
@@ -3023,7 +3025,7 @@ class StudioController(QObject):
         if self._project_store is None:
             return ""
         reason = self._dax_route().store_shape(self._project, self._loaded_candidates).reason
-        return f" {reason}" if reason and reason == self._dax_route().MIXED_MODEL_REASON else ""
+        return f" {reason}" if reason and reason.startswith(self._dax_route().MIXED_MODEL_REASON) else ""
 
     def _route_store_measure(
         self,
@@ -3128,8 +3130,233 @@ class StudioController(QObject):
     _store_rows: dict[str, Any] | None = None  # set only while a builder runs on the store's grouped rows
     _store_popup: dict[tuple[Any, ...], tuple[Any, ...]] | None = None  # set only while a hover popup is built: slot -> key
 
+    # ---- UX11.4: a large table related to small tables (store/star.py) -----------------------------------
+    def _star_fact(self) -> tuple[str, Any] | None:
+        """(source id, candidate) of the one large table, or None."""
+        found = [(k, c) for k, c in self._loaded_candidates.items() if getattr(c, "is_store_backed", False)]
+        return found[0] if len(found) == 1 else None
+
+    def _ensure_wide(self) -> None:
+        """Build, rebuild or drop the wide copy so that it matches the tables and relationships as they are now.
+
+        Everything that can make it stale (refresh, type change, rename, a query step, undo, reopen, a relationship
+        or data edit, a save that reclaims tables) changes the signature checked here or removes the table.
+        """
+        from analytics_studio.store import star
+
+        store = self._project_store
+        found = self._star_fact()
+        if store is None or store.closed or found is None:
+            return
+        source_id, candidate = found
+        model = self._project.get("model", {})
+        tables = [t for t in model.get("tables", []) if isinstance(t, dict)]
+        relationships = list(model.get("relationships") or [])
+        fact, links, _reason = star.analyze(tables, relationships, {str(source_id)})
+        state = self.__dict__.get("_wide_state")
+        try:
+            if fact is None or not links or fact.get("calculated_columns"):
+                if state is not None:
+                    self._drop_wide(state["name"])
+                    self._wide_state = None
+                candidate.wide = None
+                return
+            small: dict[str, tuple[list[str], list[dict[str, Any]], dict[str, str]]] = {}
+            objects: list[Any] = [store, candidate]
+            names: list[Any] = [fact.get("name"), dict(fact.get("column_types", {})), [tuple(vars(l).values()) for l in links]]
+            for link in links:
+                table = next(t for t in tables if str(t.get("id") or t.get("source_id")) == link.table_id)
+                loaded = self._loaded_candidates[str(table.get("source_id") or table.get("id"))]
+                types = dict(table.get("column_types", {}))
+                headers = [h for h in loaded.headers if not str(h).startswith("__")]
+                if link.column not in headers or link.fact_column not in candidate.headers:
+                    raise ValueError("a relationship column is missing")
+                small[link.table_id] = (headers, loaded.rows, types)
+                objects += [loaded, loaded.rows]
+                names += [table.get("name"), headers, types, len(loaded.rows)]
+            names.append(str(candidate.store_table))
+            names.append(store.call(lambda s: s.table_version(candidate.store_table)))
+            signature = repr(names)
+            if (
+                state is not None and state["signature"] == signature and len(state["objects"]) == len(objects)
+                and all(a is b for a, b in zip(state["objects"], objects))
+                and store.call(lambda s: s.has_table(state["name"]))
+            ):
+                candidate.wide = state["wide"]
+                return
+            candidate.wide = None
+            number = self.__dict__.get("_wide_number", 0)
+            while True:
+                number += 1
+                name = store.table_name(f"{source_id}_wide", number)
+                if not store.call(lambda s: s.has_table(name)):
+                    break
+            self._wide_number = number
+            self._reset_store_requests()  # their answers are for the old columns, and a write waits for readers
+            store.wait_for_readers(5.0)
+            started = _monotonic()
+            wide = store.call(lambda s: star.build(
+                s, candidate.store_table, dict(fact.get("column_types", {})), links, small, name,
+                cancel_event=self.__dict__.get("_wide_cancel"),
+            ))
+            self.last_wide_build_s = _monotonic() - started
+            if state is not None:
+                self._drop_wide(state["name"])
+            self._wide_state = {"name": name, "signature": signature, "objects": objects, "wide": wide}
+            candidate.wide = wide
+            self._bump_store_identity()
+        except Exception as exc:  # nothing from the large-table path may escape into a refresh
+            logger.exception("The related tables could not be combined with the large table")
+            candidate.wide = None
+            self._set_status(f"The related tables could not be combined with the large table ({type(exc).__name__}).")
+
+    def _drop_wide(self, name: str) -> None:
+        store = self._project_store
+        if store is None or store.closed:
+            return
+        try:
+            store.call(lambda s: s.drop_table(name) if s.has_table(name) else None)
+        except Exception as exc:  # an unreferenced table is also removed on the next open
+            logger.warning("Could not drop the old wide table: %s", exc)
+
+    def _small_table_ids(self) -> set[str]:
+        """Model table ids that live in memory beside the one large table (empty without one)."""
+        found = self._star_fact()
+        if found is None:
+            return set()
+        return {
+            str(t.get("id") or t.get("source_id")) for t in self._project.get("model", {}).get("tables", [])
+            if str(t.get("source_id") or t.get("id")) != str(found[0])
+        }
+
+    def _wide_binding(self, table_id: str, column: str) -> tuple[str, str]:
+        """(fact table id, wide column) for a column of a related small table; anything else unchanged."""
+        found = self._star_fact()
+        wide = getattr(found[1], "wide", None) if found else None
+        if wide is None or (table_id, column) not in wide.columns:
+            return table_id, column
+        table = self._store_table() or {}
+        return str(table.get("id") or table.get("source_id") or ""), wide.columns[(table_id, column)]
+
+    @contextlib.contextmanager
+    def _star_view(self, visual: dict[str, Any] | None) -> Any:
+        """While the block runs, the visual's small-table fields read as columns of the fact (never saved like that)."""
+        found = self._star_fact()
+        wide = getattr(found[1], "wide", None) if found else None
+        if visual is None or wide is None:
+            yield
+            return
+        saved_fields, saved_table = visual.get("fields", {}), visual.get("table_id")
+        bound = str(saved_table or self._active_model_table_id())
+
+        def mapped(item: Any) -> Any:
+            if _visual_measure_name(_visual_field_column(item)) is not None:
+                return item
+            owner = str(item.get("table_id", bound)) if isinstance(item, dict) else bound
+            table_id, column = self._wide_binding(owner, _visual_field_column(item))
+            return {"table_id": table_id, "column": column}
+
+        table = self._store_table() or {}
+        visual["fields"] = {
+            well: [mapped(item) for item in items] if isinstance(items, list) else items
+            for well, items in saved_fields.items()
+        }
+        visual["table_id"] = str(table.get("id") or table.get("source_id") or "")
+        try:
+            yield
+        finally:
+            visual["fields"] = saved_fields
+            if saved_table is None:
+                visual.pop("table_id", None)
+            else:
+                visual["table_id"] = saved_table
+
+    _STAR_SUMMING_WELLS = frozenset({
+        "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum", "Maximum", "Target", "Indicator",
+        "Target goals", "Values", "Size",
+    })
+
+    def _star_visual_refusal(self, visual: dict[str, Any]) -> str:
+        """Why the wide copy cannot answer this visual, or the empty text: a sum over a small table's column would
+        repeat its values once per large-table row, and a visual of small tables only has no large-table question."""
+        small = self._small_table_ids()
+        if not small or visual.get("type") == "slicer":
+            return ""
+        title, bound = str(visual.get("title", "")), str(visual.get("table_id") or self._active_model_table_id())
+        fact_seen, small_seen = False, False
+        for well, items in visual.get("fields", {}).items():
+            for item in items if isinstance(items, list) else []:
+                column = _visual_field_column(item)
+                if _visual_measure_name(column) is not None:
+                    fact_seen = True
+                    continue
+                owner = str(item.get("table_id", bound)) if isinstance(item, dict) else bound
+                if owner not in small:
+                    fact_seen = True
+                    continue
+                small_seen = True
+                if well in self._STAR_SUMMING_WELLS or (
+                    well == "Fields" and self._model_column_type(owner, column) in _NUMERIC_MODEL_COLUMN_TYPES
+                ):
+                    return f"{title} adds up a column of a small table, which large tables do not support yet."
+        if small_seen and not fact_seen:
+            return f"{title} uses only small tables, which cannot be shown beside a large table yet."
+        return ""
+
+    def _small_slicer_series(self, visual_name: str) -> list[dict[str, object]] | None:
+        """A slicer on a small table lists that table's own members, from memory (None: not such a slicer)."""
+        page = self._active_page()
+        visual = next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == visual_name
+        ), None)
+        if visual is None or visual.get("type") != "slicer":
+            return None
+        fields = visual.get("fields", {})
+        wells = fields.get("Fields") or fields.get("X-axis") or []
+        if len(wells) != 1 or not isinstance(wells[0], dict):
+            return None
+        table_id, column = str(wells[0].get("table_id", "")), _visual_field_column(wells[0])
+        if table_id not in self._small_table_ids():
+            return None
+        values = self._small_distinct_values(table_id, column)
+        return None if values is None else [{"label": value, "value": 1.0} for value in values]
+
+    def _add_star_field(self, visual: dict[str, Any], field_table_id: str, field_name: str, is_measure: bool) -> Any:
+        """A field of a related star: the visual stays on the large table and a small table's column names its table.
+        Returns the binding to store."""
+        table = self._store_table() or {}
+        fact_id = str(table.get("id") or table.get("source_id") or "")
+        small = self._small_table_ids()
+        bound = str(visual.get("table_id") or fact_id)
+        if bound in small:
+            for well, items in visual.get("fields", {}).items():
+                visual["fields"][well] = [
+                    item if isinstance(item, dict) or _visual_measure_name(item) is not None
+                    else {"table_id": bound, "column": item}
+                    for item in items
+                ]
+        visual["table_id"] = fact_id
+        if not is_measure and field_table_id in small:
+            return {"table_id": field_table_id, "column": field_name}
+        return field_name
+
+    def _small_distinct_values(self, table_id: str, column: str) -> list[str] | None:
+        """A related small table's own members, from memory."""
+        table = next((
+            t for t in self._project.get("model", {}).get("tables", [])
+            if str(t.get("id") or t.get("source_id")) == table_id
+        ), None)
+        candidate = self._loaded_candidates.get(str(table.get("source_id") or table.get("id"))) if table else None
+        if candidate is None or column not in candidate.headers:
+            return None
+        return sorted({_report_cell_text(row.get(column)) for row in candidate.rows} - {""}, key=str.casefold)
+
     def _store_table(self) -> dict[str, Any] | None:
-        tables = self._project.get("model", {}).get("tables", [])
+        from analytics_studio.store import star
+
+        project, _candidates = star.view(self._project, self._loaded_candidates)
+        tables = project.get("model", {}).get("tables", [])
         return tables[0] if len(tables) == 1 and isinstance(tables[0], dict) else None
 
     def _store_filter_list(
@@ -3181,6 +3408,10 @@ class StudioController(QObject):
                 "table_id": binding[0], "column": binding[1], "logic": "and",
                 "clauses": [{"operator": "is_any_of", "values": [str(value) for value in selected]}],
             })
+        for index, item in enumerate(filters):
+            table_id, column = self._wide_binding(str(item.get("table_id", "")), str(item.get("column", "")))
+            if column != item.get("column") or table_id != item.get("table_id"):
+                filters[index] = {**item, "table_id": table_id, "column": column}
         return filters, ""
 
     def _store_category_binding(self, visual: dict[str, Any]) -> tuple[str, str] | None:
@@ -3194,8 +3425,10 @@ class StudioController(QObject):
             wells = fields.get(well, [])
             if isinstance(wells, list) and len(wells) == 1:
                 binding = _visual_well_binding(wells, default_table_id)
-                if binding is not None and binding[1] in self._headers and _visual_measure_name(binding[1]) is None:
-                    return binding
+                if binding is not None and _visual_measure_name(binding[1]) is None:
+                    wide = self._wide_binding(*binding)
+                    if wide != binding or binding[1] in self._headers or binding[1] in (self._store_table() or {}).get("column_types", {}):
+                        return wide
         return None
 
     def _store_filter_context(
@@ -3319,6 +3552,15 @@ class StudioController(QObject):
         ), None)
         if visual is None:
             return None, ""
+        refusal = self._star_visual_refusal(visual)
+        if refusal:
+            return None, refusal
+        with self._star_view(visual):
+            return self._store_visual_spec_of(visual, visual_name, include_highlights, value_well)
+
+    def _store_visual_spec_of(
+        self, visual: dict[str, Any], visual_name: str, include_highlights: bool, value_well: str | None
+    ) -> tuple[dict[str, Any] | None, str]:
         vtype = str(visual.get("type", ""))
         fields = visual.get("fields", {})
         if vtype in self._STORE_GRID_TYPES or (vtype == "card" and len(fields.get("Fields", [])) > 1):
@@ -3674,8 +3916,14 @@ class StudioController(QObject):
         if store is None:
             return empty
         self._store_rows = store
+        page = self._active_page()
+        visual = next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == visual_name
+        ), None)
         try:
-            return build()
+            with self._star_view(visual):
+                return build()
         finally:
             self._store_rows = None
 
@@ -3867,6 +4115,9 @@ class StudioController(QObject):
         Never raises. A refusal returns [] and sets one status line (once per store epoch). In the app the series
         comes from the background request of this visual: the getter returns [] while it is calculating.
         """
+        members = self._small_slicer_series(visual_name)
+        if members is not None:
+            return members
         if self._store_async:
             return self._store_visual_series_async(visual_name, include_highlights, value_well)
         started = _monotonic()
@@ -3975,6 +4226,8 @@ class StudioController(QObject):
         """The values of one column of the store table for a slicer or filter list, or None after a refusal (status set)."""
         route = self._dax_route()
         table = self._store_table()
+        if table_id in self._small_table_ids():
+            return self._small_distinct_values(table_id, column)
         if self._project_store is None or table is None or table_id != str(table.get("id") or table.get("source_id") or ""):
             self._notice_silent_message("Values of another table cannot be listed on a large table yet.")
             return None
@@ -4176,7 +4429,7 @@ class StudioController(QObject):
             (str(source_id), str(getattr(candidate, "store_table", "")))
             for source_id, candidate in self._loaded_candidates.items()
             if getattr(candidate, "is_store_backed", False)
-        ))
+        )) + (getattr(getattr(self._star_fact() and self._star_fact()[1], "wide", None), "name", ""),)
         try:
             inner = self._project_store.store if self._project_store is not None else None
             versions: Any = tuple(inner.table_version(name) for _, name in physical) if inner is not None else None
@@ -5852,7 +6105,9 @@ class StudioController(QObject):
                 stored[well] = found
             self._store_rows = next(iter(stored.values()))
             try:
-                return self._panels_of(visual_name, visual, bound_table_id, column, stored)
+                with self._star_view(visual):
+                    fact_id, fact_column = self._wide_binding(bound_table_id, column)
+                    return self._panels_of(visual_name, visual, fact_id, fact_column, stored)
             finally:
                 self._store_rows = None
         return self._panels_of(visual_name, visual, bound_table_id, column, stored)
@@ -9407,8 +9662,8 @@ class StudioController(QObject):
 
     def _run_relationship_dialog(self, **dialog_kwargs: Any) -> bool:
         """Helper to build, run and save RelationshipDialog."""
-        if self._store_tables_loaded():
-            self._set_status(self._large_data_refusal("Model relationships"))
+        if self._store_tables_loaded() and self._star_fact() is None:
+            self._set_status(self._large_data_refusal("Relationships between two large tables"))
             return False
         eligible_tables = [
             table for table in self._table_catalog
@@ -9426,7 +9681,7 @@ class StudioController(QObject):
         for table in eligible_tables:
             source_id = str(table.get("sourceId", ""))
             candidate = self._loaded_candidates.get(source_id)
-            if candidate is None:
+            if candidate is None or getattr(candidate, "is_store_backed", False):  # a large table's rows are not read
                 continue
             model_table = model_tables_by_id.get(str(table.get("id", "")), {})
             detection_tables.append({
@@ -9486,9 +9741,6 @@ class StudioController(QObject):
     @Slot(str, result=bool)
     def editRelationship(self, relationship_id: str) -> bool:
         """Open the relationship dialog focusing the given relationship."""
-        if self._store_tables_loaded():
-            self._set_status(self._large_data_refusal("Model relationships"))
-            return False
         existing_relationships = self._project.get("model", {}).get("relationships", [])
         if not any(str(r.get("id")) == str(relationship_id) for r in existing_relationships):
             self._set_status("Relationship not found.")
@@ -9498,9 +9750,6 @@ class StudioController(QObject):
     @Slot(str, result=bool)
     def deleteRelationship(self, relationship_id: str) -> bool:
         """Prompt confirmation and remove the given relationship."""
-        if self._store_tables_loaded():
-            self._set_status(self._large_data_refusal("Model relationships"))
-            return False
         existing_relationships = self._project.get("model", {}).get("relationships", [])
         rel = next(
             (r for r in existing_relationships if str(r.get("id")) == str(relationship_id)),
@@ -9536,10 +9785,15 @@ class StudioController(QObject):
         *,
         allow_unavailable: list[dict[str, Any]] | None = None,
     ) -> list[dict[str, Any]]:
-        if self._store_tables_loaded():
-            raise RelationshipError(self._large_data_refusal("Model relationships"))
         model_tables = self._project.get("model", {}).get("tables", [])
         normalized = normalize_relationships(relationships, model_tables)
+        if self._store_tables_loaded() and normalized:
+            from analytics_studio.store import star
+
+            stores = {str(k) for k, c in self._loaded_candidates.items() if getattr(c, "is_store_backed", False)}
+            _fact, _links, reason = star.analyze(model_tables, normalized, stores, complete=False)
+            if reason:
+                raise RelationshipError(reason)
         unchanged_by_id = {
             str(relationship.get("id")): relationship
             for relationship in (allow_unavailable or [])
@@ -25015,7 +25269,11 @@ class StudioController(QObject):
         table_field_well = visual.get("type") == "table" and well_name == "Fields"
         bound_table_id = str(visual.get("table_id", ""))
         stored_binding: Any = field_name
-        if (
+        small = self._small_table_ids() if self._store_tables_loaded() else set()
+        if small and (table_id in small or bound_table_id in small):
+            stored_binding = self._add_star_field(visual, table_id, field_name, is_measure)
+            well_fields = fields.setdefault(well_name, [])
+        elif (
             bound_table_id
             and bound_table_id != table_id
             and not is_measure
@@ -27837,9 +28095,10 @@ class StudioController(QObject):
                     return []
                 self._store_rows = store
                 try:
-                    return self._generate_dynamic_visual_series(
-                        visual_name, include_highlights=include_highlights, value_well=value_well, small_value=small_value,
-                    )
+                    with self._star_view(visual):
+                        return self._generate_dynamic_visual_series(
+                            visual_name, include_highlights=include_highlights, value_well=value_well, small_value=small_value,
+                        )
                 finally:
                     self._store_rows = None
         series = self._generate_dynamic_visual_series_unsorted(

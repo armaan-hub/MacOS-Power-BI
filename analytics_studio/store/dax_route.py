@@ -28,7 +28,7 @@ from typing import Any, Mapping, Sequence
 from analytics_studio import dax_dates
 from analytics_studio.large_table_error import LargeTableError
 from analytics_studio.measures import MeasureError, parse_expression
-from analytics_studio.store import dax_sql, dax_whitelist
+from analytics_studio.store import dax_sql, dax_whitelist, star
 from analytics_studio.store.base import StoreBusyError, StoreError
 from analytics_studio.store.dax_sql import (
     ColumnMeta,
@@ -69,7 +69,7 @@ DEFAULT_VISUAL_REFRESH_BUDGET_S = 2.0
 S1_SOURCE_KINDS = frozenset({"csv", "parquet"})
 
 GENERIC_SENTENCE = "This measure cannot be computed on a large table yet."
-MIXED_MODEL_REASON = "Large tables can only be combined with other tables in a later release."
+MIXED_MODEL_REASON = "The large table cannot be combined with the other tables like this."
 BUSY_MESSAGE = "The large table is busy with another operation; try again when it finishes."
 DEADLINE_MESSAGE = (
     "Not computed: the refresh took too long. Large-table calculations run in the background in a later release."
@@ -505,6 +505,7 @@ def snapshot_for_route(project: Mapping[str, Any], candidates: Mapping[str, Any]
     """Copy what `route_*` read from `project` (and `candidates`) into a `RouteSnapshot`. Call it on the GUI thread."""
     if not isinstance(project, Mapping):
         raise TypeError("project must be a mapping")
+    project, candidates = star.view(project, candidates)
     model = _model(project)
     tables: list[SnapshotTable] = []
     for table in model.get("tables", []):
@@ -537,7 +538,7 @@ def _resolve_inputs(
         if candidates is not None:
             raise TypeError("candidates must be None when the project is a RouteSnapshot")
         return project.project_view(), project.candidate_view()
-    return project, candidates
+    return star.view(project, candidates)
 
 
 def _store_info_by_source(project: Mapping[str, Any], candidates: Mapping[str, Any] | None) -> dict[str, tuple[str, str]]:
@@ -588,16 +589,13 @@ def store_shape(project: Mapping[str, Any], candidates: Mapping[str, Any] | None
     tables = [t for t in model.get("tables", []) if isinstance(t, Mapping)]
     if not tables:
         return StoreShape(False, "The project has no large table.")
-    for table in tables:
-        source_id = str(table.get("source_id") or table.get("id") or "")
-        if source_id not in store_info:
-            return StoreShape(False, MIXED_MODEL_REASON)
-    if len(tables) != 1 and len({str(t.get("source_id") or t.get("id")) for t in tables}) != len(tables):
-        return StoreShape(False, MIXED_MODEL_REASON)
-    if len(tables) != 1:
-        # Two store tables with no relationship: the whitelist works on one home table; refuse whole in C2.
-        return StoreShape(False, MIXED_MODEL_REASON)
-    if model.get("relationships"):
+    if len(tables) != 1 or model.get("relationships"):
+        # a star that has its wide copy was turned into one table above; what is left says what is not supported
+        _fact, links, reason = star.analyze(tables, list(model.get("relationships") or []), set(store_info))
+        if not reason:
+            reason = "The related tables could not be combined with the large table." if links else star.REASON_UNRELATED
+        return StoreShape(False, f"{MIXED_MODEL_REASON} {reason}")
+    if str(tables[0].get("source_id") or tables[0].get("id") or "") not in store_info:
         return StoreShape(False, MIXED_MODEL_REASON)
     table = tables[0]
     if table.get("calculated_columns"):
