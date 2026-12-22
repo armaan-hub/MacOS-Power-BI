@@ -1228,7 +1228,7 @@ def _ux83_cases() -> None:
                     e.step({"op": "add_custom_column", "name": "Span", "expression": "[Date ISO] - #date(2024,3,1)", "output_type": "duration"}),
                     e.step({"op": "transform_column_function", "column": "Span", "function": "duration_days", "args": []})),
          lambda: Expect(cells={"Span": [d - 1 for d in days]}, rows=12, rule=rule),
-         op="transform_column_function", rule=rule)  # no m_has: the editor's formula bar is empty for a Custom Column with a #date literal (pre-existing: Date.AddDays([D], 3) is empty too); the duration M text is tested in tests/test_ux8_clean.py
+         op="transform_column_function", m_has="Duration.Days", rule=rule)  # M text check back (OI-101 second half, UX10.4)
     case("ux83_04", "ux83", "Transform > JSON (numbers stored as text)", "Id holds the text 1 .. 12", "messy",
          lambda e: e.step({"op": "transform_column_function", "column": "Id", "function": "json_parse", "args": []}),
          lambda: Expect(cells={"Id": list(range(1, 13))}, rows=12, rule=rule),

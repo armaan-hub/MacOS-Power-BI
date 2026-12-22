@@ -217,3 +217,42 @@ def test_old_fix37_project_with_a_one_parameter_function_opens_unchanged() -> No
     result = apply_transformations(candidate, source["transform_steps"],
                                    parameters=parameter_values([], project["query_functions"]))
     assert [Decimal(str(row["Double"])) for row in result.rows] == [Decimal("3"), Decimal("8")]
+
+
+DATE_FORMULAS = [
+    ("[D] - #date(2024,3,1)", "duration", lambda d: d - date(2024, 3, 1)),
+    ("Date.AddDays([D], 3)", "date", lambda d: d + timedelta(days=3)),
+    ("Duration.Days([D] - #date(2024,3,1))", "whole_number", lambda d: (d - date(2024, 3, 1)).days),
+]
+
+
+@pytest.mark.parametrize("formula, output_type, python", DATE_FORMULAS)
+def test_formula_bar_shows_date_and_function_formulas(app, formula, output_type, python) -> None:
+    """OI-101: the formula bar shows the step's M, and that text reads back to the same step."""
+    days = [date(2024, 3, d) for d in (5, 9, 16)]
+    candidate = ImportCandidate("inline", ["D"], [{"D": d.isoformat()} for d in days], {}, [], column_types={"D": "text"})
+    dialog = TransformDataDialog(candidate)
+    dialog.resize(1300, 800)
+    dialog.show()
+    dialog._add_step({"op": "convert_type", "column": "D", "type": "date"}, power_bi_name=True)
+    dialog._add_step({"op": "add_custom_column", "name": "N", "expression": formula, "output_type": output_type}, power_bi_name=True)
+    _spin(app)
+    got = [row["N"] for row in dialog._preview_candidate.rows]
+    bar = dialog.formula_bar.text()
+    assert dialog.formula_bar.isEnabled() and formula in bar and "Table.AddColumn" in bar, dialog.formula_bar.placeholderText()
+    types = dialog._query_states.get(dialog._active_query_id, {}).get("source_column_types", {})
+    m = steps_to_m_script(dialog._steps, "Q", initial_column_types=types)
+    assert parse_m_script(m, "Q", initial_column_types=types) == dialog._steps
+    expected = [python(d) for d in days]  # plain Python on the synthetic dates
+    if output_type == "whole_number":
+        assert [Decimal(str(value)) for value in got] == [Decimal(value) for value in expected]
+    elif output_type == "date":
+        assert [str(value)[:10] for value in got] == [value.isoformat() for value in expected]
+    else:
+        assert got == expected
+    # a formula that gives another type is still refused
+    wrong = m.replace("type duration", "type logical").replace("type date", "type logical").replace("Int64.Type", "type logical")
+    with pytest.raises(Exception):
+        parse_m_script(wrong, "Q", initial_column_types=types, script_fallback="never")
+    _shot(dialog, f"formula_bar_{output_type}")
+    dialog.hide()

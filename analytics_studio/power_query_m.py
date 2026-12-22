@@ -8,7 +8,7 @@ executed as Python or sent to an M runtime.
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 import re
 import unicodedata
 from decimal import Decimal, DecimalException
@@ -33,7 +33,9 @@ from analytics_studio.file_import import MAX_DATA_ROWS, ImportCandidate
 from analytics_studio.dialog_theme import apply_light_dialog_theme
 from analytics_studio.import_preview_dialog import ImportPreviewTableModel
 from analytics_studio.m_code_editor import MCodeEditor
-from analytics_studio.m_custom_column import usable_m_formula
+from analytics_studio.m_custom_column import evaluate_m_formula, usable_m_formula
+from analytics_studio.m_engine import budget as B
+from analytics_studio.m_engine import clock as C
 from analytics_studio.m_engine.pbi_library_names import PBI_LIBRARY_NAMES
 from analytics_studio.power_query_expression import (
     ExpressionError,
@@ -4275,6 +4277,9 @@ def _validate_m_text_inputs(
                         "text" if _unwrap_text_from(step["expression"]) != step["expression"]
                         else pcc.formula_output_type(step["expression"], types)
                     )
+                    declared = step.get("output_type", "text")
+                    if inferred_type is None and _sample_fits_type(step["expression"], types, declared):
+                        inferred_type = declared
                 else:
                     inferred_type = _m_expression_type(
                         formula_tree,
@@ -4522,6 +4527,35 @@ def _m_expression_type(
     if result is type_error:
         return "invalid"
     return result
+
+
+_TYPE_SAMPLES: dict[str, Any] = {
+    "text": "1", "whole_number": 1, "decimal_number": Decimal("1.5"), "boolean": True, "date": date(2024, 1, 15),
+    "datetime": datetime(2024, 1, 15, 12, 30), "time": time(12, 30), "duration": timedelta(days=1),
+}
+
+
+def _sample_fits_type(expression: str, column_types: dict[str, str], type_name: str) -> bool:
+    """Whether an M-only formula gives a ``type_name`` value: it is run in the M engine on one sample row of the column types
+    (OI-101). A ``#date`` literal or a function call has no static type here, and without one the step could not be shown as M.
+    The result is checked like each stored cell; False when the formula cannot run or gives nothing."""
+    from analytics_studio.query_functions import validate_typed_scalar
+
+    compiled = usable_m_formula(expression)
+    if compiled is None:
+        return False
+    row = {name: _TYPE_SAMPLES.get(kind, "1") for name, kind in column_types.items()}
+    for name in re.findall(r"\[([^\[\]]+)\]", expression):
+        row.setdefault(name, _TYPE_SAMPLES["text"])
+    try:
+        with C.begin_evaluation(), B.limit(input_rows=1, input_cells=len(row), input_chars=len(row)):
+            value = evaluate_m_formula(compiled, row)
+        if value is None or isinstance(value, PowerQueryCellError):
+            return False
+        validate_typed_scalar(type_name, value)
+    except Exception:  # noqa: BLE001 - a formula the engine refuses, or a value of another type
+        return False
+    return True
 
 
 def infer_custom_column_output_type(
