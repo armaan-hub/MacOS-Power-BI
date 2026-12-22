@@ -54,6 +54,7 @@ SKIPPED_SLOTS_REASONS: dict[str, str] = {
     "connectDataSource": "Opens modal connect data source dialog",
     "editMeasure": "Opens modal DAX measure dialog",
     "deleteMeasure": "Prompts with modal question box to delete measure",
+    "export_visual_data_dialog": "Opens modal file dialog to export visual data",
 }
 
 
