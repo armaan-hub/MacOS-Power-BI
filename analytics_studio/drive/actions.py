@@ -276,7 +276,7 @@ def cmd_type(ctx, args: dict, finish: Callable) -> None:
 
 
 def cmd_key(ctx, args: dict, finish: Callable) -> None:
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QCoreApplication, Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 
@@ -301,6 +301,10 @@ def cmd_key(ctx, args: dict, finish: Callable) -> None:
             receiver = next(iter(ctx.quick_windows()), None)
         if receiver is None:
             raise RuntimeError("no focused widget or window to receive the key")
+        # OI-154: a QML Shortcut fires only in the active window, and offscreen nobody activates it
+        if receiver in ctx.quick_windows() and not receiver.isActive():
+            receiver.requestActivate()
+            QCoreApplication.processEvents()
         for key, modifiers in presses:
             QTest.keyClick(receiver, key, modifiers)
 
