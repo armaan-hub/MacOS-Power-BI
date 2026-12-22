@@ -141,3 +141,43 @@ def test_a_table_of_20000_groups_shows_50_and_counts_all(tmp_path: Path):
     assert table["total_rows"] == 20_000
     assert [r["values"] for r in table["rows"]] == [[f"R{i:05d}", f"{i}"] for i in range(50)]
     assert number(totals["cells"][1]) == pytest.approx(sum(range(20_000)))
+
+
+XY = [("X-axis", "Region"), ("Y-axis", "Amount")]
+
+
+@pytest.mark.parametrize("vtype,wells", [
+    ("waterfall", XY), ("treemap", XY),
+    ("waterfall", XY + [("Breakdown", "Channel")]), ("treemap", XY + [("Legend", "Channel")]),
+    ("treemap", [("Legend", "Region"), ("Y-axis", "Amount")]),
+    ("waterfall", [("X-axis", "Region"), ("Y-axis", sweep.MEASURE), ("Breakdown", "Channel")]),
+    ("pie", [("Legend", "Region"), ("Details", "Channel"), ("Y-axis", "Amount")]),
+])
+def test_waterfall_treemap_and_pie(pair, vtype, wells):
+    want, got = both(pair, vtype, wells, lambda c: c.visualSeries("v"))
+    assert got == want and got
+
+
+@pytest.mark.parametrize("vtype,how", [("column", "sum"), ("line", "average"), ("column", "count")])
+def test_small_multiples_panels(pair, vtype, how):
+    want, got = both(pair, vtype, XY + [("Small multiples", "Channel")], lambda c: c.visualPanels("v"),
+                     agg={("Y-axis", "Amount"): how})
+    assert got == want
+    amounts = defaultdict(list)
+    for row in pair[0]:
+        amounts[(row[COL["Channel"]], row[COL["Region"]])].append(Decimal(row[COL["Amount"]]))
+    for panel in got["panels"]:
+        for point in panel["series"]:
+            values = amounts[(panel["label"], "" if point["label"] == "(Blank)" else point["label"])]
+            plain = {"sum": sum(values), "count": len(values), "average": sum(values) / len(values)}[how]
+            assert point["value"] == pytest.approx(float(plain))
+    assert len(got["panels"]) == 3
+
+
+def test_small_multiples_over_nine_and_a_combo(pair):
+    want, got = both(pair, "column", [("X-axis", "Channel"), ("Y-axis", "Amount"), ("Small multiples", "Product")],
+                     lambda c: c.visualPanels("v"))
+    assert got == want and len(got["panels"]) == 9 and got["more"] == 3
+    combo = [("X-axis", "Region"), ("Column Y-axis", "Amount"), ("Line Y-axis", "Qty"), ("Small multiples", "Channel")]
+    want, got = both(pair, "lineClusteredColumn", combo, lambda c: c.visualPanels("v"))
+    assert got == want

@@ -3117,9 +3117,10 @@ class StudioController(QObject):
     # UX11.2: these types get grouped rows from the store and are drawn by the in-memory builders (a one-field card too)
     _STORE_ROWS_TYPES = frozenset({
         "column", "bar", "line", "area", "pie", "donut", "funnel", "stackedBar", "stackedColumn", "bar100",
-        "column100", "stackedArea", "area100", "ribbon", "lineClusteredColumn", "card",
+        "column100", "stackedArea", "area100", "ribbon", "lineClusteredColumn", "card", "waterfall", "treemap",
     })
     _STORE_ROW_COUNT = "__row_count__"
+    _STORE_PANELS = "|panels"
     _STORE_GRID_TYPES = frozenset({"table", "matrix", "multiRowCard"})  # UX11.3: their totals are grains of their own
     _store_rows: dict[str, Any] | None = None  # set only while a builder runs on the store's grouped rows
 
@@ -3325,6 +3326,8 @@ class StudioController(QObject):
         fields = visual.get("fields", {})
         if value_well is None:
             value_well = "Column Y-axis" if vtype == "lineClusteredColumn" else "Y-axis"
+        panels = value_well.endswith(self._STORE_PANELS)  # UX11.3: the request of a Small multiples chart's panels
+        value_well = value_well.removesuffix(self._STORE_PANELS)
         pie_category = vtype in {"pie", "donut"}  # UX2.2: a pie's category is its Legend well
         x_axis = fields.get("Fields", []) if vtype == "slicer" and not fields.get("X-axis") else fields.get("X-axis", [])
         if pie_category:
@@ -3335,7 +3338,7 @@ class StudioController(QObject):
         if not x_axis and not y_axis:
             return None, ""
         if vtype in self._STORE_ROWS_TYPES:
-            return self._store_rows_spec(visual, visual_name, value_well, include_highlights)
+            return self._store_rows_spec(visual, visual_name, value_well, include_highlights, panels)
         grouping = list(x_axis) if isinstance(x_axis, list) else []
         grouping += [
             item for well in self._STORE_LEGEND_WELLS
@@ -3375,7 +3378,7 @@ class StudioController(QObject):
         }, ""
 
     def _store_rows_spec(
-        self, visual: dict[str, Any], visual_name: str, value_well: str, include_highlights: bool
+        self, visual: dict[str, Any], visual_name: str, value_well: str, include_highlights: bool, panels: bool = False
     ) -> tuple[dict[str, Any] | None, str]:
         """UX11.2: the grouping columns and the value expressions of one visual, the wells the builder itself reads."""
         vtype = str(visual.get("type", ""))
@@ -3385,8 +3388,6 @@ class StudioController(QObject):
             return None, f"{visual_name}: a card with several fields cannot show a large table yet."
         if include_highlights:
             return None, "Highlight interactions are not available on a large table yet."
-        if not card and fields.get("Small multiples"):
-            return None, f"{visual_name}: Small multiples are not available on a large table yet."
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         table = self._store_table()
         table_name = str(table.get("name", "")) if table else ""
@@ -3394,13 +3395,13 @@ class StudioController(QObject):
             return None, f"{visual_name} refers to a table that large tables cannot show yet."
         types = table.get("column_types", {})
         pie = vtype in {"pie", "donut"}
-        if not card and any(len(fields.get(well) or []) > 1 for well in ("X-axis", "Legend", "Column legend", "Details")):
+        if not card and any(len(fields.get(well) or []) > 1 for well in ("X-axis", "Legend", "Column legend", "Details", "Breakdown")):
             # two fields in one grouping well is a drill hierarchy, which the store path does not walk yet
             return None, f"{visual_name} uses more than one grouping field, which large tables do not support yet."
         x = None if card else _visual_well_binding(fields.get("X-axis", []), bound_table_id)
-        legend_well = "Column legend" if vtype == "lineClusteredColumn" else "Legend"
+        legend_well = {"lineClusteredColumn": "Column legend", "waterfall": "Breakdown"}.get(vtype, "Legend")
         legend = None if card or value_well == "Line Y-axis" else _visual_well_binding(fields.get(legend_well, []), bound_table_id)
-        if pie and legend:
+        if (pie or (vtype == "treemap" and not x)) and legend:
             x, legend = legend, None
         details = _visual_well_binding(fields.get("Details", []), bound_table_id) if pie else None
         wells = fields.get("Fields" if card else value_well, [])
@@ -3427,6 +3428,10 @@ class StudioController(QObject):
             if x_col and types.get(x_col) == "date":
                 return None, f"{visual_name} uses the same date field twice, which large tables do not support yet."
             group_columns = list(dict.fromkeys(group_columns))
+        if panels:  # the panel column is one more group, after the chart's own
+            panel = self._small_multiples_column(visual, bound_table_id)
+            if panel and panel not in group_columns:
+                group_columns.append(panel)
         groups = tuple(
             (table_name, column, "auto" if column == x_col and types.get(column) == "date" else None)
             for column in group_columns
@@ -3461,7 +3466,8 @@ class StudioController(QObject):
             return None, refusal
         x_table_id = x[0] if x else bound_table_id
         return {
-            "visual_name": visual_name, "vtype": vtype, "value_well": value_well, "table_name": table_name,
+            "visual_name": visual_name, "vtype": vtype, "table_name": table_name,
+            "value_well": value_well + (self._STORE_PANELS if panels else ""),
             "column": x_col or "", "x_table_id": x_table_id, "bound_table_id": bound_table_id, "context": context,
             "measure_name": None, "include_highlights": include_highlights,
             "column_type": str(types.get(x_col, "text")) if x_col else "text",
@@ -3976,7 +3982,11 @@ class StudioController(QObject):
             if well_name in self._STORE_VALUE_WELLS or (vtype == "card" and well_name == "Fields"):
                 return ""
             pie = vtype in {"pie", "donut"}
-            if well_name == "Legend" or (well_name == "Column legend" and vtype == "lineClusteredColumn") or (pie and well_name == "Details"):
+            if (
+                well_name == "Legend" or (well_name == "Column legend" and vtype == "lineClusteredColumn")
+                or (pie and well_name == "Details") or (well_name == "Breakdown" and vtype == "waterfall")
+                or well_name == "Small multiples"
+            ):
                 table = self._store_table() or {}
                 if str(table.get("column_types", {}).get(field_name, "text")) not in ("text", "date", "boolean"):
                     return self._dax_route().GROUP_TYPE_MESSAGE
@@ -5731,6 +5741,38 @@ class StudioController(QObject):
         column = self._small_multiples_column(visual, bound_table_id)
         if not column:
             return none
+        visual_type = str(visual.get("type"))
+        stored: dict[str, dict[str, Any]] = {}
+        if self._store_rows is None and self._store_tables_loaded() and self._store_s1():
+            combo = visual_type == "lineClusteredColumn"
+            for well in (("Column Y-axis", "Line Y-axis") if combo else ("Y-axis",)):
+                found = self._store_rows_for(visual_name, value_well=well + self._STORE_PANELS)
+                if found is None:
+                    return none
+                stored[well] = found
+            self._store_rows = next(iter(stored.values()))
+            try:
+                return self._panels_of(visual_name, visual, bound_table_id, column, stored)
+            finally:
+                self._store_rows = None
+        return self._panels_of(visual_name, visual, bound_table_id, column, stored)
+
+    def _panels_of(
+        self, visual_name: str, visual: dict[str, Any], bound_table_id: str, column: str,
+        stored: dict[str, dict[str, Any]],
+    ) -> dict[str, object]:
+        """The panels of visualPanels, over the rows in memory or the store's rows (`stored`, one set per value well)."""
+        none: dict[str, object] = {"panels": [], "more": 0}
+
+        def only(well: str, key: tuple[Any, ...]) -> None:
+            """A large table: the builder sees one panel's rows, grouped as the chart itself is."""
+            found = stored.get(well)
+            if found is not None:
+                self._store_rows = {
+                    **found, "rows": [row for row in found["rows"] if cell_key(row.get(column)) == key],
+                    "columns": [name for name in found["columns"] if name != column] or found["columns"], "indexes": {},
+                }
+
         rows_by_table, _, _ = self._report_filter_context(visual_name)
         rows = rows_by_table.get(bound_table_id)
         if rows is None:
@@ -5746,15 +5788,18 @@ class StudioController(QObject):
         )
         panels = []
         visual_type = str(visual.get("type"))
+        first_well = next(iter(stored), "")
         for key in keys[:_SMALL_MULTIPLE_MAX_PANELS]:
             label = _report_cell_text(values[key]) or BLANK_MEMBER_LABEL
             if visual_type == "scatter":  # UX6.2: a scatter panel draws the points of its own rows
                 points = self._scatter_data(visual_name, small_value=key)
                 panels.append({"label": label, "series": [], "scatterPoints": [dict(item) for item in points]})
                 continue
+            only(first_well, key)
             series = self._generate_dynamic_visual_series(visual_name, small_value=key)
             panel: dict[str, object] = {"label": label, "series": [dict(item) for item in series]}
             if visual_type in {"lineClusteredColumn", "lineStackedColumn"}:  # UX6.2: the combo's line is split too
+                only("Line Y-axis", key)
                 line = self._generate_dynamic_visual_series(visual_name, value_well="Line Y-axis", small_value=key)
                 panel["lineSeries"] = [dict(item) for item in line]
             panels.append(panel)
