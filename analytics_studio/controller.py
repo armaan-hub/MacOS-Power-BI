@@ -4434,14 +4434,17 @@ class StudioController(QObject):
             (str(source_id), str(getattr(candidate, "store_table", "")))
             for source_id, candidate in self._loaded_candidates.items()
             if getattr(candidate, "is_store_backed", False)
-        )) + (getattr(getattr(self._star_fact() and self._star_fact()[1], "wide", None), "name", ""),)
+        ))
+        found = self._star_fact()
+        wide = getattr(found[1], "wide", None) if found else None
         try:
             inner = self._project_store.store if self._project_store is not None else None
             versions: Any = tuple(inner.table_version(name) for _, name in physical) if inner is not None else None
         except Exception:
             versions = None
         column_types = tuple(sorted((str(c), str(t)) for c, t in dict(table.get("column_types", {})).items())) if table else ()
-        return (self._store_ident(), physical, versions, str(table.get("name", "")) if table else "", column_types)
+        base = (self._store_ident(), physical, versions, str(table.get("name", "")) if table else "", column_types)
+        return base if wide is None else (*base, wide.name)  # UX11.4: a rebuilt wide copy is a new key
 
     def _store_closure(self, name_or_expression: str, measures: dict[str, str]) -> tuple[str, ...]:
         """The expression and the text of every measure it uses (through other measures too), case kept."""

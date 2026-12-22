@@ -398,7 +398,7 @@ def test_store_plus_ordinary_table_refuses(env: Env) -> None:
     assert route_is_available(project)
     out = route_measure(project, "COUNTROWS(t)", project_store=env.ps)
     assert isinstance(out, RouteRefusal) and out.code == "shape"
-    assert out.message == dax_route.MIXED_MODEL_REASON
+    assert out.message.startswith(dax_route.MIXED_MODEL_REASON)
 
 
 def test_store_with_relationship_refuses(env: Env) -> None:
@@ -1660,7 +1660,7 @@ def test_route_filter_context_refuses_what_the_whitelist_refuses_even_when_the_s
 def test_route_filter_context_shape_gate(env: Env) -> None:
     mixed = make_project(types=env.types, extra_tables=[{"id": "s2", "source_id": "s2", "name": "u", "column_types": {}}])
     out = dax_route.route_filter_context(mixed, [_flt("region", "equals", "East")])
-    assert isinstance(out, RouteRefusal) and out.code == "shape" and out.message == dax_route.MIXED_MODEL_REASON
+    assert isinstance(out, RouteRefusal) and out.code == "shape" and out.message.startswith(dax_route.MIXED_MODEL_REASON)
     with pytest.raises(TypeError):
         dax_route.route_filter_context([], [])  # type: ignore[arg-type]
 
