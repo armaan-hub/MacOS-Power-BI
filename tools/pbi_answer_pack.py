@@ -123,6 +123,7 @@ DATA = {
     "numbers.csv": lambda: _csv("Id,Value,Share", "1,25,0.25", "2,50,0.5", "3,125,0.125", "4,200,0.3333333"),
     "keys_left.csv": lambda: _csv("Key,Name", "1.5,a", "2.25,b", "3.12345,c"),
     "keys_right.csv": lambda: _csv("Key,Amount", "1.5,10", "2.25,20", "3.12345,30", "3.12346,40"),
+    "fn_names.csv": lambda: _csv("First,Second", "Ann,North", "Bo,South", "Cy,East"),
     "rename_before.csv": lambda: _csv("Region,Amount", "East,10", "West,20"),
     "rename_after.csv": lambda: _csv("Area,Amount", "East,10", "West,20"),
     "json_text.csv": lambda: _csv("Id,Payload", '1,"{""a"": 1}"', '2,"not json"', "3,"),
@@ -369,6 +370,11 @@ in
                   "Relate keys_left[Key] (one) to keys_right[Key] (many).", "Add a Table: keys_left[Name], then keys_right[Amount]."],
                   "The header text of the summed column, and whether a Total row shows before any setting is changed (screenshot).",
                   "header name and default Total of a related column; tests/test_ux10_model.py."),
+    "OI-158": _ui("fn_names.csv", [PQ.format("fn_names.csv"),
+                  "Define a custom function with two parameters: (a, b) => a & \"-\" & b (text).",
+                  "Invoke it on First and Second columns: note which column the dialog preselects for the second parameter, then add a third parameter in the definition dialog."],
+                  "The column the dialog preselects for the second parameter; the type a new parameter starts with in the definition dialog (screenshot).",
+                  "second-parameter preselection and new-parameter type; tests/test_power_query_m_editor.py."),
 }
 
 
