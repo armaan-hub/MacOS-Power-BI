@@ -196,6 +196,7 @@ from analytics_studio.relationships import (
     unknown_member_table_ids,
     unmeasured_key_type_message,
 )
+from analytics_studio.report_undo import ReportHistory, model_signature, restored_report
 from analytics_studio.web_import import read_web_source
 from analytics_studio.web_import_dialog import WebImportDialog
 from analytics_studio.import_steps import default_import_steps, import_display_rows
@@ -2718,6 +2719,7 @@ class StudioController(QObject):
     activeSourceReady = Signal()
     reportBusyChanged = Signal(bool)
     storeRequestsIdle = Signal()  # large-table requests: the last pending one was delivered (tests, QML)
+    undoChanged = Signal()  # UX10.5: the report's undo / redo lists changed
     storeUndoChanged = Signal()  # whether "Undo last step" is available for the open large-data table changed
     storeConvertedChanged = Signal()  # the converted columns of the open large-data table changed (M1)
 
@@ -2859,6 +2861,12 @@ class StudioController(QObject):
         self._store_undo_shown: tuple[bool, str] = (False, "")
         self._store_converted_shown: list[str] = []  # the last converted-column list sent to QML (M1)
         self.stateChanged.connect(lambda: self._sync_store_undo_signal())  # a lambda: a bound method would become a Qt slot
+        # UX10.5: Undo / Redo. All the stateChanged of one user action are compared once, when the event loop is reached.
+        self._history = ReportHistory()
+        self._history_timer = QTimer(self)
+        self._history_timer.setSingleShot(True)
+        self._history_timer.timeout.connect(lambda: self._record_report_step())
+        self.stateChanged.connect(lambda: self._history_timer.start(0))
         self._app_data_dir: str | None = app_data_dir
         no_reap = os.environ.get("ANALYTICS_STUDIO_NO_REAP", "").strip().lower() in ("1", "true", "yes")
         if app_data_dir is not None or not no_reap:
@@ -2869,6 +2877,7 @@ class StudioController(QObject):
                 logger.warning("Failed to reap stale project stores: %s", exc)
         self._refresh_model_view()
         self._refresh_report()
+        self._reset_report_history()
 
     @property
     def _rows(self) -> list[dict[str, str | None]]:
@@ -8572,6 +8581,81 @@ class StudioController(QObject):
         return self._status_message
 
     # Command entry point shared by the ribbon, menu and keyboard shortcuts.
+    # --- UX10.5: Undo and Redo on the report (report_undo.py holds the lists) ---
+    def _model_signature(self) -> tuple[Any, frozenset[str]]:
+        return model_signature(self._table_catalog, self._project.get("model", {}))
+
+    def _record_report_step(self) -> None:
+        self._history_timer.stop()
+        if self._history.capture(self._project["report"], self._model_signature(), str(self._active_page_id)):
+            self.undoChanged.emit()
+
+    def _reset_report_history(self) -> None:
+        self._history_timer.stop()
+        self._history.reset(self._project["report"], self._model_signature(), str(self._active_page_id))
+        self.undoChanged.emit()
+
+    @Property(bool, notify=undoChanged)
+    def canUndo(self) -> bool:  # noqa: N802
+        return bool(self._history.undo_steps)
+
+    @Property(bool, notify=undoChanged)
+    def canRedo(self) -> bool:  # noqa: N802
+        return bool(self._history.redo_steps)
+
+    @Slot(result=bool)
+    def undo(self) -> bool:
+        return self._apply_history_step(redo=False)
+
+    @Slot(result=bool)
+    def redo(self) -> bool:
+        return self._apply_history_step(redo=True)
+
+    def _apply_history_step(self, redo: bool) -> bool:
+        self._record_report_step()  # a change still waiting for the timer is a step of its own
+        step = self._history.step(redo)
+        if step is None:
+            return False
+        pages = [str(page["id"]) for page in step.report["pages"]]
+        current = str(self._active_page_id)
+        target = next((page for page in [*step.pages, current, step.prior_page] if page in pages), pages[0])
+        selected = list(self._selected_visual_ids)
+        primary = next((
+            visual.get("id") for visual in (self._active_page() or {}).get("visuals", [])
+            if visual.get("title") == self._selected_visual
+        ), None)
+        page_changed = target != current
+        if page_changed:  # as setActivePage leaves a page
+            self._sync_push_all()
+            self._previous_page_id = current
+            self._drill_through = None
+            self._cross_filters.clear()
+        report = restored_report(step, self._project["report"])
+        report["active_page_id"] = target
+        self._project["report"] = report
+        self._active_page_id = target
+        visuals = {visual.get("id"): visual for visual in (self._active_page() or {}).get("visuals", [])}
+        self._selected_visual_ids[:] = [item for item in selected if item in visuals]
+        self._selected_visual = str(visuals[primary].get("title", "")) if primary in visuals else ""
+        self._creating_visual = False
+        self._current_bookmark_id = ""
+        self._dirty = True
+        self._report_filter_context_cache.clear()
+        self._blank_member_passes = {}
+        self._blank_member_visuals = set()
+        if page_changed:
+            self._restore_slicer_ranges()
+            self._restore_synced_picks()
+        self._report_view_refusal_for_user_action()
+        self._refresh_report()
+        self._set_status("Redid the change" if redo else "Undid the last change")
+        self.stateChanged.emit()
+        # what the refresh itself writes is part of this step, never a new one
+        self._history_timer.stop()
+        self._history.rebase(self._project["report"], target)
+        self.undoChanged.emit()
+        return True
+
     @Slot(str)
     def executeCommand(self, command_id: str) -> None:  # noqa: N802
         commands = {
@@ -12016,6 +12100,7 @@ class StudioController(QObject):
         self._sync_prune()  # UX10.2 OI-139: a file saved with the id of a deleted page is cleaned on open
         self._restore_slicer_picks()  # UX9.2: the saved choices of list / dropdown slicers filter the opened report again
         self._refresh_report()
+        self._reset_report_history()
         self.stateChanged.emit()
         self._set_status(f"Opened {path.name}" + (" from recovery copy" if recovered else ""))
         if active_source_id is not None:
@@ -25943,6 +26028,7 @@ class StudioController(QObject):
         self._clear_source(clear_selection=True)
         self._refresh_model_view()
         self._refresh_report()
+        self._reset_report_history()
         self.stateChanged.emit()
         self._set_status("New project")
 
