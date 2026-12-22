@@ -26,14 +26,15 @@ class Journey:
     title: str
     area: str
     fn: Callable[[Any, "Ctx"], None]
+    timeout: float | None = None  # seconds; None = the runner's watchdog
 
 
 REGISTRY: dict[str, Journey] = {}
 
 
-def journey(jid: str, title: str, area: str):
+def journey(jid: str, title: str, area: str, timeout: float | None = None):
     def wrap(fn):
-        REGISTRY[jid] = Journey(jid, title, area, fn)
+        REGISTRY[jid] = Journey(jid, title, area, fn, timeout)
         return fn
     return wrap
 

@@ -6,3 +6,4 @@ from daily import j_model  # noqa: F401
 from daily import j_report  # noqa: F401
 from daily import j_features  # noqa: F401
 from daily import j_user  # noqa: F401
+from daily import j_user2  # noqa: F401

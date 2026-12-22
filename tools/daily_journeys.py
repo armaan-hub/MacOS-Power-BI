@@ -84,6 +84,7 @@ def run_journey(j: core.Journey, palette: str, out: Path, app: str | None, timeo
             except OSError:
                 pass
 
+    timeout = j.timeout or timeout
     watchdog = threading.Timer(timeout, kill)
     started = time.monotonic()
     row: dict[str, Any]
