@@ -1325,37 +1325,43 @@ def test_visual_with_its_own_calculate_filter_on_another_column_is_identical_to_
     visual_store.remove_visual(_visual_of(visual_store, "V11 north by product")["id"])
 
 
-def test_slicer_on_the_group_by_column_is_refused_and_the_visual_is_unchanged(
-    visual_pages: dict[str, Any], visual_store: StudioController
+def test_slicer_on_the_group_by_column_filters_the_visual_as_the_twin_does(
+    visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController
 ) -> None:
     before = _read(visual_store, "V1 amount by region")
     assert before
-    visual_store.set_visual_interaction(SLICER, "V1 amount by region", "Filter")
-    try:
-        visual_store.toggle_cross_filter(SLICER, "East")
-        assert visual_store._cross_filters == {}
-        assert visual_store.statusMessage == (
-            "A slicer on region cannot be used with a visual grouped by the same column on a large table yet."
-        )
-        assert _read(visual_store, "V1 amount by region") == before
-    finally:
-        visual_store.set_visual_interaction(SLICER, "V1 amount by region", "None")
+    with _quiet(visual_twin):
+        for controller in (visual_store, visual_twin):
+            controller.set_visual_interaction(SLICER, "V1 amount by region", "Filter")
+        try:
+            for controller in (visual_store, visual_twin):
+                controller.toggle_cross_filter(SLICER, "East")
+            assert visual_store._cross_filters == {SLICER: ["East"]}
+            want = _read(visual_twin, "V1 amount by region")
+            assert [point["label"] for point in want] == ["East"]
+            assert _read(visual_store, "V1 amount by region") == want
+        finally:
+            for controller in (visual_store, visual_twin):
+                controller._cross_filters.clear()
+                controller.set_visual_interaction(SLICER, "V1 amount by region", "None")
+    assert _read(visual_store, "V1 amount by region") == before
 
 
-def test_slicer_selection_loaded_from_a_file_still_refuses_in_the_visual(
-    visual_pages: dict[str, Any], visual_store: StudioController
+def test_slicer_selection_loaded_from_a_file_filters_the_visual(
+    visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController
 ) -> None:
-    visual_store.set_visual_interaction(SLICER, "V1 amount by region", "Filter")
-    visual_store._cross_filters[SLICER] = ["East"]
-    try:
-        visual_store._reset_silent_refusal_notice()
-        assert _read(visual_store, "V1 amount by region") == []
-        assert visual_store.statusMessage == (
-            "A slicer on region cannot be used with a visual grouped by the same column on a large table yet."
-        )
-    finally:
-        visual_store._cross_filters.clear()
-        visual_store.set_visual_interaction(SLICER, "V1 amount by region", "None")
+    with _quiet(visual_twin):
+        for controller in (visual_store, visual_twin):
+            controller.set_visual_interaction(SLICER, "V1 amount by region", "Filter")
+            controller._cross_filters[SLICER] = ["East"]
+        try:
+            want = _read(visual_twin, "V1 amount by region")
+            assert [point["label"] for point in want] == ["East"]
+            assert _read(visual_store, "V1 amount by region") == want
+        finally:
+            for controller in (visual_store, visual_twin):
+                controller._cross_filters.clear()
+                controller.set_visual_interaction(SLICER, "V1 amount by region", "None")
 
 
 def test_whole_number_group_by_two_fields_and_too_many_groups_are_refused(
@@ -1371,10 +1377,12 @@ def test_whole_number_group_by_two_fields_and_too_many_groups_are_refused(
         assert "whole" not in visual_store.statusMessage and "decimal" not in visual_store.statusMessage
         visual["fields"]["X-axis"] = ["region", "is_paid"]  # an 8-key by 2-key visual
         visual_store._reset_silent_refusal_notice()
-        assert _read(visual_store, "G whole") == []
-        assert visual_store.statusMessage == (
-            "G whole uses more than one grouping field, which large tables do not support yet."
-        )
+        with _quiet(visual_twin):
+            _build_visual(visual_twin, "bar", "G two", "region", "Sum Amount")
+            _visual_of(visual_twin, "G two")["fields"]["X-axis"] = ["region", "is_paid"]
+            want = _read(visual_twin, "G two")
+            visual_twin.remove_visual(_visual_of(visual_twin, "G two")["id"])
+        assert want and _read(visual_store, "G whole") == want  # UX11.5: a drill hierarchy, its first level on show
         visual["fields"]["X-axis"] = ["region"]
         visual["fields"]["Legend"] = ["is_paid"]  # UX11.2 refusal removed: the store groups by the axis and the Legend
         visual_store._reset_silent_refusal_notice()
@@ -1421,26 +1429,26 @@ def test_small_multiples_on_a_large_table_are_drawn(
             visual_store.remove_visual(visual["id"])
 
 
-def test_drill_on_a_large_table_is_refused_with_its_own_name(
-    visual_pages: dict[str, Any], visual_store: StudioController
+def test_drill_on_a_large_table_matches_the_twin(
+    visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController
 ) -> None:
-    """UX6.6: the store groups a Date axis by Year or Month only, so a drilled visual says drill is not supported."""
-    visual_store.add_visual("column", "D col", 0, 0, 300, 200)
-    visual = _visual_of(visual_store, "D col")
-    try:
-        visual_store.add_field_to_well("X-axis", "order_date")
-        visual_store.add_field_to_well("Y-axis", "__dax_measure__:Sum Qty")
-        visual_store.selectVisual("D col")
-        assert visual_store.visualDrillState("D col")["available"] is False  # the header shows no drill buttons
-        visual_store.drillToNextLevel()
-        assert visual_store.statusMessage == "Drill down is not available on a large table yet."
-        assert "drillLevel" not in visual
-        visual["drillLevel"] = 1  # a project saved in memory and opened on a large table
-        visual_store._reset_silent_refusal_notice()
-        assert _read(visual_store, "D col") == []
-        assert visual_store.statusMessage == "D col is drilled down, which large tables do not support yet."
-    finally:
-        visual_store.remove_visual(visual["id"])
+    """UX11.5: a Date axis drills on a large table (was refused since UX6.6)."""
+    got: list[Any] = []
+    with _quiet(visual_twin):
+        for controller in (visual_store, visual_twin):
+            controller.add_visual("column", "D col", 0, 0, 300, 200)
+            controller.add_field_to_well("X-axis", "order_date")
+            controller.add_field_to_well("Y-axis", "__dax_measure__:Sum Qty")
+            controller.selectVisual("D col")
+        try:
+            for controller in (visual_store, visual_twin):
+                assert controller.visualDrillState("D col")["available"] is True
+                controller.drillToNextLevel()
+                got.append((_read(controller, "D col"), _visual_of(controller, "D col")["drillLevel"]))
+            assert got[1][0] and got[0] == got[1]
+        finally:
+            for controller in (visual_store, visual_twin):
+                controller.remove_visual(_visual_of(controller, "D col")["id"])
 
 
 def test_analytics_lines_on_a_large_table_come_from_the_store_series(
@@ -1499,9 +1507,8 @@ def test_add_field_to_well_rules_for_a_large_table(
         visual_store.add_field_to_well("X-axis", "order_date")
         visual_store.add_field_to_well("Y-axis", "__dax_measure__:Sum Qty")
         assert visual["fields"]["X-axis"] == ["order_date"] and visual["fields"]["Y-axis"] == ["__dax_measure__:Sum Qty"]
-        visual_store.add_field_to_well("X-axis", "region")
-        assert "more than one grouping field" in visual_store.statusMessage
-        assert visual["fields"]["X-axis"] == ["order_date"]
+        visual_store.add_field_to_well("X-axis", "region")  # UX11.5: a second axis field is a drill level
+        assert visual["fields"]["X-axis"] == ["order_date", "region"]
     finally:
         visual_store.remove_visual(visual["id"])
     visual_store.add_visual("filledMap", "W map", 0, 0, 300, 200)  # UX11.3: a gauge draws now, a filled map does not
@@ -1511,21 +1518,25 @@ def test_add_field_to_well_rules_for_a_large_table(
 
 
 def test_filters_the_large_table_cannot_apply_are_not_created(
-    visual_pages: dict[str, Any], visual_store: StudioController
+    visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController
 ) -> None:
-    tid = visual_store._active_model_table_id()
+    tid, twin_tid = visual_store._active_model_table_id(), visual_twin._active_model_table_id()
     before = list(visual_store._project["report"].get("filters", []))
-    cases = [
-        ("region", "not_equals", "East", "The filter on region (is not) cannot be used on a large table yet"),
-        ("region", "contains", "Ea", "The filter on region (contains) cannot be used on a large table yet"),
-        ("amount", "equals", "1", "The filter on amount (is) cannot be used on a large table yet"),
-        ("qty", "less_than", "5", "it would also select blank cells"),
-    ]
-    for column, operator, value, text in cases:
-        assert visual_store._add_report_filter(
-            table_id=tid, column=column, operator=operator, value=value, report_scope=True
-        ) is False, (column, operator)
-        assert text in visual_store.statusMessage, visual_store.statusMessage
+    title = "V4 amount by paid"
+    base = _read(visual_store, title)
+    with _quiet(visual_twin):  # UX11.5: what DAX cannot say is a row condition
+        for column, operator, value in (("region", "not_equals", "East"), ("region", "contains", "Ea"),
+                                        ("amount", "less_than", "100"), ("qty", "less_than", "5")):
+            for controller, table_id in ((visual_store, tid), (visual_twin, twin_tid)):
+                assert controller._add_report_filter(
+                    table_id=table_id, column=column, operator=operator, value=value, report_scope=True
+                ), controller.statusMessage
+            try:
+                want = _read(visual_twin, title)
+                assert want != base and _read(visual_store, title) == want, (column, operator)
+            finally:
+                for controller in (visual_store, visual_twin):
+                    assert controller._remove_filter("report", len(controller._project["report"]["filters"]) - 1)
     assert visual_store._add_report_filter(
         table_id=tid, column="order_date", operator="relative_date", value="", report_scope=True,
         relative_date_rule={"direction": "last", "count": 3, "unit": "days", "include_today": True},
@@ -1788,8 +1799,8 @@ def test_region_filter_and_visual_filter_match_the_in_memory_twin(
             assert visual_store.currentRegion == "East"
             filtered = _read(visual_store, title)
             assert filtered != base and filtered == _read(visual_twin, title)
-            # the visual grouped by region itself is refused with the group-column sentence
-            assert _read(visual_store, "V1 amount by region") == []
+            want = _read(visual_twin, "V1 amount by region")  # UX11.5: grouped by the filtered column
+            assert [point["label"] for point in want] == ["East"] and _read(visual_store, "V1 amount by region") == want
         finally:
             visual_store.setRegionFilter("All regions")
             visual_twin.setRegionFilter("All regions")
@@ -1885,20 +1896,45 @@ def test_visuals_asked_back_to_back_share_one_deadline_and_a_later_batch_gets_a_
     visual_store._store_visual_batch_deadline = None
 
 
-def test_a_click_that_cannot_filter_the_large_table_is_refused_and_not_stored(
-    visual_pages: dict[str, Any], visual_store: StudioController
+def test_a_click_on_a_day_or_blank_filters_and_a_month_bucket_is_refused(
+    visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController, visual_csv: Path
 ) -> None:
-    visual_store.set_visual_interaction("V3 qty by day", "V4 amount by paid", "Filter")
-    try:
-        visual_store.toggle_cross_filter("V3 qty by day", "2024-01-05")  # a date selection
-        assert visual_store._cross_filters == {}
-        assert visual_store.statusMessage.startswith("The filter on order_date (is any of) cannot be used on a large table yet")
-        assert "date column" in visual_store.statusMessage
-        visual_store.toggle_cross_filter(SLICER, "")  # the blank group
-        assert visual_store._cross_filters == {}
-        assert "a blank value cannot be chosen" in visual_store.statusMessage
-    finally:
-        visual_store.set_visual_interaction("V3 qty by day", "V4 amount by paid", "None")
+    title = "V4 amount by paid"
+    with _quiet(visual_twin):
+        for controller in (visual_store, visual_twin):
+            controller.set_visual_interaction("V3 qty by day", title, "Filter")
+        try:
+            day = "2024-01-05"  # UX11.5: a day value is accepted as a selection, as in memory
+            for controller in (visual_store, visual_twin):
+                controller.toggle_cross_filter("V3 qty by day", day)
+            assert visual_store._cross_filters == visual_twin._cross_filters == {"V3 qty by day": [day]}
+            # plain Python: the in-memory chart is labelled by month, so a raw day matches nothing there
+            want: dict[str, float] = {}
+            with open(visual_csv, newline="", encoding="utf-8") as handle:
+                for row in csv.DictReader(handle):
+                    if row["order_date"] == day and row["amount"]:
+                        want[row["is_paid"]] = want.get(row["is_paid"], 0.0) + float(row["amount"])
+            assert {p["label"]: round(p["value"], 2) for p in _read(visual_store, title)} == {k: round(v, 2) for k, v in want.items()}
+            visual_store._cross_filters.clear()
+            month = _read(visual_store, "V3 qty by day")[0]["label"]  # a month bucket of the date axis: still refused
+            visual_store.toggle_cross_filter("V3 qty by day", month)
+            assert visual_store._cross_filters == {}
+            assert visual_store.statusMessage.startswith("The filter on order_date (is any of) cannot be used on a large table yet")
+            visual_store._cross_filters.clear()
+            visual_store.set_visual_interaction(SLICER, title, "Filter")
+            visual_store.toggle_cross_filter(SLICER, "")  # UX11.5: the blank group can be chosen
+            assert visual_store._cross_filters == {SLICER: [""]}
+            want = {}
+            with open(visual_csv, newline="", encoding="utf-8") as handle:
+                for row in csv.DictReader(handle):
+                    if not row["region"] and row["amount"]:
+                        want[row["is_paid"]] = want.get(row["is_paid"], 0.0) + float(row["amount"])
+            assert {p["label"]: round(p["value"], 2) for p in _read(visual_store, title)} == {k: round(v, 2) for k, v in want.items()}
+        finally:
+            for controller in (visual_store, visual_twin):
+                controller._cross_filters.clear()
+                controller.set_visual_interaction("V3 qty by day", title, "None")
+            visual_store.set_visual_interaction(SLICER, title, "None")
 
 
 def test_top_n_and_relative_filters_are_not_created_on_a_large_table(
@@ -1923,16 +1959,16 @@ def test_a_saved_filter_the_table_cannot_apply_shows_on_cards_and_visuals_not_as
 ) -> None:
     """A project file may hold a filter that could not be created now: nothing silently ignores it."""
     tid = visual_store._active_model_table_id()
-    saved = {"table_id": tid, "column": "region", "logic": "and", "clauses": [{"operator": "not_equals", "value": "East"}]}
+    saved = {"table_id": tid, "column": "region", "logic": "and", "clauses": [{"operator": "greater_than", "value": "East"}]}
     visual_store._project["report"].setdefault("filters", []).append(saved)
     try:
         visual_store._refresh_report()
         assert visual_store._measure_values == {}
-        assert all("The filter on region (is not) cannot be used on a large table yet" in m
+        assert all("The filter on region (is greater than) cannot be used on a large table yet" in m
                    for m in visual_store._measure_errors.values()) and len(visual_store._measure_errors) == len(VISUAL_MEASURES)
         visual_store._reset_silent_refusal_notice()
         assert _read(visual_store, "V2 rows by product") == []
-        assert "The filter on region (is not)" in visual_store.statusMessage
+        assert "The filter on region (is greater than)" in visual_store.statusMessage
     finally:
         visual_store._project["report"]["filters"].remove(saved)
         visual_store._refresh_report()
@@ -2354,10 +2390,7 @@ def test_a_quote_in_the_table_name_and_a_bracket_in_a_column_name_work_everywher
             table_id=tid, column="Reg]ion", operator="is_any_of", value="", multi_values=["East", "West"], report_scope=True
         ), store.statusMessage
         assert _read(store, "By product") == by(lambda r: r[2], lambda r: r[1] in ("East", "West"))
-        assert _read(store, "By region") == []  # grouped by the filtered column: refused, with the column named
-        assert store.statusMessage == (
-            "A slicer on Reg]ion cannot be used with a visual grouped by the same column on a large table yet."
-        )
+        assert _read(store, "By region") == by(lambda r: r[1], lambda r: r[1] in ("East", "West"))  # UX11.5
         assert store._remove_filter("report", 0)
         # a slicer on the bracket column
         store.add_visual("slicer", "Slicer", 0, 0, 300, 200)
@@ -2369,11 +2402,7 @@ def test_a_quote_in_the_table_name_and_a_bracket_in_a_column_name_work_everywher
         assert _read(store, "By product") == by(lambda r: r[2], lambda r: r[1] == "North")
         assert _read(store, "By region") == by(lambda r: r[1])  # set to None: not filtered
         store.set_visual_interaction("Slicer", "By region", "Filter")
-        store._reset_silent_refusal_notice()
-        assert _read(store, "By region") == []
-        assert store.statusMessage == (
-            "A slicer on Reg]ion cannot be used with a visual grouped by the same column on a large table yet."
-        )
+        assert _read(store, "By region") == by(lambda r: r[1], lambda r: r[1] == "North")  # UX11.5
         # the same column written in another case in a filter and in the group-by
         from analytics_studio.store import dax_route
 
@@ -2385,9 +2414,8 @@ def test_a_quote_in_the_table_name_and_a_bracket_in_a_column_name_work_everywher
             store._project, "Total Qty", ("o'brien sales", "REG]ION"), project_store=store._project_store,
             filter_context=("'o''brien sales'[Reg]]ion] = \"East\"",), candidates=store._loaded_candidates,
         )
-        assert grouped.message == (
-            "A slicer on REG]ION cannot be used with a visual grouped by the same column on a large table yet."
-        )
+        east = sum(row[3] for row in rows if row[1] == "East")  # UX11.5: grouped by the filtered column
+        assert [(str(r[0]), float(r[-1])) for r in grouped.rows] == [("East", float(east))]
     finally:
         store._close_project_store()
 
