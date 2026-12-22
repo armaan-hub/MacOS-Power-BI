@@ -493,6 +493,13 @@ def cmd_stop(ctx, args: dict, finish: Callable) -> None:
     QTimer.singleShot(100, quit_app)
 
 
+def cmd_trace(ctx, args: dict, finish: Callable) -> None:
+    """Counts and seconds since the last `trace` (tools/large_timing.py); {"on": False} without STUDIO_DRIVE_TRACE."""
+    from analytics_studio.drive import trace
+
+    finish(trace.take(ctx.main_window()))
+
+
 def cmd_resize(ctx, args: dict, finish: Callable) -> None:
     """Resize the main window, or the window named by a `window=<title>` locator. Drive mode only."""
     width = int(args["width"])
@@ -516,5 +523,5 @@ def cmd_resize(ctx, args: dict, finish: Callable) -> None:
 COMMANDS: dict[str, Callable[..., None]] = {
     "snapshot": cmd_snapshot, "click": cmd_click, "hover": cmd_hover, "type": cmd_type, "key": cmd_key, "drag": cmd_drag,
     "scroll": cmd_scroll, "shot": cmd_shot, "wait": cmd_wait, "logs": cmd_logs, "files": cmd_files,
-    "call": cmd_call, "stop": cmd_stop, "resize": cmd_resize,
+    "call": cmd_call, "stop": cmd_stop, "resize": cmd_resize, "trace": cmd_trace,
 }

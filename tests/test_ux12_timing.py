@@ -1,0 +1,125 @@
+"""UX12.1: busy_s of a driver action, the busy sources behind idle, the target counter and large_timing --compare."""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import large_timing  # noqa: E402
+import daily_journeys  # noqa: E402
+from daily import j_large  # noqa: E402
+
+from analytics_studio.drive import actions, server  # noqa: E402
+
+
+def fake_driver(**controller):
+    ctx = SimpleNamespace(controller=SimpleNamespace(**controller), _pools=[], window=None, app=None,
+                          _last_busy=time.monotonic() - 10, _last_tick=time.monotonic())
+    ctx._debounce_pending = lambda: server.DriveServer._debounce_pending(ctx)
+    ctx.tick = lambda: server.DriveServer._tick_busy(ctx)
+    ctx.idle = lambda: server.DriveServer.is_idle(ctx, actions.IDLE_QUIET_MS)
+    return ctx
+
+
+def test_a_quiet_app_is_idle():
+    ctx = fake_driver(reportBusy=False, storeCalculating=0)
+    ctx.tick()
+    assert ctx.idle()
+
+
+@pytest.mark.parametrize("controller", [{"reportBusy": True}, {"storeCalculating": 1}])
+def test_a_busy_controller_is_never_idle(controller):
+    ctx = fake_driver(**controller)
+    ctx.tick()
+    assert not ctx.idle()
+
+
+def test_a_working_pool_is_busy():
+    ctx = fake_driver()
+    ctx._pools = [SimpleNamespace(activeThreadCount=lambda: 1)]
+    ctx.tick()
+    assert not ctx.idle()
+
+
+def test_a_running_tooltip_delay_is_busy():
+    ctx = fake_driver()
+    ctx.window = object()
+    ctx._debounces = [SimpleNamespace(property=lambda name: name == "running")]
+    ctx.tick()
+    assert not ctx.idle()
+
+
+def test_a_blocked_thread_is_not_idle_before_or_after_the_late_tick():
+    ctx = fake_driver()
+    ctx._last_tick = time.monotonic() - 0.5
+    assert not ctx.idle()  # the tick that sees the gap has not run yet
+    ctx.tick()
+    assert not ctx.idle() and time.monotonic() - ctx._last_busy < 0.1
+
+
+def test_busy_s_counts_the_time_the_input_blocked():
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    ctx = SimpleNamespace(app=app, window_ids=lambda popups=True: {}, quick_windows=lambda: [], _last_busy=time.monotonic())
+    ctx.touch = lambda: setattr(ctx, "_last_busy", time.monotonic())
+    ctx.is_idle = lambda quiet_ms: time.monotonic() - ctx._last_busy >= quiet_ms / 1000
+    got: list[dict] = []
+    actions.perform(ctx, lambda result, **kwargs: got.append(result), lambda: time.sleep(0.5), "click")
+    deadline = time.monotonic() + 10
+    while not got and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert got and 0.5 <= got[0]["busy_s"] < 0.6, got  # the 100 ms quiet tail is not in it
+
+
+@pytest.mark.parametrize("command,args,expected", [
+    ("drag", {"from": "name=a", "to": "name=b"}, True),
+    ("click", {"locator": "name=visualPropertyToggle_table_totals"}, True),
+    ("click", {"locator": "name=slicerItem_North"}, True),
+    ("click", {"locator": "name=applyFieldFilterButton"}, True),
+    ("click", {"locator": "name=visualHeader_drillUp"}, True),
+    ("click", {"locator": "name=chartCard_Chart", "offset": [120, 80]}, True),
+    ("click", {"locator": "name=chartCard_Chart", "offset": [4, 4]}, False),
+    ("click", {"locator": "name=visualTypeButton_slicer"}, False),
+    ("key", {"keys": "Return"}, False),
+])
+def test_what_counts_as_a_change(command, args, expected):
+    assert j_large.is_change(command, args) is expected
+
+
+def test_targets_count_changes_and_name_the_misses():
+    state = {"changes": [("s", "drag a", 1.5), ("t", "drag b", 3.0)], "seconds": {"load": 2.0}}
+    small = j_large.targets_of("D83", state)
+    assert (small["changes"], small["within"], small["met"]) == (2, 1, False)
+    assert small["over"] == ["D83 t: drag b took 3 s, target 2 s"]
+    big = j_large.targets_of("D92", state)  # 1,000,000 rows: 5 s
+    assert big["within"] == 2 and big["met"]
+    assert not j_large.targets_of("D92", {"seconds": {"load": 6.0}})["met"]
+    assert not j_large.targets_of("D92", {})["met"]  # never loaded
+
+
+def test_the_summary_counts_a_journey_only_when_it_also_passed():
+    met = {"met": True, "changes": 2, "within": 2, "over": []}
+    text, over = daily_journeys.targets_summary([{"status": "PASS", "targets": met}, {"status": "FAIL", "targets": met}])
+    assert text == "; targets 1/2 (changes within target 4 of 4)" and over == []
+    assert daily_journeys.targets_summary([]) == ("", [])
+
+
+def test_split_and_compare():
+    assert large_timing.split(3.0, 1.0, 0.5) == {"app": 3.0, "query": 1.0, "build": 0.5, "rest": 1.5}
+    assert large_timing.split(1.0, 1.0, 0.5)["rest"] == 0.0
+    run = {"card": {**large_timing.split(2.0, 1.0, 0.0), **{k: 1 for k in large_timing.COUNTS}, "getters": {}, "error": ""}}
+    new = {"100k": large_timing.summarise([run])}
+    old = {"100k": {"card": {"median": {"app": 3.5}}}}
+    assert "| 100k | card | 3.5 | 2.0 | -1.50 |" in large_timing.compare(old, new)
+    assert "| 100k | card | - | 2.0 | - |" in large_timing.compare({}, new)

@@ -39,4 +39,7 @@ def parse_drive_args(argv: list[str]) -> DriveOptions | None:
         return None
     if palette is not None and palette not in PALETTES:
         raise ValueError(f"--drive-palette must be dark or light, not {palette!r}")
+    from analytics_studio.drive import trace
+
+    trace.install()  # UX12.1: does nothing without STUDIO_DRIVE_TRACE; must run before the controller is made
     return DriveOptions(socket=socket, palette=palette)

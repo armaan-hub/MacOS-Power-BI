@@ -16,7 +16,7 @@ import time
 from collections import deque
 from typing import Any
 
-from analytics_studio.drive import actions
+from analytics_studio.drive import actions, trace
 from analytics_studio.drive.locators import LocatorError
 
 NEW_LOG_LIMIT = 100
@@ -110,6 +110,8 @@ class DriveServer:
         self._busy_timer.timeout.connect(self._tick_busy)
         self._busy_timer.start()
         self._keep.append(self._busy_timer)
+        if trace.enabled():
+            controller.stateChanged.connect(lambda: trace.count("state_changed"))
         QCoreApplication.instance().aboutToQuit.connect(self._close)
 
     def _install_activity_filter(self) -> None:
