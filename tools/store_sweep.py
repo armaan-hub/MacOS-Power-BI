@@ -39,12 +39,8 @@ CITIES = [("Ashport", "51.50", "-0.12"), ("Brookmere", "48.85", "2.35"), ("Cliff
           ("Elmcross", "52.52", "13.40"), ("Fairholt", "59.33", "18.07"), ("Glenrock", "55.75", "37.62"), ("Hillford", "30.04", "31.24")]
 MEASURE = "__dax_measure__:Total"
 LIMIT_S = 120.0
-# OI-179: the cases the large table refuses with a sentence today. A REFUSED case outside this list fails the run.
-EXPECTED_REFUSED = frozenset({
-    "date_one_year", "drill_next", "drill_expand", "drill_click_2024", "filter_text_is_not",
-    "filter_text_contains", "filter_decimal_over", "filter_date_range", "filter_blank_number", "filter_blank_text",
-    "filter_or", "filter_top_n", "slicer_own_field",
-})
+# OI-179: the one case the large table refuses with a sentence today. A REFUSED case outside this set fails the run.
+EXPECTED_REFUSED = frozenset({"filter_top_n"})
 
 
 def rows() -> list[list[str]]:
