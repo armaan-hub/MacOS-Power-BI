@@ -18378,10 +18378,17 @@ class StudioController(QObject):
         normalize_measure(new, str(current.get("expression", "")))  # the name rules of a new measure
         next_project = deepcopy(self._project)
         field_rename.rename_measure(next_project, str(current.get("name", "")), new, _VISUAL_MEASURE_PREFIX)
+        drill_state = self._drill_state()
         self._project = validate_project(next_project)
         self._dirty = True
+        for before, after in ((str(current.get("name", "")), new),
+                              (_VISUAL_MEASURE_PREFIX + str(current.get("name", "")), _VISUAL_MEASURE_PREFIX + new)):
+            self._rename_view_state(None, before, after)
         self._refresh_model_view()
-        self._refresh_report()
+        if drill_state is not None:
+            self._keep_drill_through(drill_state)
+        else:
+            self._refresh_report()
         self.stateChanged.emit()
         self._set_status(f"Renamed {old} to {new}")
         return True
@@ -18421,6 +18428,9 @@ class StudioController(QObject):
             parameters=parameter_values(self._project.get("query_parameters", []), self._project.get("query_functions", [])),
             initial_types=types,
         )
+        region_picked = self._current_region or (self._drill_state() or {}).get("saved_region")
+        if region_picked and table_id == self._active_model_table_id() and old == self._region_column:
+            raise ValueError("the Region box filters by this column. Set it to All regions first.")
         known: set[str] = set()
         sharing: set[str] = set()
         for item in model.get("tables", []):
@@ -18439,6 +18449,10 @@ class StudioController(QObject):
             item for item in next_project["model"]["tables"] if str(item.get("id", "")) == table_id
         ).get("column_formats")
         previous = self._project
+        drill_state = self._drill_state()
+        sources = self._cross_filter_sources
+        # A click selection remembers its column: the new name before the commit's refresh, or the refresh drops it.
+        self._cross_filter_sources = self._renamed_filter_sources(sources, table_id, old, new)
         self._project = next_project
         done = False
         try:
@@ -18446,7 +18460,17 @@ class StudioController(QObject):
         finally:
             if not done:
                 self._project = previous
+                self._cross_filter_sources = sources
+                self._drill_through = drill_state
         if done:
+            self._rename_view_state(table_id, old, new)
+            if drill_state is not None:
+                if drill_state["table_id"] == table_id and drill_state["column"] == old:
+                    drill_state["column"] = new
+                field_rename._walk_column_items(drill_state["carried"], table_id, old, new)
+                drill_state["saved_cross_filter_sources"] = self._renamed_filter_sources(
+                    drill_state["saved_cross_filter_sources"], table_id, old, new)
+                self._keep_drill_through(drill_state)
             if renamed_formats and new in renamed_formats:  # the commit drops the format of a column name that went away
                 next(
                     item for item in self._project["model"]["tables"] if str(item.get("id", "")) == table_id
@@ -18459,6 +18483,35 @@ class StudioController(QObject):
                 self.stateChanged.emit()
             self._set_status(f"Renamed {old} to {new}")
         return done
+
+    @staticmethod
+    def _renamed_filter_sources(sources: dict[str, Any], table_id: str, old: str, new: str) -> dict[str, Any]:
+        return {
+            title: (source[0], (table_id, new)) if source and source[1] == (table_id, old) else source
+            for title, source in sources.items()
+        }
+
+    def _rename_view_state(self, table_id: str | None, old: str, new: str) -> None:
+        """The unsaved per-visual choices keyed by a field name: the table header sort and the Cell elements field."""
+        titles = {
+            str(visual.get("title", "")) for page in self._project.get("report", {}).get("pages", [])
+            for visual in page.get("visuals", [])
+            if table_id is None or str(visual.get("table_id", "")) in ("", table_id)
+        }
+        for title in titles:
+            sort = self._visual_table_sort.get(title)
+            if sort and sort[0] == old:
+                self._visual_table_sort[title] = (new, sort[1])
+            if self._cf_picked_field.get(title) == old:
+                self._cf_picked_field[title] = new
+
+    def _keep_drill_through(self, state: dict[str, Any]) -> None:
+        """A rename replaces the project: the running drill-through goes on in the new one."""
+        state["project_id"] = id(self._project)
+        self._drill_through = state
+        self._report_filter_context_cache.clear()
+        self._refresh_report()
+        self.stateChanged.emit()
 
     @Slot(str, str, result=bool)
     def setMeasureFormat(self, name: str, format_string: str) -> bool:  # noqa: N802

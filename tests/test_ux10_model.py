@@ -324,6 +324,88 @@ def _number(value) -> float:
     return float(str(value).replace(",", ""))
 
 
+@pytest.mark.parametrize("kind", ["slicer", "click", "synced"])
+def test_r2_a_column_rename_keeps_the_selection_on_that_column(tmp_path: Path, kind: str) -> None:
+    controller, table = _sales(tmp_path)
+    source = "chart"
+    if kind != "click":
+        source = "pick"
+        controller.add_visual("slicer", source, 780, 20, 200, 200)
+        controller.add_field_to_well("Fields", "Region")
+    if kind == "synced":
+        first = controller._active_page_id
+        controller.add_page()
+        second = controller._active_page_id
+        controller.add_visual("card", "elsewhere", 20, 20, 200, 120)
+        controller.add_field_to_well("Fields", "Amount")
+        controller.setActivePage(0)
+        assert controller.setSlicerSync(source, second, True), controller.statusMessage
+        assert first != second
+    win = ux85._Win(controller)
+    controller.toggle_cross_filter(source, "North")
+    want = sum(amount for region, amount in SALES if region == "North")
+    assert _number(controller.visualCardData("card")["value"]) == want
+    assert controller.renameField(table, "Region", "Area"), controller.statusMessage
+    win.settle(0.4)
+    assert controller.selectedCrossFiltersForVisual(source) == ["North"]
+    assert _number(controller.visualCardData("card")["value"]) == want
+    if kind == "synced":
+        controller.setActivePage(1)
+        assert _number(controller.visualCardData("elsewhere")["value"]) == want
+    _shot(win, f"r2_selection_{kind}")
+
+
+def test_r2_a_rename_keeps_the_drill_level_and_the_table_sort(tmp_path: Path) -> None:
+    controller = _app_controller(tmp_path)
+    table = _load(controller, tmp_path, "sales", "Region,Shop,Amount", [("North", "a", 1), ("North", "b", 2), ("South", "c", 4)])
+    controller.setCurrentView("Report")
+    controller.add_visual("column", "chart", 20, 20, 420, 300)
+    for field in ("Region", "Shop"):
+        controller.add_field_to_well("X-axis", field)
+    controller.add_field_to_well("Y-axis", "Amount")
+    controller.add_visual("table", "list", 460, 20, 300, 240)
+    controller.add_field_to_well("Fields", "Shop")
+    controller.toggleVisualTableSort("list", "Shop")
+    controller.toggleVisualTableSort("list", "Shop")
+    controller.selectVisual("chart")
+    controller.drillToNextLevel()
+    win = ux85._Win(controller)
+    state = controller.visualDrillState("chart")["level"]
+    series = [(item["label"], item["value"]) for item in controller.visualSeries("chart")]
+    assert controller.renameField(table, "Shop", "Store"), controller.statusMessage
+    win.settle(0.4)
+    assert controller.visualDrillState("chart")["level"] == state == 1
+    assert [(item["label"], item["value"]) for item in controller.visualSeries("chart")] == series
+    data = controller.visualTableData("list")
+    assert (data.get("sort_column"), data.get("sort_direction")) == ("Store", "desc")
+    assert [row["values"][0] for row in data["rows"]] == ["c", "b", "a"]
+    _shot(win, "r2_drill_level")
+
+
+def test_r2_a_rename_keeps_a_running_drill_through(tmp_path: Path) -> None:
+    controller, table = _sales(tmp_path)
+    controller.add_page()
+    target = controller._active_page_id
+    controller.selectVisual("")
+    assert controller.addDrillThroughField("Region"), controller.statusMessage
+    controller.add_visual("card", "detail", 20, 20, 200, 120)
+    controller.add_field_to_well("Fields", "__dax_measure__:Total")
+    controller.setActivePage(0)
+    controller.toggle_cross_filter("chart", "North")
+    assert controller.drillThrough("chart", "North", target), controller.statusMessage
+    win = ux85._Win(controller)
+    want = sum(amount for region, amount in SALES if region == "North")
+    for binding, new in (("Region", "Area"), ("Amount", "Sales"), ("__dax_measure__:Total", "Turnover")):
+        assert controller.renameField(table, binding, new), controller.statusMessage
+        win.settle(0.4)
+        assert controller.drillThroughActive, new
+        assert _number(controller.visualCardData("detail")["value"]) == want, new
+    assert controller.activeDrillThroughFilters[0]["column"] == "Area"
+    _shot(win, "r2_drill_through")
+    assert controller.drillThroughBack()
+    assert controller.selectedCrossFiltersForVisual("chart") == ["North"]
+
+
 def _two_tables(tmp: Path):
     controller = _app_controller(tmp)
     orders = _load(controller, tmp, "orders", "Amount,Units", [(10, 1), (5, 2)])
