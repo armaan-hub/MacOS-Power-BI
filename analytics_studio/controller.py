@@ -3527,9 +3527,9 @@ class StudioController(QObject):
             [f for f in page.get("visual_filters", []) if f.get("visual_name") == title],
             self._project.get("report", {}).get("filters", []),
         ], default=str)
-        for measure in self._project.get("model", {}).get("measures", []):
-            if f"__dax_measure__:{measure.get('name')}" in used:
-                used += str(measure.get("expression", ""))
+        measures = self._store_measure_map()
+        for name in [name for name in measures if f"__dax_measure__:{name}" in used]:
+            used += " ".join(self._store_closure(name, measures))  # through [M1] inside M2, all the way down
         for table in self._measure_table_context():
             for column in table["headers"]:
                 if (f'"{column}"' in used or f"[{column}]" in used) and any(row.get(column) is NAN_CELL for row in table["rows"]):
