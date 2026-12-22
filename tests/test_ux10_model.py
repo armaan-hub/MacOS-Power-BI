@@ -281,3 +281,29 @@ def test_d81_rename_from_the_data_pane_with_real_input(tmp_path: Path) -> None:
     assert controller._headers == ["Area", "Amount"], controller.statusMessage
     assert win.find("reportFieldName_Area") is not None
     _shot(win, "d81_renamed")
+
+
+# ---- OI-083: Keep all filters carries a Between slicer range ----------------------------------------------------------
+def test_oi083_keep_all_filters_carries_a_between_slicer_range(tmp_path: Path) -> None:
+    rows = [("North", 1, 10), ("North", 2, 20), ("North", 3, 40), ("North", 4, 80), ("South", 2, 5)]
+    controller = _app_controller(tmp_path)
+    table = _load(controller, tmp_path, "sales", "Region,Qty,Amount", rows)
+    controller.setCurrentView("Report")
+    controller.add_visual("column", "chart", 20, 20, 420, 300)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Y-axis", "Amount")
+    controller.add_visual("slicer", "qty", 460, 20, 200, 200)
+    controller.add_field_to_well("Fields", "Qty")
+    controller.selectVisual("qty")
+    controller.set_visual_property("slicerStyle", "between")
+    assert controller.set_slicer_range("qty", "2", "3"), controller.statusMessage
+    controller.add_page()
+    target = controller._active_page_id
+    controller.selectVisual("")
+    assert controller.addDrillThroughField("Region"), controller.statusMessage
+    controller.add_visual("card", "amount", 20, 20, 200, 120)
+    controller.add_field_to_well("Fields", "Amount")
+    controller.setActivePage(0)
+    assert controller.drillThrough("chart", "North", target), controller.statusMessage
+    want = sum(amount for region, qty, amount in rows if region == "North" and 2 <= qty <= 3)
+    assert float(str(controller.visualCardData("amount")["value"]).replace(",", "")) == want, table
