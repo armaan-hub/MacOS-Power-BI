@@ -2727,7 +2727,8 @@ def _refused_on_nan(function: Callable[..., Any]) -> Callable[..., Any]:
         if not message:
             return function(self, title, *args, **kwargs)
         self._notice_silent_message(message)
-        return [] if listed else {"value": "", "columns": [], "rows": [], "has_value": False, "error": message}
+        return [] if listed else {"value": "", "columns": [], "rows": [], "has_value": False, "error": message,
+                                  "kind": "message", "message": message}  # CardVisual shows the words
 
     return guarded
 
@@ -6343,6 +6344,9 @@ class StudioController(QObject):
 
     @Slot(str, result=str)
     def visualErrorMessage(self, visual_name: str) -> str:  # noqa: N802
+        nan_message = self._nan_visual_refusal(visual_name)  # OI-051: charts and slicers say it too
+        if nan_message:
+            return nan_message
         if self._store_async and self._store_requests is not None and self._store_s1():
             message = self._store_visual_message(visual_name)
             if message:

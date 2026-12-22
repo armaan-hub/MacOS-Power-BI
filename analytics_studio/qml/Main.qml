@@ -3394,6 +3394,20 @@ ApplicationWindow {
                                                             onTextChanged: slicerBody.searchText = text
                                                         }
 
+                                                        Text {  // OI-051: a slicer with nothing to list says why
+                                                            objectName: "slicerMessage_" + String(modelData.id)
+                                                            visible: slicerBody.items.length === 0 && text !== ""
+                                                            Layout.fillWidth: true
+                                                            wrapMode: Text.Wrap
+                                                            text: {
+                                                                const refresh = mainWindow.studioController.activeVisualObjects
+                                                                return slicerBody.items.length === 0 && slicerBody.searchText === ""
+                                                                    ? mainWindow.studioController.visualErrorMessage(slicerBody.visualTitle) : ""
+                                                            }
+                                                            font.pixelSize: 11
+                                                            color: "#333333"
+                                                        }
+
                                                         // Dropdown header: the picked values, or "All"; click opens the list under it
                                                         Rectangle {
                                                             objectName: "slicerDropdown_" + String(modelData.id)
