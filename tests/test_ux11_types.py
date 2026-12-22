@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from analytics_studio import file_import
 from analytics_studio.controller import StudioController
-from analytics_studio.transformations import apply_transformations
+from analytics_studio.transformations import TransformationError, apply_transformations
 
 SQRT = {"op": "transform_column_function", "column": "N", "function": "number_sqrt", "args": []}
 
@@ -45,6 +45,9 @@ def test_nan_cell_is_kept_by_save_and_reopen_and_no_number_is_shown(app, tmp_pat
         assert current.visualSeries("col") == []
         assert "holds NaN" in current.visualCardData("card")["error"]
         assert current.visualTableData("tab")["rows"] == []
+        card = current.visualCardData("card")
+        assert card["kind"] == "message" and "holds NaN" in card["message"]
+        assert "holds NaN" in current.visualErrorMessage("col")
 
     for vtype, title, wells in (("card", "card", [("Fields", "N")]), ("column", "col", [("X-axis", "K"), ("Y-axis", "N")]),
                                 ("table", "tab", [("Fields", "K"), ("Fields", "N")])):
@@ -53,6 +56,10 @@ def test_nan_cell_is_kept_by_save_and_reopen_and_no_number_is_shown(app, tmp_pat
             controller.selectVisual(title)
             controller.add_field_to_well(well, field)
     check(controller)
+    for target in ("whole_number", "text"):
+        with pytest.raises(TransformationError, match="NaN .* is not measured"):
+            apply_transformations(raw, steps + [{"op": "convert_type", "column": "N", "type": target}],
+                                  initial_types=controller._source_initial_column_types(source, controller._project, raw))
     saved = tmp_path / "nan.npa"
     assert controller._save_to(saved), controller.statusMessage
     again = make(tmp_path, "two")

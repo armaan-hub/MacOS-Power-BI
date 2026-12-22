@@ -44,7 +44,6 @@ def test_row_condition_keeps_the_rows_the_memory_filter_keeps(column_type):
     con.execute("create table t(v varchar, i int)")
     for index, cell in enumerate(CELLS[column_type]):
         con.execute("insert into t values (?, ?)", [cell, index])
-    fold = (lambda x: x.lower() if x else x) if column_type == "boolean" else (lambda x: x)
     for operator in OPERATORS[column_type]:
         for value in VALUES[column_type]:
             clause = {"operator": operator, "value": value}
@@ -53,16 +52,10 @@ def test_row_condition_keeps_the_rows_the_memory_filter_keeps(column_type):
             sql = dax_route._row_clause("v", column_type, clause)
             if sql is None:
                 continue
-            rule = dict(clause)
-            if "value" in rule:
-                rule["value"] = fold(rule["value"])
-            else:
-                rule["values"] = [fold(v) for v in rule["values"]]
             compiled = memory_rules._compile_report_filter(
-                {"clauses": [rule], "logic": "and"}, column_type, None, None)
-            raw_fold = fold if operator in ("equals", "not_equals", "is_any_of", "is_none_of") else (lambda x: x)
+                {"clauses": [clause], "logic": "and"}, column_type, None, None)
             want = [i for i, cell in enumerate(CELLS[column_type])
-                    if memory_rules._report_filter_matches(raw_fold(cell), compiled, column_type)]
+                    if memory_rules._report_filter_matches(cell, compiled, column_type)]
             got = [i for i, in con.execute(f"select i from t where {sql} order by i").fetchall()]
             assert got == want, (operator, value, sql)
 
@@ -163,3 +156,18 @@ def test_drill_on_a_date_matches_memory(pair, steps):
 def test_drill_on_two_fields_matches_memory(pair, steps):
     want, got = drilled(pair, steps, (("X-axis", "Region"), ("X-axis", "Product"), ("Y-axis", "Amount")))
     assert want[0] and got == want
+
+
+@pytest.mark.parametrize("steps", [["drillToNextLevel"], ["drillExpandAll"], ["click:East"]])
+def test_drill_on_a_field_then_a_date_matches_memory(pair, steps):
+    """The date of a field hierarchy is grouped day by day, never by the automatic year grain."""
+    want, got = drilled(pair, steps, (("X-axis", "Region"), ("X-axis", "Date"), ("Y-axis", "Amount")))
+    assert want[0] and got == want
+
+
+def test_drill_year_quarter_then_next_level_matches_memory(pair):
+    """Year, quarter, day parts: the second quarter must not be built as April 31."""
+    want, got = drilled(pair, ["drillUp", "drillToNextLevel", "drillToNextLevel", "drillToNextLevel"])
+    assert got == want
+    want, got = drilled(pair, ["click:2024", "click:Qtr 2", "drillToNextLevel"])
+    assert got == want
