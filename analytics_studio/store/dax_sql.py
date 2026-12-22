@@ -2153,7 +2153,7 @@ class GroupByPlan:
             if any(row[3] == 1 and row[4] == 0 for row in raw_rows):
                 by_group: dict[Any, list[tuple[Any, ...]]] = {}
                 for srow in store.execute(self.iter_spec.single_sql):
-                    by_group.setdefault(srow[0], []).append(srow[1:])
+                    by_group.setdefault(_hashable_group(srow[0]), []).append(srow[1:])
                 for grp, grows in by_group.items():
                     sval = _eval_iter_rows(self.iter_spec, grows)
                     if isinstance(sval, Refusal):
@@ -2161,7 +2161,7 @@ class GroupByPlan:
                     singles[grp] = sval
             for row in raw_rows:
                 key = "" if row[0] is None else str(row[0])
-                grp = row[1]
+                grp = _hashable_group(row[1])
                 if row[3] == 1 and row[4] == 0 and grp in singles:
                     value = singles[grp]
                 else:
@@ -2175,7 +2175,7 @@ class GroupByPlan:
             current_key = ""
             group_rows: list[tuple[Any, ...]] = []
             for row in raw_rows:
-                grp = row[1]
+                grp = _hashable_group(row[1])
                 if grp != current_grp or type(grp) is not type(current_grp):
                     if group_rows:
                         value = _eval_iter_rows(self.iter_spec, group_rows)
@@ -2215,6 +2215,36 @@ class GroupByPlan:
         return out
 
 
+def _hashable_group(value: Any) -> Any:
+    return tuple(value.values()) if isinstance(value, dict) else value
+
+
+GROUP_DATE_GRAINS = ("year", "quarter", "month", "day")
+
+
+def group_dictionary_sql(physical: str, column: str) -> str:
+    """(folded value, spelling) of one text column over the WHOLE table, the spelling the one-column group-by shows."""
+    g_col = quote_identifier(column)
+    fold = fold_sql(g_col)
+    return (
+        f"SELECT {fold} AS g, {first_spelling_expr_sql(g_col, STORE_ORDER_COLUMN)} AS k "
+        f"FROM {quote_identifier(physical)} GROUP BY {fold}"
+    )
+
+
+def _multi_group_sql(resolved: list[tuple[Any, str | None]], overrides: Mapping[str, Any]) -> tuple[str, str, str, str]:
+    """The `_group_key_sql` answer for several grouping columns (or one date grain): the group is a struct of the
+    folded members, the key its JSON text. Spellings are looked up from the whole column by the caller."""
+    members = []
+    for index, (column, grain) in enumerate(resolved):
+        expr = _group_key_sql(quote_identifier(column.column), column.col_type, STORE_ORDER_COLUMN, overrides)[0]
+        if grain and grain != "day":
+            expr = f"CAST(date_trunc('{grain}', {expr}) AS DATE)"
+        members.append(f"c{index} := {expr}")
+    group = f"struct_pack({', '.join(members)})"
+    return group, f"CAST(to_json(any_value({group})) AS VARCHAR)", f"MIN({STORE_ORDER_COLUMN})", "s.o"
+
+
 def _group_key_sql(g_col: str, g_type: str, order_col: str, overrides: Mapping[str, Any]) -> tuple[str, str, str, str]:
     """(group expression, key text expression, ORDER BY of the plain form, ORDER BY of the joined form).
 
@@ -2250,7 +2280,7 @@ def _group_key_sql(g_col: str, g_type: str, order_col: str, overrides: Mapping[s
 def plan_group_by(
     expression: str,
     *,
-    group_by: tuple[str, str],
+    group_by: tuple[Any, ...],
     filter_context: tuple[str, ...] = (),
     home_table: str,
     tables: Mapping[str, Mapping[str, str]],
@@ -2267,17 +2297,25 @@ def plan_group_by(
     key at its first-seen place), dates ascending with the blank first and `m/d/yyyy` text, booleans FALSE then
     TRUE. The value per key is that of CALCULATE(<measure>, <key filter>).
     """
-    if not (isinstance(group_by, tuple) and len(group_by) == 2 and all(isinstance(x, str) for x in group_by)):
+    # UX11.2: group_by is (table, column), or a tuple of (table, column, grain) items (grain: a date's period or None)
+    several = bool(isinstance(group_by, tuple) and group_by and all(isinstance(x, tuple) and len(x) == 3 for x in group_by))
+    if not several and not (isinstance(group_by, tuple) and len(group_by) == 2 and all(isinstance(x, str) for x in group_by)):
         return Refusal(REASON_GROUP_BY_SHAPE)
     overrides = dict(overrides or {})
     if overrides.get("gb_drop_filter"):
         filter_context = ()  # mutant hook, inert by default
     probe = _Planner(home_table, tables, column_meta, overrides)
-    resolved_group = probe.resolve(("reference", group_by[0], group_by[1]))
-    if isinstance(resolved_group, Refusal):
-        return resolved_group
-    if resolved_group.col_type not in ("text", "date", "boolean"):
-        return Refusal(REASON_GROUP_BY_TYPE)
+    groups: list[tuple[Any, str | None]] = []
+    for item in (group_by if several else ((group_by[0], group_by[1], None),)):
+        resolved = probe.resolve(("reference", item[0], item[1]))
+        if isinstance(resolved, Refusal):
+            return resolved
+        if resolved.col_type not in ("text", "date", "boolean"):
+            return Refusal(REASON_GROUP_BY_TYPE)
+        if item[2] is not None and (resolved.col_type != "date" or item[2] not in GROUP_DATE_GRAINS):
+            return Refusal(REASON_GROUP_BY_SHAPE)
+        groups.append((resolved, item[2]))
+    resolved_group = groups[0][0]
     # ALL / REMOVEFILTERS clear the group key too (ALL(T) and REMOVEFILTERS() as well): refused in every grouped visual
     try:
         if has_clear_call(parse_expression(expression), {name.casefold(): body for name, body in (measures or {}).items()}):
@@ -2296,7 +2334,7 @@ def plan_group_by(
     parts = _plan_parts(
         expression,
         filter_context=tuple(filter_context),
-        blocked_columns=((resolved_group.table, resolved_group.column),),
+        blocked_columns=tuple((column.table, column.column) for column, _ in groups),
         home_table=home_table,
         tables=tables,
         store_tables=store_tables,
@@ -2307,20 +2345,21 @@ def plan_group_by(
     )
     if isinstance(parts, Refusal):
         return parts
-    if resolved_group.table.casefold() != parts.table.casefold():
+    if any(column.table.casefold() != parts.table.casefold() for column, _ in groups):
         return Refusal(f"the group-by column is on table '{resolved_group.table}', the measure on '{parts.table}'")
-    group_key = (resolved_group.table.casefold(), resolved_group.column.casefold())
-    if group_key in parts.own_columns:
+    if any((column.table.casefold(), column.column.casefold()) in parts.own_columns for column, _ in groups):
         # DAX replaces the group filter when the measure filters the group column itself (nested in NOT, || or IN too:
         # own_columns holds every column below the predicates). An own filter on ANOTHER column goes into the WHERE.
         return Refusal(REASON_GROUP_OWN_FILTER)
     in_guards = list(parts.in_guards)
     date_guards = list(parts.date_guards)
-    if resolved_group.col_type == "date" and (parts.physical, resolved_group.column) not in date_guards:
-        date_guards.append((parts.physical, resolved_group.column))
+    for column, _ in groups:
+        if column.col_type == "date" and (parts.physical, column.column) not in date_guards:
+            date_guards.append((parts.physical, column.column))
     g_col = quote_identifier(resolved_group.column)
-    group_sql, key_sql, order_plain, order_join = _group_key_sql(
-        g_col, resolved_group.col_type, STORE_ORDER_COLUMN, overrides
+    group_sql, key_sql, order_plain, order_join = (
+        _multi_group_sql(groups, overrides) if several
+        else _group_key_sql(g_col, resolved_group.col_type, STORE_ORDER_COLUMN, overrides)
     )
     iter_spec: _IterSpec | None = None
     if parts.agg in ITERATOR_FUNCTIONS:
@@ -2444,8 +2483,8 @@ def plan_group_by(
         value_type=parts.value_type,
         overrides=parts.overrides,
         in_guards=tuple(in_guards),
-        space_guards=((parts.physical, resolved_group.column),) if resolved_group.col_type == "text" else (),
-        refuse_fold_keys=parts.has_in and resolved_group.col_type == "text",
+        space_guards=tuple((parts.physical, column.column) for column, _ in groups if column.col_type == "text"),
+        refuse_fold_keys=parts.has_in and any(column.col_type == "text" for column, _ in groups),
         date_guards=tuple(date_guards),
         decimal_stamps=parts.decimal_stamps,
         num_kind=parts.num_kind,

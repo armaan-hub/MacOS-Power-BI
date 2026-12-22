@@ -19,6 +19,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from decimal import Decimal
 from types import MappingProxyType
 from typing import Any, Mapping, Sequence
@@ -755,7 +756,9 @@ def route_measure(
         raise TypeError("cancel must be a threading.Event")
     if not isinstance(filter_context, tuple):
         raise TypeError("filter_context must be a tuple of predicate texts")
-    if group_by is not None and not (isinstance(group_by, tuple) and len(group_by) == 2):
+    if group_by is not None and not (isinstance(group_by, tuple) and (
+        len(group_by) == 2 or all(isinstance(item, tuple) and len(item) == 3 for item in group_by)
+    )):
         raise TypeError("group_by must be a (table, column) tuple or None")
 
     if cancel is not None and cancel.is_set():
@@ -983,6 +986,121 @@ def _grouped_refusal(
             refusal.reason, CODE_PLAN,
         )
     return refusal
+
+
+MAX_ROWS = 10_000
+
+
+@dataclass(frozen=True)
+class RowsAnswer:
+    """UX11.2: a visual's data grouped at its own grain.
+
+    `rows` is one (labels, values) pair per group: `labels` one text (or None for a blank date) per grouping column,
+    a date as `yyyy-mm-dd` (the first day of its period), `values` {alias: Decimal or None}.
+    """
+
+    rows: tuple[tuple[tuple[Any, ...], dict[str, Any]], ...]
+    grains: tuple[str | None, ...]
+
+
+def route_rows(
+    project: Mapping[str, Any] | RouteSnapshot,
+    groups: Sequence[tuple[str, str, str | None]],
+    values: Sequence[tuple[str, str]],
+    *,
+    project_store: Any,
+    filter_context: tuple[str, ...] = (),
+    reader: Any = None,
+    cancel: threading.Event | None = None,
+    budget_s: float = DEFAULT_BUDGET_S,
+    limit: int = MAX_ROWS,
+    candidates: Mapping[str, Any] | None = None,
+) -> RowsAnswer | RouteRefusal:
+    """Every value of `values` (alias, measure name or expression) grouped by `groups` (table, column, grain).
+
+    One planned query per value on the SAME reader, merged by group (first appearance in the table). Grain "auto" on
+    a date column means year when the filtered days lie in different years, else month (the in-memory axis rule).
+    No groups: one total row. Never raises for a bad measure.
+    """
+    project, candidates = _resolve_inputs(project, candidates)
+    if reader is None:
+        try:
+            with project_store.read_lease() as leased:
+                return route_rows(
+                    project, groups, values, project_store=project_store, filter_context=filter_context,
+                    reader=leased, cancel=cancel, budget_s=budget_s, limit=limit, candidates=candidates,
+                )
+        except StoreBusyError:
+            return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
+        except StoreError as exc:
+            return RouteRefusal("The large table is closed.", str(exc), CODE_CLOSED)
+    shape = store_shape(project, candidates)
+    if not shape.ok:
+        return RouteRefusal(shape.reason, shape.reason, CODE_SHAPE)
+    model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
+    info = _store_info_by_source(project, candidates)
+    physical = info[str(model_table.get("source_id") or model_table.get("id") or "")][0]
+    call: dict[str, Any] = dict(
+        project_store=project_store, filter_context=filter_context, reader=reader, cancel=cancel,
+        budget_s=budget_s, candidates=candidates,
+    )
+
+    def stamp() -> tuple[Any, ...]:
+        writing = getattr(reader, "writing", None)
+        return (reader.table_version(physical), bool(writing(physical)) if writing is not None else False)
+
+    try:
+        before = stamp()
+        items: list[tuple[str, str, str | None]] = []
+        for table, column, grain in groups:
+            if grain == "auto":
+                years = []
+                for function in ("MIN", "MAX"):
+                    answer = route_measure(project, f"{function}({_dax_column(table, column)})", **call)
+                    if isinstance(answer, RouteRefusal):
+                        return _grouped_refusal(answer, (table, column), filter_context)
+                    if isinstance(answer.value, Decimal):
+                        years.append((date(1899, 12, 30) + timedelta(days=int(answer.value))).year)
+                grain = "year" if len(set(years)) > 1 else "month"
+            items.append((table, column, grain))
+        merged: dict[str, dict[str, Any]] = {}
+        for alias, expression in values:
+            answer = route_measure(project, expression, group_by=tuple(items) if items else None, **call)
+            if isinstance(answer, RouteRefusal):
+                for table, column, _grain in items:
+                    answer = _grouped_refusal(answer, (table, column), filter_context)
+                return answer
+            for key, value in (answer.rows if items else [("", answer.value)]):
+                merged.setdefault(key, {})[alias] = value
+            if len(merged) > limit:
+                return RouteRefusal(
+                    f"This visual has more than {limit:,} groups; choose fields with fewer values or filter first.",
+                    f"over {limit} groups", CODE_TOO_MANY,
+                )
+        column_types = dict(model_table.get("column_types", {}))
+        spellings: list[dict[str, str] | None] = []
+        for _table, column, _grain in items:
+            spellings.append(
+                dict(reader.execute(dax_sql.group_dictionary_sql(physical, column)))
+                if column_types.get(column, "text") == "text" else None
+            )
+        rows = []
+        for key, found in merged.items():
+            labels: list[Any] = []
+            if items:
+                for index, member in enumerate(json.loads(key).values()):
+                    book = spellings[index]
+                    labels.append(book.get(member or "", member) if book is not None else member)
+            rows.append((tuple(labels), {alias: found.get(alias) for alias, _ in values}))
+        if stamp() != before:
+            return RouteRefusal(BUSY_MESSAGE, "the table changed during the calculation", CODE_BUSY)
+    except StoreBusyError:
+        return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
+    except StoreError as exc:
+        if cancel is not None and cancel.is_set():
+            return _canceled_refusal()
+        return RouteRefusal("The large table could not be read.", str(exc), CODE_PLAN)
+    return RowsAnswer(tuple(rows), tuple(grain for _, _, grain in items))
 
 
 _OPERATOR_LABELS = {
