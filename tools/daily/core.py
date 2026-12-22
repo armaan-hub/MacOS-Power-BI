@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import inspect
 import re
 import time
 from dataclasses import dataclass, field
@@ -66,10 +67,23 @@ def is_user_12(jid: str) -> bool:
     return bool(match) and 59 <= int(match.group(1)) <= 70
 
 
-def summary_line(p43: int, t43: int, p58: int, t58: int, pu: int, tu: int, pall: int, tall: int, out: str | Path) -> str:
-    """Four numbers: core-43 (D01-D43), core-58 (D01-D58), user-12 (D59-D70) and core-N (every D id); FAIL is the core-N failure count."""
+def is_new_12(jid: str) -> bool:
+    """D71..D82: the second user batch (UX10.1)."""
+    match = re.fullmatch(r"D(\d+)", str(jid))
+    return bool(match) and 71 <= int(match.group(1)) <= 82
+
+
+def not_reached(fn: Callable, failing_step: str | None) -> list[str]:
+    """Names of the `ctx.step("...")` blocks written after the failing one in the journey's source."""
+    names = re.findall(r'ctx\.step\("([^"]+)"\)', inspect.getsource(fn))
+    return names[names.index(failing_step) + 1:] if failing_step in names else []
+
+
+def summary_line(p43: int, t43: int, p58: int, t58: int, pu: int, tu: int, pn: int, tn: int, pall: int, tall: int,
+                 out: str | Path) -> str:
+    """Five numbers: core-43, core-58, user-12 (D59-D70), new-12 (D71-D82) and core-N (every D id); FAIL is the core-N failure count."""
     return (f"DAILY JOURNEYS: core-43 {p43}/{t43} ({percent(p43, t43):g} %); core-58 {p58}/{t58} ({percent(p58, t58):g} %); "
-            f"user-12 {pu}/{tu}; core-N {pall}/{tall} ({percent(pall, tall):g} %) PASS, {tall - pall} FAIL, out {out}")
+            f"user-12 {pu}/{tu}; new-12 {pn}/{tn}; core-N {pall}/{tall} ({percent(pall, tall):g} %) PASS, {tall - pall} FAIL, out {out}")
 
 
 def classify(reason: str) -> str:

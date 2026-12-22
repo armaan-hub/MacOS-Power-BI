@@ -108,6 +108,8 @@ def run_journey(j: core.Journey, palette: str, out: Path, app: str | None, timeo
         except Exception:
             pass
         shutil.rmtree(data, ignore_errors=True)
+    if row["status"] == "FAIL":
+        row["not_reached"] = core.not_reached(j.fn, row["failing_step"])
     row["seconds"] = round(time.monotonic() - started, 1)
     return row
 
@@ -132,16 +134,20 @@ def write_report(out: Path, rows: list[dict[str, Any]]) -> str:
     c43_rows = [r for r in core_rows if core.is_core_43(r["id"])]
     c58_rows = [r for r in core_rows if core.is_core_58(r["id"])]
     user_rows = [r for r in core_rows if core.is_user_12(r["id"])]
+    new_rows = [r for r in core_rows if core.is_new_12(r["id"])]
     feature_rows = [r for r in rows if not core.is_core(r["id"])]
 
     def passed(group: list[dict[str, Any]]) -> int:
         return sum(1 for r in group if r["status"] == "PASS")
 
     p43, p58, pu, pall = passed(c43_rows), passed(c58_rows), passed(user_rows), passed(core_rows)
-    line = core.summary_line(p43, len(c43_rows), p58, len(c58_rows), pu, len(user_rows), pall, len(core_rows), out)
+    pn = passed(new_rows)
+    line = core.summary_line(p43, len(c43_rows), p58, len(c58_rows), pu, len(user_rows), pn, len(new_rows), pall,
+                             len(core_rows), out)
     summary = {"core_43": {"pass": p43, "total": len(c43_rows), "percent": core.percent(p43, len(c43_rows))},
                "core_58": {"pass": p58, "total": len(c58_rows), "percent": core.percent(p58, len(c58_rows))},
                "user_12": {"pass": pu, "total": len(user_rows), "percent": core.percent(pu, len(user_rows))},
+               "new_12": {"pass": pn, "total": len(new_rows), "percent": core.percent(pn, len(new_rows))},
                "core_n": {"pass": pall, "total": len(core_rows), "percent": core.percent(pall, len(core_rows))}}
     (out / "report.json").write_text(json.dumps({"summary": summary, "rows": rows}, indent=2), encoding="utf-8")
     if feature_rows:
