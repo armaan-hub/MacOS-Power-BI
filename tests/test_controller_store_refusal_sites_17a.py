@@ -104,6 +104,7 @@ CLASSIFIED: dict[str, str] = {
     "_generate_dynamic_visual_series": "housekeeping",  # UX11.2: a large table gets the store's grouped rows first
     "_field_has_numbers": "housekeeping",  # UX11.2: Sum or Count for a dropped field, by the column type
     "visualShapeMapData": "refuse",
+    "visualPanels": "housekeeping",  # UX11.3: the panels of a large table come from the store's grouped rows
     "_visual_table_data_core": "refuse",
     "visualTableTotals": "refuse",
 }
@@ -279,6 +280,7 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "drill_state": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualScatterData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualShapeMapData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "visualPanels": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_visual_table_data_core": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualTableTotals": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
 }
