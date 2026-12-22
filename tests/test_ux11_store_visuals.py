@@ -266,3 +266,83 @@ def test_gauge(pair, wells, how):
 def test_kpi(pair, wells):
     want, got = both(pair, "kpi", wells, lambda c: c.visualKpiData("v", False))
     assert got["has_value"] and got == want
+
+
+def test_export_data_of_a_large_table_chart(pair, tmp_path: Path):
+    """UX11.3 (part of OI-153): Export data reads the same getter as the chart."""
+    data, app, _memory, store = pair
+    sweep.reset(store)
+    sweep.add(store, "column", XY)
+    sweep.settle(app, store, lambda c: c.visualSeries("v"))
+    target = tmp_path / "chart.csv"
+    assert store.export_visual_data_path("v", target)
+    lines = target.read_text(encoding="utf-8-sig").splitlines()
+    want = defaultdict(Decimal)
+    for row in data:
+        want[row[COL["Region"]]] += Decimal(row[COL["Amount"]])  # the CSV writes a blank member as an empty cell
+    got = {line.split(",")[0]: float(line.split(",")[1]) for line in lines[1:]}
+    assert got == pytest.approx({key: float(value) for key, value in want.items()})
+
+
+def test_the_real_window_draws_each_visual_and_the_popup(tmp_path: Path):
+    """PNGs of the real app on a large table (outside the repository)."""
+    import test_ux8_tooltip_pages as ux85
+    from PySide6.QtCore import QObject
+
+    shots = ROOT.parent / "ux11_shots" / "ux11_3_png"
+    shots.mkdir(parents=True, exist_ok=True)
+    app, _memory, store = sweep.build_controllers(tmp_path, sweep.rows())
+    win = ux85._Win(store)
+    visuals = {
+        "matrix": ("matrix", MATRIX, SUBTOTALS),
+        "table": ("table", [("Fields", "Region"), ("Fields", "Product"), ("Fields", "Amount")], None),
+        "multirowcard": ("multiRowCard", [("Fields", "Region"), ("Fields", "Amount"), ("Fields", "Qty")], None),
+        "panels": ("column", XY + [("Small multiples", "Channel")], None),
+        "waterfall": ("waterfall", XY + [("Breakdown", "Channel")], None),
+        "treemap": ("treemap", XY + [("Legend", "Channel")], None),
+        "scatter": ("scatter", [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Product")], None),
+        "map": ("map", [("Location", "City"), ("Latitude", "Lat"), ("Longitude", "Long"), ("Size", "Amount")], None),
+    }
+    for name, (vtype, wells, props) in visuals.items():
+        sweep.reset(store)
+        sweep.add(store, vtype, wells, props=props)
+        win.settle(2.0)
+        image = win.window.grabWindow()
+        assert not image.isNull() and image.save(str(shots / f"{name}.png"))
+    sweep.reset(store)
+    sweep.add(store, "column", XY)
+    store.add_page()
+    sweep.add(store, "card", [("Fields", "Amount")], title="tip card")
+    store.setPageTooltip(True)
+    page = store._active_page()["name"]
+    store.setActivePage(0)
+    store.selectVisual("v")
+    store.set_visual_property("tooltip_type", "Report page")
+    store.set_visual_property("tooltip_page", page)
+    win.settle(1.5)
+    popup = win.window.findChild(QObject, "tooltipPopup")
+    win.window.setProperty("tooltipHoverVisual", "v")
+    win.window.setProperty("tooltipHoverLabel", "East")
+    win.window.findChild(QObject, "tooltipDelay").setProperty("running", True)
+    win.settle(2.5)
+    assert popup.property("visible")
+    content = popup.property("content")
+    content = content.toVariant() if hasattr(content, "toVariant") else content
+    assert content["ok"], content["message"]
+    assert win.window.grabWindow().save(str(shots / "popup.png"))
+
+
+@pytest.mark.parametrize("vtype,wells", [
+    ("scatter", [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Product")]),
+    ("map", [("Latitude", "Lat"), ("Longitude", "Long")]),
+    ("multiRowCard", [("Fields", "Region"), ("Fields", "Amount")]),
+    ("matrix", MATRIX), ("table", [("Fields", "Region"), ("Fields", "Amount")]),
+])
+def test_the_other_getters_of_a_card_say_nothing(pair, vtype, wells):
+    """The chart card also asks for a series and an error message: neither may run a query or report a refusal."""
+    _data, app, _memory, store = pair
+    sweep.reset(store)
+    sweep.add(store, vtype, wells)
+    store._set_status("")
+    assert sweep.settle(app, store, lambda c: (c.visualSeries("v"), c.visualErrorMessage("v"))) == ([], "")
+    assert "not available" not in store.statusMessage and "not found" not in store.statusMessage

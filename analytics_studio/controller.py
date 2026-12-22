@@ -3883,6 +3883,8 @@ class StudioController(QObject):
         """The synchronous reader path (window thread, shared page deadline): used when `_store_async` is off."""
         route = self._dax_route()
         spec, notice = self._store_visual_spec(visual_name, include_highlights=include_highlights, value_well=value_well)
+        if spec is not None and "groups" in spec:  # UX11.3: a grid or points visual has no series
+            return []
         if spec is None:
             if notice:
                 self._notice_silent_message(notice)
@@ -4413,6 +4415,8 @@ class StudioController(QObject):
             spec, notice = self._store_visual_spec(
                 visual_name, include_highlights=include_highlights, value_well=value_well
             )
+            if spec is not None and "groups" in spec:  # UX11.3: a grid or points visual has no series
+                return []
             if spec is None:
                 if notice:
                     self._notice_silent_message(notice)
@@ -6006,6 +6010,8 @@ class StudioController(QObject):
             if map_wells.get("Location") and not (map_wells.get("Latitude") and map_wells.get("Longitude")):
                 # UX5.6 CG-011: a location name needs a place lookup over the network, which this app does not do
                 return "Could not place the locations: add a Latitude and a Longitude field (locations are not looked up by name offline)."
+        if self._store_s1():  # a large table: what is wrong with a visual is said by its own request, above
+            return ""
         rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
         if self._visual_has_cell_errors(visual, rows_by_table):
             return "Power Query errors are present in this visual's data."
