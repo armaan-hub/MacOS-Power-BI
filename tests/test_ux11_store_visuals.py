@@ -246,3 +246,23 @@ def test_report_page_popup_calculates_then_shows_the_hovered_values(pair):
     assert sum(p["value"] for p in got["visuals"][1]["series"]) == pytest.approx(float(total))
     other = sweep.settle(app, store, lambda c: c.tooltipPageContent("v", "West"))
     assert other["visuals"][0]["cardData"]["value"] != got["visuals"][0]["cardData"]["value"]
+
+
+@pytest.mark.parametrize("wells,how", [
+    ([("Value", "Amount")], {}),
+    ([("Value", "Amount"), ("Maximum", "Qty"), ("Target", "Price")], {("Value", "Amount"): "average"}),
+    ([("Value", sweep.MEASURE)], {}),
+])
+def test_gauge(pair, wells, how):
+    want, got = both(pair, "gauge", wells, lambda c: c.visualGaugeData("v", False), agg=how)
+    assert got["has_value"] and got == want
+
+
+@pytest.mark.parametrize("wells", [
+    [("Indicator", "Amount"), ("Trend axis", "Date")],
+    [("Indicator", "Amount"), ("Trend axis", "Region"), ("Target goals", "Qty")],
+    [("Indicator", sweep.MEASURE), ("Trend axis", "Date")],
+])
+def test_kpi(pair, wells):
+    want, got = both(pair, "kpi", wells, lambda c: c.visualKpiData("v", False))
+    assert got["has_value"] and got == want

@@ -3119,11 +3119,12 @@ class StudioController(QObject):
     _STORE_ROWS_TYPES = frozenset({
         "column", "bar", "line", "area", "pie", "donut", "funnel", "stackedBar", "stackedColumn", "bar100",
         "column100", "stackedArea", "area100", "ribbon", "lineClusteredColumn", "card", "waterfall", "treemap",
+        "kpi",
     })
     _STORE_ROW_COUNT = "__row_count__"
     _STORE_PANELS = "|panels"
     _STORE_POINT_TYPES = frozenset({"scatter", "map"})
-    _STORE_GRID_TYPES = frozenset({"table", "matrix", "multiRowCard"})  # UX11.3: their totals are grains of their own
+    _STORE_GRID_TYPES = frozenset({"table", "matrix", "multiRowCard", "gauge"})  # UX11.3: their totals are grains of their own
     _store_rows: dict[str, Any] | None = None  # set only while a builder runs on the store's grouped rows
     _store_popup: dict[tuple[Any, ...], tuple[Any, ...]] | None = None  # set only while a hover popup is built: slot -> key
 
@@ -3331,13 +3332,15 @@ class StudioController(QObject):
             return None, f"{visual_name} is drilled down, which large tables do not support yet."
         fields = visual.get("fields", {})
         if value_well is None:
-            value_well = "Column Y-axis" if vtype == "lineClusteredColumn" else "Y-axis"
+            value_well = {"lineClusteredColumn": "Column Y-axis", "kpi": "Indicator"}.get(vtype, "Y-axis")
         panels = value_well.endswith(self._STORE_PANELS)  # UX11.3: the request of a Small multiples chart's panels
         value_well = value_well.removesuffix(self._STORE_PANELS)
         pie_category = vtype in {"pie", "donut"}  # UX2.2: a pie's category is its Legend well
         x_axis = fields.get("Fields", []) if vtype == "slicer" and not fields.get("X-axis") else fields.get("X-axis", [])
         if pie_category:
             x_axis = fields.get("Legend") or fields.get("X-axis", [])
+        if vtype == "kpi":
+            x_axis = fields.get("Trend axis", [])
         y_axis = fields.get(value_well, [])
         if vtype == "lineClusteredColumn" and not y_axis:
             return None, ""
@@ -3404,7 +3407,8 @@ class StudioController(QObject):
         if not card and any(len(fields.get(well) or []) > 1 for well in ("X-axis", "Legend", "Column legend", "Details", "Breakdown")):
             # two fields in one grouping well is a drill hierarchy, which the store path does not walk yet
             return None, f"{visual_name} uses more than one grouping field, which large tables do not support yet."
-        x = None if card else _visual_well_binding(fields.get("X-axis", []), bound_table_id)
+        x = None if card else _visual_well_binding(
+            fields.get("Trend axis" if vtype == "kpi" else "X-axis", []), bound_table_id)
         legend_well = {"lineClusteredColumn": "Column legend", "waterfall": "Breakdown"}.get(vtype, "Legend")
         legend = None if card or value_well == "Line Y-axis" else _visual_well_binding(fields.get(legend_well, []), bound_table_id)
         if (pie or (vtype == "treemap" and not x)) and legend:
@@ -3539,6 +3543,12 @@ class StudioController(QObject):
             keep = 51
             if groups_of:
                 grains.append(())
+        elif vtype == "gauge":
+            groups_of = []
+            value_names = list(dict.fromkeys(
+                field for well in ("Value", "Minimum", "Maximum", "Target") for _table, field in bindings_of(well)[:1]))
+            if not value_names:
+                return None, ""
         else:
             category = next((field for field in plain if types.get(field, "text") not in _NUMERIC_MODEL_COLUMN_TYPES), "")
             if vtype != "multiRowCard":
@@ -4048,7 +4058,7 @@ class StudioController(QObject):
             route = self._dax_route()
             answer = self._route_store_measure(measure_name, budget_s=route.VALIDATE_BUDGET_S)
             return answer.message if isinstance(answer, route.RouteRefusal) else ""
-        if vtype in self._STORE_GRID_TYPES | self._STORE_POINT_TYPES:  # UX11.3: what cannot be grouped or added up says so in the visual itself
+        if vtype in self._STORE_GRID_TYPES | self._STORE_POINT_TYPES | {"kpi"}:  # UX11.3: what cannot be grouped or added up says so in the visual itself
             return ""
         if vtype in self._STORE_ROWS_TYPES:  # UX11.2: a column is a value too, and a Legend (a pie's Details) groups with it
             if well_name in self._STORE_VALUE_WELLS or (vtype == "card" and well_name == "Fields"):
@@ -6046,12 +6056,15 @@ class StudioController(QObject):
     def visualGaugeData(
         self, visual_name: str, include_highlights: bool = False
     ) -> dict[str, object]:  # noqa: N802
-        if self._store_tables_loaded():
-            self._notice_silent_refusal("Report visual data")
-            return {
+        if self._store_rows is None and self._store_tables_loaded():
+            nothing = {
                 "value": 0.0, "minimum": 0.0, "maximum": 1.0,
                 "target": None, "highlight_value": None, "has_value": False,
             }
+            if self._store_s1() and not include_highlights:
+                return self._on_store_rows(visual_name, lambda: self.visualGaugeData(visual_name), nothing)
+            self._notice_silent_refusal("Report visual data")
+            return nothing
         page = self._active_page()
         visual = next((
             item for item in (page.get("visuals", []) if page else [])
@@ -6102,9 +6115,7 @@ class StudioController(QObject):
                     return None
                 except (MeasureError, KeyError, TypeError, ValueError):
                     return None
-            aggregation = str(visual.get("field_aggregations", {}).get(column, "sum")).casefold()
-            if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
-                aggregation = "sum"
+            aggregation = self._value_aggregation(visual, column)
             raw_values = [row.get(column) for row in source_rows]
             if aggregation == "count":
                 count = sum(value is not None and bool(str(value).strip()) for value in raw_values)
@@ -6170,7 +6181,7 @@ class StudioController(QObject):
     def visualKpiData(
         self, visual_name: str, include_highlights: bool = False
     ) -> dict[str, object]:  # noqa: N802
-        if self._store_tables_loaded():
+        if self._store_tables_loaded() and not (self._store_s1() and not include_highlights):
             self._notice_silent_refusal("Report visual data")
             return {
                 "field": "", "trend_field": "", "value": 0.0, "target": None,
@@ -6244,7 +6255,7 @@ class StudioController(QObject):
             result["value_text"] = latest["text"]
         if "target_text" in latest:
             result["target_text"] = latest["target_text"]
-        if not include_highlights and self.visualHighlightSeries(visual_name):
+        if not include_highlights and not self._store_tables_loaded() and self.visualHighlightSeries(visual_name):
             highlighted = self.visualKpiData(visual_name, True)
             if highlighted.get("has_value"):
                 result["highlight_value"] = highlighted.get("value")
@@ -27796,7 +27807,7 @@ class StudioController(QObject):
                     self._notice_silent_message(f"{visual_name} is drilled down, which large tables do not support yet.")
                     return []
                 store = self._store_rows_for(visual_name, include_highlights=include_highlights, value_well=(
-                    value_well or ("Column Y-axis" if visual.get("type") == "lineClusteredColumn" else "Y-axis")))
+                    value_well or {"lineClusteredColumn": "Column Y-axis", "kpi": "Indicator"}.get(visual.get("type"), "Y-axis")))
                 if store is None:
                     return []
                 self._store_rows = store
