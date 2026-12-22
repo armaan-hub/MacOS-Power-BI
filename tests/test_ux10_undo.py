@@ -548,3 +548,23 @@ def test_undo_of_an_added_slicer_and_redo_keeps_the_pick_made_on_it(tmp_path: Pa
     assert controller.redo()
     assert controller.undo()
     assert controller._cross_filters == {"region slicer": ["North"]}
+
+
+def test_ui_the_buttons_say_that_the_model_changed(tmp_path: Path) -> None:
+    controller = _report_controller(tmp_path)
+    controller._reset_report_history()
+    win = ux6._Window(controller)
+    try:
+        undo, redo = _button(win, "undoButton"), _button(win, "redoButton")
+        assert undo.property("disabledReason") == "Nothing to undo"
+        controller.move_visual(_id(controller, "total"), 400, 320)
+        win.settle(0.4)
+        assert controller.renameField(_table_id(controller), "Product", "Item"), controller.statusMessage
+        win.settle(0.6)
+        assert not undo.property("enabled") and undo.property("disabledReason") == "Nothing to undo (the model changed)"
+        assert redo.property("disabledReason") == "Nothing to redo (the model changed)"
+        controller.move_visual(_id(controller, "total"), 420, 330)
+        win.settle(0.4)
+        assert undo.property("enabled") and redo.property("disabledReason") == "Nothing to redo"
+    finally:
+        win.close()

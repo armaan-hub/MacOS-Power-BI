@@ -2004,7 +2004,7 @@ ApplicationWindow {
                             rightPadding: 7
                             focusPolicy: Qt.NoFocus
                             property string disabledReason: !mainWindow.reportUndoReachable ? "Undo and Redo work in Report view."
-                                : historySlot.modelData.nothing
+                                : historySlot.modelData.nothing + (mainWindow.studioController.undoEndedByModel ? " (the model changed)" : "")
                             enabled: mainWindow.reportUndoReachable
                                 && (historySlot.modelData.name === "undoButton" ? mainWindow.studioController.canUndo : mainWindow.studioController.canRedo)
                             text: historySlot.modelData.label

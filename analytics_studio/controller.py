@@ -8622,6 +8622,10 @@ class StudioController(QObject):
     def canRedo(self) -> bool:  # noqa: N802
         return bool(self._history.redo_steps)
 
+    @Property(bool, notify=undoChanged)
+    def undoEndedByModel(self) -> bool:  # noqa: N802
+        return self._history.ended_by_model
+
     @Slot(result=bool)
     def undo(self) -> bool:
         return self._apply_history_step(redo=False)
