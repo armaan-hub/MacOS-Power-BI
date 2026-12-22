@@ -11839,6 +11839,7 @@ class StudioController(QObject):
         self._source_warning = self._compose_source_warning()
         self._refresh_model_view()
         self._restore_slicer_ranges()  # UX6.5: the saved ranges of Between slicers filter the opened report again
+        self._sync_prune()  # UX10.2 OI-139: a file saved with the id of a deleted page is cleaned on open
         self._restore_slicer_picks()  # UX9.2: the saved choices of list / dropdown slicers filter the opened report again
         self._refresh_report()
         self.stateChanged.emit()
@@ -23745,6 +23746,7 @@ class StudioController(QObject):
                 if isinstance(visual, dict):
                     self._forget_blank_member_state(self._visual_persistence_id(visual))  # BLANK1
             del pages[index_to_remove]
+            self._sync_prune()
             if self._active_page_id == page_id:
                 new_idx = max(0, index_to_remove - 1)
                 self._active_page_id = pages[new_idx]["id"]
@@ -27854,6 +27856,20 @@ class StudioController(QObject):
                 member["sync"] = list(new)
         visual.pop("sync", None)
         visual.pop("slicerPicked", None)
+
+    def _sync_prune(self) -> None:
+        """UX10.2 OI-139: a slicer's `sync` list holds only pages that exist; a list with one page left is no group."""
+        pages = self._project.get("report", {}).get("pages", [])
+        alive = {str(page.get("id", "")) for page in pages}
+        for page in pages:
+            for visual in page.get("visuals", []):
+                if not isinstance(visual, dict) or "sync" not in visual:
+                    continue
+                kept = [item for item in self._sync_list(visual) if item in alive]
+                if len(kept) <= 1:
+                    visual.pop("sync", None)
+                else:
+                    visual["sync"] = kept
 
     def _sync_push_all(self) -> None:
         page = self._active_page()

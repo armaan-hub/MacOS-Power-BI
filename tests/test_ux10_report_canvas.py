@@ -198,3 +198,35 @@ def test_b3_a_key_edits_the_text_box_until_a_visual_is_clicked(tmp_path: Path, k
         _shot(win, f"b3_removed_{'delete' if key == Qt.Key.Key_Delete else 'backspace'}")
     finally:
         win.close()
+
+
+# ---- B4: deleting a page removes its id from the slicers' sync lists --------------------------------------------------------
+def _sync_lists(controller: StudioController) -> list[object]:
+    return [v.get("sync") for p in controller._project["report"]["pages"] for v in p["visuals"] if v.get("type") == "slicer"]
+
+
+def test_b4_delete_page_prunes_sync_lists_and_a_file_with_dead_ids_is_pruned_on_open(tmp_path: Path) -> None:
+    controller = _controller(tmp_path, FEW)
+    controller.add_visual("slicer", "Product slicer", 10, 10, 160, 200)
+    controller.add_field_to_well("Fields", "Product")
+    first = controller._active_page_id
+    others = []
+    for _ in range(2):
+        controller.add_page()
+        others.append(controller._project["report"]["pages"][-1]["id"])
+    controller.setActivePage(0)
+    for page_id in others:
+        assert controller.setSlicerSync("Product slicer", page_id, True), controller.statusMessage
+    assert _sync_lists(controller) == [[first, *others]]
+    controller.delete_page(others[1])
+    assert _sync_lists(controller) == [[first, others[0]]]
+    controller.delete_page(others[0])
+    assert _sync_lists(controller) == [None], "one page left is no group"
+
+    slicer = controller._project["report"]["pages"][0]["visuals"][0]
+    slicer["sync"] = [first, "page-gone"]
+    project = tmp_path / "dead.npa"
+    assert controller._save_to(project)
+    other = StudioController(ux6._app(), QSettings(str(tmp_path / "o.ini"), QSettings.Format.IniFormat))
+    assert other.open_project_path(project), other.statusMessage
+    assert _sync_lists(other) == [None]
