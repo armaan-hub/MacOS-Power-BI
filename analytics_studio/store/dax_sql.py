@@ -41,6 +41,8 @@ from analytics_studio.store.dax_whitelist import (
     _collect_references,
     _in_item_folds_differently,
     classify_filter_context,
+    REASON_DISTINCTCOUNT_NUMERIC,
+    WhitelistDecision,
     classify_measure,
     clear_context,
     has_clear_call,
@@ -407,6 +409,17 @@ def aggregate_sql(
         # Text column: refused on mapped mode above
         cnt_col = f"COUNT(NULLIF({col}, ''))"
         return f"SELECT {empty_guard}NULLIF({cnt_col}, 0){empty_end} FROM {t_q} {where_clause}"
+
+    if overrides.get("visual_nonblank") and agg in ("COUNTA", "DISTINCTCOUNT"):
+        # a visual's Count / Distinct count skips empty text as well as blanks, as the in-memory visuals do
+        if agg == "COUNTA":
+            inner = f"COUNT(NULLIF({col}, ''))"
+        elif c_type == "text":
+            inner = f"COUNT(DISTINCT NULLIF({make_fold_expr(col, agg, overrides)}, ''))"
+        else:
+            cast_type = "HUGEINT" if c_type == "whole_number" else f"DECIMAL(38, {scale})"
+            inner = f"COUNT(DISTINCT TRY_CAST(NULLIF({col}, '') AS {cast_type}))"
+        return f"SELECT {empty_guard}NULLIF({inner}, 0){empty_end} FROM {t_q} {where_clause}"
 
     if agg == "COUNTA":
         if overrides.get("m5_counta_nonblank") or (not is_parquet and overrides.get("m5_prime_counta_nonblank")):
@@ -1566,6 +1579,9 @@ def _plan_parts(
         source_kind=source_kind,
         max_digits=max_digits or None,
     )
+    if overrides.get("visual_nonblank") and decision.reasons == (REASON_DISTINCTCOUNT_NUMERIC,):
+        # a visual's Distinct count of a number column (not a DAX measure), as the in-memory visuals count it
+        decision = WhitelistDecision(True, home_table, "DISTINCTCOUNT", ())
     if not decision.allowed:
         return Refusal("; ".join(decision.reasons) or "refused by the whitelist")
     if source_kind == "parquet":

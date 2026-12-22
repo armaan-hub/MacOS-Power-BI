@@ -41,7 +41,7 @@ MEASURE = "__dax_measure__:Total"
 LIMIT_S = 120.0
 # OI-179: the cases the large table refuses with a sentence today. A REFUSED case outside this list fails the run.
 EXPECTED_REFUSED = frozenset({
-    "matrix_distinct", "date_one_year", "drill_next", "drill_expand", "drill_click_2024", "filter_text_is_not",
+    "date_one_year", "drill_next", "drill_expand", "drill_click_2024", "filter_text_is_not",
     "filter_text_contains", "filter_decimal_over", "filter_date_range", "filter_blank_number", "filter_blank_text",
     "filter_or", "filter_top_n", "slicer_own_field",
 })

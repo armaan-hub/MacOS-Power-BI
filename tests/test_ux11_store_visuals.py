@@ -346,3 +346,50 @@ def test_the_other_getters_of_a_card_say_nothing(pair, vtype, wells):
     store._set_status("")
     assert sweep.settle(app, store, lambda c: (c.visualSeries("v"), c.visualErrorMessage("v"))) == ([], "")
     assert "not available" not in store.statusMessage and "not found" not in store.statusMessage
+
+
+BLANK_WELLS = [
+    ("card", [("Fields", "Region")], {("Fields", "Region"): "count"}),
+    ("card", [("Fields", "Region"), ("Fields", "Amount")], {("Fields", "Region"): "count"}),
+    ("multiRowCard", [("Fields", "Product"), ("Fields", "Region")], {("Fields", "Region"): "count"}),
+    ("matrix", [("Rows", "Product"), ("Values", "Region")], {("Values", "Region"): "count"}),
+    ("matrix", [("Rows", "Product"), ("Columns", "Channel"), ("Values", "Region")], {("Values", "Region"): "count"}),
+    ("matrix", [("Rows", "Product"), ("Columns", "Channel"), ("Values", "Region")], {("Values", "Region"): "distinctcount"}),
+    ("matrix", [("Rows", "Region"), ("Columns", "Channel"), ("Values", "Qty")], {("Values", "Qty"): "distinctcount"}),
+    ("matrix", [("Rows", "Region"), ("Values", "Price")], {("Values", "Price"): "distinctcount"}),
+    ("table", [("Fields", "Product"), ("Fields", "Region")], None),
+    ("column", [("X-axis", "Product"), ("Y-axis", "Region")], {("Y-axis", "Region"): "count"}),
+]
+
+
+@pytest.mark.parametrize("vtype, wells, how", BLANK_WELLS)
+def test_count_and_distinct_count_skip_blank_cells(pair, vtype, wells, how):
+    getter = {"matrix": "visualMatrixData", "table": "visualTableData", "column": "visualSeries"}.get(vtype, "visualCardData")
+    want, got = both(pair, vtype, wells, lambda c: getattr(c, getter)("v"), agg=how,
+                     props=SUBTOTALS if vtype == "matrix" else None)
+    assert got == want
+
+
+def test_count_and_distinct_count_against_plain_python(pair):
+    data = pair[0]
+    filled = [r for r in data if r[COL["Region"]]]
+    assert len(filled) < len(data)
+    _want, card = both(pair, "card", [("Fields", "Region")], lambda c: c.visualCardData("v"),
+                       agg={("Fields", "Region"): "count"})
+    assert number(card["value"]) == len(filled)
+    _want, matrix = both(pair, "matrix", [("Rows", "Product"), ("Values", "Region")],
+                         lambda c: c.visualMatrixData("v"), agg={("Values", "Region"): "distinctcount"},
+                         props=SUBTOTALS)
+    assert number(matrix["rows"][-1]["values"][-1]) == len({r[COL["Region"]] for r in filled})
+    for row in matrix["rows"][:-1]:
+        members = {r[COL["Region"]] for r in filled if r[COL["Product"]] == row["values"][0]}
+        assert number(row["values"][-1]) == len(members)
+
+
+def test_a_setup_refusal_shows_its_words_in_the_matrix(pair):
+    _data, app, _memory, store = pair
+    sweep.reset(store)
+    sweep.add(store, "matrix", [("Rows", "Region"), ("Values", "Channel")], agg={("Values", "Channel"): "max"})
+    got = sweep.settle(app, store, lambda c: c.visualMatrixData("v"))
+    words = store.visualErrorMessage("v")
+    assert "not available on a large table" in words and got["error"] == words and not got["columns"]

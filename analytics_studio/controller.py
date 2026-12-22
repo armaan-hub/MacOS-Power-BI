@@ -3572,8 +3572,9 @@ class StudioController(QObject):
             numeric = types.get(field, "text") in _NUMERIC_MODEL_COLUMN_TYPES
             function = {
                 "sum": "SUM", "average": "AVERAGE", "count": "COUNT" if numeric else "COUNTA", "min": "MIN", "max": "MAX",
+                "distinctcount": "DISTINCTCOUNT",
             }.get(aggregation)
-            if function is None or (not numeric and function != "COUNTA"):
+            if function is None or (not numeric and function not in ("COUNTA", "DISTINCTCOUNT")):
                 return None, f"{visual_name}: {aggregation} of {field} is not available on a large table yet."
             values.append((field, f"{function}({route._dax_column(table_name, field)})"))
         if not values:
@@ -3697,12 +3698,14 @@ class StudioController(QObject):
         """route_rows for the groups, then for each total grain; the first refusal wins."""
         # a Table (keep set) prints its summed columns as text
         plain_sums = tuple(alias for alias, expression in values if keep and expression.startswith("SUM("))
-        answer = route.route_rows(project, groups, values, keep=keep, plain_sums=plain_sums, **call)
+        # a column's Count / Distinct count (never a DAX measure, whose expression is its name) skips empty text
+        nonblank = tuple(alias for alias, expression in values if expression.startswith(("COUNTA(", "DISTINCTCOUNT(")))
+        answer = route.route_rows(project, groups, values, keep=keep, plain_sums=plain_sums, nonblank=nonblank, **call)
         if isinstance(answer, route.RouteRefusal):
             return answer
         extra = []
         for grain in grains:
-            found = route.route_rows(project, grain, values, plain_sums=plain_sums, **call)
+            found = route.route_rows(project, grain, values, plain_sums=plain_sums, nonblank=nonblank, **call)
             if isinstance(found, route.RouteRefusal):
                 return found
             extra.append((tuple(column for _, column, _ in grain), found.rows))
@@ -5989,6 +5992,13 @@ class StudioController(QObject):
         ), None)
         if visual is None:
             return ""
+        if (
+            visual.get("type") in self._STORE_GRID_TYPES | self._STORE_POINT_TYPES
+            and self._store_tables_loaded() and self._store_s1()
+        ):  # a request that is refused while it is set up asks the store nothing: its words come from the setup
+            spec, notice = self._store_visual_spec(visual_name, include_highlights=False, value_well=None)
+            if spec is None and notice:
+                return notice
         if visual.get("type") in {"filledMap", "shapeMap"}:
             boundary_path = str(visual.get("shape_map_file", ""))
             if not boundary_path:
@@ -7636,9 +7646,17 @@ class StudioController(QObject):
 
     @Slot(str, result="QVariantMap")
     def visualTableData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
-        data = self._visual_table_data_core(visual_name)
+        data = self._store_refusal_words(visual_name, self._visual_table_data_core(visual_name))
         self._apply_table_sort(visual_name, data)
         return self._attach_cell_formats(visual_name, data, "table")
+
+    def _store_refusal_words(self, visual_name: str, data: dict[str, object]) -> dict[str, object]:
+        """UX11.3: an empty table or matrix of a large table says why in the card, not only in the status bar."""
+        if not data.get("columns") and self._store_tables_loaded():
+            message = self.visualErrorMessage(visual_name)
+            if message:
+                return {**data, "error": message}
+        return data
 
     def _apply_table_sort(self, visual_name: str, data: dict[str, object]) -> None:
         """UX7.5: order the rows of a table visual by the column its header click chose (view state, not saved). A column whose
@@ -8047,7 +8065,8 @@ class StudioController(QObject):
 
     @Slot(str, result="QVariantMap")
     def visualMatrixData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
-        return self._attach_cell_formats(visual_name, self._visual_matrix_data_core(visual_name), "matrix")
+        data = self._store_refusal_words(visual_name, self._visual_matrix_data_core(visual_name))
+        return self._attach_cell_formats(visual_name, data, "matrix")
 
     def _visual_matrix_data_core(self, visual_name: str) -> dict[str, object]:
         if self._store_rows is None and self._store_tables_loaded():

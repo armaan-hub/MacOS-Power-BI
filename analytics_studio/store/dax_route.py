@@ -729,6 +729,7 @@ def route_measure(
     measures: Mapping[str, str] | None = None,
     reader: Any = None,
     cancel: threading.Event | None = None,
+    visual_nonblank: bool = False,
 ) -> StoreAnswer | RouteRefusal:
     """Answer one measure on the store, or refuse with a plain sentence. Never raises for a bad measure.
 
@@ -801,6 +802,7 @@ def route_measure(
         return _run_on_reader(
             on, project_store, name, expression, effective, started, cancel,
             table_name, physical, kind, column_types, tables, store_tables, text, measure_map, filter_context, group_by,
+            visual_nonblank,
         )
 
     if reader is not None:
@@ -818,7 +820,7 @@ def _run_on_reader(
     reader: Any, project_store: Any, name: str, expression: str, effective: float, started: float,
     cancel: threading.Event | None, table_name: str, physical: str, kind: str, column_types: dict[str, str],
     tables: dict[str, dict[str, str]], store_tables: dict[str, str], text: str, measure_map: dict[str, str],
-    filter_context: tuple[str, ...], group_by: tuple[str, str] | None,
+    filter_context: tuple[str, ...], group_by: tuple[str, str] | None, visual_nonblank: bool = False,
 ) -> StoreAnswer | RouteRefusal:
     """Plan and run one measure on `reader` under the time budget and the cancel event. Nothing escapes as an exception."""
 
@@ -840,6 +842,8 @@ def _run_on_reader(
                 source_kind=kind,
                 filter_context=filter_context,
             )
+            if visual_nonblank:
+                kwargs["overrides"] = {"visual_nonblank": True}
             if group_by is None:
                 plan: Any = plan_measure(expression, **kwargs)
             else:
@@ -1021,6 +1025,7 @@ def route_rows(
     candidates: Mapping[str, Any] | None = None,
     keep: int | None = None,
     plain_sums: tuple[str, ...] = (),
+    nonblank: tuple[str, ...] = (),
 ) -> RowsAnswer | RouteRefusal:
     """Every value of `values` (alias, measure name or expression) grouped by `groups` (table, column, grain).
 
@@ -1035,7 +1040,7 @@ def route_rows(
                 return route_rows(
                     project, groups, values, project_store=project_store, filter_context=filter_context,
                     reader=leased, cancel=cancel, budget_s=budget_s, limit=limit, deadline=deadline, candidates=candidates,
-                    keep=keep, plain_sums=plain_sums,
+                    keep=keep, plain_sums=plain_sums, nonblank=nonblank,
                 )
         except StoreBusyError:
             return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
@@ -1072,7 +1077,8 @@ def route_rows(
             items.append((table, column, grain))
         merged: dict[str, dict[str, Any]] = {}
         for alias, expression in values:
-            answer = route_measure(project, expression, group_by=tuple(items) if items else None, **call)
+            answer = route_measure(project, expression, group_by=tuple(items) if items else None,
+                                   visual_nonblank=alias in nonblank, **call)
             if isinstance(answer, RouteRefusal):
                 for table, column, _grain in items:
                     answer = _grouped_refusal(answer, (table, column), filter_context)
