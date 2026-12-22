@@ -393,3 +393,44 @@ def test_a_setup_refusal_shows_its_words_in_the_matrix(pair):
     got = sweep.settle(app, store, lambda c: c.visualMatrixData("v"))
     words = store.visualErrorMessage("v")
     assert "not available on a large table" in words and got["error"] == words and not got["columns"]
+
+
+@pytest.fixture(scope="module")
+def spaced(tmp_path_factory: pytest.TempPathFactory):
+    """A large table where some Region cells hold only white space."""
+    data = sweep.rows()
+    for index, row in enumerate(data):
+        if index % 40 == 0:
+            row[COL["Region"]] = "   "
+    return (data, *sweep.build_controllers(tmp_path_factory.mktemp("ux113s"), data))
+
+
+@pytest.mark.parametrize("column", ["Date", "Flag"])
+def test_distinct_count_of_a_date_or_true_false_column(pair, column):
+    want, got = both(pair, "matrix", [("Rows", "Region"), ("Columns", "Channel"), ("Values", column)],
+                     lambda c: c.visualMatrixData("v"), agg={("Values", column): "distinctcount"}, props=SUBTOTALS)
+    assert got == want
+    data = pair[0]
+    assert number(got["rows"][-1]["values"][-1]) == len({r[COL[column]] for r in data})
+    for row in got["rows"][:-1]:
+        members = [r for r in data if (r[COL["Region"]] or "(Blank)") == (row["values"][0] or "(Blank)")]
+        assert number(row["values"][-1]) == len({r[COL[column]] for r in members})
+
+
+@pytest.mark.parametrize("vtype, wells", [
+    ("card", [("Fields", "Region")]),
+    ("gauge", [("Value", "Region")]),
+    ("column", [("X-axis", "Product"), ("Y-axis", "Region")]),
+    ("matrix", [("Rows", "Product"), ("Values", "Region")]),
+])
+def test_count_skips_cells_of_only_white_space(spaced, vtype, wells):
+    getter = {"matrix": "visualMatrixData", "column": "visualSeries", "gauge": "visualSeries"}.get(vtype, "visualCardData")
+    how = {wells[-1]: "count"}
+    want, got = both(spaced, vtype, wells, lambda c: getattr(c, getter)("v"), agg=how,
+                     props=SUBTOTALS if vtype == "matrix" else None)
+    assert got == want
+    filled = sum(bool(r[COL["Region"]].strip()) for r in spaced[0])
+    if vtype == "card":
+        assert number(got["value"]) == filled
+    if vtype == "matrix":
+        assert number(got["rows"][-1]["values"][-1]) == filled
