@@ -28,6 +28,14 @@ REASON_DIRECTION = (
 )
 REASON_CHAIN = "A chain of tables is not available beside a large table yet: relate each small table to the large table."
 REASON_SECOND_LINK = "A small table can have only one relationship to the large table for now."
+class DuplicateKeyError(StoreError):
+    """The one side holds a key twice: nothing is joined, so no number comes from the first match."""
+
+    def __init__(self, link: "Link", value: Any) -> None:
+        super().__init__(f"duplicate key {value!r} in {link.column}")
+        self.link, self.value = link, value
+
+
 _INVISIBLE = "\u2063"  # keeps a small table's column apart from a same-named one; the user sees the usual label
 
 
@@ -118,6 +126,7 @@ def view(project: Mapping[str, Any], candidates: Mapping[str, Any] | None) -> tu
         return project, candidates
     merged = dict(fact)
     merged["column_types"] = {**dict(fact.get("column_types", {})), **wide.column_types}
+    merged["wide_columns"] = list(wide.column_types)  # not the fact's own: a measure must not name them
     seen = SimpleNamespace(is_store_backed=True, store_table=wide.name, kind=getattr(candidate, "kind", ""))
     return (
         {**project, "model": {**model, "tables": [merged], "relationships": []}},
@@ -179,7 +188,9 @@ def build(
             for row in rows:
                 key = _relationship_value_key(row.get(link.column), key_type)
                 if key[0] not in {"null", "empty"}:
-                    by_key.setdefault(key, row)
+                    if key in by_key:
+                        raise DuplicateKeyError(link, row.get(link.column))
+                    by_key[key] = row
             # one row of the map per distinct key value of the fact that has a partner: the join is then exact
             found = store.execute(
                 f"SELECT DISTINCT {_quoted(link.fact_column)} FROM {_quoted(fact_table)} "

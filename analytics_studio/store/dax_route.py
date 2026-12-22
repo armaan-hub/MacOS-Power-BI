@@ -451,6 +451,7 @@ class SnapshotTable:
     name: str
     column_types: tuple[tuple[str, str], ...]
     has_calculated_columns: bool
+    wide_columns: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -461,6 +462,7 @@ class SnapshotSource:
     store_table: str
     kind: str
     is_store_backed: bool = True
+    wide_error: str = ""  # why the wide copy could not be built (a duplicate key)
 
 
 @dataclass(frozen=True)
@@ -486,6 +488,8 @@ class RouteSnapshot:
                 record["id"] = table.id
             if table.source_id is not None:
                 record["source_id"] = table.source_id
+            if table.wide_columns:
+                record["wide_columns"] = list(table.wide_columns)
             if table.has_calculated_columns:
                 record["calculated_columns"] = [{"name": "calculated column"}]
             tables.append(record)
@@ -518,9 +522,11 @@ def snapshot_for_route(project: Mapping[str, Any], candidates: Mapping[str, Any]
             name=str(table.get("name", "")),
             column_types=tuple((str(c), str(t)) for c, t in dict(table.get("column_types", {}) or {}).items()),
             has_calculated_columns=bool(table.get("calculated_columns")),
+            wide_columns=tuple(table.get("wide_columns") or ()),
         ))
     sources = tuple(
-        SnapshotSource(source_id, physical, kind) for source_id, (physical, kind) in _store_info_by_source(project, candidates).items()
+        SnapshotSource(source_id, physical, kind, wide_error=getattr((candidates or {}).get(source_id), "wide_error", ""))
+        for source_id, (physical, kind) in _store_info_by_source(project, candidates).items()
     )
     return RouteSnapshot(
         tables=tuple(tables),
@@ -593,7 +599,9 @@ def store_shape(project: Mapping[str, Any], candidates: Mapping[str, Any] | None
         # a star that has its wide copy was turned into one table above; what is left says what is not supported
         _fact, links, reason = star.analyze(tables, list(model.get("relationships") or []), set(store_info))
         if not reason:
-            reason = "The related tables could not be combined with the large table." if links else star.REASON_UNRELATED
+            reason = next((
+                text for text in (getattr(c, "wide_error", "") for c in (candidates or {}).values()) if text
+            ), "") or ("The related tables could not be combined with the large table." if links else star.REASON_UNRELATED)
         return StoreShape(False, f"{MIXED_MODEL_REASON} {reason}")
     if str(tables[0].get("source_id") or tables[0].get("id") or "") not in store_info:
         return StoreShape(False, MIXED_MODEL_REASON)
@@ -618,6 +626,44 @@ def _measure_map(project: Mapping[str, Any], override: Mapping[str, str] | None)
         if isinstance(measure, Mapping) and "name" in measure and "expression" in measure:
             out[str(measure["name"])] = str(measure["expression"])
     return out
+
+
+def _foreign_column(expression: str, measures: Mapping[str, str], table: str, added: Sequence[str]) -> str:
+    """The first `table[column]` (in the expression or a measure it uses) that names a column the wide copy added."""
+    folded = {key.casefold(): body for key, body in measures.items()}
+    wanted = {str(column).strip().casefold() for column in added}
+    pending: list[Any] = [expression]
+    seen: set[str] = set()
+    while pending:
+        try:
+            node = parse_expression(pending.pop())
+        except Exception:
+            continue  # the planner reports a syntax error in its own words
+        refs: set[tuple[str, str]] = set()
+        _column_references(node, refs)
+        for owner, column in sorted(refs):
+            if not owner and column.casefold() in folded:
+                continue
+            if owner.casefold() in {"", table.casefold()} and column.strip().casefold() in wanted:
+                return f"{table}[{column.strip().rstrip(star._INVISIBLE)}]"
+        found: set[str] = set()
+        _referenced_measure_names(node, found)
+        for reference in found:
+            if reference in folded and reference not in seen:
+                seen.add(reference)
+                pending.append(folded[reference])
+    return ""
+
+
+def _column_references(node: Any, found: set[tuple[str, str]]) -> None:
+    if isinstance(node, tuple):
+        if len(node) == 3 and node[0] == "reference":
+            found.add((str(node[1]), str(node[2])))
+        for part in node:
+            _column_references(part, found)
+    elif isinstance(node, (list, frozenset)):
+        for part in node:
+            _column_references(part, found)
 
 
 def _closure_text(expression: str, measures: Mapping[str, str], filter_context: tuple[str, ...]) -> str:
@@ -728,6 +774,7 @@ def route_measure(
     reader: Any = None,
     cancel: threading.Event | None = None,
     visual_nonblank: bool = False,
+    internal: bool = False,
 ) -> StoreAnswer | RouteRefusal:
     """Answer one measure on the store, or refuse with a plain sentence. Never raises for a bad measure.
 
@@ -742,6 +789,7 @@ def route_measure(
     `project_store.read_lease()` for the call. `cancel` (a threading.Event) set before or during the call gives a
     RouteRefusal with code "canceled" and never a value. Refusals win in this order: canceled, timeout, stale.
     It raises only for programmer errors (wrong argument types).
+    `internal` is for the app's own queries of a grouping column, which may be a related small table's.
     """
     project, candidates = _resolve_inputs(project, candidates)
     if not isinstance(project, Mapping):
@@ -787,6 +835,15 @@ def route_measure(
     info = _store_info_by_source(project, candidates)
     model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
     table_name = str(model_table.get("name", ""))
+    added = model_table.get("wide_columns")
+    if added and not internal:
+        foreign = _foreign_column(expression, measure_map, table_name, added)
+        if foreign:
+            sentence = (
+                f"{foreign} is not a column of {table_name}; a measure beside a large table can use only "
+                f"{table_name}'s own columns."
+            )
+            return RouteRefusal(f"{name} cannot be computed on a large table: {sentence}", sentence, CODE_PLAN)
     physical, kind = info[str(model_table.get("source_id") or model_table.get("id") or "")]
     column_types = {str(c): str(t) for c, t in dict(model_table.get("column_types", {})).items()}
     tables = {table_name: column_types}
@@ -1066,7 +1123,7 @@ def route_rows(
             if grain == "auto":
                 years = []
                 for function in ("MIN", "MAX"):
-                    answer = route_measure(project, f"{function}({_dax_column(table, column)})", **call)
+                    answer = route_measure(project, f"{function}({_dax_column(table, column)})", internal=True, **call)
                     if isinstance(answer, RouteRefusal):
                         return _grouped_refusal(answer, (table, column), filter_context)
                     if isinstance(answer.value, Decimal):

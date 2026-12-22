@@ -3158,6 +3158,7 @@ class StudioController(QObject):
                     self._drop_wide(state["name"])
                     self._wide_state = None
                 candidate.wide = None
+                candidate.wide_error = ""
                 return
             small: dict[str, tuple[list[str], list[dict[str, Any]], dict[str, str]]] = {}
             objects: list[Any] = [store, candidate]
@@ -3185,6 +3186,7 @@ class StudioController(QObject):
                 and store.call(lambda s: s.has_table(state["name"]))
             ):
                 candidate.wide = state["wide"]
+                candidate.wide_error = ""
                 return
             candidate.wide = None
             number = self.__dict__.get("_wide_number", 0)
@@ -3206,12 +3208,25 @@ class StudioController(QObject):
                 self._drop_wide(state["name"])
             self._wide_state = {"name": name, "signature": signature, "objects": objects, "wide": wide}
             candidate.wide = wide
+            candidate.wide_error = ""
             self._bump_store_identity()
         except Exception as exc:  # nothing from the large-table path may escape into a refresh
             logger.exception("The related tables could not be combined with the large table")
             candidate.wide = None
             self._wide_failed = locals().get("signature")
-            self._set_status(f"The related tables could not be combined with the large table ({type(exc).__name__}).")
+            if isinstance(exc, star.DuplicateKeyError):
+                owner = next((
+                    str(t.get("name")) for t in self._project.get("model", {}).get("tables", [])
+                    if str(t.get("id") or t.get("source_id")) == exc.link.table_id
+                ), "the small table")
+                candidate.wide_error = (
+                    f"{owner}[{exc.link.column}] holds the value {_report_cell_text(exc.value)} more than once. "
+                    "The one side of a relationship must hold each value only once."
+                )
+                self._set_status(candidate.wide_error)
+            else:
+                candidate.wide_error = ""
+                self._set_status(f"The related tables could not be combined with the large table ({type(exc).__name__}).")
 
     def _drop_wide(self, name: str) -> None:
         store = self._project_store
@@ -3233,6 +3248,19 @@ class StudioController(QObject):
             str(t.get("id") or t.get("source_id")) for t in self._project.get("model", {}).get("tables", [])
             if str(t.get("source_id") or t.get("id")) != str(found[0])
         }
+
+    def _leaked_filter_column(self, filters: list[dict[str, Any]]) -> str:
+        """A saved filter that names, as the large table's, a column only the wide copy has (the empty text: none)."""
+        found = self._star_fact()
+        wide = getattr(found[1], "wide", None) if found else None
+        if wide is None:
+            return ""
+        added = {name.casefold() for name in wide.column_types}
+        small = self._small_table_ids()
+        return next((
+            str(item.get("column", "")) for item in filters
+            if str(item.get("table_id", "")) not in small and str(item.get("column", "")).casefold() in added
+        ), "")
 
     def _wide_binding(self, table_id: str, column: str) -> tuple[str, str]:
         """(fact table id, wide column) for a column of a related small table; anything else unchanged."""
@@ -3390,6 +3418,9 @@ class StudioController(QObject):
             if any(c.get("operator") == _REPORT_FILTER_TOP_N for c in visual_filter.get("clauses", [])):
                 return [], "A Top N filter cannot be used on a large table yet."
             filters.append(visual_filter)
+        leaked = self._leaked_filter_column(filters)
+        if leaked:
+            return [], f"The filter on {leaked} cannot be used: the large table has no such column."
         visuals = [item for item in (page.get("visuals", []) if page else []) if isinstance(item, dict)]
         target = next((item for item in visuals if item.get("title") == visual_name), None)
         for source_title, selected in self._cross_filters.items():
@@ -3479,10 +3510,10 @@ class StudioController(QObject):
             return date(1899, 12, 30) + timedelta(days=int(value))
 
         col = route._dax_column(table_name, column)
-        first = route.route_measure(project, f"MIN({col})", **call)
+        first = route.route_measure(project, f"MIN({col})", internal=True, **call)
         if isinstance(first, route.RouteRefusal) and first.code == route.CODE_CANCELED:
             return first
-        last = route.route_measure(project, f"MAX({col})", **call)
+        last = route.route_measure(project, f"MAX({col})", internal=True, **call)
         if isinstance(last, route.RouteRefusal) and last.code == route.CODE_CANCELED:
             return last
         low, high = epoch_day(first), epoch_day(last)

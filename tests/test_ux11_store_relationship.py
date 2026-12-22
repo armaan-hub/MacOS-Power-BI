@@ -343,3 +343,71 @@ def test_a_column_step_on_the_large_table_and_its_undo_rebuild_the_wide_copy(mad
     pump(app, controller)
     assert series(app, controller, "c") == total_by(by_segment), controller.statusMessage
     assert "Channel" in controller._store_table()["column_types"] and controller._wide_state["name"] != second
+
+
+LEAKS = [
+    "DISTINCTCOUNT(sales[Segment])", "COUNTROWS(VALUES([Segment]))", "DISTINCTCOUNT(sales[Channel\u2063])",
+    'CALCULATE(SUM(sales[Amount]), sales[Segment] = "Retail")', "VAR x = DISTINCTCOUNT(sales[ country ]) RETURN x",
+]
+
+
+@pytest.mark.parametrize("dax", LEAKS)
+def test_a_small_column_written_as_the_large_tables_is_refused_when_typed(made, dax):
+    app, controller, _work = made
+    chart(controller)
+    series(app, controller, "c")
+    controller.create_measure("Leak", dax)
+    assert "is not a column of sales" in controller.statusMessage, controller.statusMessage
+    assert "Leak" not in [m["name"] for m in controller._project["model"]["measures"]]
+    assert "\u2063" not in controller.statusMessage
+
+
+@pytest.mark.parametrize("vtype, well, read", [
+    ("card", "Fields", "visualCardData"), ("table", "Fields", "visualTableData"), ("matrix", "Values", "visualMatrixData"),
+    ("column", "Y-axis", "visualSeries"),
+])
+def test_a_saved_leaking_measure_shows_no_number_in_any_visual(made, vtype, well, read):
+    app, controller, _work = made
+    chart(controller)
+    series(app, controller, "c")
+    # a file saved before the refusal can hold such a measure, also one behind another measure
+    controller._project["model"]["measures"] += [
+        {"name": "Leak", "expression": "DISTINCTCOUNT(sales[Segment]) * 1000 + 7"}, {"name": "Outer", "expression": "[Leak] + 0"},
+    ]
+    group = {"card": [], "table": [("Fields", "sales", "Channel")], "matrix": [("Rows", "sales", "Channel")],
+             "column": [("X-axis", "sales", "Channel")]}[vtype]
+    add(controller, vtype, "v", group)
+    visual = controller._active_page()["visuals"][-1]
+    fields = visual.setdefault("fields", {})
+    fields[well] = [*fields.get(well, []), "__dax_measure__:Outer"]
+    controller._refresh_report()
+    args = ("v",)
+    shown = str(pump(app, controller, lambda c: getattr(c, read)(*args))).replace(",", "")
+    assert "3007" not in shown and "4007" not in shown, shown
+
+
+def test_a_saved_filter_naming_a_small_column_as_the_large_tables_shows_no_number(made):
+    app, controller, _work = made
+    add(controller, "column", "c", [("X-axis", "sales", "Channel"), ("Y-axis", "sales", "Amount")])
+    sales, _customers = ids(controller)
+    controller._active_page()["filters"] = [{"table_id": sales, "column": "Segment", "logic": "and",
+                                             "clauses": [{"operator": "equals", "value": "Public"}]}]
+    controller._refresh_report()
+    assert pump(app, controller, lambda c: c.visualSeries("c")) == []
+
+
+def test_a_second_key_in_the_small_table_refuses_after_reopen(made):
+    app, controller, work = made
+    chart(controller)
+    assert series(app, controller, "c") == total_by(by_segment)
+    path = work / "dup.npa"
+    assert controller._save_to(path), controller.statusMessage
+    controller._close_project_store()
+    _write(work / "customers.csv", [*CUSTOMERS, ["C1", "Trade", "FR", "z", "1"]])
+    again = StudioController()
+    again._effective_app_data_dir = lambda: str(work)  # type: ignore[method-assign]
+    assert again.open_project_path(path), again.statusMessage
+    assert pump(app, again, lambda c: c.visualSeries("c")) == []
+    text = again._store_refusal_note()
+    assert "customers[CustomerID]" in text and "more than once" in text, (text, again.statusMessage)
+    again._close_project_store()
