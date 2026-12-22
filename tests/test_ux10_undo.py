@@ -409,3 +409,88 @@ def test_ui_no_undo_in_data_or_model_view_in_a_dialog_or_while_typing(tmp_path: 
         assert _doc(controller) == moved, "Ctrl+Z in a focused text field undid a report change"
     finally:
         win.close()
+
+
+# ---- round 2: an unchanged value is no step ----
+def _state(controller) -> tuple:
+    return _doc(controller), len(controller._history.undo_steps), len(controller._history.redo_steps)
+
+
+def _with_redo(controller) -> None:
+    controller.move_visual(_id(controller, "total"), 400, 320)
+    _tick()
+    assert controller.undo()
+    assert controller.canRedo
+
+
+def test_setting_the_shown_value_again_is_no_step_and_keeps_redo(tmp_path: Path) -> None:
+    controller = _report_controller(tmp_path)
+    controller._reset_report_history()
+    _with_redo(controller)
+    for title in ("by product", "region slicer", "detail", "total"):
+        _select(controller, title)
+        for group in controller.activeVisualPropertyGroups:
+            pairs = [(item["key"], item["value"]) for item in group["properties"]]
+            if group.get("toggleKey"):
+                pairs.append((group["toggleKey"], group["toggleValue"]))
+            for key, value in pairs:
+                if key.startswith("cf_") or key == "actionTarget" or (key == "tooltip_page" and not value):
+                    continue
+                before = _state(controller)
+                controller.set_visual_property(key, value)
+                _tick()
+                assert _state(controller) == before, f"{title}: {key}={value!r}: {controller.statusMessage}"
+    _select(controller, "by product")
+    for key, value in (("show_title", True), ("title_font_size", 14), ("background_color", "#FFFFFF"),
+                       ("background_color", "#ffffff")):
+        before = _state(controller)
+        controller.set_visual_property(key, value)
+        _tick()
+        assert _state(controller) == before, key
+    controller.add_page()
+    _tick()
+    assert controller.undo()
+    page = _page_id(controller, 0)
+    for name, act in {
+        "theme": lambda: controller.set_report_theme("Default"),
+        "page name": lambda: controller.rename_page(page, controller._project["report"]["pages"][0]["name"]),
+        "page tooltip": lambda: controller.setPageTooltip(False),
+        "drill keep all": lambda: controller.setDrillThroughKeepAll(True),
+        "shown visual": lambda: controller.setVisualHidden(_id(controller, "total"), False),
+        "interaction": lambda: controller.set_visual_interaction("by product", "total", "filter"),
+        "same type": lambda: controller.set_visual_type("by product", _visual(controller, "by product")["type"]),
+        "clear no filters": lambda: controller.clear_filters(),
+    }.items():
+        before = _state(controller)
+        act()
+        _tick()
+        assert _state(controller) == before, f"{name}: {controller.statusMessage}"
+
+
+def test_focusing_the_format_boxes_in_and_out_is_no_step(tmp_path: Path) -> None:
+    controller = _report_controller(tmp_path)
+    controller._reset_report_history()
+    _with_redo(controller)
+    win = ux6._Window(controller)
+    try:
+        controller.selectVisual("by product")
+        win.window.setProperty("activeVisualTab", "format")
+        boxes_seen = set()
+        for tab in ("Visual", "General"):
+            win.window.setProperty("activeFormatSubTab", tab)
+            win.settle(0.6)
+            names = [i.objectName() for i in ux6._items(win.window.contentItem())
+                     if i.objectName().startswith("visualProperty_") and i.isVisible()]
+            for name in names:
+                before = _state(controller)
+                win.find(name).forceActiveFocus()
+                win.settle(0.05)
+                assert win.find(name).property("activeFocus"), name
+                win.window.contentItem().forceActiveFocus()
+                win.settle(0.15)
+                assert _state(controller) == before, f"focus in and out of {name} made a step"
+                boxes_seen.add(name)
+        assert len(boxes_seen) >= 10, boxes_seen
+        assert controller.canRedo and not controller.canUndo
+    finally:
+        win.close()

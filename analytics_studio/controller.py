@@ -24927,7 +24927,10 @@ class StudioController(QObject):
             if visual.get("type") != "slicer":
                 self._set_status("This visual property is unavailable.")
                 return
+            unchanged = dict(visual)
             if not self._set_slicer_property(page, visual, property_key, value):
+                return
+            if visual == unchanged:
                 return
             self._report_filter_context_cache.clear()
             self._report_view_refusal_for_user_action()
@@ -24956,7 +24959,9 @@ class StudioController(QObject):
             self._set_status("This visual property is unavailable.")
             return
 
-        previous = visual.get(property_key)
+        previous = visual.get(property_key, self._shown_property_value(property_key))  # a missing key is the default
+        if property_key.endswith("color") and str(previous).casefold() == str(normalized).casefold():
+            return
         if previous == normalized:
             return
         if property_key == "title":
@@ -24974,6 +24979,16 @@ class StudioController(QObject):
         self._refresh_report()
         self._dirty = True
         self.stateChanged.emit()
+
+    def _shown_property_value(self, property_key: str) -> object:
+        """What the Format pane shows for `property_key` of the selected visual (its default when nothing is saved)."""
+        for group in self.activeVisualPropertyGroups:
+            if group.get("toggleKey") == property_key:
+                return group.get("toggleValue")
+            for item in group.get("properties", []):
+                if item.get("key") == property_key:
+                    return item.get("value")
+        return None
 
     def _set_button_action(self, visual: dict[str, Any], property_key: str, value: str) -> None:
         """Format > Action: the Type of a button (a choice label) or its target (a bookmark or page name)."""
@@ -28120,6 +28135,8 @@ class StudioController(QObject):
             if selection is None:
                 self._set_status("Choose Multi-select or Single select.")
                 return False
+            if selection == self._slicer_selection(visual):
+                return True
             visual["slicerSelection"] = selection
             picked = self._cross_filters.get(title, [])
             if selection == "single" and len(picked) > 1:
@@ -28129,6 +28146,8 @@ class StudioController(QObject):
         if type(value) is not bool:
             self._set_status("Choose whether to show this slicer element.")
             return False
+        if bool(visual.get(key, False)) == value:
+            return True
         visual[key] = value
         return True
 
