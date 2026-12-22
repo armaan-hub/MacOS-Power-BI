@@ -1595,3 +1595,6 @@ Check list written outside the repo; Thinker click-path findings applied.
 ## 13.279 UX11.1 large-table journeys D83-D93 and store sweep (2026-12-22, iteration 590)
 Tools, tests, docs only; task check: fast. large-11 0/11; store sweep SAME 2, REFUSED 73, DIFFERS 0, CRASH 0 of 75; OI-170 to OI-175, J-D83 to J-D93 added.
 Failures by cause go to UX11.2 (cards, column values, fields), UX11.3 (scatter, matrix), UX11.4 (relationship), UX11.5 (Duration).
+
+## 13.280 UX11.2 the store answers a large-table visual with grouped rows (2026-12-22, iteration 591)
+Task check: fast + sample. D82, D84, D92 PASS, large-11 2/11; store sweep SAME 42, REFUSED 33, DIFFERS 0, CRASH 0 of 75; OI-012, OI-155 fixed; OI-176 to OI-179 added.
