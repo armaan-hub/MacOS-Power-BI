@@ -1591,3 +1591,7 @@ New OI-166 (DAX measure draws nothing on ribbon and both stacked areas), OI-167;
 ## 13.277 UX10.7 close-out of stage UX10 (2026-12-22, iteration 589)
 Full chapter gate PASS; .dmg built; core-N 81/82 source and frozen; OPEN_ITEMS 101 OPEN, 42 NEEDS; OI-168, OI-169 added.
 Check list written outside the repo; Thinker click-path findings applied.
+
+## 13.279 UX11.1 large-table journeys D83-D93 and store sweep (2026-12-22, iteration 590)
+Tools, tests, docs only; task check: fast. large-11 0/11; store sweep SAME 2, REFUSED 73, DIFFERS 0, CRASH 0 of 75; OI-170 to OI-175, J-D83 to J-D93 added.
+Failures by cause go to UX11.2 (cards, column values, fields), UX11.3 (scatter, matrix), UX11.4 (relationship), UX11.5 (Duration).
