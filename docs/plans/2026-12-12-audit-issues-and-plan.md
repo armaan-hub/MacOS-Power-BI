@@ -1249,3 +1249,51 @@ Total 10.5 h in 7 tasks. Every task stops at 3 h. If tasks overrun, cut inside U
 - UX11.3, UX11.4 and UX11.5 need UX11.2. If UX11.2 does not merge, UX11.3 answers REPLAN and the queue stops: that is wanted.
 - UX11.4 and UX11.5 are the two tasks most likely to pass 1.5 h (guess). Their cut lists are short on purpose.
 - The open list: 10 theme rows and OI-051 can close; at the usual pace of about 4 new rows per feature task it shrinks little or not at all. The honest measure is large-11 and the REFUSED count.
+
+## 23. Stage UX12: chapter "Large tables, fast": every click on a large table answers in time, and the last refusals go (plan 13.286, Team-Planner, 2026-12-22)
+Input: briefs/PLAN_UX12_planner_brief.md; user decisions of 2026-12-22 (one full gate per chapter, the Sonnet fixer codes round 1 until 2027-01-02, fewer and fuller tasks, no guest screen, no real-screen runs). Read on fix37 afc111dd (after UX11.4) and on the unmerged branch ux11-5-filters-drill (fac3bdde); UX11.5, UX11.6 and
+UX11.7 were not finished, so this plan uses OPEN_ITEMS.md and UX12.1 starts by reading their RESULT lines. Nothing was run or timed for this plan (the UX11 journeys with time limits were running on the same Mac).
+
+Facts this plan starts from:
+- MUCH OF THE "SLOW" IS THE TEST ROBOT, not the app. UX11 measured it (OI-184, OI-196): the driver waits for 300 ms of quiet after every command. D90's matrix step has about 29 commands (about 9 s of waiting), and the same steps on a 2,000-row small table take 14.2 s against a limit of 10 s. The large table itself adds about 4.7 s. No speed work in
+  the app alone can bring D90 under its limit.
+- D86's "waterfall 19.4 s" is a counting error in the journey. The same log says the waterfall showed every Breakdown piece at 7.2 s; the second timer shares the start time and adds the robot's own readouts. The chart is not known to be slow.
+- THE STORE QUERIES ARE FAST (0.01 to 0.21 s each in D86). "One grouped query in place of many", the example in the planner brief, is therefore not the first fix.
+- A REAL CAUSE IN THE APP, certain from the code, its seconds unmeasured: every report change deletes the answers of ALL large-table visuals (`_reset_store_requests` in `_refresh_report`), so adding visual 4 calculates visuals 1 to 3 again (33 queries in D83). A second one (guess): the page's visuals are rebuilt at every state signal, because the QML list
+  model is a new list each time.
+- THE STORE SWEEP DOES NOT ASK FOR WHAT IS STILL REFUSED. On fix37 its 13 REFUSED rows are all filter, drill and slicer cases, which the UX11.5 branch works on. Filled map, shape map, scatter by a measure, clicks on a matrix row and the like (OI-180, OI-181, OI-202, OI-204, OI-205) have no case, so a near-perfect sweep after UX11.5 would be a false one.
+
+### 23.1 Tasks, budgets, deadlines (if the queue starts 2026-12-23 04:00 +04 and each task uses its full budget; another start shifts every row)
+| Task | What the user will see | Turns to PASS / FIXED | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|---|
+| UX12.1 Timing harness, app time beside wall time, mark check (tools) | a table with the seconds of every click and their cause | J-D86, OI-175, OI-166 (sweep half) | 1.5 h | Dec 23 04:00 | 05:30 | OI-175; full `--no-ui` chart pass |
+| UX12.2 A change touches only what changed | clicks answer at once; other visuals do not flicker to Calculating... | J-D83, J-D90, J-D93, OI-184, OI-196, OI-182, OI-168 | 1.5 h | 05:30 | 07:00 | load of 1,000,000 rows; OI-182 |
+| UX12.3 Several tables beside a large one, any order; Duration | big file first, small files later, and the model works | D94 (new), J-D91, OI-102, OI-191, OI-193, OI-194, OI-195, OI-198 | 1.5 h | 07:00 | 08:30 | OI-192, OI-200, OI-197; then OI-198 |
+| UX12.4 Last refusals, Show as table everywhere, charts without marks | scatter, map and panels as a table; ribbon and areas draw a measure; clicks filter | J-D85, J-D88, OI-173, OI-174, OI-188, OI-166, OI-180, OI-181, OI-204, OI-205 | 1.5 h | 08:30 | 10:00 | OI-202, OI-203, OI-189, OI-207; then filled and shape map |
+| UX12.5 Timing, sweeps and all journeys again, honest counts | the real numbers | closes rows by evidence, promises no new app fix | 1.5 h | 10:00 | 11:30 | UI part of the chart sweep |
+| UX12.6 CHAPTER CLOSE: full gate first, .dmg, frozen journeys, check list (RESULT: REPLAN) | fresh .dmg and UX12_USER_CHECKLIST.md with 10 checks | - | 1.5 h | 11:30 | 13:00 | j01-j08 light; frozen D92, D93 |
+Total 9 h in 6 tasks. Every task stops at 3 h. Never cut UX12.1, UX12.5 or UX12.6. A failed chapter gate adds about 1 h to UX12.6.
+
+### 23.2 What counts as progress (rule 6)
+- Three numbers, never mixed: app fixes, expectation changes, and TEST-TOOL FIXES (the journey passes because the robot or the script changed). D86 and part of D83, D90 and D93 will move by tool fixes in UX12.1, and every record says so.
+- The measure of this chapter is APP TIME per change: from the input to the app's last activity, without the robot's wait. Targets: under 2 s on 100,000 rows, under 5 s on 1,000,000 rows, load under 5 s. They are new and stricter than the old step limits (10 s / 15 s), which stay as they are. No limit is raised, no timer starts later.
+- Newly measured rows (UX12.4 adds store sweep cases before it fixes them) are listed apart. The REFUSED count may RISE there first: that is the honest number.
+- Three chart rows that pass today turn to GAP in UX12.1 (OI-166) and should pass with real marks in UX12.4.
+
+### 23.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+1. MEASURE BOTH, FIX BOTH. Robot time is cut in the driver (a shorter quiet wait, made safe first by watching pending requests and a blocked window; a snapshot without contrast measuring). App time is cut in the app. Rejected: taking the robot's wait off the old timers, which would be a raised limit under another name.
+2. KEEP ANSWERS BY THEIR KEY. The key already names everything an answer depends on, so a refresh keeps what is still true, and the last 32 answers stay for a slicer that is cleared. Main risk: an input missing from the key shows an OLD number. So each input gets a test that changes it, and the Thinker attacks exactly this.
+3. ONE QUERY FOR SEVERAL VALUES OR SUBTOTALS only where UX12.1 shows that queries matter, and only for plain Sum, Count, Min and Max. Averages, distinct counts and measures keep their own query per total.
+4. SEVERAL TABLES are in this chapter although they are not speed: "small file after the large one" is in the planner brief, and the other rows have the same cause (a large table switches the rest of the app off). Still out: a second large table, Append, Merge and Power Query on a large table, Transform Data in the large CSV preview (OI-148).
+5. DURATION on a large table is stored as days in an exact decimal and shown as a duration. If fractions of a second cannot be held exactly, that column is refused in words.
+6. SHOW AS TABLE for scatter, map and small multiples uses the app's own layout, because Power BI's is unmeasured: one parked question, no guess presented as Power BI's.
+7. OI-188 (small multiples with a measure on a SMALL table draw the same panel) is fixed here, because the small table is the reference for the large one.
+8. CORRECTION TO THE PLANNER BRIEF: its list of 13 refused sweep cases mixes two lists. The 13 are filter, drill and slicer cases (UX11.5); the visuals it names are open rows without a case. Both are covered: by UX11.5, and by UX12.4 items 1, 6 and 7.
+
+### 23.4 Risks
+- UX12.2 is the riskiest task: a wrong cache shows a wrong number quickly. If its key tests are not green it does not merge, and UX12.3 and UX12.4 go on without it.
+- Changing how the page's visuals are rebuilt touches selection, drag, Focus mode and Undo. That item is done only if UX12.1 counts the rebuilds, and it has its own list of behaviours that must survive.
+- A shorter quiet wait can make journeys flaky. UX12.1 runs all journeys and repeats each new failure; if flakiness stays, the wait goes back up and the robot time stays in the wall numbers, in words.
+- UX12.3 and UX12.4 are the most likely to pass 1.5 h (guess); their cut lists are in order.
+- The chapter gate is again the first full gate after four code tasks. One fixer round is planned for it.
+- The open list: about 25 rows can close if nothing is cut; new rows will come (UX11 added 4 to 13 per feature task). The honest measures are large-11, the targets line and the seconds.
