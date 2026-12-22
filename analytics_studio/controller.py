@@ -2767,6 +2767,7 @@ class StudioController(QObject):
         self._field_query = ""
         self._silent_refusal_notice_shown = False
         self._store_visual_batch_deadline: float | None = None
+        self._store_popup_keys: dict[tuple[Any, ...], tuple[Any, ...]] = {}  # UX11.3: what each popup slot was asked for
         self._store_visual_last_end = 0.0
         self._store_requests: Any = None  # StoreRequestManager, created on the first background request of an S1 project
         self._store_state: dict[Any, tuple[Any, str, Any]] = {}  # slot -> (key, "pending" | "done", payload)
@@ -3124,6 +3125,7 @@ class StudioController(QObject):
     _STORE_POINT_TYPES = frozenset({"scatter", "map"})
     _STORE_GRID_TYPES = frozenset({"table", "matrix", "multiRowCard"})  # UX11.3: their totals are grains of their own
     _store_rows: dict[str, Any] | None = None  # set only while a builder runs on the store's grouped rows
+    _store_popup: dict[tuple[Any, ...], tuple[Any, ...]] | None = None  # set only while a hover popup is built: slot -> key
 
     def _store_table(self) -> dict[str, Any] | None:
         tables = self._project.get("model", {}).get("tables", [])
@@ -3724,6 +3726,10 @@ class StudioController(QObject):
                 )
                 if key is None:
                     return None
+                if self._store_popup is not None:
+                    slot = ("popup", *slot[1:])
+                    self._store_popup[slot] = key
+                    self._store_popup_keys[slot] = key
                 state = self._store_state.get(slot)
                 if state is None or state[0] != key:
                     project_store = self._project_store
@@ -4235,6 +4241,8 @@ class StudioController(QObject):
 
     def _store_key_for_slot(self, slot: tuple[Any, ...]) -> tuple[Any, ...] | None:
         kind = slot[0]
+        if kind == "popup":
+            return self._store_popup_keys.get(slot)
         if kind == "card":
             return self._store_slot_key("card", str(slot[1]))
         if kind == "visual":
@@ -4486,6 +4494,12 @@ class StudioController(QObject):
         )  # app key order: here, never on the worker
         return {"series": series, "text": "", "code": ""}
 
+    def _apply_store_popup(self, answer: Any) -> dict[str, Any]:
+        route = self._dax_route()
+        if isinstance(answer, route.RouteRefusal):
+            return {"text": answer.message, "code": answer.code}
+        return {"text": "", "code": "", "answer": answer}
+
     def _apply_store_preview(self, answer: Any) -> None:
         route = self._dax_route()
         params = self._store_preview_params
@@ -4541,6 +4555,8 @@ class StudioController(QObject):
             payload = self._apply_store_card(str(slot[1]), answer)
         elif kind == "visual":
             payload = self._apply_store_visual(slot, answer)
+        elif kind == "popup":
+            payload = self._apply_store_popup(answer)
         else:
             payload = {"code": ""}
         self._store_state[slot] = (key, "done", payload)
@@ -11408,12 +11424,16 @@ class StudioController(QObject):
         if source_page is None or not page_id:
             return empty
         tooltip_page = next(page for page in pages if page.get("id") == page_id)
-        if self._store_tables_loaded():  # a large table: the refusal in words, never silent
+        large = self._store_tables_loaded()
+        if large and not self._store_s1():  # the refusal in words, never silent
             return {**empty, "message": self._large_data_refusal("A report page tooltip"), "pageName": str(tooltip_page.get("name", ""))}
         point = self._drill_point(visual_title, label)
         if point is None:
             return {**empty, "message": "This data point has no field to filter the tooltip page by."}
         table_id, column, values = point
+        if large and str((self._store_table() or {}).get("column_types", {}).get(column, "text")) == "date":
+            return {**empty, "message": "A report page tooltip over a date is not available on a large table yet.",
+                    "pageName": str(tooltip_page.get("name", ""))}
         carried = self._tooltip_filters(source_page, visual_title)
         saved = (self._active_page_id, self._drill_through, self._cross_filters, self._cross_filter_sources)
         width, height = tooltip_pages.size_of(tooltip_page)
@@ -11426,7 +11446,10 @@ class StudioController(QObject):
             "table_id": table_id, "column": column, "values": values, "carried": carried,
         }
         self._report_filter_context_cache.clear()
+        asked: dict[tuple[Any, ...], tuple[Any, ...]] = {}
         try:
+            if large:
+                self._store_popup = asked
             for visual in tooltip_page.get("visuals", []):
                 if not isinstance(visual, dict) or visual.get("hidden"):  # UX8.6: a hidden visual is not drawn in the popup either
                     continue
@@ -11449,8 +11472,15 @@ class StudioController(QObject):
                     entry["note"] = f"{kind} is not drawn in a tooltip yet"
                 out.append(entry)
         finally:
+            self._store_popup = None
             self._active_page_id, self._drill_through, self._cross_filters, self._cross_filter_sources = saved
             self._report_filter_context_cache.clear()
+        states = [self._store_state.get(slot) for slot in asked]
+        if any(state is None or state[1] != "done" for state in states):
+            return {**empty, "message": "Calculating...", "calculating": True, "pageName": str(tooltip_page.get("name", ""))}
+        refused = next((state[2]["text"] for state in states if state[2].get("text")), "")
+        if refused:
+            return {**empty, "message": refused, "pageName": str(tooltip_page.get("name", ""))}
         return {**empty, "ok": True, "pageName": str(tooltip_page.get("name", "")), "width": width, "height": height, "visuals": out}
 
     @Slot(str, str, result="QVariantMap")

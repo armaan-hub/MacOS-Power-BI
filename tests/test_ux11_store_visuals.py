@@ -215,3 +215,34 @@ def test_scatter_panels(pair):
     wells = [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Product"), ("Small multiples", "Channel")]
     want, got = both(pair, "scatter", wells, lambda c: c.visualPanels("v"))
     assert got == want and len(got["panels"]) == 3
+
+
+def test_report_page_popup_calculates_then_shows_the_hovered_values(pair):
+    data, app, memory, store = pair
+
+    def setup(c):
+        sweep.reset(c)
+        sweep.add(c, "column", XY)
+        c.add_page()
+        sweep.add(c, "card", [("Fields", "Amount")], title="tip card")
+        sweep.add(c, "column", [("X-axis", "Channel"), ("Y-axis", "Amount")], title="tip bars")
+        c.setPageTooltip(True)
+        name = c._active_page()["name"]
+        c.setActivePage(0)
+        c.selectVisual("v")
+        c.set_visual_property("tooltip_type", "Report page")
+        c.set_visual_property("tooltip_page", name)
+
+    for controller in (memory, store):
+        setup(controller)
+    first = store.tooltipPageContent("v", "East")
+    assert not first["ok"] and first["message"] == "Calculating..." and first["calculating"]
+    got = sweep.settle(app, store, lambda c: c.tooltipPageContent("v", "East"))
+    want = memory.tooltipPageContent("v", "East")
+    assert got["ok"]
+    assert [v.get("series") for v in got["visuals"]] == [v.get("series") for v in want["visuals"]]
+    assert got["visuals"][0]["cardData"]["value"] == want["visuals"][0]["cardData"]["value"]
+    total = sum(Decimal(r[COL["Amount"]]) for r in data if r[COL["Region"]] == "East")
+    assert sum(p["value"] for p in got["visuals"][1]["series"]) == pytest.approx(float(total))
+    other = sweep.settle(app, store, lambda c: c.tooltipPageContent("v", "West"))
+    assert other["visuals"][0]["cardData"]["value"] != got["visuals"][0]["cardData"]["value"]

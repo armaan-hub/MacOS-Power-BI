@@ -577,6 +577,15 @@ ApplicationWindow {
         tooltipPopup.close()
         defaultTooltipPopup.close()
     }
+    // UX11.3: a popup of a large table says "Calculating..." and asks again when the answer arrives
+    Connections {
+        target: mainWindow.studioController
+        enabled: tooltipPopup.opened && tooltipPopup.content.calculating === true
+        function onStateChanged() {
+            if (mainWindow.tooltipHoverVisual !== "")
+                tooltipPopup.content = mainWindow.studioController.tooltipPageContent(mainWindow.tooltipHoverVisual, mainWindow.tooltipHoverLabel)
+        }
+    }
     Timer {
         id: tooltipDelay
         objectName: "tooltipDelay"
