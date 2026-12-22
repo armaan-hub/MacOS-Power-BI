@@ -5,7 +5,8 @@
 One seeded table of 5,000 rows is loaded twice through the real import paths: in memory, and into the large-table store (the
 row limit of file_import is lowered inside this process for that one import). Each case sets the same visual in both
 controllers, waits until storeCalculating is 0 and reads the getter QML reads. Verdict per case:
-SAME (labels, order, numbers to 1e-9 relative, formatted text), REFUSED (empty plus a sentence; kept), DIFFERS (first
+SAME (labels, order, numbers to 1e-9 relative, formatted text), REFUSED (empty plus a sentence; or the action itself refused
+with a sentence, no state saved, and the visual drawn as without it), DIFFERS (first
 difference; an empty result with no sentence is "silent"), CRASH. For some cases the numbers are also computed in plain Python:
 an in-memory answer that disagrees gets its own REFERENCE-WRONG row (plain Python decides).
 Last line: `STORE SWEEP: SAME a, REFUSED r, DIFFERS s, CRASH k of n, out <dir>`; <out>/report.json; exit 1 only on a CRASH."""
@@ -417,6 +418,35 @@ def close(a: Any, b: Any) -> bool:
 
 
 # ------------------------------------------------------------------ run
+_DRILL_KEYS = ("drillMode", "drillLevel", "drillPath", "drillExpanded")
+
+
+def action_state(c) -> dict[str, bool]:
+    """Which parts of the report state a case's action left behind (ids differ between the two controllers: presence only)."""
+    page = c._active_page()
+    return {
+        "report filter": bool(c._project["report"].get("filters")),
+        "page filter": bool(page.get("filters")),
+        "visual filter": bool(page.get("visual_filters")),
+        "selection": bool(c._cross_filters),
+        "drill": any(v.get(key) for v in page.get("visuals", []) for key in _DRILL_KEYS),
+    }
+
+
+def without_action(app, c, read: Callable[[Any], Any]) -> Any:
+    """The same visual with the action's state taken away again."""
+    page = c._active_page()
+    c._project["report"]["filters"] = []
+    page["filters"], page["visual_filters"] = [], []
+    for visual in page.get("visuals", []):
+        for key in _DRILL_KEYS:
+            visual.pop(key, None)
+    c._cross_filters.clear()
+    c._cross_filter_sources.clear()
+    c._refresh_report()
+    return settle(app, c, read)
+
+
 def run_case(app, memory, store, setup: Callable, read: Callable, title: str) -> tuple[str, str, Any]:
     """(verdict, detail, the in-memory answer)."""
     reset(memory)
@@ -432,7 +462,16 @@ def run_case(app, memory, store, setup: Callable, read: Callable, title: str) ->
         words = sentence(store, title, got, said)
         return ("REFUSED", words, want) if words else ("DIFFERS", f"silent: empty with no sentence (memory {str(want)[:120]})", want)
     difference = first_difference(want, got)
-    return ("DIFFERS", difference[:300], want) if difference else ("SAME", "", want)
+    if not difference:
+        return "SAME", "", want
+    # The store refused the action itself (filter, Top N, drill, slicer click): memory saved its state, the store saved none,
+    # said why, and draws exactly what the visual shows without the action. Anything else stays DIFFERS.
+    state = action_state(memory)
+    words = sentence(store, title, got, said)
+    if words and any(state.values()) and not any(action_state(store).values()) \
+            and not first_difference(without_action(app, memory, read), got):
+        return "REFUSED", f"action not applied: {words}", want
+    return "DIFFERS", difference[:300], want
 
 
 def main(argv: list[str] | None = None) -> int:
