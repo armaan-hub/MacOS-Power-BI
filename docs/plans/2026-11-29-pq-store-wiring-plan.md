@@ -1598,3 +1598,6 @@ Failures by cause go to UX11.2 (cards, column values, fields), UX11.3 (scatter, 
 
 ## 13.280 UX11.2 the store answers a large-table visual with grouped rows (2026-12-22, iteration 591)
 Task check: fast + sample. D82, D84, D92 PASS, large-11 2/11; store sweep SAME 42, REFUSED 33, DIFFERS 0, CRASH 0 of 75; OI-012, OI-155 fixed; OI-176 to OI-179 added.
+
+## 13.281 UX11.3 the daily visuals draw on a large table (2026-12-22, iteration 592)
+Merged d67ded17, task check: fast + sample. Store sweep 62/13/0/0 (was 42/33/0/0); D87 PASS; D83, D85, D86, D88, D93 still FAIL (OI-173, OI-174, OI-184).
