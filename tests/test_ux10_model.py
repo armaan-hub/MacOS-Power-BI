@@ -59,8 +59,11 @@ def _app_controller(tmp: Path) -> StudioController:
 
 def _shot(win: "ux85._Win", name: str) -> None:
     PNG_DIR.mkdir(parents=True, exist_ok=True)
-    for palette in ("dark", "light"):  # the report canvas has one theme: both pictures are the same
-        assert win.window.grabWindow().save(str(PNG_DIR / f"{name}_{palette}.png"))
+    image = win.window.grabWindow()  # the report canvas has one theme: one grab, so both files are byte-equal
+    files = [PNG_DIR / f"{name}_{palette}.png" for palette in ("dark", "light")]
+    for file in files:
+        assert image.save(str(file))
+    assert files[0].read_bytes() == files[1].read_bytes()
 
 
 def _use(controller: StudioController, table_id: str) -> None:
@@ -189,7 +192,7 @@ def test_d75_related_column_is_summed_per_group_and_the_total_counts_a_joint_acc
     assert total != sum(_balances().values())  # the joint account makes a sum of rows wrong
     assert "Total" in cells and total in [float(c.replace(",", "")) for c in cells if c != "Total"], cells
     win = ux85._Win(controller)
-    _shot(win, "d75_table")
+    _shot(win, f"d75_table_{order[0][0]}_first")
 
 
 def test_d75_the_same_with_a_dax_measure(tmp_path: Path) -> None:
