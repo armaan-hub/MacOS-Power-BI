@@ -669,7 +669,8 @@ class Editor:
         self.dialog._add_step(step, power_bi_name=True)
         self.spin()
 
-    def invoke_function(self, function: dict[str, str], column: str | None = None, value: str | None = None, name: str | None = None) -> None:
+    def invoke_function(self, function: dict[str, Any], column: str | None = None, value: str | None = None, name: str | None = None,
+                        columns: tuple[str, ...] = ()) -> None:
         """Add Column > Invoke Custom Function: register the function in the query, click the ribbon button, fill the dialog, click OK (UX9.3 B1)."""
         from PySide6.QtCore import QTimer
         from PySide6.QtWidgets import QToolButton
@@ -684,7 +685,11 @@ class Editor:
             sub = next(w for w in self.qt.topLevelWidgets() if isinstance(w, InvokeCustomFunctionDialog) and w.isVisible())
             if name is not None:
                 sub.name_edit.setText(name)
-            if column is not None:
+            if columns:  # one column per parameter (UX10.4 B1)
+                for (_label, _holder, mode, combo, _value), picked in zip(sub.parameter_rows, columns):
+                    mode.setCurrentIndex(mode.findData("column"))
+                    combo.setCurrentIndex(combo.findData(picked))
+            elif column is not None:
                 sub.mode_combo.setCurrentIndex(sub.mode_combo.findData("column"))
                 sub.column_combo.setCurrentIndex(sub.column_combo.findData(column))
             else:
@@ -1254,6 +1259,29 @@ def _ux93_cases() -> None:
 
 
 _ux93_cases()
+
+
+def _ux104_cases() -> None:
+    """UX10.4 B1: Invoke Custom Function with two parameters, each mapped to a column; expected values are plain Python on the synthetic rows."""
+    from decimal import Decimal
+
+    rule = "plain Python"
+    join = {"name": "Join", "parameters": [{"name": "a", "type": "text"}, {"name": "b", "type": "text"}], "return_type": "text",
+            "expression": 'a & "-" & b'}
+    times = {"name": "Times", "parameters": [{"name": "q", "type": "decimal_number"}, {"name": "p", "type": "decimal_number"}],
+             "return_type": "decimal_number", "expression": "q * p"}
+    typed = [{"op": "convert_type", "column": name, "type": "decimal_number"} for name in ("Qty", "Id")]
+    case("ux104_01", "ux104", "Invoke Custom Function: (a, b) => a & \"-\" & b on two text columns", "mixed-case code and region text", "messy",
+         lambda e: e.invoke_function(join, columns=("Code", "Region"), name="Joined"),
+         lambda: Expect(cells={"Joined": [f"{r['Code']}-{r['Region']}" for r in M]}, rows=12, rule=rule), op="add_custom_column",
+         m_has=("Table.AddColumn", "Join([Code], [Region])"), rule=rule)
+    case("ux104_02", "ux104", "Invoke Custom Function: (q, p) => q * p on two decimal columns", "numbers stored as text, typed decimal", "messy",
+         lambda e: (e.step(typed[0]), e.step(typed[1]), e.invoke_function(times, columns=("Qty", "Id"), name="Product")),
+         lambda: Expect(cells={"Product": [Decimal(str(r["Qty"])) * Decimal(str(r["Id"])) for r in M]}, rows=12, rule=rule), op="add_custom_column",
+         m_has=("Table.AddColumn", "Times([Qty], [Id])"), rule=rule)
+
+
+_ux104_cases()
 
 
 # ------------------------------------------------------------------ shape x command grid: an empty column, an all-null Excel column, an error column

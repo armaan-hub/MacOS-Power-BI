@@ -142,8 +142,10 @@ from analytics_studio.query_parameters import (
     validate_query_parameters,
 )
 from analytics_studio.query_functions import (
+    MAX_FUNCTION_PARAMETERS,
     QUERY_FUNCTION_TYPES,
     QueryFunctionError,
+    function_parameters,
     function_references,
     normalize_query_function,
     validate_query_functions,
@@ -417,15 +419,16 @@ class CustomColumnDialog(QDialog):
             item.setData(Qt.ItemDataRole.UserRole, (function, syntax, insertion))
             self.function_list.addItem(item)
         for function in self._functions:
-            syntax = f"{function['name']}({function['parameter']})"
-            insertion = f"{function['name']}([Column])"
+            parameters = function_parameters(function)
+            syntax = f"{function['name']}({', '.join(name for name, _type in parameters)})"
+            insertion = f"{function['name']}({', '.join(['[Column]'] * len(parameters))})"
             item = QListWidgetItem(function["name"])
             item.setData(
                 Qt.ItemDataRole.UserRole,
                 (function["name"], syntax, insertion),
             )
             item.setToolTip(
-                f"Saved scalar function · {function['parameter_type'].replace('_', ' ')} "
+                f"Saved scalar function · {', '.join(kind.replace('_', ' ') for _name, kind in parameters)} "
                 f"→ {function['return_type'].replace('_', ' ')}"
             )
             self.function_list.addItem(item)
@@ -1660,10 +1663,10 @@ class _PowerQueryConditionDialog(QDialog):
 
 
 class InvokeCustomFunctionDialog(QDialog):
-    """Add Column > Invoke Custom Function: a new column, one saved function, and a column or a typed value for its parameter (UX9.3 B1).
+    """Add Column > Invoke Custom Function: a new column, one saved function, and a column or a typed value per parameter (UX9.3 B1).
 
-    Project functions (Manage Functions) take one parameter, so there is one parameter row. OK builds the formula
-    ``<function>([<column>])`` or ``<function>(<value>)`` that the Custom Column step already stores."""
+    Project functions (Manage Functions) take 1 to 5 parameters, so there is one row for each. OK builds the formula
+    ``<function>([<a>], [<b>])`` (a typed value instead of a column where chosen) that the Custom Column step already stores."""
 
     DEFAULT_NAME = "Invoked Custom Function"  # NEEDS-PBI-CHECK, not measured (OI-124): Power BI's own default column name
 
@@ -1704,24 +1707,33 @@ class InvokeCustomFunctionDialog(QDialog):
         for function in self._functions:
             self.function_combo.addItem(function["name"], function["name"])
         layout.addWidget(self.function_combo)
-        self.parameter_label = QLabel("", self)
-        self.parameter_label.setObjectName("invokeFunctionParameterLabel")
-        layout.addWidget(self.parameter_label)
-        row = QHBoxLayout()
-        self.mode_combo = QComboBox(self)
-        self.mode_combo.setObjectName("invokeFunctionParameterMode")
-        self.mode_combo.addItem("Column name", "column")
-        self.mode_combo.addItem("Value", "value")
-        row.addWidget(self.mode_combo)
-        self.column_combo = QComboBox(self)
-        self.column_combo.setObjectName("invokeFunctionParameterColumn")
-        for column in self._columns:
-            self.column_combo.addItem(column, column)
-        row.addWidget(self.column_combo, 1)
-        self.value_edit = QLineEdit(self)
-        self.value_edit.setObjectName("invokeFunctionParameterValue")
-        row.addWidget(self.value_edit, 1)
-        layout.addLayout(row)
+        # one row per parameter; the first keeps the object names it always had, the others add their number
+        self.parameter_rows: list[tuple[QLabel, QWidget, QComboBox, QComboBox, QLineEdit]] = []
+        for number in range(1, MAX_FUNCTION_PARAMETERS + 1):
+            suffix = "" if number == 1 else str(number)
+            label = QLabel("", self)
+            label.setObjectName(f"invokeFunctionParameterLabel{suffix}")
+            layout.addWidget(label)
+            holder = QWidget(self)
+            row = QHBoxLayout(holder)
+            row.setContentsMargins(0, 0, 0, 0)
+            mode_combo = QComboBox(holder)
+            mode_combo.setObjectName(f"invokeFunctionParameterMode{suffix}")
+            mode_combo.addItem("Column name", "column")
+            mode_combo.addItem("Value", "value")
+            row.addWidget(mode_combo)
+            column_combo = QComboBox(holder)
+            column_combo.setObjectName(f"invokeFunctionParameterColumn{suffix}")
+            for column in self._columns:
+                column_combo.addItem(column, column)
+            column_combo.setCurrentIndex(min(number - 1, len(self._columns) - 1))
+            row.addWidget(column_combo, 1)
+            value_edit = QLineEdit(holder)
+            value_edit.setObjectName(f"invokeFunctionParameterValue{suffix}")
+            row.addWidget(value_edit, 1)
+            layout.addWidget(holder)
+            self.parameter_rows.append((label, holder, mode_combo, column_combo, value_edit))
+        self.parameter_label, _holder, self.mode_combo, self.column_combo, self.value_edit = self.parameter_rows[0]
         self.reason_label = QLabel("", self)
         self.reason_label.setObjectName("invokeFunctionReasonLabel")
         self.reason_label.setWordWrap(True)
@@ -1740,42 +1752,56 @@ class InvokeCustomFunctionDialog(QDialog):
         self.cancel_button.clicked.connect(self.reject)
         self.name_edit.textChanged.connect(self._refresh)
         self.function_combo.currentIndexChanged.connect(self._refresh)
-        self.mode_combo.currentIndexChanged.connect(self._refresh)
-        self.column_combo.currentIndexChanged.connect(self._refresh)
-        self.value_edit.textChanged.connect(self._refresh)
+        for _label, _holder, mode_combo, column_combo, value_edit in self.parameter_rows:
+            mode_combo.currentIndexChanged.connect(self._refresh)
+            column_combo.currentIndexChanged.connect(self._refresh)
+            value_edit.textChanged.connect(self._refresh)
         self._refresh()
 
     def _function(self) -> dict[str, str] | None:
         name = self.function_combo.currentData()
         return next((f for f in self._functions if f["name"] == name), None)
 
+    def _parameters(self) -> list[tuple[str, str, QComboBox, QComboBox, QLineEdit]]:
+        """(parameter name, type, mode, column, value) for each parameter of the chosen function."""
+        function = self._function()
+        if function is None:
+            return []
+        return [
+            (name, type_name, *row[2:])
+            for (name, type_name), row in zip(function_parameters(function), self.parameter_rows)
+        ]
+
+    def _argument(self, kind: str, mode: QComboBox, column: QComboBox, value: QLineEdit) -> str:
+        """The formula text of one argument ('' when the choices cannot make one)."""
+        if mode.currentData() == "column":
+            if not self._columns:
+                return ""
+            return pq_column_commands.column_reference(str(column.currentData()))
+        text = value.text() if kind == "text" else value.text().strip()
+        if kind == "text":
+            return '"' + text.replace('"', '""') + '"'
+        if kind in {"whole_number", "decimal_number"}:
+            try:
+                number = Decimal(text)
+            except Exception:
+                return ""
+            if not number.is_finite() or (kind == "whole_number" and number != number.to_integral_value()):
+                return ""
+            return text
+        if kind == "boolean" and text.casefold() in {"true", "false"}:
+            return text.casefold()
+        return ""
+
     def formula(self) -> str:
         """The row formula for the current choices ('' when the choices cannot make one)."""
         function = self._function()
         if function is None:
             return ""
-        if self.mode_combo.currentData() == "column":
-            if not self._columns:
-                return ""
-            argument = pq_column_commands.column_reference(str(self.column_combo.currentData()))
-        else:
-            text = self.value_edit.text().strip() if function["parameter_type"] != "text" else self.value_edit.text()
-            kind = function["parameter_type"]
-            if kind == "text":
-                argument = '"' + text.replace('"', '""') + '"'
-            elif kind in {"whole_number", "decimal_number"}:
-                try:
-                    number = Decimal(text)
-                except Exception:
-                    return ""
-                if not number.is_finite() or (kind == "whole_number" and number != number.to_integral_value()):
-                    return ""
-                argument = text
-            elif kind == "boolean" and text.casefold() in {"true", "false"}:
-                argument = text.casefold()
-            else:
-                return ""
-        return f"{function['name']}({argument})"
+        arguments = [self._argument(kind, *widgets) for _name, kind, *widgets in self._parameters()]
+        if not all(arguments):
+            return ""
+        return f"{function['name']}({', '.join(arguments)})"
 
     def _reason(self) -> str:
         function = self._function()
@@ -1786,30 +1812,34 @@ class InvokeCustomFunctionDialog(QDialog):
             return "Enter a name for the new column."
         if name.casefold() in self._existing:
             return f"A column named {name} already exists."
-        if self.mode_combo.currentData() == "column" and not self._columns:
-            return "This query has no column to pass."
-        if self.mode_combo.currentData() == "column":
-            column = str(self.column_combo.currentData())
-            column_type = self._column_types.get(column)
-            if column_type is not None and column_type != function["parameter_type"]:
-                return (
-                    f"Column {column} is {column_type.replace('_', ' ')}, but the parameter {function['parameter']} takes "
-                    f"{function['parameter_type'].replace('_', ' ')}. Change the column type first, or pick another column."
-                )
-        if not self.formula():
-            kind = function["parameter_type"].replace("_", " ")
-            return f"Enter a {kind} value for the parameter."
+        for parameter, kind, mode, column_combo, value in self._parameters():
+            if mode.currentData() == "column":
+                if not self._columns:
+                    return "This query has no column to pass."
+                column = str(column_combo.currentData())
+                column_type = self._column_types.get(column)
+                if column_type is not None and column_type != kind:
+                    return (
+                        f"Column {column} is {column_type.replace('_', ' ')}, but the parameter {parameter} takes "
+                        f"{kind.replace('_', ' ')}. Change the column type first, or pick another column."
+                    )
+            elif not self._argument(kind, mode, column_combo, value):
+                which = "the parameter" if len(self._parameters()) == 1 else f"the parameter {parameter}"
+                return f"Enter a {kind.replace('_', ' ')} value for {which}."
         return ""
 
     def _refresh(self, *_args: Any) -> None:
-        function = self._function()
-        if function is not None:
-            self.parameter_label.setText(
-                f"{function['parameter']} ({function['parameter_type'].replace('_', ' ')})"
-            )
-        by_column = self.mode_combo.currentData() == "column"
-        self.column_combo.setVisible(by_column)
-        self.value_edit.setVisible(not by_column)
+        parameters = self._parameters()
+        for index, (label, holder, mode_combo, column_combo, value_edit) in enumerate(self.parameter_rows):
+            used = index < len(parameters) or (index == 0 and not parameters)
+            label.setVisible(used)
+            holder.setVisible(used)
+            if index < len(parameters):
+                name, kind = parameters[index][:2]
+                label.setText(f"{name} ({kind.replace('_', ' ')})")
+            by_column = mode_combo.currentData() == "column"
+            column_combo.setVisible(by_column)
+            value_edit.setVisible(not by_column)
         set_disabled_reason(self.ok_button, self._reason(), self.reason_label)
 
     def column(self) -> tuple[str, str, str]:
@@ -4715,29 +4745,49 @@ class QueryFunctionDefinitionDialog(QDialog):
         self.name_edit.setEnabled(not name_locked)
         self.name_edit.setPlaceholderText("e.g. NormalizeName")
         form.addRow("Function name", self.name_edit)
-        self.parameter_edit = QLineEdit(function.get("parameter", "Value"))
-        self.parameter_edit.setObjectName("powerQueryFunctionParameter")
-        form.addRow("Parameter", self.parameter_edit)
+        saved = function_parameters(function) if ("parameter" in function or "parameters" in function) else [("Value", "text")]
         type_labels = {
             "text": "Text", "whole_number": "Whole number",
             "decimal_number": "Decimal number", "boolean": "True/False",
             "date": "Date", "datetime": "DateTime",
         }
-        self.parameter_type_combo = QComboBox()
-        self.parameter_type_combo.setObjectName("powerQueryFunctionParameterType")
+        # (name label, name, type label, type) per parameter row; rows past the count are hidden
+        self.parameter_rows: list[tuple[QLabel, QLineEdit, QLabel, QComboBox]] = []
+        for number in range(1, MAX_FUNCTION_PARAMETERS + 1):
+            suffix = "" if number == 1 else str(number)
+            name, type_name = saved[number - 1] if number <= len(saved) else ("", "text")
+            name_label = QLabel("Parameter" if number == 1 else f"Parameter {number}")
+            name_edit = QLineEdit(name)
+            name_edit.setObjectName(f"powerQueryFunctionParameter{suffix}")
+            type_label = QLabel("Parameter type" if number == 1 else f"Parameter {number} type")
+            type_combo = QComboBox()
+            type_combo.setObjectName(f"powerQueryFunctionParameterType{suffix}")
+            for item in QUERY_FUNCTION_TYPES:
+                type_combo.addItem(type_labels[item], item)
+            type_combo.setCurrentIndex(max(type_combo.findData(type_name), 0))
+            form.addRow(name_label, name_edit)
+            form.addRow(type_label, type_combo)
+            self.parameter_rows.append((name_label, name_edit, type_label, type_combo))
+        self.parameter_edit, self.parameter_type_combo = self.parameter_rows[0][1], self.parameter_rows[0][3]
+        count_row = QHBoxLayout()
+        self.add_parameter_button = QPushButton("Add parameter")
+        self.add_parameter_button.setObjectName("addPowerQueryFunctionParameterButton")
+        self.remove_parameter_button = QPushButton("Remove last parameter")
+        self.remove_parameter_button.setObjectName("removePowerQueryFunctionParameterButton")
+        for button in (self.add_parameter_button, self.remove_parameter_button):
+            button.setAutoDefault(False)
+            count_row.addWidget(button)
+        count_row.addStretch(1)
+        form.addRow("", count_row)
         self.return_type_combo = QComboBox()
         self.return_type_combo.setObjectName("powerQueryFunctionReturnType")
         for type_name in QUERY_FUNCTION_TYPES:
-            self.parameter_type_combo.addItem(type_labels[type_name], type_name)
             self.return_type_combo.addItem(type_labels[type_name], type_name)
-        for combo, key in (
-            (self.parameter_type_combo, "parameter_type"),
-            (self.return_type_combo, "return_type"),
-        ):
-            index = combo.findData(function.get(key, "text"))
-            combo.setCurrentIndex(max(index, 0))
-        form.addRow("Parameter type", self.parameter_type_combo)
+        self.return_type_combo.setCurrentIndex(max(self.return_type_combo.findData(function.get("return_type", "text")), 0))
         form.addRow("Result type", self.return_type_combo)
+        self._parameter_count = len(saved)
+        self.add_parameter_button.clicked.connect(lambda: self._set_parameter_count(self._parameter_count + 1))
+        self.remove_parameter_button.clicked.connect(lambda: self._set_parameter_count(self._parameter_count - 1))
         self.expression_edit = QPlainTextEdit(function.get("expression", ""))
         self.expression_edit.setObjectName("powerQueryFunctionExpression")
         self.expression_edit.setPlaceholderText('Text.Upper(Text.Trim(Value))')
@@ -4771,49 +4821,51 @@ class QueryFunctionDefinitionDialog(QDialog):
         buttons.rejected.connect(self.reject)
         self.preview_button.clicked.connect(self._preview_function)
         layout.addWidget(buttons)
+        self._set_parameter_count(self._parameter_count)
 
-    def _definition(self) -> dict[str, str]:
+    def _set_parameter_count(self, count: int) -> None:
+        self._parameter_count = max(1, min(MAX_FUNCTION_PARAMETERS, count))
+        for index, row in enumerate(self.parameter_rows):
+            for widget in row:
+                widget.setVisible(index < self._parameter_count)
+        self.add_parameter_button.setEnabled(self._parameter_count < MAX_FUNCTION_PARAMETERS)
+        self.remove_parameter_button.setEnabled(self._parameter_count > 1)
+        self.adjustSize()
+
+    def _definition(self) -> dict[str, Any]:
+        rows = self.parameter_rows[: self._parameter_count]
         return normalize_query_function({
             "name": self.name_edit.text(),
-            "parameter": self.parameter_edit.text(),
-            "parameter_type": str(self.parameter_type_combo.currentData()),
+            "parameters": [
+                {"name": name_edit.text(), "type": str(type_combo.currentData())}
+                for _label, name_edit, _type_label, type_combo in rows
+            ],
             "return_type": str(self.return_type_combo.currentData()),
             "expression": self.expression_edit.toPlainText(),
             "description": self.description_edit.text(),
         })
 
+    def _sample_result(self, definition: dict[str, Any]) -> Any:
+        """Run the function once on the sample values of its parameter types."""
+        from analytics_studio.power_query_expression import compile_expression, evaluate_expression
+        from analytics_studio.query_functions import coerce_function_argument, validate_function_result
+
+        sample_text = {
+            "text": "Sample", "whole_number": "7", "decimal_number": "7.5", "boolean": "true",
+            "date": "2026-01-15", "datetime": "2026-01-15T12:30:00",
+        }
+        samples = {
+            name: coerce_function_argument(type_name, sample_text[type_name])
+            for name, type_name in function_parameters(definition)
+        }
+        body = compile_expression(definition["expression"], allowed_symbols=set(samples))
+        return validate_function_result(definition["return_type"], evaluate_expression(body, {}, samples))
+
     def _preview_function(self) -> None:
         try:
-            from analytics_studio.power_query_expression import (
-                compile_expression,
-                evaluate_expression,
-                expression_value_to_text,
-            )
-            from analytics_studio.query_functions import (
-                coerce_function_argument,
-                validate_function_result,
-            )
+            from analytics_studio.power_query_expression import expression_value_to_text
 
-            definition = self._definition()
-            sample_text = {
-                "text": "Sample",
-                "whole_number": "7",
-                "decimal_number": "7.5",
-                "boolean": "true",
-                "date": "2026-01-15",
-                "datetime": "2026-01-15T12:30:00",
-            }[definition["parameter_type"]]
-            sample = coerce_function_argument(
-                definition["parameter_type"], sample_text
-            )
-            body = compile_expression(
-                definition["expression"],
-                allowed_symbols={definition["parameter"]},
-            )
-            result = evaluate_expression(
-                body, {}, {definition["parameter"]: sample}
-            )
-            result = validate_function_result(definition["return_type"], result)
+            result = self._sample_result(self._definition())
             self.preview_result.setText(
                 f"Sample result: {expression_value_to_text(result)}"
             )
@@ -4827,33 +4879,7 @@ class QueryFunctionDefinitionDialog(QDialog):
     def _accept_function(self) -> None:
         try:
             self.function = self._definition()
-            from analytics_studio.power_query_expression import (
-                compile_expression,
-                evaluate_expression,
-            )
-            from analytics_studio.query_functions import (
-                coerce_function_argument,
-                validate_function_result,
-            )
-            sample_text = {
-                "text": "Sample",
-                "whole_number": "7",
-                "decimal_number": "7.5",
-                "boolean": "true",
-                "date": "2026-01-15",
-                "datetime": "2026-01-15T12:30:00",
-            }[self.function["parameter_type"]]
-            sample = coerce_function_argument(
-                self.function["parameter_type"], sample_text
-            )
-            body = compile_expression(
-                self.function["expression"],
-                allowed_symbols={self.function["parameter"]},
-            )
-            result = evaluate_expression(
-                body, {}, {self.function["parameter"]: sample}
-            )
-            validate_function_result(self.function["return_type"], result)
+            self._sample_result(self.function)
         except (QueryFunctionError, ValueError) as exc:
             self.function = None
             self.error_label.setText(str(exc))
@@ -4884,7 +4910,7 @@ class ManageQueryFunctionsDialog(QDialog):
         layout.addWidget(title)
         note = QLabel(
             "Functions are saved with the project and can be reused in custom-column formulas. "
-            "The local M editor supports one typed parameter and the safe expression subset."
+            f"The local M editor supports 1 to {MAX_FUNCTION_PARAMETERS} typed parameters and the safe expression subset."
         )
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -4939,7 +4965,7 @@ class ManageQueryFunctionsDialog(QDialog):
         for row, function in enumerate(self._functions):
             values = (
                 function["name"],
-                f"({function['parameter']} as {labels[function['parameter_type']]})",
+                "(" + ", ".join(f"{name} as {labels[kind]}" for name, kind in function_parameters(function)) + ")",
                 labels[function["return_type"]],
                 function.get("description", ""),
             )
@@ -11108,7 +11134,9 @@ class TransformDataDialog(QDialog):
         if not name:
             return
         cursor = self.custom_expression_edit.textCursor()
-        cursor.insertText(f"{name}([Column])")
+        function = next((item for item in self._query_functions if item["name"] == name), None)
+        count = len(function_parameters(function)) if function else 1
+        cursor.insertText(f"{name}({', '.join(['[Column]'] * count)})")
         self.custom_expression_edit.setTextCursor(cursor)
         self.custom_expression_edit.setFocus()
 

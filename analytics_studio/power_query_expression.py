@@ -338,9 +338,14 @@ class _Parser:
                 return ("symbol", function)
             if function in self.function_names:
                 self._expect("operator", "(")
-                argument = self.parse_expression()
-                self._expect("operator", ")")
-                return ("user_call", function, [argument])
+                user_arguments: list[tuple[Any, ...]] = []
+                if not self._accept("operator", ")"):
+                    while True:
+                        user_arguments.append(self.parse_expression())
+                        if self._accept("operator", ")"):
+                            break
+                        self._expect("operator", ",")
+                return ("user_call", function, user_arguments)
             if (
                 self.allow_unknown_symbols
                 and not (self._peek("operator") and self._current()[1] == "(")
@@ -607,22 +612,23 @@ def _evaluate(
         error = next((argument for argument in arguments if is_cell_error(argument)), None)
         if error is not None:
             return error
-        if len(arguments) != 1:
-            raise ExpressionError(f"Power Query function {node[1]!r} expects one argument.")
         try:
             from analytics_studio.query_functions import (
                 QueryFunctionError,
                 coerce_function_argument,
+                function_parameters,
+                function_signature_error,
                 validate_function_result,
             )
 
-            argument = coerce_function_argument(
-                definition["parameter_type"], arguments[0]
-            )
-            bound_body = _bind_parameters(
-                body, {definition["parameter"]: argument}
-            )
-            result = _evaluate(bound_body, {}, {})
+            mismatch = function_signature_error(definition, len(arguments))
+            if mismatch:
+                raise ExpressionError(mismatch)
+            bound = {
+                name: coerce_function_argument(type_name, argument)
+                for (name, type_name), argument in zip(function_parameters(definition), arguments)
+            }
+            result = _evaluate(_bind_parameters(body, bound), {}, {})
             return validate_function_result(definition["return_type"], result)
         except QueryFunctionError as exc:
             raise ExpressionError(str(exc)) from exc

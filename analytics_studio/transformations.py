@@ -3384,6 +3384,11 @@ def _add_custom_column(
             raise TransformationError(
                 f"Custom column formula refers to missing column {missing[0]!r}."
             )
+    if formula is not None and function_map:
+        from analytics_studio.query_functions import wrong_argument_count
+        mismatch = wrong_argument_count(formula, {name: entry[0] for name, entry in function_map.items()})
+        if mismatch:
+            raise TransformationError(f"Custom column formula: {mismatch}")
     # Both evaluators see the same typed cells; the text rows are kept for the stored row objects.
     typed_rows = _typed_rows_for_formula(candidate.rows, column_types or {})
     m_values: list[Any] | None = None

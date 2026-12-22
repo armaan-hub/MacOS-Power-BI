@@ -1,0 +1,79 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 95,
+  "project_id": "db931664-0bdc-47e7-b545-bdb9eab91a3e",
+  "name": "Old function project",
+  "created_at": "2026-12-22T04:27:58Z",
+  "modified_at": "2026-12-22T04:27:59Z",
+  "active_view": "Report",
+  "active_source_id": null,
+  "data_sources": [
+    {
+      "id": "sales",
+      "name": "Sales",
+      "kind": "inline",
+      "headers": [
+        "Name",
+        "Amount"
+      ],
+      "rows": [
+        {
+          "Name": "a",
+          "Amount": "1.5"
+        },
+        {
+          "Name": "b",
+          "Amount": "4"
+        }
+      ],
+      "transform_steps": [
+        {
+          "op": "convert_type",
+          "column": "Amount",
+          "type": "decimal_number"
+        },
+        {
+          "op": "add_custom_column",
+          "name": "Double",
+          "expression": "Twice([Amount])",
+          "output_type": "decimal_number"
+        }
+      ]
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [
+    {
+      "name": "Twice",
+      "parameter": "x",
+      "parameter_type": "decimal_number",
+      "return_type": "decimal_number",
+      "expression": "x * 2"
+    }
+  ],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "08c25ab8-d92e-41cf-9bfb-e0b940c003c8",
+        "name": "Overview",
+        "visuals": [],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "08c25ab8-d92e-41cf-9bfb-e0b940c003c8",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [],
+    "relationships": [],
+    "measures": []
+  }
+}

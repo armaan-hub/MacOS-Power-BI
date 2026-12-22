@@ -4259,6 +4259,11 @@ def _validate_m_text_inputs(
                             f"Unsupported custom-column expression: {exc}"
                         ) from exc
                     m_only_formula = True
+            if formula_tree is not None and function_map:
+                from analytics_studio.query_functions import wrong_argument_count
+                mismatch = wrong_argument_count(formula_tree, function_map)
+                if mismatch:
+                    raise PowerQueryMScriptError(f"Custom column formula: {mismatch}")
             if op == "add_custom_column" and m_script_custom_types:
                 types = types_before(index)
                 if m_only_formula:
@@ -4370,13 +4375,13 @@ def _m_expression_type(
                 return None
             return column_type
         if kind == "user_call":
+            from analytics_studio.query_functions import function_parameters
             definition = (function_map or {}).get(node[1])
-            if definition is None or len(node[2]) != 1:
+            if definition is None or len(node[2]) != len(function_parameters(definition)):
                 return None
-            argument_type = infer(node[2][0])
-            expected_type = definition["parameter_type"]
-            if argument_type not in {expected_type, None, null_type}:
-                return type_error
+            for argument, (_name, expected_type) in zip(node[2], function_parameters(definition)):
+                if infer(argument) not in {expected_type, None, null_type}:
+                    return type_error
             return definition["return_type"]
         if kind == "call":
             name, arguments = node[1], [infer(argument) for argument in node[2]]

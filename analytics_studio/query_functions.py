@@ -10,6 +10,7 @@ from typing import Any
 
 MAX_QUERY_FUNCTIONS = 128
 MAX_FUNCTION_EXPRESSION_LENGTH = 2_000
+MAX_FUNCTION_PARAMETERS = 5
 QUERY_FUNCTION_TYPES = (
     "text", "whole_number", "decimal_number", "boolean", "date", "datetime",
 )
@@ -46,26 +47,72 @@ class QueryEvaluationContext(dict):
         self.query_functions = validate_query_functions(functions or [])
 
 
-def normalize_query_function(value: Any) -> dict[str, str]:
-    required = {
-        "name", "parameter", "parameter_type", "return_type", "expression",
-    }
+def function_parameters(function: dict[str, Any]) -> list[tuple[str, str]]:
+    """The (name, type) pairs of a function, in order.
+
+    A one-parameter function keeps the two keys ``parameter`` / ``parameter_type`` it was always saved with;
+    two or more parameters are stored as ``parameters``: ``[{"name": ..., "type": ...}, ...]``."""
+    if "parameters" in function:
+        return [(item["name"], item["type"]) for item in function["parameters"]]
+    return [(function["parameter"], function["parameter_type"])]
+
+
+def function_signature_error(function: dict[str, Any], given: int) -> str:
+    """The words for a call with the wrong number of arguments ('' when the number is right)."""
+    parameters = function_parameters(function)
+    wanted = len(parameters)
+    if given == wanted:
+        return ""
+    names = ", ".join(name for name, _type in parameters)
+    return (
+        f"The function {function['name']} takes {wanted} argument{'' if wanted == 1 else 's'} ({names}), "
+        f"but {given} {'was' if given == 1 else 'were'} given."
+    )
+
+
+def _sample_value(type_name: str) -> Any:
+    return {
+        "text": "Sample",
+        "whole_number": Decimal(7),
+        "decimal_number": Decimal("7.5"),
+        "boolean": True,
+        "date": date(2026, 1, 15),
+        "datetime": datetime(2026, 1, 15, 12, 30),
+    }[type_name]
+
+
+def normalize_query_function(value: Any) -> dict[str, Any]:
+    common = {"name", "return_type", "expression"}
     optional = {"description"}
+    shape = {"parameters"} if isinstance(value, dict) and "parameters" in value else {"parameter", "parameter_type"}
+    required = common | shape
     if (
         not isinstance(value, dict)
         or set(value) - required - optional
         or not required.issubset(value)
     ):
         raise QueryFunctionError(
-            "A function needs a name, one parameter, input and result types, and an expression."
+            "A function needs a name, its parameters, input and result types, and an expression."
         )
     name = value["name"]
-    parameter = value["parameter"]
-    parameter_type = value["parameter_type"]
+    if "parameters" in value:
+        items = value["parameters"]
+        if (
+            not isinstance(items, list)
+            or not 1 <= len(items) <= MAX_FUNCTION_PARAMETERS
+            or not all(isinstance(item, dict) and set(item) == {"name", "type"} for item in items)
+        ):
+            raise QueryFunctionError(
+                f"A function takes 1 to {MAX_FUNCTION_PARAMETERS} parameters, each with a name and a type."
+            )
+        parameters = [(item["name"], item["type"]) for item in items]
+    else:
+        parameters = [(value["parameter"], value["parameter_type"])]
     return_type = value["return_type"]
     expression = value["expression"]
     description = value.get("description", "")
-    for role, identifier in (("function", name), ("parameter", parameter)):
+    identifiers = [("function", name), *(("parameter", parameter) for parameter, _type in parameters)]
+    for role, identifier in identifiers:
         if (
             not isinstance(identifier, str)
             or not _NAME.fullmatch(identifier)
@@ -79,9 +126,15 @@ def normalize_query_function(value: Any) -> dict[str, str]:
             raise QueryFunctionError(
                 f"The {role} name cannot shadow an M library namespace."
             )
-    if name.casefold() == parameter.casefold():
-        raise QueryFunctionError("The function and its parameter must have different names.")
-    for role, type_name in (("input", parameter_type), ("result", return_type)):
+    seen: set[str] = set()
+    for parameter, _type in parameters:
+        if parameter.casefold() == name.casefold():
+            raise QueryFunctionError("The function and its parameter must have different names.")
+        if parameter.casefold() in seen:
+            raise QueryFunctionError(f"Two parameters are named {parameter}. Give each parameter its own name.")
+        seen.add(parameter.casefold())
+    type_roles = [*(("input", type_name) for _name, type_name in parameters), ("result", return_type)]
+    for role, type_name in type_roles:
         if not isinstance(type_name, str) or type_name not in QUERY_FUNCTION_TYPES:
             raise QueryFunctionError(
                 f"The function {role} type must be Text, Whole number, Decimal number, "
@@ -106,39 +159,31 @@ def normalize_query_function(value: Any) -> dict[str, str]:
     )
 
     try:
-        body = compile_expression(expression, allowed_symbols={parameter})
+        body = compile_expression(expression, allowed_symbols={parameter for parameter, _type in parameters})
     except ExpressionError as exc:
         raise QueryFunctionError(f"Function expression: {exc}") from exc
     if referenced_columns(body):
         raise QueryFunctionError(
             "A reusable scalar function body can reference its parameter, not table columns."
         )
-    sample_value = {
-        "text": "Sample",
-        "whole_number": Decimal(7),
-        "decimal_number": Decimal("7.5"),
-        "boolean": True,
-        "date": date(2026, 1, 15),
-        "datetime": datetime(2026, 1, 15, 12, 30),
-    }[parameter_type]
     try:
         from analytics_studio.power_query_expression import evaluate_expression
 
         sample_result = evaluate_expression(
-            body, {}, {parameter: sample_value}
+            body, {}, {parameter: _sample_value(type_name) for parameter, type_name in parameters}
         )
         validate_function_result(return_type, sample_result)
     except (ExpressionError, QueryFunctionError) as exc:
         raise QueryFunctionError(
             f"The function expression does not produce its declared {return_type.replace('_', ' ')} result: {exc}"
         ) from exc
-    result = {
-        "name": name,
-        "parameter": parameter,
-        "parameter_type": parameter_type,
-        "return_type": return_type,
-        "expression": expression.strip(),
-    }
+    result: dict[str, Any] = {"name": name}
+    if len(parameters) == 1:
+        result["parameter"], result["parameter_type"] = parameters[0]
+    else:
+        result["parameters"] = [{"name": parameter, "type": type_name} for parameter, type_name in parameters]
+    result["return_type"] = return_type
+    result["expression"] = expression.strip()
     if description.strip():
         result["description"] = description.strip()
     return result
@@ -195,6 +240,22 @@ def function_references(steps: Any, functions: Any = None) -> set[str]:
     return references
 
 
+def wrong_argument_count(tree: tuple[Any, ...], functions: dict[str, dict[str, Any]]) -> str:
+    """The words for the first project-function call in a parsed formula with the wrong number of arguments."""
+    if not isinstance(tree, (tuple, list)):
+        return ""
+    if len(tree) == 3 and tree[0] == "user_call" and tree[1] in functions:
+        mismatch = function_signature_error(functions[tree[1]], len(tree[2]))
+        if mismatch:
+            return mismatch
+    for child in tree:
+        if isinstance(child, (tuple, list)):
+            mismatch = wrong_argument_count(child, functions)
+            if mismatch:
+                return mismatch
+    return ""
+
+
 def compile_query_functions(values: Any) -> dict[str, tuple[dict[str, str], tuple[Any, ...]]]:
     """Validate and compile every function body once for a transformation replay."""
     from analytics_studio.power_query_expression import compile_expression
@@ -202,7 +263,7 @@ def compile_query_functions(values: Any) -> dict[str, tuple[dict[str, str], tupl
     compiled: dict[str, tuple[dict[str, str], tuple[Any, ...]]] = {}
     for function in validate_query_functions(values):
         body = compile_expression(
-            function["expression"], allowed_symbols={function["parameter"]}
+            function["expression"], allowed_symbols={name for name, _type in function_parameters(function)}
         )
         compiled[function["name"]] = (function, body)
     return compiled
@@ -317,18 +378,24 @@ def query_function_to_m(function: dict[str, Any]) -> str:
         "date": "date",
         "datetime": "datetime",
     }
+    signature = ", ".join(
+        f"{name} as nullable {m_types[type_name]}" for name, type_name in function_parameters(item)
+    )
     return (
-        f"{item['name']} = ({item['parameter']} as nullable {m_types[item['parameter_type']]}) "
+        f"{item['name']} = ({signature}) "
         f"as nullable {m_types[item['return_type']]} => {item['expression']}"
     )
 
 
 __all__ = [
+    "MAX_FUNCTION_PARAMETERS",
     "MAX_QUERY_FUNCTIONS",
     "QUERY_FUNCTION_TYPES",
     "QueryEvaluationContext",
     "QueryFunctionError",
     "compile_query_functions",
+    "function_parameters",
+    "function_signature_error",
     "function_references",
     "normalize_query_function",
     "query_function_to_m",
