@@ -10,6 +10,7 @@ import calendar
 import csv
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, DecimalException
+import itertools
 import json
 import logging
 import math
@@ -3539,16 +3540,24 @@ class StudioController(QObject):
         if alias is None:
             raise MeasureError(f"Measure {measure_name!r} was not asked for.")
 
-        def matches(cell: Any, wanted: Any) -> bool:
+        def keys(wanted: Any) -> set[tuple[Any, ...]]:
             if wanted is _BLANK_MEMBER:
-                return cell is None or cell == ""
+                return {cell_key(None), cell_key("")}
             if isinstance(wanted, set):
-                return cell in wanted
-            return cell_key(cell) == cell_key(wanted)
+                return {cell_key(member) for member in wanted}
+            return {cell_key(wanted)}
 
+        # The rows are indexed once per answer and set of grouping columns: a chart asks once per group (up to 10,000).
+        columns = tuple(group_filters)
+        indexes = data.setdefault("indexes", {})
+        index = indexes.get(columns)
+        if index is None:
+            index = indexes[columns] = {}
+            for row in data.get("rows", []):
+                index.setdefault(tuple(cell_key(row.get(column)) for column in columns), []).append(row)
         found = [
-            row for row in data.get("rows", [])
-            if all(matches(row.get(column), wanted) for column, wanted in group_filters.items())
+            row for key in itertools.product(*(keys(group_filters[column]) for column in columns))
+            for row in index.get(key, ())
         ]
         if len(found) > 1:
             raise MeasureError("This value is not available at this grain on a large table.")
