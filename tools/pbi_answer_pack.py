@@ -375,6 +375,11 @@ in
                   "Invoke it on First and Second columns: note which column the dialog preselects for the second parameter, then add a third parameter in the definition dialog."],
                   "The column the dialog preselects for the second parameter; the type a new parameter starts with in the definition dialog (screenshot).",
                   "second-parameter preselection and new-parameter type; tests/test_power_query_m_editor.py."),
+    "OI-162": _ui("fn_names.csv", [PQ.format("fn_names.csv"),
+                  "Add a Slicer and a column chart on two pages; add a bookmark after filtering.",
+                  "In turn: pick a slicer value, drill down, click the bookmark, change the page; after each press Ctrl+Z once."],
+                  "For each of the four actions: what Ctrl+Z takes back (screenshot before and after).",
+                  "which view actions are undo steps; tests/test_ux10_undo.py."),
 }
 
 
