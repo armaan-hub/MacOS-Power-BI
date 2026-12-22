@@ -2296,7 +2296,14 @@ def _multi_group_sql(resolved: list[tuple[Any, str | None]], overrides: Mapping[
             members.append(f"c{index} := {quote_identifier(column.column)}")
             continue
         expr = _group_key_sql(quote_identifier(column.column), column.col_type, STORE_ORDER_COLUMN, overrides)[0]
-        if grain and grain != "day":
+        if grain and grain.startswith("parts:"):
+            # UX11.5 drill: keep only the named date parts (y, q, m, d), so "Qtr 1" of every year is one group
+            kept = grain[6:]
+            year = f"year({expr})" if "y" in kept else "2000"
+            month = f"month({expr})" if "m" in kept else f"(quarter({expr}) - 1) * 3 + 1" if "q" in kept else "1"
+            day = f"day({expr})" if "d" in kept else "1"
+            expr = f"make_date({year}, {month}, {day})"
+        elif grain and grain != "day":
             expr = f"CAST(date_trunc('{grain}', {expr}) AS DATE)"
         members.append(f"c{index} := {expr}")
     group = f"struct_pack({', '.join(members)})"
@@ -2371,7 +2378,7 @@ def plan_group_by(
         # "raw": a map's Latitude / Longitude, grouped by the stored cell text (the in-memory path tells points apart so)
         if resolved.col_type not in ("text", "date", "boolean") and item[2] != "raw":
             return Refusal(REASON_GROUP_BY_TYPE)
-        if item[2] is not None and item[2] != "raw" and (resolved.col_type != "date" or item[2] not in GROUP_DATE_GRAINS):
+        if item[2] is not None and item[2] != "raw" and (resolved.col_type != "date" or (item[2] not in GROUP_DATE_GRAINS and not item[2].startswith("parts:"))):
             return Refusal(REASON_GROUP_BY_SHAPE)
         groups.append((resolved, item[2]))
     resolved_group = groups[0][0]

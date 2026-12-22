@@ -3620,7 +3620,7 @@ class StudioController(QObject):
                 visual, visual_name, include_highlights, str(value_well or "").endswith(self._STORE_PANELS))
         if vtype not in self._STORE_VISUAL_TYPES and vtype not in self._STORE_ROWS_TYPES:
             return None, f"{visual_name} cannot show a large table yet."
-        if drill.has_drill_state(visual):  # UX6.6: the store groups a Date axis by Year or Month only
+        if drill.has_drill_state(visual) and vtype not in self._STORE_ROWS_TYPES:
             return None, f"{visual_name} is drilled down, which large tables do not support yet."
         fields = visual.get("fields", {})
         if value_well is None:
@@ -3696,11 +3696,24 @@ class StudioController(QObject):
             return None, f"{visual_name} refers to a table that large tables cannot show yet."
         types = table.get("column_types", {})
         pie = vtype in {"pie", "donut"}
-        if not card and any(len(fields.get(well) or []) > 1 for well in ("X-axis", "Legend", "Column legend", "Details", "Breakdown")):
+        # UX11.5: several X-axis fields (or a Date) are a drill hierarchy: the store groups by the levels on show
+        levels = None
+        if vtype in _DRILL_TYPES:
+            found = self._drill_levels(visual, [])
+            if found is not None and (drill.has_drill_state(visual) or found[0][0]["part"] is None):
+                levels = found[0]
+        x_well = "Legend" if pie else "X-axis"
+        if not card and any(len(fields.get(well) or []) > 1 for well in ("X-axis", "Legend", "Column legend", "Details", "Breakdown")
+                            if not (levels and well == x_well)):
             # two fields in one grouping well is a drill hierarchy, which the store path does not walk yet
             return None, f"{visual_name} uses more than one grouping field, which large tables do not support yet."
         x = None if card else _visual_well_binding(
             fields.get("Trend axis" if vtype == "kpi" else "X-axis", []), bound_table_id)
+        drill_at: list[int] = []
+        if levels:
+            state = drill.state_of(visual, levels)
+            drill_at = sorted(set(drill._shown_levels(state)) | {i for i, m in enumerate(state["path"]) if m is not None})
+            x = (bound_table_id, levels[state["level"]]["column"])
         legend_well = {"lineClusteredColumn": "Column legend", "waterfall": "Breakdown"}.get(vtype, "Legend")
         legend = None if card or value_well == "Line Y-axis" else _visual_well_binding(fields.get(legend_well, []), bound_table_id)
         if (pie or (vtype == "treemap" and not x)) and legend:
@@ -3726,6 +3739,8 @@ class StudioController(QObject):
         if (pie and details and x_col and bindings and details[1] != bindings[0][1]
                 and _visual_measure_name(bindings[0][1]) is None):
             group_columns.append(details[1])
+        if levels and levels[0]["part"] is None:
+            group_columns += [levels[i]["column"] for i in drill_at if levels[i]["column"] not in group_columns]
         if len(set(group_columns)) != len(group_columns):
             if x_col and types.get(x_col) == "date":
                 return None, f"{visual_name} uses the same date field twice, which large tables do not support yet."
@@ -3734,8 +3749,11 @@ class StudioController(QObject):
             panel = self._small_multiples_column(visual, bound_table_id)
             if panel and panel not in group_columns:
                 group_columns.append(panel)
+        date_grain = "auto"
+        if levels and levels[0]["part"] is not None:
+            date_grain = "parts:" + "".join(levels[i]["part"][0] for i in drill_at)
         groups = tuple(
-            (table_name, column, "auto" if column == x_col and types.get(column) == "date" else None)
+            (table_name, column, date_grain if column == x_col and types.get(column) == "date" else None)
             for column in group_columns
         )
         route = self._dax_route()
@@ -4395,7 +4413,8 @@ class StudioController(QObject):
         table = self._store_table() or {}
         if str(table.get("column_types", {}).get(field_name, "text")) not in ("text", "date", "boolean"):
             return self._dax_route().GROUP_TYPE_MESSAGE
-        if visual.get("fields", {}).get(well_name):
+        hierarchy = well_name == "X-axis" and vtype in _DRILL_TYPES & self._STORE_ROWS_TYPES  # UX11.5: drill levels
+        if visual.get("fields", {}).get(well_name) and not hierarchy:
             return f"{title} uses more than one grouping field, which large tables do not support yet."
         return ""
 
@@ -28130,9 +28149,6 @@ class StudioController(QObject):
             page = self._active_page()
             visual = next((v for v in (page or {}).get("visuals", []) if isinstance(v, dict) and v.get("title") == visual_name), None)
             if visual is not None and visual.get("type") in self._STORE_ROWS_TYPES - {"card"}:
-                if drill.has_drill_state(visual):
-                    self._notice_silent_message(f"{visual_name} is drilled down, which large tables do not support yet.")
-                    return []
                 store = self._store_rows_for(visual_name, include_highlights=include_highlights, value_well=(
                     value_well or {"lineClusteredColumn": "Column Y-axis", "kpi": "Indicator"}.get(visual.get("type"), "Y-axis")))
                 if store is None:
@@ -29778,6 +29794,8 @@ class StudioController(QObject):
             if self._model_column_type(bound_table_id, columns[0]) not in {"date", "datetime"}:
                 return None
             years: set[int] = set()
+            if rows is None and self._store_tables_loaded():
+                return drill.date_levels(columns[0]), self._store_date_years(visual, columns[0])
             if rows is None:
                 rows_by_table, _, _ = self._report_filter_context(str(visual.get("title")))
                 rows = rows_by_table.get(bound_table_id, [])
@@ -29789,6 +29807,24 @@ class StudioController(QObject):
         if len(set(columns)) != len(columns):
             return None
         return drill.field_levels(columns), None
+
+    def _store_date_years(self, visual: dict[str, Any], column: str) -> set[int]:
+        """UX11.5: the first and last year of a Date axis on a large table, after the visual's filters."""
+        table = self._store_table() or {}
+        context, refusal = self._store_filter_context(str(visual.get("title", "")))
+        if refusal or self._project_store is None:
+            return set()
+        route = self._dax_route()
+        years: set[int] = set()
+        for function in ("MIN", "MAX"):
+            answer = route.route_measure(
+                self._project, f"{function}({route._dax_column(str(table.get('name', '')), column)})", internal=True,
+                project_store=self._project_store, filter_context=context, candidates=self._loaded_candidates,
+            )
+            if isinstance(answer, route.RouteRefusal) or not isinstance(answer.value, Decimal):
+                return set()
+            years.add((date(1899, 12, 30) + timedelta(days=int(answer.value))).year)
+        return years
 
     def _drill_apply(
         self, visual: dict[str, Any], rows: list[dict[str, Any]],
@@ -29816,7 +29852,7 @@ class StudioController(QObject):
         none = {"available": False, "level": 0, "levels": [], "canUp": False, "canDown": False, "mode": False,
                 "expanded": False, "levelName": ""}
         visual = self._drill_visual(title)
-        if visual is None or self._store_tables_loaded():
+        if visual is None:
             return none
         found = self._drill_levels(visual)
         if found is None:
@@ -29843,9 +29879,6 @@ class StudioController(QObject):
     def _drill_ready(self) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]] | None:
         visual = self._drill_visual()
         if visual is None:
-            return None
-        if self._store_tables_loaded():
-            self._set_status("Drill down is not available on a large table yet.")
             return None
         found = self._drill_levels(visual)
         if found is None:
@@ -29925,7 +29958,7 @@ class StudioController(QObject):
     def _drill_click(self, title: str, label: str) -> bool:
         """A click on a data point of a visual in Drill down mode: filter to that member and go one level down."""
         visual = self._drill_visual(title)
-        if visual is None or not visual.get("drillMode") or self._store_tables_loaded():
+        if visual is None or not visual.get("drillMode"):
             return False
         found = self._drill_levels(visual)
         if found is None:
@@ -29935,9 +29968,13 @@ class StudioController(QObject):
         if state["level"] >= state["last"]:
             return False  # the last level: the click selects as it always did
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
-        rows_by_table, _, _ = self._report_filter_context(title)
+        if self._store_tables_loaded():
+            found_rows = self._store_rows_for(title)
+            rows = found_rows["rows"] if found_rows else []
+        else:
+            rows = self._report_filter_context(title)[0].get(bound_table_id, [])
         path = drill.member_parts(
-            None if label == BLANK_MEMBER_LABEL else label, rows_by_table.get(bound_table_id, []), levels, state,
+            None if label == BLANK_MEMBER_LABEL else label, rows, levels, state,
             _iso_day, _report_cell_text, cell_key,
         )
         if path is None:

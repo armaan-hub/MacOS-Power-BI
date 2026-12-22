@@ -128,3 +128,38 @@ def test_a_formula_that_clears_the_column_is_still_refused(pair):
     page_rule("Region", ("contains", "th"))(store)
     assert sweep.settle(app, store, lambda c: c.visualSeries("v")) == []
     assert "cannot be computed" in store.statusMessage
+
+
+def drilled(pair, steps, wells=(("X-axis", "Date"), ("Y-axis", "Amount"))):
+    """(memory, store) series of a column chart after the drill actions `steps`."""
+    _data, app, memory, store = pair
+    out = []
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, "column", list(wells))
+        for step in steps:
+            sweep.settle(app, controller, lambda c: c.visualSeries("v"))
+            if step.startswith("click:"):
+                controller.setDrillMode(True)
+                controller.toggle_cross_filter("v", step[6:])
+            else:
+                getattr(controller, step)()
+        out.append((sweep.settle(app, controller, lambda c: c.visualSeries("v")),
+                    controller.drill_state("v")["levelName"]))
+    return out
+
+
+@pytest.mark.parametrize("steps", [
+    ["drillUp"], ["drillUp", "drillUp"], ["drillToNextLevel"], ["drillExpandAll"], ["click:2024"],
+    ["click:2024", "click:Qtr 1"], ["click:2024", "drillUp"], ["drillUp", "drillToNextLevel"],
+    ["drillUp", "drillExpandAll"],
+])
+def test_drill_on_a_date_matches_memory(pair, steps):
+    want, got = drilled(pair, steps)
+    assert want[0] and got == want
+
+
+@pytest.mark.parametrize("steps", [["drillToNextLevel"], ["drillExpandAll"], ["click:East"], ["click:East", "drillUp"]])
+def test_drill_on_two_fields_matches_memory(pair, steps):
+    want, got = drilled(pair, steps, (("X-axis", "Region"), ("X-axis", "Product"), ("Y-axis", "Amount")))
+    assert want[0] and got == want
