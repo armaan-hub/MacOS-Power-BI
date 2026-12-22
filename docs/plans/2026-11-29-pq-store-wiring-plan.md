@@ -1601,3 +1601,7 @@ Task check: fast + sample. D82, D84, D92 PASS, large-11 2/11; store sweep SAME 4
 
 ## 13.281 UX11.3 the daily visuals draw on a large table (2026-12-22, iteration 592)
 Merged d67ded17, task check: fast + sample. Store sweep 62/13/0/0 (was 42/33/0/0); D87 PASS; D83, D85, D86, D88, D93 still FAIL (OI-173, OI-174, OI-184).
+
+## 13.282 UX11.4 large table related to small tables (2026-12-22, iteration 593)
+Wide joined copy in the store; relationship dialog, fields, filters, slicer and clicked bar work; task check: fast + sample, merged at 0ab79960.
+D90 still fails its 10 s matrix limit (19.2 s, OI-196); open rows OI-191 to OI-200.
