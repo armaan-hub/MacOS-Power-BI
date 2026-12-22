@@ -69,9 +69,7 @@ def test_large_table_error_is_value_error():
 
 def test_refusal_text_format():
     assert large_table_message("Export") == (
-        "Export is not available for large-data tables yet. Tables up to 100,000 rows "
-        "work everywhere; large tables support the data grid, sort, filter, column "
-        "statistics and export. Other features arrive in a later release."
+        "Export is not available for large-data tables yet. Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables."
     )
     assert large_table_message("X") == LARGE_TABLE_REFUSAL_TEXT.format(what="X")
 

@@ -200,10 +200,15 @@ def num(text: str) -> float:
 def pane_table(d, table: str) -> None:
     """Make `table` the active table of the report page's Data pane (only its fields can be added to a visual)."""
     for key in ("up", "down"):
+        before = None
         for _ in range(12):
             text = common.text_of(d, "name=reportTableSelector")
             if re.search(rf'QQuickText "{re.escape(table)}" @', text):
                 return
+            shown = re.findall(r'QQuickText "([^"]*)" @', text)
+            if shown == before:  # the key no longer moves the selection (end of the list): try the other way
+                break
+            before = shown
             d.key(key, on="name=reportTableSelector")
             d.wait("idle")
     raise AssertionError(f"table {table!r} cannot be made the active table of the Data pane")

@@ -2997,11 +2997,9 @@ class StudioController(QObject):
 
     def _large_data_refusal(self, what: str) -> str:
         """Standard refusal message for unsupported large-data table features."""
-        return (
-            f"{what} is not available for large-data tables yet. Tables up to 100,000 "
-            "rows work everywhere; large tables support the data grid, sort, filter, "
-            "column statistics and export. Other features arrive in a later release."
-        )
+        from analytics_studio.store.candidate import LARGE_TABLE_REFUSAL_TEXT
+
+        return LARGE_TABLE_REFUSAL_TEXT.format(what=what)
 
     @staticmethod
     def _dax_route() -> Any:
@@ -13927,7 +13925,7 @@ class StudioController(QObject):
             answer = QMessageBox.question(
                 None,
                 "Add a large table",
-                "Adding a large table turns off reports, measures, relationships and Power Query for this whole project until a later release. Your existing tables stay in the project. Continue?",
+                "Adding a large table turns off Power Query and calculated columns for this whole project until a later release. Reports and measures work again once every other table is related to the large table. Your existing tables stay in the project. Continue?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )

@@ -87,8 +87,7 @@ def test_refusal_helpers(qapp: QApplication, tmp_path: Path) -> None:
     assert not ctrl._store_tables_loaded()
     expected_msg = (
         "Something is not available for large-data tables yet. "
-        "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-        "sort, filter, column statistics and export. Other features arrive in a later release."
+        "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables."
     )
     assert ctrl._large_data_refusal("Something") == expected_msg
 
@@ -538,44 +537,37 @@ def test_ordinary_set_status_twice_emits_twice(qapp: QApplication) -> None:
         (
             "Report visual data",
             "Report visual data is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Region filter",
             "Region filter is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Page filter values",
             "Page filter values is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Report filters",
             "Report filters is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "DAX measures",
             "DAX measures is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Visual fields",
             "Visual fields is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Report view",
             "Report view is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
     ],
 )

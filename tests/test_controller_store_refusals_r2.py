@@ -99,74 +99,62 @@ def _assert_no_dialogs(monkeypatch: pytest.MonkeyPatch) -> None:
         (
             "Model relationships",
             "Model relationships is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Power Query transformations",
             "Power Query transformations is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "DAX calculated columns",
             "DAX calculated columns is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Append queries",
             "Append queries is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Merge queries",
             "Merge queries is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Date table",
             "Date table is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Key column",
             "Key column is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Sort by column",
             "Sort by column is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Report refresh",
             "Report refresh is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "Import",
             "Import is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "DAX calculated tables",
             "DAX calculated tables is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
         (
             "DAX calendar tables",
             "DAX calendar tables is not available for large-data tables yet. "
-            "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-            "sort, filter, column statistics and export. Other features arrive in a later release.",
+            "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables.",
         ),
     ],
 )
@@ -179,10 +167,6 @@ def test_r2_refusal_literal_text_per_what(what: str, expected_literal: str) -> N
 # --- Guard & Real-Argument Sweep for R2 User-Initiated Slots ---
 
 _R2_SLOTS_AND_CALLS = [
-    ("manage_relationships", lambda c: c.manage_relationships(), bool, False, "Model relationships"),
-    ("createRelationshipFromDrag", lambda c: c.createRelationshipFromDrag("tbl_store", "cat", "tbl_other", "cat"), bool, False, "Model relationships"),
-    ("editRelationship", lambda c: c.editRelationship("rel_123"), bool, False, "Model relationships"),
-    ("deleteRelationship", lambda c: c.deleteRelationship("rel_123"), bool, False, "Model relationships"),
     ("transform_data_dialog", lambda c: c.transform_data_dialog(), bool, False, "Power Query transformations"),
     ("power_query_m_editor_dialog", lambda c: c.power_query_m_editor_dialog(), bool, False, "Power Query transformations"),
     ("calculated_column_dialog", lambda c: c.calculated_column_dialog(), bool, False, "DAX calculated columns"),
@@ -266,8 +250,8 @@ def test_r2_user_initiated_slots_sweep_refuses_cleanly(
 def test_validate_relationship_candidate_refusal(qapp: QApplication, tmp_path: Path) -> None:
     ps, ctrl = _setup_store_controller(tmp_path)
     try:
-        with pytest.raises(RelationshipError, match="Model relationships is not available for large-data tables yet"):
-            ctrl._validate_relationship_candidate([])
+        # UX11.4: relationships beside one large table are allowed; an empty list is the delete of the last one
+        assert ctrl._validate_relationship_candidate([]) == []
     finally:
         ps.close()
 
@@ -563,8 +547,7 @@ def test_query_candidate_exact_refusal_text() -> None:
     """Item 5: _query_candidate refusal text matches the exact standard format."""
     expected = (
         "Power Query transformations is not available for large-data tables yet. "
-        "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-        "sort, filter, column statistics and export. Other features arrive in a later release."
+        "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables."
     )
     # Instantiate a dummy store candidate and pass to _query_candidate
     dummy_sc = StoreCandidate("csv", ["a"], {}, [], store_table="dummy", row_count=100, session=None)

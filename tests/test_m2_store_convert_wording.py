@@ -42,8 +42,7 @@ TOOLTIP = (
 )
 OLD_REFUSAL = (
     "Power Query transformations is not available for large-data tables yet. "
-    "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-    "sort, filter, column statistics and export. Other features arrive in a later release."
+    "Smaller tables (up to 100,000 rows, 500,000 cells and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, export, reports, measures and relationships to smaller tables."
 )
 TYPE_ORDER = ["text", "any", "whole_number", "decimal_number", "boolean", "date", "datetime", "time"]
 RIBBON_ORDER = ["text", "whole_number", "decimal_number", "boolean", "date", "datetime", "time"]

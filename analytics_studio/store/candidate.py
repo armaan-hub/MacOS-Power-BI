@@ -27,10 +27,10 @@ _WHAT: contextvars.ContextVar[str] = contextvars.ContextVar(
     "large_table_what", default=_DEFAULT_WHAT
 )
 
-LARGE_TABLE_REFUSAL_TEXT = (
-    "{what} is not available for large-data tables yet. Tables up to 100,000 rows "
-    "work everywhere; large tables support the data grid, sort, filter, column "
-    "statistics and export. Other features arrive in a later release."
+LARGE_TABLE_REFUSAL_TEXT = (  # one place: the controller's refusal uses it too
+    "{what} is not available for large-data tables yet. Smaller tables (up to 100,000 rows, 500,000 cells "
+    "and 10 MB) have every feature; large tables support the data grid, sort, filter, column statistics, "
+    "export, reports, measures and relationships to smaller tables."
 )
 
 
