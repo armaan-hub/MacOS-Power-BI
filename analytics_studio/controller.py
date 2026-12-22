@@ -196,7 +196,9 @@ from analytics_studio.relationships import (
     unknown_member_table_ids,
     unmeasured_key_type_message,
 )
-from analytics_studio.report_undo import ReportHistory, model_signature, restored_report
+from analytics_studio.report_undo import (
+    ReportHistory, model_signature, restored_report, returned_visuals, slicer_pick,
+)
 from analytics_studio.web_import import read_web_source
 from analytics_studio.web_import_dialog import WebImportDialog
 from analytics_studio.import_steps import default_import_steps, import_display_rows
@@ -8585,14 +8587,31 @@ class StudioController(QObject):
     def _model_signature(self) -> tuple[Any, frozenset[str]]:
         return model_signature(self._table_catalog, self._project.get("model", {}))
 
+    def _live_picks(self) -> dict[str, dict[str, Any]]:
+        """Visual id -> what its slicer has picked now. Kept by the recorder: a removed visual's pick is gone from the report."""
+        picks: dict[str, dict[str, Any]] = {}
+        for page in self._project["report"].get("pages", []):
+            active = page.get("id") == self._active_page_id
+            for visual in page.get("visuals", []):
+                if not isinstance(visual, dict) or visual.get("type") != "slicer":
+                    continue
+                entry = slicer_pick(visual)
+                if active and visual.get("title") in self._cross_filters:
+                    entry["live"] = list(self._cross_filters[visual.get("title")])
+                picks[str(visual.get("id"))] = entry
+        return picks
+
     def _record_report_step(self) -> None:
         self._history_timer.stop()
-        if self._history.capture(self._project["report"], self._model_signature(), str(self._active_page_id)):
+        if self._history.capture(
+            self._project["report"], self._model_signature(), str(self._active_page_id), self._live_picks()
+        ):
             self.undoChanged.emit()
 
     def _reset_report_history(self) -> None:
         self._history_timer.stop()
         self._history.reset(self._project["report"], self._model_signature(), str(self._active_page_id))
+        self._history.picks = self._live_picks()
         self.undoChanged.emit()
 
     @Property(bool, notify=undoChanged)
@@ -8631,6 +8650,7 @@ class StudioController(QObject):
             self._drill_through = None
             self._cross_filters.clear()
         report = restored_report(step, self._project["report"])
+        returned = returned_visuals(report, self._project["report"])
         report["active_page_id"] = target
         self._project["report"] = report
         self._active_page_id = target
@@ -8646,6 +8666,17 @@ class StudioController(QObject):
         if page_changed:
             self._restore_slicer_ranges()
             self._restore_synced_picks()
+        shown = {visual.get("title") for visual in visuals.values()}
+        for title in [title for title in self._cross_filters if title not in shown]:
+            self._cross_filters.pop(title)
+            self._cross_filter_sources.pop(title, None)
+        for visual_id, visual in visuals.items():  # a visual that came back has the pick it was removed with
+            live = step.picks.get(str(visual_id), {}).get("live") if visual_id in returned else None
+            if live is not None:
+                title = str(visual.get("title", ""))
+                self._cross_filters[title] = list(live)
+                self._cross_filter_sources[title] = self._cross_filter_source_of(title)
+                self._report_filter_context_cache.clear()
         self._report_view_refusal_for_user_action()
         self._refresh_report()
         self._set_status("Redid the change" if redo else "Undid the last change")
@@ -8653,6 +8684,7 @@ class StudioController(QObject):
         # what the refresh itself writes is part of this step, never a new one
         self._history_timer.stop()
         self._history.rebase(self._project["report"], target)
+        self._history.picks = self._live_picks()
         self.undoChanged.emit()
         return True
 

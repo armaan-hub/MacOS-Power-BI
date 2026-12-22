@@ -494,3 +494,57 @@ def test_focusing_the_format_boxes_in_and_out_is_no_step(tmp_path: Path) -> None
         assert controller.canRedo and not controller.canUndo
     finally:
         win.close()
+
+
+# ---- round 2: a visual that comes back has its pick ----
+def _picked_north(tmp_path: Path):
+    controller = _report_controller(tmp_path)
+    controller._reset_report_history()
+    controller.toggle_cross_filter("region slicer", "North")
+    _tick()
+    return controller, f"{_sales(lambda r: r[0] == 'North'):,}", f"{_sales(lambda r: True):,}"
+
+
+def test_a_deleted_slicer_comes_back_with_its_pick(tmp_path: Path) -> None:
+    controller, north, everything = _picked_north(tmp_path)
+    assert north != everything
+    controller.remove_visual(_id(controller, "region slicer"))
+    _tick()
+    assert controller.visualCardData("total")["value"] == everything
+    for _ in range(2):
+        assert controller.undo()
+        assert controller.slicerSettings("region slicer")["selected"] == ["North"]
+        assert controller.visualCardData("total")["value"] == north
+        assert controller.redo()
+        assert controller._cross_filters == {}
+        assert controller.visualCardData("total")["value"] == everything
+
+
+def test_a_deleted_page_comes_back_with_its_picks(tmp_path: Path) -> None:
+    controller, north, everything = _picked_north(tmp_path)
+    controller.delete_page(_page_id(controller, 0))
+    _tick()
+    for _ in range(2):
+        assert controller.undo()
+        assert controller.slicerSettings("region slicer")["selected"] == ["North"]
+        assert controller.visualCardData("total")["value"] == north
+        assert controller.redo()
+        assert controller._cross_filters == {}
+    assert controller.undo()
+    assert controller.visualCardData("total")["value"] == north
+
+
+def test_undo_of_an_added_slicer_and_redo_keeps_the_pick_made_on_it(tmp_path: Path) -> None:
+    controller = _report_controller(tmp_path)
+    controller.remove_visual(_id(controller, "region slicer"))
+    _tick()
+    assert controller.undo()
+    controller._reset_report_history()
+    controller.remove_visual(_id(controller, "region slicer"))
+    _tick()
+    assert controller.undo()  # the slicer is back, then gets a pick, then the removal is redone and undone
+    controller.toggle_cross_filter("region slicer", "North")
+    _tick()
+    assert controller.redo()
+    assert controller.undo()
+    assert controller._cross_filters == {"region slicer": ["North"]}

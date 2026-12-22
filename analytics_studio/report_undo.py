@@ -7,7 +7,7 @@ copy puts that copy on the undo list. Kept in memory only, never saved. Not a st
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 MAX_STEPS = 50
@@ -20,6 +20,7 @@ class Step:
     report: dict[str, Any]  # the report to go back (or forward) to; never changed after it was copied
     pages: list[str]  # pages the change touched, the one the user was on first
     prior_page: str  # the page shown before the change
+    picks: dict[str, dict[str, Any]] = field(default_factory=dict)  # of the visuals that only `report` has
 
 
 def _empty(value: Any) -> bool:
@@ -41,6 +42,18 @@ def _clean(report: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     return rest, {str(page.get("id", "")): _clean_page(page) for page in report.get("pages", [])}
 
 
+def slicer_pick(visual: dict[str, Any]) -> dict[str, Any]:
+    return {key: deepcopy(visual[key]) for key in _PICK_KEYS if key in visual}
+
+
+def _ids(report: dict[str, Any]) -> set[str]:
+    return {str(visual.get("id")) for page in report.get("pages", []) for visual in page.get("visuals", [])}
+
+
+def returned_visuals(report: dict[str, Any], current: dict[str, Any]) -> set[str]:
+    return _ids(report) - _ids(current)
+
+
 def model_signature(catalog: list[dict[str, Any]], model: dict[str, Any]) -> tuple[Any, frozenset[str]]:
     """(fields and relationships, measure names): when this changes, an old report could point at something that is gone."""
     fields = frozenset(
@@ -60,10 +73,13 @@ class ReportHistory:
         self._clean: tuple[dict[str, Any], dict[str, Any]] = ({}, {})
         self._signature: tuple[Any, frozenset[str]] = (None, frozenset())
         self._page = ""
+        self.picks: dict[str, dict[str, Any]] = {}  # the slicer picks as last seen
+        self.ended_by_model = False  # the lists were emptied by a model change
 
     def reset(self, report: dict[str, Any], signature: tuple[Any, frozenset[str]], page_id: str) -> None:
         self.undo_steps.clear()
         self.redo_steps.clear()
+        self.ended_by_model = False
         self._signature = signature
         self.rebase(report, page_id)
 
@@ -81,14 +97,17 @@ class ReportHistory:
         self._clean = _clean(copy)
         self._page = page_id
 
-    def capture(self, report: dict[str, Any], signature: tuple[Any, frozenset[str]], page_id: str) -> bool:
+    def capture(self, report: dict[str, Any], signature: tuple[Any, frozenset[str]], page_id: str,
+                picks: dict[str, dict[str, Any]]) -> bool:
         """Compare the report with the last copy. True when the undo or redo list changed."""
+        seen, self.picks = self.picks, picks
         old_model, old_measures = self._signature
         self._signature = signature
         if signature[0] != old_model or not old_measures <= signature[1]:  # a new measure alone keeps the lists
             had = bool(self.undo_steps or self.redo_steps)
             self.undo_steps.clear()
             self.redo_steps.clear()
+            self.ended_by_model = self.ended_by_model or had
             self.rebase(report, page_id)
             return had
         clean = _clean(report)
@@ -99,7 +118,9 @@ class ReportHistory:
             key for key in {**self._clean[1], **clean[1]} if self._clean[1].get(key) != clean[1].get(key)
         ]
         touched.sort(key=lambda key: key != page_id)  # the page the user is on first
-        self.undo_steps.append(Step(self._copy, touched, self._page))
+        gone = _ids(self._copy) - _ids(report)
+        self.undo_steps.append(Step(self._copy, touched, self._page, {key: seen[key] for key in gone if key in seen}))
+        self.ended_by_model = False
         del self.undo_steps[:-MAX_STEPS]
         self.redo_steps.clear()
         self.rebase(report, page_id)
@@ -111,15 +132,17 @@ class ReportHistory:
         if not source:
             return None
         step = source.pop()
-        other.append(Step(self._copy, step.pages, step.prior_page))
+        gone = _ids(self._copy) - _ids(step.report)
+        other.append(Step(self._copy, step.pages, step.prior_page, {key: self.picks[key] for key in gone if key in self.picks}))
         return step
 
 
 def restored_report(step: Step, current: dict[str, Any]) -> dict[str, Any]:
-    """A fresh copy of the step's report with the slicer picks as they are now (a pick is not a step)."""
+    """A fresh copy of the step's report with the slicer picks as they are now (a pick is not a step); a visual that the
+    step brings back keeps the pick it had when it was removed."""
     report = deepcopy(step.report)
     picks = {
-        visual.get("id"): {key: visual[key] for key in _PICK_KEYS if key in visual}
+        visual.get("id"): slicer_pick(visual)
         for page in current.get("pages", [])
         for visual in page.get("visuals", [])
     }
@@ -127,5 +150,9 @@ def restored_report(step: Step, current: dict[str, Any]) -> dict[str, Any]:
         for visual in page.get("visuals", []):
             for key in _PICK_KEYS:
                 visual.pop(key, None)
-            visual.update(deepcopy(picks.get(visual.get("id"), {})))
+            now = picks.get(visual.get("id"))
+            if now is None:
+                removed = step.picks.get(str(visual.get("id")), {})
+                now = {key: removed[key] for key in _PICK_KEYS if key in removed}
+            visual.update(deepcopy(now))
     return report
