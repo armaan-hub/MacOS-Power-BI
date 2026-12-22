@@ -6269,6 +6269,25 @@ class StudioController(QObject):
             return "fact"
         return None
 
+    def _matrix_shared_fact(self, visual: dict[str, Any], well_name: str, field_table_id: str, bound_table_id: str) -> str | None:
+        """UX10.3 D74: the one table that every Rows / Columns table of the matrix filters over a direct relationship, when
+        the new field's table and the visual's table are two dimensions of it and Values holds only DAX measures."""
+        if visual.get("type") != "matrix" or well_name not in {"Rows", "Columns"}:
+            return None
+        fields = visual.get("fields", {})
+        if any(_visual_measure_name(item) is None for item in fields.get("Values", [])):
+            return None
+        dimensions = {field_table_id} | {
+            str(item.get("table_id", bound_table_id)) if isinstance(item, dict) else bound_table_id
+            for name in ("Rows", "Columns") for item in fields.get(name, [])
+        }
+        facts = [
+            str(table.get("id", "")) for table in self._project.get("model", {}).get("tables", [])
+            if str(table.get("id", "")) not in dimensions
+            and all(self._related_dimension_link(dimension, str(table.get("id", ""))) is not None for dimension in dimensions)
+        ]
+        return facts[0] if len(facts) == 1 else None
+
     def _related_category_rows(
         self,
         rows: list[dict[str, Any]],
@@ -7314,11 +7333,13 @@ class StudioController(QObject):
 
         rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
         source_rows = rows_by_table.get(bound_table_id, [])
+        related_axes: dict[str, str] = {}  # joined column name -> its dimension table (a measure cell filters it there)
         for related_binding in (row_binding, column_binding):  # UX9.2 D60: a Rows / Columns field of a related table joins in over the relationship
             if related_binding and related_binding[0] != bound_table_id and _visual_measure_name(related_binding[1]) is None:
                 joined = self._related_category_rows(source_rows, rows_by_table, bound_table_id, related_binding[0], related_binding[1])
                 if joined is not None:
                     source_rows, joined_name = joined
+                    related_axes[joined_name] = related_binding[0]
                     if related_binding is row_binding:
                         row_field = joined_name
                     else:
@@ -7444,9 +7465,13 @@ class StudioController(QObject):
                     filters = {} if key[0] == _MATRIX_TOTAL_KEY else {row_field: row_raw_values}
                     if column_field and key[1] != _MATRIX_TOTAL_KEY:
                         filters[column_field] = column_raw_values
+                    dimension_filters: defaultdict[str, dict[str, set[Any]]] = defaultdict(dict)
+                    for name in [name for name in filters if name in related_axes]:
+                        dimension_filters[related_axes[name]][name.split("\u2063")[0]] = filters.pop(name)
                     try:
                         grouped[key] = self._measure_value_for_visual_group(
                             measure_name, measure_context, filter_table_ids, filters, bound_table_id,
+                            related_filters=dimension_filters,
                         )
                         counts[key] = 1
                     except LargeTableError as exc:
@@ -23948,6 +23973,19 @@ class StudioController(QObject):
                     ]
                 well_fields = fields.setdefault(well_name, [])
                 visual["table_id"] = table_id
+        elif bound_table_id and bound_table_id != table_id and not is_measure and (
+            shared_fact := self._matrix_shared_fact(visual, well_name, table_id, bound_table_id)
+        ) is not None:
+            # UX10.3 D74: Rows and Columns from two dimensions: the table they both filter becomes the visual's table
+            for kept_well in ("Rows", "Columns"):
+                fields[kept_well] = [
+                    {"table_id": bound_table_id, "column": _visual_field_column(item)}
+                    if not isinstance(item, dict) else item
+                    for item in fields.get(kept_well, [])
+                ]
+            well_fields = fields.setdefault(well_name, [])
+            stored_binding = {"table_id": table_id, "column": field_name}
+            visual["table_id"] = shared_fact
         elif bound_table_id and bound_table_id != table_id and not is_measure:
             self._set_status(
                 "This visual is bound to another table. Select a related-table field only for a Table visual with one measure."
@@ -26349,6 +26387,7 @@ class StudioController(QObject):
         group_filters: dict[str, Any | set[Any]],
         group_table_id: str,
         blank_member_drawn: bool = False,
+        related_filters: dict[str, dict[str, set[Any]]] | None = None,
     ) -> Decimal | None:
         """Evaluate one saved measure with the chart group applied as a context transition (ALLSELECTED ignores it)."""
         contexts: list[dict[str, Any]] = []
@@ -26391,6 +26430,13 @@ class StudioController(QObject):
                     for column, value in table_filters.items()
                 }
                 filter_table_ids = {*filter_table_ids, group_table_id}
+
+        for table_id, table_filters in (related_filters or {}).items():
+            visual_group[table_id] = {
+                column: (set(values), any(item is None or item == "" for item in values))
+                for column, values in table_filters.items()
+            }
+            filter_table_ids = {*filter_table_ids, table_id}
 
         active_table_id = group_table_id
         active_context = contexts_by_id.get(active_table_id)
