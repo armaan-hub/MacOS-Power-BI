@@ -1583,3 +1583,7 @@ OI-126, OI-101, OI-117, OI-048 fixed; OI-158 to OI-161 added. Full gate PASS; cl
 
 ## 13.275 UX10.5 Undo and Redo on the report (2026-12-22, iteration 587)
 One recorder, shortcuts and two buttons; D80 PASS. Full gate PASS on the second run; OI-162 to OI-165 added; new-12 11/12, core-N 81/82.
+
+## 13.276 UX10.6 sweeps and journeys on the UX10 code (2026-12-22, iteration 588)
+Transfer 190/0/0, clean 667/0/0, charts honest 3279/22 GAP, core-N 81/82, F 6/6; no app change, no gate.
+New OI-166 (DAX measure draws nothing on ribbon and both stacked areas), OI-167; 3 rows closed by re-check.
