@@ -4545,6 +4545,10 @@ def _convert_column(rows: list[dict[str, Any]], column: str, target_type: str) -
         if value is NAN_CELL and target_type == "decimal_number":
             converted_values.append(value)  # OI-051: stays the NaN cell
             continue
+        if value is NAN_CELL and target_type != "any":
+            raise UnsupportedTextConversion(
+                f"Column {column} holds NaN (Square Root of a negative number). Changing NaN to another "
+                "type is not measured yet, so this step is not applied.")
         if isinstance(value, str) and _convert_null_cell(value, target_type):
             converted_values.append(None)
             continue
