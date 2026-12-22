@@ -13,6 +13,8 @@ from collections import defaultdict
 from pathlib import Path
 from unittest import mock
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -169,5 +171,30 @@ def test_b2_a_real_click_on_a_column_marks_it(tmp_path: Path) -> None:
         win.settle(0.6)
         card = win.find("chartCard_by region")
         assert list(card.property("lastPickMarks").toVariant()) == [labels[0]]
+    finally:
+        win.close()
+
+
+# ---- B3: Delete and Backspace remove the clicked visual, never while a text box has the focus -----------------------------
+@pytest.mark.parametrize("key", [Qt.Key.Key_Delete, Qt.Key.Key_Backspace])
+def test_b3_a_key_edits_the_text_box_until_a_visual_is_clicked(tmp_path: Path, key) -> None:
+    controller = _controller(tmp_path, FEW)
+    _column(controller, "by region")
+    controller.selectVisual("by region")
+    win = ux85._Win(controller)
+    try:
+        box = next(i for i in ux85._items(win.window.contentItem()) if i.objectName() == "reportFieldSearch" and i.isVisible())
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, win.point(box))
+        win.settle(0.3)
+        QTest.keyClick(win.window, key)
+        win.settle(0.3)
+        assert len(controller.activeVisualObjects) == 1, "the text box has the focus: the visual stays"
+        card = win.find("chartCard_by region")
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, win.point(card, 0.5, 0.1))
+        win.settle(0.4)
+        QTest.keyClick(win.window, key)
+        win.settle(0.4)
+        assert controller.activeVisualObjects == []
+        _shot(win, f"b3_removed_{'delete' if key == Qt.Key.Key_Delete else 'backspace'}")
     finally:
         win.close()

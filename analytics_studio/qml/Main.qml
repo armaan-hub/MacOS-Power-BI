@@ -1766,7 +1766,9 @@ ApplicationWindow {
         sequences: [StandardKey.Delete]
         onActivated: {
             let visName = mainWindow.studioController.selectedVisual
-            if (visName && mainWindow.studioController.activeVisualObjects) {
+            let focusedItem = mainWindow.activeFocusItem
+            let isEditingText = focusedItem instanceof TextInput || focusedItem instanceof TextEdit
+            if (visName && mainWindow.studioController.activeVisualObjects && !isEditingText) {
                 for (let i = 0; i < mainWindow.studioController.activeVisualObjects.length; ++i) {
                     if (mainWindow.studioController.activeVisualObjects[i].title === visName) {
                         mainWindow.studioController.remove_visual(mainWindow.studioController.activeVisualObjects[i].id)
@@ -2250,6 +2252,22 @@ ApplicationWindow {
                                         enabled: mainWindow.activeHeaderMode === ""
                                         onPointChanged: mainWindow.updateHoveredVisual(point.position)
                                         onHoveredChanged: if (!hovered && !visualMoreMenu.visible) mainWindow.hoveredVisualId = ""
+                                    }
+
+                                    // UX10.2 OI-140: a press on the report page takes the focus out of a text box elsewhere, so that
+                                    // Delete and Backspace act on the clicked visual. The handler only watches: the press goes on below.
+                                    Item {
+                                        anchors.fill: parent
+                                        z: 10000
+                                        PointHandler {
+                                            onActiveChanged: {
+                                                const box = mainWindow.activeFocusItem
+                                                if (!active || !(box instanceof TextInput || box instanceof TextEdit))
+                                                    return
+                                                if (!box.contains(box.mapFromItem(null, point.scenePosition.x, point.scenePosition.y)))
+                                                    reportPageBody.forceActiveFocus()
+                                            }
+                                        }
                                     }
 
                                     Item {
