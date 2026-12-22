@@ -1605,3 +1605,7 @@ Merged d67ded17, task check: fast + sample. Store sweep 62/13/0/0 (was 42/33/0/0
 ## 13.282 UX11.4 large table related to small tables (2026-12-22, iteration 593)
 Wide joined copy in the store; relationship dialog, fields, filters, slicer and clicked bar work; task check: fast + sample, merged at 0ab79960.
 D90 still fails its 10 s matrix limit (19.2 s, OI-196); open rows OI-191 to OI-200.
+
+## 13.283 UX11.5 filters and drill on a large table, Square Root NaN (2026-12-22, iteration 594)
+Row-condition filters, slicer on the grouped field, drill and NaN cells; task check: fast + sample, merged at 6be5f37b.
+D83 (time) and D91 (large-table Duration, OI-102) still fail; open rows OI-201 to OI-209.
