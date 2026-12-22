@@ -4537,6 +4537,14 @@ def _sample_fits_type(expression: str, column_types: dict[str, str], type_name: 
     The result is checked like each stored cell; False when the formula cannot run or gives nothing."""
     from analytics_studio.query_functions import validate_typed_scalar
 
+    # Only date formulas (the OI-101 case): any other call keeps its old reading (a pasted script stays a script step), and a
+    # formula that reads the clock has no fixed result.
+    bare = re.sub(r'"(?:[^"]|"")*"|\[[^\[\]]*\]', " ", expression)
+    families = set(re.findall(r"\b([A-Za-z]+)\.[A-Za-z]+", bare))
+    if not (families or re.search(r"#date(?:time)?\b", bare)) or families - {"Date", "DateTime", "Duration"}:
+        return False
+    if re.search(r"Now\b|\.IsIn", bare):
+        return False
     compiled = usable_m_formula(expression)
     if compiled is None:
         return False
