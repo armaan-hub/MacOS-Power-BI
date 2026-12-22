@@ -2216,6 +2216,22 @@ ApplicationWindow {
                             }
                         }
                     }
+                    // UX10.2 OI-140: a press on the report page takes the focus out of a text box elsewhere, so that Delete and
+                    // Backspace act on the clicked visual. The handler only watches. It stays outside reportViewport: inside the
+                    // Flickable its passive grab lets the Flickable take over a visual's drag (resize cancelled).
+                    Item {
+                        anchors.fill: reportViewport
+                        z: 1
+                        PointHandler {
+                            onActiveChanged: {
+                                const box = mainWindow.activeFocusItem
+                                if (!active || !(box instanceof TextInput || box instanceof TextEdit))
+                                    return
+                                if (!box.contains(box.mapFromItem(null, point.scenePosition.x, point.scenePosition.y)))
+                                    reportPageBody.forceActiveFocus()
+                            }
+                        }
+                    }
                     Flickable {
                         id: reportViewport
                         anchors.fill: parent
@@ -2252,22 +2268,6 @@ ApplicationWindow {
                                         enabled: mainWindow.activeHeaderMode === ""
                                         onPointChanged: mainWindow.updateHoveredVisual(point.position)
                                         onHoveredChanged: if (!hovered && !visualMoreMenu.visible) mainWindow.hoveredVisualId = ""
-                                    }
-
-                                    // UX10.2 OI-140: a press on the report page takes the focus out of a text box elsewhere, so that
-                                    // Delete and Backspace act on the clicked visual. The handler only watches: the press goes on below.
-                                    Item {
-                                        anchors.fill: parent
-                                        z: 10000
-                                        PointHandler {
-                                            onActiveChanged: {
-                                                const box = mainWindow.activeFocusItem
-                                                if (!active || !(box instanceof TextInput || box instanceof TextEdit))
-                                                    return
-                                                if (!box.contains(box.mapFromItem(null, point.scenePosition.x, point.scenePosition.y)))
-                                                    reportPageBody.forceActiveFocus()
-                                            }
-                                        }
                                     }
 
                                     Item {
