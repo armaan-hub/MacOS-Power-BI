@@ -138,9 +138,10 @@ def reset(c) -> None:
     c._cross_filters.clear()
     c._cross_filter_sources.clear()
     c.selectVisual("")
+    c._refresh_report()
+    # after the refresh: a sentence it says belongs to the empty page, not to the next case (only new ones count)
     c._reset_silent_refusal_notice()
     c._set_status("")
-    c._refresh_report()
 
 
 def settle(app, c, read: Callable[[Any], Any]) -> Any:
@@ -177,14 +178,16 @@ def is_empty(result: Any) -> bool:
     return result in (None, "")
 
 
-def sentence(c, title: str, result: Any) -> str:
-    """The words the app says for an empty result: in the data, in the visual, or on the status line."""
+def sentence(c, title: str, result: Any, said: str) -> str:
+    """The words the app says for an empty result: in the data, in the visual, or on the status line. `said` is the status
+    line after the case's own action and read (reset() cleared it): visualErrorMessage() below writes a status of its own, so
+    the live status line would answer with the sweep's question, not with the case's."""
     found: list[str] = []
     if isinstance(result, dict):
         found += [str(result.get(key) or "") for key in ("message", "error")]
     if isinstance(result, list):
         found += [str(item.get("message") or "") for item in result if isinstance(item, dict)]
-    found += [c.visualErrorMessage(title), c._store_visual_message(title), c.statusMessage]
+    found += [c.visualErrorMessage(title), c._store_visual_message(title), said]
     words = ("large", "cannot", "not available", "not supported", "yet", "could not", "not possible")
     return next((text for text in found if text and any(word in text.casefold() for word in words)), "")
 
@@ -422,10 +425,11 @@ def run_case(app, memory, store, setup: Callable, read: Callable, title: str) ->
     reset(store)
     setup(store)
     got = settle(app, store, read)
+    said = store.statusMessage
     if is_empty(want):  # the case itself shows nothing on a small table: never count it as a match or a refusal
         return "DIFFERS", f"the in-memory path shows nothing for this case (store {str(got)[:120]})", want
     if is_empty(got):
-        words = sentence(store, title, got)
+        words = sentence(store, title, got, said)
         return ("REFUSED", words, want) if words else ("DIFFERS", f"silent: empty with no sentence (memory {str(want)[:120]})", want)
     difference = first_difference(want, got)
     return ("DIFFERS", difference[:300], want) if difference else ("SAME", "", want)

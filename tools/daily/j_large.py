@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import time
 
+from analytics_studio.store.candidate import large_table_message
 from daily import user_data3 as u
 from daily import user_expect3 as ue
 from daily.core import DriverGap, journey
@@ -29,9 +30,32 @@ REFUSAL = re.compile(r'"([^"]*(?:cannot show a large table|not available for lar
 
 
 # ------------------------------------------------------------------ helpers
+SNAPSHOT_CUT = 60  # the driver's snapshot cuts every text after this many characters
+# the app's sentences that are longer than that: whole ones, and the fixed ends of those that start with a visual's name
+SENTENCES = ("A visual of a large table needs a DAX measure in its value well, not a column.",
+             large_table_message("Model relationships"), large_table_message("Report view"),
+             large_table_message("Report filters"), large_table_message("Report visual data"))
+ENDS = (" uses more than one grouping field, which large tables do not support yet.",
+        " needs a DAX measure in its value well on a large table.")
+
+
+def whole(cut: str) -> str:
+    """The app's full sentence behind a text the snapshot cut (an unknown sentence is marked with "...")."""
+    if len(cut) < SNAPSHOT_CUT:
+        return cut
+    for sentence in SENTENCES:
+        if sentence.startswith(cut):
+            return sentence
+    for end in ENDS:
+        for size in range(len(end), 3, -1):
+            if cut.endswith(end[:size]):
+                return cut + end[size:]
+    return cut + "..."
+
+
 def refusal(d) -> str:
     found = REFUSAL.search(common.text_of(d))
-    return found.group(1) if found else ""
+    return whole(found.group(1)) if found else ""
 
 
 def record(ctx, label: str, value: float) -> None:
@@ -154,13 +178,11 @@ def add_chart(d, vtype: str, wells: dict[str, str], table: str, new: bool = Fals
     return after[0].removeprefix("chartCard_")
 
 
-def drop(d, table: str, field: str, well: str) -> float:
-    """Drag a field onto a well; the returned time is when the drag (the report change) started."""
+def drop(d, table: str, field: str, well: str) -> None:
+    """Drag a field onto a well."""
     ensure_field(d, table, field)
-    started = time.monotonic()
     d.drag(f"name=reportFieldName_{field}", f"name=visualFieldDrop_{well}")
     d.wait("idle")
-    return started
 
 
 def aggregation(d, index: int, label: str) -> None:
@@ -174,16 +196,14 @@ def aggregation(d, index: int, label: str) -> None:
     d.wait("idle")
 
 
-def toggle(d, key: str) -> float:
-    """Flip a Format pane switch; the returned time is when the switch was clicked."""
+def toggle(d, key: str) -> None:
+    """Flip a Format pane switch."""
     d.click("name=visualTab_format")
     d.wait("idle")
-    started = time.monotonic()
     d.click(f"name=visualPropertyToggle_{key}")
     d.wait("idle")
     d.click("name=visualTab_build")
     d.wait("idle")
-    return started
 
 
 def load_large(d, ctx, path, limit: float, rows: int, label: str = "load") -> None:
@@ -267,8 +287,8 @@ def d83(d, ctx):
         add_visual(d, "card", {"Fields": "Amount"}, "sales")
         until(d, ctx, "card_sum", started, STEP, lambda: card_shows(d, want["all"]["total"] / 100))
     with ctx.step("card_average_price"):
-        add_visual(d, "card", {"Fields": "Price"}, "sales", new=True)
         started = time.monotonic()
+        add_visual(d, "card", {"Fields": "Price"}, "sales", new=True)
         aggregation(d, 0, "Average")
         until(d, ctx, "card_average", started, STEP, lambda: card_shows(d, want["all"]["total"] / 100, want["all"]["avg_price"]))
     with ctx.step("column_chart_region"):
@@ -276,15 +296,16 @@ def d83(d, ctx):
         ctx.state["chart"] = add_chart(d, "column", {"X_axis": "Region", "Y_axis": "Amount"}, "sales", new=True)
         until(d, ctx, "chart", started, STEP, lambda: diff(by_label(d, ctx.state["chart"]), want["all"]["regions"]))
     with ctx.step("table_with_totals"):
+        started = time.monotonic()
         new_visual(d, "table")
         for field in ("Region", "Product", "Amount"):
             drag_field(d, "sales", field, "Fields")
-        started = toggle(d, "table_totals")
+        toggle(d, "table_totals")
         until(d, ctx, "table", started, STEP, lambda: report(want["all"]))
         ctx.shot()
     with ctx.step("slicer_region_all_follow"):
-        add_visual(d, "slicer", {"Fields": "Region"}, "sales", new=True)
         started = time.monotonic()
+        add_visual(d, "slicer", {"Fields": "Region"}, "sales", new=True)
         click_slicer(d, want["region"])
         until(d, ctx, "slicer_pick", started, STEP, lambda: report(want["picked"]))
         ctx.shot()
@@ -293,8 +314,8 @@ def d83(d, ctx):
         click_slicer(d, want["region"])
         until(d, ctx, "slicer_clear", started, STEP, lambda: report(want["all"]))
     with ctx.step("page_filter_amount_over_500"):
-        ensure_field(d, "sales", "Amount")
         started = time.monotonic()
+        ensure_field(d, "sales", "Amount")
         page_filter(d, "sales · Amount", "is greater than", "500")
         until(d, ctx, "page_filter", started, STEP, lambda: report(want["filtered"]))
         ctx.shot()
@@ -310,8 +331,9 @@ def d84(d, ctx):
         load_large(d, ctx, path, LOAD, len(rows))
     with ctx.step("clustered_column_amount_and_qty"):
         goto(d, "Report")
+        started = time.monotonic()
         chart = add_chart(d, "column", {"X_axis": "Region", "Y_axis": "Amount"}, "sales")
-        started = drop(d, "sales", "Qty", "Y_axis")
+        drop(d, "sales", "Qty", "Y_axis")
 
         def both() -> str:
             got = pieces(d, chart)
@@ -322,13 +344,15 @@ def d84(d, ctx):
         until(d, ctx, "clustered", started, STEP, both)
         ctx.shot()
     with ctx.step("stacked_column_legend_channel"):
+        started = time.monotonic()
         stacked = add_chart(d, "stackedColumn", {"X_axis": "Region", "Y_axis": "Amount"}, "sales", new=True)
-        started = drop(d, "sales", "Channel", "Legend")
+        drop(d, "sales", "Channel", "Legend")
         until(d, ctx, "stacked", started, STEP, lambda: diff(pieces(d, stacked), want["pieces"]))
         ctx.shot()
     with ctx.step("hundred_percent_stacked_bar"):
+        started = time.monotonic()
         full = add_chart(d, "bar100", {"X_axis": "Region", "Y_axis": "Amount"}, "sales", new=True)
-        started = drop(d, "sales", "Channel", "Legend")
+        drop(d, "sales", "Channel", "Legend")
         until(d, ctx, "bar100", started, STEP, lambda: diff(pieces(d, full), want["pieces"]))
         ctx.shot()
 
@@ -351,7 +375,8 @@ def d85(d, ctx):
             years[year] = years.get(year, 0) + value
         until(d, ctx, "line", started, STEP, lambda: diff(by_label(d, chart), years))
     with ctx.step("three_panels_by_channel"):
-        started = drop(d, "sales", "Channel", "Small_multiples")
+        started = time.monotonic()
+        drop(d, "sales", "Channel", "Small_multiples")
 
         def panels() -> str:
             found = sorted(set(re.findall(rf"#chartCanvas_{re.escape(chart)}::(\w+) ", common.text_of(d))))
@@ -373,8 +398,9 @@ def d86(d, ctx):
         load_large(d, ctx, path, LOAD, len(rows))
     with ctx.step("waterfall_region_breakdown_channel"):
         goto(d, "Report")
+        started = time.monotonic()
         chart = add_chart(d, "waterfall", {"X_axis": "Region", "Y_axis": "Amount"}, "sales")
-        started = drop(d, "sales", "Channel", "Breakdown")
+        drop(d, "sales", "Channel", "Breakdown")
 
         def region_steps() -> str:
             got = {k: v for k, v in by_label(d, chart).items() if k != "Total"}
@@ -383,12 +409,18 @@ def d86(d, ctx):
 
         until(d, ctx, "waterfall", started, STEP, region_steps)
         ctx.shot()
-        ctx.check(not diff(pieces(d, chart), want["pieces"]),
-                  f"missing feature: the waterfall's Show as table lists only {sorted(by_label(d, chart))}, not the Breakdown pieces "
-                  "(they are only painted)")
+
+        def breakdown() -> str:
+            if not diff(pieces(d, chart), want["pieces"]):
+                return ""
+            return (f"missing feature: the waterfall's Show as table lists only {sorted(by_label(d, chart))}, not the Breakdown "
+                    "pieces (they are only painted)")
+
+        until(d, ctx, "waterfall_breakdown", started, STEP, breakdown)
     with ctx.step("treemap_region_legend_channel"):
+        started = time.monotonic()
         tree = add_chart(d, "treemap", {"X_axis": "Region", "Y_axis": "Amount"}, "sales", new=True)
-        started = drop(d, "sales", "Channel", "Legend")
+        drop(d, "sales", "Channel", "Legend")
         until(d, ctx, "treemap", started, STEP, lambda: diff(pieces(d, tree), want["pieces"]))
         ctx.shot()
 
@@ -413,18 +445,18 @@ def d87(d, ctx):
         load_large(d, ctx, path, LOAD, len(rows))
     with ctx.step("card_new_three_values"):
         goto(d, "Report")
+        started = time.monotonic()
         add_visual(d, "card", {"Fields": "Amount"}, "sales")
         drop(d, "sales", "Qty", "Fields")
         drop(d, "sales", "OrderID", "Fields")
-        started = time.monotonic()
         aggregation(d, 2, "Count")
         until(d, ctx, "card", started, STEP, lambda: card_shows(d, want["amount"] / 100, want["qty"], want["orders"]))
         ctx.shot()
     with ctx.step("multi_row_card"):
+        started = time.monotonic()
         new_visual(d, "multiRowCard")
         for field in ("Region", "Amount"):
             drag_field(d, "sales", field, "Fields")
-        started = time.monotonic()
         drag_field(d, "sales", "Qty", "Fields")
 
         def five_rows() -> str:
@@ -443,9 +475,9 @@ def d87(d, ctx):
         until(d, ctx, "multi_row_card", started, STEP, five_rows)
         ctx.shot()
     with ctx.step("hover_default_popup"):
+        started = time.monotonic()
         chart = add_chart(d, "column", {"X_axis": "Region", "Y_axis": "Amount"}, "sales", new=True)
         d.wait("idle")
-        started = time.monotonic()
         hover(chart)
 
         def popup() -> str:
@@ -458,9 +490,11 @@ def d87(d, ctx):
         until(d, ctx, "hover_popup", started, STEP, popup)
         ctx.shot()
     with ctx.step("report_page_tooltip_card"):
+        started = time.monotonic()
         d.click("name=addReportPageButton")
         d.wait("idle")
         add_visual(d, "card", {"Fields": "Amount"}, "sales", new=True)
+        until(d, ctx, "tooltip_page_card", started, STEP, lambda: card_shows(d, want["amount"] / 100))
         d.click("name=reportPageTab_Overview")
         d.wait("idle")
         d.click("name=reportPageTab_Page 2")
@@ -506,8 +540,9 @@ def d88(d, ctx):
         load_large(d, ctx, path, LOAD, len(rows))
     with ctx.step("scatter_product_qty_amount"):
         goto(d, "Report")
+        started = time.monotonic()
         chart = add_chart(d, "scatter", {"X_axis": "Qty", "Y_axis": "Amount"}, "sales")
-        started = drop(d, "sales", "Product", "Details")
+        drop(d, "sales", "Product", "Details")
 
         def points() -> str:
             _, table = table_of(d, chart)
@@ -521,10 +556,11 @@ def d88(d, ctx):
         until(d, ctx, "scatter", started, STEP, points)
         ctx.shot()
     with ctx.step("map_city_bubbles"):
+        started = time.monotonic()
         bubbles = add_chart(d, "map", {"Location": "City"}, "sales", new=True)
         drop(d, "sales", "Lat", "Latitude")
         drop(d, "sales", "Long", "Longitude")
-        started = drop(d, "sales", "Amount", "Size")
+        drop(d, "sales", "Amount", "Size")
         until(d, ctx, "map", started, STEP, lambda: diff(by_label(d, bubbles), want["bubbles"]))
         ctx.shot()
 
@@ -549,9 +585,9 @@ def d89(d, ctx):
         until(d, ctx, "years", started, STEP, lambda: diff(by_label(d, chart), want["years"]))
         ctx.shot()
     with ctx.step("drill_into_2024"):
+        started = time.monotonic()
         header("drillMode", chart)
         d.wait("idle")
-        started = time.monotonic()
         click_bar(d, ctx, chart, "2024")
         until(d, ctx, "drill_down", started, STEP, lambda: diff(by_label(d, chart), want["quarters_2024"]))
         ctx.shot()
@@ -560,7 +596,9 @@ def d89(d, ctx):
         header("drillUp", chart)
         until(d, ctx, "drill_up", started, STEP, lambda: diff(by_label(d, chart), want["years"]))
     with ctx.step("page_filter_date_from_july"):
+        started = time.monotonic()
         add_visual(d, "card", {"Fields": "Amount"}, "sales", new=True)
+        until(d, ctx, "filter_card", started, STEP, lambda: card_shows(d, sum(want["years"].values()) / 100))
         ensure_field(d, "sales", "Date")
         d.click("name=pageFilterFieldCombo")
         d.wait("idle")
@@ -596,13 +634,13 @@ def matrix_wrong(d, view: dict) -> str:
     return diff(got, want)
 
 
-def build_matrix(d, rows_field: tuple[str, str], column: tuple[str, str], value: tuple[str, str]) -> float:
-    """A matrix with both subtotals; the returned time is when the last switch was clicked."""
+def build_matrix(d, rows_field: tuple[str, str], column: tuple[str, str], value: tuple[str, str]) -> None:
+    """A matrix with both subtotals."""
     drag_field(d, *rows_field, "Rows")
     drag_field(d, *column, "Columns")
     drag_field(d, *value, "Values")
     toggle(d, "matrix_row_subtotals")
-    return toggle(d, "matrix_column_subtotals")
+    toggle(d, "matrix_column_subtotals")
 
 
 @large("D90", "Large relationship (load 60 s, change 10 s): customers then sales, Segment chart and matrix, slicer Country")
@@ -612,32 +650,38 @@ def d90(d, ctx):
     want = ue.d90(rows, customers)
 
     with ctx.step("load_customers_then_sales"):
+        started = time.monotonic()
         load(d, ctx.data / "customers.csv")
+        until(d, ctx, "load_customers", started, LOAD, lambda: "")
         load_large(d, ctx, path, LOAD, len(rows))
     with ctx.step("relationship_customer_id"):
+        started = time.monotonic()
         try:
             relate(d, ("sales", "CustomerID"), ("customers", "CustomerID"))
         except Exception:
             sentence = refusal(d)
             ctx.check(not sentence, f"missing feature: {sentence}")
             raise
+        until(d, ctx, "relationship", started, STEP, lambda: "")
     with ctx.step("column_chart_segment"):
         goto(d, "Report")
         pane_table(d, "customers")
+        started = time.monotonic()
         chart = add_chart(d, "column", {"X_axis": "Segment"}, "customers")
         pane_table(d, "sales")
-        started = drop(d, "sales", "Amount", "Y_axis")
+        drop(d, "sales", "Amount", "Y_axis")
         until(d, ctx, "chart", started, STEP, lambda: diff(by_label(d, chart), want["all"]["segments"]))
         ctx.shot()
     with ctx.step("matrix_segment_channel_subtotals"):
+        started = time.monotonic()
         new_visual(d, "matrix")
-        started = build_matrix(d, ("customers", "Segment"), ("sales", "Channel"), ("sales", "Amount"))
+        build_matrix(d, ("customers", "Segment"), ("sales", "Channel"), ("sales", "Amount"))
         until(d, ctx, "matrix", started, STEP, lambda: matrix_wrong(d, want["all"]))
         ctx.shot()
     with ctx.step("slicer_country"):
+        started = time.monotonic()
         new_visual(d, "slicer")
         drag_field(d, "customers", "Country", "Fields")
-        started = time.monotonic()
         click_slicer(d, want["country"])
         until(d, ctx, "slicer", started, STEP,
               lambda: matrix_wrong(d, want["picked"]) or diff(by_label(d, chart), want["picked"]["segments"]))
@@ -715,13 +759,13 @@ def d92(d, ctx):
         until(d, ctx, "chart", started, STEP_1M, lambda: numbers(want["all"]))
         ctx.shot()
     with ctx.step("slicer_product"):
-        add_visual(d, "slicer", {"Fields": "Product"}, "sales_1m", new=True)
         started = time.monotonic()
+        add_visual(d, "slicer", {"Fields": "Product"}, "sales_1m", new=True)
         click_slicer(d, want["product"])
         until(d, ctx, "slicer_pick", started, STEP_1M, lambda: numbers(want["picked"]))
     with ctx.step("page_filter_qty_over_5"):
-        ensure_field(d, "sales_1m", "Qty")
         started = time.monotonic()
+        ensure_field(d, "sales_1m", "Qty")
         page_filter(d, "sales_1m · Qty", "is greater than", "5")
         until(d, ctx, "page_filter", started, STEP_1M, lambda: numbers(want["filtered"]))
         ctx.shot()
@@ -741,8 +785,9 @@ def d93(d, ctx):
         load_large(d, ctx, path, LOAD_1M, u.SALES_1M_ROWS)
     with ctx.step("matrix_region_channel_subtotals"):
         goto(d, "Report")
+        started = time.monotonic()
         new_visual(d, "matrix")
-        started = build_matrix(d, ("sales_1m", "Region"), ("sales_1m", "Channel"), ("sales_1m", "Amount"))
+        build_matrix(d, ("sales_1m", "Region"), ("sales_1m", "Channel"), ("sales_1m", "Amount"))
         until(d, ctx, "matrix", started, STEP_1M, lambda: matrix_wrong(d, want))
         ctx.shot()
     with ctx.step("chart_and_card"):
@@ -755,15 +800,20 @@ def d93(d, ctx):
         click_bar(d, ctx, ctx.state["chart"], want["region"])
         until(d, ctx, "bar_click", started, STEP_1M, lambda: card_shows(d, want["picked_total"] / 100))
         ctx.shot()
+        started = time.monotonic()
         click_bar(d, ctx, ctx.state["chart"], want["region"])  # clear it, so what is saved has no selection
-        until(d, ctx, "bar_click_clear", time.monotonic(), STEP_1M, lambda: card_shows(d, want["total"] / 100))
+        until(d, ctx, "bar_click_clear", started, STEP_1M, lambda: card_shows(d, want["total"] / 100))
     with ctx.step("save_new_reopen"):
+        started = time.monotonic()
         file_save_as(d, project)
         ctx.check(project.exists(), f"app defect: the project file was not written; status {status_line(d)!r}")
+        until(d, ctx, "save", started, STEP_1M, lambda: "")
+        started = time.monotonic()
         d.click("name=ribbonTab_File")
         d.wait("idle")
         d.click("name=ribbonCommand_project.new")
         d.wait("idle", timeout=60)
+        until(d, ctx, "new", started, STEP_1M, lambda: "")
         d.click("name=ribbonTab_File")
         d.wait("idle")
         d.files(project)

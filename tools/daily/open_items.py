@@ -125,7 +125,7 @@ def main():
             reason = " ".join((j["reason"] or "").split()).replace("|", "/")
             kind = next((k for k in ("driver gap", "missing feature", "app defect") if reason.startswith(k)), "check")
             later = ", ".join(j.get("not_reached") or []) or "none"
-            what = "%s: step %s: %s (not reached: %s)" % (j["title"], j.get("failing_step"), reason[:220], later)
+            what = "%s: step %s: %s (not reached: %s)" % (j["title"], j.get("failing_step"), reason[:400], later)
             see = ", see " + gap if gap and "canvas" in reason else ""
             rows.append(["J-" + j["id"], "journey", what, "tools/daily_journeys.py report.json", "OPEN (%s%s)" % (kind, see)])
     st = Counter(r[4].split(" ")[0] for r in rows)
