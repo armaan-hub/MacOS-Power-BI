@@ -87,11 +87,11 @@ def not_reached(fn: Callable, failing_step: str | None) -> list[str]:
 
 
 def summary_line(p43: int, t43: int, p58: int, t58: int, pu: int, tu: int, pn: int, tn: int, pl: int, tl: int, pall: int,
-                 tall: int, out: str | Path) -> str:
+                 tall: int, out: str | Path, targets: str = "") -> str:
     """Six numbers: core-43, core-58, user-12 (D59-D70), new-12 (D71-D82), large-11 (D83-D93) and core-N (every D id);
     FAIL is the core-N failure count."""
     return (f"DAILY JOURNEYS: core-43 {p43}/{t43} ({percent(p43, t43):g} %); core-58 {p58}/{t58} ({percent(p58, t58):g} %); "
-            f"user-12 {pu}/{tu}; new-12 {pn}/{tn}; large-11 {pl}/{tl}; core-N {pall}/{tall} ({percent(pall, tall):g} %) PASS, {tall - pall} FAIL, out {out}")
+            f"user-12 {pu}/{tu}; new-12 {pn}/{tn}; large-11 {pl}/{tl}{targets}; core-N {pall}/{tall} ({percent(pall, tall):g} %) PASS, {tall - pall} FAIL, out {out}")
 
 
 def classify(reason: str) -> str:
@@ -155,6 +155,9 @@ class Ctx:
 
 
 def report_row(j: Journey, status: str, ctx: Ctx | None, reason: str = "") -> dict[str, Any]:
-    return {"id": j.id, "title": j.title, "area": j.area, "status": status,
+    row = {"id": j.id, "title": j.title, "area": j.area, "status": status,
             "failing_step": ctx.failing_step if ctx else None, "reason": reason, "pngs": list(ctx.pngs) if ctx else [],
             "kind": classify(reason) if reason else ""}
+    if ctx and "targets" in ctx.state:
+        row["targets"] = ctx.state["targets"]
+    return row

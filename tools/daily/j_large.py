@@ -6,6 +6,7 @@ Time limits (the team's own): load 60 s (100,000 rows) or 120 s (1,000,000 rows)
 
 from __future__ import annotations
 
+import functools
 import re
 import time
 
@@ -25,6 +26,9 @@ from journeys import common
 LOAD, LOAD_1M = 60, 120
 STEP, STEP_1M = 10, 15
 WATCHDOG, WATCHDOG_HEAVY = 360, 600
+# UX12.1 targets, set before the first run. They do not change PASS / FAIL (the limits above do): a miss is listed by name.
+CHANGE, CHANGE_1M, LOAD_TARGET = 2, 5, 5  # seconds of app time (busy_s) per change; wall seconds of the load timer
+MILLION = ("D92", "D93")
 REFUSAL = re.compile(r'"([^"]*(?:cannot show a large table|not available for large|not available on a large table|'
                      r'of a large table needs|on a large table|which large tables|uses more than one grouping field)[^"]*)"')
 
@@ -58,10 +62,58 @@ def refusal(d) -> str:
     return whole(found.group(1)) if found else ""
 
 
+def is_change(command: str, args: dict) -> bool:
+    """One command that alters the report: field drop, switch, slicer pick, filter Apply, bar click, drill."""
+    if command == "drag":
+        return True
+    if command != "click":
+        return False
+    locator = str(args.get("locator", ""))
+    if locator.startswith(("name=visualPropertyToggle_", "name=applyFieldFilterButton", "name=visualHeader_drillUp")):
+        return True
+    if re.match(r"name=slicer\w*_", locator):
+        return True
+    # a click at (4, 4) only selects the chart card; any other point inside it is a bar
+    return locator.startswith("name=chartCard_") and list(args.get("offset") or [4, 4]) != [4, 4]
+
+
+def watch_changes(d, ctx) -> None:
+    """Note the app time of every change command in ctx.state["changes"] and <out>/Dnn_changes.txt."""
+    send = d.request
+
+    def request(command: str, **args):
+        result = send(command, **args)
+        if isinstance(result, dict) and "busy_s" in result and is_change(command, args):
+            what = f"{command} {args.get('locator') or args.get('to') or ''}".strip()
+            changes = ctx.state.setdefault("changes", [])
+            changes.append((ctx.current or "", what, result["busy_s"]))
+            (ctx.out / f"{ctx.jid}_changes.txt").write_text(
+                "".join(f"{step}\t{name}\t{busy}\n" for step, name, busy in changes), encoding="utf-8")
+        return result
+
+    d.request = request
+
+
+def targets_of(jid: str, state: dict) -> dict:
+    """The journey against the targets: changes (app time) and the load timer (wall)."""
+    limit = CHANGE_1M if jid in MILLION else CHANGE
+    changes = state.get("changes", [])
+    over = [f"{jid} {step}: {name} took {busy:g} s, target {limit} s" for step, name, busy in changes if busy > limit]
+    load_seconds = state.get("seconds", {}).get("load")
+    if load_seconds is not None and load_seconds > LOAD_TARGET:
+        over.append(f"{jid} load: {load_seconds:g} s, target {LOAD_TARGET} s")
+    return {"changes": len(changes), "within": sum(1 for c in changes if c[2] <= limit), "over": over,
+            "met": load_seconds is not None and not over}
+
+
 def record(ctx, label: str, value: float) -> None:
     seconds = ctx.state.setdefault("seconds", {})
     seconds[label] = round(value, 1)
-    print(f"{ctx.jid} seconds {label} {seconds[label]}", flush=True)
+    changes = ctx.state.get("changes", [])
+    mine = changes[ctx.state.get("counted", 0):]  # the changes made since the last timer was read
+    ctx.state["counted"] = len(changes)
+    app = f"{sum(c[2] for c in mine):.2f}" if mine else "-"
+    print(f"{ctx.jid} seconds {label} wall {seconds[label]} app {app}", flush=True)
     (ctx.out / f"{ctx.jid}_seconds.txt").write_text("".join(f"{k} {v}\n" for k, v in seconds.items()), encoding="utf-8")
 
 
@@ -238,7 +290,21 @@ def sales_file(ctx):
 
 
 def large(jid: str, title: str, heavy: bool = False):
-    return journey(jid, title, "report", timeout=WATCHDOG_HEAVY if heavy else WATCHDOG, heavy=heavy)
+    register = journey(jid, title, "report", timeout=WATCHDOG_HEAVY if heavy else WATCHDOG, heavy=heavy)
+
+    def wrap(fn):
+        @functools.wraps(fn)
+        def run(d, ctx):
+            watch_changes(d, ctx)
+            try:
+                fn(d, ctx)
+            finally:
+                ctx.state["targets"] = targets_of(jid, ctx.state)
+
+        register(run)
+        return fn
+
+    return wrap
 
 
 # ------------------------------------------------------------------ D83
@@ -402,21 +468,19 @@ def d86(d, ctx):
         chart = add_chart(d, "waterfall", {"X_axis": "Region", "Y_axis": "Amount"}, "sales")
         drop(d, "sales", "Channel", "Breakdown")
 
-        def region_steps() -> str:
-            got = {k: v for k, v in by_label(d, chart).items() if k != "Total"}
-            split = pieces(d, chart)
-            return "" if not diff(split, want["pieces"]) else diff(got, want["regions"])
-
-        until(d, ctx, "waterfall", started, STEP, region_steps)
-        ctx.shot()
-
-        def breakdown() -> str:
-            if not diff(pieces(d, chart), want["pieces"]):
+        def regions_and_pieces() -> str:
+            """One readout for both: the Breakdown pieces (their sums per region are then the region values)."""
+            headers, grid = table_of(d, chart)
+            split = {(r[0], headers[i]): r[i] for r in grid for i in range(1, min(len(r), len(headers))) if r[i] != ""}
+            if not diff(split, want["pieces"]):
                 return ""
-            return (f"missing feature: the waterfall's Show as table lists only {sorted(by_label(d, chart))}, not the Breakdown "
-                    "pieces (they are only painted)")
+            regions = {r[0]: r[1] for r in grid if len(r) > 1 and r[0] != "Total"}
+            if not diff(regions, want["regions"]):
+                return f"the waterfall's Show as table lists only {sorted(regions)}, not the Breakdown pieces"
+            return diff(split, want["pieces"])
 
-        until(d, ctx, "waterfall_breakdown", started, STEP, breakdown)
+        until(d, ctx, "waterfall_breakdown", started, STEP, regions_and_pieces)
+        ctx.shot()
     with ctx.step("treemap_region_legend_channel"):
         started = time.monotonic()
         tree = add_chart(d, "treemap", {"X_axis": "Region", "Y_axis": "Amount"}, "sales", new=True)

@@ -134,6 +134,18 @@ def run_all(jobs: list[core.Journey], palettes: list[str], out: Path, app: str |
     return rows
 
 
+def targets_summary(large_rows: list[dict[str, Any]]) -> tuple[str, list[str]]:
+    """"; targets T/n (changes within target a of b)" and the misses. A journey counts only when it also PASSes: one
+    that stopped early made fewer changes."""
+    if not large_rows:
+        return "", []
+    found = [r.get("targets") or {} for r in large_rows]
+    met = sum(1 for r, t in zip(large_rows, found) if r["status"] == "PASS" and t.get("met"))
+    within, changes = (sum(t.get(key, 0) for t in found) for key in ("within", "changes"))
+    return (f"; targets {met}/{len(large_rows)} (changes within target {within} of {changes})",
+            [item for t in found for item in t.get("over", [])])
+
+
 def write_report(out: Path, rows: list[dict[str, Any]]) -> str:
     out.mkdir(parents=True, exist_ok=True)
     core_rows = [r for r in rows if core.is_core(r["id"])]  # feature journeys (F01...) are counted apart from the core ones
@@ -149,14 +161,17 @@ def write_report(out: Path, rows: list[dict[str, Any]]) -> str:
 
     p43, p58, pu, pall = passed(c43_rows), passed(c58_rows), passed(user_rows), passed(core_rows)
     pn, pl = passed(new_rows), passed(large_rows)
+    targets, over = targets_summary(large_rows)
     line = core.summary_line(p43, len(c43_rows), p58, len(c58_rows), pu, len(user_rows), pn, len(new_rows), pl, len(large_rows),
-                             pall, len(core_rows), out)
+                             pall, len(core_rows), out, targets)
     summary = {"core_43": {"pass": p43, "total": len(c43_rows), "percent": core.percent(p43, len(c43_rows))},
                "core_58": {"pass": p58, "total": len(c58_rows), "percent": core.percent(p58, len(c58_rows))},
                "user_12": {"pass": pu, "total": len(user_rows), "percent": core.percent(pu, len(user_rows))},
                "new_12": {"pass": pn, "total": len(new_rows), "percent": core.percent(pn, len(new_rows))},
                "large_11": {"pass": pl, "total": len(large_rows), "percent": core.percent(pl, len(large_rows))},
                "core_n": {"pass": pall, "total": len(core_rows), "percent": core.percent(pall, len(core_rows))}}
+    if over:
+        line = "\n".join(f"OVER TARGET {item}" for item in over) + "\n" + line
     (out / "report.json").write_text(json.dumps({"summary": summary, "rows": rows}, indent=2), encoding="utf-8")
     if feature_rows:
         ok = sum(1 for r in feature_rows if r["status"] == "PASS")
