@@ -1366,7 +1366,7 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
             except ValueError:
                 literal = None
         else:
-            literal = pq_plan._text_literal(text.lower() if column_type == "boolean" else text)
+            literal = pq_plan._text_literal(text)
         if literal is None:
             return None
         literals.append(literal)
@@ -1375,7 +1375,7 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
     elif column_type == "date":
         typed = f"TRY_CAST({cell} AS DATE)"
     else:
-        typed = f"lower({cell})" if column_type == "boolean" else cell
+        typed = cell
     if multi or operator == "equals":
         parts = blanks + ([f"{typed} IN ({', '.join(literals)})"] if literals else [])
         chosen = f"COALESCE({' OR '.join(parts)}, FALSE)"
