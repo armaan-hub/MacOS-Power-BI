@@ -1014,6 +1014,7 @@ def route_rows(
     cancel: threading.Event | None = None,
     budget_s: float = DEFAULT_BUDGET_S,
     limit: int = MAX_ROWS,
+    deadline: float | None = None,
     candidates: Mapping[str, Any] | None = None,
 ) -> RowsAnswer | RouteRefusal:
     """Every value of `values` (alias, measure name or expression) grouped by `groups` (table, column, grain).
@@ -1028,7 +1029,7 @@ def route_rows(
             with project_store.read_lease() as leased:
                 return route_rows(
                     project, groups, values, project_store=project_store, filter_context=filter_context,
-                    reader=leased, cancel=cancel, budget_s=budget_s, limit=limit, candidates=candidates,
+                    reader=leased, cancel=cancel, budget_s=budget_s, limit=limit, deadline=deadline, candidates=candidates,
                 )
         except StoreBusyError:
             return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
@@ -1042,7 +1043,7 @@ def route_rows(
     physical = info[str(model_table.get("source_id") or model_table.get("id") or "")][0]
     call: dict[str, Any] = dict(
         project_store=project_store, filter_context=filter_context, reader=reader, cancel=cancel,
-        budget_s=budget_s, candidates=candidates,
+        budget_s=budget_s, deadline=deadline, candidates=candidates,
     )
 
     def stamp() -> tuple[Any, ...]:

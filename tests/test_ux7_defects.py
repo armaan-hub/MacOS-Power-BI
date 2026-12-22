@@ -116,7 +116,7 @@ def test_b_a_chart_of_a_large_table_with_two_value_fields_says_only_the_first_is
     # an old saved project can hold a second field in the well (the well refuses it today: "one DAX measure at a time")
     visual = next(v for v in controller._active_page()["visuals"] if v["title"] == "Ch")
     visual["fields"]["Y-axis"].append(_visual_measure_binding("SumB"))
-    assert controller.visualNotice("Ch") == "Only the first value field is shown for a large table."
+    assert controller.visualNotice("Ch") == ""  # UX11.2: the notice is gone; a second DAX measure draws as on a small table
     want: dict[str, int] = {}
     for i in range(3000):
         want[f"cat_{i % 4}"] = want.get(f"cat_{i % 4}", 0) + i % 7 + 1
@@ -154,10 +154,8 @@ def test_b_ui_the_card_shows_the_notice_line(tmp_path: Path) -> None:
     window = _Window(controller)
     try:
         window.settle(1.0)
-        item = window.find("chartNotice_Ch")
-        assert item is not None, "the notice line is not on the card"
-        assert item.property("text") == "Only the first value field is shown for a large table."
-        assert item.width() > 100
+        item = window.find("chartNotice_Ch")  # UX11.2: nothing to say any more
+        assert item is None or not item.property("visible") or not item.property("text")
         path = _png_dir(tmp_path) / "ux7_2_B_large_table_notice.png"
         assert window.window.grabWindow().save(str(path))
     finally:

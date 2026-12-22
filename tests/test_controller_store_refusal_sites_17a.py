@@ -101,6 +101,8 @@ CLASSIFIED: dict[str, str] = {
     "_drill_ready": "refuse",  # UX6.6: the drill buttons say drill is not supported on a large table
     "drill_state": "refuse",  # UX6.6: no drill buttons on a large table
     "visualScatterData": "refuse",
+    "_generate_dynamic_visual_series": "housekeeping",  # UX11.2: a large table gets the store's grouped rows first
+    "_field_has_numbers": "housekeeping",  # UX11.2: Sum or Count for a dropped field, by the column type
     "visualShapeMapData": "refuse",
     "_visual_table_data_core": "refuse",
     "visualTableTotals": "refuse",
@@ -204,6 +206,8 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "_drill_point": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "drillThrough": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_generate_dynamic_visual_series_unsorted": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_generate_dynamic_visual_series": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_field_has_numbers": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_import_large": {"_store_tables_loaded": 2, "_large_data_refusal": 1},
     "_measure_dialog": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_measure_table_context": {"_store_tables_loaded": 1, "_large_data_refusal": 1},

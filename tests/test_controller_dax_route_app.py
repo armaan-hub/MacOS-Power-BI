@@ -1071,10 +1071,11 @@ def _quiet(controller: StudioController) -> Any:
     )
 
 
-def _build_visual(controller: StudioController, vtype: str, title: str, column: str, measure: str) -> None:
+def _build_visual(controller: StudioController, vtype: str, title: str, column: str, measure: str | None) -> None:
     controller.add_visual(vtype, title, 0, 0, 300, 200)
     controller.add_field_to_well("Legend" if vtype in {"pie", "donut"} else "X-axis", column)
-    controller.add_field_to_well("Y-axis", f"__dax_measure__:{measure}")
+    if measure is not None:
+        controller.add_field_to_well("Y-axis", f"__dax_measure__:{measure}")
 
 
 def _read(controller: StudioController, title: str) -> list[dict[str, object]]:
@@ -1375,16 +1376,15 @@ def test_whole_number_group_by_two_fields_and_too_many_groups_are_refused(
             "G whole uses more than one grouping field, which large tables do not support yet."
         )
         visual["fields"]["X-axis"] = ["region"]
-        visual["fields"]["Legend"] = ["is_paid"]
+        visual["fields"]["Legend"] = ["is_paid"]  # UX11.2 refusal removed: the store groups by the axis and the Legend
         visual_store._reset_silent_refusal_notice()
-        assert _read(visual_store, "G whole") == []
-        assert "more than one grouping field" in visual_store.statusMessage
+        assert all(point["segments"] for point in _read(visual_store, "G whole"))
         del visual["fields"]["Legend"]
         visual["fields"]["X-axis"] = ["id"]  # 40,000 different values
         visual_store._reset_silent_refusal_notice()
         assert _read(visual_store, "G whole") == []
         assert visual_store.statusMessage == (
-            "id has more than 2,000 groups; choose a column with fewer groups or filter first."
+            "This visual has more than 10,000 groups; choose fields with fewer values or filter first."  # UX11.2: the rows cap
         )
     finally:
         visual_store.remove_visual(visual["id"])
@@ -1475,11 +1475,13 @@ def test_add_field_to_well_rules_for_a_large_table(
     try:
         visual_store.add_field_to_well("X-axis", "qty")
         assert visual_store.statusMessage == "Large tables can only group by text, date or yes/no columns for now."
+        assert not visual.get("fields", {}).get("X-axis")
+        # UX11.2 refusals removed: a column is a value, and a Legend groups with the axis
         visual_store.add_field_to_well("Y-axis", "amount")
-        assert "needs a DAX measure" in visual_store.statusMessage
         visual_store.add_field_to_well("Legend", "is_paid")
-        assert "more than one grouping field" in visual_store.statusMessage
-        assert not visual.get("fields", {}).get("X-axis") and not visual.get("fields", {}).get("Y-axis")
+        assert visual["fields"]["Y-axis"] == ["amount"] and visual["fields"]["Legend"] == ["is_paid"]
+        assert visual["field_aggregations"]["amount"] == "sum"
+        visual["fields"]["Y-axis"], visual["fields"]["Legend"] = [], []
         visual_store.add_field_to_well("X-axis", "order_date")
         visual_store.add_field_to_well("Y-axis", "__dax_measure__:Sum Qty")
         assert visual["fields"]["X-axis"] == ["order_date"] and visual["fields"]["Y-axis"] == ["__dax_measure__:Sum Qty"]
@@ -1595,9 +1597,12 @@ def test_store_visuals_never_read_candidate_rows_or_the_in_memory_engine(
     monkeypatch.setattr(StoreCandidate, "rows", property(lambda self: boom("StoreCandidate.rows")()))
     monkeypatch.setattr(controller_module, "evaluate_measures", boom("evaluate_measures"))
     monkeypatch.setattr(StudioController, "_measure_table_context", boom("_measure_table_context"))
-    monkeypatch.setattr(StudioController, "_report_filter_context", boom("_report_filter_context"))
-    monkeypatch.setattr(StudioController, "_measure_visual_series", boom("_measure_visual_series"))
-    monkeypatch.setattr(StudioController, "_measure_value_for_visual_group", boom("_measure_value_for_visual_group"))
+    # UX11.2: the drawing code runs on the store's grouped rows; it must never run for a large table without them
+    for shared in ("_report_filter_context", "_measure_visual_series", "_measure_value_for_visual_group"):
+        def guarded(self, *args: Any, _name: str = shared, _real: Any = getattr(StudioController, shared), **kwargs: Any) -> Any:
+            return _real(self, *args, **kwargs) if self._store_rows is not None else boom(_name)()
+
+        monkeypatch.setattr(StudioController, shared, guarded)
     tid = visual_store._active_model_table_id()
     with patch("analytics_studio.store.dax_route.refresh_deadline", lambda seconds=0.0: time.monotonic() + 600.0):
         for title, *_ in VISUALS + [("Region slicer",)]:
@@ -1948,13 +1953,14 @@ def test_exceptions_in_the_store_path_are_refusals_in_visuals_lists_and_cards(
     def boom(*args: Any, **kwargs: Any) -> Any:
         raise RuntimeError("route exploded")
 
-    for name, expected in (("route_grouped", "could not be computed (RuntimeError)"),
+    for name, expected in (("route_rows", "could not be computed (RuntimeError)"),
                            ("route_filter_context", "could not be read (RuntimeError)")):
         with patch.object(dax_route, name, boom):
             visual_store._reset_silent_refusal_notice()
             assert _read(visual_store, "V9 filtered by region") == []
             assert expected in visual_store.statusMessage, visual_store.statusMessage
     with patch.object(dax_route, "route_distinct_values", boom):
+        visual_store.__dict__.get("_store_list_cache", {}).clear()  # UX11.2: lists are kept per table version
         visual_store._reset_silent_refusal_notice()
         assert visual_store.regions == ["All regions"]
         assert "could not be listed (RuntimeError)" in visual_store.statusMessage
@@ -1971,8 +1977,11 @@ def test_a_visual_without_a_measure_is_refused_in_words_and_a_date_measure_plots
     visual_store.add_field_to_well("X-axis", "region")
     try:
         visual_store._reset_silent_refusal_notice()
-        assert _read(visual_store, "N none") == []
-        assert visual_store.statusMessage == "N none needs a DAX measure in its value well on a large table."
+        # UX11.2 refusal removed: no value field counts the rows of each group, as a small table does
+        with _quiet(visual_twin):
+            _build_visual(visual_twin, "bar", "N none", "region", None)
+        counted = _read(visual_store, "N none")
+        assert counted and counted == _read(visual_twin, "N none")
         # a measure that returns a date is a Decimal day number (DaxDateTime); both paths plot that number
         assert visual_store.create_measure("Last Day", "MAX(sales[order_date])") is True
         twin_id = visual_twin._active_model_table_id()

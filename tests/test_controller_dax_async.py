@@ -1541,7 +1541,7 @@ def test_no_controller_state_is_written_off_the_gui_thread_and_the_compute_funct
 
         monkeypatch.setattr(StudioController, name, staticmethod(computing))
 
-    for name in ("_store_card_compute", "_store_visual_compute", "_store_preview_compute"):
+    for name in ("_store_card_compute", "_store_visual_compute", "_store_rows_compute", "_store_preview_compute"):
         watch(name)
     emits_off_thread: list[int] = []
     app.stateChanged.connect(lambda: emits_off_thread.append(0) if threading.get_ident() != gui else None)
@@ -1570,7 +1570,7 @@ def test_no_controller_state_is_written_off_the_gui_thread_and_the_compute_funct
     assert violations == [], f"controller state written off the GUI thread: {violations[:5]}"
     assert emits_off_thread == [], "stateChanged emitted off the GUI thread"
     kinds = {name for name, _ in ran}
-    assert kinds == {"_store_card_compute", "_store_visual_compute", "_store_preview_compute"}, kinds
+    assert kinds == {"_store_card_compute", "_store_rows_compute", "_store_preview_compute"}, kinds  # UX11.2: bars ask for rows
     assert all(on_worker for _name, on_worker in ran), "a compute function ran on the GUI thread"
     assert done == [text_of(qty_sum())], done
 

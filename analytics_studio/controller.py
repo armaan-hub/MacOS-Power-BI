@@ -3388,6 +3388,9 @@ class StudioController(QObject):
             return None, f"{visual_name} refers to a table that large tables cannot show yet."
         types = table.get("column_types", {})
         pie = vtype in {"pie", "donut"}
+        if not card and any(len(fields.get(well) or []) > 1 for well in ("X-axis", "Legend", "Column legend", "Details")):
+            # two fields in one grouping well is a drill hierarchy, which the store path does not walk yet
+            return None, f"{visual_name} uses more than one grouping field, which large tables do not support yet."
         x = None if card else _visual_well_binding(fields.get("X-axis", []), bound_table_id)
         legend_well = "Column legend" if vtype == "lineClusteredColumn" else "Legend"
         legend = None if card or value_well == "Line Y-axis" else _visual_well_binding(fields.get(legend_well, []), bound_table_id)
@@ -3484,7 +3487,7 @@ class StudioController(QObject):
                 answer = route.route_rows(
                     self._project, spec["groups"], spec["values"], project_store=self._project_store,
                     filter_context=spec["context"], budget_s=route.DEFAULT_VISUAL_REFRESH_BUDGET_S,
-                    candidates=self._loaded_candidates,
+                    deadline=self._store_visual_deadline(), candidates=self._loaded_candidates,
                 )
                 if isinstance(answer, route.RouteRefusal):
                     self._notice_silent_message(answer.message)
