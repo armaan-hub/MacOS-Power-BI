@@ -1359,7 +1359,7 @@ def test_slicer_selection_loaded_from_a_file_still_refuses_in_the_visual(
 
 
 def test_whole_number_group_by_two_fields_and_too_many_groups_are_refused(
-    visual_pages: dict[str, Any], visual_store: StudioController
+    visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController
 ) -> None:
     _build_visual(visual_store, "bar", "G whole", "region", "Sum Amount")
     visual = _visual_of(visual_store, "G whole")
@@ -1378,7 +1378,15 @@ def test_whole_number_group_by_two_fields_and_too_many_groups_are_refused(
         visual["fields"]["X-axis"] = ["region"]
         visual["fields"]["Legend"] = ["is_paid"]  # UX11.2 refusal removed: the store groups by the axis and the Legend
         visual_store._reset_silent_refusal_notice()
-        assert all(point["segments"] for point in _read(visual_store, "G whole"))
+        got = _read(visual_store, "G whole")
+        with _quiet(visual_twin):
+            _build_visual(visual_twin, "bar", "G whole", "region", "Sum Amount")
+            twin = _visual_of(visual_twin, "G whole")
+            twin["fields"]["Legend"] = ["is_paid"]
+            want = _read(visual_twin, "G whole")
+            visual_twin.remove_visual(twin["id"])
+        assert want and all(point["segments"] for point in want)
+        assert got == want, (got[:2], want[:2])
         del visual["fields"]["Legend"]
         visual["fields"]["X-axis"] = ["id"]  # 40,000 different values
         visual_store._reset_silent_refusal_notice()
