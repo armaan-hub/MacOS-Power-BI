@@ -301,3 +301,12 @@ def test_header_name_click_selects_and_only_the_arrow_opens_the_popup(app) -> No
     assert seen == {"menu": "powerQueryColumnMenu", "closed": True}
     assert _selected(dialog) == [1]
     dialog.hide()
+
+
+@pytest.mark.parametrize("m_type, label", [("Currency.Type", "Fixed decimal number"), ("Percentage.Type", "Percentage")])
+def test_using_locale_refusal_is_in_the_users_words(m_type, label) -> None:
+    script = f'let Source = Q, Typed = Table.TransformColumnTypes(Source, {{{{"Qty", {m_type}}}}}, "de-DE") in Typed'
+    with pytest.raises(Exception) as caught:
+        parse_m_script(script.replace("Source = Q", 'Source = #"Q"'), "Q")
+    said = str(caught.value)
+    assert f"Using Locale to {label} is not available yet" in said and ".Type" not in said

@@ -1115,10 +1115,10 @@ in
         suffix = " in Typed"
         invalid_calls = [
             ('Table.TransformColumnTypes(Source, {{"Revenue", type number}}, "zz-ZZ")', "Culture"),
-            ('Table.TransformColumnTypes(Source, {{"Revenue", type text}}, "en-US")', "only supports"),
-            ('Table.TransformColumnTypes(Source, {{"Revenue", type logical}}, "en-US")', "only supports"),
-            ('Table.TransformColumnTypes(Source, {{"Revenue", Currency.Type}}, "en-US")', "Currency.Type with a culture is not available yet"),  # UX7.3 r2: the strong check is back (it names the type again)
-            ('Table.TransformColumnTypes(Source, {{"Revenue", Percentage.Type}}, "en-US")', "Percentage.Type with a culture is not available yet"),
+            ('Table.TransformColumnTypes(Source, {{"Revenue", type text}}, "en-US")', "works only for"),
+            ('Table.TransformColumnTypes(Source, {{"Revenue", type logical}}, "en-US")', "works only for"),
+            ('Table.TransformColumnTypes(Source, {{"Revenue", Currency.Type}}, "en-US")', "Using Locale to Fixed decimal number is not available yet"),  # OI-048 (UX10.4): the user's words, not Currency.Type
+            ('Table.TransformColumnTypes(Source, {{"Revenue", Percentage.Type}}, "en-US")', "Using Locale to Percentage is not available yet"),
             ('Table.TransformColumnTypes(Source, {{"Revenue", type number}}, [Culture="en-US"])', "quoted M"),
         ]
         for call, message in invalid_calls:

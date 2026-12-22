@@ -1869,15 +1869,11 @@ def _parse_table_call(
                 steps.append({"op": "convert_type", "column": column, "type": target_type})
                 continue
             if target_type not in _M_LOCALE_TYPES:
-                new_type_names = {"fixed_decimal": "Currency.Type", "percentage": "Percentage.Type"}
-                named = (
-                    f"{new_type_names[target_type]} with a culture is not available yet. "
-                    if target_type in new_type_names else ""
-                )
+                # OI-048: the words the menus use, not the M type name
+                label = {"fixed_decimal": "Fixed decimal number", "percentage": "Percentage"}.get(target_type)
+                named = f"Change Type Using Locale to {label} is not available yet. " if label else ""
                 raise PowerQueryMScriptError(
-                    named
-                    + "The local M bridge only supports culture conversion for whole/decimal number, "
-                    "date, datetime, and time types."
+                    named + "Using Locale works only for Whole number, Decimal number, Date, Date/Time and Time."
                 )
             steps.append({
                 "op": "convert_type_using_locale",
