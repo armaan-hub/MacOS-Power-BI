@@ -318,3 +318,28 @@ def test_the_wide_copy_follows_a_new_type_and_a_new_name(made):
     assert len({first, second, third}) == 3
     names = controller._project_store.call(lambda s: s.table_names())
     assert [n for n in names if "wide" in n] == [third]
+
+
+def test_a_column_step_on_the_large_table_and_its_undo_rebuild_the_wide_copy(made):
+    app, controller, _work = made
+    chart(controller)
+    assert series(app, controller, "c") == total_by(by_segment)
+    first = controller._wide_state["name"]
+    source = table_source(controller, "sales")
+    assert controller.renameStoreColumn(source, "Channel", "Route"), controller.statusMessage
+    deadline = time.monotonic() + 60
+    while controller._project_store.busy:
+        app.processEvents()
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    pump(app, controller)
+    assert series(app, controller, "c") == total_by(by_segment), controller.statusMessage
+    second = controller._wide_state["name"]
+    assert "Route" in controller._store_table()["column_types"] and second != first
+    assert controller.undoActiveStoreStep(), controller.statusMessage
+    while controller._project_store.busy:
+        app.processEvents()
+        time.sleep(0.01)
+    pump(app, controller)
+    assert series(app, controller, "c") == total_by(by_segment), controller.statusMessage
+    assert "Channel" in controller._store_table()["column_types"] and controller._wide_state["name"] != second
