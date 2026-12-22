@@ -24789,6 +24789,29 @@ class StudioController(QObject):
 
     @Slot(str, "QVariant")
     def set_visual_property(self, property_key: str, value: object) -> None:
+        self._record_report_step()  # a change still waiting for the timer is a step of its own
+        before = None if property_key.startswith("cf_") else self._shown_property_value(property_key)
+        title = self._selected_visual
+        # no saved table_totals shows "on", but only a saved True totals a related table: there the rows decide
+        unsaved_totals = property_key == "table_totals" and value is True and any(
+            item.get("title") == title and "table_totals" not in item
+            for item in (self._active_page() or {}).get("visuals", [])
+        )
+        rows = self.visualTableData(title) if unsaved_totals else None
+        self._write_visual_property(property_key, value)
+        if before is None:
+            return
+        after = self._shown_property_value(property_key)
+        if property_key.endswith("color"):
+            before, after = str(before).casefold(), str(after).casefold()
+        if before != after or (unsaved_totals and rows != self.visualTableData(title)):
+            return
+        # what is shown is the same: the write is kept, but it is no undo step and the redo list stays
+        self._history_timer.stop()
+        self._history.rebase(self._project["report"], str(self._active_page_id))
+        self._history.picks = self._live_picks()
+
+    def _write_visual_property(self, property_key: str, value: object) -> None:
         if not self._selected_visual:
             return
         page = self._active_page()
@@ -24963,10 +24986,7 @@ class StudioController(QObject):
             if visual.get("type") != "slicer":
                 self._set_status("This visual property is unavailable.")
                 return
-            unchanged = dict(visual)
             if not self._set_slicer_property(page, visual, property_key, value):
-                return
-            if visual == unchanged:
                 return
             self._report_filter_context_cache.clear()
             self._report_view_refusal_for_user_action()
@@ -24995,9 +25015,7 @@ class StudioController(QObject):
             self._set_status("This visual property is unavailable.")
             return
 
-        previous = visual.get(property_key, self._shown_property_value(property_key))  # a missing key is the default
-        if property_key.endswith("color") and str(previous).casefold() == str(normalized).casefold():
-            return
+        previous = visual.get(property_key)
         if previous == normalized:
             return
         if property_key == "title":
@@ -28171,8 +28189,6 @@ class StudioController(QObject):
             if selection is None:
                 self._set_status("Choose Multi-select or Single select.")
                 return False
-            if selection == self._slicer_selection(visual):
-                return True
             visual["slicerSelection"] = selection
             picked = self._cross_filters.get(title, [])
             if selection == "single" and len(picked) > 1:
@@ -28182,8 +28198,6 @@ class StudioController(QObject):
         if type(value) is not bool:
             self._set_status("Choose whether to show this slicer element.")
             return False
-        if bool(visual.get(key, False)) == value:
-            return True
         visual[key] = value
         return True
 

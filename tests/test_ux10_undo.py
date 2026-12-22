@@ -416,6 +416,11 @@ def _state(controller) -> tuple:
     return _doc(controller), len(controller._history.undo_steps), len(controller._history.redo_steps)
 
 
+def _steps(controller) -> tuple:
+    """A shown default may now be saved (no undo step): only the two lists are compared for a visual property."""
+    return _state(controller)[1:]
+
+
 def _with_redo(controller) -> None:
     controller.move_visual(_id(controller, "total"), 400, 320)
     _tick()
@@ -436,17 +441,17 @@ def test_setting_the_shown_value_again_is_no_step_and_keeps_redo(tmp_path: Path)
             for key, value in pairs:
                 if key.startswith("cf_") or key == "actionTarget" or (key == "tooltip_page" and not value):
                     continue
-                before = _state(controller)
+                before = _steps(controller)
                 controller.set_visual_property(key, value)
                 _tick()
-                assert _state(controller) == before, f"{title}: {key}={value!r}: {controller.statusMessage}"
+                assert _steps(controller) == before, f"{title}: {key}={value!r}: {controller.statusMessage}"
     _select(controller, "by product")
     for key, value in (("show_title", True), ("title_font_size", 14), ("background_color", "#FFFFFF"),
                        ("background_color", "#ffffff")):
-        before = _state(controller)
+        before = _steps(controller)
         controller.set_visual_property(key, value)
         _tick()
-        assert _state(controller) == before, key
+        assert _steps(controller) == before, key
     controller.add_page()
     _tick()
     assert controller.undo()
@@ -482,13 +487,13 @@ def test_focusing_the_format_boxes_in_and_out_is_no_step(tmp_path: Path) -> None
             names = [i.objectName() for i in ux6._items(win.window.contentItem())
                      if i.objectName().startswith("visualProperty_") and i.isVisible()]
             for name in names:
-                before = _state(controller)
+                before = _steps(controller)
                 win.find(name).forceActiveFocus()
                 win.settle(0.05)
                 assert win.find(name).property("activeFocus"), name
                 win.window.contentItem().forceActiveFocus()
                 win.settle(0.15)
-                assert _state(controller) == before, f"focus in and out of {name} made a step"
+                assert _steps(controller) == before, f"focus in and out of {name} made a step"
                 boxes_seen.add(name)
         assert len(boxes_seen) >= 10, boxes_seen
         assert controller.canRedo and not controller.canUndo
