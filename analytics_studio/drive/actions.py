@@ -144,7 +144,7 @@ def perform(ctx, finish: Callable, inject: Callable[[], None], label: str, extra
         result = {"action": label, "focus": focus_description(ctx), "opened": opened, "closed": closed,
                   "idle": bool(idle and not timed_out and state["injected"]), "via": "ui",
                   # UX12.1: the app's own time, from the injected input to its last activity (the quiet tail is not counted)
-                  "busy_s": round(max(0.0, ctx._last_busy - state["started"]), 3) if state["started"] else 0.0}
+                  "busy_s": round(max(0.0, getattr(ctx, "_last_busy", 0.0) - state["started"]), 3) if state["started"] else 0.0}
         if extra:
             result.update(extra)
         if state["error"]:
