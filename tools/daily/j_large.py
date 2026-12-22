@@ -24,8 +24,8 @@ from journeys import common
 LOAD, LOAD_1M = 60, 120
 STEP, STEP_1M = 10, 15
 WATCHDOG, WATCHDOG_HEAVY = 360, 600
-REFUSAL = re.compile(r'"([^"]*(?:cannot show a large table|not available for large|for large-data tables|'
-                     r'large tables? (?:cannot|do not|does not))[^"]*)"')
+REFUSAL = re.compile(r'"([^"]*(?:cannot show a large table|not available for large|not available on a large table|'
+                     r'of a large table needs|on a large table|which large tables|uses more than one grouping field)[^"]*)"')
 
 
 # ------------------------------------------------------------------ helpers
@@ -165,6 +165,9 @@ def drop(d, table: str, field: str, well: str) -> float:
 
 def aggregation(d, index: int, label: str) -> None:
     """The well chip's aggregation menu of the index-th value field of the selected visual."""
+    sentence = refusal(d)
+    if sentence:
+        raise AssertionError(f"missing feature: {sentence}")
     d.click(f"name=visualFieldAggregation index={index}")
     d.wait("idle")
     d.click(f"text={label} index=0")
@@ -612,7 +615,12 @@ def d90(d, ctx):
         load(d, ctx.data / "customers.csv")
         load_large(d, ctx, path, LOAD, len(rows))
     with ctx.step("relationship_customer_id"):
-        relate(d, ("sales", "CustomerID"), ("customers", "CustomerID"))
+        try:
+            relate(d, ("sales", "CustomerID"), ("customers", "CustomerID"))
+        except Exception:
+            sentence = refusal(d)
+            ctx.check(not sentence, f"missing feature: {sentence}")
+            raise
     with ctx.step("column_chart_segment"):
         goto(d, "Report")
         pane_table(d, "customers")

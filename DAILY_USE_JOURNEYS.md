@@ -1,8 +1,8 @@
-# Daily-use journeys (UX7.1, UX8.1, UX9.1): the 70 core user goals (D01-D43 are the first 43, D01-D58 the UX8 set, D59-D70 the user journeys)
+# Daily-use journeys (UX7.1, UX8.1, UX9.1): the 93 core user goals (D01-D43 are the first 43, D01-D58 the UX8 set, D59-D70 and D71-D82 the user journeys, D83-D93 the large-table journeys)
 
 Run: `QT_QPA_PLATFORM=offscreen PYTHONPATH=. python3 tools/daily_journeys.py --jobs 3 --out <dir>` (`--only D01,D07`, `--palettes light,dark`,
 `--app <.app>` for the frozen app). One fresh app process per journey, offscreen, 180 s watchdog, one PNG per checked screen in `<out>/<Dnn>_<step>.png`,
-`<out>/report.json`. Last line: `DAILY JOURNEYS: core-43 a/43 (x %); core-58 b/58 (y %); user-12 c/12; new-12 e/12; core-N d/82 (z %) PASS, f FAIL, out <dir>` (core-43 = D01-D43, the number every earlier stage was measured by; core-58 = D01-D58, the UX8 set; user-12 = D59-D70, the user journeys of UX9.1; new-12 = D71-D82, the user journeys of UX10.1; core-N = every `D` id, 82 from UX10.1; on an `--only` run the denominators are the ids that ran; the feature aliases F01, F02 are counted apart). `report.json` holds `{"summary": {core_43, core_58, user_12, new_12, core_n}, "rows": [...]}`. The percent is the result, not a gate (exit 0).
+`<out>/report.json`. Last line: `DAILY JOURNEYS: core-43 a/43 (x %); core-58 b/58 (y %); user-12 c/12; new-12 e/12; large-11 g/11; core-N d/93 (z %) PASS, f FAIL, out <dir>` (core-43 = D01-D43, the number every earlier stage was measured by; core-58 = D01-D58, the UX8 set; user-12 = D59-D70, the user journeys of UX9.1; new-12 = D71-D82, the user journeys of UX10.1; large-11 = D83-D93, the large-table journeys of UX11.1; core-N = every `D` id, 93 from UX11.1; on an `--only` run the denominators are the ids that ran; the feature aliases F01, F02 are counted apart). `report.json` holds `{"summary": {core_43, core_58, user_12, new_12, large_11, core_n}, "rows": [...]}`. The percent is the result, not a gate (exit 0).
 
 Rules: every expected value is computed in plain Python from the synthetic rows the journey wrote (`tools/daily/data.py`), never read from the app.
 No pixel baselines, no `--accept`. A journey the driver cannot drive fails with `driver gap: <what>` (an OPEN_ITEMS row `J-Dnn`); a journey whose flow
@@ -118,3 +118,26 @@ Data: `tools/daily/user_data2.py`; expected values: `tools/daily/user_expect2.py
 
 Run: `QT_QPA_PLATFORM=offscreen PYTHONPATH=. python3 tools/daily_journeys.py --only D71,D72,D73,D74,D75,D76,D77,D78,D79,D80,D81,D82 --jobs 3 --out <dir>`
 (UX10.1 result on that subset: `new-12 6/12; core-N 6/12 (50 %) PASS, 6 FAIL`).
+
+## Large-table journeys D83-D93 (UX11.1)
+
+Data: `tools/daily/user_data3.py` (sales.csv 100,000 rows, customers.csv 500 rows, sales_1m.csv 1,000,000 rows); expected values: `tools/daily/user_expect3.py` (committed before the first run, 2de6ba56). Journeys: `tools/daily/j_large.py`. D92 and D93 are `heavy` (run one at a time after all others).
+Time limits (the team's own): load 60 s at 100,000 rows, 120 s at 1,000,000; each report change 10 s / 15 s, measured until the visual shows its value; watchdog 360 s (D92, D93: 600 s). The seconds of each step go to `<out>/Dnn_seconds.txt`.
+
+| id | job | result 2026-12-22 |
+|---|---|---|
+| D83 | Daily report: two cards, column chart, table with totals, slicer on Region, page filter Amount > 500 | FAIL: missing feature at `card_sum_amount` (OI-155) |
+| D84 | Clustered (Amount and Qty), stacked and 100% stacked with Legend Channel | FAIL: missing feature at `clustered_column_amount_and_qty` (OI-155) |
+| D85 | Line by Date with Small multiples Channel | FAIL: missing feature at `line_chart_by_date` (OI-155) |
+| D86 | Waterfall with Breakdown, treemap with Legend | FAIL: missing feature at `waterfall_region_breakdown_channel` (OI-056) |
+| D87 | Card (new), multi-row card, hover popup, report page tooltip | FAIL: missing feature at `card_new_three_values` (OI-155) |
+| D88 | Scatter and map | FAIL: missing feature at `scatter_product_qty_amount` (OI-013) |
+| D89 | Date axis: years, drill into 2024, up, date page filter | FAIL: missing feature at `column_chart_two_years` (OI-155) |
+| D90 | Relationship to customers: chart, matrix with subtotals, slicer | FAIL: missing feature at `relationship_customer_id` (OI-171) |
+| D91 | Wait as Duration, card sum | FAIL: missing feature at `wait_as_duration` (OI-172) |
+| D92 | 1,000,000 rows: card, chart, slicer, page filter | FAIL: missing feature at `card_sum_amount` (OI-155) |
+| D93 | 1,000,000 rows: matrix, bar click, save, reopen | FAIL: missing feature at `matrix_region_channel_subtotals` (OI-170) |
+
+Run: `QT_QPA_PLATFORM=offscreen PYTHONPATH=. python3 tools/daily_journeys.py --only D82,D83,D84,D85,D86,D87,D88,D89,D90,D91,D92,D93 --jobs 3 --out <dir>`
+(UX11.1 result on that subset: `new-12 0/1; large-11 0/11; core-N 0/12`).
+Store sweep (same visual on 5,000 rows through both table paths): `python3 tools/store_sweep.py --out <dir>`; UX11.1: `SAME 2, REFUSED 73, DIFFERS 0, CRASH 0 of 75`.
