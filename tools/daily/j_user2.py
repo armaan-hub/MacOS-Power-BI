@@ -658,7 +658,7 @@ def d79(d, ctx):
         ctx.check('"Show as table"' in text, "the More options menu did not open")
         ctx.check('"Export data"' in text, "missing feature: the chart's More options menu has no Export data")
         d.files(target)
-        d.click("text=Export data")
+        d.click("name=visualHeader_exportData")
         d.wait("idle", timeout=30)
         ctx.check(target.exists(), "app defect: no chart.csv was written")
         rows = list(csv.reader(target.read_text(encoding="utf-8-sig").splitlines()))[1:]

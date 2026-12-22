@@ -2407,7 +2407,7 @@ ApplicationWindow {
                                                     font.pixelSize: 14
                                                     font.bold: true
                                                     Accessible.name: "More options"
-                                                    Accessible.description: "Show as table and Sort axis."
+                                                    Accessible.description: "Show as table, Export data and Sort axis."
                                                     ToolTip.visible: hovered
                                                     ToolTip.text: "More options"
                                                     onClicked: visualMoreMenu.popup(visualMoreButton, 0, visualMoreButton.height)
@@ -2422,6 +2422,12 @@ ApplicationWindow {
                                                     text: "Show as table"
                                                     enabled: mainWindow.visualSupportsTableView(visualMoreMenu.target)
                                                     onTriggered: mainWindow.enterVisualMode("table", String(visualMoreMenu.target.id))
+                                                }
+                                                MenuItem {
+                                                    objectName: "visualHeader_exportData"
+                                                    text: "Export data"
+                                                    enabled: mainWindow.visualSupportsTableView(visualMoreMenu.target)
+                                                    onTriggered: mainWindow.studioController.export_visual_data_dialog(String(visualMoreMenu.target.title))
                                                 }
                                                 MenuSeparator {}
                                                 MenuItem {

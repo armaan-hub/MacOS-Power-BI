@@ -25094,6 +25094,86 @@ class StudioController(QObject):
         self._set_status(f"Exported {self._active_row_count():,} rows to {path.name}")
         return True
 
+    @Slot(str, result=bool)
+    def export_visual_data_dialog(self, visual_name: str) -> bool:
+        """UX10.2: Export data of one visual (More options menu): ask for a file, then write the Show as table rows."""
+        path, _ = QFileDialog.getSaveFileName(
+            None,
+            "Export data as CSV",
+            f"{re.sub(r'[^A-Za-z0-9 _.-]+', '_', visual_name).strip() or 'visual'}.csv",
+            "CSV files (*.csv)",
+        )
+        if not path:
+            return False
+        target = Path(path)
+        if target.suffix.casefold() != ".csv":
+            target = target.with_suffix(".csv")
+        return self.export_visual_data_path(visual_name, target)
+
+    def export_visual_data_path(self, visual_name: str, path: Path) -> bool:
+        """UX10.2: write a chart's data as UTF-8 CSV: the headers and rows of Show as table (cross filters, slicers and the
+        drill level as on screen), every row, numbers unformatted with a dot."""
+        page = self._active_page()
+        visual = next((v for v in (page or {}).get("visuals", [])
+                       if isinstance(v, dict) and v.get("title") == visual_name), None)
+        if visual is None:
+            return False
+        large = self._store_tables_loaded()
+        if large and not self._store_s1():
+            self._set_status(self._large_data_refusal("Export data"))
+            return False
+        series = self.visualSeries(visual_name)
+        if large and not series:
+            message = self._store_visual_message(visual_name)
+            if message:  # still calculating, or the reason the chart itself shows no data
+                self._set_status(f"Could not export data: {message}")
+                return False
+
+        fields = visual.get("fields", {})
+        category_well = fields.get("X-axis", fields.get("Legend")) or []
+        value_well = fields.get("Y-axis", fields.get("Column Y-axis", fields.get("Values"))) or []
+        segments = list(dict.fromkeys(
+            str(segment.get("label", "")) for row in series for segment in (row.get("segments") or [])
+        ))
+        header = [self.visualFieldLabel(category_well[0]) if category_well else "Category"]
+        header += segments or [self.visualFieldLabel(value_well[0]) if value_well else "Value"]
+
+        def number(value: Any) -> str:
+            if value is None:
+                return ""
+            exact = Decimal(repr(float(value)))
+            if not exact.is_finite():
+                return str(value)
+            return format(exact.normalize(), "f") if exact else "0"
+
+        table = [header]
+        for row in series:
+            if not segments:
+                table.append([str(row.get("label", "")), number(row.get("value"))])
+                continue
+            values: dict[str, Any] = {}
+            for segment in row.get("segments") or []:
+                values.setdefault(str(segment.get("label", "")), segment.get("value"))
+            table.append([str(row.get("label", ""))] + [number(values.get(label)) for label in segments])
+
+        path = Path(path).expanduser().resolve()
+        temp_path: Path | None = None
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+            temp_path = Path(temp_name)
+            with os.fdopen(fd, "w", encoding="utf-8-sig", newline="") as stream:
+                csv.writer(stream, lineterminator="\n").writerows(table)
+            os.replace(temp_path, path)
+        except (OSError, csv.Error) as exc:
+            self._set_status(f"Could not export data: {exc}")
+            return False
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
+        self._set_status(f"Exported {len(series):,} rows to {path.name}")
+        return True
+
     def _save_to(self, path: Path) -> bool:
         try:
             return self._save_to_inner(path)
