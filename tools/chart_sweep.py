@@ -47,6 +47,20 @@ INK_TEXT_MIN = 0.003  # tools/ui_charts.py empty_plot floor, used for the visual
 PNG_DIR: Path | None = None  # set by main: where a failing case keeps its card picture (outside the repo)
 THIN_TYPES = {"line"}  # a line is a thin stroke (tools/ui_charts.py uses a smaller floor for it too)
 TEXT_TYPES = {"card", "multiRowCard", "kpi", "gauge", "slicer", "map", "filledMap", "shapeMap"}
+# UX12.1 (OI-166): these draw no canvas marks, so their checks stay on ink. Every other type also needs lastMarkCount > 0.
+# The maps are here too: without coordinates or a boundary file they show a message and paint no mark.
+NO_CANVAS_TYPES = {"card", "multiRowCard", "slicer", "table", "matrix", "map", "filledMap", "shapeMap"}
+
+
+def marks_of(card) -> int:
+    """The data marks ChartCard painted last (its own canvas and any Small multiples panels)."""
+    import ui_charts
+
+    return sum(int(item.property("lastMarkCount") or 0) for item in [card, *ui_charts._items(card)])
+
+
+def drew_marks(card, type_id: str) -> bool:
+    return type_id in NO_CANVAS_TYPES or marks_of(card) > 0
 
 
 def ink_floor(type_id: str) -> float:
@@ -663,10 +677,10 @@ def check_case_inprocess(env: Env, case: Case, r: Report, messages: list[str], c
     pix = env.measure(card)
     shown_empty = ui_charts._empty_state(card, t)
     skip_wells = bool(refused) and not [p for p in refused if not p.endswith("not offered")]
-    drawn_ok = shown_empty is None and pix["ink"] > ink_floor(t)
+    drawn_ok = shown_empty is None and pix["ink"] > ink_floor(t) and drew_marks(card, t)
     picture = "" if drawn_ok else env.save_crop(case.id)
     r.check("not_empty", drawn_ok,
-            f"ink {pix['ink'] * 100:.2f} % (need more than {ink_floor(t) * 100:g} %)" + (f"; empty state shown: {shown_empty!r}" if shown_empty else "")
+            f"marks {marks_of(card)}; ink {pix['ink'] * 100:.2f} % (need more than {ink_floor(t) * 100:g} %)" + (f"; empty state shown: {shown_empty!r}" if shown_empty else "")
             + (f"; picture {picture}" if picture else ""), "the visual draws its marks, no empty message")
 
     # ---- axis labels, data labels, legend
@@ -1049,7 +1063,8 @@ def case_switch(env: Env, r: Report, case: Case, messages: list[str]) -> None:
     empty = ui_charts._empty_state(card, target)
     keeps = bool(held)
     needs_fields = target not in ("slicer",)
-    r.check("not_empty", empty is None and pix["ink"] > ink_floor(target), f"ink {pix['ink'] * 100:.2f} %; empty state {empty!r}; wells {held}",
+    r.check("not_empty", empty is None and pix["ink"] > ink_floor(target) and drew_marks(card, target),
+            f"marks {marks_of(card)}; ink {pix['ink'] * 100:.2f} %; empty state {empty!r}; wells {held}",
             "the switched visual draws with the fields Power BI keeps for the new type")
     r.check("fields_kept", keeps if needs_fields else True, f"wells after the switch {held}",
             "Power BI keeps the category and the value field when the type changes between related types")
@@ -1176,7 +1191,8 @@ def case_small_multiples(env: Env, case: Case, r: Report) -> None:
     cards = [loader.property("item") for loader in loaders]
     pix = env.measure(card)
     picture = "" if pix["ink"] > ink_floor(t) else env.save_crop(case.id)
-    r.check("small_multiples_drawn", len(loaders) == len(want_regions) and all(x is not None for x in cards) and pix["ink"] > ink_floor(t),
+    r.check("small_multiples_drawn", len(loaders) == len(want_regions) and all(x is not None for x in cards) and pix["ink"] > ink_floor(t)
+            and all(drew_marks(x, t) for x in cards),
             f"{len(loaders)} panels; ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""),
             "a grid of panels, each drawn, inside the card")
 
@@ -1279,7 +1295,7 @@ def case_drill(env: Env, case: Case, r: Report) -> None:
         return
     pix = env.measure(card)
     picture = "" if pix["ink"] > ink_floor(case.type_id) else env.save_crop(case.id)
-    r.check("drill_drawn", pix["ink"] > ink_floor(case.type_id), f"ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""),
+    r.check("drill_drawn", pix["ink"] > ink_floor(case.type_id) and drew_marks(card, case.type_id), f"marks {marks_of(card)}; ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""),
             "the drilled chart is drawn")
 
 
@@ -1313,7 +1329,7 @@ def case_ux74(env: Env, case: Case, r: Report) -> None:
         env.settle(0.5)
         card = env.card(title)
         drawn = [dict(x) for x in ui_charts_list(card, "analyticsDrawn")] if card is not None else []
-        r.check("trend_drawn", len(drawn) == 1 and drawn[0]["kind"] == "trend", f"{len(drawn)} drawn", "the trend line is painted")
+        r.check("trend_drawn", len(drawn) == 1 and drawn[0]["kind"] == "trend" and drew_marks(card, case.type_id), f"{len(drawn)} drawn", "the trend line is painted")
     elif v == "secondary":
         units = group_totals(env.rows, "Region", "Units")
         c.set_visual_property("show_secondary_axis", True)
@@ -1343,7 +1359,7 @@ def case_ux74(env: Env, case: Case, r: Report) -> None:
         env.settle(0.5)
         card = env.card(title)
         pieces = [dict(x) for x in ui_charts_list(card, "lastWaterfallPieces")] if card is not None else []
-        r.check("waterfall_pieces_drawn", len(pieces) > 0 and all(p["h"] >= 1 for p in pieces), f"{len(pieces)} pieces", "the pieces are painted")
+        r.check("waterfall_pieces_drawn", len(pieces) > 0 and all(p["h"] >= 1 for p in pieces) and drew_marks(card, "waterfall"), f"{len(pieces)} pieces", "the pieces are painted")
     elif v == "legend":
         want2: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
         for row in env.rows:
@@ -1384,7 +1400,7 @@ def case_ux74(env: Env, case: Case, r: Report) -> None:
         return
     pix = env.measure(card)
     picture = "" if pix["ink"] > ink_floor(case.type_id) else env.save_crop(case.id)
-    r.check("ux74_drawn", pix["ink"] > ink_floor(case.type_id), f"ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""), "the chart is drawn")
+    r.check("ux74_drawn", pix["ink"] > ink_floor(case.type_id) and drew_marks(card, case.type_id), f"marks {marks_of(card)}; ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""), "the chart is drawn")
 
 
 # ------------------------------------------------------------------ S20: Multi-row card and a card with several fields (UX7.6)
@@ -1470,7 +1486,7 @@ def case_ux76(env: Env, case: Case, r: Report) -> None:
         return
     pix = env.measure(card)
     picture = "" if pix["ink"] > ink_floor(t) else env.save_crop(case.id)
-    r.check("ux76_drawn", pix["ink"] > ink_floor(t), f"ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""), "the visual is drawn")
+    r.check("ux76_drawn", pix["ink"] > ink_floor(t) and drew_marks(card, t), f"marks {marks_of(card)}; ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""), "the visual is drawn")
 
 
 # ------------------------------------------------------------------ S21: drill through to a detail page (UX7.7)
@@ -1645,7 +1661,7 @@ def case_analytics_lines(env: Env, case: Case, r: Report) -> None:
     inside = all(seg["plot"]["left"] - 1 <= min(seg["x1"], seg["x2"]) and max(seg["x1"], seg["x2"]) <= seg["plot"]["left"] + seg["plot"]["width"] + 1
                  or case.type_id == "bar" for seg in drawn)
     lines_on_values(env, case, card, title, drawn, v, r)
-    r.check("lines_drawn", len(drawn) == saved and inside and pix["ink"] > ink_floor(case.type_id),
+    r.check("lines_drawn", len(drawn) == saved and inside and pix["ink"] > ink_floor(case.type_id) and drew_marks(card, case.type_id),
             f"{len(drawn)} of {saved} lines drawn; ink {pix['ink'] * 100:.2f} %" + (f"; picture {picture}" if picture else ""), "every line is drawn inside the plot")
 
 
@@ -1977,7 +1993,8 @@ def case_s11(env: Env, case: Case, r: Report) -> None:
     card = env.card(title)
     if card is not None:
         pix = env.measure(card)
-        r.check("not_empty", pix["ink"] > ink_floor(case.type_id), f"ink {pix['ink'] * 100:.2f} % after the cleaning step", "the visual is still drawn after Close & Apply")
+        r.check("not_empty", pix["ink"] > ink_floor(case.type_id) and drew_marks(card, case.type_id),
+                f"marks {marks_of(card)}; ink {pix['ink'] * 100:.2f} % after the cleaning step", "the visual is still drawn after Close & Apply")
 
 
 def _keys(case: Case, data: dict[str, Any]) -> set[str]:
@@ -2090,8 +2107,10 @@ def ui_case(d, case: Case, r: Report, folder: Path, enabled: set[str], common, j
         empty_text = "No data is available yet" in card_text or "Add fields to display rows" in card_text
         errors = [e for e in d.logs(since=started, level="error")]
         r.add("ui_no_exception", "CRASH" if errors else "PASS", "; ".join(str(e.get("text", e))[:200] for e in errors[:3]) or "no error in the log", "no exception")
-        r.check("ui_not_empty", measured["ink"] > ink_floor(case.type_id) and not empty_text,
-                f"ink {measured['ink'] * 100:.2f} %" + ("; the card shows an empty-state message (No data is available yet / Add fields to display rows)." if empty_text else ""), "the visual draws its marks")
+        marks = sum(int(n) for n in re.findall(r" marks=(\d+)", card_text))
+        r.check("ui_not_empty", measured["ink"] > ink_floor(case.type_id) and not empty_text
+                and (case.type_id in NO_CANVAS_TYPES or marks > 0),
+                f"marks {marks}; ink {measured['ink'] * 100:.2f} %" + ("; the card shows an empty-state message (No data is available yet / Add fields to display rows)." if empty_text else ""), "the visual draws its marks")
         clipped = common.findings(d, f"name={card}", "clipped_text")
         r.check("ui_clipped", not clipped, f"{len(clipped)} clipped text item(s)" + (f": {[str(c.get('text', c))[:80] + ' ' + str(c.get('detail', c))[-160:] for c in clipped[:2]]}" if clipped else ""), "no label is clipped at the card edge")
         if not empty_text:  # an empty card is already a ui_not_empty GAP; a second row for the same card would only repeat it

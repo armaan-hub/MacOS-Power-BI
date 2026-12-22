@@ -568,6 +568,15 @@ Rectangle {
     readonly property real lineMarkerMinStep: 6
     property var lastPieLegendRects: []  // UX5.6: {text, right, canvas} of each pie legend name drawn (read by tests)
     property var lastLineMarkerCount: -1  // UX5.6: markers drawn in the last line paint (read by tests)
+    property int lastMarkCount: 0  // UX12.1: data marks (bar, band, slice, tile, point, line piece) of the last paint (tests)
+    function noteMark(w, h) { if (Math.abs(w) > 0 && Math.abs(h) > 0) root.lastMarkCount += 1 }
+    function noteBand(top, bottom, baseY) {  // an area: one mark when it has width and some height
+        let height = 0
+        for (let i = 0; i < top.length; ++i)
+            height = Math.max(height, Math.abs(top[i].y - (bottom ? bottom[i].y : baseY)))
+        if (top.length)
+            root.noteMark(top[top.length - 1].x - top[0].x, height)
+    }
     // One axis label fill: sets the state it needs (a data label may have left textBaseline "bottom").
     function drawAxisText(ctx, text, x, y) {
         ctx.textAlign = "center"
@@ -939,6 +948,7 @@ Rectangle {
             ctx.closePath()
             ctx.fillStyle = root.pieColor(j)
             ctx.fill()
+            root.noteMark(topWidth * (to - from), segmentHeight)
             ctx.strokeStyle = "#ffffff"
             ctx.lineWidth = 1.5
             ctx.stroke()
@@ -988,6 +998,7 @@ Rectangle {
                     if (!segments[j].empty) {
                         ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
                         ctx.fillRect(x, top, barW, Math.abs(barH))
+                        root.noteMark(barW, barH)
                         const selectedValue = root.highlightedSegmentValue(values[i].label, segments[j].label)
                         if (selectedValue !== null) {
                             const highlightH = plotH * Math.min(Math.max(0, selectedValue), v) / maxValue
@@ -1025,6 +1036,7 @@ Rectangle {
                     if (!segments[j].empty) {
                         ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
                         ctx.fillRect(Math.min(barBaseX, barBaseX + barW), y, Math.abs(barW), barH)
+                        root.noteMark(barW, barH)
                         const selectedValue = root.highlightedSegmentValue(values[i].label, segments[j].label)
                         if (selectedValue !== null) {
                             const highlightW = plotW * Math.min(Math.max(0, selectedValue), v) / maxValue
@@ -1071,6 +1083,7 @@ Rectangle {
                     }
                     const y = padTop + plotH - plotH * (zeroFrac + (Number(segment.value) || 0) / maxValue)
                     if (open) ctx.lineTo(xs[i], y); else ctx.moveTo(xs[i], y)
+                    if (open) root.noteMark(1, 1)
                     open = true
                 }
                 ctx.stroke()
@@ -1084,6 +1097,7 @@ Rectangle {
                     if (plotW / Math.max(1, values.length) >= root.lineMarkerMinStep) {
                         ctx.beginPath(); ctx.arc(xs[i], y, 3, 0, Math.PI * 2); ctx.fill()
                         root.lastLineMarkerCount += 1
+                        root.noteMark(6, 6)
                     }
                     root.markPickedPoint(ctx, values[i].label, xs[i], y)
                     if (root.showDataLabels) {
@@ -1122,6 +1136,7 @@ Rectangle {
                 ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(areas[k].j)
                 ctx.globalAlpha = hasHighlights ? 0.8 : 1
                 ctx.fill()
+                root.noteBand(areas[k].points, null, baseY)
                 ctx.globalAlpha = 1
             }
             for (let k = 0; k < areas.length; ++k) {
@@ -1961,6 +1976,7 @@ Rectangle {
                 const fill = rc.series < 0 ? color : root.pieColor(rc.series)
                 ctx.fillStyle = hasHighlights ? "#d4dce3" : fill
                 ctx.fillRect(rc.x, rc.y, rc.w, rc.h)
+                root.noteMark(rc.w, rc.h)
                 if (rc.hl) {
                     ctx.fillStyle = fill
                     ctx.fillRect(rc.hl.x, rc.hl.y, rc.hl.w, rc.hl.h)
@@ -2084,6 +2100,7 @@ Rectangle {
             for (let i = 0; i < linePoints.length; ++i) {
                 const y = lay.toPx(linePoints[i].value)
                 if (i === 0) ctx.moveTo(linePoints[i].x, y); else ctx.lineTo(linePoints[i].x, y)
+                if (i > 0) root.noteMark(1, 1)
             }
             ctx.stroke()
             for (let i = 0; i < linePoints.length; ++i) {
@@ -2091,6 +2108,7 @@ Rectangle {
                 const y = lay.toPx(point.value)
                 ctx.fillStyle = hasHighlights ? "#b8c2cc" : "#C65911"
                 ctx.beginPath(); ctx.arc(point.x, y, 3.5, 0, Math.PI * 2); ctx.fill()
+                root.noteMark(7, 7)
                 const selectedValue = root.highlightedLineValue(point.label)
                 if (selectedValue !== null) {
                     ctx.fillStyle = "#C65911"
@@ -2515,6 +2533,7 @@ Rectangle {
                 root.lastDrawnTickLabels = []  // AXIS2: bottom value ticks drawn
                 root.lastDrawnTickRects = []
                 root.lastLineMarkerCount = 0
+                root.lastMarkCount = 0
                 root.lastSecondaryTicks = []  // UX7.4
                 root.lastTreemapGroups = []
                 root.lastTreemapLabels = []
@@ -2718,6 +2737,7 @@ Rectangle {
                     ctx.beginPath()
                     ctx.arc(centerX, centerY, radius, startAngle, startAngle + Math.PI * ratio)
                     ctx.stroke()
+                    root.noteMark(ratio * radius, ctx.lineWidth)
 
                     const target = data.target === null || data.target === undefined
                             ? null : Number(data.target)
@@ -2843,6 +2863,7 @@ Rectangle {
                         for (let i = 0; i < trend.length; ++i) {
                             const y = yFor(trend[i].value)
                             if (i === 0) ctx.moveTo(xFor(i), y); else ctx.lineTo(xFor(i), y)
+                            if (i > 0) root.noteMark(1, 1)
                         }
                         ctx.stroke()
                         for (let i = 0; i < trend.length; ++i) {
@@ -2850,6 +2871,7 @@ Rectangle {
                             const selected = root.highlightedValue(trend[i].label)
                             ctx.fillStyle = selected !== null ? "#b8c2cc" : root.seriesColor
                             ctx.beginPath(); ctx.arc(xFor(i), yFor(value), 3, 0, Math.PI * 2); ctx.fill()
+                            root.noteMark(6, 6)
                             if (selected !== null) {
                                 ctx.fillStyle = "#C65911"
                                 ctx.beginPath(); ctx.arc(xFor(i), yFor(selected), 4, 0, Math.PI * 2); ctx.fill()
@@ -2938,6 +2960,7 @@ Rectangle {
                             }
                             ctx.fillRule = Qt.OddEvenFill
                             ctx.fill()
+                            if (region.matched) root.noteMark(1, 1)
                             ctx.fillRule = Qt.WindingFill
                             ctx.stroke()
                         }
@@ -2992,6 +3015,7 @@ Rectangle {
                         ctx.globalAlpha = hasHighlights && !selected ? 0.24 : 0.86
                         ctx.fillStyle = selected ? "#C65911" : markerColor
                         ctx.beginPath(); ctx.arc(point.x, point.y, point.radius, 0, Math.PI * 2); ctx.fill()
+                        root.noteMark(point.radius, point.radius)
                         ctx.globalAlpha = 1
                         if (selected) {
                             ctx.strokeStyle = "#8f3f0b"
@@ -3098,6 +3122,7 @@ Rectangle {
                         // UX3.4: one filled circle with a thin border in a darker tone of its own colour (no white halo ring)
                         ctx.fillStyle = root.pieColor(point.colorIndex)
                         ctx.beginPath(); ctx.arc(point.x, point.y, point.radius, 0, Math.PI * 2); ctx.fill()
+                        root.noteMark(point.radius, point.radius)
                         ctx.strokeStyle = String(Qt.darker(root.pieColor(point.colorIndex), 1.35))
                         ctx.lineWidth = 0.75
                         ctx.stroke()
@@ -3135,6 +3160,7 @@ Rectangle {
                         ctx.fillStyle = root.pieColor(tile.colourIndex !== undefined ? tile.colourIndex : i)  // UX7.4: a Legend field colours by legend value
                         ctx.fillRect(tile.x + 0.5, tile.y + 0.5,
                             Math.max(0, tile.width - 1), Math.max(0, tile.height - 1))
+                            root.noteMark(Math.max(0, tile.width - 1), Math.max(0, tile.height - 1))
                         ctx.globalAlpha = 1
                         ctx.strokeStyle = "#ffffff"
                         ctx.lineWidth = 1.5
@@ -3208,6 +3234,7 @@ Rectangle {
                         ctx.globalAlpha = hasHighlights && !highlighted ? 0.28 : 1
                         ctx.fillStyle = root.pieColor(slices[i].colour)
                         ctx.fill()
+                        root.noteMark(fraction * geometry.radius, geometry.radius)
                         ctx.globalAlpha = 1
                         // UX5.6: the white 1.5 px edge is drawn only on a slice whose rim is at least 4 px long; with hundreds of
                         // slices the edges covered the fills and the pie drew white
@@ -3298,6 +3325,7 @@ Rectangle {
                             ctx.closePath()
                             ctx.fillStyle = root.pieColor(i)
                             ctx.fill()
+                            root.noteMark(topWidth + bottomWidth, segmentHeight)
                             if (!dense) {
                                 ctx.strokeStyle = "#ffffff"
                                 ctx.lineWidth = 1.5
@@ -3430,6 +3458,7 @@ Rectangle {
                             ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
                             ctx.globalAlpha = hasHighlights ? 0.6 : 0.4
                             ctx.fill()
+                            root.noteMark(topPoints[i + 1].x - topPoints[i].x - columnW, Math.max(bottomPoints[i].y - topPoints[i].y, bottomPoints[i + 1].y - topPoints[i + 1].y))
                             ctx.globalAlpha = 1
                         }
                         for (let i = 0; i < values.length; ++i) {
@@ -3439,6 +3468,7 @@ Rectangle {
                             const columnHeight = Math.max(0, bottomPoints[i].y - topPoints[i].y)
                             ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
                             ctx.fillRect(columnX, topPoints[i].y, columnW, columnHeight)
+                            root.noteMark(columnW, columnHeight)
                             if (hasHighlights && highlightTop[i] && bottomPoints[i].y > highlightTop[i].y) {
                                 ctx.fillStyle = root.pieColor(j)
                                 ctx.fillRect(columnX, highlightTop[i].y, columnW, bottomPoints[i].y - highlightTop[i].y)
@@ -3504,6 +3534,7 @@ Rectangle {
                                 const pieceBottom = yFor(Math.min(from, from + pieceValue))
                                 ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
                                 ctx.fillRect(x, pieceTop, barW, Math.max(1, pieceBottom - pieceTop))
+                                root.noteMark(barW, pieceBottom - pieceTop)
                                 root.lastWaterfallPieces = root.lastWaterfallPieces.concat([{
                                     category: String(values[i].label), breakdown: String(pieces[j].label), value: pieceValue,
                                     x: x, y: pieceTop, w: barW, h: Math.max(1, pieceBottom - pieceTop) }])
@@ -3512,6 +3543,7 @@ Rectangle {
                         } else {
                             ctx.fillStyle = hasHighlights ? "#d4dce3" : root.waterfallColour(delta, isTotal)
                             ctx.fillRect(x, top, barW, height)
+                            root.noteMark(barW, height)
                         }
                         const highlighted = isTotal ? null : root.highlightedValue(values[i].label)
                         if (highlighted !== null) {
@@ -3611,6 +3643,7 @@ Rectangle {
                         ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
                         ctx.globalAlpha = 0.9  // UX3.4: stacked areas do not overlap, so the fill keeps the legend colour (was 0.5)
                         ctx.fill()
+                        root.noteBand(topPoints, bottomPoints, 0)
                         ctx.globalAlpha = 1
 
                         if (hasHighlights && hasSegmentHighlight) {
@@ -3689,6 +3722,7 @@ Rectangle {
                                 const barW = plotW * value / scaleValue
                                 ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
                                 ctx.fillRect(padLeft + start, y, barW, barH)
+                                root.noteMark(barW, barH)
                                 const highlighted = root.highlightedSegmentValue(values[i].label, segments[j].label)
                                 if (highlighted !== null && highlighted > 0) {
                                     const highlightValue = hundredPercent
@@ -3751,6 +3785,7 @@ Rectangle {
                                 const y = padTop + plotH - plotH * (cumulative + value) / scaleValue
                                 ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
                                 ctx.fillRect(x, y, barW, segmentHeight)
+                                root.noteMark(barW, segmentHeight)
                                 const highlighted = root.highlightedSegmentValue(values[i].label, segments[j].label)
                                 if (highlighted !== null && highlighted > 0) {
                                     const highlightValue = hundredPercent
@@ -3814,6 +3849,7 @@ Rectangle {
                             for (let i = 0; i < linePoints.length; ++i) {
                                 const y = padTop + plotH - plotH * (zeroFrac + linePoints[i].value / maxValue)
                                 if (i === 0) ctx.moveTo(linePoints[i].x, y); else ctx.lineTo(linePoints[i].x, y)
+                                if (i > 0) root.noteMark(1, 1)
                             }
                             ctx.stroke()
                             for (let i = 0; i < linePoints.length; ++i) {
@@ -3821,6 +3857,7 @@ Rectangle {
                                 const y = padTop + plotH - plotH * (zeroFrac + point.value / maxValue)
                                 ctx.fillStyle = hasHighlights ? "#b8c2cc" : "#C65911"
                                 ctx.beginPath(); ctx.arc(point.x, y, 3.5, 0, Math.PI * 2); ctx.fill()
+                                root.noteMark(7, 7)
                                 const selectedValue = root.highlightedLineValue(point.label)
                                 if (selectedValue !== null) {
                                     const selectedY = padTop + plotH - plotH * (zeroFrac + selectedValue / maxValue)
@@ -3845,6 +3882,7 @@ Rectangle {
                         const x = padLeft + plotW * (i + 0.5) / values.length
                         const y = padTop + plotH - plotH * (zeroFrac + (Number(values[i].value) || 0) / maxValue)
                         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
+                        if (i > 0) root.noteMark(1, 1)
                     }
                     ctx.stroke()
                     ctx.fillStyle = hasHighlights ? "#b8c2cc" : color
@@ -3854,6 +3892,7 @@ Rectangle {
                         if (plotW / values.length >= root.lineMarkerMinStep) {
                             ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill()
                             root.lastLineMarkerCount += 1
+                            root.noteMark(6, 6)
                         }
                         root.markPickedPoint(ctx, values[i].label, x, y)
                         if (root.showDataLabels) {
@@ -3897,6 +3936,7 @@ Rectangle {
                         const barBaseX = padLeft + plotW * zeroFrac
                         ctx.fillStyle = hasHighlights ? "#d4dce3" : root.seriesColor
                         ctx.fillRect(Math.min(barBaseX, barBaseX + barW), y, Math.abs(barW), barH)
+                        root.noteMark(barW, barH)
                         const selectedValue = root.highlightedValue(values[i].label)
                         if (selectedValue !== null) {
                             ctx.fillStyle = color
@@ -3959,6 +3999,7 @@ Rectangle {
                     ctx.fillStyle = hasHighlights ? "#d4dce3" : color
                     ctx.globalAlpha = hasHighlights ? 0.8 : 0.24
                     ctx.fill()
+                    root.noteBand(points, null, areaBaseY)
                     ctx.globalAlpha = 1
 
                     ctx.beginPath()
@@ -3973,6 +4014,7 @@ Rectangle {
                         ctx.fillStyle = root.highlightedValue(values[i].label) !== null ? color
                                 : (hasHighlights ? "#b8c2cc" : color)
                         ctx.beginPath(); ctx.arc(points[i].x, points[i].y, 3, 0, Math.PI * 2); ctx.fill()
+                        root.noteMark(6, 6)
                         if (root.showDataLabels) {
                             ctx.fillStyle = root.dataLabelColor
                             ctx.font = "10px sans-serif"
@@ -4018,6 +4060,7 @@ Rectangle {
                                 if (!segments[j].empty) {
                                     ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
                                     ctx.fillRect(segmentX, segmentTop, subBarW, Math.abs(segmentH))
+                                    root.noteMark(subBarW, segmentH)
                                     const selectedSegment = root.highlightedSegmentValue(values[i].label, segments[j].label)
                                     if (selectedSegment !== null) {
                                         const selectedH = plotH * Math.min(Math.max(0, selectedSegment), segmentValue) / maxValue
@@ -4046,6 +4089,7 @@ Rectangle {
                         const x = padLeft + i * step + (step - barW) / 2
                         ctx.fillStyle = hasHighlights ? "#d4dce3" : root.seriesColor
                         ctx.fillRect(x, Math.min(barBaseY, barBaseY - barH), barW, Math.abs(barH))
+                        root.noteMark(barW, barH)
                         if (root.chartType === "column")
                             barRects.push({ label: String(values[i].label), x: x, y: Math.min(barBaseY, barBaseY - barH), w: barW, h: Math.abs(barH) })
                         const selectedValue = root.highlightedValue(values[i].label)
@@ -4119,6 +4163,7 @@ Rectangle {
                         for (let i = 0; i < linePoints.length; ++i) {
                             const y = lineY(linePoints[i].value)
                             if (i === 0) ctx.moveTo(linePoints[i].x, y); else ctx.lineTo(linePoints[i].x, y)
+                            if (i > 0) root.noteMark(1, 1)
                         }
                         ctx.stroke()
                         for (let i = 0; i < linePoints.length; ++i) {
@@ -4127,6 +4172,7 @@ Rectangle {
                             drawnPoints.push({ label: String(point.label), value: point.value, x: point.x, y: y })
                             ctx.fillStyle = hasHighlights ? "#b8c2cc" : "#C65911"
                             ctx.beginPath(); ctx.arc(point.x, y, 3.5, 0, Math.PI * 2); ctx.fill()
+                            root.noteMark(7, 7)
                             const selectedValue = root.highlightedLineValue(point.label)
                             if (selectedValue !== null) {
                                 const selectedY = lineY(selectedValue)

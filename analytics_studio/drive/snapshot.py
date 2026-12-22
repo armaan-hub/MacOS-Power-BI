@@ -352,6 +352,8 @@ class _Builder:
                 clipped = {"needed_px": full.width(), "available_px": shown.width(), "visible_px": shown.width(),
                            "truncated": False, "cut_by_ancestor": True}
         node["clipped"] = clipped
+        if class_name.startswith("ChartCard"):  # UX12.1: the data marks of the last paint (tools/chart_sweep.py)
+            node["marks"] = qml_prop(item, "lastMarkCount", 0)
         if item.objectName().startswith("chartCanvas_"):
             self._chart_geometry(item, node)
         colour = None
@@ -570,6 +572,8 @@ def render_text(nodes: list[dict[str, Any]]) -> str:
             parts.append("icon")
         elif node.get("icon") is False:
             parts.append("NO-ICON")
+        if node.get("marks") is not None:
+            parts.append(f"marks={node['marks']}")
         if node.get("plot"):
             parts.append("plot=@{},{} {}x{}".format(*node["plot"]))
         for bar in node.get("bars", []):
