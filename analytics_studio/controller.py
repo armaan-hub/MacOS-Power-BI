@@ -3792,7 +3792,7 @@ class StudioController(QObject):
             panel = self._small_multiples_column(visual, bound_table_id)
             if panel and panel not in group_columns:
                 group_columns.append(panel)
-        date_grain = "auto"
+        date_grain = "day" if levels else "auto"  # a date in a field hierarchy is grouped day by day
         if levels and levels[0]["part"] is not None:
             date_grain = "parts:" + "".join(levels[i]["part"][0] for i in drill_at)
         groups = tuple(
