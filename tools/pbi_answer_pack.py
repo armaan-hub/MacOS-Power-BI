@@ -360,6 +360,11 @@ in
     "OI-137": _ui("sales.csv", [_load("sales.csv"), "Region slicer on page 1; copy it and paste on page 2.", "Open View > Sync slicers; tick Visible on a third page."],
                   "The prompt shown on paste (text, default button), pane wording, whether Visible also ticks Sync.",
                   "paste gives unsynced slicer; tests/test_ux9_sync_slicers.py."),
+    "OI-150": _ui("sales.csv", [_load("sales.csv"), "Clustered column chart: X-axis Region, Y-axis Sum of Amount. Visual header, More options, Export data: save the CSV.",
+                                "Add a second chart and click one bar of the first; do the same with a line chart, a pie and a donut."],
+                  "The CSV text (header names, number form, any extra lines) and the export options offered; a screenshot of the clicked chart "
+                  "(what is marked, what is dimmed).",
+                  "Export data file layout and the outline of the picked bar; tests/test_ux10_report_canvas.py."),
 }
 
 

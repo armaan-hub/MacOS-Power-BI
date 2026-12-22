@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import os
+import shutil
 import sys
 import tempfile
 from collections import defaultdict
@@ -29,6 +30,7 @@ from analytics_studio.file_import import parse_file
 
 PNG_DIR = Path(os.environ.get("UX10_2_PNG_DIR") or Path(tempfile.gettempdir()) / "ux10_2_png")
 # 60 regions, so a chart has more rows than the 50 a table visual shows; one name starts with "="
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 MANY = [(f"R{i:02d}" if i else "=R00", ("Gadget", "Widget")[i % 2], i + 1) for i in range(60)]
 
 
@@ -277,3 +279,18 @@ def test_b6_bar_rectangles_are_one_per_bar_also_for_equal_labels(tmp_path: Path)
         assert [r["label"] for r in rects] == ["Same", "Same"] and rects[0]["x"] < rects[1]["x"]
     finally:
         win.close()
+
+
+# ---- old projects: a file written by fix37 code opens with the same values and visuals ----------------------------------------
+def test_an_old_project_from_fix37_opens_with_the_same_values_and_visuals(tmp_path: Path) -> None:
+    for name in ("ux102_old_project.npa", "ux102_old_source.csv"):
+        shutil.copy(FIXTURES / name, tmp_path / name)
+    controller = StudioController(ux6._app(), QSettings(str(tmp_path / "u.ini"), QSettings.Format.IniFormat))
+    assert controller.open_project_path(tmp_path / "ux102_old_project.npa"), controller.statusMessage
+    controller.setCurrentView("Report")
+    visuals = controller._active_page()["visuals"]
+    assert [(v["type"], v["title"], v["x"], v["y"]) for v in visuals] == [
+        ("column", "by region", 20, 20), ("pie", "pie by region", 470, 20), ("slicer", "Product slicer", 20, 340)]
+    want = {region: sales for region, product, sales in FEW if product == "Gadget"}  # the saved slicer choice
+    for title in ("by region", "pie by region"):
+        assert {row["label"]: row["value"] for row in controller.visualSeries(title)} == want
