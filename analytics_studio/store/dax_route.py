@@ -28,12 +28,13 @@ from typing import Any, Mapping, Sequence
 from analytics_studio import dax_dates
 from analytics_studio.large_table_error import LargeTableError
 from analytics_studio.measures import MeasureError, parse_expression
-from analytics_studio.store import dax_sql, dax_whitelist, star
+from analytics_studio.store import dax_sql, dax_whitelist, pq_plan, star
 from analytics_studio.store.base import StoreBusyError, StoreError
 from analytics_studio.store.dax_sql import (
     ColumnMeta,
     Refusal,
     column_decimal_meta,
+    RowCondition,
     plan_group_by,
     plan_measure,
 )
@@ -1312,6 +1313,118 @@ def _clause_predicates(
     return _filter_refusal(column, label, f"a {_plain(column_type)} column cannot be filtered yet")
 
 
+def _filter_value(value: Any) -> tuple[str, str]:
+    """(kind, text) of a saved filter value; kind is plain, number, blank or bad (date and yes/no tokens are plain)."""
+    kind, text = _decode_value(value)
+    if kind != "other":
+        return kind, text
+    payload = value[len(_TOKEN_PREFIX) + len("value:"):]
+    decoded = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    return "plain", decoded[1]
+
+
+_ROW_SYMBOLS = {**_NUMBER_OPERATORS, "not_equals": "<>"}
+_ROW_TEXT_OPERATORS = ("contains", "does_not_contain", "begins_with", "does_not_begin_with", "ends_with",
+                       "does_not_end_with")
+
+
+def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str | None:
+    """SQL that keeps the rows the in-memory REPORT filter keeps (case-sensitive; a blank cell never matches a number
+    or date comparison), or None when this large table cannot say it."""
+    operator = str(clause.get("operator", ""))
+    cell = f"CAST({pq_plan.quote_identifier(column)} AS VARCHAR)"
+    blank = f"({cell} IS NULL OR {cell} = '')"
+    if operator in ("is_blank", "is_not_blank"):
+        return pq_plan._filter_condition(cell, operator, None)
+    number = column_type in ("whole_number", "decimal_number")
+    if not (number or column_type in ("date", "text", "boolean")):
+        return None
+    multi = operator in ("is_any_of", "is_none_of")
+    raw = clause.get("values") if multi else [clause.get("value")]
+    if not isinstance(raw, list) or not raw:
+        return None
+    literals: list[str] = []
+    blanks: list[str] = []
+    for item in raw:
+        kind, text = _filter_value(item)
+        if kind == "bad":
+            return None
+        if kind == "blank" or (multi and text == ""):
+            token = str(item)[len(_TOKEN_PREFIX):] if str(item).startswith(_TOKEN_PREFIX) else ""
+            blanks.append(f"{cell} IS NULL" if token == "null" else f"{cell} = ''" if token == "empty" else blank)
+            continue
+        if number:
+            try:
+                value = Decimal(text.strip())
+                literal = pq_plan._decimal_literal(value) if value.is_finite() else None
+            except Exception:
+                literal = None
+            literal = None if literal is None else f"CAST('{literal}' AS DECIMAL(38,18))"
+        elif column_type == "date":
+            try:
+                literal = f"DATE '{date.fromisoformat(text).isoformat()}'"
+            except ValueError:
+                literal = None
+        else:
+            literal = pq_plan._text_literal(text.lower() if column_type == "boolean" else text)
+        if literal is None:
+            return None
+        literals.append(literal)
+    if number:
+        typed = f"TRY_CAST(trim({cell}) AS DECIMAL(38,18))"
+    elif column_type == "date":
+        typed = f"TRY_CAST({cell} AS DATE)"
+    else:
+        typed = f"lower({cell})" if column_type == "boolean" else cell
+    if multi or operator == "equals":
+        parts = blanks + ([f"{typed} IN ({', '.join(literals)})"] if literals else [])
+        chosen = f"COALESCE({' OR '.join(parts)}, FALSE)"
+        return f"NOT {chosen}" if operator == "is_none_of" else chosen
+    if operator == "not_equals" and blanks:
+        return f"NOT COALESCE({blanks[0]}, FALSE)"
+    if blanks or not literals:
+        return None
+    if operator == "not_equals" and column_type in ("text", "boolean"):
+        return f"({typed} IS NULL OR {typed} <> {literals[0]})"
+    if column_type in ("text", "boolean"):
+        if operator not in _ROW_TEXT_OPERATORS:
+            return None
+        return f"({cell} IS NOT NULL AND {pq_plan._filter_condition(cell, operator, literals[0])})"
+    symbol = _ROW_SYMBOLS.get(operator)
+    return None if symbol is None else f"COALESCE({typed} {symbol} {literals[0]}, FALSE)"
+
+
+def _row_condition(
+    table: str, column: str, column_type: str, clauses: Sequence[Mapping[str, Any]], logic: str
+) -> RowCondition | None:
+    parts = [_row_clause(column, column_type, clause) for clause in clauses]
+    if any(part is None for part in parts):
+        return None
+    joined = (" OR " if logic == "or" else " AND ").join(f"({part})" for part in parts)
+    return RowCondition(table, column, joined)
+
+
+def _dax_filter(
+    table_name: str, actual: str, column_types: dict[str, str], clauses: Sequence[Mapping[str, Any]], logic: str,
+    label: str, kind: str, column: str,
+) -> list[str] | RouteRefusal:
+    if len(clauses) > 1 and logic != "and":
+        return _filter_refusal(column, label, "two conditions joined by OR are not available")
+    predicates: list[str] = []
+    for clause in clauses:
+        built = _clause_predicates(table_name, actual, column_types[actual], clause)
+        if isinstance(built, RouteRefusal):
+            return built
+        predicates.extend(built)
+    decision = dax_whitelist.classify_filter_context(
+        predicates, home_table=table_name, tables={table_name: column_types}, source_kind=kind,
+    )
+    if not decision.allowed:
+        reason = "; ".join(decision.reasons)
+        return RouteRefusal(message_for_reason(f"The filter on {column} ({label})", reason), reason, CODE_WHITELIST)
+    return predicates
+
+
 def route_filter_context(
     project: Mapping[str, Any] | RouteSnapshot,
     filters: Sequence[Mapping[str, Any]],
@@ -1352,24 +1465,17 @@ def route_filter_context(
         clauses = item.get("clauses")
         if not isinstance(clauses, list) or not clauses or not all(isinstance(c, Mapping) for c in clauses):
             return _filter_refusal(column, "filter", "the filter has no condition")
-        label = " and ".join(_operator_label(str(c.get("operator", ""))) for c in clauses)
-        if len(clauses) > 1 and str(item.get("logic", "and")) != "and":
-            return _filter_refusal(column, label, "two conditions joined by OR are not available")
-        predicates: list[str] = []
-        for clause in clauses:
-            built = _clause_predicates(table_name, actual, column_types[actual], clause)
-            if isinstance(built, RouteRefusal):
+        logic = str(item.get("logic", "and"))
+        label = (" or " if logic == "or" else " and ").join(_operator_label(str(c.get("operator", ""))) for c in clauses)
+        built = _dax_filter(table_name, actual, column_types, clauses, logic, label, kind, column)
+        if isinstance(built, RouteRefusal):
+            # UX11.5: a filter only chooses rows, before any measure runs: what DAX cannot say is a row condition
+            row = _row_condition(table_name, actual, column_types[actual], clauses, logic)
+            if row is None:
                 return built
-            predicates.extend(built)
-        decision = dax_whitelist.classify_filter_context(
-            predicates, home_table=table_name, tables={table_name: column_types}, source_kind=kind,
-        )
-        if not decision.allowed:
-            reason = "; ".join(decision.reasons)
-            return RouteRefusal(
-                message_for_reason(f"The filter on {column} ({label})", reason), reason, CODE_WHITELIST
-            )
-        out.extend(predicates)
+            out.append(row)
+            continue
+        out.extend(built)
     return tuple(out)
 
 

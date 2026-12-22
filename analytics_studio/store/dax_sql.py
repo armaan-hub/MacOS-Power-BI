@@ -1512,6 +1512,22 @@ def _flatten_measure(
     return node, []
 
 
+class RowCondition(str):
+    """UX11.5: a report filter that only chooses rows, carried beside the DAX predicates of a filter context."""
+
+    table: str
+    column: str
+    sql: str
+
+    def __new__(cls, table: str, column: str, sql: str) -> "RowCondition":
+        made = super().__new__(cls, f"row condition: {sql}")
+        made.table, made.column, made.sql = table, column, sql
+        return made
+
+    def __getnewargs__(self) -> tuple[str, str, str]:
+        return (self.table, self.column, self.sql)
+
+
 def own_predicate_columns(predicates: tuple[Any, ...], planner: Any) -> list[tuple[str, str]]:
     """(table, column) case-folded of EVERY column the measure's own predicates touch, at any depth (NOT, ||, IN).
 
@@ -1610,10 +1626,27 @@ def _plan_parts(
         )
         if clear_problems:
             return Refusal(clear_problems[0])
-        original_context = tuple(filter_context)
         planner = _Planner(home_table, tables, column_meta, overrides)
         predicate_nodes = list(predicates)
         own_columns = own_predicate_columns(tuple(predicates), planner)
+        row_parts = [item for item in filter_context if isinstance(item, RowCondition)]
+        filter_context = tuple(item for item in filter_context if not isinstance(item, RowCondition))
+        for row in row_parts:
+            if (row.table.casefold(), row.column.casefold()) in own_columns or any(
+                    kind == "all" or col == row.column.casefold() for kind, col in clears):
+                return Refusal(f"the formula filters or clears {row.column}, which this filter also uses")
+        # a slicer on the field the chart is grouped by only chooses rows too (not when the formula uses the column)
+        blocked = {(t.casefold(), c.casefold()) for t, c in blocked_columns} - set(own_columns)
+        on_group: list[Any] = []
+        kept: list[str] = []
+        for text in filter_context:
+            found = own_predicate_columns((parse_expression(text),), planner) if text.strip() else []
+            if found and set(found) <= blocked and not clears:
+                on_group.append(parse_expression(text))
+            else:
+                kept.append(text)
+        filter_context = tuple(kept)
+        original_context = tuple(filter_context)
         # Validate the ORIGINAL filter context first, so a slicer the whitelist refuses is refused even when ALL clears it.
         # Own-column blocking is not applied here: a slicer on a column the clear drops is legal; the post-clear check
         # below still blocks the own-column slicers that survive.
@@ -1654,8 +1687,8 @@ def _plan_parts(
             mix = None
         if mix:
             return Refusal(mix)
-        where_parts: list[str] = []
-        for predicate in predicate_nodes:
+        where_parts: list[str] = [f"({row.sql})" for row in row_parts]
+        for predicate in [*predicate_nodes, *on_group]:
             sql = planner.predicate(predicate)
             if isinstance(sql, Refusal):
                 return sql

@@ -4418,16 +4418,7 @@ class StudioController(QObject):
         }], candidates=self._loaded_candidates)
         if isinstance(checked, route.RouteRefusal):
             return checked.message
-        for target in visuals:
-            if target is source or self._visual_interaction_mode(source, target) == "none":
-                continue
-            other = self._store_category_binding(target)
-            if other is not None and other[1].casefold() == binding[1].casefold():
-                return (
-                    f"A slicer on {binding[1]} cannot be used with a visual grouped by the same column "
-                    "on a large table yet."
-                )
-        return ""
+        return ""  # UX11.5: a selection only chooses rows, also on the field a chart is grouped by
 
     def _validate_store_measures(self, candidate_measures: list[dict[str, Any]], names: list[str]) -> None:
         """Raise MeasureError(message) when the large table cannot compute one of `names` (checked with the candidates)."""

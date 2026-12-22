@@ -1,0 +1,130 @@
+"""UX11.5: report filters as row conditions on a large table. Expected values: the in-memory report filter rule."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import duckdb
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+
+import store_sweep as sweep  # noqa: E402
+
+from analytics_studio import controller as memory_rules  # noqa: E402
+from analytics_studio.store import dax_route  # noqa: E402
+
+CELLS = {
+    "text": ["North", "north", "NORTH east", "South", None, "", "a'b;c", "x"],
+    "whole_number": ["1", "-5", "0", "10", None, "", "7", "-5"],
+    "decimal_number": ["1.5", "-2.25", "0", "500.01", None, "", "500", "1.50"],
+    "date": ["2024-01-05", "2024-07-01", "2023-12-31", None, "", "2025-02-28", "2024-07-02", "2024-01-05"],
+    "boolean": ["True", "false", "TRUE", None, "", "False", "true", "False"],
+}
+VALUES = {
+    "text": ["North", "a'b;c", "th", "x'; DROP TABLE t; --"], "whole_number": ["-5", "0", "7"],
+    "decimal_number": ["1.5", "500", "-2.25"], "date": ["2024-07-01", "2024-01-05"], "boolean": ["True", "False"],
+}
+ORDERED = ["equals", "not_equals", "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal",
+           "is_blank", "is_not_blank", "is_any_of", "is_none_of"]
+OPERATORS = {
+    "text": ["equals", "not_equals", "contains", "does_not_contain", "begins_with", "does_not_begin_with",
+             "ends_with", "does_not_end_with", "is_blank", "is_not_blank", "is_any_of", "is_none_of"],
+    "whole_number": ORDERED, "decimal_number": ORDERED, "date": ORDERED,
+    "boolean": ["equals", "not_equals", "is_blank", "is_not_blank", "is_any_of", "is_none_of"],
+}
+
+
+@pytest.mark.parametrize("column_type", list(CELLS))
+def test_row_condition_keeps_the_rows_the_memory_filter_keeps(column_type):
+    con = duckdb.connect()
+    con.execute("create table t(v varchar, i int)")
+    for index, cell in enumerate(CELLS[column_type]):
+        con.execute("insert into t values (?, ?)", [cell, index])
+    fold = (lambda x: x.lower() if x else x) if column_type == "boolean" else (lambda x: x)
+    for operator in OPERATORS[column_type]:
+        for value in VALUES[column_type]:
+            clause = {"operator": operator, "value": value}
+            if operator in ("is_any_of", "is_none_of"):
+                clause = {"operator": operator, "values": [value, VALUES[column_type][0]]}
+            sql = dax_route._row_clause("v", column_type, clause)
+            if sql is None:
+                continue
+            rule = dict(clause)
+            if "value" in rule:
+                rule["value"] = fold(rule["value"])
+            else:
+                rule["values"] = [fold(v) for v in rule["values"]]
+            compiled = memory_rules._compile_report_filter(
+                {"clauses": [rule], "logic": "and"}, column_type, None, None)
+            raw_fold = fold if operator in ("equals", "not_equals", "is_any_of", "is_none_of") else (lambda x: x)
+            want = [i for i, cell in enumerate(CELLS[column_type])
+                    if memory_rules._report_filter_matches(raw_fold(cell), compiled, column_type)]
+            got = [i for i, in con.execute(f"select i from t where {sql} order by i").fetchall()]
+            assert got == want, (operator, value, sql)
+
+
+@pytest.fixture(scope="module")
+def pair(tmp_path_factory: pytest.TempPathFactory):
+    data = sweep.rows()
+    return (data, *sweep.build_controllers(tmp_path_factory.mktemp("ux115"), data))
+
+
+def chart(pair, rule, x="Product"):
+    """(memory, store) rows of a column chart of Amount after `rule(controller)`."""
+    _data, app, memory, store = pair
+    out = []
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, "column", [("X-axis", x), ("Y-axis", "Amount")])
+        rule(controller)
+        out.append(sweep.settle(app, controller, lambda c: c.visualSeries("v")))
+    return out
+
+
+def page_rule(column, *clauses, logic="and"):
+    def apply(controller):
+        controller._active_page()["filters"] = [{
+            "table_id": controller._active_model_table_id(), "column": column, "logic": logic,
+            "clauses": [{"operator": op, "value": value} for op, value in clauses],
+        }]
+        controller._report_filter_context_cache.clear()
+        controller._refresh_report()
+    return apply
+
+
+@pytest.mark.parametrize("rule", [
+    page_rule("Region", ("not_equals", "East")),
+    page_rule("Region", ("contains", "th")),
+    page_rule("Region", ("is_blank", "")),
+    page_rule("Region", ("equals", "East"), ("equals", "West"), logic="or"),
+    page_rule("Qty", ("is_blank", "")),
+    page_rule("Amount", ("greater_than", "500")),
+    page_rule("Date", ("greater_than_or_equal", "2023-07-01"), ("less_than", "2024-07-01")),
+    page_rule("Region", ("equals", "x'; DROP TABLE sales; --"), ("contains", "th"), logic="or"),
+], ids=["is_not", "contains", "blank_text", "or", "blank_number", "decimal", "date", "quote"])
+def test_page_filter_matches_memory(pair, rule):
+    want, got = chart(pair, rule)
+    assert want and got == want
+
+
+def test_slicer_on_the_field_the_chart_is_grouped_by(pair):
+    def own(controller):
+        sweep.add(controller, "slicer", [("Fields", "Region")], title="s")
+        controller.toggle_cross_filter("s", "East")
+
+    want, got = chart(pair, own, x="Region")
+    assert got == want and [row["label"] for row in got] == ["East"]
+
+
+def test_a_formula_that_clears_the_column_is_still_refused(pair):
+    _data, app, _memory, store = pair
+    sweep.reset(store)
+    store.create_measure("All regions", "CALCULATE(SUM(sales[Amount]), ALL(sales[Region]))")
+    sweep.add(store, "column", [("X-axis", "Product"), ("Y-axis", "__dax_measure__:All regions")])
+    page_rule("Region", ("contains", "th"))(store)
+    assert sweep.settle(app, store, lambda c: c.visualSeries("v")) == []
+    assert "cannot be computed" in store.statusMessage
