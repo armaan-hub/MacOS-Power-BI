@@ -1,0 +1,487 @@
+"""Store sweep (UX11.1): the same visual on the same rows through both table paths, in process, offscreen, no window.
+
+    PYTHONPATH=. python3 tools/store_sweep.py --out <dir> [--only id,id]
+
+One seeded table of 5,000 rows is loaded twice through the real import paths: in memory, and into the large-table store (the
+row limit of file_import is lowered inside this process for that one import). Each case sets the same visual in both
+controllers, waits until storeCalculating is 0 and reads the getter QML reads. Verdict per case:
+SAME (labels, order, numbers to 1e-9 relative, formatted text), REFUSED (empty plus a sentence; kept), DIFFERS (first
+difference; an empty result with no sentence is "silent"), CRASH. For some cases the numbers are also computed in plain Python:
+an in-memory answer that disagrees gets its own REFERENCE-WRONG row (plain Python decides).
+Last line: `STORE SWEEP: SAME a, REFUSED r, DIFFERS s, CRASH k of n, out <dir>`; <out>/report.json; exit 1 only on a CRASH."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import os
+import random
+import sys
+import tempfile
+import time
+import traceback
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any, Callable
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+ROWS = 5_000
+HEADERS = ["Date", "Region", "Product", "Channel", "City", "Lat", "Long", "Qty", "Price", "Amount", "Flag"]
+REGIONS = ["North", "South", "East", "West", "Central"]
+PRODUCTS = [f"Item {chr(65 + i)}" for i in range(12)]
+CHANNELS = ["Online", "Retail", "Partner"]
+CITIES = [("Ashport", "51.50", "-0.12"), ("Brookmere", "48.85", "2.35"), ("Cliffden", "40.42", "-3.70"), ("Dunmore", "41.90", "12.50"),
+          ("Elmcross", "52.52", "13.40"), ("Fairholt", "59.33", "18.07"), ("Glenrock", "55.75", "37.62"), ("Hillford", "30.04", "31.24")]
+MEASURE = "__dax_measure__:Total"
+LIMIT_S = 120.0
+
+
+def rows() -> list[list[str]]:
+    rng = random.Random(1101)
+    days = [(date(2023, 1, 1) + timedelta(days=i)).isoformat() for i in range(731)]
+    out = []
+    for _ in range(ROWS):
+        city, lat, long = rng.choice(CITIES)
+        region = "" if rng.random() < 0.03 else rng.choice(REGIONS)
+        qty = "" if rng.random() < 0.04 else str(rng.randint(1, 9))
+        price = rng.randint(100, 99_900)
+        amount = price * (int(qty) if qty else 1)
+        out.append([rng.choice(days), region, rng.choice(PRODUCTS), rng.choice(CHANNELS), city, lat, long, qty,
+                    f"{price / 100:.2f}", f"{amount / 100:.2f}", rng.choice(["TRUE", "FALSE"])])
+    return out
+
+
+# ------------------------------------------------------------------ the two controllers
+def build_controllers(work: Path, data: list[list[str]]):
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from analytics_studio import file_import
+    from analytics_studio.controller import StudioController
+
+    app = QApplication.instance() or QApplication(["store sweep"])
+    path = work / "sales.csv"
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(HEADERS)
+        writer.writerows(data)
+
+    def fresh(name: str):
+        controller = StudioController()
+        folder = work / name
+        folder.mkdir()
+        controller._effective_app_data_dir = lambda: str(folder)  # type: ignore[method-assign]
+        return controller
+
+    memory = fresh("memory")
+    errors: list[str] = []
+    with patch.object(QMessageBox, "critical", lambda *args: errors.append(str(args[2]))):
+        assert memory._commit_import(path, file_import.parse_file(path)), errors
+
+    class LargeDialog:  # the Load button of the large-file preview
+        def __init__(self, source, **_kwargs: Any) -> None:
+            self.candidate = None
+            self.selected_action = "load"
+            self.large_request = {"path": str(Path(source).resolve()), "kind": "csv",
+                                  "options": {"delimiter": ",", "has_header": True}, "limit_kind": "rows"}
+
+        def exec(self) -> int:
+            return 1
+
+    store = fresh("store")
+    with patch.object(file_import, "MAX_DATA_ROWS", 500), \
+            patch("analytics_studio.import_preview_dialog.FileImportPreviewDialog", new=LargeDialog), \
+            patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes), \
+            patch.object(StudioController, "_run_store_summary_dialog", lambda self, candidate: None):
+        assert store._import_file_path(path) is True
+        deadline = time.monotonic() + LIMIT_S
+        while store._large_import_job is not None:
+            assert time.monotonic() < deadline, "the large import did not end"
+            app.processEvents()
+            time.sleep(0.01)
+    assert store._store_tables_loaded() and not memory._store_tables_loaded()
+    for controller in (memory, store):
+        controller.setActivePage(0)
+        controller.create_measure("Total", "SUM(sales[Amount])")
+        assert any(m["name"] == "Total" for m in controller._project["model"].get("measures", [])), controller.statusMessage
+    return app, memory, store
+
+
+# ------------------------------------------------------------------ one visual, one getter
+def add(c, vtype: str, wells: list[tuple[str, str]], title: str = "v", agg: dict | None = None,
+        props: dict | None = None) -> None:
+    c.add_visual(vtype, title, 20, 20, 600, 400)
+    for well, field in wells:
+        c.selectVisual(title)
+        c.add_field_to_well(well, field)
+    for (well, field), how in (agg or {}).items():
+        c.selectVisual(title)
+        c.set_field_aggregation(well, field, how)
+    for key, value in (props or {}).items():
+        c.selectVisual(title)
+        c.set_visual_property(key, value)
+    c.selectVisual(title)
+
+
+def reset(c) -> None:
+    pages = c._project["report"]["pages"]
+    del pages[1:]
+    c.setActivePage(0)
+    page = c._active_page()
+    for key in ("visuals", "filters", "visual_filters"):
+        page[key] = []
+    c._cross_filters.clear()
+    c._cross_filter_sources.clear()
+    c.selectVisual("")
+    c._reset_silent_refusal_notice()
+    c._set_status("")
+    c._refresh_report()
+
+
+def settle(app, c, read: Callable[[Any], Any]) -> Any:
+    """Read the getter as QML does: again each time the large-table requests end, until nothing is running."""
+    deadline = time.monotonic() + LIMIT_S
+    while True:
+        result = read(c)
+        app.processEvents()
+        if not c.storeCalculating:
+            app.processEvents()
+            result = read(c)
+            if not c.storeCalculating:
+                return result
+        while c.storeCalculating:
+            assert time.monotonic() < deadline, "storeCalculating did not reach 0"
+            app.processEvents()
+            time.sleep(0.01)
+
+
+def is_empty(result: Any) -> bool:
+    if isinstance(result, list):
+        return all(is_empty(item) for item in result) if result and isinstance(result[0], (list, dict)) and not result[0] else not result
+    if isinstance(result, dict):
+        if result.get("has_value") is False:
+            return True
+        if result.get("has_value") is True:
+            return False
+        if "ok" in result:
+            return not result["ok"]
+        for key in ("rows", "panels", "points", "series", "tiles"):
+            if result.get(key):
+                return False
+        return result.get("value") in (None, "", "Add a field", "No data") and not result.get("has_data")
+    return result in (None, "")
+
+
+def sentence(c, title: str, result: Any) -> str:
+    """The words the app says for an empty result: in the data, in the visual, or on the status line."""
+    found: list[str] = []
+    if isinstance(result, dict):
+        found += [str(result.get(key) or "") for key in ("message", "error")]
+    if isinstance(result, list):
+        found += [str(item.get("message") or "") for item in result if isinstance(item, dict)]
+    found += [c.visualErrorMessage(title), c._store_visual_message(title), c.statusMessage]
+    words = ("large", "cannot", "not available", "not supported", "yet", "could not", "not possible")
+    return next((text for text in found if text and any(word in text.casefold() for word in words)), "")
+
+
+def first_difference(want: Any, got: Any, where: str = "") -> str:
+    if isinstance(want, bool) or isinstance(got, bool):
+        return "" if want == got else f"{where}: memory {want!r}, store {got!r}"
+    if isinstance(want, (int, float)) and isinstance(got, (int, float)):
+        same = math.isclose(want, got, rel_tol=1e-9, abs_tol=1e-9) or (math.isnan(want) and math.isnan(got))
+        return "" if same else f"{where}: memory {want!r}, store {got!r}"
+    if isinstance(want, dict) and isinstance(got, dict):
+        for key in sorted(set(want) | set(got), key=str):
+            if key not in want or key not in got:
+                return f"{where}.{key}: only in {'memory' if key in want else 'store'} ({want.get(key, got.get(key))!r})"
+            found = first_difference(want[key], got[key], f"{where}.{key}")
+            if found:
+                return found
+        return ""
+    if isinstance(want, (list, tuple)) and isinstance(got, (list, tuple)):
+        for index, (a, b) in enumerate(zip(want, got)):
+            found = first_difference(a, b, f"{where}[{index}]")
+            if found:
+                return found
+        return "" if len(want) == len(got) else f"{where}: memory {len(want)} items, store {len(got)}"
+    return "" if want == got else f"{where}: memory {want!r}, store {got!r}"
+
+
+# ------------------------------------------------------------------ cases
+def series(title: str = "v") -> Callable:
+    return lambda c: c.visualSeries(title)
+
+
+GETTERS = {"card": "visualCardData", "multiRowCard": "visualCardData", "table": "visualTableData", "matrix": "visualMatrixData",
+           "scatter": "visualScatterData", "map": "visualMapData", "kpi": "visualKpiData", "gauge": "visualGaugeData"}
+
+
+def getter(vtype: str, title: str = "v") -> Callable:
+    name = GETTERS.get(vtype, "visualSeries")
+
+    def read(c):
+        result = getattr(c, name)(title)
+        if vtype == "table":
+            return {"data": result, "rows": result.get("rows"), "totals": c.visualTableTotals(title),
+                    "message": result.get("error", "")}
+        if vtype.startswith("line") and vtype != "line":
+            return {"rows": result, "line": c.visualLineSeries(title)}
+        return result
+
+    return read
+
+
+def toggle(title: str, label: str) -> Callable:
+    return lambda c: c.toggle_cross_filter(title, label)
+
+
+def page_rule(column: str, operator: str, value: str = "", second: str = "", second_value: str = "", logic: str = "and") -> Callable:
+    return lambda c: c.addPageFilterRule(c._active_model_table_id(), column, operator, value, second, second_value, logic)
+
+
+def drill(*actions: str, click: str = "") -> Callable:
+    def run(c):
+        c.selectVisual("v")
+        if click:
+            c.setDrillMode(True)
+            c.toggle_cross_filter("v", click)
+        for action in actions:
+            c.selectVisual("v")
+            getattr(c, action)()
+
+    return run
+
+
+def cases() -> list[tuple[str, Callable, Callable, str]]:
+    """(id, set up, read, title of the visual whose sentence explains an empty result)."""
+    out: list[tuple[str, Callable, Callable, str]] = []
+
+    def case(cid: str, vtype: str, wells, *, agg=None, props=None, then: Callable | None = None, read=None, title="v") -> None:
+        def setup(c):
+            add(c, vtype, wells, agg=agg, props=props)
+            if then:
+                then(c)
+
+        out.append((cid, setup, read or getter(vtype), title))
+
+    xy = [("X-axis", "Region"), ("Y-axis", "Amount")]
+    combo = [("X-axis", "Region"), ("Column Y-axis", "Amount"), ("Line Y-axis", "Qty")]
+    for vtype in ("column", "bar", "line", "area", "funnel", "stackedBar", "stackedColumn", "bar100", "column100", "stackedArea",
+                  "area100", "ribbon", "waterfall", "treemap"):
+        case(f"type_{vtype}", vtype, xy)
+    for vtype in ("pie", "donut"):
+        case(f"type_{vtype}", vtype, [("Legend", "Region"), ("Y-axis", "Amount")])
+    case("type_lineClusteredColumn", "lineClusteredColumn", combo)
+    case("type_slicer", "slicer", [("Fields", "Region")], read=lambda c: c.slicerItems("v", ""))
+    for how in ("sum", "count", "average"):
+        case(f"card_{how}", "card", [("Fields", "Amount")], agg={("Fields", "Amount"): how})
+        case(f"column_{how}", "column", xy, agg={("Y-axis", "Amount"): how})
+    case("card_measure", "card", [("Fields", MEASURE)])
+    case("column_measure", "column", [("X-axis", "Region"), ("Y-axis", MEASURE)])
+    case("card_several", "card", [("Fields", "Amount"), ("Fields", "Qty")])
+    case("multiRowCard", "multiRowCard", [("Fields", "Region"), ("Fields", "Amount"), ("Fields", "Qty")])
+    case("table", "table", [("Fields", "Region"), ("Fields", "Product"), ("Fields", "Amount")])
+    case("table_totals", "table", [("Fields", "Region"), ("Fields", "Amount"), ("Fields", "Qty")], props={"table_totals": True})
+    matrix = [("Rows", "Region"), ("Columns", "Channel"), ("Values", "Amount")]
+    subtotals = {"matrix_row_subtotals": True, "matrix_column_subtotals": True}
+    case("matrix", "matrix", matrix)
+    case("matrix_totals", "matrix", matrix, props=subtotals)
+    for how in ("min", "max", "distinct count"):
+        case(f"matrix_{how.split()[0]}", "matrix", matrix, agg={("Values", "Amount"): how}, props=subtotals)
+    case("scatter_details", "scatter", [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Product")])
+    case("map", "map", [("Location", "City"), ("Latitude", "Lat"), ("Longitude", "Long"), ("Size", "Amount")])
+    case("kpi", "kpi", [("Indicator", "Amount"), ("Trend axis", "Date")])
+    case("gauge", "gauge", [("Value", "Amount")])
+    case("two_values_column", "column", xy + [("Y-axis", "Qty")])
+    case("two_values_line", "line", xy + [("Y-axis", "Qty")])
+    for vtype in ("column", "stackedColumn", "bar100", "area"):
+        case(f"legend_{vtype}", vtype, xy + [("Legend", "Channel")])
+    for vtype in ("column", "line"):
+        case(f"multiples_{vtype}", vtype, xy + [("Small multiples", "Channel")], read=lambda c: c.visualPanels("v"))
+    case("breakdown_waterfall", "waterfall", xy + [("Breakdown", "Channel")])
+    case("legend_treemap", "treemap", xy + [("Legend", "Channel")])
+    case("details_pie", "pie", [("Legend", "Region"), ("Details", "Channel"), ("Y-axis", "Amount")])
+    dates = [("X-axis", "Date"), ("Y-axis", "Amount")]
+    case("date_two_years", "column", dates)
+    case("date_one_year", "column", dates, then=page_rule("Date", "greater_than_or_equal", "2024-01-01"))
+    case("date_line", "line", dates)
+    case("drill_up", "column", dates, then=drill("drillUp"))
+    case("drill_up_twice", "column", dates, then=drill("drillUp", "drillUp"))
+    case("drill_next", "column", dates, then=drill("drillToNextLevel"))
+    case("drill_expand", "column", dates, then=drill("drillExpandAll"))
+    case("drill_click_2024", "column", dates, then=drill(click="2024"))
+    case("popup_column", "column", xy, read=lambda c: c.defaultTooltipContent("v", "East"))
+    case("popup_line", "line", xy, read=lambda c: c.defaultTooltipContent("v", "East"))
+    case("popup_pie", "pie", [("Legend", "Region"), ("Y-axis", "Amount")], read=lambda c: c.defaultTooltipContent("v", "East"))
+
+    def tooltip_page(c):
+        c.add_page()
+        add(c, "card", [("Fields", "Amount")], title="tip card")
+        c.setPageTooltip(True)
+        name = c._active_page()["name"]
+        c.setActivePage(0)
+        c.selectVisual("v")
+        c.set_visual_property("tooltip_type", "Report page")
+        c.set_visual_property("tooltip_page", name)
+
+    case("popup_report_page", "column", xy, then=tooltip_page, read=lambda c: c.tooltipPageContent("v", "East"))
+    for cid, rule in (("filter_text_is", page_rule("Region", "equals", "East")),
+                      ("filter_text_is_not", page_rule("Region", "not_equals", "East")),
+                      ("filter_text_contains", page_rule("Region", "contains", "th")),
+                      ("filter_whole_number", page_rule("Qty", "equals", "3")),
+                      ("filter_decimal_over", page_rule("Amount", "greater_than", "500")),
+                      ("filter_date_range", page_rule("Date", "greater_than_or_equal", "2023-07-01", "less_than", "2024-07-01")),
+                      ("filter_blank_number", page_rule("Qty", "is_blank")),
+                      ("filter_blank_text", page_rule("Region", "is_blank")),
+                      ("filter_or", page_rule("Region", "equals", "East", "equals", "West", "or"))):
+        case(cid, "column", [("X-axis", "Product"), ("Y-axis", "Amount")], then=rule)
+    case("filter_top_n", "column", [("X-axis", "Product"), ("Y-axis", "Amount")],
+         then=lambda c: c.addVisualTopNFilter("v", c._active_model_table_id(), "Product", "top", 3, "Amount"))
+
+    def own_slicer(c):
+        add(c, "slicer", [("Fields", "Region")], title="s")
+        c.toggle_cross_filter("s", "East")
+
+    case("slicer_own_field", "column", xy, then=own_slicer)
+
+    def clicked(c):
+        add(c, "column", xy, title="bars")
+        c.toggle_cross_filter("bars", "East")
+
+    case("click_bar_card", "card", [("Fields", "Amount")], then=clicked)
+    case("click_bar_chart", "column", [("X-axis", "Product"), ("Y-axis", "Amount")], then=clicked)
+    return out
+
+
+# ------------------------------------------------------------------ plain Python for twelve cases
+def references(data: list[list[str]]) -> dict[str, tuple[Callable[[Any], Any], Any]]:
+    """case id -> (the numbers read from the in-memory answer, the same numbers in plain Python)."""
+    col = {name: i for i, name in enumerate(HEADERS)}
+
+    def grouped(key: str, how: str = "sum", keep: Callable = lambda r: True) -> dict[str, float]:
+        parts: dict[str, list[float]] = {}
+        for r in data:
+            if keep(r):
+                parts.setdefault(r[col[key]], []).append(float(r[col["Amount"]]))
+        if how == "count":
+            return {k: float(len(v)) for k, v in parts.items()}
+        return {k: math.fsum(v) / (len(v) if how == "average" else 1) for k, v in parts.items()}
+
+    amounts = [float(r[col["Amount"]]) for r in data]
+
+    def bars(result) -> dict[str, float]:
+        return {str(item["label"]): float(item["value"]) for item in result}
+
+    def card(result) -> float:
+        return float(str(result["value"]).replace(",", ""))
+
+    def pieces(result) -> dict[tuple[str, str], float]:
+        return {(str(i["label"]), str(s["label"])): float(s["value"]) for i in result for s in i.get("segments", [])}
+
+    legend: dict[tuple[str, str], float] = {}
+    for r in data:
+        key = (r[col["Region"]], r[col["Channel"]])
+        legend[key] = legend.get(key, 0.0) + float(r[col["Amount"]])
+    years: dict[str, float] = {}
+    for r in data:
+        years[r[col["Date"]][:4]] = years.get(r[col["Date"]][:4], 0.0) + float(r[col["Amount"]])
+    return {
+        "type_column": (bars, grouped("Region")),
+        "column_count": (bars, grouped("Region", "count")),
+        "column_average": (bars, grouped("Region", "average")),
+        "legend_stackedColumn": (pieces, legend),
+        "card_sum": (card, math.fsum(amounts)),
+        "card_count": (card, float(len(amounts))),
+        "card_average": (card, math.fsum(amounts) / len(amounts)),
+        "filter_text_is": (bars, grouped("Product", keep=lambda r: r[col["Region"]] == "East")),
+        "filter_text_contains": (bars, grouped("Product", keep=lambda r: "th" in r[col["Region"]])),
+        "filter_decimal_over": (bars, grouped("Product", keep=lambda r: float(r[col["Amount"]]) > 500)),
+        "filter_blank_number": (bars, grouped("Product", keep=lambda r: r[col["Qty"]] == "")),
+        "date_two_years": (bars, years),
+    }
+
+
+def close(a: Any, b: Any) -> bool:
+    """A shown number against plain Python: a card shows two decimals."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return set(a) == set(b) and all(close(a[k], b[k]) for k in a)
+    return abs(a - b) <= 0.005 + 1e-9 * abs(b)
+
+
+# ------------------------------------------------------------------ run
+def run_case(app, memory, store, setup: Callable, read: Callable, title: str) -> tuple[str, str, Any]:
+    """(verdict, detail, the in-memory answer)."""
+    reset(memory)
+    setup(memory)
+    want = settle(app, memory, read)
+    reset(store)
+    setup(store)
+    got = settle(app, store, read)
+    if is_empty(want):  # the case itself shows nothing on a small table: never count it as a match or a refusal
+        return "DIFFERS", f"the in-memory path shows nothing for this case (store {str(got)[:120]})", want
+    if is_empty(got):
+        words = sentence(store, title, got)
+        return ("REFUSED", words, want) if words else ("DIFFERS", f"silent: empty with no sentence (memory {str(want)[:120]})", want)
+    difference = first_difference(want, got)
+    return ("DIFFERS", difference[:300], want) if difference else ("SAME", "", want)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", required=True, help="folder of report.json (never inside the repository)")
+    parser.add_argument("--only", help="comma separated case ids")
+    ns = parser.parse_args(argv)
+    out = Path(ns.out).resolve()
+    if out.is_relative_to(ROOT):
+        print("the run folder may not be inside the repository", file=sys.stderr)
+        return 2
+    selected = cases()
+    if ns.only:
+        wanted = [part.strip() for part in ns.only.split(",") if part.strip()]
+        unknown = [w for w in wanted if w not in {c[0] for c in selected}]
+        if unknown:
+            print(f"unknown case id {unknown}", file=sys.stderr)
+            return 2
+        selected = [c for c in selected if c[0] in wanted]
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    out.mkdir(parents=True, exist_ok=True)
+    data = rows()
+    plain = references(data)
+    report: list[dict[str, str]] = []
+    with tempfile.TemporaryDirectory(prefix="store_sweep_") as work:
+        app, memory, store = build_controllers(Path(work), data)
+        try:
+            for cid, setup, read, title in selected:
+                wrong = ""
+                try:
+                    verdict, detail, want = run_case(app, memory, store, setup, read, title)
+                    if cid in plain:
+                        pick, truth = plain[cid]
+                        shown = pick(want)
+                        if not close(shown, truth):
+                            wrong = f"memory {str(shown)[:150]}, plain Python {str(truth)[:150]}"
+                except Exception as exc:  # the sweep measures: one broken case never ends it
+                    verdict, detail = "CRASH", f"{type(exc).__name__}: {exc} | {traceback.format_exc().splitlines()[-3].strip()}"
+                report.append({"id": cid, "verdict": verdict, "detail": detail})
+                print(f"{cid}: {verdict} {detail}".rstrip(), flush=True)
+                if wrong:
+                    report.append({"id": f"{cid}:reference", "verdict": "REFERENCE-WRONG", "detail": wrong})
+                    print(f"{cid}: REFERENCE-WRONG {wrong}", flush=True)
+        finally:
+            store._close_project_store()
+    counts = {v: sum(1 for r in report if r["verdict"] == v) for v in ("SAME", "REFUSED", "DIFFERS", "CRASH", "REFERENCE-WRONG")}
+    line = (f"STORE SWEEP: SAME {counts['SAME']}, REFUSED {counts['REFUSED']}, DIFFERS {counts['DIFFERS']}, "
+            f"CRASH {counts['CRASH']} of {len(selected)}, out {out}")
+    (out / "report.json").write_text(json.dumps({"counts": counts, "cases": len(selected), "rows": report}, indent=2), encoding="utf-8")
+    print(f"REFERENCE-WRONG rows: {counts['REFERENCE-WRONG']}")
+    print(line)
+    return 1 if counts["CRASH"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
