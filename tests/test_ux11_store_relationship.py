@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import random
+import threading
 import time
 from collections import defaultdict
 from decimal import Decimal
@@ -274,3 +275,46 @@ def test_save_and_reopen(made):
     assert len(again._project["model"]["relationships"]) == 1
     assert series(app, again, "c") == total_by(by_segment), again.statusMessage
     again._close_project_store()
+
+
+def test_a_measure_naming_a_small_column_is_refused_in_words(made):
+    app, controller, _work = made
+    controller.create_measure("Credit", "SUM(customers[Credit])")
+    add(controller, "column", "c", [("X-axis", "sales", "Channel"), ("Y-axis", "sales", "__dax_measure__:Credit")])
+    assert "cannot be computed on a large table" in controller.statusMessage
+    assert not controller._active_page()["visuals"][-1]["fields"].get("Y-axis")
+
+
+def test_a_canceled_build_keeps_the_project_and_is_retried(made):
+    app, controller, _work = made
+    chart(controller)
+    controller._save_validated_relationships([])
+    cancel = threading.Event()
+    cancel.set()
+    controller._wide_cancel = cancel
+    relate(controller)
+    assert pump(app, controller, lambda c: c.visualSeries("c")) == []
+    assert len(controller._project["model"]["relationships"]) == 1
+    assert [n for n in controller._project_store.call(lambda s: s.table_names()) if "wide" in n] == []
+    controller._wide_cancel = None
+    assert series(app, controller, "c") == total_by(by_segment), controller.statusMessage
+
+
+def test_the_wide_copy_follows_a_new_type_and_a_new_name(made):
+    app, controller, _work = made
+    add(controller, "column", "c", [("X-axis", "customers", "Credit"), ("Y-axis", "sales", "Amount")])
+    series(app, controller, "c")
+    first = controller._wide_state["name"]
+    _sales, customers = ids(controller)
+    table = next(t for t in controller._project["model"]["tables"] if t["id"] == customers)
+    table["column_types"]["Credit"] = "text"
+    controller._refresh_report()
+    series(app, controller, "c")
+    second = controller._wide_state["name"]
+    table["name"] = "clients"
+    controller._refresh_report()
+    series(app, controller, "c")
+    third = controller._wide_state["name"]
+    assert len({first, second, third}) == 3
+    names = controller._project_store.call(lambda s: s.table_names())
+    assert [n for n in names if "wide" in n] == [third]

@@ -3174,7 +3174,11 @@ class StudioController(QObject):
                 names += [table.get("name"), headers, types, len(loaded.rows)]
             names.append(str(candidate.store_table))
             names.append(store.call(lambda s: s.table_version(candidate.store_table)))
+            names.append(id(self.__dict__.get("_wide_cancel")))
             signature = repr(names)
+            if signature == self.__dict__.get("_wide_failed"):  # the same inputs failed already: say it once
+                candidate.wide = None
+                return
             if (
                 state is not None and state["signature"] == signature and len(state["objects"]) == len(objects)
                 and all(a is b for a, b in zip(state["objects"], objects))
@@ -3206,6 +3210,7 @@ class StudioController(QObject):
         except Exception as exc:  # nothing from the large-table path may escape into a refresh
             logger.exception("The related tables could not be combined with the large table")
             candidate.wide = None
+            self._wide_failed = locals().get("signature")
             self._set_status(f"The related tables could not be combined with the large table ({type(exc).__name__}).")
 
     def _drop_wide(self, name: str) -> None:
@@ -3213,6 +3218,8 @@ class StudioController(QObject):
         if store is None or store.closed:
             return
         try:
+            self._reset_store_requests()  # a write waits for the running readers
+            store.wait_for_readers(5.0)
             store.call(lambda s: s.drop_table(name) if s.has_table(name) else None)
         except Exception as exc:  # an unreferenced table is also removed on the next open
             logger.warning("Could not drop the old wide table: %s", exc)
