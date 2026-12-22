@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import itertools
 import json
 import re
 import threading
@@ -1001,6 +1002,8 @@ class RowsAnswer:
 
     rows: tuple[tuple[tuple[Any, ...], dict[str, Any]], ...]
     grains: tuple[str | None, ...]
+    total: int = 0  # how many groups there are (more than len(rows) when `keep` cut them)
+    extra: tuple[tuple[tuple[str, ...], tuple[Any, ...]], ...] = ()  # (columns, rows) of each further grain (totals)
 
 
 def route_rows(
@@ -1016,6 +1019,8 @@ def route_rows(
     limit: int = MAX_ROWS,
     deadline: float | None = None,
     candidates: Mapping[str, Any] | None = None,
+    keep: int | None = None,
+    plain_sums: tuple[str, ...] = (),
 ) -> RowsAnswer | RouteRefusal:
     """Every value of `values` (alias, measure name or expression) grouped by `groups` (table, column, grain).
 
@@ -1030,6 +1035,7 @@ def route_rows(
                 return route_rows(
                     project, groups, values, project_store=project_store, filter_context=filter_context,
                     reader=leased, cancel=cancel, budget_s=budget_s, limit=limit, deadline=deadline, candidates=candidates,
+                    keep=keep, plain_sums=plain_sums,
                 )
         except StoreBusyError:
             return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
@@ -1073,7 +1079,7 @@ def route_rows(
                 return answer
             for key, value in (answer.rows if items else [("", answer.value)]):
                 merged.setdefault(key, {})[alias] = value
-            if len(merged) > limit:
+            if keep is None and len(merged) > limit:
                 return RouteRefusal(
                     f"This visual has more than {limit:,} groups; choose fields with fewer values or filter first.",
                     f"over {limit} groups", CODE_TOO_MANY,
@@ -1086,13 +1092,22 @@ def route_rows(
                 if column_types.get(column, "text") == "text" else None
             )
         rows = []
-        for key, found in merged.items():
+        for key, found in itertools.islice(merged.items(), keep):
             labels: list[Any] = []
             if items:
                 for index, member in enumerate(json.loads(key).values()):
                     book = spellings[index]
                     labels.append(book.get(member or "", member) if book is not None else member)
             rows.append((tuple(labels), {alias: found.get(alias) for alias, _ in values}))
+        # A summed decimal column a Table prints shows the places its cells have, as in memory, not the store's four
+        meta = dax_sql.column_decimal_meta(
+            reader, physical, [name for name in plain_sums if column_types.get(name) == "decimal_number"],
+        ) if plain_sums else {}
+        for name, found in meta.items():
+            places = Decimal(1).scaleb(-(found.raw_scale or 0))
+            for _labels, cells in rows:
+                if isinstance(cells.get(name), Decimal):
+                    cells[name] = cells[name].quantize(places)
         if stamp() != before:
             return RouteRefusal(BUSY_MESSAGE, "the table changed during the calculation", CODE_BUSY)
     except StoreBusyError:
@@ -1101,7 +1116,7 @@ def route_rows(
         if cancel is not None and cancel.is_set():
             return _canceled_refusal()
         return RouteRefusal("The large table could not be read.", str(exc), CODE_PLAN)
-    return RowsAnswer(tuple(rows), tuple(grain for _, _, grain in items))
+    return RowsAnswer(tuple(rows), tuple(grain for _, _, grain in items), len(merged))
 
 
 _OPERATOR_LABELS = {

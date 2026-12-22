@@ -8,6 +8,7 @@ from copy import copy, deepcopy
 import base64
 import calendar
 import csv
+import dataclasses
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, DecimalException
 import itertools
@@ -3119,6 +3120,7 @@ class StudioController(QObject):
         "column100", "stackedArea", "area100", "ribbon", "lineClusteredColumn", "card",
     })
     _STORE_ROW_COUNT = "__row_count__"
+    _STORE_GRID_TYPES = frozenset({"table", "matrix", "multiRowCard"})  # UX11.3: their totals are grains of their own
     _store_rows: dict[str, Any] | None = None  # set only while a builder runs on the store's grouped rows
 
     def _store_table(self) -> dict[str, Any] | None:
@@ -3313,6 +3315,9 @@ class StudioController(QObject):
         if visual is None:
             return None, ""
         vtype = str(visual.get("type", ""))
+        fields = visual.get("fields", {})
+        if vtype in self._STORE_GRID_TYPES or (vtype == "card" and len(fields.get("Fields", [])) > 1):
+            return self._store_grid_spec(visual, visual_name, include_highlights)
         if vtype not in self._STORE_VISUAL_TYPES and vtype not in self._STORE_ROWS_TYPES:
             return None, f"{visual_name} cannot show a large table yet."
         if drill.has_drill_state(visual):  # UX6.6: the store groups a Date axis by Year or Month only
@@ -3463,16 +3468,162 @@ class StudioController(QObject):
             "groups": groups, "values": tuple(values), "measure_aliases": tuple(measure_aliases.items()),
         }, ""
 
+    def _store_grid_spec(
+        self, visual: dict[str, Any], visual_name: str, include_highlights: bool
+    ) -> tuple[dict[str, Any] | None, str]:
+        """UX11.3: the groups, values and total grains of a table, matrix, multi-row card or card with several fields.
+
+        A total is its own grain asked of the store, never a sum of cells.
+        """
+        vtype = str(visual.get("type", ""))
+        fields = visual.get("fields", {})
+        if include_highlights:
+            return None, "Highlight interactions are not available on a large table yet."
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        table = self._store_table()
+        table_name = str(table.get("name", "")) if table else ""
+        elsewhere = f"{visual_name} refers to a table that large tables cannot show yet."
+        if table is None or bound_table_id != str(table.get("id") or table.get("source_id") or "") or not table_name:
+            return None, elsewhere
+        types = table.get("column_types", {})
+
+        def bindings_of(well: str) -> list[tuple[str, str]]:
+            found = [_visual_well_binding([item], bound_table_id) for item in fields.get(well, [])]
+            return list(dict.fromkeys(item for item in found if item))
+
+        rows_of, columns_of = bindings_of("Rows"), bindings_of("Columns")
+        wells = bindings_of("Values" if vtype == "matrix" else "Fields")
+        if any(table_id != bound_table_id for table_id, _ in rows_of + columns_of + wells):
+            return None, elsewhere
+        names = [field for _, field in wells]
+        plain = [field for field in names if _visual_measure_name(field) is None]
+        keep: int | None = None
+        grains: list[tuple[str, ...]] = []
+        if vtype == "matrix":
+            if not rows_of or not names:
+                return None, ""
+            row = rows_of[0][1]
+            column = columns_of[0][1] if columns_of else ""
+            groups_of = [row, column] if column else [row]
+            if row == column or any(field in groups_of for field in plain):
+                return None, f"{visual_name} uses one field twice, which large tables do not support yet."
+            value_names = names
+            total_row = bool(visual.get("matrix_row_subtotals", False))
+            total_column = bool(visual.get("matrix_column_subtotals", False)) and bool(column)
+            if total_row:
+                grains.append((column,) if column else ())
+            if total_column:
+                grains.append((row,))
+            if total_row and total_column:
+                grains.append(())
+        elif vtype == "table":
+            if not names:
+                return None, ""
+            if len(plain) < len(names):
+                groups_of = plain
+            else:
+                groups_of = [field for field in names if types.get(field) not in _NUMERIC_MODEL_COLUMN_TYPES]
+            value_names = [field for field in names if field not in groups_of]
+            keep = 51
+            if groups_of:
+                grains.append(())
+        else:
+            category = next((field for field in plain if types.get(field, "text") not in _NUMERIC_MODEL_COLUMN_TYPES), "")
+            if vtype != "multiRowCard":
+                category = ""
+            groups_of = [category] if category else []
+            value_names = [field for field in names if field != category]
+        route = self._dax_route()
+        values: list[tuple[str, str]] = []
+        measure_aliases: dict[str, str] = {}
+        for index, field in enumerate(value_names):
+            measure = _visual_measure_name(field)
+            if measure is not None:
+                alias = f"__measure_{index}"
+                measure_aliases[measure.casefold()] = alias
+                values.append((alias, measure))
+                continue
+            aggregation = str(visual.get("field_aggregations", {}).get(field, "sum")).casefold()
+            if vtype == "table" or (aggregation not in _VISUAL_FIELD_AGGREGATIONS and (
+                    vtype != "matrix" or aggregation not in _MATRIX_EXTRA_AGGREGATIONS)):
+                aggregation = "sum"
+            numeric = types.get(field, "text") in _NUMERIC_MODEL_COLUMN_TYPES
+            function = {
+                "sum": "SUM", "average": "AVERAGE", "count": "COUNT" if numeric else "COUNTA", "min": "MIN", "max": "MAX",
+            }.get(aggregation)
+            if function is None or (not numeric and function != "COUNTA"):
+                return None, f"{visual_name}: {aggregation} of {field} is not available on a large table yet."
+            values.append((field, f"{function}({route._dax_column(table_name, field)})"))
+        if not values:
+            values.append((self._STORE_ROW_COUNT, f"COUNTROWS({route._dax_name(table_name)})"))
+        if self._project_store is None:
+            return None, ""
+        context, refusal = self._store_filter_context(visual_name, include_highlights=include_highlights)
+        if refusal:
+            return None, refusal
+        # a date field of a matrix groups by year or month, as its builder does; elsewhere a date is its days
+        dated = set()
+        if vtype == "matrix":
+            dated.add(rows_of[0][1])
+            if visual.get("matrix_column_date_group") and columns_of:
+                dated.add(columns_of[0][1])
+
+        def grouped(columns: Any) -> tuple[tuple[str, str, str | None], ...]:
+            return tuple(
+                (table_name, column, "auto" if column in dated and types.get(column) == "date" else None)
+                for column in columns
+            )
+
+        return {
+            "visual_name": visual_name, "vtype": vtype, "value_well": "grid", "table_name": table_name,
+            "column": "", "x_table_id": bound_table_id, "bound_table_id": bound_table_id, "context": context,
+            "measure_name": None, "include_highlights": include_highlights, "column_type": "text",
+            "groups": grouped(groups_of), "values": tuple(values), "measure_aliases": tuple(measure_aliases.items()),
+            "grains": tuple(grouped(grain) for grain in dict.fromkeys(grains)), "keep": keep,
+        }, ""
+
+    def _on_store_rows(
+        self, visual_name: str, build: Callable[[], Any], empty: Any, *, value_well: str = "grid"
+    ) -> Any:
+        """Run an in-memory builder on the store's rows of one visual; `empty` while there are none."""
+        store = self._store_rows_for(visual_name, value_well=value_well)
+        if store is None:
+            return empty
+        self._store_rows = store
+        try:
+            return build()
+        finally:
+            self._store_rows = None
+
     @staticmethod
     def _store_rows_compute(
-        snapshot: Any, project_store: Any, groups: Any, values: Any, context: tuple[str, ...], reader: Any, cancel: Any
+        snapshot: Any, project_store: Any, groups: Any, values: Any, context: tuple[str, ...], reader: Any, cancel: Any,
+        grains: tuple[Any, ...] = (), keep: int | None = None,
     ) -> Any:
         """The worker function of a visual that draws grouped rows: plain arguments only."""
         route = StudioController._dax_route()
-        return route.route_rows(
-            snapshot, groups, values, project_store=project_store, filter_context=context,
+        return StudioController._store_all_grains(
+            route, snapshot, groups, values, grains, keep, project_store=project_store, filter_context=context,
             budget_s=route.BACKGROUND_BUDGET_S, reader=reader, cancel=cancel,
         )
+
+    @staticmethod
+    def _store_all_grains(
+        route: Any, project: Any, groups: Any, values: Any, grains: tuple[Any, ...], keep: int | None, **call: Any
+    ) -> Any:
+        """route_rows for the groups, then for each total grain; the first refusal wins."""
+        # a Table (keep set) prints its summed columns as text
+        plain_sums = tuple(alias for alias, expression in values if keep and expression.startswith("SUM("))
+        answer = route.route_rows(project, groups, values, keep=keep, plain_sums=plain_sums, **call)
+        if isinstance(answer, route.RouteRefusal):
+            return answer
+        extra = []
+        for grain in grains:
+            found = route.route_rows(project, grain, values, plain_sums=plain_sums, **call)
+            if isinstance(found, route.RouteRefusal):
+                return found
+            extra.append((tuple(column for _, column, _ in grain), found.rows))
+        return dataclasses.replace(answer, extra=tuple(extra))
 
     def _store_rows_for(
         self, visual_name: str, *, include_highlights: bool = False, value_well: str | None = None
@@ -3487,9 +3638,9 @@ class StudioController(QObject):
                     self._notice_silent_message(notice)
                 return None
             if not self._store_async:
-                answer = route.route_rows(
-                    self._project, spec["groups"], spec["values"], project_store=self._project_store,
-                    filter_context=spec["context"], budget_s=route.DEFAULT_VISUAL_REFRESH_BUDGET_S,
+                answer = self._store_all_grains(
+                    route, self._project, spec["groups"], spec["values"], spec.get("grains", ()), spec.get("keep"),
+                    project_store=self._project_store, filter_context=spec["context"], budget_s=route.DEFAULT_VISUAL_REFRESH_BUDGET_S,
                     deadline=self._store_visual_deadline(), candidates=self._loaded_candidates,
                 )
                 if isinstance(answer, route.RouteRefusal):
@@ -3510,9 +3661,11 @@ class StudioController(QObject):
                     snapshot = self._store_snapshot()
                     compute = self._store_rows_compute
                     groups, values, context = spec["groups"], spec["values"], spec["context"]
+                    grains, keep = spec.get("grains", ()), spec.get("keep")
                     self._store_submit(
                         slot, key,
-                        lambda reader, cancel: compute(snapshot, project_store, groups, values, context, reader, cancel),
+                        lambda reader, cancel: compute(
+                            snapshot, project_store, groups, values, context, reader, cancel, grains, keep),
                     )
                     return None
                 answer = state[2].get("answer") if state[1] == "done" else None
@@ -3520,8 +3673,13 @@ class StudioController(QObject):
                     return None
             columns = [column for _table, column, _grain in spec["groups"]]
             rows = [{**dict(zip(columns, labels)), **values} for labels, values in answer.rows]
+            grains = {
+                frozenset(names): [{**dict(zip(names, labels)), **values} for labels, values in found]
+                for names, found in answer.extra
+            }
             return {
                 "table_id": spec["bound_table_id"], "rows": rows, "columns": columns,
+                "total": answer.total, "grains": grains,
                 "headers": columns + [alias for alias, _ in spec["values"]],
                 "measures": dict(spec["measure_aliases"]),
                 "column_types": dict((self._store_table() or {}).get("column_types", {})),
@@ -3535,10 +3693,14 @@ class StudioController(QObject):
 
     def _store_row_value(self, measure_name: str, group_filters: dict[str, Any]) -> Decimal | None:
         """UX11.2: a measure of one visual group, looked up in the store's rows (never computed by the in-memory engine)."""
-        data = self._store_rows or {}
-        alias = data.get("measures", {}).get(measure_name.casefold())
+        alias = (self._store_rows or {}).get("measures", {}).get(measure_name.casefold())
         if alias is None:
             raise MeasureError(f"Measure {measure_name!r} was not asked for.")
+        return self._store_cell(alias, group_filters)
+
+    def _store_cell(self, alias: str, group_filters: dict[str, Any]) -> Decimal | None:
+        """One value of one group of the store's rows; a total is read from the rows of its own grain."""
+        data = self._store_rows or {}
 
         def keys(wanted: Any) -> set[tuple[Any, ...]]:
             if wanted is _BLANK_MEMBER:
@@ -3549,11 +3711,14 @@ class StudioController(QObject):
 
         # The rows are indexed once per answer and set of grouping columns: a chart asks once per group (up to 10,000).
         columns = tuple(group_filters)
+        rows = data.get("rows", [])
+        if frozenset(columns) != frozenset(data.get("columns", columns)):
+            rows = data.get("grains", {}).get(frozenset(columns), rows)
         indexes = data.setdefault("indexes", {})
         index = indexes.get(columns)
         if index is None:
             index = indexes[columns] = {}
-            for row in data.get("rows", []):
+            for row in rows:
                 index.setdefault(tuple(cell_key(row.get(column)) for column in columns), []).append(row)
         found = [
             row for key in itertools.product(*(keys(group_filters[column]) for column in columns))
@@ -3796,7 +3961,7 @@ class StudioController(QObject):
         if visual is None:
             return ""
         title, vtype = str(visual.get("title", "")), str(visual.get("type", ""))
-        if vtype not in self._STORE_VISUAL_TYPES and vtype not in self._STORE_ROWS_TYPES:
+        if vtype not in self._STORE_VISUAL_TYPES | self._STORE_ROWS_TYPES | self._STORE_GRID_TYPES:
             return f"A {vtype} visual cannot show a large table yet."
         measure_name = _visual_measure_name(field_name)
         if measure_name is not None:
@@ -3805,6 +3970,8 @@ class StudioController(QObject):
             route = self._dax_route()
             answer = self._route_store_measure(measure_name, budget_s=route.VALIDATE_BUDGET_S)
             return answer.message if isinstance(answer, route.RouteRefusal) else ""
+        if vtype in self._STORE_GRID_TYPES:  # UX11.3: what cannot be grouped or added up says so in the visual itself
+            return ""
         if vtype in self._STORE_ROWS_TYPES:  # UX11.2: a column is a value too, and a Legend (a pie's Details) groups with it
             if well_name in self._STORE_VALUE_WELLS or (vtype == "card" and well_name == "Fields"):
                 return ""
@@ -3982,6 +4149,7 @@ class StudioController(QObject):
                 "visual", base, spec["visual_name"], spec["vtype"], spec["value_well"], spec["table_name"],
                 spec["column"], spec["column_type"], spec["x_table_id"], spec["bound_table_id"], spec["context"],
                 spec["measure_name"], closure, bool(spec["include_highlights"]), spec.get("groups"), spec.get("values"),
+                spec.get("grains"), spec.get("keep"),
                 tuple(self._store_closure(expression, measures) for _, expression in spec.get("values", ())),
             )
         if kind == "preview":
@@ -6808,6 +6976,8 @@ class StudioController(QObject):
         instead of rows. plan is (measure, dimension_id, dimension_column) when groups still
         have to be evaluated.
         """
+        if self._store_rows is not None:  # UX11.3: a large table is one table
+            return False, None, None
         bound_table_id = str(
             visual.get("table_id") or self._active_model_table_id()
         )
@@ -7360,7 +7530,12 @@ class StudioController(QObject):
         self.stateChanged.emit()
 
     def _visual_table_data_core(self, visual_name: str) -> dict[str, object]:
-        if self._store_tables_loaded():
+        if self._store_rows is None and self._store_tables_loaded():
+            if self._store_s1():
+                return self._on_store_rows(
+                    visual_name, lambda: self._visual_table_data_core(visual_name),
+                    {"columns": [], "rows": [], "total_rows": 0},
+                )
             self._notice_silent_refusal("Report visual data")
             return {"columns": [], "rows": [], "total_rows": 0}
         page = self._active_page()
@@ -7491,7 +7666,8 @@ class StudioController(QObject):
                     "highlighted": cell_key(shown.get(category_column)) in highlighted_categories,
                     "raw": [_conditional_format_number(shown[column]) for column in bindings],
                 })
-            return {"columns": columns, "rows": rows, "total_rows": len(row_groups)}
+            total_rows = self._store_rows["total"] if self._store_rows is not None else len(row_groups)
+            return {"columns": columns, "rows": rows, "total_rows": total_rows}
 
         grouped_rows: dict[tuple[tuple[Any, ...], ...], dict[str, Any]] = {}
         group_values: dict[tuple[tuple[Any, ...], ...], tuple[Any, ...]] = {}
@@ -7556,7 +7732,10 @@ class StudioController(QObject):
                 ),
                 "raw": row_raw,
             })
-        return {"columns": columns, "rows": rows, "total_rows": len(group_keys)}
+        total_rows = len(group_keys)
+        if self._store_rows is not None and dimension_columns:
+            total_rows = self._store_rows["total"]
+        return {"columns": columns, "rows": rows, "total_rows": total_rows}
 
     @Slot(str, result="QVariantMap")
     def visualTableTotals(self, visual_name: str) -> dict[str, object]:  # noqa: N802
@@ -7565,7 +7744,9 @@ class StudioController(QObject):
         Returns {} when there is no total row: no rows left after filtering, a refusal, a
         cross-table visual, a missing dimension, or a Table without both a dimension and a measure.
         """
-        if self._store_tables_loaded():
+        if self._store_rows is None and self._store_tables_loaded():
+            if self._store_s1():
+                return self._on_store_rows(visual_name, lambda: self.visualTableTotals(visual_name), {})
             self._notice_silent_refusal("Report visual data")
             return {}
         page = self._active_page()
@@ -7692,6 +7873,8 @@ class StudioController(QObject):
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         rows_by_table, _context, _ids = self._report_filter_context(visual_name)
         source_rows = rows_by_table.get(bound_table_id, [])
+        if self._store_rows is not None:  # the shown rows are the first groups only: the total is its own grain
+            source_rows = self._store_rows["grains"].get(frozenset(), source_rows)
         if not source_rows:
             return {}
         model_types = next((
@@ -7717,7 +7900,12 @@ class StudioController(QObject):
         return self._attach_cell_formats(visual_name, self._visual_matrix_data_core(visual_name), "matrix")
 
     def _visual_matrix_data_core(self, visual_name: str) -> dict[str, object]:
-        if self._store_tables_loaded():
+        if self._store_rows is None and self._store_tables_loaded():
+            if self._store_s1():
+                return self._on_store_rows(
+                    visual_name, lambda: self._visual_matrix_data_core(visual_name),
+                    {"columns": [], "rows": [], "total_rows": 0},
+                )
             self._notice_silent_refusal("Report visual data")
             return {"columns": [], "rows": [], "total_rows": 0}
         page = self._active_page()
@@ -7825,11 +8013,12 @@ class StudioController(QObject):
             raw_values_by_cell: dict[
                 tuple[tuple[Any, ...], tuple[Any, ...]], tuple[set[Any], set[Any]]
             ] = {}
+            stored = self._store_rows is not None
             for row in source_rows:
                 row_value = row.get(row_field)
                 column_value = row.get(column_field) if column_field else None
                 keys = cell_keys(cell_key(row_value), cell_key(column_value) if column_field else ())
-                if measure_name:
+                if measure_name or stored:  # the store's answer is looked up per cell and total, never added up
                     for key in keys:
                         row_raw_values, column_raw_values = raw_values_by_cell.setdefault(key, (set(), set()))
                         row_raw_values.add(row_value)
@@ -7865,11 +8054,11 @@ class StudioController(QObject):
                     for key in keys:
                         grouped[key] += amount
                         counts[key] += 1
-            if not measure_name and aggregation in {"min", "max"}:
+            if not measure_name and not stored and aggregation in {"min", "max"}:
                 grouped = defaultdict(Decimal, extremes)
-            elif not measure_name and aggregation == "distinctcount":
+            elif not measure_name and not stored and aggregation == "distinctcount":
                 grouped = defaultdict(Decimal, {key: Decimal(len(members)) for key, members in distinct_members.items()})
-            if measure_name:
+            if measure_name or stored:
                 for key, (row_raw_values, column_raw_values) in raw_values_by_cell.items():
                     if date_members is not None:  # the group's own days, not the group label
                         row_raw_values = set().union(*(date_members.get(cell_key(value), {value}) for value in row_raw_values))
@@ -7881,7 +8070,7 @@ class StudioController(QObject):
                     for name in [name for name in filters if name in related_axes]:
                         dimension_filters[related_axes[name]][name.split("\u2063")[0]] = filters.pop(name)
                     try:
-                        grouped[key] = self._measure_value_for_visual_group(
+                        grouped[key] = self._store_cell(value_field, filters) if not measure_name else self._measure_value_for_visual_group(
                             measure_name, measure_context, filter_table_ids, filters, bound_table_id,
                             related_filters=dimension_filters,
                         )
@@ -7890,7 +8079,7 @@ class StudioController(QObject):
                         errors[key] = str(exc).strip() or "table is stored in the large-data store"
                     except (MeasureError, KeyError, TypeError, ValueError):
                         errors[key] = "Error"
-            if aggregation == "average" and not measure_name:
+            if aggregation == "average" and not measure_name and not stored:
                 grouped = defaultdict(
                     Decimal,
                     {key: total / counts[key] for key, total in grouped.items() if counts[key]},
@@ -8007,9 +8196,16 @@ class StudioController(QObject):
             and len(visual.get("fields", {}).get("Fields", [])) == 1
         ):
             return {**self._store_card_data(visual, visual_name)}
-        if self._store_tables_loaded():
-            self._notice_silent_refusal("Report visual data")
+        if self._store_rows is None and self._store_tables_loaded():
             empty = {"label": "", "value": "", "aggregation": "", "highlight_value": "", "has_highlights": False}
+            if several and self._store_s1():
+                data = self._on_store_rows(visual_name, lambda: self.visualCardData(visual_name), None)
+                if data is not None:
+                    return data
+                empty.update({"kind": "message", "message": self._store_visual_message(visual_name)
+                              or self._store_visual_spec(visual_name, include_highlights=False, value_well="grid")[1]})
+                return empty
+            self._notice_silent_refusal("Report visual data")
             if several:  # UX7.6: the cards with several values say why they are empty, in the card itself
                 empty.update({"kind": "message", "message": self._large_data_refusal("A card with several fields")})
             return empty
@@ -8152,7 +8348,7 @@ class StudioController(QObject):
             aggregation = "sum"
         return {
             "label": field_name,
-            "value": _card_aggregate_text([row.get(field_name) for row in rows], aggregation),
+            "value": _card_aggregate_text([row.get(field_name) for row in rows], self._value_aggregation(visual, field_name)),
             "aggregation": aggregation.capitalize(),
         }
 
@@ -8210,7 +8406,9 @@ class StudioController(QObject):
         plain = [b for b in bindings if _visual_measure_name(b) is None]
         category = next((
             _visual_field_column(b) for b in plain
-            if self._card_column_is_text(bound_table_id, _visual_field_column(b), [row.get(_visual_field_column(b)) for row in rows])
+            if (self._store_rows["column_types"].get(_visual_field_column(b), "text") not in _NUMERIC_MODEL_COLUMN_TYPES
+                if self._store_rows is not None else
+                self._card_column_is_text(bound_table_id, _visual_field_column(b), [row.get(_visual_field_column(b)) for row in rows]))
         ), "")
         others = [b for b in bindings if not category or _visual_field_column(b) != category]
         base["category"] = category
@@ -24793,7 +24991,7 @@ class StudioController(QObject):
             self._set_status("This map supports one field in each Location, Legend, and Values well.")
             return
 
-        if is_measure and table_field_well:
+        if is_measure and table_field_well and not self._store_tables_loaded():  # a large table is one table
             existing_dimensions = [
                 item for item in well_fields
                 if _visual_measure_name(item) is None

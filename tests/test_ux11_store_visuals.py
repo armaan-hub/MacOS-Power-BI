@@ -1,0 +1,143 @@
+"""UX11.3: tables, matrices and cards on a large table. Expected values are the in-memory path and plain Python."""
+
+from __future__ import annotations
+
+import sys
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+
+import store_sweep as sweep  # noqa: E402
+
+COL = {name: i for i, name in enumerate(sweep.HEADERS)}
+SUBTOTALS = {"matrix_row_subtotals": True, "matrix_column_subtotals": True}
+MATRIX = [("Rows", "Region"), ("Columns", "Channel"), ("Values", "Amount")]
+
+
+@pytest.fixture(scope="module")
+def pair(tmp_path_factory: pytest.TempPathFactory):
+    data = sweep.rows()
+    return (data, *sweep.build_controllers(tmp_path_factory.mktemp("ux113"), data))
+
+
+def both(pair, vtype, wells, read, **more):
+    _data, app, memory, store = pair
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, vtype, wells, **more)
+    return sweep.settle(app, memory, read), sweep.settle(app, store, read)
+
+
+def number(text: str) -> float:
+    return float(text.replace(",", ""))
+
+
+@pytest.mark.parametrize("how", ["sum", "average", "count", "min", "max"])
+def test_matrix_totals_are_their_own_grain(pair, how):
+    want, got = both(pair, "matrix", MATRIX, lambda c: c.visualMatrixData("v"),
+                     agg={("Values", "Amount"): how}, props=SUBTOTALS)
+    assert got == want
+    data = pair[0]
+    amounts = [Decimal(r[COL["Amount"]]) for r in data]
+    plain = {
+        "sum": sum(amounts), "average": sum(amounts) / len(amounts), "count": len(amounts),
+        "min": min(amounts), "max": max(amounts),
+    }[how]
+    corner = got["rows"][-1]["values"][-1]
+    assert number(corner) == pytest.approx(float(plain), abs=0.01)
+
+
+def test_average_row_total_is_not_a_sum_of_cells(pair):
+    _want, got = both(pair, "matrix", MATRIX, lambda c: c.visualMatrixData("v"),
+                      agg={("Values", "Amount"): "average"}, props=SUBTOTALS)
+    data = pair[0]
+    cells = defaultdict(list)
+    for row in data:
+        cells[row[COL["Region"]] or "(Blank)"].append(Decimal(row[COL["Amount"]]))
+    for row in got["rows"][:-1]:
+        values = cells[row["values"][0] or "(Blank)"]
+        assert number(row["values"][-1]) == pytest.approx(float(sum(values) / len(values)), abs=0.01)
+
+
+def test_matrix_with_a_non_additive_measure(pair):
+    _data, _app, memory, store = pair
+    for controller in (memory, store):
+        controller.create_measure("Per unit", "DIVIDE(SUM(sales[Amount]), SUM(sales[Qty]))")
+    wells = [("Rows", "Region"), ("Columns", "Channel"), ("Values", "__dax_measure__:Per unit")]
+    want, got = both(pair, "matrix", wells, lambda c: c.visualMatrixData("v"), props=SUBTOTALS)
+    assert got == want and got["rows"]
+    rows = pair[0]
+    amount = sum(Decimal(r[COL["Amount"]]) for r in rows)
+    qty = sum(Decimal(r[COL["Qty"]]) for r in rows if r[COL["Qty"]])
+    assert number(got["rows"][-1]["values"][-1]) == pytest.approx(float(amount / qty), abs=0.01)
+
+
+def test_matrix_with_a_date_in_rows(pair):
+    wells = [("Rows", "Date"), ("Values", "Amount")]
+    want, got = both(pair, "matrix", wells, lambda c: c.visualMatrixData("v"), props=SUBTOTALS)
+    assert got == want
+    assert [r["values"][0] for r in got["rows"]] == ["2023", "2024", "Total"]
+
+
+@pytest.mark.parametrize("wells", [
+    [("Fields", "Region"), ("Fields", "Product"), ("Fields", "Amount")],
+    [("Fields", "Region"), ("Fields", "Amount"), ("Fields", "Qty")],
+    [("Fields", "Region"), ("Fields", sweep.MEASURE)],
+    [("Fields", "Amount"), ("Fields", "Qty")],
+])
+def test_table_and_its_totals(pair, wells):
+    def read(c):
+        return (c.visualTableData("v"), c.visualTableTotals("v"))
+
+    want, got = both(pair, "table", wells, read, props={"table_totals": True})
+    assert got == want and got[0]["rows"]
+
+
+def test_table_header_click_sorts_the_shown_rows(pair):
+    _data, app, memory, store = pair
+    got = []
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, "table", [("Fields", "Product"), ("Fields", "Amount")])
+        sweep.settle(app, controller, lambda c: c.visualTableData("v"))
+        controller.toggleVisualTableSort("v", "Amount")
+        controller.toggleVisualTableSort("v", "Amount")
+        got.append(sweep.settle(app, controller, lambda c: c.visualTableData("v")))
+    assert got[0] == got[1]
+    numbers = [number(r["values"][1]) for r in got[1]["rows"]]
+    assert numbers == sorted(numbers, reverse=True) and numbers
+
+
+@pytest.mark.parametrize("vtype,wells", [
+    ("card", [("Fields", "Amount"), ("Fields", "Qty")]),
+    ("card", [("Fields", "Amount"), ("Fields", sweep.MEASURE)]),
+    ("multiRowCard", [("Fields", "Region"), ("Fields", "Amount"), ("Fields", "Qty")]),
+    ("multiRowCard", [("Fields", "Amount"), ("Fields", "Qty")]),
+])
+def test_cards_with_several_values(pair, vtype, wells):
+    want, got = both(pair, vtype, wells, lambda c: c.visualCardData("v"))
+    assert got == want
+
+
+@pytest.mark.parametrize("how", ["average", "count"])
+def test_card_tiles_take_an_aggregated_value_once(pair, how):
+    want, got = both(pair, "card", [("Fields", "Amount"), ("Fields", "Qty")], lambda c: c.visualCardData("v"),
+                     agg={("Fields", "Amount"): how})
+    assert got == want
+
+
+def test_a_table_of_20000_groups_shows_50_and_counts_all(tmp_path: Path):
+    data = [["2024-01-01", f"R{i:05d}", "p", "c", "x", "1", "1", "1", "1.00", f"{i}.00", "TRUE"] for i in range(20_000)]
+    app, _memory, store = sweep.build_controllers(tmp_path, data)
+    sweep.add(store, "table", [("Fields", "Region"), ("Fields", "Amount")], props={"table_totals": True})
+    got = sweep.settle(app, store, lambda c: (c.visualTableData("v"), c.visualTableTotals("v")))
+    table, totals = got
+    assert table["total_rows"] == 20_000
+    assert [r["values"] for r in table["rows"]] == [[f"R{i:05d}", f"{i}"] for i in range(50)]
+    assert number(totals["cells"][1]) == pytest.approx(sum(range(20_000)))
