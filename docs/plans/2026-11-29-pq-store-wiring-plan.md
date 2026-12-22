@@ -1609,3 +1609,7 @@ D90 still fails its 10 s matrix limit (19.2 s, OI-196); open rows OI-191 to OI-2
 ## 13.283 UX11.5 filters and drill on a large table, Square Root NaN (2026-12-22, iteration 594)
 Row-condition filters, slicer on the grouped field, drill and NaN cells; task check: fast + sample, merged at 6be5f37b.
 D83 (time) and D91 (large-table Duration, OI-102) still fail; open rows OI-201 to OI-209.
+
+## 13.284 UX11.6 large-table sweeps and journeys re-run (2026-12-23, iteration 595)
+Store sweep 74/1/0/0; charts unchanged; large-11 4/11, core-N 86/93; task check: fast, merged at f5771852.
+chart_sweep exit segfault fixed (e34c36f5); open rows OI-211, OI-212.
