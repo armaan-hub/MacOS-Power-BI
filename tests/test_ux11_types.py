@@ -58,3 +58,15 @@ def test_nan_cell_is_kept_by_save_and_reopen_and_no_number_is_shown(app, tmp_pat
     again = make(tmp_path, "two")
     assert again.open_project_path(saved), again.statusMessage
     check(again)
+
+
+def test_data_view_type_list_offers_duration_and_loads_days(app, tmp_path: Path):
+    path = tmp_path / "w.csv"
+    path.write_text("K,Wait\na,1.06:00:00\nb,0.12:00:00\n")
+    controller = make(tmp_path, "wait")
+    with patch.object(QMessageBox, "critical", lambda *args: None):
+        assert controller._commit_import(path, file_import.parse_file(path))
+    qml = (Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "DataView.qml").read_text()
+    assert '{ label: "Duration", value: "duration" }' in qml
+    assert controller.setColumnType("Wait", "duration"), controller.statusMessage
+    assert [float(row["Wait"]) for row in controller._rows] == [1.25, 0.5]

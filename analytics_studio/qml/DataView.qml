@@ -19,7 +19,7 @@ Item {
 
     // The row of the Change-type list that shows the column's real type (M1: also after a refused change)
     function typeIndexFor(column) {
-        const typeNames = ["text", "any", "whole_number", "decimal_number", "boolean", "date", "datetime", "time", "fixed_decimal", "percentage"]  // UX7.3 C: the two new types follow the old ones, so the old rows keep their index
+        const typeNames = ["text", "any", "whole_number", "decimal_number", "boolean", "date", "datetime", "time", "fixed_decimal", "percentage", "duration"]  // UX7.3 C: the two new types follow the old ones, so the old rows keep their index
         const found = typeNames.indexOf(root.typeForColumn(column))
         return found < 0 ? 0 : found
     }
@@ -1171,7 +1171,8 @@ Item {
                         { label: "Date/time", value: "datetime" },
                         { label: "Time", value: "time" },
                         { label: "Fixed decimal number", value: "fixed_decimal" },
-                        { label: "Percentage", value: "percentage" }
+                        { label: "Percentage", value: "percentage" },
+                        { label: "Duration", value: "duration" }
                     ]
                     currentIndex: root.typeIndexFor(typeColumnCombo.currentText)
                     Accessible.name: "Selected Power BI column type"
@@ -1368,7 +1369,8 @@ Item {
                                         datetime: "Date/time",
                                         time: "Time",
                                         fixed_decimal: "Fixed decimal number",
-                                        percentage: "Percentage"
+                                        percentage: "Percentage",
+                                        duration: "Duration"
                                     }
                                     return labels[selectedType] || selectedType
                                 }
