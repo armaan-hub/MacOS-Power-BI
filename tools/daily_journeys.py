@@ -1,9 +1,9 @@
-"""Daily-use journeys: 70 core user goals (D01-D43 = core-43, D01-D58 = core-58, D59-D70 = user-12) driven through the real app, one fresh app per journey (UX7.1).
+"""Daily-use journeys: 93 core user goals (D01-D43 = core-43, D01-D58 = core-58, D59-D70 = user-12, D71-D82 = new-12, D83-D93 = large-11) driven through the real app, one fresh app per journey (UX7.1).
 
     PYTHONPATH=. python3 tools/daily_journeys.py --out <dir> [--only D01,D07] [--palettes light] [--app <.app>] [--jobs 3]
 
 Checks read the driver text and compare it with values computed in plain Python from the synthetic rows the journey wrote.
-There are no pixel baselines and no --accept. The last line is `DAILY JOURNEYS: core-43 a/43 (x %); core-58 b/58 (y %); user-12 c/12; core-N d/70 (z %) PASS, f FAIL, out <dir>`
+There are no pixel baselines and no --accept. The last line is `DAILY JOURNEYS: core-43 a/43 (x %); core-58 b/58 (y %); user-12 c/12; new-12 e/12; large-11 g/11; core-N d/93 (z %) PASS, f FAIL, out <dir>`
 (core-43 = D01-D43, core-58 = D01-D58, user-12 = D59-D70, core-N = every D id; on a --only run the denominators are the ids that ran);
 the percent is the result, not a gate: the exit code is 0 (2 for a usage error). <out>/report.json lists every journey.
 """
@@ -116,15 +116,21 @@ def run_journey(j: core.Journey, palette: str, out: Path, app: str | None, timeo
 
 def run_all(jobs: list[core.Journey], palettes: list[str], out: Path, app: str | None, workers: int,
             runner: Callable[..., dict[str, Any]] = run_journey) -> list[dict[str, Any]]:
-    tasks = [(j, p) for j in jobs for p in palettes]
+    tasks = sorted(((j, p) for j in jobs for p in palettes), key=lambda task: task[0].heavy)  # stable: heavy ones last
+    rows: list[dict[str, Any]] = []
+
+    def done(j: core.Journey, palette: str, row: dict[str, Any]) -> None:
+        row["palette"] = palette
+        print(f"{j.id} {row['status']} {j.title}" + (f" [{row['reason']}]" if row["reason"] else ""), flush=True)
+        rows.append(row)
+
+    light = [(j, p) for j, p in tasks if not j.heavy]
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(runner, j, p, out, app) for j, p in tasks]
-        rows = []
-        for (j, p), future in zip(tasks, futures):
-            row = future.result()
-            row["palette"] = p
-            print(f"{j.id} {row['status']} {j.title}" + (f" [{row['reason']}]" if row["reason"] else ""), flush=True)
-            rows.append(row)
+        futures = [pool.submit(runner, j, p, out, app) for j, p in light]
+        for (j, p), future in zip(light, futures):
+            done(j, p, future.result())
+    for j, p in tasks[len(light):]:  # UX11.1: one at a time, after the pool is empty, whatever --jobs says
+        done(j, p, runner(j, p, out, app))
     return rows
 
 
@@ -135,19 +141,21 @@ def write_report(out: Path, rows: list[dict[str, Any]]) -> str:
     c58_rows = [r for r in core_rows if core.is_core_58(r["id"])]
     user_rows = [r for r in core_rows if core.is_user_12(r["id"])]
     new_rows = [r for r in core_rows if core.is_new_12(r["id"])]
+    large_rows = [r for r in core_rows if core.is_large_11(r["id"])]
     feature_rows = [r for r in rows if not core.is_core(r["id"])]
 
     def passed(group: list[dict[str, Any]]) -> int:
         return sum(1 for r in group if r["status"] == "PASS")
 
     p43, p58, pu, pall = passed(c43_rows), passed(c58_rows), passed(user_rows), passed(core_rows)
-    pn = passed(new_rows)
-    line = core.summary_line(p43, len(c43_rows), p58, len(c58_rows), pu, len(user_rows), pn, len(new_rows), pall,
-                             len(core_rows), out)
+    pn, pl = passed(new_rows), passed(large_rows)
+    line = core.summary_line(p43, len(c43_rows), p58, len(c58_rows), pu, len(user_rows), pn, len(new_rows), pl, len(large_rows),
+                             pall, len(core_rows), out)
     summary = {"core_43": {"pass": p43, "total": len(c43_rows), "percent": core.percent(p43, len(c43_rows))},
                "core_58": {"pass": p58, "total": len(c58_rows), "percent": core.percent(p58, len(c58_rows))},
                "user_12": {"pass": pu, "total": len(user_rows), "percent": core.percent(pu, len(user_rows))},
                "new_12": {"pass": pn, "total": len(new_rows), "percent": core.percent(pn, len(new_rows))},
+               "large_11": {"pass": pl, "total": len(large_rows), "percent": core.percent(pl, len(large_rows))},
                "core_n": {"pass": pall, "total": len(core_rows), "percent": core.percent(pall, len(core_rows))}}
     (out / "report.json").write_text(json.dumps({"summary": summary, "rows": rows}, indent=2), encoding="utf-8")
     if feature_rows:
@@ -165,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     if error:
         print(error, file=sys.stderr)
         return 2
-    import daily.journeys  # noqa: F401  (registers D01..D70 and F01...)
+    import daily.journeys  # noqa: F401  (registers D01..D93 and F01...)
 
     try:
         jobs = select(ns.only, core.REGISTRY)

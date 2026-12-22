@@ -46,8 +46,8 @@ def test_percent_maths():
     assert core.percent(0, 43) == 0.0
     assert core.percent(31, 43) == 72.1
     assert core.percent(0, 0) == 0.0
-    assert core.summary_line(31, 43, 40, 58, 5, 12, 6, 12, 45, 82, "/x") == (
-        "DAILY JOURNEYS: core-43 31/43 (72.1 %); core-58 40/58 (69 %); user-12 5/12; new-12 6/12; core-N 45/82 (54.9 %) PASS, 37 FAIL, out /x")
+    assert core.summary_line(31, 43, 40, 58, 5, 12, 6, 12, 7, 11, 45, 93, "/x") == (
+        "DAILY JOURNEYS: core-43 31/43 (72.1 %); core-58 40/58 (69 %); user-12 5/12; new-12 6/12; large-11 7/11; core-N 45/93 (48.4 %) PASS, 48 FAIL, out /x")
     assert core.is_core("D58") and not core.is_core("F01")
     assert core.is_core_58("D58") and not core.is_core_58("D59") and core.is_user_12("D59") and core.is_user_12("D70")
     assert not core.is_user_12("D58") and not core.is_user_12("D71") and not core.is_user_12("F01")
@@ -127,11 +127,12 @@ def test_run_all_report_and_last_line(tmp_path):
     rows = daily_journeys.run_all(jobs, ["light"], tmp_path, None, 2,
                                   runner=lambda j, p, o, a: daily_journeys.run_journey(j, p, o, a, driver_factory=FakeDriver))
     last = daily_journeys.write_report(tmp_path, rows)
-    assert last == f"DAILY JOURNEYS: core-43 2/3 (66.7 %); core-58 2/3 (66.7 %); user-12 0/0; new-12 0/0; core-N 2/3 (66.7 %) PASS, 1 FAIL, out {tmp_path}"
+    assert last == f"DAILY JOURNEYS: core-43 2/3 (66.7 %); core-58 2/3 (66.7 %); user-12 0/0; new-12 0/0; large-11 0/0; core-N 2/3 (66.7 %) PASS, 1 FAIL, out {tmp_path}"
     loaded = json.loads((tmp_path / "report.json").read_text())
     assert loaded["summary"] == {"core_43": {"pass": 2, "total": 3, "percent": 66.7}, "core_58": {"pass": 2, "total": 3, "percent": 66.7},
                                  "user_12": {"pass": 0, "total": 0, "percent": 0.0},
-                                 "new_12": {"pass": 0, "total": 0, "percent": 0.0}, "core_n": {"pass": 2, "total": 3, "percent": 66.7}}
+                                 "new_12": {"pass": 0, "total": 0, "percent": 0.0},
+                                 "large_11": {"pass": 0, "total": 0, "percent": 0.0}, "core_n": {"pass": 2, "total": 3, "percent": 66.7}}
     report = loaded["rows"]
     assert [r["id"] for r in report] == ["D01", "D02", "D03"]
     assert set(report[0]) >= {"id", "title", "area", "status", "failing_step", "reason", "pngs"}
@@ -160,16 +161,46 @@ def test_two_numbers_and_feature_alias(tmp_path):
     loaded = json.loads((tmp_path / "report.json").read_text())
     assert loaded["summary"]["core_43"]["total"] == 2 and loaded["summary"]["core_58"]["total"] == 4
     assert loaded["summary"]["user_12"] == {"pass": 1, "total": 2, "percent": 50.0} and loaded["summary"]["core_n"]["total"] == 6
-    assert last[1] == f"DAILY JOURNEYS: core-43 1/2 (50 %); core-58 2/4 (50 %); user-12 1/2; new-12 0/0; core-N 3/6 (50 %) PASS, 3 FAIL, out {tmp_path}"
+    assert last[1] == f"DAILY JOURNEYS: core-43 1/2 (50 %); core-58 2/4 (50 %); user-12 1/2; new-12 0/0; large-11 0/0; core-N 3/6 (50 %) PASS, 3 FAIL, out {tmp_path}"
 
 
-def test_registry_has_the_82_core_and_the_two_feature_journeys():
+def test_registry_has_the_93_core_and_the_two_feature_journeys():
     import daily.journeys  # noqa: F401  (registers every journey)
 
     ids = set(core.REGISTRY)
-    assert {f"D{n:02d}" for n in range(1, 83)} <= ids
+    assert {f"D{n:02d}" for n in range(1, 94)} <= ids
     assert {"F01", "F02"} <= ids
-    assert {j for j in ids if core.is_core(j)} == {f"D{n:02d}" for n in range(1, 83)}
+    assert {j for j in ids if core.is_core(j)} == {f"D{n:02d}" for n in range(1, 94)}
+    assert {j for j in ids if core.is_large_11(j)} == {f"D{n}" for n in range(83, 94)}
+    assert {j for j in ids if core.REGISTRY[j].heavy} == {"D92", "D93"}
     assert {j for j in ids if core.is_new_12(j)} == {f"D{n}" for n in range(71, 83)}
     assert {j for j in ids if core.is_user_12(j)} == {f"D{n}" for n in range(59, 71)}
     assert sum(1 for j in ids if core.is_core_43(j)) == 43
+
+
+def test_heavy_journeys_run_alone_after_the_others(tmp_path):
+    import threading
+    import time
+
+    running: set[str] = set()
+    seen: list[tuple[str, set[str]]] = []
+    lock = threading.Lock()
+
+    def runner(j, palette, out, app):
+        with lock:
+            running.add(j.id)
+            seen.append((j.id, set(running)))
+        time.sleep(0.05)
+        with lock:
+            seen.append((j.id, set(running)))
+            running.discard(j.id)
+        return {"id": j.id, "title": j.title, "area": j.area, "status": "PASS", "reason": "", "failing_step": None, "pngs": []}
+
+    jobs = [core.Journey(jid, "t", "a", lambda d, c: None, heavy=heavy)
+            for jid, heavy in (("D92", True), ("D01", False), ("D93", True), ("D02", False), ("D03", False))]
+    rows = daily_journeys.run_all(jobs, ["light"], tmp_path, None, 3, runner=runner)
+    assert [r["id"] for r in rows] == ["D01", "D02", "D03", "D92", "D93"]
+    for jid, together in seen:
+        if jid in ("D92", "D93"):
+            assert together == {jid}, f"{jid} ran beside {together}"
+    assert max(len(together) for _, together in seen) > 1, "the light ones still run in parallel"

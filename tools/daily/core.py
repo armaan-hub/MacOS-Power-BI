@@ -28,14 +28,15 @@ class Journey:
     area: str
     fn: Callable[[Any, "Ctx"], None]
     timeout: float | None = None  # seconds; None = the runner's watchdog
+    heavy: bool = False  # UX11.1: runs alone, after all others, whatever --jobs says
 
 
 REGISTRY: dict[str, Journey] = {}
 
 
-def journey(jid: str, title: str, area: str, timeout: float | None = None):
+def journey(jid: str, title: str, area: str, timeout: float | None = None, heavy: bool = False):
     def wrap(fn):
-        REGISTRY[jid] = Journey(jid, title, area, fn, timeout)
+        REGISTRY[jid] = Journey(jid, title, area, fn, timeout, heavy)
         return fn
     return wrap
 
@@ -73,17 +74,24 @@ def is_new_12(jid: str) -> bool:
     return bool(match) and 71 <= int(match.group(1)) <= 82
 
 
+def is_large_11(jid: str) -> bool:
+    """D83..D93: the large-table journeys (UX11.1)."""
+    match = re.fullmatch(r"D(\d+)", str(jid))
+    return bool(match) and 83 <= int(match.group(1)) <= 93
+
+
 def not_reached(fn: Callable, failing_step: str | None) -> list[str]:
     """Names of the `ctx.step("...")` blocks written after the failing one in the journey's source."""
     names = re.findall(r'ctx\.step\("([^"]+)"\)', inspect.getsource(fn))
     return names[names.index(failing_step) + 1:] if failing_step in names else []
 
 
-def summary_line(p43: int, t43: int, p58: int, t58: int, pu: int, tu: int, pn: int, tn: int, pall: int, tall: int,
-                 out: str | Path) -> str:
-    """Five numbers: core-43, core-58, user-12 (D59-D70), new-12 (D71-D82) and core-N (every D id); FAIL is the core-N failure count."""
+def summary_line(p43: int, t43: int, p58: int, t58: int, pu: int, tu: int, pn: int, tn: int, pl: int, tl: int, pall: int,
+                 tall: int, out: str | Path) -> str:
+    """Six numbers: core-43, core-58, user-12 (D59-D70), new-12 (D71-D82), large-11 (D83-D93) and core-N (every D id);
+    FAIL is the core-N failure count."""
     return (f"DAILY JOURNEYS: core-43 {p43}/{t43} ({percent(p43, t43):g} %); core-58 {p58}/{t58} ({percent(p58, t58):g} %); "
-            f"user-12 {pu}/{tu}; new-12 {pn}/{tn}; core-N {pall}/{tall} ({percent(pall, tall):g} %) PASS, {tall - pall} FAIL, out {out}")
+            f"user-12 {pu}/{tu}; new-12 {pn}/{tn}; large-11 {pl}/{tl}; core-N {pall}/{tall} ({percent(pall, tall):g} %) PASS, {tall - pall} FAIL, out {out}")
 
 
 def classify(reason: str) -> str:
