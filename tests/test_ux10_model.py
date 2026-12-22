@@ -317,3 +317,75 @@ def test_d81_rename_keeps_a_column_format_and_is_not_blocked_by_a_look_alike_tab
     assert controller.renameField(product, "Price", "Cost"), controller.statusMessage
     table = next(t for t in controller._project["model"]["tables"] if t["id"] == product)
     assert table.get("column_formats") == {"Cost": "#,0.00"}, table
+
+
+# ---- UX10.3 r2: a rename keeps the live selection, and never breaks or wrongly rewrites a formula ----------------------
+def _number(value) -> float:
+    return float(str(value).replace(",", ""))
+
+
+def _two_tables(tmp: Path):
+    controller = _app_controller(tmp)
+    orders = _load(controller, tmp, "orders", "Amount,Units", [(10, 1), (5, 2)])
+    shops = _load(controller, tmp, "shops", "Shop,Size", [("a", 1), ("b", 2)])
+    controller.setCurrentView("Report")
+    return controller, orders, shops
+
+
+def _unchanged_refusal(controller: StudioController, table: str, *words: str) -> None:
+    before = deepcopy(controller._project)
+    assert not controller.renameField(table, "Amount", "Sales")
+    assert controller.statusMessage.startswith("Could not rename Amount"), controller.statusMessage
+    for word in words:
+        assert word in controller.statusMessage, controller.statusMessage
+    assert controller._project == before
+
+
+@pytest.mark.parametrize("formula", [
+    "SUMX(orders, [Amount])", "COUNTROWS(FILTER('orders', [Amount] > 1))",
+    "SUMX(VALUES(orders[Units]), CALCULATE(SUMX(orders, [Amount])))",
+])
+def test_r2_a_bare_column_in_another_tables_measure_refuses_the_rename(tmp_path: Path, formula: str) -> None:
+    controller, orders, shops = _two_tables(tmp_path)
+    assert controller.create_measure("Elsewhere", formula, home_table_id=shops), controller.statusMessage
+    controller.add_visual("card", "card", 20, 20, 200, 120)
+    controller.add_field_to_well("Fields", "__dax_measure__:Elsewhere")
+    win = ux85._Win(controller)
+    value = controller.visualCardData("card")["value"]
+    _unchanged_refusal(controller, orders, 'the measure "Elsewhere"', "orders[Amount]")
+    assert controller.visualCardData("card")["value"] == value != "Error"
+    _shot(win, "r2_refused_measure")
+
+
+def test_r2_a_calculated_table_that_would_break_refuses_the_rename(tmp_path: Path) -> None:
+    """Calculated columns refuse table functions and calculated tables are DISTINCT(table[column]) only, so a bare column
+    of another table cannot be saved in either; a calculated table over the renamed table blocks the rename."""
+    controller, orders, _shops = _two_tables(tmp_path)
+    _use(controller, orders)
+    assert controller.save_calculated_table_formula("Big", "DISTINCT(orders[Amount])") == "", controller.statusMessage
+    win = ux85._Win(controller)
+    _unchanged_refusal(controller, orders, "reads this table")
+    _shot(win, "r2_refused_calculated_table")
+
+
+def test_r2_a_bare_column_that_may_belong_to_another_table_is_not_rewritten(tmp_path: Path) -> None:
+    controller, orders, _shops = _two_tables(tmp_path)
+    _load(controller, tmp_path, "returns", "Amount", [(1,), (2,)])
+    assert controller.create_measure("Back", "SUMX(returns, [Amount])", home_table_id=orders), controller.statusMessage
+    win = ux85._Win(controller)
+    _unchanged_refusal(controller, orders, 'the measure "Back"')
+    _shot(win, "r2_refused_ambiguous")
+
+
+def test_r2_bare_columns_of_the_home_table_and_qualified_ones_are_still_rewritten(tmp_path: Path) -> None:
+    controller, orders, shops = _two_tables(tmp_path)
+    assert controller.create_measure("Here", "SUMX(orders, [Amount])", home_table_id=orders), controller.statusMessage
+    assert controller.create_measure("There", "SUMX(orders, orders[Amount])", home_table_id=shops), controller.statusMessage
+    for name in ("Here", "There"):
+        controller.add_visual("card", name, 20 if name == "Here" else 240, 20, 200, 120)
+        controller.add_field_to_well("Fields", f"__dax_measure__:{name}")
+    win = ux85._Win(controller)
+    assert controller.renameField(orders, "Amount", "Sales"), controller.statusMessage
+    win.settle(0.4)
+    assert [_number(controller.visualCardData(n)["value"]) for n in ("Here", "There")] == [15, 15]
+    _shot(win, "r2_rewritten")

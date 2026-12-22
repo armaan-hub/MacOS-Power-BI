@@ -18421,8 +18421,20 @@ class StudioController(QObject):
             parameters=parameter_values(self._project.get("query_parameters", []), self._project.get("query_functions", [])),
             initial_types=types,
         )
+        known: set[str] = set()
+        sharing: set[str] = set()
+        for item in model.get("tables", []):
+            name = str(item.get("name", "")).casefold()
+            known.add(name)
+            loaded = self._loaded_candidates.get(str(item.get("source_id") or item.get("id", "")))
+            columns = [*(loaded.headers if loaded else []),
+                       *(column.get("name", "") for column in item.get("calculated_columns", []) or [])]
+            if str(item.get("id", "")) != table_id and any(str(column).casefold() == old.casefold() for column in columns):
+                sharing.add(name)
         next_project = deepcopy(self._project)
-        field_rename.rename_column(next_project, table_id, table_name, old, new)
+        field_rename.rename_column(
+            next_project, table_id, table_name, old, new, known_tables=known, sharing_tables=sharing,
+        )
         renamed_formats = next(
             item for item in next_project["model"]["tables"] if str(item.get("id", "")) == table_id
         ).get("column_formats")

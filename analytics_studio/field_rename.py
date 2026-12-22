@@ -62,6 +62,50 @@ def rewrite_dax(expression: str, old: str, new: str, *, tables: set[str], unqual
     return "".join(output) if changed else expression
 
 
+def _bare_use_and_tables(expression: str, old: str, known: set[str]) -> tuple[bool, set[str]]:
+    """(the text has a bare [old], the model tables (casefold) it names) for one DAX text."""
+    position, bare, named = 0, False, set()
+    while position < len(expression):
+        try:
+            comment_end = _comment_end(expression, position)
+        except MeasureError:
+            comment_end = len(expression)
+        if comment_end is not None:
+            position = comment_end
+            continue
+        match = _TOKEN_PATTERN.match(expression, position)
+        if match is None:
+            position += 1
+            continue
+        token, kind = match.group(), match.lastgroup
+        if kind in {"table_ref", "table_name", "identifier"}:
+            table = token[:_qualified_column_start(token)].strip() if kind == "table_ref" else token
+            if table.startswith("'"):
+                table = table[1:-1].replace("''", "'")
+            if table.casefold() in known:
+                named.add(table.casefold())
+        elif kind == "ref" and _bare(token).casefold() == old.casefold():
+            bare = True
+        position = match.end()
+    return bare, named
+
+
+def _rewrite_formula(expression: str, old: str, new: str, *, where: str, table_name: str, own: bool,
+                     known: set[str], sharing: set[str], bare_is_column: bool) -> str:
+    """rewrite_dax for a column, refusing when what a bare [old] binds to cannot be told from the text.
+
+    ``own``: the formula is homed on the renamed table. ``sharing``: other tables that have a column ``old``."""
+    bare, named = _bare_use_and_tables(expression, old, known)
+    renamed = table_name.casefold()
+    if bare and bare_is_column and (named & sharing if own else renamed in named):
+        written = table_name if table_name.replace("_", "a").isalnum() else "'" + table_name.replace("'", "''") + "'"
+        raise FieldRenameError(
+            f"{where} uses [{old}] without its table name, so it is not clear which column it means. "
+            f"Write {written}[{old}] (or the other table's name) in it first"
+        )
+    return rewrite_dax(expression, old, new, tables={renamed}, unqualified=own and bare_is_column)
+
+
 def _same(value: Any, old: str) -> bool:
     return isinstance(value, str) and value.casefold() == old.casefold()
 
@@ -101,10 +145,14 @@ def _walk_column_items(node: Any, table_id: str, old: str, new: str) -> None:
             _walk_column_items(value, table_id, old, new)
 
 
-def rename_column(project: dict[str, Any], table_id: str, table_name: str, old: str, new: str) -> None:
-    """Rewrite ``project`` in place for column ``old`` of one table becoming ``new`` (the query step is the caller's)."""
+def rename_column(project: dict[str, Any], table_id: str, table_name: str, old: str, new: str, *,
+                  known_tables: set[str] = frozenset(), sharing_tables: set[str] = frozenset()) -> None:
+    """Rewrite ``project`` in place for column ``old`` of one table becoming ``new`` (the query step is the caller's).
+
+    ``known_tables``: the model's table names; ``sharing_tables``: the other ones with a column ``old`` (casefold)."""
     model = project.get("model", {})
-    tables = {table_name.casefold()}
+    known = set(known_tables) | {table_name.casefold()}
+    sharing = set(sharing_tables)
     measure_names = {str(item.get("name", "")).casefold() for item in model.get("measures", [])}
     bare_is_column = old.casefold() not in measure_names
 
@@ -129,16 +177,19 @@ def rename_column(project: dict[str, Any], table_id: str, table_name: str, old: 
                 if isinstance(label, str) and "[" in label:
                     relationship[side] = f"{label[:label.index('[')]}[{new}]"
 
+    scope = {"table_name": table_name, "known": known, "sharing": sharing, "bare_is_column": bare_is_column}
     for measure in model.get("measures", []):
-        bare = bare_is_column and str(measure.get("home_table_id", "")) == table_id
+        own = str(measure.get("home_table_id", "")) == table_id
         for key, value in list(measure.items()):
             if "expression" in key and isinstance(value, str):
-                measure[key] = rewrite_dax(value, old, new, tables=tables, unqualified=bare)
+                measure[key] = _rewrite_formula(
+                    value, old, new, where=f'the measure "{measure.get('name')}"', own=own, **scope,
+                )
     for table in model.get("tables", []):
         own = str(table.get("id", "")) == table_id
         for column in table.get("calculated_columns", []) or []:
-            column["expression"] = rewrite_dax(
-                column["expression"], old, new, tables=tables, unqualified=own and bare_is_column,
+            column["expression"] = _rewrite_formula(
+                column["expression"], old, new, where=f'the calculated column "{column.get('name')}"', own=own, **scope,
             )
         if not own:
             continue
