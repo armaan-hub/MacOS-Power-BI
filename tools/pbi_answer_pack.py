@@ -365,6 +365,10 @@ in
                   "The CSV text (header names, number form, any extra lines) and the export options offered; a screenshot of the clicked chart "
                   "(what is marked, what is dimmed).",
                   "Export data file layout and the outline of the picked bar; tests/test_ux10_report_canvas.py."),
+    "OI-156": _ui("keys_left.csv keys_right.csv", [_load("keys_left.csv"), _load("keys_right.csv"),
+                  "Relate keys_left[Key] (one) to keys_right[Key] (many).", "Add a Table: keys_left[Name], then keys_right[Amount]."],
+                  "The header text of the summed column, and whether a Total row shows before any setting is changed (screenshot).",
+                  "header name and default Total of a related column; tests/test_ux10_model.py."),
 }
 
 
