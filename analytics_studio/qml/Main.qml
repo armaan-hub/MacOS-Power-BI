@@ -2866,6 +2866,11 @@ ApplicationWindow {
                                                     }
                                                     onTooltipLeave: mainWindow.tooltipHoverEnd()
 
+                                                    pickedLabels: {  // UX10.2 OI-145: read again when the report visuals are rebuilt
+                                                        const visuals = mainWindow.studioController.activeVisualObjects
+                                                        return visuals ? mainWindow.studioController.selectedCrossFiltersForVisual(String(modelData.title)) : []
+                                                    }
+
                                                     onCategoryRequested: function(label) {
                                                         mainWindow.studioController.toggle_cross_filter(String(modelData.title), label)
                                                     }

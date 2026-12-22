@@ -109,6 +109,50 @@ Rectangle {
     signal requestedSelection(string visualName)
     signal multipleSelectionRequested(string visualName)
     signal categoryRequested(string label)
+    // UX10.2 OI-145: the categories picked on this chart (they filter the other visuals) get an outline in the text colour
+    property var pickedLabels: []
+    property var lastPickMarks: []  // the labels outlined in the last paint (read by tests)
+    onPickedLabelsChanged: chart.requestPaint()
+    function isPicked(label) {
+        return (root.pickedLabels || []).indexOf(String(label || "")) >= 0
+    }
+    function beginPickStroke(ctx, label) {
+        ctx.save()
+        ctx.globalAlpha = 1
+        ctx.strokeStyle = root.titleColor
+        ctx.lineWidth = 2
+        root.lastPickMarks = root.lastPickMarks.concat([String(label || "")])
+    }
+    function markPickedRect(ctx, label, x, y, w, h) {
+        if (!root.isPicked(label))
+            return
+        root.beginPickStroke(ctx, label)
+        ctx.strokeRect(Math.min(x, x + w), Math.min(y, y + h), Math.abs(w), Math.abs(h))
+        ctx.restore()
+    }
+    function markPickedPoint(ctx, label, x, y) {
+        if (!root.isPicked(label))
+            return
+        root.beginPickStroke(ctx, label)
+        ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.stroke()
+        ctx.restore()
+    }
+    function markPickedSlice(ctx, label, geometry, startAngle, endAngle, inner) {
+        if (!root.isPicked(label))
+            return
+        root.beginPickStroke(ctx, label)
+        ctx.beginPath()
+        if (inner > 0) {
+            ctx.arc(geometry.centerX, geometry.centerY, geometry.radius, startAngle, endAngle, false)
+            ctx.arc(geometry.centerX, geometry.centerY, inner, endAngle, startAngle, true)
+        } else {
+            ctx.moveTo(geometry.centerX, geometry.centerY)
+            ctx.arc(geometry.centerX, geometry.centerY, geometry.radius, startAngle, endAngle, false)
+        }
+        ctx.closePath()
+        ctx.stroke()
+        ctx.restore()
+    }
     signal contextRequested(string label, real sceneX, real sceneY)  // UX7.7: right click on a data point
     property bool clickIsRight: false
     property point clickScenePoint: Qt.point(0, 0)
@@ -950,6 +994,7 @@ Rectangle {
                             ctx.fillStyle = root.pieColor(j)
                             ctx.fillRect(x, Math.min(barBaseY, barBaseY - highlightH), barW, Math.abs(highlightH))
                         }
+                        root.markPickedRect(ctx, values[i].label, x, top, barW, Math.abs(barH))
                     }
                     if (root.showDataLabels && !segments[j].empty) {
                         ctx.fillStyle = root.dataLabelColor
@@ -986,6 +1031,7 @@ Rectangle {
                             ctx.fillStyle = root.pieColor(j)
                             ctx.fillRect(Math.min(barBaseX, barBaseX + highlightW), y, Math.abs(highlightW), barH)
                         }
+                        root.markPickedRect(ctx, values[i].label, barBaseX, y, barW, barH)
                     }
                     if (root.showDataLabels && !segments[j].empty) {
                         const labelText = root.noteLabel(root.labelFor(v, segments[j]))
@@ -1039,6 +1085,7 @@ Rectangle {
                         ctx.beginPath(); ctx.arc(xs[i], y, 3, 0, Math.PI * 2); ctx.fill()
                         root.lastLineMarkerCount += 1
                     }
+                    root.markPickedPoint(ctx, values[i].label, xs[i], y)
                     if (root.showDataLabels) {
                         ctx.fillStyle = root.dataLabelColor
                         ctx.textBaseline = "bottom"
@@ -1918,6 +1965,7 @@ Rectangle {
                     ctx.fillStyle = fill
                     ctx.fillRect(rc.hl.x, rc.hl.y, rc.hl.w, rc.hl.h)
                 }
+                root.markPickedRect(ctx, (values[i] || {}).label, rc.x, rc.y, rc.w, rc.h)
                 if (root.showDataLabels && rc.series >= 0) {
                     const text = hundred ? "" : root.labelFor(rc.raw, rc.item)  // SHARE1: a share text is chosen below, with the font set
                     const cx = rc.x + rc.w / 2
@@ -2459,6 +2507,7 @@ Rectangle {
                 ctx.clearRect(0, 0, width, height)
                 root.paintCount += 1  // FLAKY1
                 root.lastDrawnValueLabels = []  // FMT2: before every early return below
+                root.lastPickMarks = []  // UX10.2
                 root.lastShareSegments = []  // SHARE1: before every early return below
                 root.lastDrawnAxisLabels = []  // AXIS2: side labels record what they draw below
                 root.lastDrawnAxisLabelXs = []  // AXIS2: KPI trend label centres
@@ -3144,9 +3193,12 @@ Rectangle {
                     }
                     const geometry = root.pieGeometry(width, height)
                     let startAngle = -Math.PI / 2
+                    const picked = []  // UX10.2
                     for (let i = 0; i < slices.length; ++i) {
                         const fraction = slices[i].value / total
                         const endAngle = startAngle + fraction * Math.PI * 2
+                        if (root.isPicked(slices[i].label))
+                            picked.push({ label: slices[i].label, from: startAngle, to: endAngle })
                         const highlighted = root.highlightedValue(slices[i].label) !== null
                         ctx.beginPath()
                         ctx.moveTo(geometry.centerX, geometry.centerY)
@@ -3189,6 +3241,9 @@ Rectangle {
                         ctx.textBaseline = "middle"
                         ctx.fillText(root.noteLabel(root.valueLabel(total)), geometry.centerX, geometry.centerY)
                     }
+                    for (let i = 0; i < picked.length; ++i)
+                        root.markPickedSlice(ctx, picked[i].label, geometry, picked[i].from, picked[i].to,
+                                             root.chartType === "donut" ? geometry.radius * 0.48 : 0)
                     if (root.showLegend) {
                         const rowHeight = 18
                         const maxRows = Math.max(1, Math.floor((height - 8) / rowHeight))
@@ -3644,6 +3699,8 @@ Rectangle {
                                         plotW * highlightValue / scaleValue, barH
                                     )
                                 }
+                                if (barW > 0)
+                                    root.markPickedRect(ctx, values[i].label, padLeft + start, y, barW, barH)
                                 if (root.showDataLabels && barW >= 26) {
                                     ctx.fillStyle = "#ffffff"
                                     ctx.textAlign = "center"
@@ -3702,6 +3759,8 @@ Rectangle {
                                     ctx.fillStyle = root.pieColor(j)
                                     ctx.fillRect(x, y + segmentHeight - highlightedHeight, barW, highlightedHeight)
                                 }
+                                if (segmentHeight > 0)
+                                    root.markPickedRect(ctx, values[i].label, x, y, barW, segmentHeight)
                                 if (root.showDataLabels && segmentHeight >= 18) {
                                     ctx.fillStyle = "#ffffff"
                                     ctx.font = "10px sans-serif"
@@ -3795,6 +3854,7 @@ Rectangle {
                             ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill()
                             root.lastLineMarkerCount += 1
                         }
+                        root.markPickedPoint(ctx, values[i].label, x, y)
                         if (root.showDataLabels) {
                             ctx.fillStyle = "#425466"
                             ctx.font = "10px sans-serif"
@@ -3846,6 +3906,7 @@ Rectangle {
                                 barH
                             )
                         }
+                        root.markPickedRect(ctx, values[i].label, barBaseX, y, barW, barH)
                         if (root.showYAxis && i % labelStride === 0) {
                             const sideText = root.sideLabelText(String(values[i].label || ""), padLeft)  // AXIS2: drawn rows only
                             ctx.textAlign = "right"
@@ -3996,6 +4057,7 @@ Rectangle {
                                 x, Math.min(barBaseY, barBaseY - highlightHeight), barW, Math.abs(highlightHeight)
                             )
                         }
+                        root.markPickedRect(ctx, values[i].label, x, barBaseY, barW, -barH)
                         if (root.showXAxis && showLabel[i]) {
                             ctx.fillStyle = "#647382"
                             root.drawAxisText(ctx, showLabel[i].text, showLabel[i].x, padTop + plotH + 5)

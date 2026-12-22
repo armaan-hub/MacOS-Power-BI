@@ -41,7 +41,7 @@ def _controller(tmp: Path, rows=MANY) -> StudioController:
 
 def _column(controller: StudioController, title: str, field: str = "Region", x: int = 20, kind: str = "column") -> None:
     controller.add_visual(kind, title, x, 20, 420, 300)
-    controller.add_field_to_well("X-axis" if kind != "pie" else "Legend", field)
+    controller.add_field_to_well("Legend" if kind in ("pie", "donut") else "X-axis", field)
     controller.add_field_to_well("Y-axis", "Sales")
 
 
@@ -105,3 +105,69 @@ def test_b1_legend_chart_exports_one_column_per_legend_value_with_dot_decimals(t
     got = _read(target)
     assert got[0][1:] == ["Gadget", "Widget"]
     assert sorted(got[1:]) == [["North", "1.5", "1000.25"], ["South", "2", "0"]]
+
+
+# ---- B2: the picked bar, slice and line point of the source chart are outlined -----------------------------------------
+FEW = [("North", "Gadget", 40), ("South", "Gadget", 30), ("East", "Widget", 20), ("West", "Widget", 10)]
+
+
+def _dark_pixels(win: "ux85._Win", item) -> int:
+    """Pixels of the outline colour (the title colour, #283746) inside the card."""
+    image = win.window.grabWindow()
+    ratio = image.width() / win.window.width()
+    top = win.point(item, 0.0, 0.15)
+    bottom = win.point(item, 1.0, 1.0)
+    count = 0
+    for y in range(int(top.y() * ratio), int(bottom.y() * ratio) - 1):
+        for x in range(int(top.x() * ratio), int(bottom.x() * ratio) - 1):
+            colour = image.pixelColor(x, y)
+            count += abs(colour.red() - 0x28) <= 30 and abs(colour.green() - 0x37) <= 30 and abs(colour.blue() - 0x46) <= 30
+    return count
+
+
+def test_b2_the_picked_item_is_outlined_on_the_source_chart_only(tmp_path: Path) -> None:
+    controller = _controller(tmp_path, FEW)
+    kinds = {"column": "column", "bar": "bar", "line": "line", "pie": "pie", "donut": "donut", "stacked": "stackedColumn"}
+    for n, (title, kind) in enumerate(kinds.items()):
+        _column(controller, title, kind=kind)
+        visual = next(v for v in controller._active_page()["visuals"] if v["title"] == title)
+        visual.update(x=20 + (n % 3) * 430, y=20 + (n // 3) * 320)
+    controller._refresh_report()
+    controller.stateChanged.emit()
+    controller.selectVisual("")
+    win = ux85._Win(controller)
+    try:
+        for title in kinds:
+            card = win.find(f"chartCard_{title}")
+            before = _dark_pixels(win, card)
+            assert list(card.property("lastPickMarks").toVariant()) == []
+            controller.toggle_cross_filter(title, "South")
+            win.settle(0.6)
+            card = win.find(f"chartCard_{title}")
+            assert list(card.property("lastPickMarks").toVariant()) == ["South"], title
+            assert _dark_pixels(win, card) > before + 10, title  # a point ring is small (about 17 px)
+            others = [t for t in kinds if t != title]
+            assert all(list(win.find(f"chartCard_{t}").property("lastPickMarks").toVariant()) == [] for t in others)
+            _shot(win, f"b2_{title}")
+            controller.toggle_cross_filter(title, "South")  # cleared: the outline goes
+            win.settle(0.6)
+            card = win.find(f"chartCard_{title}")
+            assert list(card.property("lastPickMarks").toVariant()) == [], title
+    finally:
+        win.close()
+
+
+def test_b2_a_real_click_on_a_column_marks_it(tmp_path: Path) -> None:
+    controller = _controller(tmp_path, FEW)
+    _column(controller, "by region")
+    controller.selectVisual("")
+    win = ux85._Win(controller)
+    try:
+        labels = [row["label"] for row in controller.visualSeries("by region")]
+        point = win.column_point("chartCard_by region", 0, len(labels))
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+        win.settle(0.6)
+        card = win.find("chartCard_by region")
+        assert list(card.property("lastPickMarks").toVariant()) == [labels[0]]
+    finally:
+        win.close()
