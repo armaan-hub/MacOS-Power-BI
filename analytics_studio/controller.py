@@ -6326,6 +6326,71 @@ class StudioController(QObject):
         return joined, name
 
     @staticmethod
+    def _filter_path_count(source_id: str, target_id: str, relationships: list[dict[str, Any]]) -> int:
+        """How many active filter paths lead from one table to another (0, 1, or 2 for "more than one")."""
+        adjacency: dict[str, list[str]] = defaultdict(list)
+        for relationship in relationships:
+            if not isinstance(relationship, dict) or not relationship.get("is_active", True):
+                continue
+            from_id, to_id = str(relationship.get("from_table_id", "")), str(relationship.get("to_table_id", ""))
+            for direction in relationship_filter_directions(relationship):
+                adjacency[from_id if direction == "from_to" else to_id].append(to_id if direction == "from_to" else from_id)
+
+        def walk(current: str, visited: frozenset[str]) -> int:
+            if current == target_id:
+                return 1
+            count = 0
+            for neighbor in adjacency.get(current, []):
+                if neighbor not in visited:
+                    count += walk(neighbor, visited | {neighbor})
+                    if count > 1:
+                        return 2
+            return count
+
+        return walk(source_id, frozenset({source_id}))
+
+    def _related_sum_column(self, dimension_id: str, table_id: str, column: str) -> bool:
+        """UX10.3 D75: a number column of another table that one active filter path reaches, so a Table can sum it per group."""
+        return (
+            table_id != dimension_id
+            and self._model_column_type(table_id, column) in _NUMERIC_MODEL_COLUMN_TYPES
+            and self._filter_path_count(dimension_id, table_id, self._project.get("model", {}).get("relationships", [])) == 1
+        )
+
+    def _related_sum_definition(self, table_id: str, column: str) -> dict[str, str]:
+        name = next(
+            str(table.get("name", "")) for table in self._project.get("model", {}).get("tables", []) if table.get("id") == table_id
+        )
+        quoted, bracketed = name.replace("'", "''"), column.replace("]", "]]")
+        return {"name": f"\u2063sum\u2063{table_id}\u2063{column}", "expression": f"SUM('{quoted}'[{bracketed}])"}
+
+    def _plan_related_sums(
+        self, visual: dict[str, Any], field_bindings: list[Any],
+    ) -> tuple[dict[str, dict[str, str]], str, str] | None:
+        """UX10.3 D75: ({column: SUM definition}, dimension table, dimension column) for a Table with one dimension field and
+        number columns of one related table; None when the Table is not of that shape."""
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        dimensions: list[str] = []
+        related: list[tuple[str, str]] = []
+        for binding in field_bindings:
+            column = _visual_field_column(binding)
+            if _visual_measure_name(column) is not None:
+                return None
+            table_id = str(binding.get("table_id", bound_table_id)) if isinstance(binding, dict) else bound_table_id
+            if table_id == bound_table_id:
+                dimensions.append(column)
+            else:
+                related.append((table_id, column))
+        if len(dimensions) != 1 or not related or len({table_id for table_id, _column in related}) != 1:
+            return None
+        if not all(self._related_sum_column(bound_table_id, table_id, column) for table_id, column in related):
+            return None
+        return (
+            {column: self._related_sum_definition(table_id, column) for table_id, column in related},
+            bound_table_id, dimensions[0],
+        )
+
+    @staticmethod
     def _one_side_first(relationship: dict[str, Any]) -> dict[str, Any]:
         """A saved many-to-one link (from the many side to the one side) as the same link written one-to-many."""
         if relationship.get("cardinality") != "many_to_one":
@@ -6353,6 +6418,12 @@ class StudioController(QObject):
         if dimension is None or fact is None:
             return "Both related tables must be loaded and enabled for report visuals."
         relationships = [StudioController._one_side_first(item) for item in relationships]  # UX9.2 (D66): many-to-one from the fact reads as one-to-many
+        # UX10.3 D75: no direct link, but one filter path over other tables (a bridge): the measure engine follows it
+        if not any(
+            {str(item.get("from_table_id", "")), str(item.get("to_table_id", ""))} == {dimension_id, fact_id}
+            for item in relationships
+        ) and StudioController._filter_path_count(dimension_id, fact_id, relationships) == 1:
+            return None
 
         supported = [
             relationship for relationship in relationships
@@ -6476,6 +6547,16 @@ class StudioController(QObject):
             and str(binding.get("table_id", bound_table_id)) != bound_table_id
             for binding in field_bindings
         )
+        related_sums = self._plan_related_sums(visual, field_bindings)
+        if related_sums is not None:
+            sums, dimension_id, dimension_column = related_sums
+            dimension_context = next((table for table in table_context if str(table.get("id", "")) == dimension_id), None)
+            if dimension_context is None or dimension_column not in dimension_context["headers"]:
+                return True, {
+                    "columns": columns, "rows": [], "total_rows": 0,
+                    "error": f"Dimension field {dimension_column!r} is no longer available.",
+                }, None
+            return True, None, (list(sums), dimension_id, dimension_column)
         same_table_measures = False
         if len(measures) > 1 and len(dimensions) == 1:  # UX9.2 (D66): several measures of one fact table by one related dimension field
             resolved = [self._measure_reference_table_id(item) for item in measures]
@@ -6564,6 +6645,8 @@ class StudioController(QObject):
         if early_result is not None:
             return early_result
         plan_measures, dimension_id, dimension_column = plan
+        related_sums = self._plan_related_sums(visual, field_bindings)
+        sums = related_sums[0] if related_sums else {}
         source_rows = rows_by_table.get(dimension_id, [])
         page = self._active_page()
         has_highlight = any(
@@ -6604,6 +6687,7 @@ class StudioController(QObject):
                         set(filter_table_ids),
                         {dimension_column: group_values[key]},
                         dimension_id,
+                        definition=sums.get(measure_name),
                     )
                 except LargeTableError as exc:
                     return {
@@ -6625,6 +6709,10 @@ class StudioController(QObject):
                 if binding_measure is not None:
                     value = measure_values[binding_measure]
                     values.append("" if value is None else _format_report_number(value, self._measure_format(binding_measure)))
+                    raw_numbers.append(_conditional_format_number(value))
+                elif column in sums:
+                    value = measure_values[column]
+                    values.append("" if value is None else self._visual_column_text(visual, binding, column, value))
                     raw_numbers.append(_conditional_format_number(value))
                 else:
                     values.append(self._visual_column_text(visual, binding, column, grouped_rows[key].get(column)))
@@ -7222,6 +7310,10 @@ class StudioController(QObject):
         dimension_columns = [binding for binding in bindings if measure_names[binding] is None]
         if not self._table_totals_on(visual, any(measure_names.values())):  # UX8.2 D: the Format > Totals switch
             return {}
+        if visual.get("table_totals") is True:  # UX10.3 D75: a related-table Table totals only when the switch was set on
+            related = self._related_table_totals(visual, field_bindings, bindings, visual_name)
+            if related is not None:
+                return related
         if not any(measure_names.values()):
             return self._table_plain_totals(visual, field_bindings, bindings, visual_name)
         if not dimension_columns or not any(measure_names.values()):
@@ -7270,6 +7362,42 @@ class StudioController(QObject):
             index for index, binding in enumerate(bindings) if measure_names[binding] is None
         )
         cells[first_dimension] = "Total"
+        return {"cells": cells}
+
+    def _related_table_totals(
+        self, visual: dict[str, Any], field_bindings: list[Any], bindings: list[str], visual_name: str,
+    ) -> dict[str, object] | None:
+        """UX10.3 D75: the Total row of a related-table Table: each measure or summed column over the filter context with no
+        group (never a sum of the rows, so a value shared by two groups counts once). None for any other Table."""
+        rows_by_table, context, filter_table_ids = self._report_filter_context(visual_name)
+        columns = [_visual_measure_name(binding) or binding for binding in bindings]
+        is_cross, early, plan = self._cross_table_decision(visual, field_bindings, columns, rows_by_table, context)
+        if not is_cross:
+            return None
+        if early is not None or plan is None:
+            return {}
+        related_sums = self._plan_related_sums(visual, field_bindings)
+        sums = related_sums[0] if related_sums else {}
+        cells: list[str] = []
+        for field_binding, binding in zip(field_bindings, bindings):
+            measure_name = _visual_measure_name(binding)
+            name = measure_name or (binding if binding in sums else None)
+            if name is None:
+                cells.append("Total")
+                continue
+            try:
+                value = self._measure_value_for_visual_group(
+                    name, context, set(filter_table_ids), {}, plan[1], definition=sums.get(name),
+                )
+            except (LargeTableError, MeasureError, KeyError, RelationshipError, TypeError, ValueError):
+                cells.append("Error")
+                continue
+            if value is None:
+                cells.append("")
+            elif measure_name:
+                cells.append(_format_report_number(value, self._measure_format(measure_name)))
+            else:
+                cells.append(self._visual_column_text(visual, field_binding, binding, value))
         return {"cells": cells}
 
     def _table_plain_totals(
@@ -23923,22 +24051,40 @@ class StudioController(QObject):
                 item for item in well_fields
                 if _visual_measure_name(item) is None
             ]
-            if len(measures) != 1 or dimensions:
-                self._set_status(
-                    "A related-table field needs one existing DAX measure and no other table fields."
+            current = [
+                (str(item.get("table_id", bound_table_id)) if isinstance(item, dict) else bound_table_id, _visual_field_column(item))
+                for item in dimensions
+            ]
+            # UX10.3 D75: one dimension field and number columns of a related table, summed per group (either drag order)
+            sum_joins = not measures and current and sum(1 for owner, _name in current if owner == bound_table_id) == 1 and all(
+                owner == table_id for owner, _name in current if owner != bound_table_id
+            ) and self._related_sum_column(bound_table_id, table_id, field_name)
+            dimension_joins = not measures and current and all(
+                owner == bound_table_id and self._related_sum_column(table_id, bound_table_id, name) for owner, name in current
+            ) and self._model_column_type(table_id, field_name) not in _NUMERIC_MODEL_COLUMN_TYPES
+            if sum_joins:
+                stored_binding = {"table_id": table_id, "column": field_name}
+            elif dimension_joins:
+                well_fields[:] = [{"table_id": bound_table_id, "column": name} for _owner, name in current]
+                stored_binding = {"table_id": table_id, "column": field_name}
+                visual["table_id"] = table_id
+            else:
+                if len(measures) != 1 or dimensions:
+                    self._set_status(
+                        "A related-table field needs one existing DAX measure and no other table fields."
+                    )
+                    return
+                measure_table_id, measure_error = self._measure_reference_table_id(
+                    measures[0]
                 )
-                return
-            measure_table_id, measure_error = self._measure_reference_table_id(
-                measures[0]
-            )
-            if measure_error or measure_table_id != bound_table_id:
-                self._set_status(
-                    measure_error
-                    or "The related-table field must group a measure from the visual's current table."
-                )
-                return
-            stored_binding = {"table_id": table_id, "column": field_name}
-            visual["table_id"] = table_id
+                if measure_error or measure_table_id != bound_table_id:
+                    self._set_status(
+                        measure_error
+                        or "The related-table field must group a measure from the visual's current table."
+                    )
+                    return
+                stored_binding = {"table_id": table_id, "column": field_name}
+                visual["table_id"] = table_id
         elif (
             bound_table_id and bound_table_id != table_id and not is_measure
             and self._axis_adopts_table(visual, well_name, table_id, bound_table_id)
@@ -26388,6 +26534,7 @@ class StudioController(QObject):
         group_table_id: str,
         blank_member_drawn: bool = False,
         related_filters: dict[str, dict[str, set[Any]]] | None = None,
+        definition: dict[str, str] | None = None,
     ) -> Decimal | None:
         """Evaluate one saved measure with the chart group applied as a context transition (ALLSELECTED ignores it)."""
         contexts: list[dict[str, Any]] = []
@@ -26442,16 +26589,19 @@ class StudioController(QObject):
         active_context = contexts_by_id.get(active_table_id)
         if active_context is None:
             raise MeasureError("The visual's bound model table is unavailable.")
+        measures = self._project.get("model", {}).get("measures", [])
+        if definition is not None:  # UX10.3 D75: the sum of a column, never saved in the model
+            measures = [*measures, definition]
         target_measure = next((
             str(item["name"])
-            for item in self._project.get("model", {}).get("measures", [])
-            if str(item.get("name", "")).casefold() == measure_name.casefold()
+            for item in measures
+            if str(item.get("name", "")).casefold() == measure_name.casefold() or item is definition
         ), None)
         if target_measure is None:
             raise MeasureError(f"Measure {measure_name!r} no longer exists.")
         active_rows = active_context.get("filter_rows", active_context["rows"])
         values = evaluate_measures(
-            self._project.get("model", {}).get("measures", []),
+            measures,
             list(active_rows),
             list(active_context["headers"]),
             str(active_context.get("name", active_table_id)),

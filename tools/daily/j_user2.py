@@ -435,6 +435,8 @@ def d75(d, ctx):
         d.wait("idle")
         ctx.shot()
     with ctx.step("each_person_and_total"):
+        focus_table(d)  # driver: eight people do not fit the default card, and only drawn rows can be read
+        ctx.shot()
         rows = rows_by_first(d)
         got = {k: num(v[0]) for k, v in rows.items() if k in want["people"] and v and v[0]}
         refused = "related-table field needs" in status_line(d)

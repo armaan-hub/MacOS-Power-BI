@@ -131,3 +131,68 @@ def test_b1_blank_member_of_a_related_axis_holds_the_unmatched_rows(tmp_path: Pa
     controller, ids = _star(tmp_path, orders)
     got = _numbers(_matrix(controller, ids, "Total"))
     assert got == pytest.approx(_expected(lambda rows: sum(r[2] for r in rows), orders), abs=0.006), got
+
+
+# ---- D75: a related table's number column in a Table, over a bridge --------------------------------------------------
+ACCOUNTS = [("A1", 100), ("A2", 250), ("A3", 40)]
+PEOPLE = [("P1", "Ann"), ("P2", "Bo"), ("P3", "Cy")]
+BRIDGE = [("P1", "A1"), ("P1", "A2"), ("P2", "A2"), ("P3", "A3")]  # A2 is a joint account
+
+
+def _bridge(tmp: Path):
+    controller = _app_controller(tmp)
+    ids = {
+        "accounts": _load(controller, tmp, "accounts", "AccountID,Balance", ACCOUNTS),
+        "people": _load(controller, tmp, "people", "PersonID,Name", PEOPLE),
+        "bridge": _load(controller, tmp, "bridge", "PersonID,AccountID", BRIDGE),
+    }
+    _relate(controller, ids["people"], "PersonID", ids["bridge"], "PersonID")
+    _relate(controller, ids["accounts"], "AccountID", ids["bridge"], "AccountID", cross="both")
+    controller.setCurrentView("Report")
+    return controller, ids
+
+
+def _table(controller: StudioController, ids: dict, fields) -> tuple[dict, list]:
+    controller.add_visual("table", "t", 20, 20, 420, 260)
+    controller.selectVisual("t")
+    for table, field in fields:
+        _use(controller, ids[table])
+        controller.add_field_to_well("Fields", field)
+    controller.set_visual_property("table_totals", True)
+    data = controller.visualTableData("t")
+    assert not data.get("error"), data
+    at = {name: data["columns"].index(name) for name in data["columns"]}
+    value = next(name for name in at if name != "Name")
+    rows = {row["values"][at["Name"]]: float(row["values"][at[value]].replace(",", "")) for row in data["rows"]}
+    cells = controller.visualTableTotals("t").get("cells", [])
+    return rows, cells
+
+
+def _balances() -> dict:
+    balance, name = dict(ACCOUNTS), dict(PEOPLE)
+    out: dict[str, float] = defaultdict(float)
+    for person, account in BRIDGE:
+        out[name[person]] += balance[account]
+    return dict(out)
+
+
+@pytest.mark.parametrize("order", [
+    [("people", "Name"), ("accounts", "Balance")], [("accounts", "Balance"), ("people", "Name")],
+])
+def test_d75_related_column_is_summed_per_group_and_the_total_counts_a_joint_account_once(tmp_path: Path, order) -> None:
+    controller, ids = _bridge(tmp_path)
+    rows, cells = _table(controller, ids, order)
+    assert rows == _balances(), controller.statusMessage
+    total = sum(v for _a, v in ACCOUNTS)
+    assert total != sum(_balances().values())  # the joint account makes a sum of rows wrong
+    assert "Total" in cells and total in [float(c.replace(",", "")) for c in cells if c != "Total"], cells
+    win = ux85._Win(controller)
+    _shot(win, "d75_table")
+
+
+def test_d75_the_same_with_a_dax_measure(tmp_path: Path) -> None:
+    controller, ids = _bridge(tmp_path)
+    assert controller.create_measure("Held", "SUM(accounts[Balance])", home_table_id=ids["accounts"]), controller.statusMessage
+    rows, cells = _table(controller, ids, [("people", "Name"), ("accounts", "__dax_measure__:Held")])
+    assert rows == _balances(), controller.statusMessage
+    assert cells[0] == "Total" and float(cells[1].replace(",", "")) == sum(v for _a, v in ACCOUNTS), cells
