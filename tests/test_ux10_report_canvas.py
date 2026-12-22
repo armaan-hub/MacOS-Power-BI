@@ -230,3 +230,32 @@ def test_b4_delete_page_prunes_sync_lists_and_a_file_with_dead_ids_is_pruned_on_
     other = StudioController(ux6._app(), QSettings(str(tmp_path / "o.ini"), QSettings.Format.IniFormat))
     assert other.open_project_path(project), other.statusMessage
     assert _sync_lists(other) == [None]
+
+
+# ---- B5: a new button or navigator covers no visual; "Applied ..." goes when a button changes the page --------------------------
+def _overlaps(a: dict, b: dict) -> bool:
+    return (a["x"] < b["x"] + b["width"] and b["x"] < a["x"] + a["width"]
+            and a["y"] < b["y"] + b["height"] and b["y"] < a["y"] + a["height"])
+
+
+def test_b5_buttons_and_navigators_are_placed_clear_and_the_status_line_is_forgotten(tmp_path: Path) -> None:
+    controller = _controller(tmp_path, FEW)
+    _column(controller, "by region")
+    controller.add_visual("card", "Total", 100, 100, 200, 100)
+    controller.add_field_to_well("Fields", "Sales")
+    for kind in ("blank", "back", "bookmark"):
+        assert controller.insertReportButton(kind)
+    assert controller.insertNavigator("page")
+    visuals = controller._active_page()["visuals"]
+    for i, a in enumerate(visuals[2:], start=2):
+        assert not any(_overlaps(a, b) for j, b in enumerate(visuals) if j != i), (a["title"], a["x"], a["y"])
+        assert a["x"] + a["width"] <= 1280 and a["y"] + a["height"] <= 720
+
+    first = controller._active_page_id
+    controller.add_page()
+    second = controller._project["report"]["pages"][-1]["id"]
+    controller.setActivePage(0)
+    controller._set_status("Applied West")
+    assert controller.runNavigatorItem("page", second)
+    assert controller._active_page_id == second != first
+    assert controller.statusMessage != "Applied West"

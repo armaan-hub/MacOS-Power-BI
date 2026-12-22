@@ -10327,11 +10327,12 @@ class StudioController(QObject):
         placed = sum(1 for item in self._active_page().get("visuals", []) if item.get("type") == "button")  # type: ignore[union-attr]
         visual_id = self.add_visual("button", self._unique_visual_title("Button"), 100 + 110 * (placed % 10), 100, 100, 35)  # side by side, not on top
         visual = self._visual_by_id(self._active_page(), visual_id)
+        self._place_clear(visual)
         if visual is not None and kind in report_buttons.DEFAULT_TEXT:
             visual["actionType"] = kind
             visual["text"] = report_buttons.DEFAULT_TEXT[kind]
-            self._refresh_report()
-            self.stateChanged.emit()
+        self._refresh_report()
+        self.stateChanged.emit()
         return visual_id
 
     @Slot(str, result=str)
@@ -10346,11 +10347,29 @@ class StudioController(QObject):
         visual_id = self.add_visual("navigator", self._unique_visual_title(base), 100, 160 + 54 * (placed % 8), width, height)  # one under the other
         visual = self._visual_by_id(self._active_page(), visual_id)
         if visual is not None:
+            self._place_clear(visual)
             visual["navigatorKind"] = kind
             self._refresh_report()
             self.stateChanged.emit()
         self._set_status(f"Added {base.lower()} ({count} item{'s' if count != 1 else ''})")
         return visual_id
+
+    def _place_clear(self, visual: dict[str, Any] | None) -> None:
+        """UX10.2 OI-135(a): a new button or navigator that would cover any visual moves to the first free place inside the page;
+        with no free place it stays where it was put."""
+        page = self._active_page()
+        if page is None or visual is None:
+            return
+        others = [item for item in page.get("visuals", []) if item is not visual]
+        x, y = self._free_spot({"visuals": others}, visual)
+        tooltip = self.activePageTooltip if tooltip_pages.is_tooltip_page(page) else {}
+        if x + float(visual["width"]) <= float(tooltip.get("width", 1280)) and y + float(visual["height"]) <= float(tooltip.get("height", 720)):
+            visual["x"], visual["y"] = x, y
+
+    def _forget_applied_status(self) -> None:
+        """UX10.2 OI-135(d): "Applied <bookmark>" belongs to the page it was applied on."""
+        if self.statusMessage.startswith("Applied "):
+            self._set_status("")
 
     def _button_back(self) -> bool:
         """Back: the drill-through Back (to the source page) or, with no drill-through, the page viewed before this one."""
@@ -10365,6 +10384,7 @@ class StudioController(QObject):
         if not target:
             self._set_status("Back: there is no previous page.")
             return False
+        self._forget_applied_status()
         self.setActivePage(ids.index(target))
         return True
 
@@ -10375,6 +10395,7 @@ class StudioController(QObject):
             return False
         if page_id == self._active_page_id:
             return True
+        self._forget_applied_status()
         self.setActivePage(ids.index(page_id))
         return True
 
