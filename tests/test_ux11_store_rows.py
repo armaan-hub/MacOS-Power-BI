@@ -213,6 +213,42 @@ def test_an_old_result_that_arrives_late_is_dropped(pair):
     assert averaged and max(p["value"] for p in averaged) < 100_000
 
 
+@pytest.mark.parametrize("vtype", ["pie", "donut"])
+def test_pie_with_details_and_a_dax_measure_draws_what_a_small_table_draws(pair, vtype):
+    sweep, (app, memory, store) = pair
+    wells = [("Legend", "Region"), ("Details", "Channel"), ("Y-axis", sweep.MEASURE)]
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, vtype, wells)
+    want = sweep.settle(app, memory, lambda c: c.visualSeries("v"))
+    assert want and sweep.settle(app, store, lambda c: c.visualSeries("v")) == want
+
+
+@pytest.mark.parametrize("legend", [False, True])
+def test_ten_thousand_groups_redraw_in_under_a_second(pair, monkeypatch, legend):
+    sweep, (_app, _memory, store) = pair
+    sweep.reset(store)
+    wells = [("X-axis", "Product"), ("Y-axis", sweep.MEASURE)] + ([("Legend", "Channel")] if legend else [])
+    sweep.add(store, "column", wells)
+    columns = ["Product", "Channel"] if legend else ["Product"]
+    members = ("a", "b") if legend else (None,)
+    rows = [
+        {"Product": f"P{i:05}", **({"Channel": member} if member else {}), "__measure_0": Decimal(i + 1)}
+        for i in range(10_000 // len(members)) for member in members
+    ]
+    data = {
+        "table_id": store._active_model_table_id(), "rows": rows, "columns": columns, "headers": columns + ["__measure_0"],
+        "measures": {"total": "__measure_0"}, "column_types": store._store_table()["column_types"],
+    }
+    monkeypatch.setattr(store, "_store_rows_for", lambda *_args, **_kwargs: dict(data))
+    started = time.perf_counter()
+    series = store.visualSeries("v")
+    elapsed = time.perf_counter() - started
+    assert len(series) == len(rows) // len(members)
+    assert sum(point["value"] for point in series) == sum(float(row["__measure_0"]) for row in rows)
+    assert elapsed < 1.0, elapsed
+
+
 @pytest.mark.skipif(not os.environ.get("UX11_SHOTS"), reason="set UX11_SHOTS to save the real-app pictures")
 def test_real_app_pictures(tmp_path: Path):
     root = Path(__file__).resolve().parents[1]

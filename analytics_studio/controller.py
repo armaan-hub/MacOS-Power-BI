@@ -3413,7 +3413,9 @@ class StudioController(QObject):
         if not several:
             bindings = bindings[:1]
         group_columns = [column for column in (x_col, legend_col) if column is not None]
-        if pie and details and x_col and bindings and details[1] != bindings[0][1]:
+        # A pie's Details splits a column value only: a DAX measure is asked per Legend, as the in-memory builder does.
+        if (pie and details and x_col and bindings and details[1] != bindings[0][1]
+                and _visual_measure_name(bindings[0][1]) is None):
             group_columns.append(details[1])
         if len(set(group_columns)) != len(group_columns):
             if x_col and types.get(x_col) == "date":
