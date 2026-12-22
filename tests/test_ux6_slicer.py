@@ -590,9 +590,8 @@ def _large_want(rows, keep) -> dict[str, float]:
     return out
 
 
-def test_b_store_date_range_is_refused_with_the_date_filter_message_and_nothing_changes(large_controller) -> None:
-    """A date column cannot be filtered on a large table yet (the rule a click on a date slicer value already meets), so a Between
-    range on it is refused with that message: no range is saved and the chart keeps the unfiltered total."""
+def test_b_store_date_range_keeps_the_rows_of_the_range(large_controller) -> None:
+    """UX11.5 (expectation change: it was refused): a Between range on a date only chooses rows, so it works on a large table."""
     controller, rows = large_controller
     assert controller._store_tables_loaded()
     title = "Range order_date"
@@ -601,12 +600,9 @@ def test_b_store_date_range_is_refused_with_the_date_filter_message_and_nothing_
     controller.selectVisual(title)
     controller.set_visual_property("slicerStyle", "Between")
     assert controller.slicerSettings(title)["style"] == "between", controller.statusMessage
-    assert controller.set_slicer_range(title, "2024-02-01", "2024-02-29") is False
-    assert "cannot be used on a large table yet" in controller.statusMessage
-    assert "slicerRange" not in _visual(controller, title)
-    assert controller.selectedCrossFiltersForVisual(title) == []
+    assert controller.set_slicer_range(title, "2024-02-01", "2024-02-29") is True, controller.statusMessage
     got = _large_totals(controller)
-    want = _large_want(rows, lambda qty, day: True)
+    want = _large_want(rows, lambda qty, day: "2024-02-01" <= str(day)[:10] <= "2024-02-29")
     assert got.keys() == want.keys() and all(abs(got[k] - want[k]) < 0.005 for k in got)
     controller.remove_visual(_slicer_id(controller, title))
 

@@ -30026,7 +30026,13 @@ class StudioController(QObject):
             return False  # the last level: the click selects as it always did
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         if self._store_tables_loaded():
-            found_rows = self._store_rows_for(title)
+            # asked here and now: a click must not depend on whether the background answer has arrived
+            self._store_visual_batch_deadline = None  # a click has its own time budget
+            background, self._store_async = self._store_async, False
+            try:
+                found_rows = self._store_rows_for(title)
+            finally:
+                self._store_async = background
             rows = found_rows["rows"] if found_rows else []
         else:
             rows = self._report_filter_context(title)[0].get(bound_table_id, [])
