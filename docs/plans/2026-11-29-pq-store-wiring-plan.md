@@ -1613,3 +1613,7 @@ D83 (time) and D91 (large-table Duration, OI-102) still fail; open rows OI-201 t
 ## 13.284 UX11.6 large-table sweeps and journeys re-run (2026-12-23, iteration 595)
 Store sweep 74/1/0/0; charts unchanged; large-11 4/11, core-N 86/93; task check: fast, merged at f5771852.
 chart_sweep exit segfault fixed (e34c36f5); open rows OI-211, OI-212.
+
+## 13.285 UX11.7 chapter close, large tables (2026-12-23, iteration 596)
+Full chapter gate PASSED on ba94002b; .dmg built; large-11 4/11 and core-N 86/93 on source and packaged app; OPEN 132, NEEDS-PBI-CHECK 42.
+No app change; check list UX11_USER_CHECKLIST.md outside the repo; OI-213 added.
