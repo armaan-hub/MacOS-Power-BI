@@ -1143,3 +1143,62 @@ min of coder time; what does not fit goes to OPEN_ITEMS with an id; the cut list
 Power BI answer check (parked; UX9.7 prepares the pack, 36 rows), real-screen runs (D-A), gate skip (D-C), field and what-if parameters (P6), DAX query view
 / TMDL (P7), .pbix (P8, decide only), more connectors, 18 MISSING visuals, Column From Examples, Age, DAX tail (OI-031), Linux run (OI-033), the old
 `/Users/armaan/Power BI tool` working tree (OI-032, not touched), OI-085 / OI-086 table and map click cross-filter, every row OPEN_ITEMS.md lists after UX9.8.
+
+## 21. Stage UX10: a second batch of user journeys, the defects they find, open items a daily user meets, Undo and Redo on the report (plan 13.270, Team-Planner, 2026-12-22)
+Input: UX9 closed 2026-12-22 03:54 (all 8 tasks merged, GitHub main = fix37 `fd84e449`); the user: no gap between stages, no step ends in a question.
+Facts this plan starts from (read on fix37 with `git grep` / `git show`, and in briefs/queue_run_ux9.log, briefs/gate_ux9_*.log, briefs/UX9_7_compare.md):
+- Journeys: user-12 12/12 (first run 8/12), core-58 58/58, core-N 70/70, F01-F06 6/6, source and frozen. The measure is at its ceiling again.
+- OPEN_ITEMS.md: 204 rows: OPEN 94, NEEDS-PBI-CHECK 41, FIXED 64, DECIDED-KEEP 5. Sweeps: transfer 190/0/0; clean 660/0/0/4 MISSING; charts 3282 / 19 GAP / 0 / 342 N/A / 18 MISSING / 129 UNCHECKED.
+- GATES: 10 full gates ran in UX9, 5 failed, about 30 min each. All 5 failed on at least one of four test files that run together in 7 s (measured by the planner: 115 passed in 6.5 s): the refusal-site registry (3 times), the
+  ribbon layout and the row-call guard, the stale-visual test. Nobody ran them before the gate. This cost more than any review round; UX10 puts them in every fast check (UX10_RUNBLOCK "GUARD TESTS").
+- TRAP: tests/test_pbi_answer_pack.py fails when a NEEDS-PBI-CHECK row has no pack entry. Records are committed after the gate, so a new row would break the next task's gate. Rule: row and entry in one commit.
+- What a daily user cannot do today (grep on fix37): undo anything on the report (0 hits outside the large-table step undo); export a visual's data (File > Export data writes the active table only); rename a field of a normal table outside Power
+  Query; use a measure in a matrix over related tables (OI-120); change the page size (1280 x 720 is fixed). Already there, so not planned: sort by column, themes, mark as date table, drill, conditional format, calculated columns with YEAR / MONTH.
+- The rows the brief suggests as fallback work, checked: the 4 clean MISSING rows all wait for a Power BI answer (OI-044, OI-046, OI-100); of the 19 chart GAP rows 18 are DECIDED-KEEP (CG-005) and 1 is an unmeasured default (CG-012); the 18 chart
+  MISSING rows are whole visuals; OI-095 and OI-085 are NEEDS-PBI-CHECK. None can move without a guess. OI-145, OI-126 and the ux83_03 text check can, and are planned.
+
+### 21.1 Tasks, budgets, deadlines (if the queue starts 2026-12-22 04:30 +04 and each task uses its full budget; a late start shifts every row)
+| Task | What the user will see | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|
+| UX10.1 User journeys D71-D82 (tools only, no gate) | 12 more whole jobs and the number new-12 | 2 h | Dec 22 04:30 | 06:30 | flaky driver test, D79, D72 |
+| UX10.2 Report canvas and charts: UX10.1 defects, Export data on a visual, marked bar, Delete key, small rows | a visual's numbers saved as CSV; the bar that filters the page is marked; Delete removes a visual | 2 h | 06:30 | 08:30 | OI-128, OI-135, OI-139 |
+| UX10.3 Model and large file: UX10.1 defects, measure in a matrix over related tables, Rename in the Data pane | a star model works end to end; a field in use can be renamed | 2 h | 08:30 | 10:30 | OI-083 |
+| UX10.4 Power Query: UX10.1 defects, functions with several parameters, M text for date steps, header click | cleaning jobs work end to end; a second column can be clicked at once | 2 h | 10:30 | 12:30 | OI-048, OI-117 |
+| UX10.5 Undo and Redo on the report (the one feature) | Ctrl+Z / Ctrl+Y and two buttons take back a wrong click | 2 h | 12:30 | 14:30 | button polish |
+| UX10.6 Every sweep and journey again, honest counts; answer pack still builds (not run); 12 stale open rows re-checked | the real numbers; a shorter open list | 2.5 h | 14:30 | 17:00 | stale rows, UI chart pass |
+| UX10.7 Close-out, .dmg, frozen journeys, check list (RESULT: REPLAN) | fresh .dmg and UX10_USER_CHECKLIST.md with 12 checks | 1.5 h | 17:00 | 18:30 | frozen j01-j08 run |
+Total 14 h of budget in 7 tasks (the cap is 8; an eighth would be a second feature, which the brief forbids). Every task stops at 3 h. If UX10.1-UX10.4 overrun, cut Part B items, not UX10.5; never cut UX10.1, UX10.6 or UX10.7. Gates PARITY_WORKERS=6
+PARITY_REPLAY_WORKERS=4, alone; no step runs two gates or a gate beside journeys or sweeps.
+
+### 21.2 What counts as progress in UX10 (rule 6)
+- Progress = a D71-D82 journey, a sweep row or an OPEN_ITEMS row that moves to PASS / FIXED because a named APP commit changed. The first UX10.1 run is the BASELINE. Expected values are committed before it (`tools/daily/user_expect2.py`).
+- PREDICTED FAILS: the planner knows from the code that D74 (last step), D79 (last step), D80 and D81 fail. They are missing features a user needs, not discoveries. The records list them apart: only the other eight journeys tell us something new.
+- Not progress, listed apart: expectation changes, newly measured rows, rows closed by re-check (UX10.6).
+- Numbers in every record: core-58, user-12 (D59-D70), new-12 (D71-D82), core-N (D01-D82).
+
+### 21.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+1. The 12 journeys (fixed here so the coder cannot fit them to the code): D71 split, conditional column, Group By with two aggregations; D72 unpivot a budget, pivot metrics; D73 type errors replaced and removed; D74 star model with CALCULATE and a matrix of a
+   measure; D75 bridge with a both-way filter; D76 role-playing date with USERELATIONSHIP; D77 year to date and last year; D78 theme, colour rule, month names sorted by number, save and reopen; D79 drill down and up, export; D80 delete, undo, redo; D81 rename a
+   field in use; D82 100,000 rows x 8 columns with time limits. Append and merge are left out: D69 covers them. A step that is known to fail stands last, so the rest is measured; each FAIL also lists the steps not reached (in UX9 the first
+   failing step of D66 hid four).
+2. D82's limits (60 s to load, 10 s per report change) are the team's own, not Power BI's.
+3. Page size is not built and gets one OPEN row, no journey and no task: a fixed 16:9 page does not stop daily work.
+4. ONE feature: Undo and Redo on the report. Why this one: every user needs it within minutes, a wrong Delete is final today, and it needs no unmeasured value, so it adds one NEEDS-PBI-CHECK row at most. Not picked: bookmark groups (OI-112, rarely used), Age and Total
+   Years (formula unmeasured), Q&A (not cheap), what-if parameters (P6, 0 hits; useful, but less often than undo; first candidate for UX11), row-level security roles, DAX query view. Undo covers the report only; a change of tables, fields
+   or measures empties the list, because an old report could point at a field that is gone.
+5. Export data (D79) and Rename (D81) are menu commands in existing screens, built as fixes of failing journeys in UX10.2 and UX10.3.
+6. Rename in the Data pane adds a Renamed Columns step and remaps all references. What Power BI does after a rename in the SOURCE stays parked (OI-025).
+7. The clicked bar gets an outline; the other bars are not dimmed (unmeasured).
+8. New NEEDS-PBI-CHECK rows: at most 2 per task, each with its pack entry. UX10.6 re-checks 12 OPEN rows nobody looked at since UX4 to UX6, so that the list can shrink honestly.
+9. Coder: Sonnet fixer from round 1 (assumption of the 2026-12-16 user decision; the user may revert by a head NOTE). HARD STOP and 3 h stop in every brief.
+10. Gate: full gate for UX10.2-UX10.5 (and UX10.6 only if a fix changes app code); no gate for UX10.1, UX10.6 without fixes, UX10.7 (tools, tests and docs only; unchanged). D-A, D-B, D-C not approved, not planned on. Runners build the status page, the head publishes.
+
+### 21.4 Strongest objection and answer
+Objection: four of the twelve journeys are known to fail, so the stage can report "8/12 to 12/12" without having found anything. Answer: they are named here before the run and counted apart; the RESULT line of UX10.1 has a field "not predicted". If that field is "none", the honest
+reading is that the main paths hold and that offscreen journeys on our own data have little more to tell; the next planner should then not order a third batch. Second objection: the user's report that charts and cleaning looked wrong in the real `.dmg` is still not
+confirmed or denied. True: no task here can settle it without a real-screen run (D-A); the check list asks the user for the 12 checks by hand. Third: undo by comparing the whole report may be slow or miss a change; the brief asks for the measured milliseconds and a table test
+over every kind of change.
+
+### 21.5 Open list carried (not planned in UX10)
+Power BI answer check (parked, pack ready), real-screen runs (D-A), gate skip (D-C), page size, what-if and field parameters (P6), DAX query view / TMDL (P7), .pbix (P8, decide only), more connectors, 18 MISSING visuals, Column From Examples, DAX tail (OI-031), Linux run (OI-033), the old
+`/Users/armaan/Power BI tool` working tree (OI-032, not touched), undo of model and Power Query changes, OI-085 / OI-086, OI-123, every row OPEN_ITEMS.md lists after UX10.7.
