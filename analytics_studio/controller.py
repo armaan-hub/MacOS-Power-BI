@@ -3712,7 +3712,11 @@ class StudioController(QObject):
         cache_key = (self._store_key_base(), column, search)
         cache = self.__dict__.setdefault("_store_list_cache", {})
         if cache_key in cache:
-            return list(cache[cache_key])
+            found = cache[cache_key]
+            if isinstance(found, str):  # a column with too many values was refused; the refusal is kept too
+                self._notice_silent_message(found)
+                return None
+            return list(found)
         try:
             values = route.route_distinct_values(
                 self._project, str(table.get("name", "")), column, project_store=self._project_store, search=search,
@@ -3723,6 +3727,8 @@ class StudioController(QObject):
             self._notice_silent_message(f"The values could not be listed ({type(exc).__name__}).")
             return None
         if isinstance(values, route.RouteRefusal):
+            if values.code == route.CODE_TOO_MANY:
+                cache[cache_key] = values.message
             self._notice_silent_message(values.message)
             return None
         if len(cache) >= 32:
