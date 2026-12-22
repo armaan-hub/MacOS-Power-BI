@@ -259,3 +259,21 @@ def test_b5_buttons_and_navigators_are_placed_clear_and_the_status_line_is_forgo
     assert controller.runNavigatorItem("page", second)
     assert controller._active_page_id == second != first
     assert controller.statusMessage != "Applied West"
+
+
+# ---- B6: the column chart reports one rectangle per bar, two bars with the same label keep two --------------------------------
+def test_b6_bar_rectangles_are_one_per_bar_also_for_equal_labels(tmp_path: Path) -> None:
+    controller = _controller(tmp_path, FEW)
+    _column(controller, "by region")
+    controller.selectVisual("")
+    win = ux85._Win(controller)
+    try:
+        card = win.find("chartCard_by region")
+        chart = next(i for i in ux85._items(card) if i.objectName() == "chartCanvas_by region")
+        assert sorted(r["label"] for r in chart.property("barRects").toVariant()) == ["East", "North", "South", "West"]
+        card.setProperty("series", [{"label": "Same", "value": 2.0}, {"label": "Same", "value": 1.0}])
+        win.settle(0.6)
+        rects = chart.property("barRects").toVariant()
+        assert [r["label"] for r in rects] == ["Same", "Same"] and rects[0]["x"] < rects[1]["x"]
+    finally:
+        win.close()

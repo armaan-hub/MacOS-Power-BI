@@ -2536,6 +2536,7 @@ Rectangle {
                 const plotH = Math.max(12, height - padTop - padBottom)
                 chart.plotRect = { x: padLeft, y: padTop, w: plotW, h: plotH }  // UX8.2 r2: read by the driver snapshot
                 chart.barRects = []
+                const barRects = []  // UX10.2 OI-128: collected here, assigned once (below the column loop)
                 if ((root.analyticsLines || []).length)  // UX6.7: the lines layers draw into this plot rectangle
                     root.lastPlotGeom = { padLeft: padLeft, padRight: padRight, padTop: padTop, plotW: plotW, plotH: plotH }
                 if (root.axisTitleFamily && (root.showXTitle || root.showYTitle)) {
@@ -4046,7 +4047,7 @@ Rectangle {
                         ctx.fillStyle = hasHighlights ? "#d4dce3" : root.seriesColor
                         ctx.fillRect(x, Math.min(barBaseY, barBaseY - barH), barW, Math.abs(barH))
                         if (root.chartType === "column")
-                            chart.barRects = chart.barRects.concat([{ label: String(values[i].label), x: x, y: Math.min(barBaseY, barBaseY - barH), w: barW, h: Math.abs(barH) }])
+                            barRects.push({ label: String(values[i].label), x: x, y: Math.min(barBaseY, barBaseY - barH), w: barW, h: Math.abs(barH) })
                         const selectedValue = root.highlightedValue(values[i].label)
                         if (selectedValue !== null) {
                             const highlightHeight = plotH * Math.min(
@@ -4069,6 +4070,7 @@ Rectangle {
                             ctx.fillText(root.noteLabel(root.labelFor(values[i].value, values[i])), x + barW / 2, Math.max(10, Math.min(barBaseY, barBaseY - barH) - 3))
                         }
                     }
+                    chart.barRects = barRects
                     if ((root.chartType === "lineClusteredColumn" || root.chartType === "lineStackedColumn") && values.length) {
                         const linePoints = []
                         for (let i = 0; i < values.length; ++i) {
