@@ -1574,3 +1574,6 @@ No gate (tools, tests, docs). Open: J-D74, J-D75, J-D79 to J-D82, OI-148, OI-149
 
 ## 13.272 UX10.2 Report canvas and charts (2026-12-22, iteration 584)
 D79 PASS, OI-139, OI-140, OI-145 (most types), OI-128, OI-135 (a)(d); new-12 7/12, core-N 77/82; full gate PASS on the second run. Open: OI-150 to OI-154.
+
+## 13.273 UX10.3 model and large file (2026-12-22, iteration 585)
+Rename in the Data pane, measure matrix and related sums over relationships; D74 D75 D81 PASS, D82 open (OI-155). Full gate PASS, new-12 10/12, core-N 80/82.
