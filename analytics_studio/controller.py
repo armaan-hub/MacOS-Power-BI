@@ -4272,18 +4272,23 @@ class StudioController(QObject):
         coordinates = {names["Latitude"], names["Longitude"]} if vtype == "map" else set()
         route = self._dax_route()
         size = names["Size"]
+        size_by_cell = False
         if size in types and types[size] not in _NUMERIC_MODEL_COLUMN_TYPES:
-            # OI-180: in memory a Size is read as numbers cell by cell, so a column without any is left out
+            # OI-180: in memory a Size is read as numbers cell by cell. A column without any is left out; else the
+            # rows are grouped by the cell too and counted, and the builder adds each cell's number that many times.
             cells = route.route_column_cells(
                 self._project, size, project_store=self._project_store, candidates=self._loaded_candidates)
-            if not isinstance(cells, route.RouteRefusal) and all(_report_number(text) is None for text in cells):
+            if not isinstance(cells, route.RouteRefusal):
                 value_columns = [column for column in value_columns if column != size]
+                size_by_cell = any(_report_number(text) is not None for text in cells)
+                if size_by_cell and size not in group_columns:
+                    group_columns.append(size)
         for column in value_columns:
             if column in group_columns or _visual_measure_name(column) or types.get(column) not in _NUMERIC_MODEL_COLUMN_TYPES:
                 return None, f"{visual_name}: large tables can only add up number columns here for now."
         values = [(column, f"SUM({route._dax_column(table_name, column)})") for column in value_columns]
-        if not values:
-            values = [(self._STORE_ROW_COUNT, f"COUNTROWS({route._dax_name(table_name)})")]
+        if not values or size_by_cell:
+            values.append((self._STORE_ROW_COUNT, f"COUNTROWS({route._dax_name(table_name)})"))
         if any(_visual_measure_name(column) for column in group_columns):
             return None, f"{visual_name} cannot group by a measure."
         if self._project_store is None:
@@ -4343,6 +4348,10 @@ class StudioController(QObject):
                             for name in groups),
             "values": tuple(values), "measure_aliases": measure_aliases,
         }, ""
+
+    def _store_size_weight(self, row: dict[str, Any]) -> int:
+        """How many rows a store group stands for, when its Size was grouped by cell (a text column); else 1."""
+        return int(row.get(self._STORE_ROW_COUNT) or 1) if self._store_rows is not None else 1
 
     def _on_store_rows(
         self, visual_name: str, build: Callable[[], Any], empty: Any, *, value_well: str = "grid"
@@ -7234,6 +7243,8 @@ class StudioController(QObject):
                 else f"{float(latitude):.4g}, {float(longitude):.4g}"
             )
             size = _report_number(row.get(size_field)) if size_field else None
+            if size is not None:
+                size *= self._store_size_weight(row)
             legend_value = row.get(legend_field) if legend_field else None
             group = _report_cell_text(legend_value) if legend_field else ""
             # UX6.1 CG-010: one bubble per distinct location (and legend value); the Size numbers are summed
@@ -7503,7 +7514,7 @@ class StudioController(QObject):
                     continue
                 number = _report_number(row.get(field))
                 if number is not None:
-                    bucket[name].append(number)
+                    bucket[name].append(number * self._store_size_weight(row) if name == "size" else number)
         points: list[dict[str, object]] = []
         for bucket in groups.values():
             if not bucket["x"] or not bucket["y"]:
