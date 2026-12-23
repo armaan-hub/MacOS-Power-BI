@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import time
 import sys
 from pathlib import Path
 
@@ -38,6 +39,16 @@ def _popup_text(win: "ux85._Win") -> str | None:
     if popup is None or not popup.property("visible"):
         return None
     return str(popup.property("plainText"))
+
+
+def _wait_until(win: "ux85._Win", condition, timeout: float = 10.0) -> bool:
+    """Process events until `condition()` is true or `timeout` seconds pass; True when it became true."""
+    end = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() > end:
+            return False
+        win.settle(0.05)
+    return True
 
 
 def _sum(index: int, keep) -> int:
@@ -195,8 +206,9 @@ def test_b1_a_report_page_tooltip_chart_keeps_its_page_and_shows_no_default_popu
         controller.selectVisual("")
         win.settle(0.4)
         labels = [row["label"] for row in controller.visualSeries("by region")]
-        win.hover(win.column_point("chartCard_by region", labels.index("East"), len(labels)))
-        assert win.popup_open("tooltipPopup")
+        # OI-133: wait for the popup state itself, not for a fixed pause (a loaded machine opens it later than 0.7 s)
+        win.hover(win.column_point("chartCard_by region", labels.index("East"), len(labels)), wait=0.0)
+        assert _wait_until(win, lambda: win.popup_open("tooltipPopup")), "the tooltip page popup did not open within 10 s"
         assert _popup_text(win) is None
     finally:
         win.close()
@@ -275,3 +287,4 @@ def test_b4_hover_a_line_point_and_a_pie_slice_shows_the_tooltip_page(tmp_path: 
         assert controller.selectedCrossFiltersForVisual("pie by region") == []
     finally:
         win.close()
+
