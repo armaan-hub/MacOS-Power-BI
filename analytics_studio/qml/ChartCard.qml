@@ -964,7 +964,12 @@ Rectangle {
     }
     function hasMultiSeriesLegend() {
         return root.isStacked() || root.chartType === "ribbon" || root.isClusteredLegend() || root.isSegmentedFunnel()
-            || root.isClusteredColumnLine() || root.isSegmentedWaterfallOrTreemap()
+            || root.isClusteredColumnLine() || root.isSegmentedWaterfallOrTreemap() || root.isMeasureTiles()
+    }
+    // OI-248: a funnel or treemap of several measures and no axis: one tier / tile per measure, the legend names them
+    function isMeasureTiles() {
+        return (root.chartType === "funnel" || root.chartType === "treemap") && (root.series || []).length > 0
+                && Boolean((root.series[0] || {}).measure)
     }
     // UX7.4: a waterfall with a Breakdown field and a treemap with a Legend field carry one segment per breakdown / legend value
     function isSegmentedWaterfallOrTreemap() {
@@ -1234,7 +1239,7 @@ Rectangle {
     }
 
     function drawStackLegend(ctx, canvasWidth, values, padLeft) {
-        const segments = values.length ? (values[0].segments || []) : []
+        const segments = root.isMeasureTiles() ? values : values.length ? (values[0].segments || []) : []
         if (!root.showLegend || !segments.length || (segments.length === 1 && segments[0].label === ""))
             return
         ctx.font = "10px sans-serif"
@@ -1308,7 +1313,8 @@ Rectangle {
         for (let i = 0; i < (values || []).length; ++i) {
             const value = Math.max(0, Number(values[i].value) || 0)
             if (value > 0)
-                items.push({ label: String(values[i].label || ""), value: value, text: values[i].text, row: values[i] })
+                items.push({ label: String(values[i].label || ""), value: value, text: values[i].text, row: values[i],
+                             colourIndex: values[i].measure ? i : undefined })  // OI-248: a measure keeps its legend colour
         }
         items.sort(function(left, right) {
             return right.value - left.value || left.label.localeCompare(right.label)
@@ -3250,8 +3256,8 @@ Rectangle {
                         ctx.fillText("No positive values to display.", width / 2, height / 2)
                         return
                     }
-                    if (root.isSegmentedWaterfallOrTreemap())
-                        root.drawStackLegend(ctx, width, values, padLeft)  // UX7.4: the Legend field's values
+                    if (root.isSegmentedWaterfallOrTreemap() || root.isMeasureTiles())
+                        root.drawStackLegend(ctx, width, values, padLeft)  // UX7.4: the Legend field's values; OI-248
                     const treemapLabels = []
                     for (let i = 0; i < tiles.length; ++i) {
                         const tile = tiles[i]
@@ -4458,8 +4464,8 @@ Rectangle {
         } else if (root.chartType === "funnel") {
             const plotLeft = 38
             const plotWidth = Math.max(12, chart.width - 46)
-            const plotTop = 9
-            const plotHeight = Math.max(12, chart.height - 34)
+            const plotTop = root.chartPadTop()  // OI-248: the same top as the paint (a legend row pushes it down)
+            const plotHeight = Math.max(12, chart.height - plotTop - 25)
             const step = plotHeight / values.length
             const segmentHeight = Math.max(5, step * 0.76)
             if (point.y >= plotTop && point.y < plotTop + plotHeight) {

@@ -9633,7 +9633,7 @@ class StudioController(QObject):
         page = self._active_page()
         return (
             self._current_region is not None
-            or bool(self._cross_filters)
+            or any(not self._is_measure_name_pick(title) for title in self._cross_filters)
             or bool(self._project.get("report", {}).get("filters"))
             or bool(page and (page.get("filters") or page.get("visual_filters")))
             or self._drill_state() is not None
@@ -26271,6 +26271,11 @@ class StudioController(QObject):
     def _sync_pie_values_legend(visual: dict[str, Any]) -> None:
         """UX3.4: a pie or donut that draws one slice per value (two or more Values fields, no Legend field) shows its
         legend by default, since the slice names are the value names; the user's own toggle always wins."""
+        if visual.get("type") in {"funnel", "treemap"} and not visual.get("show_legend_user_set"):  # OI-248
+            fields = visual.get("fields", {})
+            values = fields.get("Y-axis") or []
+            if not fields.get("X-axis") and len(values) >= 2 and all(_visual_measure_name(_visual_field_column(v)) for v in values):
+                visual["show_legend"] = True
         if visual.get("type") not in _PIE_LEGEND_SYNC_TYPES or visual.get("show_legend_user_set"):
             return
         fields = visual.get("fields", {})
@@ -29275,6 +29280,8 @@ class StudioController(QObject):
                         if value is None:
                             continue
                         point: dict[str, object] = {"label": name, "value": float(value)}
+                        if visual.get("type") in {"funnel", "treemap"}:
+                            point["measure"] = True  # OI-248: the tier or tile is a measure, the legend names it
                         text = _chart_value_text(value, self._measure_format(name))
                         if text is not None:
                             point["text"] = text
@@ -29554,7 +29561,7 @@ class StudioController(QObject):
         """OI-178: the types that draw one series per value: the same as for several value columns."""
         if has_axis:
             return visual_type in (_STACKED_CATEGORY_VALUE_TYPES | _CLUSTERED_CATEGORY_VALUE_TYPES)
-        return visual_type in _MULTI_VALUE_TYPES
+        return visual_type in _MULTI_VALUE_TYPES or visual_type == "treemap"  # OI-248
 
     def _takes_measure(self, visual: dict[str, Any], well_name: str, well_fields: list[Any]) -> bool:
         """A second measure in the Y-axis well: only where every measure is then drawn."""
@@ -30829,6 +30836,18 @@ class StudioController(QObject):
         self._drill_commit(visual)
         return True
 
+    def _is_measure_name_pick(self, visual_title: str) -> bool:
+        """OI-248: the tiers or tiles of a funnel or treemap with no axis are measures: a pick marks one and filters nothing."""
+        page = self._active_page()
+        visual = next((item for item in (page.get("visuals", []) if page else [])
+                       if isinstance(item, dict) and item.get("title") == visual_title), None)
+        if visual is None or visual.get("type") not in {"funnel", "treemap"}:
+            return False
+        fields = visual.get("fields", {})
+        values = fields.get("Y-axis") or []
+        return not fields.get("X-axis") and len(values) >= 2 and all(
+            _visual_measure_name(_visual_field_column(value)) for value in values)
+
     @Slot(str, str)
     def toggle_cross_filter(self, visual_title: str, label: str) -> None:
         if self._drill_click(visual_title, label):  # UX6.6: Drill down mode: a click drills into the member
@@ -30836,7 +30855,7 @@ class StudioController(QObject):
         if label == BLANK_MEMBER_LABEL and visual_title in self._blank_member_visuals:
             self._set_status("The (Blank) member cannot be used as a cross-filter.")  # BLANK1
             return
-        if self._store_s1():
+        if self._store_s1() and not self._is_measure_name_pick(visual_title):
             refusal = self._store_selection_refusal(visual_title, label)
             if refusal:
                 self._set_status(refusal)
