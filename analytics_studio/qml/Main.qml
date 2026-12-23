@@ -14,6 +14,15 @@ ApplicationWindow {
     title: mainWindow.studioController.windowTitle
     color: "#f1f2f3"
     required property var studioController
+    // OI-028: the drill buttons' tooltip looks like the chart's own hover popup, not the style's large one
+    component DrillTip: ToolTip {
+        id: drillTip
+        objectName: parent ? "drillTip_" + parent.objectName : ""
+        visible: parent ? parent.hovered : false
+        padding: 6
+        background: Rectangle { color: "#ffffff"; border.color: "#aab0b4"; radius: 4 }
+        contentItem: Text { text: drillTip.text; color: "#1f2933"; font.pixelSize: ThemeTokens.smallSize }
+    }
     // UX4.6: Esc also leaves Focus mode / Show as table when a focused control passes the key up
     contentItem.Keys.onEscapePressed: function(event) {
         if (mainWindow.activeHeaderMode !== "") {
@@ -2500,8 +2509,7 @@ ApplicationWindow {
                                                     font.pixelSize: 14
                                                     Accessible.name: "Drill up"
                                                     Accessible.description: "Go up one level of the axis hierarchy."
-                                                    ToolTip.visible: hovered
-                                                    ToolTip.text: "Drill up"
+                                                    DrillTip { text: "Drill up" }
                                                     onClicked: { mainWindow.selectHeaderTarget(); mainWindow.studioController.drillUp() }
                                                 }
                                                 ToolButton {
@@ -2518,8 +2526,7 @@ ApplicationWindow {
                                                     font.bold: checked
                                                     Accessible.name: "Drill down"
                                                     Accessible.description: "While on, click a data point to drill down into it."
-                                                    ToolTip.visible: hovered
-                                                    ToolTip.text: "Drill down (click a data point to go down one level)"
+                                                    DrillTip { text: "Drill down (click a data point to go down one level)" }
                                                     background: Rectangle {
                                                         radius: 3
                                                         color: parent.checked ? "#c7e0f4" : (parent.hovered ? "#e1dfdd" : "transparent")
@@ -2538,8 +2545,7 @@ ApplicationWindow {
                                                     font.pixelSize: 14
                                                     Accessible.name: "Go to the next level in the hierarchy"
                                                     Accessible.description: "Show the next level for all members."
-                                                    ToolTip.visible: hovered
-                                                    ToolTip.text: "Go to the next level in the hierarchy"
+                                                    DrillTip { text: "Go to the next level in the hierarchy" }
                                                     onClicked: { mainWindow.selectHeaderTarget(); mainWindow.studioController.drillToNextLevel() }
                                                 }
                                                 ToolButton {
@@ -2561,8 +2567,7 @@ ApplicationWindow {
                                                     }
                                                     Accessible.name: "Expand all down one level in the hierarchy"
                                                     Accessible.description: "Show the next level under each member, with the levels joined in the labels."
-                                                    ToolTip.visible: hovered
-                                                    ToolTip.text: "Expand all down one level in the hierarchy"
+                                                    DrillTip { text: "Expand all down one level in the hierarchy" }
                                                     onClicked: { mainWindow.selectHeaderTarget(); mainWindow.studioController.drillExpandAll() }
                                                 }
                                                 ToolButton {
