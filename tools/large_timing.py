@@ -38,6 +38,11 @@ def split(app: float, query: float, build: float) -> dict[str, float]:
             "rest": round(max(0.0, app - query - build), 3)}
 
 
+def app_time(busy: float, polled: float | None) -> float:
+    """The app time of a step: never below the wait of a load the step polled (its busy_s sum misses that wait)."""
+    return max(busy, polled or 0.0)
+
+
 def summarise(runs: list[dict[str, dict]]) -> dict[str, dict]:
     """{step: {"runs", "median": {...}, "worst": {...}, "getters": {...}, "errors": [...]}} of several runs."""
     out: dict[str, dict] = {}
@@ -100,7 +105,7 @@ class Recorder:
 
         d.request = request
 
-    def measure(self, name: str, action: Callable[[], None]) -> None:
+    def measure(self, name: str, action: Callable[[], None], polled: Callable[[], float | None] = lambda: None) -> None:
         self.d.wait("idle", timeout=120)
         self.d.request("trace")
         self.busy, started, error = 0.0, time.monotonic(), ""
@@ -109,7 +114,7 @@ class Recorder:
             self.d.wait("idle", timeout=600)
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"[:200].replace("|", "/").replace("\n", " ")
-        app, wall = self.busy, time.monotonic() - started
+        app, wall = app_time(self.busy, polled()), time.monotonic() - started
         seen = self.d.request("trace")
         row = {**split(app, seen["query_s"], seen["build_s"]), **{k: seen[k] for k in COUNTS},
                "getters": seen["getters"], "wall": round(wall, 2), "error": error}
@@ -152,7 +157,7 @@ def scenario(d, size: str, data: Path, shots: Path, rows_out: dict) -> None:
     if star:  # a second, unrelated table would refuse every visual, so only the star has one
         u.write_customers(data / "customers.csv")
         load(d, data / "customers.csv")
-    record.measure("load", loading)
+    record.measure("load", loading, lambda: Ctx.state.get("seconds", {}).get("load"))
     if star:
         relate(d, ("sales", "CustomerID"), ("customers", "CustomerID"))
     goto(d, "Report")

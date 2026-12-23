@@ -66,6 +66,12 @@ def is_change(command: str, args: dict) -> bool:
     """One command that alters the report: field drop, switch, slicer pick, filter Apply, bar click, drill."""
     if command == "drag":
         return True
+    if command == "key":  # delete, undo, redo; arrows, Return and Escape only move or confirm
+        return str(args.get("keys", "")).lower() in ("delete", "backspace", "ctrl+z", "ctrl+y")
+    if command == "call":  # the driver's controller calls all change the report
+        return str(args.get("name", "")).startswith(("add_", "set_"))
+    if command == "type":  # typing into a slicer filters at once; a filter pane's value waits for Apply (a click)
+        return bool(re.match(r"name=slicer\w*_", str(args.get("locator", ""))))
     if command != "click":
         return False
     locator = str(args.get("locator", ""))
@@ -102,7 +108,11 @@ def targets_of(jid: str, state: dict) -> dict:
     load_seconds = state.get("seconds", {}).get("load")
     if load_seconds is not None and load_seconds > LOAD_TARGET:
         over.append(f"{jid} load: {load_seconds:g} s, target {LOAD_TARGET} s")
+    totals: dict[str, float] = {}
+    for step, _, busy in changes:
+        totals[step] = totals.get(step, 0.0) + busy
     return {"changes": len(changes), "within": sum(1 for c in changes if c[2] <= limit), "over": over,
+            "steps": len(totals), "steps_within": sum(1 for total in totals.values() if total <= limit),
             "met": load_seconds is not None and not over}
 
 

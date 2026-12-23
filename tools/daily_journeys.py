@@ -142,7 +142,9 @@ def targets_summary(large_rows: list[dict[str, Any]]) -> tuple[str, list[str]]:
     found = [r.get("targets") or {} for r in large_rows]
     met = sum(1 for r, t in zip(large_rows, found) if r["status"] == "PASS" and t.get("met"))
     within, changes = (sum(t.get(key, 0) for t in found) for key in ("within", "changes"))
-    return (f"; targets {met}/{len(large_rows)} (changes within target {within} of {changes})",
+    steps_within, steps = (sum(t.get(key, 0) for t in found) for key in ("steps_within", "steps"))
+    by_step = f", steps within target {steps_within} of {steps}" if steps else ""
+    return (f"; targets {met}/{len(large_rows)} (changes within target {within} of {changes}{by_step})",
             [item for t in found for item in t.get("over", [])])
 
 
