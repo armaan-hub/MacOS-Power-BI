@@ -324,29 +324,31 @@ def d83(d, ctx):
     want = ue.d83(rows)
 
     def table_wrong(view: dict) -> str:
-        """The table in Focus mode in a tall window: the table is virtualised, so EVERY expected row must be drawn and read."""
-        d.click(f"name={names(d, 'tableCard_')[0]}", offset=(4, 4))
+        """The table in Focus mode. It shows at most 50 rows (OI-118), so it is read sorted by Amount both ways: every drawn value
+        is checked, and the two reads together must hold EVERY expected row (enough for up to 100 rows)."""
+        card = names(d, "tableCard_")[0]
+        d.click(f"name={card}", offset=(4, 4))
         d.wait("idle")
         focus_table(d)
-        d.resize(1600, 2000)
-        d.wait("idle")
         try:
-            drawn = 0
+            seen = set()
             footer = card_text_lines(d, "tableTotal_Table")  # the pinned Total row
             total = footer[-1] if footer else None
-            for row in table_grid(d, colours=False):
-                text = [c["text"] for c in row]
-                if len(text) > 2 and (text[0], text[1]) in view["table"]:
-                    drawn += 1
-                    if not shows(text[2], view["table"][(text[0], text[1])] / 100):
-                        return f"table row {text}, expected {view['table'][(text[0], text[1])] / 100}"
-                elif len(text) > 2 and text[0] in u.REGIONS:
-                    return f"table shows the row {text} that the selection excludes"
-            if drawn != len(view["table"]) or total is None or not shows(total, view["total"] / 100):
-                return f"table: {drawn} of {len(view['table'])} rows read, Total {total!r}, expected {view['total'] / 100}"
+            for _ in range(2):
+                d.click(f"name=tableHeaderSort_{card.removeprefix('tableCard_')}_2")  # Amount
+                d.wait("idle")
+                for row in table_grid(d, colours=False):
+                    text = [c["text"] for c in row]
+                    if len(text) > 2 and (text[0], text[1]) in view["table"]:
+                        seen.add((text[0], text[1]))
+                        if not shows(text[2], view["table"][(text[0], text[1])] / 100):
+                            return f"table row {text}, expected {view['table'][(text[0], text[1])] / 100}"
+                    elif len(text) > 2 and text[0] in u.REGIONS:
+                        return f"table shows the row {text} that the selection excludes"
+            if seen != set(view["table"]) or total is None or not shows(total, view["total"] / 100):
+                return f"table: {len(seen)} of {len(view['table'])} rows read, Total {total!r}, expected {view['total'] / 100}"
             return ""
         finally:
-            d.resize(1600, 900)
             d.click("name=visualHeader_back")
             d.wait("idle")
 
