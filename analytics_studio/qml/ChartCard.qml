@@ -2883,6 +2883,7 @@ Rectangle {
                     ctx.fillText(root.noteLabel(root.labelFor(maximum, { value: data.maximum, text: data.maximum_text })), centerX + radius, centerY + 8)
                     if (target !== null && Number.isFinite(target)) {
                         ctx.textAlign = "center"
+                        ctx.textBaseline = "bottom"  // OI-010: from the top it ran out of the canvas
                         ctx.fillText("Target " + root.noteLabel(root.labelFor(target, { value: data.target, text: data.target_text })), centerX, height - 4)
                     }
                 } else if (root.chartType === "kpi") {
@@ -4127,8 +4128,11 @@ Rectangle {
                     for (let i = 0; i < points.length; ++i) {
                         ctx.fillStyle = root.highlightedValue(values[i].label) !== null ? color
                                 : (hasHighlights ? "#b8c2cc" : color)
-                        ctx.beginPath(); ctx.arc(points[i].x, points[i].y, 3, 0, Math.PI * 2); ctx.fill()
-                        root.noteMark(6, 6)
+                        if (step >= root.lineMarkerMinStep) {  // OI-010: the line chart's rule for a crowded axis
+                            ctx.beginPath(); ctx.arc(points[i].x, points[i].y, 3, 0, Math.PI * 2); ctx.fill()
+                            root.lastLineMarkerCount += 1
+                            root.noteMark(6, 6)
+                        }
                         root.markPickedPoint(ctx, values[i].label, points[i].x, points[i].y)
                         if (root.showDataLabels) {
                             ctx.fillStyle = root.dataLabelColor
