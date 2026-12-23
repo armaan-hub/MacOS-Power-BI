@@ -285,6 +285,10 @@ class ControllerTest(unittest.TestCase):
         for cell in formats:
             if "font" in cell:
                 self.assertGreaterEqual(_contrast(cell["font"], cell["background"]), 4.5)
+        # OI-071: round 1's background and bar lengths are the ones fix37 gave (plain Python: a grey of 200 * (sum + 20) / 100 on the
+        # -20..80 scale; the bar runs from the axis, a fifth in, to the value)
+        self.assertEqual([cell["background"] for cell in formats], [f"#{v:02x}{v:02x}{v:02x}" for v in (round(200 * (SUMS[c] + 20) / 100) for c in ORDER)])
+        self.assertEqual([round(cell["bar_end"] - cell["bar_start"], 4) for cell in formats], [0.2, 0.0, 0.3, 0.8])
 
 
 class RenderTest(unittest.TestCase):
@@ -334,6 +338,11 @@ class RenderTest(unittest.TestCase):
         self.assertEqual([window.pixel(image, cell(row), cell(row).width() - 4, 3) for row in range(4)],
                          ["#ff0000", "#00ff00", "#0000ff", plain])
         self.assertNotIn(plain, ("#ff0000", "#00ff00", "#0000ff"))
+        # OI-071: the text drawn on the blue cell (C) reaches 4.5:1 against that cell (the picture is checked, not only the cell colour)
+        shown = [i for i in window.items(cell(2)) if str(i.property("text") or "").strip()]
+        self.assertTrue(shown, "no text item in the blue cell")
+        for item in shown:
+            self.assertGreaterEqual(_contrast(QColor(item.property("color")).name(), "#0000ff"), 4.5, item.property("text"))
 
     def test_default_text_is_readable_on_a_dark_gradient(self) -> None:
         controller = _controller(self.root)
