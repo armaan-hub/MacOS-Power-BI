@@ -152,3 +152,17 @@ def test_remembered_answers_are_bounded(two):
     assert ("too big", 1) not in store._store_answers
     store._store_remember(("clock", "YEAR(TODAY())"), [1])
     assert ("clock", "YEAR(TODAY())") not in store._store_answers
+
+
+def test_a_refresh_while_the_same_request_is_pending_submits_nothing_and_still_draws(two):
+    data, app, _memory, store, asked = two
+    store._store_answers.clear()
+    store._store_state.clear()
+    asked.clear()
+    assert store.visualSeries("v") == []
+    assert len(asked) == 1
+    store._refresh_report()
+    assert store.visualSeries("v") == []
+    assert [slot for slot in asked if slot[0] == "visual"] == asked[:1]
+    assert values(chart(app, store)) == totals(data)
+    assert len([slot for slot in asked if slot[0] == "visual"]) == 1
