@@ -4769,6 +4769,15 @@ class StudioController(QObject):
         state = self._store_state[slot] = (key, "done", self._store_payload(slot, answer))
         return state
 
+    def _store_request_on_its_way(self, slot: tuple[Any, ...]) -> bool:
+        """True while the slot's request will still bring a value. A store write cancels the running readers without
+        telling the slot (Undo does this after its first refresh): such a request only brings "Canceled"."""
+        manager = self._store_requests
+        if manager is None or not manager.has(slot):
+            return False
+        task = manager._tasks.get(manager._by_slot[slot])
+        return task is not None and not task.cancel_event.is_set()
+
     def _store_keep_current(self) -> None:
         """A report refresh: keep the slots whose key is still the key of now; cancel and forget only the others."""
         preview = self._route_requests().PREVIEW_SLOT
@@ -4779,8 +4788,7 @@ class StudioController(QObject):
             try:
                 keep = (
                     slot[0] in ("card", "visual")
-                    and (self._store_requests is not None and self._store_requests.has(slot)  # still on its way
-                         if status == "pending" else "raw" in payload)
+                    and (self._store_request_on_its_way(slot) if status == "pending" else "raw" in payload)
                     and self._store_key_is_lasting(key) and self._store_key_for_slot(slot) == key
                 )
                 if keep and status == "done" and slot[0] == "visual":
