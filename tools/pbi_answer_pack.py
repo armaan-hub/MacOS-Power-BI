@@ -130,6 +130,8 @@ DATA = {
     "durations.csv": lambda: _csv("Id,Start,End", "1,2024-01-01 08:00:00,2024-01-02 10:03:04",
                                   "2,2024-03-09 23:59:59,2024-03-10 00:00:00", "3,2022-05-05 00:00:00,2024-05-05 12:30:00"),
     "types_probe.csv": lambda: _csv("Id,Qty,Price", "1,2,1.5", "2,3,2.25", "3,5,4"),
+    "case_text.csv": lambda: _csv("Id,Name,Amount", "1,east,10", "2,East,20", "3,EAST,30", "4,west,40"),
+    "spaces.csv": lambda: _csv("Id,Label,Amount", "1,a,10", "2,\u00a0,20", "3,\u3000,30", "4, ,40", "5,,50"),
 }
 
 
@@ -380,6 +382,23 @@ in
                   "Invoke it on First and Second columns: note which column the dialog preselects for the second parameter, then add a third parameter in the definition dialog."],
                   "The column the dialog preselects for the second parameter; the type a new parameter starts with in the definition dialog (screenshot).",
                   "second-parameter preselection and new-parameter type; tests/test_power_query_m_editor.py."),
+    "CG-012": _ui("sales.csv", [_load("sales.csv"), "Add a slicer on Date and leave it at its default style.", "Add a second slicer on Date and switch it to Between."],
+                  "Screenshot of the default style of a new Date slicer (list of dates, slider, or other) and how many dates a list would show.",
+                  f"default style of a date slicer (list of 72 dates today); {CHART} slicer_S03; tests/test_ux6_slicer.py."),
+    "OI-190": _ui("spaces.csv", [_load("spaces.csv"), "Card: Count of Label (not blank). Column chart: X-axis Label, Y-axis Sum of Amount.",
+                                 "Matrix: Rows Label, Values Sum of Amount."],
+                  "For rows 2 to 5 (no-break space, ideographic space, plain space, empty): whether Label counts as blank in the card, "
+                  "which bars the chart draws, and which matrix rows appear (screenshot of each).",
+                  "blank rule for no-break and ideographic spaces on a large table; tests/test_ux11_store_visuals.py."),
+    "OI-197": _ui("sales.csv", [_load("sales.csv"), "Add two slicers, Region and Product, and a table of Region, Product, Sum of Amount.",
+                                "Pick Region = East in the first slicer and read the member list of the Product slicer."],
+                  "Whether the Product slicer lists only the Products that exist for East, whether the blank Region row adds a blank member, "
+                  "and what a member with no rows looks like (screenshot).",
+                  "member list of a slicer beside another slicer on the same table (the app lists all members beside a large table); tests/test_ux11_store_relationship.py."),
+    "OI-203": _ui("case_text.csv", [_load("case_text.csv"), "Table of Name and Sum of Amount. In the Filters pane add Name, Basic filtering, tick 'east' only.",
+                                    "Repeat with Advanced filtering: Name is 'east'; then 'is any of' east."],
+                  "Which rows stay (only row 1, or rows 1 to 3) for each of the three filters (screenshot).",
+                  "case rule of the text filters is / is any of; tests/test_ux11_store_filters.py."),
     "OI-162": _ui("fn_names.csv", [PQ.format("fn_names.csv"),
                   "Add a Slicer and a column chart on two pages; add a bookmark after filtering.",
                   "In turn: pick a slicer value, drill down, click the bookmark, change the page; after each press Ctrl+Z once."],
