@@ -412,3 +412,23 @@ def test_measure_format_from_the_field_menu(tmp_path):
         assert controller._measure_format("Total") == "#,0.00", controller.statusMessage
     finally:
         win.close()
+
+
+# OI-024: the cell preview pane shows the content of a selected Record cell
+def test_cell_preview_shows_the_selected_record(tmp_path):
+    from analytics_studio.local_table_dialogs import TransformDataDialog
+
+    ux6._app()
+    source = tmp_path / "t.json"
+    source.write_text('[{"id":1,"r":{"a":1,"b":"x"}}]', encoding="utf-8")
+    dialog = TransformDataDialog(parse_file(source))
+    dialog.resize(1100, 700)
+    dialog.show()
+    QTest.qWait(100)
+    assert not dialog.cell_preview.isVisible()
+    index = dialog.preview.model().index(0, 1)
+    QTest.mouseClick(dialog.preview.viewport(), Qt.MouseButton.LeftButton, pos=dialog.preview.visualRect(index).center())
+    QTest.qWait(100)
+    assert dialog.cell_preview.isVisible()
+    assert dialog.cell_preview.toPlainText() == 'Record\n{\n  "a": 1,\n  "b": "x"\n}', dialog.cell_preview.toPlainText()
+    png(dialog, "oi024_cell_preview")
