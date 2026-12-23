@@ -27991,7 +27991,7 @@ class StudioController(QObject):
         active_table_id: str,
     ) -> list[dict[str, Any]]:
         page = self._active_page()
-        if page is None:
+        if page is None or self._store_tables_loaded():  # OI-202: the store has filtered; these rows are its groups
             return source_rows
         table = next(
             (item for item in self._table_catalog if item.get("id") == active_table_id),

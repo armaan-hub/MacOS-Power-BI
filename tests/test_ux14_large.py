@@ -206,3 +206,19 @@ def test_drill_through_from_a_related_category(app_qt, tmp_path):
 @pytest.fixture(scope="module")
 def app_qt():
     return QApplication.instance() or QApplication(["ux14"])
+
+
+def test_top_n_on_a_field_that_is_not_the_axis(both):
+    def rule(controller):
+        column_chart(controller)
+        page = controller._active_page()
+        table = controller._active_model_table_id()
+        page["visual_filters"] = [{
+            "table_id": table, "column": "Wait", "visual_name": "v", "logic": "and",
+            "clauses": [{"operator": "top_n", "direction": "top", "count": 2,
+                         "order_by": {"table_id": table, "column": "Qty"}}]}]
+        controller._report_filter_context_cache.clear()
+        controller._refresh_report()
+
+    memory, store = drawn(both, rule, sweep.series())
+    assert store == memory and store, (both[2].statusMessage, both[2].visualErrorMessage("v"))

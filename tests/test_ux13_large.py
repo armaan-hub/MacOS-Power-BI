@@ -146,7 +146,7 @@ def test_undoing_the_slicer_field_empties_it_and_redo_fills_it_again(pair):
 
 
 # OI-189, OI-233: a refused card or KPI of a large table says why inside the visual
-REASON = "it counts distinct values of a number column"
+REASON = "it uses DISTINCTCOUNTNOBLANK"
 
 
 def refused(pair, vtype, fields):
@@ -171,13 +171,14 @@ def refused(pair, vtype, fields):
 ])
 def test_a_refused_card_says_the_reason_inside_the_card(pair, vtype, fields):
     measures = pair[2]._project["model"]["measures"]
-    extra = {"name": "Quantities", "expression": "DISTINCTCOUNT(sales[Qty])", "home_table_id": measures[0]["home_table_id"]}
-    measures.append(extra)
+    extra = {"name": "Quantities", "expression": "DISTINCTCOUNTNOBLANK(sales[Qty])", "home_table_id": measures[0]["home_table_id"]}
+    saved = list(measures)
+    measures[:] = [m for m in measures if m["name"] != "Quantities"] + [extra]
     try:
         data, _message = refused(pair, vtype, fields)
         assert data.get("kind") == "message" and REASON in data["message"], data
     finally:
-        measures.remove(extra)
+        measures[:] = saved
 
 
 def test_a_kpi_with_two_trend_fields_says_why(pair):
@@ -286,12 +287,12 @@ def test_a_refused_measure_card_says_the_reason(pair, monkeypatch):
     app, memory, store = pair
     model = store._project["model"]
     saved = next(m for m in memory._project["model"]["measures"] if m["name"] == "Quantities")
-    monkeypatch.setitem(model, "measures",
-                        [*model["measures"], {**saved, "home_table_id": store._active_model_table_id()}])
+    monkeypatch.setitem(model, "measures", [*[m for m in model["measures"] if m["name"] != "Quantities"], {
+        **saved, "expression": "DISTINCTCOUNTNOBLANK(sales[Qty])", "home_table_id": store._active_model_table_id()}])
     sweep.reset(store)
     sweep.add(store, "card", [("Fields", "__dax_measure__:Quantities")])
     data = sweep.settle(app, store, sweep.getter("card"))
-    assert "it counts distinct values of a number column" in data.get("message", ""), data
+    assert REASON in data.get("message", ""), data
 
 
 # OI-218 in the real window: clicks on the slicer and Ctrl+Z / Ctrl+Y, on a large table; PNGs of the visuals of this group

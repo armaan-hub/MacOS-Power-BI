@@ -223,12 +223,12 @@ def test_sort_changes_the_order(two):
     assert labels(chart(app, store)) == ascending
 
 
-def test_top_n_is_refused_and_the_numbers_stay(two):
+def test_top_n_keeps_the_three_largest(two):  # UX14.1: was refused on a large table
     data, app, _memory, store, _asked = two
     chart(app, store)
-    assert not store.addVisualTopNFilter("v", store._active_model_table_id(), "Product", "top", 3, "Amount")
-    assert store.statusMessage == "The filter on Product (Top N) cannot be used on a large table yet."
-    assert values(chart(app, store)) == totals(data)
+    assert store.addVisualTopNFilter("v", store._active_model_table_id(), "Product", "top", 3, "Amount")
+    best = sorted(totals(data).items(), key=lambda item: -item[1])[:3]
+    assert values(chart(app, store)) == dict(best)
 
 
 def test_undo_and_redo_of_a_report_change_draw_the_right_number(two):

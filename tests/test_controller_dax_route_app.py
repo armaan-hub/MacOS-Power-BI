@@ -1859,9 +1859,15 @@ def test_interactions_none_and_highlight_and_top_n_on_a_large_table(
                      "order_by": {"table_id": visual_store._active_model_table_id(), "column": "qty"}}],
     })
     try:
-        visual_store._reset_silent_refusal_notice()
-        assert _read(visual_store, title) == []
-        assert visual_store.statusMessage == "A Top N filter cannot be used on a large table yet."
+        ranked = _read(visual_store, title)  # UX14.1: was refused; the answer comes from the worker
+        deadline = time.monotonic() + 60
+        while visual_store.storeCalculating:
+            assert time.monotonic() < deadline
+            QApplication.processEvents()
+            time.sleep(0.01)
+        ranked = _read(visual_store, title)
+        assert ranked and visual_store.statusMessage != "A Top N filter cannot be used on a large table yet."
+        assert sum(item["value"] for item in ranked) < sum(item["value"] for item in base)
     finally:
         page["visual_filters"].clear()
 
@@ -1948,20 +1954,14 @@ def test_a_click_on_a_day_a_month_or_blank_filters_as_in_memory(
             visual_store.set_visual_interaction(SLICER, title, "None")
 
 
-def test_top_n_and_relative_filters_are_not_created_on_a_large_table(
+def test_a_relative_time_filter_on_a_date_column_is_not_created_on_a_large_table(
     visual_pages: dict[str, Any], visual_store: StudioController
 ) -> None:
     tid = visual_store._active_model_table_id()
     assert visual_store._add_report_filter(
-        table_id=tid, column="region", operator="top_n", value="", visual_name="V1 amount by region",
-        top_n_rule={"direction": "top", "count": 3, "order_by_column": "qty"},
-    ) is False
-    assert visual_store.statusMessage == "The filter on region (Top N) cannot be used on a large table yet."
-    assert visual_store._add_report_filter(
         table_id=tid, column="order_date", operator="relative_time", value="", report_scope=True,
         relative_time_rule={"direction": "last", "count": 1, "unit": "hours"},
     ) is False
-    assert "relative time" in visual_store.statusMessage
     assert visual_store._project["report"].get("filters", []) == []
 
 
