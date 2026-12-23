@@ -19,7 +19,8 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import store_sweep as sweep  # noqa: E402
 import test_ux8_tooltip_pages as ux85  # noqa: E402
-from PySide6.QtCore import QPointF, QSettings, qInstallMessageHandler  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, QSettings, qInstallMessageHandler  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 
 PNG_DIR = Path(os.environ.get("UX13_3_PNG_DIR") or ROOT.parent / "ux13_shots" / "ux13_3_png")
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -280,3 +281,39 @@ def test_the_picked_item_is_marked(tmp_path, case):
     finally:
         win.close()
         qInstallMessageHandler(before)
+
+
+# OI-169: the hover popup on a large table
+def test_a_large_table_chart_shows_the_hover_popup(tmp_path):
+    app, memory, store = sweep.build_controllers(tmp_path, sweep.rows())
+    for controller in (memory, store):  # value labels by default: the same on a small and a large table (off)
+        sweep.reset(controller)
+        sweep.add(controller, "column", [("X-axis", "Region"), ("Y-axis", sweep.MEASURE)])
+        assert not controller._active_page()["visuals"][-1].get("show_data_labels")
+    want = defaultdict(float)
+    for row in sweep.rows():
+        want[row[sweep.HEADERS.index("Region")]] += float(row[sweep.HEADERS.index("Amount")] or 0)
+    win = ux85._Win(store)
+    try:
+        for vtype in ("bar", "line", "pie", "donut", "column"):
+            sweep.reset(store)
+            sweep.add(store, vtype, [("Legend" if vtype in ("pie", "donut") else "X-axis", "Region"), ("Y-axis", sweep.MEASURE)])
+            series = sweep.settle(app, store, lambda c: c.visualSeries("v"))
+            win.settle(1.0)
+            card = win.find("chartCanvas_v")
+            shown = None
+            for fx, fy in [(x / 10, y / 10) for y in (5, 7, 3) for x in range(1, 10)]:
+                win.hover(win.point(card, fx, fy), 0.6)
+                popup = win.popup("defaultTooltipPopup")
+                if popup is not None and popup.property("visible"):
+                    shown = str(popup.property("plainText"))
+                    break
+            assert shown, f"{vtype}: no popup, {store.statusMessage}"
+            assert any(f"Region: {label}\n" in shown and f"{value:,.2f}".rstrip("0").rstrip(".") in shown
+                       for label, value in want.items()), (vtype, shown)
+            png(win, f"large_popup_{vtype}")
+            QTest.mouseMove(win.window, QPoint(win.window.width() - 5, win.window.height() - 5), delay=30)
+            win.settle(0.5)
+    finally:
+        win.close()
+        store._close_project_store()
