@@ -6612,23 +6612,25 @@ class StudioController(QObject):
         for row in rows:  # OI-188: the raw values of each panel, for the filter context of a measure (small tables)
             members.setdefault(cell_key(row.get(column)), set()).add(row.get(column))
         shown = keys if self._every_panel else keys[:_SMALL_MULTIPLE_MAX_PANELS]
-        for key in shown:
-            self._panel_filter = None if stored else (bound_table_id, column, members[key])
-            label = _report_cell_text(values[key]) or BLANK_MEMBER_LABEL
-            if visual_type == "scatter":  # UX6.2: a scatter panel draws the points of its own rows
+        try:
+            for key in shown:
+                self._panel_filter = None if stored else (bound_table_id, column, members[key])
+                label = _report_cell_text(values[key]) or BLANK_MEMBER_LABEL
+                if visual_type == "scatter":  # UX6.2: a scatter panel draws the points of its own rows
+                    only(first_well, key)
+                    points = self._scatter_data(visual_name, small_value=key)
+                    panels.append({"label": label, "series": [], "scatterPoints": [dict(item) for item in points]})
+                    continue
                 only(first_well, key)
-                points = self._scatter_data(visual_name, small_value=key)
-                panels.append({"label": label, "series": [], "scatterPoints": [dict(item) for item in points]})
-                continue
-            only(first_well, key)
-            series = self._generate_dynamic_visual_series(visual_name, small_value=key)
-            panel: dict[str, object] = {"label": label, "series": [dict(item) for item in series]}
-            if visual_type in {"lineClusteredColumn", "lineStackedColumn"}:  # UX6.2: the combo's line is split too
-                only("Line Y-axis", key)
-                line = self._generate_dynamic_visual_series(visual_name, value_well="Line Y-axis", small_value=key)
-                panel["lineSeries"] = [dict(item) for item in line]
-            panels.append(panel)
-        self._panel_filter = None
+                series = self._generate_dynamic_visual_series(visual_name, small_value=key)
+                panel: dict[str, object] = {"label": label, "series": [dict(item) for item in series]}
+                if visual_type in {"lineClusteredColumn", "lineStackedColumn"}:  # UX6.2: the combo's line is split too
+                    only("Line Y-axis", key)
+                    line = self._generate_dynamic_visual_series(visual_name, value_well="Line Y-axis", small_value=key)
+                    panel["lineSeries"] = [dict(item) for item in line]
+                panels.append(panel)
+        finally:
+            self._panel_filter = None
         return {"panels": panels, "more": len(keys) - len(shown)}
 
     def _visual_has_cell_errors(
