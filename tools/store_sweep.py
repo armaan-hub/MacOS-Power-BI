@@ -9,7 +9,8 @@ SAME (labels, order, numbers to 1e-9 relative, formatted text), REFUSED (empty p
 with a sentence, no state saved, and the visual drawn as without it), DIFFERS (first
 difference; an empty result with no sentence is "silent"), CRASH. For some cases the numbers are also computed in plain Python:
 an in-memory answer that disagrees gets its own REFERENCE-WRONG row (plain Python decides).
-Last line: `STORE SWEEP: SAME a, REFUSED r, DIFFERS s, CRASH k of n, out <dir>`; <out>/report.json; exit 1 only on a CRASH."""
+Last line: `STORE SWEEP: SAME a, REFUSED r, DIFFERS s, CRASH k of n, out <dir>`; <out>/report.json; exit 1 on a CRASH and also on a REFUSED case that
+is not in EXPECTED_REFUSED (a case that is newly refused, printed as NEWLY REFUSED), else 0."""
 
 from __future__ import annotations
 

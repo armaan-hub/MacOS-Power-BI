@@ -13,6 +13,7 @@ import random
 import re
 import threading
 import time
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -1637,10 +1638,61 @@ ROW_FILTERS: list[tuple[dict[str, Any], str]] = [
 ]
 
 
+def _py_clause_keeps(column_type: str, cell: str, clause: dict[str, Any]) -> bool:
+    """Plain Python on one CSV cell: the rows the in-memory report filter keeps (case-sensitive text; a blank cell never matches a
+    number or date comparison, but is kept by 'is none of')."""
+    operator = clause["operator"]
+    if operator == "is_blank":
+        return cell == ""
+    if operator == "is_not_blank":
+        return cell != ""
+    wanted = clause["values"] if operator in ("is_any_of", "is_none_of") else [clause["value"]]
+    if column_type == "text":
+        text_tests = {
+            "equals": lambda: cell == wanted[0], "not_equals": lambda: cell != wanted[0],
+            "is_any_of": lambda: cell in wanted, "is_none_of": lambda: cell not in wanted,
+            "contains": lambda: wanted[0] in cell, "begins_with": lambda: cell.startswith(wanted[0]),
+        }
+        return text_tests[operator]()
+    convert = {"whole_number": Decimal, "decimal_number": Decimal, "date": date.fromisoformat}[column_type]
+    wanted = [convert(value) for value in wanted if value != ""]
+    if operator == "is_none_of":
+        return cell == "" or convert(cell) not in wanted
+    if cell == "":
+        return False
+    value = convert(cell)
+    number_tests = {
+        "equals": lambda: value == wanted[0], "not_equals": lambda: value != wanted[0], "is_any_of": lambda: value in wanted,
+        "less_than": lambda: value < wanted[0], "less_than_or_equal": lambda: value <= wanted[0],
+        "greater_than": lambda: value > wanted[0], "greater_than_or_equal": lambda: value >= wanted[0],
+    }
+    return number_tests[operator]()
+
+
+def _py_kept_ids(item: dict[str, Any], rows: list[list[str]]) -> list[int]:
+    column_type = TYPES[item["column"]]
+    index = HEADERS.index(item["column"])
+    combine = any if item["logic"] == "or" else all
+    return sorted(
+        int(row[0]) for row in rows
+        if combine(_py_clause_keeps(column_type, row[index], clause) for clause in item["clauses"])
+    )
+
+
 @pytest.mark.parametrize("item", [item for item, _old in ROW_FILTERS])
 def test_route_filter_context_takes_these_as_row_conditions(env: Env, item: dict[str, Any]) -> None:
     out = dax_route.route_filter_context(env.project, [item])
     assert isinstance(out, tuple) and len(out) == 1 and isinstance(out[0], dax_sql.RowCondition), out
+    # OI-212 (a): the condition keeps exactly the rows plain Python keeps (same stored rows, run in the store itself)
+    kept = sorted(int(row[0]) for row in env.ps.store.execute(f"SELECT id FROM t_csv WHERE {out[0].sql}"))
+    assert kept == _py_kept_ids(item, env.rows), (item["column"], item["clauses"][0]["operator"], len(kept))
+
+
+def test_row_filter_expectations_are_not_all_empty() -> None:
+    """The plain-Python side keeps some rows for most cases, so 'keeps the same rows' is not 'keeps none' for all of them."""
+    rows = make_rows()
+    sizes = [len(_py_kept_ids(item, rows)) for item, _old in ROW_FILTERS]
+    assert sum(1 for size in sizes if 0 < size < len(rows)) >= 17, sizes
 
 
 @pytest.mark.parametrize("item,text", REFUSED_FILTERS)
