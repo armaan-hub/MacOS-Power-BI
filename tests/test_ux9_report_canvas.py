@@ -523,7 +523,8 @@ def test_a_new_table_distinct_formula_lists_the_distinct_regions_and_a_malformed
     assert "Regions" in names
     candidate = controller._loaded_candidates[next(str(i["sourceId"]) for i in controller._table_catalog if i["name"] == "Regions")]
     expected = sorted({o[2] for o in ORDERS})  # plain Python, outside the app
-    got = [str(next(iter(r.values()))) for r in candidate.rows]
+    assert list(candidate.headers) == ["Region"]  # every value of every row, not only the first (OI-123)
+    got = [str(value) for r in candidate.rows for value in r.values()]
     assert sorted(got) == expected and len(got) == len(expected)
     # a missing bracket says why and creates no table
     assert bar.beginNewTable()

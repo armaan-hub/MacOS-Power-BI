@@ -749,6 +749,7 @@ ApplicationWindow {
                             visible: modelData.tableData !== undefined
                             anchors.fill: parent
                             title: String(modelData.title)
+                            isMatrix: modelData.type === "matrix"
                             visualName: "tooltip:" + String(modelData.title)
                             tableData: modelData.tableData !== undefined ? modelData.tableData : ({ columns: [], rows: [], total_rows: 0 })
                             totalsData: modelData.totalsData !== undefined ? modelData.totalsData : ({})
@@ -3107,6 +3108,7 @@ ApplicationWindow {
                                                     visible: modelData.type === "table" || modelData.type === "matrix"
                                                     anchors.fill: parent
                                                     title: String(modelData.title)
+                                                    isMatrix: modelData.type === "matrix"
                                                     visualName: String(modelData.title)
                                                     tableData: modelData.type === "table" || modelData.type === "matrix"
                                                         ? mainWindow.cachedVisualData(

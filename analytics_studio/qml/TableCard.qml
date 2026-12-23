@@ -29,6 +29,7 @@ Rectangle {
     signal contextRequested(string label, real sceneX, real sceneY)  // UX7.7: right click on a row
     // UX7.5: a table visual sorts by a column header click (ascending, then descending)
     property bool sortable: false
+    property bool isMatrix: false  // OI-123: only a matrix has a Total column; a table column named "Total" is data
     readonly property string sortColumn: String(tableData.sort_column || "")
     readonly property string sortDirection: String(tableData.sort_direction || "")
     signal sortRequested(string columnName)
@@ -104,7 +105,7 @@ Rectangle {
             // a few columns are not cut by the card edge; 130 px each is the width a wide table keeps when it does scroll.
             // UX9.2 B1 (OI-094): a matrix with Column subtotals ends in a Total column; up to five columns squeeze down to 52 px each so
             // the Total column stays in view at the default 300 px card width (the floor and the count are ours).
-            readonly property bool hasTotalColumn: root.columns.length > 0 && String(root.columns[root.columns.length - 1]) === "Total"
+            readonly property bool hasTotalColumn: root.isMatrix && root.columns.length > 0 && String(root.columns[root.columns.length - 1]) === "Total"
             readonly property int fitCount: hasTotalColumn ? 5 : 4
             readonly property int fitFloor: hasTotalColumn ? 52 : 72
             readonly property bool squeezed: hasTotalColumn && columnWidth < 90  // narrow cells also take smaller side margins
