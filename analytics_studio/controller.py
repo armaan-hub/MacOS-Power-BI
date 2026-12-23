@@ -25163,7 +25163,11 @@ class StudioController(QObject):
         return f"{base} ({suffix})"
 
     def refresh_source(self) -> None:
-        if self._store_tables_loaded():
+        # OI-198: a small table beside the large one refreshes; the large table itself is still refused
+        if self._store_tables_loaded() and (
+            self._active_source_id not in self._loaded_candidates
+            or getattr(self._loaded_candidates[self._active_source_id], "is_store_backed", False)
+        ):
             self._set_status(self._large_data_refusal("Report refresh"))
             return
         if self.activeSourceExcludedFromRefresh:

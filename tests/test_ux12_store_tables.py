@@ -138,3 +138,19 @@ def test_pasted_table_loads_beside_the_large_table(app, tmp_path):
     with patch.object(EnterDataDialog, "exec", accept):
         assert controller.enter_data_dialog(use_clipboard=True), controller.statusMessage
     assert len(controller.modelTables) == 2 and controller._star_fact() is not None
+
+
+def test_refresh_of_a_small_table_rebuilds_the_wide_copy(app, tmp_path):
+    controller = large_first(app, tmp_path)
+    assert get_small(controller, tmp_path / "customers.csv", CUSTOMERS), controller.statusMessage
+    relate(controller)
+    controller.create_measure("Total", "SUM(sales[Amount])")
+    add(controller, "column", "c", [("X-axis", "customers", "Segment"), ("Y-axis", "sales", TOTAL)])
+    assert series(app, controller, "c") == total_by(by_segment)
+    changed = [CUSTOMERS[0], *([row[0], "Trade", *row[2:]] for row in CUSTOMERS[1:])]
+    write(tmp_path / "customers.csv", changed)
+    controller.selectTable(next(t["sourceId"] for t in controller._table_catalog if t["name"] == "customers"))
+    controller.refresh_source()
+    names = {row[0].casefold() for row in CUSTOMERS[1:]}
+    want = total_by(lambda row: "Trade" if row[0].casefold() in names else "")
+    assert series(app, controller, "c") == want, controller.statusMessage
