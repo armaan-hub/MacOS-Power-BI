@@ -39,8 +39,12 @@ CITIES = [("Ashport", "51.50", "-0.12"), ("Brookmere", "48.85", "2.35"), ("Cliff
           ("Elmcross", "52.52", "13.40"), ("Fairholt", "59.33", "18.07"), ("Glenrock", "55.75", "37.62"), ("Hillford", "30.04", "31.24")]
 MEASURE = "__dax_measure__:Total"
 LIMIT_S = 120.0
-# OI-179: the one case the large table refuses with a sentence today. A REFUSED case outside this set fails the run.
-EXPECTED_REFUSED = frozenset({"filter_top_n"})
+# The cases the large table refuses with a sentence today (UX12.4, newly measured). A REFUSED case outside this set fails the run.
+EXPECTED_REFUSED = frozenset({
+    "filter_top_n", "filledMap_sum", "shapeMap_sum", "card_distinct_measure", "map_size_text_count", "scatter_size_text_count",
+    "table_number_group", "matrix_number_rows", "scatter_number_details", "popup_report_page_date", "filter_relative_date",
+    "click_matrix_row", "click_map_bubble", "click_year_bar", "click_day_under_region",
+})
 
 
 def rows() -> list[list[str]]:
@@ -111,8 +115,21 @@ def build_controllers(work: Path, data: list[list[str]]):
     for controller in (memory, store):
         controller.setActivePage(0)
         controller.create_measure("Total", "SUM(sales[Amount])")
+        controller.create_measure("Quantities", "DISTINCTCOUNT(sales[Qty])")
         assert any(m["name"] == "Total" for m in controller._project["model"].get("measures", [])), controller.statusMessage
     return app, memory, store
+
+
+def boundary_file() -> str:
+    """A square per city, written once into the temporary folder."""
+    path = Path(tempfile.gettempdir()) / "store_sweep_cities.geojson"
+    features = [
+        {"type": "Feature", "properties": {"name": city},
+         "geometry": {"type": "Polygon", "coordinates": [[[i, 0], [i + 1, 0], [i + 1, 1], [i, 1], [i, 0]]]}}
+        for i, (city, _lat, _long) in enumerate(CITIES)
+    ]
+    path.write_text(json.dumps({"type": "FeatureCollection", "features": features}), encoding="utf-8")
+    return str(path)
 
 
 # ------------------------------------------------------------------ one visual, one getter
@@ -224,7 +241,8 @@ def series(title: str = "v") -> Callable:
 
 
 GETTERS = {"card": "visualCardData", "multiRowCard": "visualCardData", "table": "visualTableData", "matrix": "visualMatrixData",
-           "scatter": "visualScatterData", "map": "visualMapData", "kpi": "visualKpiData", "gauge": "visualGaugeData"}
+           "scatter": "visualScatterData", "map": "visualMapData", "filledMap": "visualShapeMapData",
+           "shapeMap": "visualShapeMapData", "kpi": "visualKpiData", "gauge": "visualGaugeData"}
 
 
 def getter(vtype: str, title: str = "v") -> Callable:
@@ -361,6 +379,54 @@ def cases() -> list[tuple[str, Callable, Callable, str]]:
 
     case("click_bar_card", "card", [("Fields", "Amount")], then=clicked)
     case("click_bar_chart", "column", [("X-axis", "Product"), ("Y-axis", "Amount")], then=clicked)
+
+    # UX12.4: what the sweep never asked before
+    def boundaries(c):
+        visual = c._active_page()["visuals"][-1]
+        visual["shape_map_file"], visual["shape_map_key"] = boundary_file(), "name"
+        c._report_filter_context_cache.clear()
+        c._refresh_report()
+
+    for vtype in ("filledMap", "shapeMap"):
+        case(f"{vtype}_sum", vtype, [("Location", "City"), ("Values", "Amount")], then=boundaries)
+    case("card_distinct_measure", "card", [("Fields", "__dax_measure__:Quantities")])
+    scatter = [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Product")]
+    where = [("Location", "City"), ("Latitude", "Lat"), ("Longitude", "Long")]
+    case("map_size_text_count", "map", where + [("Size", "Product")], agg={("Size", "Product"): "count"})
+    case("map_size_measure", "map", where + [("Size", MEASURE)])
+    case("scatter_size_text_count", "scatter", scatter + [("Size", "Region")], agg={("Size", "Region"): "count"})
+    case("scatter_size_measure", "scatter", scatter + [("Size", MEASURE)])
+    case("table_number_group", "table", [("Fields", "Qty"), ("Fields", MEASURE)])
+    case("matrix_number_rows", "matrix", [("Rows", "Qty"), ("Values", "Amount")])
+    case("scatter_number_details", "scatter", [("X-axis", "Price"), ("Y-axis", "Amount"), ("Details", "Qty")])
+
+    def tooltip_dates(c):
+        tooltip_page(c)
+
+    case("popup_report_page_date", "column", [("X-axis", "Date"), ("Y-axis", "Amount")], then=tooltip_dates,
+         read=lambda c: c.tooltipPageContent("v", "2024"))
+
+    def between(c):
+        add(c, "slicer", [("Fields", "Qty")], title="s", props={"slicerStyle": "Between"})
+        c.set_slicer_range("s", "3", "6")
+
+    case("slicer_between_number", "column", xy, then=between)
+    case("filter_relative_date", "column", xy,
+         then=lambda c: c.addPageRelativeDateFilter(c._active_model_table_id(), "Date", "last", 3, "years", True))
+
+    def click_on(vtype, wells, label):
+        def run(c):
+            add(c, vtype, wells, title="source")
+            c.toggle_cross_filter("source", label)
+
+        return run
+
+    for cid, vtype, wells, label in (
+            ("click_matrix_row", "matrix", [("Rows", "Region"), ("Values", "Amount")], "East"),
+            ("click_map_bubble", "map", where + [("Size", "Amount")], "Ashport"),
+            ("click_year_bar", "column", [("X-axis", "Date"), ("Y-axis", "Amount")], "2024"),
+            ("click_day_under_region", "column", [("X-axis", "Date"), ("X-axis", "Region"), ("Y-axis", "Amount")], "2024-03-05")):
+        case(cid, "card", [("Fields", "Amount")], then=click_on(vtype, wells, label))
     return out
 
 
