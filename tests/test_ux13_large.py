@@ -262,7 +262,8 @@ def test_a_huge_filter_value_keeps_the_rows_the_memory_filter_keeps(operator):
 
 
 @pytest.mark.parametrize("column", ["Amount", "Qty"])
-@pytest.mark.parametrize("operator,value", [("less_than", "1e19"), ("greater_than", "-1e20"), ("greater_than", "1e19")])
+@pytest.mark.parametrize("operator,value", [("less_than", "1e19"), ("greater_than", "-1e20"), ("greater_than", "1e19"),
+                                            ("less_than", "1e1000000"), ("greater_than", "1e1000000")])
 def test_a_page_filter_with_a_huge_value_on_both_tables(pair, column, operator, value):
     app, memory, store = pair
     keep = (lambda r: r[COL[column]] not in (None, "")) if operator == "less_than" or value.startswith("-") else (
@@ -278,6 +279,32 @@ def test_a_page_filter_with_a_huge_value_on_both_tables(pair, column, operator, 
         controller._report_filter_context_cache.clear()
         controller._refresh_report()
         assert sweep.settle(app, controller, series) == pytest.approx(want), controller.statusMessage
+
+
+# a card with a measure the large table cannot compute (as a saved project carries it) says that reason, in the card;
+# a card whose filter keeps no row is empty, not refused
+def test_a_refused_measure_card_and_an_empty_card(pair, monkeypatch):
+    app, memory, store = pair
+    model = store._project["model"]
+    saved = next(m for m in memory._project["model"]["measures"] if m["name"] == "Quantities")
+    monkeypatch.setitem(model, "measures",
+                        [*model["measures"], {**saved, "home_table_id": store._active_model_table_id()}])
+    sweep.reset(store)
+    sweep.add(store, "card", [("Fields", "__dax_measure__:Quantities")])
+    data = sweep.settle(app, store, sweep.getter("card"))
+    assert "it counts distinct values of a number column" in data.get("message", ""), data
+
+    sweep.reset(store)
+    sweep.add(store, "card", [("Fields", "__dax_measure__:Total")])
+    store._active_page()["filters"] = [{
+        "table_id": store._active_model_table_id(), "column": "Qty", "logic": "and",
+        "clauses": [{"operator": "greater_than", "value": "1e19"}],
+    }]
+    store._report_filter_context_cache.clear()
+    store._refresh_report()
+    data = sweep.settle(app, store, sweep.getter("card"))
+    said = f"{store.statusMessage} {store.visualErrorMessage('v')} {data.get('message', '')}"
+    assert data["value"] in ("", "—") and "Report visual data" not in said, (data, said)
 
 
 # an empty card is not a refusal: no "not available for large-data tables" words for it

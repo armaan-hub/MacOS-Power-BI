@@ -1388,7 +1388,7 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
             if not value.is_finite():
                 return None
             values.append(value)
-            literal = pq_plan._decimal_literal(value) if abs(value) < _CELL_BEYOND else None
+            literal = pq_plan._decimal_literal(value) if value.copy_abs() < _CELL_BEYOND else None  # abs() overflows at 1e1000000
             beyond = beyond or literal is None
             literal = f"CAST('{literal}' AS DECIMAL(38,18))"
         elif column_type == "date":
