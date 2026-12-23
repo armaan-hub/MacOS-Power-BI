@@ -30664,6 +30664,13 @@ class StudioController(QObject):
         levels, years = found
         if not drill.has_drill_state(source_visual) and levels[0]["part"] is None:
             return None  # a plain field axis that was never drilled: the label is the value
+        if not drill.has_drill_state(source_visual) and levels[0]["part"] is not None:
+            # UX12.4: an undrilled date axis draws years or "Jan" months: a click is matched against those very labels
+            axis = _date_axis_groups(table.get("rows", []), levels[0]["column"])
+            if axis is not None:
+                wanted = {cell_key(None if str(value) == BLANK_MEMBER_LABEL else str(value)) for value in selected_values}
+                found_days = {"" if raw is None else str(raw) for key in wanted for raw in axis[1].get(key, ())}
+                return levels[0]["column"], sorted(found_days)
         state = drill.state_of(source_visual, levels, years)
         grouped = drill.group_rows(table.get("rows", []), levels, state, _iso_day, _report_cell_text, cell_key)
         if grouped is None:

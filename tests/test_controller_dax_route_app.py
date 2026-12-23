@@ -1510,9 +1510,9 @@ def test_add_field_to_well_rules_for_a_large_table(
         assert visual["fields"]["X-axis"] == ["order_date", "region"]
     finally:
         visual_store.remove_visual(visual["id"])
-    visual_store.add_visual("filledMap", "W map", 0, 0, 300, 200)  # UX11.3: a gauge draws now, a filled map does not
+    visual_store.add_visual("filledMap", "W map", 0, 0, 300, 200)  # UX12.4: a filled map takes fields now
     visual_store.add_field_to_well("Location", "region")
-    assert visual_store.statusMessage == "A filledMap visual cannot show a large table yet."
+    assert _visual_of(visual_store, "W map")["fields"]["Location"] == ["region"], visual_store.statusMessage
     visual_store.remove_visual(_visual_of(visual_store, "W map")["id"])
 
 
@@ -1536,11 +1536,18 @@ def test_filters_the_large_table_cannot_apply_are_not_created(
             finally:
                 for controller in (visual_store, visual_twin):
                     assert controller._remove_filter("report", len(controller._project["report"]["filters"]) - 1)
-    assert visual_store._add_report_filter(
-        table_id=tid, column="order_date", operator="relative_date", value="", report_scope=True,
-        relative_date_rule={"direction": "last", "count": 3, "unit": "days", "include_today": True},
-    ) is False
-    assert "relative date" in visual_store.statusMessage
+    with _quiet(visual_twin):  # UX12.4 (OI-202): a relative date filter is applied, with the small table's numbers
+        for count, unit in ((3, "days"), (20, "years")):  # no row of the data, then every row
+            for controller, table_id in ((visual_store, tid), (visual_twin, twin_tid)):
+                assert controller._add_report_filter(
+                    table_id=table_id, column="order_date", operator="relative_date", value="", report_scope=True,
+                    relative_date_rule={"direction": "last", "count": count, "unit": unit, "include_today": True},
+                ), controller.statusMessage
+            try:
+                assert _read(visual_store, title) == _read(visual_twin, title), (count, unit)
+            finally:
+                for controller in (visual_store, visual_twin):
+                    assert controller._remove_filter("report", len(controller._project["report"]["filters"]) - 1)
     assert visual_store._project["report"].get("filters", []) == before
 
 
@@ -1895,7 +1902,7 @@ def test_visuals_asked_back_to_back_share_one_deadline_and_a_later_batch_gets_a_
     visual_store._store_visual_batch_deadline = None
 
 
-def test_a_click_on_a_day_or_blank_filters_and_a_month_bucket_is_refused(
+def test_a_click_on_a_day_a_month_or_blank_filters_as_in_memory(
     visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController, visual_csv: Path
 ) -> None:
     title = "V4 amount by paid"
@@ -1903,23 +1910,28 @@ def test_a_click_on_a_day_or_blank_filters_and_a_month_bucket_is_refused(
         for controller in (visual_store, visual_twin):
             controller.set_visual_interaction("V3 qty by day", title, "Filter")
         try:
-            day = "2024-01-05"  # UX11.5: a day value is accepted as a selection, as in memory
+            day = "2024-01-05"  # UX12.4 (OI-204): a raw day is no label of the month axis, on either table
             for controller in (visual_store, visual_twin):
                 controller.toggle_cross_filter("V3 qty by day", day)
             assert visual_store._cross_filters == visual_twin._cross_filters == {"V3 qty by day": [day]}
-            # plain Python: the in-memory chart is labelled by month, so a raw day matches nothing there
+            assert _read(visual_store, title) == _read(visual_twin, title)
+            for controller in (visual_store, visual_twin):
+                controller._cross_filters.clear()
+            month = _read(visual_store, "V3 qty by day")[0]["label"]  # a month bucket of the date axis filters its days
+            for controller in (visual_store, visual_twin):
+                controller.toggle_cross_filter("V3 qty by day", month)
+            assert visual_store._cross_filters == {"V3 qty by day": [month]}, visual_store.statusMessage
+            number = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].index(month) + 1
             want: dict[str, float] = {}
             with open(visual_csv, newline="", encoding="utf-8") as handle:
                 for row in csv.DictReader(handle):
-                    if row["order_date"] == day and row["amount"]:
+                    if row["order_date"] and int(row["order_date"][5:7]) == number and row["amount"]:
                         want[row["is_paid"]] = want.get(row["is_paid"], 0.0) + float(row["amount"])
-            assert {p["label"]: round(p["value"], 2) for p in _read(visual_store, title)} == {k: round(v, 2) for k, v in want.items()}
-            visual_store._cross_filters.clear()
-            month = _read(visual_store, "V3 qty by day")[0]["label"]  # a month bucket of the date axis: still refused
-            visual_store.toggle_cross_filter("V3 qty by day", month)
-            assert visual_store._cross_filters == {}
-            assert visual_store.statusMessage.startswith("The filter on order_date (is any of) cannot be used on a large table yet")
-            visual_store._cross_filters.clear()
+            assert want
+            for controller in (visual_store, visual_twin):
+                assert {p["label"]: round(p["value"], 2) for p in _read(controller, title)} == {k: round(v, 2) for k, v in want.items()}, (
+                    "store" if controller is visual_store else "memory", month, controller.statusMessage)
+                controller._cross_filters.clear()
             visual_store.set_visual_interaction(SLICER, title, "Filter")
             visual_store.toggle_cross_filter(SLICER, "")  # UX11.5: the blank group can be chosen
             assert visual_store._cross_filters == {SLICER: [""]}

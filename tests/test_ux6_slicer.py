@@ -607,14 +607,12 @@ def test_b_store_date_range_keeps_the_rows_of_the_range(large_controller) -> Non
     controller.remove_visual(_slicer_id(controller, title))
 
 
-def test_b_store_number_field_cannot_be_a_slicer_field_yet(large_controller) -> None:
-    """On a large table a slicer takes text, date or yes/no columns only (the existing grouping rule), so a number Between
-    slicer is refused with that message when its field is added."""
+def test_b_store_number_field_is_a_slicer_field(large_controller) -> None:
+    """UX12.4 (OI-202): a slicer of a large table takes a number column and lists its different values."""
     controller, _rows = large_controller
     controller.add_visual("slicer", "Qty range", 700, 40, 260, 300)
     controller.add_field_to_well("Fields", "qty")
-    assert "text, date or yes/no" in controller.statusMessage
-    assert not _visual(controller, "Qty range").get("fields")
+    assert _visual(controller, "Qty range")["fields"]["Fields"] == ["qty"], controller.statusMessage
     controller.remove_visual(_slicer_id(controller, "Qty range"))
 
 

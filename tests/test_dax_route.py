@@ -1756,8 +1756,10 @@ def test_route_distinct_values_search_limit_and_empty(env: Env) -> None:
     narrow = dax_route.route_distinct_values(env.project, "t", "id", project_store=env.ps, search="99", limit=1000)
     assert isinstance(narrow, list) and len(narrow) < 1000  # the limit counts the matches
     number = dax_route.route_distinct_values(env.project, "t", "qty", project_store=env.ps)
-    assert isinstance(number, RouteRefusal)
-    assert number.message == "Large tables can only list the values of text, date or yes/no columns for now."
+    # UX12.4 (OI-202): a number column lists its values too: each value of the grouped answer, once
+    assert isinstance(number, list) and len(number) == len(set(number))
+    qty = env.route('COUNTROWS(FILTER(t, t[qty] = 4))').value
+    assert "4" in number and qty
     narrow_context = ('t[region] = "North"', "t[qty] = 4")
     with_filter = dax_route.route_distinct_values(
         env.project, "t", "product", project_store=env.ps, filter_context=narrow_context
