@@ -279,3 +279,16 @@ def test_a_page_filter_with_a_huge_value_on_both_tables(pair, column, operator, 
         controller._report_filter_context_cache.clear()
         controller._refresh_report()
         assert sweep.settle(app, controller, series) == pytest.approx(want), controller.statusMessage
+
+
+# an empty card is not a refusal: no "not available for large-data tables" words for it
+@pytest.mark.parametrize("vtype", ["card", "multiRowCard", "kpi"])
+def test_an_empty_card_says_nothing_about_large_tables(pair, vtype):
+    app, _memory, store = pair
+    sweep.reset(store)
+    store.add_visual(vtype, "v", 20, 20, 300, 200)
+    store._silent_refusal_notice_shown = False
+    getter = (lambda c: c.visualKpiData("v")) if vtype == "kpi" else (lambda c: c.visualCardData("v"))
+    data = sweep.settle(app, store, getter)
+    said = f"{store.statusMessage} {store.visualErrorMessage('v')} {data.get('message', '')}"
+    assert "not available" not in said, said
