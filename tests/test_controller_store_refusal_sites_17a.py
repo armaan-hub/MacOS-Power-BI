@@ -96,6 +96,7 @@ CLASSIFIED: dict[str, str] = {
     "_drill_click": "housekeeping",  # UX11.5: drill works on a large table; the click reads the store's rows
     "_drill_levels": "housekeeping",  # UX11.5: the years of a Date axis come from the store
     "_nan_visual_refusal": "housekeeping",  # OI-051: a large table holds no NaN cell
+    "_visual_cycle_message": "housekeeping",  # OI-209: a large table has no DAX measures to be in a cycle
     "visualScatterData": "refuse",
     "_generate_dynamic_visual_series": "housekeeping",  # UX11.2: a large table gets the store's grouped rows first
     "_field_has_numbers": "housekeeping",  # UX11.2: Sum or Count for a dropped field, by the column type
@@ -209,6 +210,7 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "_field_has_numbers": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_import_large": {"_store_tables_loaded": 2, "_large_data_refusal": 1},
     "_measure_dialog": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
+    "_visual_cycle_message": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_measure_table_context": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_notice_silent_refusal": {"_store_tables_loaded": 0, "_large_data_refusal": 1},
     "_on_large_import_done": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
