@@ -314,10 +314,12 @@ def d83(d, ctx):
     want = ue.d83(rows)
 
     def table_wrong(view: dict) -> str:
-        """The table in Focus mode (it is virtualised: the drawn rows and the Total row are read)."""
+        """The table in Focus mode in a tall window: the table is virtualised, so EVERY expected row must be drawn and read."""
         d.click(f"name={names(d, 'tableCard_')[0]}", offset=(4, 4))
         d.wait("idle")
         focus_table(d)
+        d.resize(1600, 2000)
+        d.wait("idle")
         try:
             drawn = 0
             footer = card_text_lines(d, "tableTotal_Table")  # the pinned Total row
@@ -330,10 +332,11 @@ def d83(d, ctx):
                         return f"table row {text}, expected {view['table'][(text[0], text[1])] / 100}"
                 elif len(text) > 2 and text[0] in u.REGIONS:
                     return f"table shows the row {text} that the selection excludes"
-            if drawn < 5 or total is None or not shows(total, view["total"] / 100):
-                return f"table: {drawn} readable rows, Total {total!r}, expected {view['total'] / 100}"
+            if drawn != len(view["table"]) or total is None or not shows(total, view["total"] / 100):
+                return f"table: {drawn} of {len(view['table'])} rows read, Total {total!r}, expected {view['total'] / 100}"
             return ""
         finally:
+            d.resize(1600, 900)
             d.click("name=visualHeader_back")
             d.wait("idle")
 
@@ -577,6 +580,7 @@ def d87(d, ctx):
         d.wait("idle")
         d.click("name=reportPageTab_Overview")
         d.wait("idle")
+        started = time.monotonic()
         d.click(f"name=chartCard_{chart}", offset=(4, 4))
         d.wait("idle")
         for target in ("visualTab_format", "formatTabVisual", "formatProp_tooltip_type"):
@@ -589,7 +593,7 @@ def d87(d, ctx):
         d.click("name=label text=Page 2")
         d.wait("idle")
         d.click("name=visualTab_build")
-        d.wait("idle")
+        until(d, ctx, "tooltip_settings", started, STEP, lambda: "")
         started = time.monotonic()
         hover(chart)
 
@@ -673,6 +677,7 @@ def d89(d, ctx):
         started = time.monotonic()
         add_visual(d, "card", {"Fields": "Amount"}, "sales", new=True)
         until(d, ctx, "filter_card", started, STEP, lambda: card_shows(d, sum(want["years"].values()) / 100))
+        started = time.monotonic()
         ensure_field(d, "sales", "Date")
         d.click("name=pageFilterFieldCombo")
         d.wait("idle")
@@ -682,7 +687,6 @@ def d89(d, ctx):
         d.type("name=pageFilterValueCombo", want["from"], clear=True)
         d.key("Return")
         d.wait("idle")
-        started = time.monotonic()
         d.click("name=applyFieldFilterButton")
         until(d, ctx, "page_filter", started, STEP, lambda: card_shows(d, want["filtered_total"] / 100))
         ctx.shot()
@@ -862,6 +866,7 @@ def d91(d, ctx):
         load_large(d, ctx, path, LOAD, len(rows))
     with ctx.step("wait_as_duration"):
         goto(d, "Data")
+        started = time.monotonic()
         step_combo(d, "typeColumnCombo", "Wait")
         d.click("name=typeValueCombo")
         d.wait("idle")
@@ -870,7 +875,6 @@ def d91(d, ctx):
         d.wait("idle")
         ctx.check("Duration" in offered, f"missing feature: the Data view's type list offers no Duration (only {offered})")
         step_combo(d, "typeValueCombo", "Duration")
-        started = time.monotonic()
         d.click("name=typeApplyButton")
 
         def durations() -> str:
