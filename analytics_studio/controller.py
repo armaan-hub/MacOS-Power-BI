@@ -3224,6 +3224,11 @@ class StudioController(QObject):
                 if not store.call(lambda s: s.has_table(name)):
                     break
             self._wide_number = number
+            free_text = self._wide_disk_refusal()
+            if free_text:  # OI-195: the copy is about as big as the table, so say so before it is started
+                candidate.wide_error = free_text
+                self._set_status(free_text)
+                return
             self._reset_store_requests()  # their answers are for the old columns, and a write waits for readers
             store.wait_for_readers(5.0)
             started = _monotonic()
@@ -3255,6 +3260,28 @@ class StudioController(QObject):
             else:
                 candidate.wide_error = ""
                 self._set_status(f"The related tables could not be combined with the large table ({type(exc).__name__}).")
+
+    def _wide_disk_refusal(self) -> str:
+        """The words for a full disk before the wide copy is built (the empty text: enough space)."""
+        import shutil
+
+        store = self._project_store
+        path = getattr(store, "path", None)
+        if not path:
+            return ""
+        try:
+            check_dir = os.path.dirname(os.path.abspath(str(path)))
+            while check_dir and not os.path.exists(check_dir):
+                parent = os.path.dirname(check_dir)
+                if parent == check_dir:
+                    break
+                check_dir = parent
+            needed = os.path.getsize(path) * 1.1 if os.path.exists(path) else 0
+            if shutil.disk_usage(check_dir).free < needed:
+                return "Not enough free disk space to combine the related tables with the large table. Free some space and refresh."
+        except OSError as exc:
+            logger.warning("Could not check disk usage: %s", exc)
+        return ""
 
     def _drop_wide(self, name: str) -> None:
         store = self._project_store
@@ -3377,6 +3404,10 @@ class StudioController(QObject):
                     well == "Fields" and self._model_column_type(owner, column) in _NUMERIC_MODEL_COLUMN_TYPES
                 )):
                     return f"{title} adds up a column of a small table, which large tables do not support yet."
+        found = self._star_fact()
+        wide_error = str(getattr(found[1], "wide_error", "")) if found else ""
+        if wide_error and small_seen and mixed == "":  # the copy was not built (full disk, duplicate key): the visual says so
+            return wide_error
         if mixed and fact_seen:
             return f"{title} mixes in {mixed}, which is not related to the large table."
         if small_seen and not fact_seen:
@@ -6580,7 +6611,7 @@ class StudioController(QObject):
         ), None)
         if visual is None:
             return ""
-        if self._store_tables_loaded() and self._store_s1():  # UX12.3: a visual of any type that mixes in an unrelated table says why
+        if self._store_tables_loaded() and (self._store_s1() or self._star_fact() is not None):  # UX12.3: a visual of any type that mixes in an unrelated table, or needs a copy that was not built, says why
             star_refusal = self._star_visual_refusal(visual)
             if star_refusal:
                 return star_refusal

@@ -194,3 +194,16 @@ def test_mixed_visual_says_why_inside_the_visual_also_after_reopen(app, tmp_path
     assert "products, which is not related to the large table" in pump(app, again, lambda c: c.visualErrorMessage("mix"))
     again.selectVisual("mix")
     assert "not related" in again.visualErrorMessage("mix")
+
+
+def test_full_disk_refuses_the_wide_copy_in_words_and_builds_it_once_there_is_space(app, tmp_path):
+    controller = large_first(app, tmp_path)
+    assert get_small(controller, tmp_path / "customers.csv", CUSTOMERS), controller.statusMessage
+    controller.selectTable(next(t["sourceId"] for t in controller._table_catalog if t["name"] == "sales"))
+    controller.create_measure("Total", "SUM(sales[Amount])")
+    add(controller, "column", "c", [("X-axis", "customers", "Segment"), ("Y-axis", "sales", TOTAL)])
+    with patch("shutil.disk_usage", return_value=type("U", (), {"free": 0})()):
+        relate(controller)
+        message = pump(app, controller, lambda c: c.visualErrorMessage("c"))
+    assert "Not enough free disk space" in message
+    assert series(app, controller, "c") == total_by(by_segment)  # space is back: the copy is built, nothing half-built
