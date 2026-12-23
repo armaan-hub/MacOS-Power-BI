@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import store_sweep as sweep  # noqa: E402
 import test_ux8_tooltip_pages as ux85  # noqa: E402
-from PySide6.QtCore import QSettings  # noqa: E402
+from PySide6.QtCore import QPointF, QSettings  # noqa: E402
 
 PNG_DIR = Path(os.environ.get("UX13_3_PNG_DIR") or ROOT.parent / "ux13_shots" / "ux13_3_png")
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -186,5 +186,27 @@ def test_large_numbers_are_whole_in_card_table_and_matrix(tmp_path):
         assert card.property("truncated") and card.property("fontInfo") is not None
         win.hover(win.point(card), 1.0)
         png(win, "large_number_tooltip")
+    finally:
+        win.close()
+
+
+# OI-215: a combo without a line value draws its columns
+@pytest.mark.parametrize("vtype", ["lineStackedColumn", "lineClusteredColumn"])
+def test_a_combo_without_a_line_value_draws_its_columns(tmp_path, vtype):
+    controller = ux85._controller(tmp_path)
+    controller.add_visual(vtype, "v", 40, 40, 500, 340)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Column Y-axis", "Sales")
+    win = ux85._Win(controller)
+    try:
+        win.settle(1.5)
+        card = win.find("chartCanvas_v")
+        image = win.window.grabWindow()
+        k = image.width() / win.window.width()
+        corner = card.mapToScene(QPointF(0, 0))
+        blue = sum(1 for x in range(int(card.width())) for y in range(0, int(card.height()), 4)
+                   if image.pixelColor(int((corner.x() + x) * k), int((corner.y() + y) * k)).name() == "#0078d4")
+        png(win, f"combo_no_line_{vtype}")
+        assert blue > 500, blue
     finally:
         win.close()

@@ -2695,9 +2695,7 @@ Rectangle {
                     : root.chartType === "filledMap" || root.chartType === "shapeMap"
                         ? !(root.shapeRegions || []).length
                         : root.chartType === "scatter" ? !(root.scatterPoints || []).length
-                        : (root.chartType === "lineClusteredColumn" || root.chartType === "lineStackedColumn"
-                           ? !values.length || (root.chartType === "lineStackedColumn" && !lineValues.length)
-                           : !values.length)) {
+                        : !values.length) {  // OI-215: a combo without a line value draws its columns
                     ctx.fillStyle = "#5d6975"
                     ctx.font = "12px sans-serif"
                     ctx.textAlign = "center"
