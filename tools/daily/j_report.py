@@ -625,7 +625,7 @@ def d49(d, ctx):
         load_file(d, path)
         add_visual(d, "lineClusteredColumn", {"X_axis": "Region", "Column_Y_axis": "Sales", "Line_Y_axis": "Units"}, "combo")
         _select_chart(d, card)
-        table = {r[0]: [num(c) for c in r[1:]] for r in chart_table(d)}  # Show as table lists the column series only (the line's values are not in it)
+        table = {r[0]: [num(r[1])] for r in chart_table(d)}  # the column series (Sales); Show as table also lists the line's values (OI-152)
         chart_back(d)
         ctx.check(table == {k: [float(sales[k])] for k in sales}, f"plotted column values {table}, plain sums of Sales {sales}")
         d.click("name=visualTab_format")
