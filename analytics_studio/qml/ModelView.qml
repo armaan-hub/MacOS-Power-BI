@@ -432,7 +432,7 @@ Item {
             Number(root.diagramAvailableWidth || root.width) - 24)
         var minCardWidth = 250
         var horizontalGap = 80 // OI-199: room between two cards for the line and its 1 / * marks
-        var columns = Math.max(1, Math.min(3,
+        var columns = tables.length === 1 ? 1 : Math.max(1, Math.min(3, // one card takes no column share
             Math.floor((availableWidth + horizontalGap) / (minCardWidth + horizontalGap))))
         var verticalHubStack = hubTableId && hubLeafCount > columns * 2
         if (verticalHubStack)
@@ -440,7 +440,7 @@ Item {
         var splitHubRows = hubTableId && !verticalHubStack && hubLeafCount > columns
         var hubLayoutRowCount = verticalHubStack ? hubLeafCount
                 : (splitHubRows ? 3 : 2)
-        var cardWidth = Math.max(hubTableId ? 180 : 220, Math.min(320, // 320: same cards when the inspector narrows the canvas, so they are not rebuilt under the focus
+        var cardWidth = Math.max(hubTableId ? 180 : 220, Math.min(tables.length === 1 ? 360 : 320, // 320: same cards when the inspector narrows the canvas, so they are not rebuilt under the focus
             (availableWidth - horizontalGap * (columns - 1)) / columns))
         var rowHeights = []
         var nodes = []
