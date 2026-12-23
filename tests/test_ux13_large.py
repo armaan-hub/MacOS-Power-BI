@@ -207,3 +207,20 @@ def test_a_huge_cell_is_not_dropped_by_a_number_filter(operator, value):
     got = [row[0] for row in con.execute(f"SELECT a FROM t WHERE {clause}").fetchall()]
     want = [cell for cell in HUGE if cell and keep(Decimal(cell), Decimal(value))]
     assert sorted(got) == sorted(want)
+
+
+# OI-229: Small multiples on a number column
+@pytest.mark.parametrize("value", ["Amount", sweep.MEASURE])
+def test_small_multiples_on_a_number_column(pair, value):
+    app, memory, store = pair
+    by_panel = totals(lambda r: (r[COL["Lat"]], r[COL["Region"]]))
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, "column", [("X-axis", "Region"), ("Y-axis", value), ("Small multiples", "Lat")])
+        got = sweep.settle(app, controller, lambda c: c.visualPanels("v"))
+        assert got["panels"], controller.statusMessage
+        seen = {(panel["label"], row["label"]): row["value"] for panel in got["panels"] for row in panel["series"]}
+        shown = {panel["label"] for panel in got["panels"]}
+        assert len(shown) == min(9, len({r[COL["Lat"]] for r in DATA}))
+        assert {(float(p), r): v for (p, r), v in seen.items()} == pytest.approx(
+            {(float(p), r): v for (p, r), v in by_panel.items() if float(p) in {float(s) for s in shown}})

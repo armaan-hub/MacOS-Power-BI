@@ -3978,8 +3978,10 @@ class StudioController(QObject):
         date_grain = "day" if levels else "auto"  # a date in a field hierarchy is grouped day by day
         if levels and levels[0]["part"] is not None:
             date_grain = "parts:" + "".join(levels[i]["part"][0] for i in drill_at)
+        split = self._small_multiples_column(visual, bound_table_id) if panels else None
         groups = tuple(
-            (table_name, column, date_grain if column == x_col and types.get(column) == "date" else None)
+            (table_name, column, date_grain if column == x_col and types.get(column) == "date"
+             else "raw" if column == split and types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES else None)  # OI-229
             for column in group_columns
         )
         route = self._dax_route()
@@ -4676,7 +4678,10 @@ class StudioController(QObject):
                 or well_name == "Small multiples"
             ):
                 table = self._store_table() or {}
-                if str(table.get("column_types", {}).get(field_name, "text")) not in ("text", "date", "boolean"):
+                allowed = {"text", "date", "boolean"}
+                if well_name == "Small multiples":
+                    allowed |= _NUMERIC_MODEL_COLUMN_TYPES  # OI-229: a number column splits into panels as in memory
+                if str(table.get("column_types", {}).get(field_name, "text")) not in allowed:
                     return self._dax_route().GROUP_TYPE_MESSAGE
                 return ""
         if well_name in self._STORE_VALUE_WELLS:
