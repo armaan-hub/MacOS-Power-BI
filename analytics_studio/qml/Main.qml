@@ -2721,7 +2721,7 @@ ApplicationWindow {
                                             readonly property var own: visible && visualInfo
                                                 ? mainWindow.studioController.visualTableColumns(String(visualInfo.title)) : ({})
                                             readonly property var rows: !visible || !visualInfo ? [] : own.headers ? own.rows
-                                                : mainWindow.studioController.visualSeries(String(visualInfo.title))
+                                                : mainWindow.studioController.visualTableSeries(String(visualInfo.title))
                                             readonly property var segmentLabels: {
                                                 const labels = []
                                                 for (let r = 0; !own.headers && r < rows.length; ++r) {

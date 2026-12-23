@@ -3181,6 +3181,7 @@ class StudioController(QObject):
     _store_rows: dict[str, Any] | None = None  # set only while a builder runs on the store's grouped rows
     _panel_filter: tuple[str, str, set[Any]] | None = None  # set only while one Small multiples panel is built
     _every_panel = False  # set only while Show as table / Export data read the panels: no nine-panel cap
+    _mark_blanks = False  # OI-249: set only while those two read a legend chart: a missing combination is marked "blank"
     _store_popup: dict[tuple[Any, ...], tuple[Any, ...]] | None = None  # set only while a hover popup is built: slot -> key
 
     # ---- UX11.4: a large table related to small tables (store/star.py) -----------------------------------
@@ -6818,7 +6819,7 @@ class StudioController(QObject):
     def _drill_position_is_empty(self, visual: dict[str, Any]) -> bool:
         """OI-028: a saved drillPath naming a member that no row of the table has (the chart would be empty without a word).
         Filters are not counted: a member they hide is an ordinary empty chart."""
-        if not any(member is not None for member in visual.get("drillPath") or []) or self._store_tables_loaded():
+        if not any(member is not None for member in visual.get("drillPath") or []):
             return False
         table_id = str(visual.get("table_id") or self._active_model_table_id())
         table = next((item for item in self._measure_table_context() if str(item["id"]) == table_id), None)
@@ -6837,8 +6838,6 @@ class StudioController(QObject):
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == visual_name
         ), None)
-        if visual is not None and self._drill_position_is_empty(visual):
-            return "The saved drill position matches no data. Use Drill up."
         if visual is not None and visual.get("type") not in {"table", "matrix", "card", "multiRowCard"}:
             fields = visual.get("fields", {})
             for well in ("Y-axis", "Column Y-axis", "Line Y-axis"):
@@ -6852,6 +6851,8 @@ class StudioController(QObject):
         mod = sys.modules.get("analytics_studio.store.candidate")  # a large table is loaded when a StoreCandidate is
         candidate_cls = getattr(mod, "StoreCandidate", None) if mod is not None else None
         if candidate_cls is None or not any(isinstance(c, candidate_cls) for c in self._loaded_candidates.values()):
+            if visual is not None and self._drill_position_is_empty(visual):
+                return "The saved drill position matches no data. Use Drill up."
             return ""
         page = self._active_page()
         visual = next((
@@ -27395,6 +27396,20 @@ class StudioController(QObject):
         points = (data.get("trend") or []) if fields.get("Trend axis") and vtype == "kpi" else [data] if data.get("has_value") else []
         return headers, [[point.get(key) for _well, key in bound] for point in points]
 
+    @contextlib.contextmanager
+    def _marking_blanks(self):
+        self._mark_blanks = True
+        try:
+            yield
+        finally:
+            self._mark_blanks = False
+
+    @Slot(str, result="QVariantList")
+    def visualTableSeries(self, visual_name: str) -> list[dict[str, object]]:  # noqa: N802
+        """OI-249: the chart's series as Show as table writes them: a missing legend and category combination is "blank"."""
+        with self._marking_blanks():
+            return self.visualSeries(visual_name)
+
     def _visual_table_columns(self, visual_name: str) -> tuple[list[str], list[list[Any]]] | None:
         """UX12.4: (headers, rows) of Show as table / Export data for a scatter, a map and a chart with Small multiples; None for
         every other chart, whose table is its own series. Texts are str, numbers float (None: no number).
@@ -27475,7 +27490,8 @@ class StudioController(QObject):
     @_beside_large
     def visualTableColumns(self, visual_name: str) -> dict[str, object]:  # noqa: N802
         """UX12.4: {"headers", "rows"} for the Show as table of a scatter, map or Small multiples chart, else {}."""
-        found = self._visual_table_columns(visual_name)
+        with self._marking_blanks():
+            found = self._visual_table_columns(visual_name)
         return {} if found is None else {"headers": found[0], "rows": found[1]}
 
     def export_visual_data_path(self, visual_name: str, path: Path) -> bool:
@@ -27490,8 +27506,9 @@ class StudioController(QObject):
         if large and not self._store_s1():
             self._set_status(self._large_data_refusal("Export data"))
             return False
-        own = self._visual_table_columns(visual_name)  # UX12.4: scatter, map, Small multiples
-        series = self.visualSeries(visual_name) if own is None else own[1]
+        with self._marking_blanks():
+            own = self._visual_table_columns(visual_name)  # UX12.4: scatter, map, Small multiples
+        series = self.visualTableSeries(visual_name) if own is None else own[1]
         if large and not series:
             message = self._store_visual_message(visual_name)
             if message:  # still calculating, or the reason the chart itself shows no data
@@ -28956,7 +28973,8 @@ class StudioController(QObject):
             segments: list[dict[str, object]] = []
             for legend, value in slots:
                 if value is None:
-                    segments.append({"label": _legend_label(legend), "value": 0.0, "empty": True, "blank": True})  # OI-249
+                    segments.append({"label": _legend_label(legend), "value": 0.0, "empty": True,
+                                     **({"blank": True} if self._mark_blanks else {})})  # OI-249
                     continue
                 segment: dict[str, object] = {
                     "label": _legend_label(legend), "value": float(value),
@@ -29501,7 +29519,8 @@ class StudioController(QObject):
                         "value": float(grouped.get((category, segment), Decimal(0))),
                     }
                     if (category, segment) not in grouped:
-                        segment_row["blank"] = True  # OI-249: no rows: written as an empty cell, not 0
+                        if self._mark_blanks:
+                            segment_row["blank"] = True  # OI-249: no rows: written as an empty cell, not 0
                         if clustered:
                             segment_row["empty"] = True  # UX2.1: no rows for this category and legend value
                     segment_rows.append(segment_row)

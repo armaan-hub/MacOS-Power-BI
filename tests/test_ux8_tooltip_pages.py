@@ -505,7 +505,7 @@ def test_c_a_visual_type_the_popup_cannot_draw_says_so_and_a_slicer_draws_nothin
     controller.add_visual("shape", "tip shape", 130, 150, 80, 80)
     controller.setActivePage(0)
     visuals = {v["title"]: v for v in controller.tooltipPageContent("by region", "East")["visuals"]}
-    assert "note" not in visuals["tip slicer"] and not {"cardData", "series", "tableData"} & set(visuals["tip slicer"])
+    assert visuals["tip slicer"]["note"] == "A slicer is not drawn in a tooltip." and not {"cardData", "series", "tableData"} & set(visuals["tip slicer"])
     assert visuals["tip shape"]["note"] == "shape is not drawn in a tooltip yet"
 
 

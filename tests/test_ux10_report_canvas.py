@@ -108,7 +108,7 @@ def test_b1_legend_chart_exports_one_column_per_legend_value_with_dot_decimals(t
     assert controller.export_visual_data_path("stacked", target), controller.statusMessage
     got = _read(target)
     assert got[0][1:] == ["Gadget", "Widget"]
-    assert sorted(got[1:]) == [["North", "1.5", "1000.25"], ["South", "2", "0"]]
+    assert sorted(got[1:]) == [["North", "1.5", "1000.25"], ["South", "2", ""]]  # OI-249: South has no Widget row
 
 
 # ---- B2: the picked bar, slice and line point of the source chart are outlined -----------------------------------------
