@@ -1641,3 +1641,8 @@ Left: OI-215, OI-216, OI-217, OI-232 to OI-235.
 ## 13.292 UX12.6 chapter close-out, Large tables, fast (2026-12-23, iteration 602)
 Full chapter gate: run 1 FAILED (81 convert-sweep tests that listed five types after UX12.3 added Duration; fixed in tools and tests, app fixes 0), run 2 PASSED. .dmg built; frozen app large-11 11/11, core-N 94/94, D94 PASS; studio journeys 290 steps PASS.
 Left: OI-216, OI-217, OI-234 to OI-240; check list /Users/armaan/pbi_scratch/UX12_USER_CHECKLIST.md.
+
+## 13.294 UX13.1 triage of the open list, test-only rows, quit check (2026-12-23, iteration 603)
+OPEN 135 -> 85 (triage 92; FIXED 9 test or tool rows, opened OI-241 and OI-243). Quit paths: 11 x 10 runs, 0 crashes. Task check: fast; app fixes 0, expectation changes 1 (tool), test-tool fixes 9.
+Left: groups for UX13.2 to UX13.5 in briefs/UX13_groups.md; OI-241, OI-243, OI-212 (c), J-D06b, OI-086.
+
