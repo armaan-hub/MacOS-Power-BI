@@ -626,7 +626,7 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
             if convert_type in STORE_CONVERT_TYPES_NOT_STORED:
                 raise fail(
                     f"need derived step {position} type to be one of {accepted}: converting to "
-                    f"'{convert_type}' is not available for store tables yet."
+                    f"'{convert_type}' is not available for large tables yet."
                 )
             if convert_type not in STORE_CONVERT_TYPES:
                 raise fail(f"need derived step {position} type to be one of {accepted}.")

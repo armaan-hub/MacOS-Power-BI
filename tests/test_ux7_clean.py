@@ -586,8 +586,8 @@ def test_a_number_command_runs_on_a_fixed_decimal_column() -> None:
 
 def test_store_tables_refuse_the_new_types_in_words() -> None:
     from analytics_studio.store.pq_plan import convert_type_refusal_text
-    assert convert_type_refusal_text("fixed_decimal") == "Convert to Fixed decimal number is not available for store tables yet."
-    assert convert_type_refusal_text("percentage") == "Convert to Percentage is not available for store tables yet."
+    assert convert_type_refusal_text("fixed_decimal") == "Convert to Fixed decimal number is not available for large tables yet."
+    assert convert_type_refusal_text("percentage") == "Convert to Percentage is not available for large tables yet."
 
 
 def _all_actions(dialog):

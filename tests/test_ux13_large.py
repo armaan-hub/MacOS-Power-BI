@@ -180,3 +180,30 @@ def test_a_refused_card_says_the_reason_inside_the_card(pair, vtype, fields):
 def test_a_kpi_with_two_trend_fields_says_why(pair):
     data, message = refused(pair, "kpi", {"Indicator": ["Amount"], "Trend axis": ["Date", "Region"]})
     assert data["has_value"] or message, data
+
+
+# OI-207: a number cell too large for the store's decimal is compared, never dropped
+HUGE = ["1e20", "-1e20", "5e30", "2", "0.5", "-3", "", "100000000000000000000.5"]
+
+
+@pytest.mark.parametrize("operator,value", [
+    ("greater_than", "1"), ("less_than", "1"), ("greater_than_or_equal", "2"), ("equals", "2"), ("not_equals", "2"),
+])
+def test_a_huge_cell_is_not_dropped_by_a_number_filter(operator, value):
+    import duckdb
+    from decimal import Decimal
+
+    from analytics_studio.store import dax_route
+
+    keep = {
+        "greater_than": lambda a, b: a > b, "less_than": lambda a, b: a < b, "greater_than_or_equal": lambda a, b: a >= b,
+        "equals": lambda a, b: a == b, "not_equals": lambda a, b: a != b,
+    }[operator]
+    clause = dax_route._row_clause("a", "decimal_number", {"operator": operator, "value": value})
+    assert clause is not None
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t (a VARCHAR)")
+    con.executemany("INSERT INTO t VALUES (?)", [[cell] for cell in HUGE])
+    got = [row[0] for row in con.execute(f"SELECT a FROM t WHERE {clause}").fetchall()]
+    want = [cell for cell in HUGE if cell and keep(Decimal(cell), Decimal(value))]
+    assert sorted(got) == sorted(want)

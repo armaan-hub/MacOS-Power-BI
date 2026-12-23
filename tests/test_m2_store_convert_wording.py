@@ -134,11 +134,11 @@ def test_any_keeps_its_named_refusal_with_the_human_name_and_number_is_not_suppo
     controller, _sid = make_controller(tmp_path, HEADERS_K, ROWS_K)
     try:
         assert controller.setColumnType("day", "any") is False
-        assert controller.statusMessage == "Convert to Any is not available for store tables yet."
+        assert controller.statusMessage == "Convert to Any is not available for large tables yet."
         assert controller.setColumnType("day", "number") is False
         assert controller.statusMessage == "That column type is not supported."
         assert controller.setColumnType("day", "time") is False
-        assert controller.statusMessage == "Convert to Time is not available for store tables yet."
+        assert controller.statusMessage == "Convert to Time is not available for large tables yet."
         assert record(controller).get("derived") is None
     finally:
         controller._close_project_store()

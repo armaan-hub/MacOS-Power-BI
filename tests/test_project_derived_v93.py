@@ -99,7 +99,7 @@ def test_the_type_any_is_refused_by_name() -> None:
 
 
 def test_the_type_time_is_refused_by_name() -> None:
-    _refused_step(_step("Region", "time"), "converting to 'time' is not available for store tables yet")
+    _refused_step(_step("Region", "time"), "converting to 'time' is not available for large tables yet")
 
 
 @pytest.mark.parametrize("type_name", ["Date", "DATE", " date", "date ", "Whole_Number", "decimal", "integer", "bool",

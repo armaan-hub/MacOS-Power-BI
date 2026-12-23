@@ -1323,6 +1323,8 @@ def _filter_value(value: Any) -> tuple[str, str]:
     return "plain", decoded[1]
 
 
+_CELL_BEYOND = Decimal("1e19")  # a filter value this large is refused; a cell this large compares by its sign
+_DECIMAL_TOP = "9" * 20 + "." + "9" * 18
 _ROW_SYMBOLS = {**_NUMBER_OPERATORS, "not_equals": "<>"}
 _ROW_TEXT_OPERATORS = ("contains", "does_not_contain", "begins_with", "does_not_begin_with", "ends_with",
                        "does_not_end_with")
@@ -1356,7 +1358,7 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
         if number:
             try:
                 value = Decimal(text.strip())
-                literal = pq_plan._decimal_literal(value) if value.is_finite() else None
+                literal = pq_plan._decimal_literal(value) if value.is_finite() and abs(value) < _CELL_BEYOND else None
             except Exception:
                 literal = None
             literal = None if literal is None else f"CAST('{literal}' AS DECIMAL(38,18))"
@@ -1371,7 +1373,12 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
             return None
         literals.append(literal)
     if number:
-        typed = f"TRY_CAST(trim({cell}) AS DECIMAL(38,18))"
+        # OI-207: a cell of 1e19 or more (DECIMAL(38,18) ends below 1e20) lies beyond every value a filter can name here,
+        # so only its sign matters: it stands as the largest (or smallest) value instead of being dropped as NULL.
+        double = f"TRY_CAST(trim({cell}) AS DOUBLE)"
+        top = f"CAST('{_DECIMAL_TOP}' AS DECIMAL(38,18))"
+        typed = (f"CASE WHEN isfinite({double}) AND abs({double}) >= 1e19 THEN (CASE WHEN {double} > 0 THEN {top} "
+                 f"ELSE -{top} END) ELSE TRY_CAST(trim({cell}) AS DECIMAL(38,18)) END")
     elif column_type == "date":
         typed = f"TRY_CAST({cell} AS DATE)"
     else:

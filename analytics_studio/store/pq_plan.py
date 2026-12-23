@@ -139,10 +139,10 @@ CONVERT_RUN_CAP_TEXT = "The column holds too many values in unusual forms for th
 CONVERT_AGAIN_TEXT = "The column already holds conversion error cells; the store cannot convert it again exactly yet."
 # Slice E2b-2b-2 (controller): refusals that depend on the step log or on the facts, each written once.
 CONVERT_ALREADY_CONVERTED_TEXT = (
-    "The column was already converted; converting it again is not available for store tables yet."
+    "The column was already converted; converting it again is not available for large tables yet."
 )
 DEDUPE_CONVERTED_DECIMAL_TEXT = (
-    "Removing duplicates on a converted decimal column is not available for store tables yet."
+    "Removing duplicates on a converted decimal column is not available for large tables yet."
 )
 NUMERIC_FILTER_CONVERTED_TEXT = (
     "A number comparison on a converted date, date and time or true/false column is not available for store "
@@ -177,7 +177,7 @@ def convert_type_label(type_name: str) -> str:
 
 def convert_type_refusal_text(type_name: str) -> str:
     """The named refusal of a convert_type to a type other than text (the one place the sentence is written)."""
-    return f"Convert to {convert_type_label(type_name)} is not available for store tables yet."
+    return f"Convert to {convert_type_label(type_name)} is not available for large tables yet."
 
 
 PARAMETER_FILTER_TEXT = "A filter that uses a query parameter is not available for large tables yet."

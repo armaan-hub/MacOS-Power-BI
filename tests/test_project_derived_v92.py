@@ -90,7 +90,7 @@ def test_rule_the_type_any_is_refused_with_its_own_message() -> None:
 
 @pytest.mark.parametrize("type_name", ["time"])
 def test_rule_every_other_engine_type_is_refused_by_name(type_name: str) -> None:
-    _refused_step(_step("Region", type_name), f"converting to '{type_name}' is not available for store tables yet")
+    _refused_step(_step("Region", type_name), f"converting to '{type_name}' is not available for large tables yet")
 
 
 @pytest.mark.parametrize("type_name", ["Text", "TEXT", " text", "text ", "string", "", "txt", "integer"])

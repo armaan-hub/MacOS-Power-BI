@@ -222,7 +222,7 @@ def test_a_time_or_any_pick_gets_the_plans_named_refusal(tmp_path: Path) -> None
     try:
         _text_first(controller, sid, "day")
         _pick_and_apply(window, "day", "time")
-        assert controller.statusMessage == "Convert to Time is not available for store tables yet."
+        assert controller.statusMessage == "Convert to Time is not available for large tables yet."
         assert record(controller)["derived"]["steps"] == [
             {"op": "convert_type", "column": "day", "type": "text"}
         ]
@@ -237,7 +237,7 @@ def test_set_column_type_on_a_store_table_runs_the_store_convert_or_names_the_re
         assert controller.setColumnType("whole", "bogus") is False
         assert controller.statusMessage == "That column type is not supported."
         assert controller.setColumnType("day", "time") is False
-        assert controller.statusMessage == "Convert to Time is not available for store tables yet."
+        assert controller.statusMessage == "Convert to Time is not available for large tables yet."
         assert controller.setColumnType("whole", "whole_number") is True
         wait_for_job(controller)
         assert controller.statusMessage == CHANGED.format(column="whole", type="Whole number", rows=len(ROWS_K))

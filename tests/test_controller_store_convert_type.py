@@ -313,7 +313,7 @@ def test_every_other_type_is_refused_by_name_and_the_engine_succeeds_on_it(tmp_p
         before = snapshot(controller)
         assert controller.convertStoreColumnType(sid, "word", type_name) is False
         target = transformations.canonical_column_type(type_name)
-        assert controller.statusMessage == f"Convert to {pq_plan.convert_type_label(target)} is not available for store tables yet."
+        assert controller.statusMessage == f"Convert to {pq_plan.convert_type_label(target)} is not available for large tables yet."
         assert controller.statusMessage == pq_plan.convert_type_refusal_text(target)
         assert_unchanged(controller, before)
         kind, _ = engine_outcome(ROWS_C, [step("word", type_name)], HEADERS_C)
