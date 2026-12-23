@@ -1659,3 +1659,6 @@ Left: OI-030, OI-024, OI-123, OI-164 (b), UI-024, OI-136, OI-138, OI-251, OI-252
 ## 13.298 UX13.5 order-dependent tests, sweep tools, all sweeps and journeys (2026-12-23, iteration 607)
 OPEN 63 -> 63 (OI-224 fixed, OI-175 closed by re-check, OI-254 and OI-255 opened); task check: fast.
 Daily 94/94, store 92/4/0/0, clean 667/0/0, charts 3241 PASS / 19 GAP / 0 CRASH; details briefs/UX13_5_compare.md.
+
+## 13.299 UX13.6 chapter close-out (2026-12-24, iteration 608)
+Full gate failed once (j08 Model view card width), fixed in 677893f9, passed on run 2; frozen app all journeys PASS; .dmg built. OPEN 135 -> 65, net fixed-opened 22 (target 25 missed).
