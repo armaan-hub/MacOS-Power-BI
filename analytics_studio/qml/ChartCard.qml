@@ -3158,8 +3158,9 @@ Rectangle {
                     const xRawCentres = []
                     for (let tick = 0; tick <= 4; ++tick)
                         xRawCentres.push(layout.plotLeft + layout.plotWidth * tick / 4)
-                    // OI-018: a narrow panel draws fewer ticks, also on a base axis
-                    const xAll = xBase && root.fittingTickIndexes(xTickTexts, xRawCentres, width).length === 5
+                    // OI-018: a narrow Small multiples panel draws fewer ticks, also on a base axis; a plain scatter keeps them
+                    const xAll = xBase && (String(root.visualName).indexOf("::") < 0
+                                           || root.fittingTickIndexes(xTickTexts, xRawCentres, width).length === 5)
                     const keptXTicks = xAll ? [0, 1, 2, 3, 4] : root.fittingTickIndexes(xTickTexts, xRawCentres, width)
                     const yValues = root.scatterTickValues(layout.minY, layout.maxY, true)
                     const yTickTexts = root.scatterTickTexts(yValues)
