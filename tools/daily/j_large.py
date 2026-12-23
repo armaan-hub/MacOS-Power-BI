@@ -754,6 +754,87 @@ def d90(d, ctx):
         ctx.shot()
 
 
+# ------------------------------------------------------------------ D94
+def matrix_wrong(d, view: dict) -> str:
+    """"" when the matrix shows every cell, the row and column subtotals and the grand total of `view` (cents)."""
+    headers = matrix_headers(d)
+    grid = matrix_grid(d)
+    columns = {c: h for c, h in headers.items() if c > 0}
+    rows_name, cols_name = ("segments", "channels") if "segments" in view else ("regions", "channels")
+    got = {}
+    for cells in grid.values():
+        label = cells.get(0, "")
+        for c, head in columns.items():
+            if label and c in cells:
+                got[(label, head)] = cells[c]
+    want = dict(view["cells"])
+    want.update({(k, "Total"): v for k, v in view[rows_name].items()})
+    want.update({("Total", k): v for k, v in view[cols_name].items()})
+    want[("Total", "Total")] = view["total"]
+    return diff(got, want)
+
+
+def build_matrix(d, rows_field: tuple[str, str], column: tuple[str, str], value: tuple[str, str]) -> None:
+    """A matrix with both subtotals."""
+    drag_field(d, *rows_field, "Rows")
+    drag_field(d, *column, "Columns")
+    drag_field(d, *value, "Values")
+    toggle(d, "matrix_row_subtotals")
+    toggle(d, "matrix_column_subtotals")
+
+
+@large("D94", "Large file first (load 60 s, change 10 s): sales then customers, Segment chart and matrix, slicer Country")
+def d94(d, ctx):
+    path, rows = sales_file(ctx)
+    customers = u.write_customers(ctx.data / "customers.csv")
+    want = ue.d94(rows, customers)
+
+    with ctx.step("load_sales_then_customers"):
+        load_large(d, ctx, path, LOAD, len(rows))
+        started = time.monotonic()
+        load(d, ctx.data / "customers.csv")
+
+        def both() -> str:
+            names = [str(t.get("name", "")) for t in d.controller.modelTables]
+            sentence = refusal(d)
+            ctx.check(not sentence, f"missing feature: {sentence}")
+            return "" if {"sales", "customers"} <= set(names) else f"model tables {names}"
+
+        until(d, ctx, "load_customers", started, LOAD, both)
+    with ctx.step("relationship_customer_id"):
+        started = time.monotonic()
+        try:
+            relate(d, ("sales", "CustomerID"), ("customers", "CustomerID"))
+        except Exception:
+            sentence = refusal(d)
+            ctx.check(not sentence, f"missing feature: {sentence}")
+            raise
+        until(d, ctx, "relationship", started, STEP, lambda: "")
+    with ctx.step("column_chart_segment"):
+        goto(d, "Report")
+        pane_table(d, "customers")
+        started = time.monotonic()
+        chart = add_chart(d, "column", {"X_axis": "Segment"}, "customers")
+        pane_table(d, "sales")
+        drop(d, "sales", "Amount", "Y_axis")
+        until(d, ctx, "chart", started, STEP, lambda: diff(by_label(d, chart), want["all"]["segments"]))
+        ctx.shot()
+    with ctx.step("matrix_segment_channel_subtotals"):
+        started = time.monotonic()
+        new_visual(d, "matrix")
+        build_matrix(d, ("customers", "Segment"), ("sales", "Channel"), ("sales", "Amount"))
+        until(d, ctx, "matrix", started, STEP, lambda: matrix_wrong(d, want["all"]))
+        ctx.shot()
+    with ctx.step("slicer_country"):
+        started = time.monotonic()
+        new_visual(d, "slicer")
+        drag_field(d, "customers", "Country", "Fields")
+        click_slicer(d, want["country"])
+        until(d, ctx, "slicer", started, STEP,
+              lambda: matrix_wrong(d, want["picked"]) or diff(by_label(d, chart), want["picked"]["segments"]))
+        ctx.shot()
+
+
 # ------------------------------------------------------------------ D91
 @large("D91", "Large duration (load 60 s, change 10 s): Wait as Duration in the Data view, card Sum of Wait in days")
 def d91(d, ctx):

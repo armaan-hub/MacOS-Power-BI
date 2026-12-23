@@ -123,3 +123,8 @@ def d93(rows) -> dict:
     regions = _sums((k[0], v) for k, v in cells.items())
     return {"region": "East", "cells": cells, "regions": regions, "channels": _sums((k[1], v) for k, v in cells.items()),
             "total": sum(cells.values()), "picked_total": regions["East"]}
+
+
+def d94(rows, customer_rows) -> dict:
+    """D94 large file first: the rows and picks of D90, only the order of loading differs, so the values are D90's."""
+    return d90(rows, customer_rows)
