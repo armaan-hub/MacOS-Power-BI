@@ -746,6 +746,21 @@ class RelationshipDialog(QDialog):
             "cross_filter_direction": str(self.cross_filter.currentData()),
             "is_active": self.active_check.isChecked(),
         }
+        if relationship["is_active"] and (other := self._other_active(relationship)) is not None:
+            answer = QMessageBox.question(
+                self,
+                "Only one active relationship",
+                f"{self._table_name(str(from_table_id))} and {self._table_name(str(to_table_id))} already have "
+                f"an active relationship: {self._relationship_label(other)}.\n\n"
+                "Only one can be active. Keep this one as an inactive relationship?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self.status_label.setText("Not added: these tables already have an active relationship.")
+                return
+            relationship["is_active"] = False
+            self.active_check.setChecked(False)
         if self._editing_index is None:
             self._relationships.append(relationship)
             selected = len(self._relationships) - 1
@@ -754,6 +769,16 @@ class RelationshipDialog(QDialog):
             selected = self._editing_index
         self._refresh_relationship_list(selected)
         self.status_label.setText("Relationship saved in this dialog. Select Save to store it in the project.")
+
+    def _other_active(self, relationship: dict[str, Any]) -> dict[str, Any] | None:
+        """The other active relationship between the same two tables, if any."""
+        pair = {relationship["from_table_id"], relationship["to_table_id"]}
+        return next((
+            item for index, item in enumerate(self._relationships)
+            if index != self._editing_index
+            and item.get("is_active")
+            and {item.get("from_table_id"), item.get("to_table_id")} == pair
+        ), None)
 
     def _endpoint_label(self, table_id: str, column: str) -> str:
         return f"{self._table_name(table_id)}[{column}]"

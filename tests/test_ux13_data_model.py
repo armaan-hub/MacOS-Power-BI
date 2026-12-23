@@ -1,0 +1,95 @@
+"""UX13.4: cleaning, model and window. Real app and dialogs, offscreen, synthetic rows. PNGs go to UX13_4_PNG_DIR."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from PySide6.QtCore import QSettings, Qt, QTimer  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+
+import test_ux6_analytics as ux6  # noqa: E402
+from analytics_studio.controller import StudioController  # noqa: E402
+from analytics_studio.file_import import parse_file  # noqa: E402
+from analytics_studio.relationship_dialog import RelationshipDialog  # noqa: E402
+
+PNG_DIR = Path(os.environ.get("UX13_4_PNG_DIR") or Path(tempfile.gettempdir()) / "ux13_4_png")
+
+
+def controller_for(tmp_path: Path, **tables: str) -> StudioController:
+    controller = StudioController(ux6._app(), QSettings(str(tmp_path / "u.ini"), QSettings.Format.IniFormat))
+    for name, text in tables.items():
+        source = tmp_path / f"{name}.csv"
+        source.write_text(text, encoding="utf-8")
+        assert controller._commit_import(source, parse_file(source)), controller.statusMessage
+    return controller
+
+
+def png(widget, name: str) -> None:
+    PNG_DIR.mkdir(parents=True, exist_ok=True)
+    assert widget.grab().save(str(PNG_DIR / f"{name}.png"))
+
+
+def answer_box(button, seen: list[str], then=None) -> None:
+    """Clicks `button` of the next modal message box and records its text."""
+    def poll():
+        box = QApplication.activeModalWidget()
+        if not isinstance(box, QMessageBox):
+            QTimer.singleShot(20, poll)
+            return
+        seen.append(box.text())
+        QTest.mouseClick(box.button(button), Qt.MouseButton.LeftButton)
+
+    QTimer.singleShot(20, poll)
+
+
+# OI-149: a second active relationship between two tables
+def relationship_dialog(tmp_path):
+    controller = controller_for(
+        tmp_path,
+        shipments="OrderDate,ShipDate,Amount\n2024-01-01,2024-01-03,5\n2024-01-02,2024-01-04,7\n",
+        days="Day,Label\n2024-01-01,a\n2024-01-02,b\n2024-01-03,c\n2024-01-04,d\n",
+    )
+    dialog = RelationshipDialog(
+        controller._table_catalog, [], lambda candidate: controller._validate_relationship_candidate(candidate)
+    )
+    dialog.show()
+    return controller, dialog
+
+
+def add(dialog, column: str) -> None:
+    QTest.mouseClick(dialog.new_button, Qt.MouseButton.LeftButton)
+    ids = {dialog.from_table.itemText(i): i for i in range(dialog.from_table.count())}
+    dialog.from_table.setCurrentIndex(ids["shipments"])
+    dialog.to_table.setCurrentIndex(ids["days"])
+    dialog.from_column.setCurrentIndex(dialog.from_column.findData(column))
+    dialog.to_column.setCurrentIndex(dialog.to_column.findData("Day"))
+    QTest.mouseClick(dialog.apply_button, Qt.MouseButton.LeftButton)
+
+
+def test_second_active_relationship_is_kept_inactive_only_when_the_user_keeps_it(tmp_path):
+    _controller, dialog = relationship_dialog(tmp_path)
+    add(dialog, "OrderDate")
+    seen: list[str] = []
+    answer_box(QMessageBox.StandardButton.No, seen)
+    add(dialog, "ShipDate")
+    QTest.qWait(100)
+    assert seen and "already have an active relationship" in seen[0]
+    assert [r["from_column"] for r in dialog._relationships] == ["OrderDate"]
+    assert dialog.status_label.text().startswith("Not added")
+    answer_box(QMessageBox.StandardButton.Yes, seen)
+    add(dialog, "ShipDate")
+    QTest.qWait(100)
+    assert [(r["from_column"], r["is_active"]) for r in dialog._relationships] == [("OrderDate", True), ("ShipDate", False)]
+    png(dialog, "oi149_second_inactive")
+    dialog._save()
+    assert dialog.result() == RelationshipDialog.DialogCode.Accepted
+    assert [r["is_active"] for r in dialog.relationships] == [True, False]
