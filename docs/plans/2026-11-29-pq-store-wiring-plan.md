@@ -1662,3 +1662,7 @@ Daily 94/94, store 92/4/0/0, clean 667/0/0, charts 3241 PASS / 19 GAP / 0 CRASH;
 
 ## 13.299 UX13.6 chapter close-out (2026-12-24, iteration 608)
 Full gate failed once (j08 Model view card width), fixed in 677893f9, passed on run 2; frozen app all journeys PASS; .dmg built. OPEN 135 -> 65, net fixed-opened 22 (target 25 missed).
+
+## 13.301 UX14.1 large tables: the last four refusals, answers beside small tables, timing (2026-12-24, iteration 609)
+
+Store sweep 96 SAME, 0 REFUSED, 0 DIFFERS, 0 CRASH; task check fast + sample. OPEN 66 -> 67 (4 fixed, 1 re-check, 6 opened); load of 1,000,000 rows 6.2 s app (target 5 s missed).
