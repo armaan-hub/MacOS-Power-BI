@@ -113,6 +113,13 @@ class ProtocolTest(unittest.TestCase):
             pass
         cls.tmp.cleanup()
 
+    def _open_dialog(self, typed: bool = False) -> None:
+        """The state tests 4 to 6 start from, built here when the earlier tests ran in another xdist worker (OI-097)."""
+        if "GetDataDialog" not in self.driver.snapshot()["text"]:
+            self.driver.click("text=Get data")
+        if typed and "Sales A" not in self.driver.snapshot(scope="name=GetDataDialog")["text"]:
+            self.driver.type("class=TextField text~=search", "Sales A", clear=True)
+
     def test_1_snapshot_has_the_main_window_and_many_nodes(self) -> None:
         tree = self.driver.snapshot(json=True)
         self.assertGreater(tree["nodes"], 50)
@@ -125,12 +132,14 @@ class ProtocolTest(unittest.TestCase):
         self.assertIn("GetDataDialog", self.driver.snapshot()["text"])
 
     def test_4_type_into_the_dialog_field_reads_back(self) -> None:
+        self._open_dialog()
         reply = self.driver.type("class=TextField text~=search", "Sales A", clear=True)
         self.assertEqual(reply["focus"].split("text='")[-1].rstrip("'"), "Sales A")
         scoped = self.driver.snapshot(scope="name=GetDataDialog")["text"]
         self.assertIn('"Sales A"', scoped)
 
     def test_6_escape_closes_the_dialog(self) -> None:
+        self._open_dialog()
         reply = self.driver.key("Escape")
         self.assertTrue(reply["closed"])
         self.assertNotIn("GetDataDialog", self.driver.snapshot()["text"])
@@ -152,6 +161,7 @@ class ProtocolTest(unittest.TestCase):
         self.assertTrue(caught.exception.candidates)
 
     def test_5_command_during_a_popup_is_answered(self) -> None:
+        self._open_dialog(typed=True)
         self.assertIn("GetDataDialog", self.driver.snapshot()["text"])
         self.assertIn("Sales A", self.driver.snapshot(scope="name=GetDataDialog")["text"])
 
