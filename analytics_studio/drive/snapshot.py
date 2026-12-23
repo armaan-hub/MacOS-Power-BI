@@ -284,7 +284,7 @@ class _Builder:
 
         The numbers are the ones the chart's paint worked out and recorded (ChartCard.qml plotRect / barRects), so a test
         that clicks a bar reads them here instead of copying the paint's padding."""
-        from PySide6.QtCore import QRectF
+        from PySide6.QtCore import QPointF, QRectF
 
         def window_rect(raw) -> list[int] | None:
             try:
@@ -305,6 +305,22 @@ class _Builder:
                 bars.append({"label": str(raw.get("label", "")), "rect": shown})
         if bars:
             node["bars"] = bars
+        card = item.parentItem()  # J-D48 / J-D49: the numbers the card's paint recorded, so a journey reads them, not pixels
+        while card is not None and card.property("lastComboLinePoints") is None:
+            card = card.parentItem()
+        if card is None:
+            return
+
+        def window_y(y) -> int:
+            return round(item.mapToScene(QPointF(0.0, float(y))).y())
+
+        drawn = [f"trend={','.join(repr(float(v)) for v in seg['fit'])}"
+                 for seg in plain(card.property("analyticsDrawn")) or [] if seg.get("fit")]
+        drawn += [f"rtick[{tick['text']}]@{window_y(tick['y'])}" for tick in plain(card.property("lastSecondaryTicks")) or []]
+        drawn += [f"point[{str(p['label']).replace(']', ')')}]={float(p['value'])!r}@{window_y(p['y'])}"
+                  for p in plain(card.property("lastComboLinePoints")) or []]
+        if drawn:
+            node["drawn"] = drawn
 
     def qml_node(self, item, top, path: str) -> dict[str, Any]:
         self.nodes += 1
@@ -578,6 +594,7 @@ def render_text(nodes: list[dict[str, Any]]) -> str:
             parts.append("plot=@{},{} {}x{}".format(*node["plot"]))
         for bar in node.get("bars", []):
             parts.append("bar[{}]@{},{} {}x{}".format(bar["label"].replace("]", ")"), *bar["rect"]))
+        parts.extend(node.get("drawn", []))
         if node.get("clipped"):
             parts.append("CLIPPED")
         if node.get("toolTip"):

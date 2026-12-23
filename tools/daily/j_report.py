@@ -549,19 +549,9 @@ def _select_chart(d, name: str) -> None:
     d.wait("idle")
 
 
-def _controller_numbers(path, v_type: str, x: str, y: str, kind: str) -> dict:
-    """Numbers of an analytics line from a controller built in a separate process on the same file (the app draws it on a canvas, no number)."""
-    import json
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    probe = Path(__file__).resolve().parent / "ctl_probe.py"
-    env = {**__import__("os").environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": str(probe.parents[2])}
-    done = subprocess.run([sys.executable, str(probe), str(path), v_type, x, y, kind], capture_output=True, text=True, env=env, timeout=120)
-    if done.returncode != 0:
-        raise AssertionError(f"controller probe failed: {done.stderr[-300:]}")
-    return {line["kind"]: line for line in json.loads(done.stdout.strip().splitlines()[-1])}[kind]
+def _drawn(d, card: str) -> str:
+    """The snapshot line of one chart canvas: the numbers its last paint recorded (trend=, rtick[..], point[..], bar[..])."""
+    return next(line for line in common.text_of(d).splitlines() if f"#chartCanvas_{card} " in line)
 
 
 @journey("D48", "Trend line on a column chart: least-squares slope and intercept", "report")
@@ -590,24 +580,20 @@ def d48(d, ctx):
         ctx.check([num(r[1]) for r in table] == [float(sums[k]) for k in labels], f"plotted values {table}, plain sums {sums}")
         ctx.state["ys"] = [float(sums[k]) for k in labels]
     with ctx.step("slope_and_intercept"):
-        # The trend line is drawn on the canvas and no slope text exists: read through the controller accessor of the UX7 tests (see ctl_probe.py)
-        got = _controller_numbers(path, "column", "Region", "Amount", "trend")
+        # the numbers of the line as drawn: from x0, y0 to x1, y1 in category positions and values
+        found = re.search(r" trend=([^,]+),([^,]+),([^,]+),(\S+)", _drawn(d, "Column chart"))
+        ctx.check(found, "no drawn trend line in the chart's snapshot line")
+        x0, y0, x1, y1 = (float(v) for v in found.groups())
+        slope = (y1 - y0) / (x1 - x0)
+        got = {"x0": x0, "x1": x1, "slope": slope, "intercept": y0 - slope * x0}
         ys = ctx.state["ys"]
         fit = statistics.linear_regression(list(range(len(ys))), ys)  # the standard library, not the code under test
-        ctx.check(got["ok"] and (got["x0"], got["x1"]) == (0, len(ys) - 1), f"trend line {got}")
+        ctx.check((got["x0"], got["x1"]) == (0, len(ys) - 1), f"trend line {got}")
         ctx.check(abs(got["slope"] - fit.slope) < 1e-6 and abs(got["intercept"] - fit.intercept) < 1e-6,
                   f"trend slope {got['slope']}, intercept {got['intercept']}; least squares on {ys} gives {fit.slope}, {fit.intercept}")
 
 
 COMBO_ROWS = [("North", 10, 100), ("South", 20, 250), ("East", 30, 400), ("West", 40, 200), ("North", 5, 50), ("East", 5, 0)]
-
-
-def _chart_image(d, ctx, name: str, card: str):
-    from daily import pixels
-    shot = ctx.out / f"{ctx.jid}_{name}.png"
-    d.shot(shot, target=f"name=chartCanvas_{card}")
-    ctx.pngs.append(str(shot))
-    return pixels.load(shot)
 
 
 @journey("D49", "Combo chart secondary axis on: the line's largest value sits on the right axis top tick", "report")
@@ -633,55 +619,34 @@ def d49(d, ctx):
         d.click("name=formatTabVisual")
         d.wait("idle")
         ctx.check("visualPropertyToggle_show_secondary_axis unchecked" in common.text_of(d), "the Show secondary toggle is not off by default")
-        off = _chart_image(d, ctx, "single_axis", card)
+        off = _drawn(d, card)
         ctx.shot()
-    line = pixels.hex_rgb("#C65911")  # the line colour the UX7 chart test uses for the combo's line
     with ctx.step("secondary_axis_on"):
         d.click("name=visualPropertyToggle_show_secondary_axis")
         d.wait("idle")
         ctx.check("visualPropertyToggle_show_secondary_axis checked" in common.text_of(d), "the Show secondary toggle did not switch on")
-        on = _chart_image(d, ctx, "secondary_axis", card)
+        on = _drawn(d, card)
         ctx.shot()
 
-    def marks(img):
-        line_rows = pixels.rows_with(img, line, 45)
-        bar = pixels.dominant_colour(img, exclude=[line])
-        bar_rows = pixels.rows_with(img, bar, 30)
-        grid = pixels.gridline_rows(img)
-        ctx.check(line_rows and bar_rows and grid, f"cannot read the chart picture: line rows {len(line_rows)}, bar rows {len(bar_rows)}, gridlines {grid}")
-        return min(line_rows), min(bar_rows), max(bar_rows), grid
+    def marks(line):
+        """(y of the line's largest point, top of the tallest column, the columns' base, y of the highest right-axis tick)."""
+        points = [(float(v), int(y)) for v, y in re.findall(r" point\[[^\]]*\]=([^@ ]+)@(-?\d+)", line)]
+        bars = [(int(y), int(h)) for y, h in re.findall(r" bar\[[^\]]*\]@-?\d+,(-?\d+) \d+x(\d+)", line)]
+        ticks = [int(y) for y in re.findall(r" rtick\[[^\]]*\]@(-?\d+)", line)]
+        ctx.check(points and bars, f"cannot read the drawn numbers: {line[-300:]}")
+        return max(points)[1], min(y for y, _ in bars), max(y + h for y, h in bars), min(ticks, default=None)
 
     with ctx.step("line_max_on_the_right_top_tick"):
-        l_top, b_top, base, grid = marks(on)
-        marker_radius = 3  # the line's marker is a small dot: its top edge sits about 3 px above its centre
-        ctx.check(abs((l_top + marker_radius) - grid[0]) <= 4,
-                  f"with the secondary axis on, the line's largest point (Units {max(units.values())}) is at pixel row {l_top + marker_radius}, the top gridline is row {grid[0]}")
+        l_top, b_top, base, top_tick = marks(on)
+        ctx.check(top_tick is not None and abs(l_top - top_tick) <= 4,
+                  f"with the secondary axis on, the line's largest point (Units {max(units.values())}) is at pixel row {l_top}, the top right tick at {top_tick}")
         # the columns have their own scale now: the tallest column (Sales) rises well above the 1/10 height it had on the shared scale
-        o_line, o_bar_top, o_base, o_grid = marks(off)
-        shared = (o_base - o_bar_top) / max(1, o_base - (o_line + marker_radius))
+        o_line, o_bar_top, o_base, _ = marks(off)
+        shared = (o_base - o_bar_top) / max(1, o_base - o_line)
         want_shared = max(sales.values()) / max(units.values())  # plain Python: both series on one scale
         ctx.check(abs(shared - want_shared) <= 0.04, f"single axis: tallest column / line maximum is {shared:.3f} in pixels, {want_shared:.3f} from the values")
-        own = (base - b_top) / max(1, base - (l_top + marker_radius))
+        own = (base - b_top) / max(1, base - l_top)
         ctx.check(own >= 0.6, f"secondary axis on: tallest column / line maximum is {own:.3f}; the columns still look like they share the line's scale")
-
-
-def _piece_sums(rows, products):
-    """Plain Python: Amount per (Region, Product)."""
-    sums: dict[str, dict[str, int]] = {}
-    for r in rows:
-        sums.setdefault(r[2], {p: 0 for p in products})[r[3]] += int(r[6])
-    return sums
-
-
-def _check_split(ctx, table, rows):
-    products = sorted({r[3] for r in rows})
-    want = _piece_sums(rows, products)
-    got = {r[0]: [num(c) for c in r[1:]] for r in table}
-    ctx.check(sorted(got) == sorted(want), f"categories {sorted(got)}, expected {sorted(want)}")
-    for region, pieces in sorted(got.items()):
-        ctx.check(pieces == [float(want[region][p]) for p in products],
-                  f"{region}: pieces {pieces}, plain sums per {products} are {[want[region][p] for p in products]}")
-    return want
 
 
 @journey("D50", "Waterfall chart with a Breakdown field: each step is split into one piece per Product", "report")

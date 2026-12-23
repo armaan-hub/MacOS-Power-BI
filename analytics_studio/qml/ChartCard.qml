@@ -409,6 +409,7 @@ Rectangle {
                     item.x2 = toX(Number(line.x1)); item.y2 = toY(Number(line.y1))
                 }
                 item.labelValue = Number(line.y1)
+                item.fit = [Number(line.x0), Number(line.y0), Number(line.x1), Number(line.y1)]  // J-D48: read by the driver
             } else if (type === "bar") {
                 item.x1 = toX(Number(line.value)); item.x2 = item.x1
                 item.y1 = plot.top; item.y2 = plot.top + plot.height
@@ -4210,7 +4211,7 @@ Rectangle {
                         ctx.fillStyle = hasHighlights ? "#d4dce3" : root.seriesColor
                         ctx.fillRect(x, Math.min(barBaseY, barBaseY - barH), barW, Math.abs(barH))
                         root.noteMark(barW, barH)
-                        if (root.chartType === "column")
+                        if (root.chartType === "column" || root.chartType === "lineClusteredColumn")
                             barRects.push({ label: String(values[i].label), x: x, y: Math.min(barBaseY, barBaseY - barH), w: barW, h: Math.abs(barH) })
                         const selectedValue = root.highlightedValue(values[i].label)
                         if (selectedValue !== null) {
