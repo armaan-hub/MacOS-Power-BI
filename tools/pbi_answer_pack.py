@@ -390,6 +390,11 @@ in
                   "For rows 2 to 5 (no-break space, ideographic space, plain space, empty): whether Label counts as blank in the card, "
                   "which bars the chart draws, and which matrix rows appear (screenshot of each).",
                   "blank rule for no-break and ideographic spaces on a large table; tests/test_ux11_store_visuals.py."),
+    "OI-152": _ui("sales.csv", [_load("sales.csv"), "Table of Region and Sum of Amount. In Power Query add a row or rename a Region to =1+1, "
+                                "one to @a and one to -x; in the table open More options, Export data.",
+                                "Open the exported file in a text editor."],
+                  "The exact text written for the three Region values (as typed, or with a leading apostrophe or tab).",
+                  "whether Export data changes text that starts with = + - @ (the app writes it as it is); tests/test_ux13_visuals.py."),
     "OI-197": _ui("sales.csv", [_load("sales.csv"), "Add two slicers, Region and Product, and a table of Region, Product, Sum of Amount.",
                                 "Pick Region = East in the first slicer and read the member list of the Product slicer."],
                   "Whether the Product slicer lists only the Products that exist for East, whether the blank Region row adds a blank member, "

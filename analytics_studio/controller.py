@@ -27185,7 +27185,8 @@ class StudioController(QObject):
         fields = visual.get("fields", {})
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         split = bool(self._small_multiples_column(visual, bound_table_id))
-        if vtype not in {"scatter", "map"} and not split:
+        line = vtype in {"lineClusteredColumn", "lineStackedColumn"} and bool(fields.get("Line Y-axis"))  # OI-152
+        if vtype not in {"scatter", "map"} and not split and not line:
             return None
 
         def label_of(*wells: str) -> str:
@@ -27212,6 +27213,8 @@ class StudioController(QObject):
             column("Size", "size")
             column("Legend", "group")
         panels = [{"label": None, "scatterPoints": None}]
+        if line and not split:
+            panels = [{"label": None, "series": self.visualSeries(visual_name), "lineSeries": self.visualLineSeries(visual_name)}]
         if split:  # every panel, not only the nine the chart draws
             self._every_panel = True
             try:
@@ -27227,14 +27230,19 @@ class StudioController(QObject):
             return ([label_of("Small multiples")] if split else []) + headers, rows
         segments = list(dict.fromkeys(
             str(segment.get("label", "")) for panel in panels for row in panel["series"] for segment in (row.get("segments") or [])))
-        headers = [label_of("Small multiples"), label_of("X-axis", "Legend") or "Category"]
+        headers = ([label_of("Small multiples")] if split else []) + [label_of("X-axis", "Legend") or "Category"]
         headers += segments or [label_of("Y-axis", "Column Y-axis", "Values") or "Value"]
+        headers += [label_of("Line Y-axis")] if line else []
         rows = []
         for panel in panels:
             for row in panel["series"]:
                 pieces = {str(segment.get("label", "")): segment.get("value") for segment in (row.get("segments") or [])}
                 values = [pieces.get(label) for label in segments] if segments else [row.get("value")]
-                rows.append([panel["label"], str(row.get("label", ""))] + values)
+                if line:
+                    values.append(next((point.get("value") for point in panel.get("lineSeries", [])
+                                        if str(point.get("label", "")) == str(row.get("label", ""))), None))
+                lead = [panel["label"]] if split else []
+                rows.append(lead + [str(row.get("label", ""))] + values)
         return headers, rows
 
     @Slot(str, result="QVariantMap")

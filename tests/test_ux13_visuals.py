@@ -210,3 +210,26 @@ def test_a_combo_without_a_line_value_draws_its_columns(tmp_path, vtype):
         assert blue > 500, blue
     finally:
         win.close()
+
+
+# OI-152: Export data and Show as table of a combo hold the line values
+@pytest.mark.parametrize("vtype,split", [("lineStackedColumn", False), ("lineClusteredColumn", False), ("lineClusteredColumn", True)])
+def test_export_of_a_combo_holds_the_line_values(tmp_path, vtype, split):
+    controller = ux85._controller(tmp_path)
+    controller.add_visual(vtype, "v", 40, 40, 500, 340)
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Column Y-axis", "Sales")
+    controller.add_field_to_well("Line Y-axis", "Units")
+    if split:
+        controller.add_field_to_well("Small multiples", "Product")
+    assert controller.export_visual_data_path("v", tmp_path / "out.csv"), controller.statusMessage
+    lines = [line.split(",") for line in (tmp_path / "out.csv").read_text(encoding="utf-8-sig").splitlines()]
+    want = defaultdict(lambda: [0, 0])
+    for region, product, units, sales in ROWS:
+        key = (product, region) if split else (region,)
+        want[key][0] += sales
+        want[key][1] += units
+    assert lines[0] == (["Product"] if split else []) + ["Region", "Sales", "Units"]
+    got = {tuple(line[:-2]): [int(line[-2]), int(line[-1])] for line in lines[1:]}
+    assert got == {key: value for key, value in want.items()}
+    assert controller.visualTableColumns("v")["headers"] == lines[0]
