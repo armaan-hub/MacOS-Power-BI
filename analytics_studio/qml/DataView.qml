@@ -8,6 +8,16 @@ Item {
     property string selectedFieldName: ""
     signal selectedColumnRequested(string columnName)
 
+    // OI-002: one chevron, as the Data pane's table selector (the style default is a large up / down pair)
+    component DownChevron: Text {
+        x: parent ? parent.width - width - 6 : 0
+        y: parent ? (parent.height - height) / 2 : 0
+        text: "⌄"
+        color: parent && parent.enabled ? "#39434a" : "#66737c"
+        font.pixelSize: 13
+        font.weight: Font.DemiBold
+    }
+
     function typeForColumn(column) {
         const types = root.appController ? (root.appController.columnTypes || []) : []
         for (let index = 0; index < types.length; index++) {
@@ -349,6 +359,7 @@ Item {
                             Accessible.name: text
                         }
                         ComboBox {
+                            indicator: DownChevron { }
                             id: filterRowsOperatorBox
                             objectName: "dataViewFilterRowsOperator"
                             Layout.fillWidth: true
@@ -801,6 +812,7 @@ Item {
                                     wrapMode: Text.WordWrap
                                 }
                                 ComboBox {
+                                    indicator: DownChevron { }
                                     id: filterOperator
                                     objectName: "dataViewFilterOperator"
                                     Accessible.name: "Condition operator for " + dataFilterDialog.columnName
@@ -906,6 +918,7 @@ Item {
                     }
                 }
                 ComboBox {
+                    indicator: DownChevron { }
                     objectName: "activeTableComboBox"
                     visible: (root.appController.tableCatalog || []).length > 0
                     Layout.preferredWidth: 210
@@ -1140,6 +1153,7 @@ Item {
                     font.pixelSize: 11
                 }
                 ComboBox {
+                    indicator: DownChevron { }
                     id: typeColumnCombo
                     objectName: "typeColumnCombo"
                     Layout.preferredWidth: 210
@@ -1152,6 +1166,7 @@ Item {
                     onCurrentIndexChanged: dataPage.refreshColumnProfile()
                 }
                 ComboBox {
+                    indicator: DownChevron { }
                     id: typeValueCombo
                     objectName: "typeValueCombo"
                     Layout.preferredWidth: 180

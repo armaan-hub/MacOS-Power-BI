@@ -432,3 +432,25 @@ def test_cell_preview_shows_the_selected_record(tmp_path):
     assert dialog.cell_preview.isVisible()
     assert dialog.cell_preview.toPlainText() == 'Record\n{\n  "a": 1,\n  "b": "x"\n}', dialog.cell_preview.toPlainText()
     png(dialog, "oi024_cell_preview")
+
+
+# UI-024 and OI-002: the in-window menu bar is as small as the ribbon text; Data view selectors have one small chevron
+def test_menu_bar_text_size_and_data_view_chevrons(tmp_path):
+    from PySide6.QtCore import QObject
+
+    import test_ux8_tooltip_pages as ux85
+
+    controller = controller_for(tmp_path, sales="Region,Amount\nNorth,5\nSouth,7\n")
+    win = ux85._Win(controller)
+    try:
+        controller.setCurrentView("Data")
+        win.settle(0.8)
+        bar = win.window.findChild(QObject, "inWindowMenuBar")
+        items = [i for i in ux85._items(bar) if "MenuBarItem" in i.metaObject().className()]
+        assert items and {i.property("font").pixelSize() for i in items} == {11}
+        for name in ("activeTableComboBox", "typeColumnCombo", "typeValueCombo"):
+            indicator = win.find(name).property("indicator")
+            assert indicator.property("text") == "⌄", name
+        win.window.grabWindow().save(str(PNG_DIR / "oi002_data_view_chevrons.png"))
+    finally:
+        win.close()
