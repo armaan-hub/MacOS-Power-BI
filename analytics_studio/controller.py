@@ -3156,6 +3156,7 @@ class StudioController(QObject):
     _STORE_GRID_TYPES = frozenset({"table", "matrix", "multiRowCard", "gauge"})  # UX11.3: their totals are grains of their own
     _store_rows: dict[str, Any] | None = None  # set only while a builder runs on the store's grouped rows
     _panel_filter: tuple[str, str, set[Any]] | None = None  # set only while one Small multiples panel is built
+    _every_panel = False  # set only while Show as table / Export data read the panels: no nine-panel cap
     _store_popup: dict[tuple[Any, ...], tuple[Any, ...]] | None = None  # set only while a hover popup is built: slot -> key
 
     # ---- UX11.4: a large table related to small tables (store/star.py) -----------------------------------
@@ -6610,7 +6611,8 @@ class StudioController(QObject):
         members: dict[tuple[Any, ...], set[Any]] = {}
         for row in rows:  # OI-188: the raw values of each panel, for the filter context of a measure (small tables)
             members.setdefault(cell_key(row.get(column)), set()).add(row.get(column))
-        for key in keys[:_SMALL_MULTIPLE_MAX_PANELS]:
+        shown = keys if self._every_panel else keys[:_SMALL_MULTIPLE_MAX_PANELS]
+        for key in shown:
             self._panel_filter = None if stored else (bound_table_id, column, members[key])
             label = _report_cell_text(values[key]) or BLANK_MEMBER_LABEL
             if visual_type == "scatter":  # UX6.2: a scatter panel draws the points of its own rows
@@ -6627,7 +6629,7 @@ class StudioController(QObject):
                 panel["lineSeries"] = [dict(item) for item in line]
             panels.append(panel)
         self._panel_filter = None
-        return {"panels": panels, "more": max(0, len(keys) - _SMALL_MULTIPLE_MAX_PANELS)}
+        return {"panels": panels, "more": len(keys) - len(shown)}
 
     def _visual_has_cell_errors(
         self,
@@ -27144,7 +27146,13 @@ class StudioController(QObject):
             column("Y-axis", "y")
             column("Size", "size")
             column("Legend", "group")
-        panels = self.visualPanels(visual_name)["panels"] if split else [{"label": None, "scatterPoints": None}]
+        panels = [{"label": None, "scatterPoints": None}]
+        if split:  # every panel, not only the nine the chart draws
+            self._every_panel = True
+            try:
+                panels = self.visualPanels(visual_name)["panels"]
+            finally:
+                self._every_panel = False
         if vtype == "scatter":
             rows = []
             for panel in panels:

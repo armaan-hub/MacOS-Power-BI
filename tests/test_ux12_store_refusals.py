@@ -93,6 +93,20 @@ def test_small_multiples_panels_differ_and_are_readable(pair, value):
         assert shown == pytest.approx(want)
 
 
+@pytest.mark.parametrize("value", ["Amount", sweep.MEASURE])
+def test_more_than_nine_panels_are_all_in_the_table_and_export(pair, tmp_path, value):
+    wells = [("X-axis", "Region"), ("Y-axis", value), ("Small multiples", "Product")]
+    want = totals(lambda r: (r[COL["Product"]], r[COL["Region"]]))
+    assert len({product for product, _ in want}) == 12
+    for got, controller in zip(both(pair, "column", wells, table), pair[1:]):
+        shown = {(r[0], "" if r[1] == "(Blank)" else r[1]): r[2] for r in got["rows"]}
+        assert shown == pytest.approx(want)
+        rows = exported(pair, tmp_path, controller)
+        assert {(r[0], "" if r[1] == "(Blank)" else r[1]): float(r[2]) for r in rows[1:]} == pytest.approx(want)
+        drawn = sweep.settle(pair[0], controller, lambda c: c.visualPanels("v"))
+        assert len(drawn["panels"]) == 9 and drawn["more"] == 3
+
+
 def shot(win, name):
     PNG_DIR.mkdir(parents=True, exist_ok=True)
     assert win.window.grabWindow().save(str(PNG_DIR / f"{name}.png"))
