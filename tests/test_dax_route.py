@@ -1609,6 +1609,8 @@ REFUSED_FILTERS: list[tuple[dict[str, Any], str]] = [
 
 
 # UX11.5 (expectation change: refused before): a filter only chooses rows, so these are now row conditions.
+# UX13.1: the rows each filter keeps are plain Python over the same rows, but the blank and case rules in them are the app's own
+# in-memory rules (a number 'not equals' drops blank cells, text is case-sensitive), not measured Power BI answers (see OI-203).
 ROW_FILTERS: list[tuple[dict[str, Any], str]] = [
     (_flt("region", "not_equals", "East"),
      "The filter on region (is not) cannot be used on a large table yet: only 'is' and 'is any of' work on a text column."),
