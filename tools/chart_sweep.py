@@ -102,7 +102,7 @@ STACK_PER_FIELD_TYPES = {"stackedBar", "stackedColumn", "bar100", "column100", "
 VALUE_AXIS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100", "waterfall", "line", "area", "stackedArea", "area100", "ribbon",
                     "lineClusteredColumn", "lineStackedColumn"}  # Power BI draws a value axis on every one of these by default (from docs, not measured)
 AXIS_TYPES = set(CAT_TYPES) - {"funnel", "treemap"} | set(COMBO_TYPES) | {"scatter"}
-CLICK_TYPES = set(CAT_TYPES) | set(PIE_TYPES) | set(COMBO_TYPES) | {"scatter", "slicer"}
+CLICK_TYPES = set(CAT_TYPES) | set(PIE_TYPES) | set(COMBO_TYPES) | {"scatter", "slicer", "map", "filledMap", "shapeMap"}  # OI-086
 # the type, then the legend-like role, has a Power BI well (from docs, not measured); the app lacks it when the type has no such well
 PBI_LEGEND_WELL = {"treemap": "Legend (Group)", "waterfall": "Breakdown"}
 # UX9.4 B2: the well a type's legend-like field goes into in the app (S13 binds it; the sweep used "Legend" for every type before)
@@ -929,7 +929,8 @@ def check_click(env: Env, case: Case, r: Report, title: str, data: dict[str, Any
     c, t = env.controller, case.type_id
     if t not in CLICK_TYPES:
         return r.na("click_selects", f"a click on a {t} does not select a point")
-    label = click_label(case, data)
+    # OI-086: a map's data carries no totals; its first Location comes from the rows themselves
+    label = next(iter(group_totals(env.rows, "Country", "Sales")), None) if t in MAP_TYPES else click_label(case, data)
     if label is None:
         return r.na("click_selects", "no point to click")
     other_cat = "Channel" if case.expect.get("cat") == "Region" else "Region"
@@ -946,9 +947,13 @@ def check_click(env: Env, case: Case, r: Report, title: str, data: dict[str, Any
     after = c.visualSeries("Other visual")
     highlight = c.visualHighlightSeries("Other visual")
     changed = after != before or bool(highlight)
-    r.check("click_selects", selected and changed,
-            f"selection {c._cross_filters.get(title)}; second visual changed {changed} (highlight items {len(highlight)})",
-            "a click selects the point and the other visuals dim to it")
+    detail = f"selection {c._cross_filters.get(title)}; second visual changed {changed} (highlight items {len(highlight)})"
+    if t in MAP_TYPES:  # OI-086: the other chart holds the plain-Python sums of the clicked location
+        want = group_totals(env.rows, other_cat, "Sales", where=lambda row: str(row["Country"]).strip() == label)
+        got = {str(p["label"]): float(p["value"]) for p in after}
+        changed = changed and set(got) == set(want) and all(abs(got[k] - want[k]) < 0.01 for k in want)
+        detail += f"; {label}: {got}, plain Python {want}"
+    r.check("click_selects", selected and changed, detail, "a click selects the point and the other visuals dim to it")
     c.toggle_cross_filter(title, label)
     env.settle(0.1)
     c.remove_visual(next(str(v["id"]) for v in c.activeVisualObjects if v.get("title") == "Other visual"))
