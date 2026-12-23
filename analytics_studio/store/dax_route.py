@@ -17,6 +17,7 @@ import copy
 import itertools
 import json
 import re
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -1542,7 +1543,7 @@ def route_top_n(
     table = str(model_table.get("name", ""))
     answer = route_rows(
         project, ((table, column, "raw"),), (("total", f"SUM({_dax_column(table, order_column)})"),),
-        project_store=project_store, filter_context=filter_context, candidates=candidates, limit=MAX_GROUPS,
+        project_store=project_store, filter_context=filter_context, candidates=candidates, limit=sys.maxsize,
     )
     if isinstance(answer, RouteRefusal):
         return answer
