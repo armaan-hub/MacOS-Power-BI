@@ -2130,6 +2130,30 @@ def _format_report_number(value: Decimal | bool | str, format_string: str | None
     return f"{value:,.0f}" if value == value.to_integral_value() else f"{value:,.2f}"
 
 
+def _merge_measure_series(names: list[str], each: list[list[dict[str, object]]]) -> list[dict[str, object]]:
+    """One row per category with one segment per measure, in the order of the well."""
+    rows: dict[str, dict[str, object]] = {}
+    found: list[dict[str, dict[str, object]]] = []
+    for series in each:
+        found.append({str(point["label"]): point for point in series})
+        for point in series:
+            rows.setdefault(str(point["label"]), point)
+    merged: list[dict[str, object]] = []
+    for label, first in rows.items():
+        segments: list[dict[str, object]] = []
+        for name, points in zip(names, found):
+            point = points.get(label)
+            if point is None:
+                segments.append({"label": name, "value": 0.0, "empty": True})
+            else:
+                segments.append({"label": name, **{key: point[key] for key in ("value", "text") if key in point}})
+        row: dict[str, object] = {"label": label, "value": sum(s["value"] for s in segments), "segments": segments}
+        if first.get("blank_member"):
+            row["blank_member"] = True
+        merged.append(row)
+    return merged
+
+
 def _chart_value_text(value: object, format_string: str | None) -> str | None:
     """FMT2: a chart value label as the measure's number format shows it, from the exact Decimal value.
 
@@ -3952,7 +3976,8 @@ class StudioController(QObject):
             return None, f"{visual_name} refers to a table that large tables cannot show yet."
         x_col = x[1] if x and _visual_measure_name(x[1]) is None else None
         legend_col = legend[1] if x_col and legend and _visual_measure_name(legend[1]) is None else None
-        columns_only = len(bindings) >= 2 and all(_visual_measure_name(b[1]) is None for b in bindings)
+        kinds = {_visual_measure_name(b[1]) is None for b in bindings}
+        columns_only = len(bindings) >= 2 and len(kinds) == 1  # several columns, or several measures (OI-178)
         several = value_well == "Y-axis" and columns_only and (
             (x_col is None and legend_col is None and vtype in _MULTI_VALUE_TYPES)
             or (x_col is not None and legend_col is None
@@ -6694,10 +6719,37 @@ class StudioController(QObject):
 
     _STORE_ONE_FIELD_NOTICE = "Only the first value field is shown for a large table."
 
+    @Slot(str, result=bool)
+    def visualDrawsSeveralMeasures(self, visual_name: str) -> bool:  # noqa: N802
+        """OI-211: two measures that are both drawn need their names, also in a project saved before the legend came on."""
+        page = self._active_page()
+        visual = next((v for v in (page or {}).get("visuals", []) if isinstance(v, dict) and v.get("title") == visual_name), None)
+        if visual is None or visual.get("show_legend_user_set"):
+            return False
+        fields = visual.get("fields", {})
+        names = [_visual_measure_name(_visual_field_column(item)) for item in fields.get("Y-axis") or []]
+        return len(names) >= 2 and all(names) and not fields.get("Legend") \
+            and self._draws_every_measure(str(visual.get("type")), bool(fields.get("X-axis")))
+
     @Slot(str, result=str)
     def visualNotice(self, visual_name: str) -> str:  # noqa: N802
         """UX7.2 B (E11): a line shown on the card next to the data, never a refusal. A chart of a large (store) table draws one
         measure per value well; an old saved project may hold more, which are not drawn, so the card says so."""
+        page = self._active_page()
+        visual = next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == visual_name
+        ), None)
+        if visual is not None and visual.get("type") not in {"table", "matrix", "card", "multiRowCard"}:
+            fields = visual.get("fields", {})
+            for well in ("Y-axis", "Column Y-axis", "Line Y-axis"):
+                names = [_visual_measure_name(_visual_field_column(item)) for item in fields.get(well) or []]
+                if len([n for n in names if n is not None]) < 2:
+                    continue
+                if not (well == "Y-axis" and all(names) and not fields.get("Legend")
+                        and self._draws_every_measure(str(visual.get("type")), bool(fields.get("X-axis")))):
+                    return "Only the first measure is drawn in this visual."  # OI-211: never drop one in silence
+                return ""
         mod = sys.modules.get("analytics_studio.store.candidate")  # a large table is loaded when a StoreCandidate is
         candidate_cls = getattr(mod, "StoreCandidate", None) if mod is not None else None
         if candidate_cls is None or not any(isinstance(c, candidate_cls) for c in self._loaded_candidates.values()):
@@ -25927,7 +25979,7 @@ class StudioController(QObject):
             for item in well_fields
         ):
             return
-        if is_measure and well_fields and not table_field_well:
+        if is_measure and well_fields and not table_field_well and not self._takes_measure(visual, well_name, well_fields):
             self._set_status("This value well uses one DAX measure at a time.")
             return
         if (
@@ -29033,6 +29085,48 @@ class StudioController(QObject):
                 x_binding[0], bound_table_id, date_order,
             )
 
+        measures = [_visual_measure_name(b[1]) if b else None for b in y_bindings]
+        if (
+            value_well == "Y-axis" and legend_col is None and len(measures) >= 2 and all(measures)
+            and self._draws_every_measure(str(visual.get("type")), x_col is not None)
+        ):
+            # OI-211/OI-178: several measures are several series, as several columns are (the legend names the measures)
+            stacked_type = visual.get("type") in _STACKED_CATEGORY_VALUE_TYPES or (x_col is None and visual.get("type") in _STACKED_VALUE_TYPES)
+            try:
+                if x_col is None:
+                    points: list[dict[str, object]] = []
+                    for name in measures:
+                        value = self._measure_value_for_visual_group(
+                            name, visual_measure_context, visual_filter_table_ids, {}, bound_table_id)
+                        if value is None:
+                            continue
+                        point: dict[str, object] = {"label": name, "value": float(value)}
+                        text = _chart_value_text(value, self._measure_format(name))
+                        if text is not None:
+                            point["text"] = text
+                        points.append(point)
+                    if stacked_type and points:
+                        return [{"label": "(Blank)", "value": sum(p["value"] for p in points), "segments": points}]
+                    return points
+                each = [
+                    self._measure_visual_series(
+                        name, x_col, None, visual_rows, visual_measure_context, visual_filter_table_ids, bound_table_id,
+                        stacked=stacked_type, category_model_table_id=(x_binding[0] if x_binding else ""),
+                        legend_model_table_id="", visual_axis_values=visual_axis_values, category_members=date_members,
+                        category_order=date_order, category_filters=drill_filters,
+                    )
+                    for name in measures
+                ]
+            except LargeTableError as exc:
+                self._set_status(str(exc))
+                return []
+            except (MeasureError, KeyError, TypeError, ValueError):
+                return []
+            self._blank_member_passes[blank_pass] = (
+                visual_name, any(point.get("blank_member") for series in each for point in series))
+            self._sync_blank_member_visuals()
+            return _merge_measure_series(measures, each)
+
         measure_name = _visual_measure_name(y_col)
         if (
             visual.get("type") in {"pie", "donut"} and measure_name is None and y_col
@@ -29280,6 +29374,22 @@ class StudioController(QObject):
             None,
         )
         return str((table or {}).get("column_types", {}).get(column, "text"))
+
+    @staticmethod
+    def _draws_every_measure(visual_type: str, has_axis: bool) -> bool:
+        """OI-178: the types that draw one series per value: the same as for several value columns."""
+        if has_axis:
+            return visual_type in (_STACKED_CATEGORY_VALUE_TYPES | _CLUSTERED_CATEGORY_VALUE_TYPES)
+        return visual_type in _MULTI_VALUE_TYPES
+
+    def _takes_measure(self, visual: dict[str, Any], well_name: str, well_fields: list[Any]) -> bool:
+        """A second measure in the Y-axis well: only where every measure is then drawn."""
+        fields = visual.get("fields", {})
+        kind = str(visual.get("type", ""))
+        legend = fields.get("Legend") or []
+        if well_name != "Y-axis" or legend or any(_visual_measure_name(item) is None for item in well_fields):
+            return False
+        return self._draws_every_measure(kind, bool(fields.get("X-axis")))
 
     def _category_value_columns_series(
         self,

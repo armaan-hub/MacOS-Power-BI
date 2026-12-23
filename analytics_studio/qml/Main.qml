@@ -2828,7 +2828,7 @@ ApplicationWindow {
                                                     selected: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1
                                                     seriesColor: modelData.color ? String(modelData.color) : "#0078D4" 
                                                     showDataLabels: Boolean(modelData.show_data_labels)
-                                                    showLegend: Boolean(modelData.show_legend)
+                                                    showLegend: Boolean(modelData.show_legend) || mainWindow.studioController.visualDrawsSeveralMeasures(String(modelData.title))
                                                     legendPosition: modelData.legend_position ? String(modelData.legend_position) : "top"
                                                     showTitle: modelData.show_title !== undefined ? Boolean(modelData.show_title) : true
                                                     titleFontSize: modelData.title_font_size !== undefined ? Number(modelData.title_font_size) : 14
