@@ -76,11 +76,10 @@ def change_visual(c):
 
 
 def change_filter(c):
-    c.selectVisual("")
-    c.add_page_filter("Region") if hasattr(c, "add_page_filter") else None
+    assert c.addPageFilter(c._active_model_table_id(), "Region", "East"), c.statusMessage
 
 
-@pytest.mark.parametrize("change", [change_pick, change_visual])
+@pytest.mark.parametrize("change", [change_pick, change_visual, change_filter])
 def test_the_slicer_list_survives_undo_and_redo(pair, change):
     app, memory, store = pair
     seen = []
@@ -96,10 +95,15 @@ def test_the_slicer_list_survives_undo_and_redo(pair, change):
         if change is change_pick:  # a pick is not a step: a rename is one
             controller.add_visual("card", "k", 500, 20, 200, 100)
             controller._record_report_step()
+        lists = []
         for step in (controller.undo, controller.redo, controller.undo):
             assert step()
-            seen.append(sweep.settle(app, controller, items))
-            assert seen[-1] == first
+            lists.append(sweep.settle(app, controller, items))
+        assert lists[0] and lists[1] and lists[2] == first
+        if change is not change_filter:  # the filter step alone may shorten the list
+            assert lists == [first] * 3
+        seen.append(lists)
+    assert seen[0] == seen[1]
 
 
 # OI-218: the table's "Undo last step" cancels the running requests after its refresh; they are asked again
