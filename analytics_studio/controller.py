@@ -10147,7 +10147,16 @@ class StudioController(QObject):
             self._previous_page_id = current
             self._drill_through = None
             self._cross_filters.clear()
+        slicer_titles = {
+            visual.get("id"): str(visual.get("title", ""))
+            for page_ in self._project["report"]["pages"] for visual in page_.get("visuals", []) if visual.get("type") == "slicer"
+        }
         report = restored_report(step, self._project["report"])
+        for page_ in report["pages"]:  # OI-164: undoing a slicer's rename keeps its pick
+            for visual in page_.get("visuals", []):
+                old_title = slicer_titles.get(visual.get("id"))
+                if old_title is not None and old_title != str(visual.get("title", "")):
+                    self._move_pick(old_title, str(visual.get("title", "")))
         returned = returned_visuals(report, self._project["report"])
         report["active_page_id"] = target
         self._project["report"] = report
@@ -26557,7 +26566,10 @@ class StudioController(QObject):
             for visual_filter in page.get("visual_filters", []):
                 if visual_filter.get("visual_name") == old_title:
                     visual_filter["visual_name"] = str(normalized)
-            self._cross_filters.pop(old_title, None)
+            if visual.get("type") == "slicer":  # OI-164: a slicer's pick follows its new name
+                self._move_pick(old_title, str(normalized))
+            else:
+                self._cross_filters.pop(old_title, None)
         visual[property_key] = normalized
         if property_key == "show_legend":
             visual["show_legend_user_set"] = True  # UX2.1: a Legend field no longer turns this back on
@@ -26566,6 +26578,11 @@ class StudioController(QObject):
         self._refresh_report()
         self._dirty = True
         self.stateChanged.emit()
+
+    def _move_pick(self, old_title: str, new_title: str) -> None:
+        for picks in (self._cross_filters, self._cross_filter_sources):
+            if old_title in picks:
+                picks[new_title] = picks.pop(old_title)
 
     def _shown_property_value(self, property_key: str) -> object:
         """What the Format pane shows for `property_key` of the selected visual (its default when nothing is saved)."""

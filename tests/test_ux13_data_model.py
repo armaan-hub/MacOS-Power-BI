@@ -338,3 +338,26 @@ def test_navigators_and_buttons_are_not_in_visual_interactions(tmp_path):
     assert {"navigator", "button"} <= set(types.values()), types
     controller.selectVisual("c")
     assert [item["title"] for item in controller.activeVisualInteractions] == ["t"]
+
+
+# OI-164 (a): a slicer keeps its pick through a rename and through the undo of the rename
+def test_slicer_pick_follows_a_rename_and_its_undo(tmp_path):
+    controller = controller_for(tmp_path, sales="Region,Amount\nNorth,5\nSouth,7\n")
+    controller.add_visual("slicer", "s", 20, 20, 200, 200)
+    controller.add_field_to_well("Fields", "Region")
+    controller.add_visual("card", "c", 300, 20, 200, 120)
+    controller.add_field_to_well("Fields", "Amount")
+
+    def total():
+        return str(controller.visualCardData("c"))
+
+    before = total()
+    controller.toggle_cross_filter("s", "North")
+    picked = total()
+    assert picked != before, controller.statusMessage
+    controller._record_report_step()
+    controller.selectVisual("s")
+    controller.set_visual_property("title", "Area pick")
+    assert total() == picked
+    assert controller.undo()
+    assert total() == picked and controller._cross_filters.get("s") == ["North"]
