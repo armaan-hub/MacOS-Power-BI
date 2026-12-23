@@ -1,0 +1,162 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 95,
+  "project_id": "f367f1bb-3353-4c6b-88fd-aedab34b8096",
+  "name": "ux132_default_tooltip_project",
+  "created_at": "2026-12-23T10:02:31Z",
+  "modified_at": "2026-12-23T10:02:31Z",
+  "active_view": "Report",
+  "active_source_id": "a12a9d47-b49b-4988-84e1-18629dcd208e",
+  "data_sources": [
+    {
+      "id": "a12a9d47-b49b-4988-84e1-18629dcd208e",
+      "name": "ux132_default_tooltip_source.csv",
+      "kind": "csv",
+      "path": "ux132_default_tooltip_source.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": []
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "b4a158ad-b270-44be-9bb4-0684eb8a1122",
+        "name": "Overview",
+        "visuals": [
+          {
+            "id": "b9a20f6e-7740-4c0f-942d-86b2520a9040",
+            "type": "column",
+            "title": "by region",
+            "x": 20,
+            "y": 20,
+            "width": 420,
+            "height": 300,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ]
+            },
+            "table_id": "a12a9d47-b49b-4988-84e1-18629dcd208e",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "7e49e296-9917-4b94-a238-b7e65cbc94ad",
+            "type": "line",
+            "title": "line by region",
+            "x": 470,
+            "y": 20,
+            "width": 420,
+            "height": 300,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "X-axis": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ]
+            },
+            "table_id": "a12a9d47-b49b-4988-84e1-18629dcd208e",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "fc748aa7-f441-4ce7-a7ca-6c6fb4b54424",
+            "type": "pie",
+            "title": "pie by region",
+            "x": 20,
+            "y": 340,
+            "width": 420,
+            "height": 300,
+            "show_data_labels": false,
+            "show_legend": true,
+            "fields": {
+              "Legend": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ]
+            },
+            "table_id": "a12a9d47-b49b-4988-84e1-18629dcd208e",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          },
+          {
+            "id": "65095dda-67ac-41e2-855d-921abc4b6ac5",
+            "type": "donut",
+            "title": "donut by region",
+            "x": 800,
+            "y": 340,
+            "width": 300,
+            "height": 300,
+            "show_data_labels": false,
+            "show_legend": true,
+            "fields": {
+              "Legend": [
+                "Region"
+              ],
+              "Y-axis": [
+                "Sales"
+              ]
+            },
+            "table_id": "a12a9d47-b49b-4988-84e1-18629dcd208e",
+            "field_aggregations": {
+              "Sales": "sum"
+            }
+          }
+        ],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "b4a158ad-b270-44be-9bb4-0684eb8a1122",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "a12a9d47-b49b-4988-84e1-18629dcd208e",
+        "name": "ux132_default_tooltip_source",
+        "source_id": "a12a9d47-b49b-4988-84e1-18629dcd208e",
+        "column_types": {
+          "Region": "text",
+          "Product": "text",
+          "Units": "whole_number",
+          "Sales": "whole_number"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}

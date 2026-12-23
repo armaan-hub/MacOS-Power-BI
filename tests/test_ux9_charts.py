@@ -288,3 +288,55 @@ def test_b4_hover_a_line_point_and_a_pie_slice_shows_the_tooltip_page(tmp_path: 
     finally:
         win.close()
 
+
+# ---- OI-132: an old project (written by the fix37 code) with Type Default charts ---------------------------------------------------
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
+def _open_default_tooltip_project(tmp_path: Path) -> StudioController:
+    import shutil
+
+    from PySide6.QtCore import QSettings
+
+    import test_ux6_analytics as ux6
+
+    for name in ("ux132_default_tooltip_project.npa", "ux132_default_tooltip_source.csv"):
+        shutil.copy(FIXTURES / name, tmp_path / name)
+    controller = StudioController(ux6._app(), QSettings(str(tmp_path / "o.ini"), QSettings.Format.IniFormat))
+    assert controller.open_project_path(tmp_path / "ux132_default_tooltip_project.npa"), controller.statusMessage
+    return controller
+
+
+def test_old_project_with_default_tooltip_charts_opens_with_the_same_visuals(tmp_path: Path) -> None:
+    """tests/fixtures/ux132_default_tooltip_project.npa was written by the fix37 code (before UX9.4): a column, a line, a pie and a donut
+    (Region / Sales, 9 synthetic rows), all of Tooltip type Default. It opens with the series fix37 drew (ux132_..._expected_fix37.json,
+    the same as plain-Python sums of the rows) and with no tooltip key saved on any visual."""
+    import json
+
+    saved = json.loads((FIXTURES / "ux132_default_tooltip_project.npa").read_text(encoding="utf-8"))
+    assert not [key for v in saved["report"]["pages"][0]["visuals"] for key in v if "tooltip" in key]  # written before the popup existed
+    controller = _open_default_tooltip_project(tmp_path)
+    expected = json.loads((FIXTURES / "ux132_default_tooltip_expected_fix37.json").read_text(encoding="utf-8"))
+    by_region = {region: float(_sum(3, lambda r, g=region: r[0] == g)) for region in ux85.REGIONS}  # plain Python on ROWS
+    for title in ("by region", "line by region", "pie by region", "donut by region"):
+        got = {row["label"]: float(row["value"]) for row in controller.visualSeries(title)}
+        assert got == by_region == {row["label"]: float(row["value"]) for row in expected[title]}, title
+        assert controller.visualTooltipPageId(title) == "", title
+        assert controller.defaultTooltipContent(title, "East")["ok"] is True, title  # Type Default: the popup text is available
+
+
+def test_ui_old_default_tooltip_project_shows_no_popup_until_hovered(tmp_path: Path) -> None:
+    controller = _open_default_tooltip_project(tmp_path)
+    win = ux85._Win(controller)
+    try:
+        win.settle(0.6)
+        assert _popup_text(win) is None and not win.popup_open("tooltipPopup"), "no popup before any hover"
+        labels = [row["label"] for row in controller.visualSeries("by region")]
+        win.hover(win.column_point("chartCard_by region", labels.index("East"), len(labels)), wait=0.0)
+        assert _wait_until(win, lambda: _popup_text(win) is not None), "the Default popup did not open within 10 s"
+        assert _popup_text(win) == f"Region: East\nSales: {_fmt(_sum(3, lambda r: r[0] == 'East'))}"
+        assert not win.popup_open("tooltipPopup")
+        _away(win)
+        assert _wait_until(win, lambda: _popup_text(win) is None), "the popup stayed after the pointer left"
+    finally:
+        win.close()

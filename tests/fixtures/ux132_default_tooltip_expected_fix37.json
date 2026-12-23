@@ -1,0 +1,90 @@
+{
+ "by region": [
+  {
+   "label": "North",
+   "value": 17.0
+  },
+  {
+   "label": "South",
+   "value": 13.0
+  },
+  {
+   "label": "West",
+   "value": 13.0
+  },
+  {
+   "label": "East",
+   "value": 12.0
+  },
+  {
+   "label": "Central",
+   "value": 4.0
+  }
+ ],
+ "line by region": [
+  {
+   "label": "Central",
+   "value": 4.0
+  },
+  {
+   "label": "East",
+   "value": 12.0
+  },
+  {
+   "label": "North",
+   "value": 17.0
+  },
+  {
+   "label": "South",
+   "value": 13.0
+  },
+  {
+   "label": "West",
+   "value": 13.0
+  }
+ ],
+ "pie by region": [
+  {
+   "label": "North",
+   "value": 17.0
+  },
+  {
+   "label": "South",
+   "value": 13.0
+  },
+  {
+   "label": "West",
+   "value": 13.0
+  },
+  {
+   "label": "East",
+   "value": 12.0
+  },
+  {
+   "label": "Central",
+   "value": 4.0
+  }
+ ],
+ "donut by region": [
+  {
+   "label": "North",
+   "value": 17.0
+  },
+  {
+   "label": "South",
+   "value": 13.0
+  },
+  {
+   "label": "West",
+   "value": 13.0
+  },
+  {
+   "label": "East",
+   "value": 12.0
+  },
+  {
+   "label": "Central",
+   "value": 4.0
+  }
+ ]
+}
