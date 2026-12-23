@@ -440,7 +440,7 @@ Item {
         var splitHubRows = hubTableId && !verticalHubStack && hubLeafCount > columns
         var hubLayoutRowCount = verticalHubStack ? hubLeafCount
                 : (splitHubRows ? 3 : 2)
-        var cardWidth = Math.max(hubTableId ? 180 : 220, Math.min(360,
+        var cardWidth = Math.max(hubTableId ? 180 : 220, Math.min(320, // 320: same cards when the inspector narrows the canvas, so they are not rebuilt under the focus
             (availableWidth - horizontalGap * (columns - 1)) / columns))
         var rowHeights = []
         var nodes = []
