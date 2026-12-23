@@ -118,12 +118,34 @@ def cycle_project(tmp_path, length: int):
 
 
 @pytest.mark.parametrize("length", [1, 2, 3])
-def test_measure_cycle_from_a_file_says_so_in_the_visual(tmp_path, length):
+def test_measure_cycle_from_a_file_says_so_in_every_visual(tmp_path, length):
+    import test_ux8_tooltip_pages as ux85
+
     opened = cycle_project(tmp_path, length)
     table_id, error = opened._measure_reference_table_id("M0")
     assert table_id is None and error.startswith("Measure dependency cycle includes 'M"), error
-    shown = opened.visualErrorMessage("t") + " " + str(opened.visualTableData("t").get("error", ""))
-    assert "Measure dependency cycle includes 'M" in shown, shown
+    for kind, name, x, well in (
+        ("card", "c", 440, "Fields"), ("column", "col", 20, "Y-axis"), ("matrix", "m", 440, "Values"),
+    ):
+        opened.add_visual(kind, name, x, 340 if kind != "card" else 20, 400, 300)
+        if kind != "card":
+            opened.add_field_to_well("Rows" if kind == "matrix" else "X-axis", "Region")
+        opened.add_field_to_well(well, "__dax_measure__:M0")
+    cycle = "Measure dependency cycle includes 'M"
+    assert cycle in str(opened.visualTableData("t").get("error", ""))
+    assert cycle in str(opened.visualCardData("c").get("message", "")), opened.visualCardData("c")
+    assert cycle in opened.visualErrorMessage("col"), opened.visualErrorMessage("col")
+    assert cycle in str(opened.visualMatrixData("m").get("error", ""))
+    win = ux85._Win(opened)
+    try:
+        opened.setCurrentView("Report")
+        win.settle(0.8)
+        assert cycle in str(win.find("cardVisual_c").property("cardData"))
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+        win.window.grabWindow().save(str(PNG_DIR / f"oi209_cycle_{length}_table_card_column_matrix.png"))
+    finally:
+        win.close()
+
 
 
 # OI-206: the step after a NaN step says the value in words

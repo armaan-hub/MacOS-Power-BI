@@ -6774,6 +6774,9 @@ class StudioController(QObject):
     @Slot(str, result=str)
     @_beside_large
     def visualErrorMessage(self, visual_name: str) -> str:  # noqa: N802
+        cycle_message = self._visual_cycle_message(visual_name)
+        if cycle_message:
+            return cycle_message
         nan_message = self._nan_visual_refusal(visual_name)  # OI-051: charts and slicers say it too
         if nan_message:
             return nan_message
@@ -7447,6 +7450,24 @@ class StudioController(QObject):
                 point["size"] = float(sum(bucket["size"], Decimal(0)))
             points.append(point)
         return points
+
+    def _visual_cycle_message(self, visual_name: str) -> str:
+        """OI-209: the cycle sentence when the visual uses a measure that is in a cycle (only a project file can hold one)."""
+        if self._store_tables_loaded():
+            return ""
+        page = self._active_page()
+        for visual in page.get("visuals", []) if page else []:
+            if not isinstance(visual, dict) or visual.get("title") != visual_name:
+                continue
+            for bindings in (visual.get("fields") or {}).values():
+                for binding in bindings if isinstance(bindings, list) else []:
+                    name = _visual_measure_name(_visual_field_column(binding))
+                    if name is None:
+                        continue
+                    error = self._measure_reference_table_id(name)[1] or ""
+                    if error.startswith("Measure dependency cycle"):
+                        return error
+        return ""
 
     def _measure_reference_table_id(
         self, measure_name: str, _chain: tuple[str, ...] = ()
@@ -8911,6 +8932,9 @@ class StudioController(QObject):
     @_refused_on_nan
     @_beside_large
     def visualMatrixData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
+        cycle_message = self._visual_cycle_message(visual_name)
+        if cycle_message:
+            return {"columns": [], "rows": [], "total_rows": 0, "error": cycle_message}
         data = self._store_refusal_words(visual_name, self._visual_matrix_data_core(visual_name))
         return self._attach_cell_formats(visual_name, data, "matrix")
 
@@ -9204,6 +9228,10 @@ class StudioController(QObject):
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == visual_name
         ), None)
+        cycle_message = self._visual_cycle_message(visual_name)
+        if cycle_message:
+            return {"kind": "message", "message": cycle_message, "label": "", "value": "",
+                    "aggregation": "", "highlight_value": "", "has_highlights": False}
         several = visual is not None and (
             visual.get("type") == "multiRowCard"
             or (visual.get("type") == "card" and len(visual.get("fields", {}).get("Fields", [])) > 1)
