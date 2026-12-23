@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import os
 import sys
-import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -19,7 +18,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import store_sweep as sweep  # noqa: E402
 
-PNG_DIR = Path(os.environ.get("UX13_2_PNG_DIR") or Path(tempfile.gettempdir()) / "ux13_2_png")
+PNG_DIR = Path(os.environ.get("UX13_2_PNG_DIR") or ROOT.parent / "ux13_shots" / "ux13_2_png")
 DATA = sweep.rows()
 COL = {name: i for i, name in enumerate(sweep.HEADERS)}
 
@@ -292,3 +291,105 @@ def test_an_empty_card_says_nothing_about_large_tables(pair, vtype):
     data = sweep.settle(app, store, getter)
     said = f"{store.statusMessage} {store.visualErrorMessage('v')} {data.get('message', '')}"
     assert "not available" not in said, said
+
+
+# OI-218 in the real window: clicks on the slicer and Ctrl+Z / Ctrl+Y, on a large table; PNGs of the visuals of this group
+def test_the_real_window_keeps_the_slicer_list_after_undo_and_redo(tmp_path):
+    import test_ux8_tooltip_pages as ux85
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    app, _memory, store = sweep.build_controllers(tmp_path, DATA)
+    win = ux85._Win(store)
+    PNG_DIR.mkdir(parents=True, exist_ok=True)
+    regions = {r[COL["Region"]] for r in DATA}
+    ctrl = Qt.KeyboardModifier.ControlModifier
+
+    def wait():
+        win.settle(0.6)  # also past the history timer
+        sweep.settle(app, store, lambda c: c.slicerItems("s", ""))
+        win.settle(0.4)
+
+    def listed():
+        return {i.objectName()[len("slicerItem_"):] for i in ux85._items(win.window.contentItem())
+                if i.objectName().startswith("slicerItem_") and i.isVisible()}
+
+    def shot(name):
+        assert win.window.grabWindow().save(str(PNG_DIR / f"{name}.png"))
+
+    def key(which):
+        win.window.requestActivate()
+        before = store.canRedo if which == Qt.Key.Key_Z else store.canUndo
+        QTest.keyClick(win.window, which, ctrl)
+        wait()
+        return before
+
+    def shown(title):
+        return any(v["title"] == title for v in store._active_page()["visuals"])
+
+    def fresh(slicer_last=False):
+        sweep.reset(store)
+        def slicer():
+            store.add_visual("slicer", "s", 660, 20, 200, 400)
+            store.selectVisual("s")
+            store.add_field_to_well("Fields", "Region")
+
+        if not slicer_last:
+            slicer()
+        sweep.add(store, "column", [("X-axis", "Region"), ("Y-axis", "Amount")])
+        store._reset_report_history()
+        if slicer_last:
+            slicer()
+        wait()
+        assert listed() >= regions - {""}, listed()
+        return listed()
+
+    try:
+        first = fresh()
+        shot("slicer_start")
+        win.click("slicerItem_East")
+        wait()
+        assert store.selectedCrossFiltersForVisual("s") == ["East"] and listed() == first
+        for which in (Qt.Key.Key_Z, Qt.Key.Key_Y):
+            key(which)
+            assert listed() == first, store.statusMessage
+        shot("slicer_pick_undo_redo")
+
+        first = fresh()
+        assert store.addPageFilter(store._active_model_table_id(), "Region", "East")
+        wait()
+        key(Qt.Key.Key_Z)
+        assert not store._active_page().get("filters") and listed() == first, store.statusMessage
+        shot("slicer_filter_undo")
+
+        first = fresh()
+        store.add_visual("card", "added", 20, 450, 200, 100)
+        wait()
+        key(Qt.Key.Key_Z)
+        assert not shown("added") and listed() == first, store.statusMessage
+        shot("slicer_add_visual_undo")
+
+        first = fresh(slicer_last=True)
+        key(Qt.Key.Key_Z)
+        key(Qt.Key.Key_Y)
+        assert shown("s") and listed() == first, (store.statusMessage, listed())
+        shot("slicer_added_last_undo_redo")
+
+        for name, vtype, wells in (
+            ("small_multiples_number", "column", [("X-axis", "Region"), ("Y-axis", "Amount"), ("Small multiples", "Lat")]),
+            ("empty_card", "card", []),
+        ):
+            sweep.reset(store)
+            sweep.add(store, vtype, wells)
+            wait()
+            shot(name)
+        sweep.reset(store)
+        sweep.add(store, "column", [("X-axis", "Region"), ("X-axis", "Product"), ("Y-axis", "Amount")])
+        wait()
+        store.setDrillMode(True)
+        store.toggle_cross_filter("v", "East")
+        wait()
+        shot("drilled_east")
+    finally:
+        win.close()
+        store._close_project_store()
