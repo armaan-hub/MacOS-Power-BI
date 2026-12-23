@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+import pytest  # noqa: E402
 from PySide6.QtCore import QSettings, Qt, QTimer  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
@@ -93,3 +94,34 @@ def test_second_active_relationship_is_kept_inactive_only_when_the_user_keeps_it
     dialog._save()
     assert dialog.result() == RelationshipDialog.DialogCode.Accepted
     assert [r["is_active"] for r in dialog.relationships] == [True, False]
+
+
+# OI-209: a measure cycle read from a project file
+def cycle_project(tmp_path, length: int):
+    import json
+
+    controller = controller_for(tmp_path, sales="Region,Amount\nNorth,5\nSouth,7\n")
+    names = [f"M{i}" for i in range(length)]
+    for name in names:
+        assert controller.create_measure(name, "SUM(sales[Amount])"), controller.statusMessage
+    controller.add_visual("table", "t", 20, 20, 400, 300)
+    controller.add_field_to_well("Fields", "Region")
+    controller.add_field_to_well("Fields", f"__dax_measure__:{names[0]}")
+    path = tmp_path / "cycle.npa"
+    assert controller._save_to(path), controller.statusMessage
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    for index, measure in enumerate(raw["model"]["measures"]):
+        measure["expression"] = f"[{names[(index + 1) % length]}] + 1"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    opened = StudioController(ux6._app(), QSettings(str(tmp_path / "o.ini"), QSettings.Format.IniFormat))
+    assert opened.open_project_path(path), opened.statusMessage
+    return opened
+
+
+@pytest.mark.parametrize("length", [1, 2, 3])
+def test_measure_cycle_from_a_file_says_so_in_the_visual(tmp_path, length):
+    opened = cycle_project(tmp_path, length)
+    table_id, error = opened._measure_reference_table_id("M0")
+    assert table_id is None and error.startswith("Measure dependency cycle includes 'M"), error
+    shown = opened.visualErrorMessage("t") + " " + str(opened.visualTableData("t").get("error", ""))
+    assert "Measure dependency cycle includes 'M" in shown, shown

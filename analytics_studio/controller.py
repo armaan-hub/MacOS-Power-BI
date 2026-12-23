@@ -7446,7 +7446,7 @@ class StudioController(QObject):
         return points
 
     def _measure_reference_table_id(
-        self, measure_name: str
+        self, measure_name: str, _chain: tuple[str, ...] = ()
     ) -> tuple[str | None, str | None]:
         definition = next((
             item for item in self._project.get("model", {}).get("measures", [])
@@ -7476,8 +7476,16 @@ class StudioController(QObject):
         measure_names_all = {str(item.get("name", "")).casefold() for item in self._project.get("model", {}).get("measures", [])}
         for reference in references:
             table_name, column = reference if len(reference) == 2 else ("", "")
-            if not table_name and column.casefold() in measure_names_all and column.casefold() != measure_name.casefold():
-                inner_id, inner_error = self._measure_reference_table_id(column)  # UX9.2: [Rev] inside a measure is that measure's table
+            key = column.casefold()
+            if not table_name and key in measure_names_all and (key != measure_name.casefold() or not any(
+                str(table.get("id", "")) == home_table_id and any(str(header).casefold() == key for header in table["headers"])
+                for table in available_tables
+            )):
+                chain = (*_chain, measure_name.casefold())
+                if key in chain:  # OI-209: only a project file can hold a cycle; say it as update_measure does
+                    saved = next(str(item["name"]) for item in self._project["model"]["measures"] if str(item.get("name", "")).casefold() == key)
+                    return None, f"Measure dependency cycle includes {saved!r}."
+                inner_id, inner_error = self._measure_reference_table_id(column, chain)  # UX9.2: [Rev] inside a measure is that measure's table
                 if inner_error:
                     return None, inner_error
                 if inner_id is not None:
