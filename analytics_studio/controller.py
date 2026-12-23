@@ -14355,7 +14355,7 @@ class StudioController(QObject):
                     "\n".join(errors),
                 )
                 return False
-            if success and len(loaded) > 1:  # OI-022: name every table loaded, not only the last
+            if success and source_kind == "sqlite" and len(loaded) > 1:  # OI-022: database Navigator only; file loads keep their status
                 self._set_status(f"Loaded {path.name} · {', '.join(loaded)}")
             return success
         return self._commit_import(path, dialog.candidate)
