@@ -6099,7 +6099,10 @@ class StudioController(QObject):
         )
         expanded_sig = tuple(sorted(self._table_expanded.items()))
         return (
-            tuple(sorted(self._store_duration_columns())),
+            tuple(
+                tuple(sorted(self._source_duration_columns(item.get("id"))))
+                for item in self._project.get("data_sources", [])
+            ),
             active_table_id,
             self._field_query,
             self._selected_visual,
@@ -6176,9 +6179,9 @@ class StudioController(QObject):
         model_tables_by_id = {str(mt.get("id", "")): mt for mt in model_tables}
         model_tables_by_name = {str(mt.get("name", "")): mt for mt in model_tables}
 
-        durations = self._store_duration_columns()
         result = []
         for table in tables:
+            durations = self._source_duration_columns(table.get("sourceId"))
             t_id = str(table.get("id", ""))
             t_name = str(table.get("displayName") or table.get("name") or "")
             is_date_table = bool(table.get("dateColumn") or table.get("date_column"))
@@ -6201,7 +6204,7 @@ class StudioController(QObject):
                 binding = col
                 in_visual = (t_id, col) in selected_bindings
                 # OI-227: a large column made Duration keeps days in the store; the field list says Duration like the grid.
-                dtype = "duration" if t_id == active_table_id and col in durations else str(col_types.get(col, "text"))
+                dtype = "duration" if col in durations else str(col_types.get(col, "text"))
                 fields.append({
                     "binding": binding,
                     "label": col,
@@ -15641,8 +15644,12 @@ class StudioController(QObject):
         """OI-102: the columns of the shown large table that hold days converted from durations (grid and type list)."""
         if self._active_store_candidate is None:
             return set()
+        return self._source_duration_columns(self._active_source_id)
+
+    def _source_duration_columns(self, source_id: object) -> set[str]:
+        """OI-227: the same for any large table, shown or not (empty for a table held in memory)."""
         source = next((
-            item for item in self._project.get("data_sources", []) if item.get("id") == self._active_source_id
+            item for item in self._project.get("data_sources", []) if item.get("id") == source_id
         ), None)
         record = source.get("store") if source else None
         if not isinstance(record, dict):

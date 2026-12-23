@@ -486,3 +486,21 @@ def test_old_project_with_a_relationship_and_a_custom_column_opens_the_same(tmp_
     sales = next(t for t in controller._table_catalog if t["name"] == "ux134_sales")
     rows = controller._loaded_candidates[sales["sourceId"]].rows
     assert [float(r["Twice"]) for r in rows] == [10.0, 14.0, 6.0]  # 2 x (5, 7, 3)
+
+
+# OI-227: a large table keeps saying Duration in the field list when another table is the shown one
+def test_field_list_says_duration_for_a_large_table_that_is_not_shown(tmp_path):
+    import test_ux12_store_tables as tables
+    from test_ux12_duration import convert, large
+
+    app = ux6._app()
+    controller = large(app, tmp_path, ["0.06:00:00", "1.12:00:00"])
+    try:
+        assert convert(app, controller, "Amount"), controller.statusMessage
+        large_id = controller._active_model_table_id()
+        assert tables.get_small(controller, tmp_path / "customers.csv", tables.CUSTOMERS), controller.statusMessage
+        assert controller._active_model_table_id() != large_id
+        kinds = [f["dataType"] for t in controller.fieldTree for f in t["fields"] if f["binding"] == "Amount"]
+        assert kinds == ["duration"], kinds
+    finally:
+        controller._close_project_store()
