@@ -2272,6 +2272,18 @@ def ui_click_in_own_session(case: Case, r: Report, common, j06, session: tuple, 
             pass
 
 
+def mark_spot(text: str, canvas_name: str, regions: dict[str, Any]) -> tuple[int, int] | None:
+    """The centre (window coordinates) of the first region's mark rectangle the snapshot reports for the canvas (OI-130)."""
+    for line in text.splitlines():
+        if f"#{canvas_name} " not in line:
+            continue
+        for found in re.finditer(r"bar\[(.*?)\]@(-?\d+),(-?\d+) (\d+)x(\d+)", line):
+            x, y, width, height = (int(found.group(i)) for i in range(2, 6))
+            if found.group(1) in regions and width > 0 and height > 0:
+                return x + width // 2, y + height // 2
+    return None
+
+
 def ui_click_selects(d, case: Case, r: Report, card: str, common) -> None:
     """UX9.4 B3 (OI-114): the real click by offset (the driver click with an offset, since UX8.2). A table of Region and Sales is added next to the
     chart; one click on a data point of the chart must leave exactly one Region in the table with its plain-Python Sales sum, a second click on the same
@@ -2296,8 +2308,9 @@ def ui_click_selects(d, case: Case, r: Report, card: str, common) -> None:
     if card_rect is None or canvas is None:
         return r.add("ui_click_selects", "GAP", f"the snapshot has no rectangle for {card} / {canvas_name}", f"the chart can be clicked ({DOCS})")
     done = ""
-    for fx, fy in CLICK_SPOTS:
-        point = (int(canvas[0] + canvas[2] * fx), int(canvas[1] + canvas[3] * fy))
+    mark = mark_spot(text, canvas_name, sums)
+    # OI-130: the mark's own rectangle; the fixed fractions only for a canvas that reports none (pie, line)
+    for point in [mark] if mark else [(int(canvas[0] + canvas[2] * fx), int(canvas[1] + canvas[3] * fy)) for fx, fy in CLICK_SPOTS]:
         d.click(f"name={card}", offset=(point[0] - card_rect[0], point[1] - card_rect[1]))
         d.wait("idle")
         shown = [region for region in sums if region in _table_cell_texts(common.text_of(d))]
@@ -2314,7 +2327,7 @@ def ui_click_selects(d, case: Case, r: Report, card: str, common) -> None:
         if len(shown) > 1 and shown != list(sums) and len(shown) < len(sums):
             done = f"click at {point}: the table lists {shown}"  # several regions: not a single point
     else:
-        r.add("ui_click_selects", "GAP", f"none of {len(CLICK_SPOTS)} clicks inside the chart canvas {canvas} left the table on one Region (it kept listing {shown})"
+        r.add("ui_click_selects", "GAP", f"none of {1 if mark else len(CLICK_SPOTS)} clicks inside the chart canvas {canvas} left the table on one Region (it kept listing {shown})"
               + (f"; last: {done}" if done else ""), f"a click on a data point filters the other visuals of the page to it ({DOCS})")
 
 
