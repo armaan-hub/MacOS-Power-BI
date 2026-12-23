@@ -83,6 +83,8 @@ ORDER_QUESTION = "which default order does Power BI give the marks of this chart
 # UX8.4 (CG-015): the share below which the app draws no percent label on a pie / donut slice (the app's own threshold, not a Power BI rule)
 PIE_LABEL_MIN_SHARE = 0.06
 PIE_LABEL_QUESTION = "which slices does Power BI label with its default Data labels (a minimum share, the label text: percent, value or both)?"
+# UX13.1 (OI-087): the open question behind the map S13 rows
+MAP_LEGEND_QUESTION = "how many marks does a Power BI map draw per location when a Legend field splits them (one pie bubble per location, or one bubble per location and legend value)?"
 COMBO_TYPES = ["lineStackedColumn", "lineClusteredColumn"]
 MAP_TYPES = ["map", "filledMap", "shapeMap"]
 ALL_TYPES = CAT_TYPES + PIE_TYPES + COMBO_TYPES + ["scatter", "card", "kpi", "gauge"] + MAP_TYPES + ["slicer", "table", "matrix"]
@@ -266,12 +268,15 @@ def build_cases() -> list[Case]:
     for shape in ["S01", "S04", "S06", "S09"]:
         cases.append(Case("gauge", shape, [("Value", MEASURE if shape == "S09" else "Sales"), ("Target", "Cost")],
                           vals=[MEASURE if shape == "S09" else "Sales"], target="Cost"))
-    for shape in ["S01", "S05", "S06"]:
-        cases.append(Case("map", shape, [("Location", "Country"), ("Size", "Sales")], variant="location", geo="location"))
-        cases.append(Case("map", shape, [("Location", "Country"), ("Latitude", "Latitude"), ("Longitude", "Longitude"), ("Size", "Sales")],
-                          variant="latlong", geo="latlong"))
-        cases.append(Case("filledMap", shape, [("Location", "Country"), ("Values", "Sales")], geo="location"))
-        cases.append(Case("shapeMap", shape, [("Location", "Country"), ("Values", "Sales")], geo="location"))
+    for shape in ["S01", "S05", "S06", "S13"]:
+        # UX13.1 (OI-087): S13 gives the three map types their Legend well (Channel, 3 values); the app has it (controller well lists)
+        legend = [("Legend", "Channel")] if shape == "S13" else []
+        legend_of = "Channel" if shape == "S13" else None
+        cases.append(Case("map", shape, [("Location", "Country"), ("Size", "Sales")] + legend, variant="location", geo="location", legend=legend_of))
+        cases.append(Case("map", shape, [("Location", "Country"), ("Latitude", "Latitude"), ("Longitude", "Longitude"), ("Size", "Sales")] + legend,
+                          variant="latlong", geo="latlong", legend=legend_of))
+        cases.append(Case("filledMap", shape, [("Location", "Country"), ("Values", "Sales")] + legend, geo="location", legend=legend_of))
+        cases.append(Case("shapeMap", shape, [("Location", "Country"), ("Values", "Sales")] + legend, geo="location", legend=legend_of))
     for shape in ["S01", "S03", "S05", "S07", "S08", "S11"]:
         cases.append(Case("slicer", shape, [("Fields", _cat_for(shape))], cat=_cat_for(shape)))
     for shape in [p for p in plain if applies("table", p)]:
@@ -715,7 +720,11 @@ def check_case_inprocess(env: Env, case: Case, r: Report, messages: list[str], c
     legend_fields = ex.get("legend")
     legend_missing = any(p.endswith("not offered") and p.split(":")[0] in LEGEND_WELLS for p in refused)
     wants_legend = (bool(legend_fields) or t in PIE_TYPES) and not legend_missing
-    if wants_legend and t not in ("matrix",):
+    if t in MAP_TYPES and legend_fields and not data.get("points"):
+        # UX13.1 (OI-087): the legend lists the colours of the marks that are drawn; offline a location column is not placed (no network) and a
+        # filled / shape map has no boundary file, so no mark and no legend entry exist to be compared
+        r.na("legend", f"no mark is drawn for the {t} here (locations are not placed offline, or no boundary file is chosen), so there are no legend entries to compare; the Legend well itself was filled")
+    elif wants_legend and t not in ("matrix",):
         entries = [dict(e) for e in ui_charts._list_property(card, "legendEntries") if isinstance(e, dict)]
         shown = bool(card.property("showLegend")) and bool(entries)
         want = sorted({str(row["Channel"]) for row in env.rows}) if legend_fields else sorted(group_totals(env.rows, ex["cat"], "Sales"))
@@ -858,7 +867,12 @@ def check_values(env: Env, case: Case, r: Report, data: dict[str, Any], title: s
                 f"with sums as the default aggregation the scatter has {want_n} point(s) (one per Details/Legend value, one when neither is set)")
     elif t in MAP_TYPES:
         points = data.get("points", [])
-        if ex.get("geo") == "latlong":
+        if ex.get("geo") == "latlong" and ex.get("legend"):
+            # UX13.1 (OI-087, rule 4): how many bubbles Power BI draws per location when a Legend field splits them (one pie bubble per location,
+            # or one bubble per location and legend value) is not measured, so the count is not compared
+            places = len({(row["Latitude"], row["Longitude"], row["Country"]) for row in rows if row["Latitude"] != ""})
+            r.unchecked("values", f"{len(points)} bubble(s) for {places} locations and {len({row[ex['legend']] for row in rows})} legend values", MAP_LEGEND_QUESTION)
+        elif ex.get("geo") == "latlong":
             want_n = len({(row["Latitude"], row["Longitude"], row["Country"]) for row in rows if row["Latitude"] != ""})
             r.check("values", len(points) == want_n, f"{len(points)} bubble(s), expected {want_n}", "one bubble per location")
         else:
@@ -2389,7 +2403,7 @@ def na_reason(t: str, shape: str) -> str:
                 "S04": "a map takes a Location column; negative values are not built ((guess) a bubble size needs positive numbers)",
                 "S07": "the synthetic Country column has 4 values; 600 categories do not apply", "S08": "the map cases blank the Country column in the long-label file (no Location to plot)",
                 "S09": "a map takes a Location column and a plain Size/Values field; a measure is not built", "S10": "a map is not a category chart (`check_slicer_filter` returns N/A)",
-                "S13": "a map takes a Location column; Legend is not built"}.get(shape, "not built")
+                }.get(shape, "not built")
     if t == "slicer":
         return {"S02": "a slicer takes one field", "S04": "a slicer lists a category column; negative values are a value shape", "S06": "one row gives a one-item slicer, not built",
                 "S09": "a slicer takes a column, not a measure", "S10": "a slicer is the filter itself; the slicer + filter check does not apply to it",

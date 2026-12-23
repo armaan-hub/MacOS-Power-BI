@@ -41,3 +41,14 @@ def test_the_order_and_pie_label_rows_use_the_docs_rule():
     source = inspect.getsource(chart_sweep.check_case_inprocess) + inspect.getsource(chart_sweep.check_data_labels_on)
     assert 'r.docs_check("order"' in source and 'r.docs_check("data_labels"' in source
     assert 'r.check("order", ok, text, "a text axis' not in source
+
+
+def test_the_map_types_have_s13_legend_cases():
+    """OI-087: the Legend well of map, filledMap and shapeMap is tested, not N/A."""
+    import chart_sweep
+
+    cases = {case.id: case for case in chart_sweep.build_cases()}
+    for case_id in ("map_S13_location", "map_S13_latlong", "filledMap_S13", "shapeMap_S13"):
+        assert ("Legend", "Channel") in cases[case_id].binds, case_id
+    pairs = {(row["type"], row["shape"]) for row in chart_sweep.na_combinations(list(cases.values()))}
+    assert not {("map", "S13"), ("filledMap", "S13"), ("shapeMap", "S13")} & pairs
