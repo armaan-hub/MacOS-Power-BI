@@ -20,3 +20,24 @@ def test_store_sweep_doc_names_both_reasons_for_exit_1():
     # ... and the docstring says both (it said "exit 1 only on a CRASH")
     assert "only on a CRASH" not in doc
     assert "EXPECTED_REFUSED" in doc and "NEWLY REFUSED" in doc
+
+
+def test_a_row_that_rests_on_docs_is_unchecked_never_pass():
+    """OI-104, OI-115: the app following a docs-only rule is UNCHECKED with the open question; breaking its own rule is a GAP."""
+    import chart_sweep
+
+    report = chart_sweep.Report()
+    report.docs_check("order", True, "order A, B, C", "a text axis is sorted descending", chart_sweep.ORDER_QUESTION)
+    report.docs_check("order", False, "order C, B, A", "a text axis is sorted descending", chart_sweep.ORDER_QUESTION)
+    ok_row, bad_row = report.rows
+    assert ok_row["status"] == "UNCHECKED" and "NEEDS-PBI-CHECK" in ok_row["app"] and "not a measured Power BI answer" in ok_row["app"]
+    assert bad_row["status"] == "GAP"
+    assert report.counts()["PASS"] == 0
+
+
+def test_the_order_and_pie_label_rows_use_the_docs_rule():
+    import chart_sweep
+
+    source = inspect.getsource(chart_sweep.check_case_inprocess) + inspect.getsource(chart_sweep.check_data_labels_on)
+    assert 'r.docs_check("order"' in source and 'r.docs_check("data_labels"' in source
+    assert 'r.check("order", ok, text, "a text axis' not in source

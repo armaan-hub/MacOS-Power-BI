@@ -403,6 +403,15 @@ class Report:
         """UX8.4: the expected value is not measured (no Power BI answer, not a plain-Python fact): nothing is compared; the one open question is in the row."""
         self.add(check, "UNCHECKED", f"{why}. NEEDS-PBI-CHECK: {question}")
 
+    def docs_check(self, check: str, ok: bool, app: Any, rule: str, question: str) -> None:
+        """UX13.1 (OI-104, OI-115): one rule for a row whose expected value rests on docs or on the app's own constant, not on a measured
+        Power BI answer. The app agreeing with that rule is UNCHECKED (never PASS, never counted as a Power BI match); the app breaking the
+        rule it keeps itself is a GAP."""
+        if ok:
+            self.unchecked(check, f"{app}; the app follows the rule '{rule}', which is from docs or the app's own constant, not a measured Power BI answer", question)
+        else:
+            self.add(check, "GAP", app, f"{rule} (from docs, not measured; {DOCS}). NEEDS-PBI-CHECK: {question}")
+
     def missing(self, check: str, app: Any, pbi: str) -> None:
         self.add(check, "MISSING", app, f"{pbi} ({DOCS})")
 
@@ -723,7 +732,10 @@ def check_case_inprocess(env: Env, case: Case, r: Report, messages: list[str], c
             and (ex.get("cat") == "OrderDate" or t in TEXT_SORT_TYPES):
         labels = list(data["totals"])
         ok, text = sorted_ok(case, labels, first_field_totals(case, data.get("raw"), data["totals"]))
-        r.check("order", ok, text, "a text axis is sorted by the first value field descending, a date axis ascending")
+        if ex.get("cat") == "OrderDate":  # chronological order is a fact, not a docs rule: checked as before
+            r.check("order", ok, text, "a date axis ascending")
+        else:  # UX13.1 (OI-104, OI-115): the text-axis rule rests on docs (ORDER_QUESTION), so it is UNCHECKED, never PASS
+            r.docs_check("order", ok, text, "a text axis is sorted by the first value field descending", ORDER_QUESTION)
     elif t in SORTED_TYPES and ex.get("cat") and not legend_fields:
         r.unchecked("order", f"the order of a {t} chart on a text axis is not measured", ORDER_QUESTION)
     elif t in COMBO_TYPES or t in ("waterfall", "ribbon", "scatter", "slicer") or not ex.get("cat"):
@@ -947,8 +959,8 @@ def check_data_labels_on(env: Env, case: Case, r: Report, title: str) -> None:
         total = sum(v for v in shares.values() if v > 0)
         want = sorted(f"{int(100 * v / total + 0.5)}%" for v in shares.values() if v > 0 and v / total >= PIE_LABEL_MIN_SHARE)
         got = sorted(str(x) for x in ui_charts._list_property(card, "lastPieLabels")) if card is not None else []
-        r.check("data_labels", got == want, f"percent labels drawn {got}; plain-Python percents of the slices >= {PIE_LABEL_MIN_SHARE:.0%} (our threshold) {want}",
-                f"the Data labels toggle labels the slices (NEEDS-PBI-CHECK: {PIE_LABEL_QUESTION})")
+        r.docs_check("data_labels", got == want, f"percent labels drawn {got}; plain-Python percents of the slices >= {PIE_LABEL_MIN_SHARE:.0%} (our threshold) {want}",
+                     "the Data labels toggle labels the slices that reach the app's own minimum share", PIE_LABEL_QUESTION)  # UX13.1 (OI-104): the 6 % is ours
         env.controller.set_visual_property("show_data_labels", False)
         env.settle(0.2)
         return
@@ -2425,6 +2437,8 @@ def write_report(report: Report, out: Path, args: dict[str, Any], elapsed: float
     questions = sorted({row["app"].split("NEEDS-PBI-CHECK: ", 1)[-1] for row in unchecked})
     lines += ["", "## UNCHECKED", "", f"{len(unchecked)} rows have no measured expected value, so nothing is compared (counted apart from PASS and N/A). Open question(s):", ""]
     lines += [f"- NEEDS-PBI-CHECK: {q}" for q in questions]
+    lines += ["", "A row is UNCHECKED, never PASS, when its expected value rests on docs or on the app's own constant and not on a measured Power BI answer "
+              "(the text-axis `order` rows, the pie / donut `data_labels` row; OI-104, OI-115). The app breaking the rule it keeps itself is a GAP."]
     lines += ["", "## MISSING", "", "Counted in the MISSING column of the totals, never as GAP: the 11 placeholder tiles, the Power BI visuals the app lacks, and the wells the app lacks.", "",
               "| case | engine | check | what the app shows | what Power BI does |", "|---|---|---|---|---|"]
     for row in report.rows:
