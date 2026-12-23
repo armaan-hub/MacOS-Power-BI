@@ -1633,3 +1633,7 @@ Left: background wide copy with Cancel (OI-195), OI-192, OI-197, OI-200, OI-221.
 ## 13.290 UX12.4 last refusals, Show as table everywhere, missing marks (2026-12-23, iteration 600)
 D85 and D88 pass; store sweep 91 SAME, 4 REFUSED, 0 DIFFERS, 0 CRASH of 95. Task check: fast + sample.
 Left: OI-180 (rest), OI-202, OI-203, OI-189, OI-207, OI-229.
+
+## 13.291 UX12.5 timing, sweeps and journeys on the UX12 code (2026-12-23, iteration 601)
+large-11 11/11, core-N 94/94, store 91/4/0/0 of 95, charts 3282 PASS / 20 GAP / 0 CRASH; no app change. Task check: fast.
+Left: OI-215, OI-216, OI-217, OI-232 to OI-235.
