@@ -5877,8 +5877,9 @@ class StudioController(QObject):
     @Property("QVariantList", notify=stateChanged)
     def columnTypes(self) -> list[dict[str, str]]:  # noqa: N802
         type_map = self._active_column_type_map()
+        durations = self._store_duration_columns()
         return [
-            {"column": header, "type": type_map.get(header, "text")}
+            {"column": header, "type": "duration" if header in durations else type_map.get(header, "text")}
             for header in self._headers
         ]
 
@@ -15355,6 +15356,18 @@ class StudioController(QObject):
 
         return shutil.disk_usage(directory).free
 
+    def _store_duration_columns(self) -> set[str]:
+        """OI-102: the columns of the shown large table that hold days converted from durations (grid and type list)."""
+        if self._active_store_candidate is None:
+            return set()
+        source = next((
+            item for item in self._project.get("data_sources", []) if item.get("id") == self._active_source_id
+        ), None)
+        record = source.get("store") if source else None
+        if not isinstance(record, dict):
+            return set()
+        return {name for name, kind in self._store_converted_columns(record).items() if kind == "duration"}
+
     @staticmethod
     def _store_converted_columns(store_record: dict[str, Any]) -> dict[str, str]:
         """The columns that hold converted cells, from the step log of ``store_record`` (an absent or malformed log
@@ -15902,7 +15915,8 @@ class StudioController(QObject):
         if step["op"] == "convert_type":
             from analytics_studio.transformations import canonical_column_type
 
-            types[step["column"]] = canonical_column_type(step["type"])
+            kind = canonical_column_type(step["type"])
+            types[step["column"]] = "decimal_number" if kind == "duration" else kind  # as the in-memory model: days
         return types
 
     def _run_store_step(
@@ -27391,6 +27405,7 @@ class StudioController(QObject):
             old_model = self._store_table_model
             reuse = old_model is not None and old_model._store is parsed.session.store
             model = old_model if reuse else StoreTableModel(parsed.session.store, parent=self)
+            model.duration_columns = self._store_duration_columns
             try:
                 success = model.replace_store(
                     table_name=parsed.store_table,

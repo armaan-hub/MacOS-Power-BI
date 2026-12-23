@@ -416,6 +416,11 @@ class ConvertFactsQuery:
                     seen.add(cell)
                     try:
                         engine._convert_value(cell, self.target, 1, self.column)
+                    except engine.UnsupportedTextConversion:
+                        # no measured answer (a negative duration): the in-memory step is refused too, never a null
+                        unusual += 1
+                        if len(samples) < CONVERT_SAMPLES:
+                            samples.append(cell)
                     except engine.TransformationError:
                         fails += 1
                     except Exception:

@@ -60,7 +60,7 @@ import string
 import threading
 import uuid
 from copy import deepcopy
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, DecimalException
 from typing import Any, Callable
 
@@ -76,6 +76,7 @@ from analytics_studio.controller import (
     cell_to_text,
     is_cell_error,
 )
+from analytics_studio.power_query_values import duration_cell_text
 from analytics_studio.file_import import ImportCancelledError
 from analytics_studio.store.base import StoreError
 from analytics_studio.store.duck_store import DuckStore, _quote_identifier
@@ -163,6 +164,7 @@ class StoreTableModel(QAbstractTableModel):
     dataReplaced = Signal()
     sortChanged = Signal()
     filterChanged = Signal()
+    duration_columns: Callable[[], set[str]] | None = None  # OI-102, set by the controller
     storeError = Signal(str)
 
     def __init__(self, store: DuckStore, parent: QObject | None = None) -> None:
@@ -2049,6 +2051,8 @@ class StoreTableModel(QAbstractTableModel):
         value = self._rows[index.row()].get(header, "")
         if value is None:
             return ""  # UX6.1 CL-016: a null cell is an empty cell in the Data view (from docs, not measured)
+        if self.duration_columns is not None and header in self.duration_columns():  # OI-102: days shown as a duration
+            return duration_cell_text(timedelta(microseconds=round(float(value) * 864e9) / 10))
         converted = self._convert_date_val(value, header)
         if isinstance(converted, datetime):
             # CL-017: same Data view text as CsvTableModel (a space, no `T`; display only)

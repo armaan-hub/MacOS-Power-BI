@@ -129,7 +129,11 @@ DATE_COMPARE_SYMBOL = {
 # Slice E2b-1: convert_type to text (the cell text never changes; only the model type).
 CONVERT_TYPE_TEXT = "text"
 # Slice E2b-2a: the five types whose conversion rewrites the cells (and writes the engine's error cells).
-CONVERT_PLANNED_TYPES = ("date", "datetime", "whole_number", "decimal_number", "boolean")
+CONVERT_PLANNED_TYPES = ("date", "datetime", "whole_number", "decimal_number", "boolean", "duration")
+# OI-102: [d.]hh:mm:ss with at most 999 days (ticks < 2^53, so the days as a double give the ticks back exactly). The
+# engine's answers for fractions of a second and signs are not regular: such a cell is left to the facts scan, which
+# refuses the column in words unless the engine says the cell is unreadable (then it is empty).
+_CONVERT_DURATION_PATTERN = r"(?:[0-9]{1,3}\.)?(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
 CONVERT_UNUSUAL_TEXT = "The column holds values in a form the store cannot convert exactly yet."
 CONVERT_RUN_CAP_TEXT = "The column holds too many values in unusual forms for the store to check yet."
 CONVERT_AGAIN_TEXT = "The column already holds conversion error cells; the store cannot convert it again exactly yet."
@@ -749,6 +753,8 @@ def convert_null_sql(target: str, column_q: str) -> str:
         raise ValueError(f"No null-cell rule for the type {target!r}.")
     core = f"trim({column_q}, ' ')"
     text_null = f"({core} = '' OR lower({core}) = 'null')"
+    if target == "duration":
+        return f"({column_q} = '')"  # the engine makes only the empty text null here; "null" or spaces are its to answer
     if target in ("whole_number", "decimal_number"):
         pattern = "'" + _CONVERT_NULL_WHITESPACE_PATTERN.replace("'", "''") + "'"
         return f"({text_null} OR regexp_full_match({column_q}, {pattern}))"
@@ -776,6 +782,8 @@ def convert_safe_sql(target: str, column_q: str) -> str:
         )
     if target == "boolean":
         return f"regexp_full_match({column_q}, {lit(_CONVERT_BOOLEAN_PATTERN)})"
+    if target == "duration":
+        return f"regexp_full_match({column_q}, {lit(_CONVERT_DURATION_PATTERN)})"
     raise ValueError(f"No safe form for the type {target!r}.")
 
 
@@ -783,6 +791,12 @@ def _convert_value_sql(target: str, column_q: str) -> str:
     """The SQL text of a safe cell after the conversion to ``target``: exactly the text the engine's converted value
     has under ``cell_to_text``. Only evaluated for cells that pass ``convert_safe_sql`` (inside one CASE)."""
     t = f"trim({column_q})"
+    if target == "duration":  # the days, as the in-memory model holds them: ticks / 864e9 (correctly rounded)
+        clock = "([0-9]{2}):([0-9]{2}):([0-9]{2})$"
+        part = lambda group: f"CAST(regexp_extract({t}, '{clock}', {group}) AS BIGINT)"
+        days = f"CAST('0' || regexp_extract({t}, '^([0-9]+)\\.', 1) AS BIGINT)"
+        seconds = f"({days} * 86400 + {part(1)} * 3600 + {part(2)} * 60 + {part(3)})"
+        return f"CAST(CAST({seconds} AS DOUBLE) / CAST('86400' AS DOUBLE) AS VARCHAR)"
     if target in ("whole_number", "decimal_number"):
         t = f"replace({t}, ',', '')"  # the safe form has commas only as thousands groups
     if target == "date":

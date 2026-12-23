@@ -846,6 +846,8 @@ def d91(d, ctx):
         return [r[at] for r in view.rows[:5] if len(r) > at]
 
     def quarters(text: str) -> int:
+        if re.fullmatch(r"\d\d:00:00", text):  # the app writes no days part for 0 days (the in-memory engine's text)
+            text = "0." + text
         return ue.wait_quarters(text) if re.fullmatch(r"\d+\.\d\d:00:00", text) else -1
 
     with ctx.step("load"):
