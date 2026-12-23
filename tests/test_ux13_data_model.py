@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import sys
-import tempfile
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -22,7 +21,7 @@ from analytics_studio.controller import StudioController  # noqa: E402
 from analytics_studio.file_import import parse_file  # noqa: E402
 from analytics_studio.relationship_dialog import RelationshipDialog  # noqa: E402
 
-PNG_DIR = Path(os.environ.get("UX13_4_PNG_DIR") or Path(tempfile.gettempdir()) / "ux13_4_png")
+PNG_DIR = Path(os.environ.get("UX13_4_PNG_DIR") or ROOT.parent / "ux13_shots" / "ux13_4_png")
 
 
 def controller_for(tmp_path: Path, **tables: str) -> StudioController:
@@ -261,3 +260,28 @@ def test_loading_two_sqlite_tables_names_both_with_their_rows(tmp_path, monkeypa
     assert controller.import_data_path(path), controller.statusMessage
     assert "one or more tables or views" in notes[0]
     assert controller.statusMessage == "Loaded rv.sqlite · customers 3 rows, orders 2 rows"
+
+
+# OI-227: a large column made Duration says so in the ribbon Data type box and in the field list
+def test_large_duration_column_says_duration_in_ribbon_and_field_list(tmp_path):
+    from test_m1_store_convert_combos import _click_header, _on
+    from test_ux12_duration import convert, large
+
+    from tests.test_controller_store_remove_column_menu import Window
+
+    app = ux6._app()
+    controller = large(app, tmp_path, ["0.06:00:00", "1.12:00:00"])
+    assert convert(app, controller, "Amount"), controller.statusMessage
+    window = Window(controller)
+    try:
+        index = controller.headers.index("Amount") if hasattr(controller, "headers") else controller._headers.index("Amount")
+        _click_header(window, index)
+        assert _on(window, "columnToolsDataType", "currentValue") == "duration"
+        assert _on(window, "columnToolsDataType", "displayText") == "Duration"
+        kinds = [f["dataType"] for t in controller.fieldTree for f in t["fields"] if f["binding"] == "Amount"]
+        assert kinds == ["duration"]
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+        window.window.grabWindow().save(str(PNG_DIR / "oi227_duration_ribbon_and_fields.png"))
+    finally:
+        window.close()
+        controller._close_project_store()

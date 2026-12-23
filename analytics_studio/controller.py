@@ -6099,6 +6099,7 @@ class StudioController(QObject):
         )
         expanded_sig = tuple(sorted(self._table_expanded.items()))
         return (
+            tuple(sorted(self._store_duration_columns())),
             active_table_id,
             self._field_query,
             self._selected_visual,
@@ -6175,6 +6176,7 @@ class StudioController(QObject):
         model_tables_by_id = {str(mt.get("id", "")): mt for mt in model_tables}
         model_tables_by_name = {str(mt.get("name", "")): mt for mt in model_tables}
 
+        durations = self._store_duration_columns()
         result = []
         for table in tables:
             t_id = str(table.get("id", ""))
@@ -6198,7 +6200,8 @@ class StudioController(QObject):
                     continue
                 binding = col
                 in_visual = (t_id, col) in selected_bindings
-                dtype = str(col_types.get(col, "text"))
+                # OI-227: a large column made Duration keeps days in the store; the field list says Duration like the grid.
+                dtype = "duration" if t_id == active_table_id and col in durations else str(col_types.get(col, "text"))
                 fields.append({
                     "binding": binding,
                     "label": col,

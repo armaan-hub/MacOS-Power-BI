@@ -10,7 +10,7 @@ Item {
 
     readonly property bool isMeasure: kind === "measure"
     readonly property bool isDate: ["date", "datetime"].indexOf(kind) >= 0
-    readonly property bool isTime: kind === "time"
+    readonly property bool isTime: kind === "time" || kind === "duration"
     readonly property bool isNumber: ["whole_number", "decimal_number"].indexOf(kind) >= 0
     readonly property bool isBoolean: kind === "boolean"
     readonly property color accent: isMeasure ? "#1769aa"

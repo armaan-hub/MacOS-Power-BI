@@ -452,14 +452,15 @@ Item {
                 { label: "True/False", value: "boolean" },
                 { label: "Date", value: "date" },
                 { label: "Date/time", value: "datetime" },
-                { label: "Time", value: "time" }
+                { label: "Time", value: "time" },
+                { label: "Duration", value: "duration" }
             ]
             enabled: root.hasTypeChangeSlot && root.columnName !== "" && !root.columnStoreConverted
             HoverHandler { id: columnTypeHover }
             ToolTip.visible: columnTypeHover.hovered && root.columnStoreConverted
             ToolTip.text: root.studio ? root.studio.storeConvertedHint : ""
             currentIndex: {
-                const types = ["text", "whole_number", "decimal_number", "boolean", "date", "datetime", "time"]
+                const types = ["text", "whole_number", "decimal_number", "boolean", "date", "datetime", "time", "duration"]
                 const found = types.indexOf(root.columnType)
                 return found < 0 ? 0 : found
             }
@@ -471,7 +472,7 @@ Item {
                 // A user selection breaks the declared binding; restore it so the combo
                 // shows the column's real type after a rejected or failed change.
                 currentIndex = Qt.binding(function() {
-                    const types = ["text", "whole_number", "decimal_number", "boolean", "date", "datetime", "time"]
+                    const types = ["text", "whole_number", "decimal_number", "boolean", "date", "datetime", "time", "duration"]
                     const found = types.indexOf(root.columnType)
                     return found < 0 ? 0 : found
                 })
