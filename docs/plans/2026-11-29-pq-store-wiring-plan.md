@@ -1629,3 +1629,7 @@ Left: filter-click queries (OI-217), Table LIMIT (OI-182), 1,000,000-row load (O
 ## 13.289 UX12.3 several tables beside a large one; large-table Duration (2026-12-23, iteration 599)
 Small files load after the large one; unrelated and small-only tables work; Duration is stored as exact days. Task check: fast + sample.
 Left: background wide copy with Cancel (OI-195), OI-192, OI-197, OI-200, OI-221.
+
+## 13.290 UX12.4 last refusals, Show as table everywhere, missing marks (2026-12-23, iteration 600)
+D85 and D88 pass; store sweep 91 SAME, 4 REFUSED, 0 DIFFERS, 0 CRASH of 95. Task check: fast + sample.
+Left: OI-180 (rest), OI-202, OI-203, OI-189, OI-207, OI-229.
