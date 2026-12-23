@@ -227,6 +227,10 @@ in
                    "Previous...). An empty result is fine. Note today's date.",
                    "Screenshot the Date Filters menu."], "Applied step name per command; the menu grouping.",
                   "analytics_studio/power_query_step_names.py."),
+    "OI-009": _ui("numbers.csv", [PQ.format("numbers.csv"), "Add Column > Custom Column: if [Value] > 100 then \"high\" else [Value]. OK.",
+                                  "Close & Apply, then a Table with Id and the new column, and a card with the new column."],
+                  "Type icon and cells of the new column, the step formula, what the card offers (Count, Sum).",
+                  "infer_custom_column_output_type keeps text for mixed branches."),
     "OI-050": _item(M, "ties.csv", ["New blank query, Advanced Editor, paste query_OI-050.m."], "Column Fixed for cases 1-5.", "tests/test_ux7_clean.py.",
                     query=f"""let
     Source = Table.PromoteHeaders(Csv.Document(File.Contents("{PACK}\\ties.csv"), [Delimiter = ",", Encoding = 65001])),

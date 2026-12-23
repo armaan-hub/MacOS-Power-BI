@@ -4286,7 +4286,8 @@ def _validate_m_text_inputs(
                         function_map,
                     )
                 output_type = step.get("output_type", "text")
-                if inferred_type != output_type:
+                # OI-009: a whole-number result is a number; a step saved as decimal_number holds it.
+                if inferred_type != output_type and (inferred_type, output_type) != ("whole_number", "decimal_number"):
                     if inferred_type is None:
                         inferred_label = "unknown"
                     elif inferred_type == "invalid":

@@ -152,3 +152,15 @@ def test_values_in_error_messages_are_words():
         with pytest.raises(ExpressionError) as error:
             call(value)
         assert str(error.value).startswith(want)
+
+
+# OI-009: a saved decimal_number Custom Column over a whole-number column has M
+@pytest.mark.parametrize("formula", ["[Qty] * 2", "[Qty]", "[Qty] + [Qty]", "-[Qty]"])
+def test_saved_decimal_custom_column_on_a_whole_column_has_m(formula):
+    from analytics_studio import power_query_m as m
+
+    types = {"Qty": "whole_number"}
+    steps = [{"op": "add_custom_column", "name": "d", "expression": formula, "output_type": "decimal_number"}]
+    script = m.steps_to_m_script(steps, "q", initial_column_types=types)
+    back = m.parse_m_script(script, "q", initial_column_types=types)
+    assert [(s["name"], s.get("output_type")) for s in back if s["op"] == "add_custom_column"] == [("d", "decimal_number")], script
