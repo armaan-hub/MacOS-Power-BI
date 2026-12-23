@@ -9153,8 +9153,6 @@ class StudioController(QObject):
                 empty.update({"kind": "message", "message": self._store_visual_message(visual_name)
                               or self._store_visual_spec(visual_name, include_highlights=False, value_well="grid")[1]})
                 return empty
-            if visual is not None and visual.get("type") == "card" and not visual.get("fields", {}).get("Fields"):
-                return empty  # nothing was asked of it, so nothing is refused
             self._notice_silent_refusal("Report visual data")
             if several:  # UX7.6: the cards with several values say why they are empty, in the card itself
                 empty.update({"kind": "message", "message": self._large_data_refusal("A card with several fields")})

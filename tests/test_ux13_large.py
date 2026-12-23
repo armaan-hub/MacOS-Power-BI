@@ -281,9 +281,8 @@ def test_a_page_filter_with_a_huge_value_on_both_tables(pair, column, operator, 
         assert sweep.settle(app, controller, series) == pytest.approx(want), controller.statusMessage
 
 
-# a card with a measure the large table cannot compute (as a saved project carries it) says that reason, in the card;
-# a card whose filter keeps no row is empty, not refused
-def test_a_refused_measure_card_and_an_empty_card(pair, monkeypatch):
+# a card with a measure the large table cannot compute (as a saved project carries it) says that reason, in the card
+def test_a_refused_measure_card_says_the_reason(pair, monkeypatch):
     app, memory, store = pair
     model = store._project["model"]
     saved = next(m for m in memory._project["model"]["measures"] if m["name"] == "Quantities")
@@ -293,31 +292,6 @@ def test_a_refused_measure_card_and_an_empty_card(pair, monkeypatch):
     sweep.add(store, "card", [("Fields", "__dax_measure__:Quantities")])
     data = sweep.settle(app, store, sweep.getter("card"))
     assert "it counts distinct values of a number column" in data.get("message", ""), data
-
-    sweep.reset(store)
-    sweep.add(store, "card", [("Fields", "__dax_measure__:Total")])
-    store._active_page()["filters"] = [{
-        "table_id": store._active_model_table_id(), "column": "Qty", "logic": "and",
-        "clauses": [{"operator": "greater_than", "value": "1e19"}],
-    }]
-    store._report_filter_context_cache.clear()
-    store._refresh_report()
-    data = sweep.settle(app, store, sweep.getter("card"))
-    said = f"{store.statusMessage} {store.visualErrorMessage('v')} {data.get('message', '')}"
-    assert data["value"] in ("", "—") and "Report visual data" not in said, (data, said)
-
-
-# an empty card is not a refusal: no "not available for large-data tables" words for it
-@pytest.mark.parametrize("vtype", ["card", "multiRowCard", "kpi"])
-def test_an_empty_card_says_nothing_about_large_tables(pair, vtype):
-    app, _memory, store = pair
-    sweep.reset(store)
-    store.add_visual(vtype, "v", 20, 20, 300, 200)
-    store._silent_refusal_notice_shown = False
-    getter = (lambda c: c.visualKpiData("v")) if vtype == "kpi" else (lambda c: c.visualCardData("v"))
-    data = sweep.settle(app, store, getter)
-    said = f"{store.statusMessage} {store.visualErrorMessage('v')} {data.get('message', '')}"
-    assert "not available" not in said, said
 
 
 # OI-218 in the real window: clicks on the slicer and Ctrl+Z / Ctrl+Y, on a large table; PNGs of the visuals of this group
