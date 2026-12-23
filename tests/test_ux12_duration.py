@@ -86,7 +86,7 @@ def test_large_duration_matches_memory_and_python(app, tmp_path):
     assert float(answer.value) == pytest.approx(total), answer
 
 
-@pytest.mark.parametrize("odd", ["-1.06:00:00", "00:00:00.0000001", "00:00:00.5", "null", "1000.00:00:00"])
+@pytest.mark.parametrize("odd", ["-1.06:00:00", "00:00:00.0000001", "null"])
 def test_a_form_the_store_cannot_hold_as_memory_does_is_refused_in_words(app, tmp_path, odd):
     controller = large(app, tmp_path, ["0.06:00:00", odd])
     convert(app, controller, "Amount")

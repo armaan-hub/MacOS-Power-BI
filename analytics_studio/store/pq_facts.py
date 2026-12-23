@@ -18,6 +18,7 @@ Empty means NULL or the empty text only. A cell of spaces is NOT empty: the engi
 
 from __future__ import annotations
 
+from datetime import timedelta
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Sequence
 
@@ -340,6 +341,11 @@ class ConvertFacts:
     inexact: int
     capped: bool
     unusual_samples: tuple[str, ...] = ()
+    answers: tuple[tuple[str, int], ...] = ()  # OI-221, duration only: (odd cell, the engine's microseconds)
+
+
+# The most odd Duration cells the plan writes out one by one; beyond it the plan refuses by name.
+CONVERT_ANSWER_CAP = 10_000
 
 
 @dataclass(frozen=True)
@@ -394,6 +400,7 @@ class ConvertFactsQuery:
         non_empty, empty, safe_ok, already_error = (int(v) for v in counts_rows[0])
         unusual = fails = 0
         samples: list[str] = []
+        answers: list[tuple[str, int]] = []
         capped = False
         if non_empty > safe_ok:
             rows = iter(odd_rows())
@@ -415,7 +422,7 @@ class ConvertFactsQuery:
                         break
                     seen.add(cell)
                     try:
-                        engine._convert_value(cell, self.target, 1, self.column)
+                        value = engine._convert_value(cell, self.target, 1, self.column)
                     except engine.UnsupportedTextConversion:
                         # no measured answer (a negative duration): the in-memory step is refused too, never a null
                         unusual += 1
@@ -433,6 +440,8 @@ class ConvertFactsQuery:
                         unusual += 1
                         if len(samples) < CONVERT_SAMPLES:
                             samples.append(cell)
+                        if self.target == "duration" and isinstance(value, timedelta) and len(answers) < CONVERT_ANSWER_CAP:
+                            answers.append((cell, value // timedelta(microseconds=1)))
             finally:
                 close = getattr(rows, "close", None)
                 if callable(close):
@@ -450,6 +459,7 @@ class ConvertFactsQuery:
             inexact=0,  # option B (plan 13.11): no failing cell is refused for its error text any more; kept for the shape
             capped=capped,
             unusual_samples=tuple(sorted(samples)),
+            answers=tuple(sorted(answers)),
         )
 
 

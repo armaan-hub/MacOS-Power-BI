@@ -908,14 +908,23 @@ def _plan_convert_type(
         return PlanRefusal(CONVERT_AGAIN_TEXT)
     if facts.capped:
         return PlanRefusal(CONVERT_RUN_CAP_TEXT)
-    if facts.unusual > 0:
+    # OI-221: a Duration cell in another form that the engine converts is written out with the engine's own answer
+    answers = facts.answers if target == "duration" else ()
+    if facts.unusual > len(answers):
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
     # Option B (plan 13.11): the store never writes error text. Blank and null cells are NULL, and so is every cell
     # that cannot be converted (Power BI's model and the small table show those cells as blank).
     column_q = quote_identifier(column)
+    odd = "".join(  # microseconds / 86400000000 is the in-memory days (total_seconds() / 86400)
+        f"WHEN {column_q} = {_text_literal(cell)} THEN "
+        f"CAST(CAST(CAST('{micro}' AS DOUBLE) / CAST('1000000' AS DOUBLE) / CAST('86400' AS DOUBLE) AS VARCHAR) AS VARCHAR) "
+        for cell, micro in answers
+    )
+    if any(_text_literal(cell) is None for cell, _ in answers):
+        return PlanRefusal(CONVERT_UNUSUAL_TEXT)
     converted = (
         f"CASE WHEN {column_q} IS NULL OR {convert_null_sql(target, column_q)} THEN NULL "
-        f"WHEN {convert_safe_sql(target, column_q)} THEN {_convert_value_sql(target, column_q)} "
+        f"{odd}WHEN {convert_safe_sql(target, column_q)} THEN {_convert_value_sql(target, column_q)} "
         f"ELSE NULL END AS {column_q}"
     )
     items = [converted if h == column else quote_identifier(h) for h in hdrs]
