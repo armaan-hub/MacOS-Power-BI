@@ -1651,3 +1651,7 @@ OPEN 85 -> 81; store sweep 92/4/0/0 of 96; 100k slicer 0.21 s, page filter 0.65 
 
 ## 13.296 UX13.3 visuals: second measure, cut-off numbers, marks, export (2026-12-23, iteration 605)
 OPEN 81 -> 75 (FIXED 7, re-check 1, NEEDS 1, opened 3); chart slice 533/0/0; store sweep 92/4/0/0 of 96; daily 14/14. Task check: fast. Left: OI-068 rest, OI-247, OI-248, OI-249, 'then' list.
+
+## 13.297 UX13.4 cleaning, model and window: silent losses, unclear errors, controls out of reach (2026-12-23, iteration 606)
+OPEN 75 -> 63 (FIXED 12, re-check 1, NEEDS 1, opened 2); clean sweep 667/0/0; daily 15/15; sample replay 0 DIFF. Task check: fast + sample.
+Left: OI-030, OI-024, OI-123, OI-164 (b), UI-024, OI-136, OI-138, OI-251, OI-252.
