@@ -157,7 +157,8 @@ def group_rows(
             key = cell_key(label)
             out.append({**row, column: label})
             columns_in_group = members.setdefault(key, {})
-            for index in parts:
+            # OI-219: the drilled members filter a measure too, not only the levels on show
+            for index in [*parts, *(i for i, member in enumerate(path) if member is not None)]:
                 columns_in_group.setdefault(levels[index]["column"], set()).add(row.get(levels[index]["column"]))
             order[key] = ("~" if label is None else "|".join(sorts), ())
     except ValueError:
