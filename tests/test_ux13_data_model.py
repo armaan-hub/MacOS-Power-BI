@@ -388,3 +388,27 @@ def test_field_menu_opens_at_the_pointer(tmp_path):
         assert corner.y() - 12 <= at.y() <= corner.y() + height + 12, (at, corner, width, height)
     finally:
         win.close()
+
+
+# OI-042: a measure's number format can be set from the Data fields list
+def test_measure_format_from_the_field_menu(tmp_path):
+    from PySide6.QtCore import QPoint
+
+    import test_ux8_tooltip_pages as ux85
+
+    controller = controller_for(tmp_path, sales="Region,Amount\nNorth,5000\nSouth,7000\n")
+    assert controller.create_measure("Total", "SUM(sales[Amount])"), controller.statusMessage
+    win = ux85._Win(controller)
+    try:
+        win.settle(0.5)
+        field = win.find("reportFieldSelect___dax_measure__:Total")
+        assert field is not None
+        QTest.mouseClick(win.window, Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier, win.point(field))
+        win.settle(0.6)
+        item = next(i for i in win.popup_items("fieldContextMenu") if i.objectName() == "fieldMenuFormatDecimal")
+        win.window.grabWindow().save(str(PNG_DIR / "oi042_format_menu.png"))
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, win.point(item))
+        win.settle(0.4)
+        assert controller._measure_format("Total") == "#,0.00", controller.statusMessage
+    finally:
+        win.close()

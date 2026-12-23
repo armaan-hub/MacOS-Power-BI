@@ -1253,6 +1253,34 @@ ApplicationWindow {
             onTriggered: mainWindow.studioController.formulaBar.beginEditMeasure(fieldContextMenu.measureName)
         }
         MenuItem {
+            objectName: "fieldMenuFormatGeneral"
+            text: "Format: General"
+            visible: fieldContextMenu.measureName !== ""
+            height: visible ? implicitHeight : 0
+            onTriggered: mainWindow.studioController.setMeasureFormat(fieldContextMenu.measureName, "")  // OI-042
+        }
+        MenuItem {
+            objectName: "fieldMenuFormatWhole"
+            text: "Format: Whole number"
+            visible: fieldContextMenu.measureName !== ""
+            height: visible ? implicitHeight : 0
+            onTriggered: mainWindow.studioController.setMeasureFormat(fieldContextMenu.measureName, "#,0")  // OI-042
+        }
+        MenuItem {
+            objectName: "fieldMenuFormatDecimal"
+            text: "Format: Decimal number"
+            visible: fieldContextMenu.measureName !== ""
+            height: visible ? implicitHeight : 0
+            onTriggered: mainWindow.studioController.setMeasureFormat(fieldContextMenu.measureName, "#,0.00")  // OI-042
+        }
+        MenuItem {
+            objectName: "fieldMenuFormatPercent"
+            text: "Format: Percentage"
+            visible: fieldContextMenu.measureName !== ""
+            height: visible ? implicitHeight : 0
+            onTriggered: mainWindow.studioController.setMeasureFormat(fieldContextMenu.measureName, "0.00%")  // OI-042
+        }
+        MenuItem {
             objectName: "fieldMenuEditColumn"
             text: "Edit column"
             visible: fieldContextMenu.calculatedColumn
