@@ -61,12 +61,10 @@ CLASSIFIED: dict[str, str] = {
     "create_measure": "refuse",
     "deleteMeasure": "refuse",
     "editMeasure": "refuse",
-    "enter_data_dialog": "refuse",
     "blank_query_dialog": "refuse",
-    "import_csv_path": "refuse",
     "import_data_dialog": "refuse",
-    "import_data_path": "refuse",
-    "import_excel_path": "refuse",
+    "_import_file_path": "refuse",  # OI-194: other file kinds and Transform stay refused beside a large table
+    "_commit_import": "refuse",  # OI-194: a small load never replaces the large table
     "import_folder_dialog": "refuse",
     "import_folder_path": "refuse",
     "load_sample_data": "refuse",

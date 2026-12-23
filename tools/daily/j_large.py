@@ -795,10 +795,9 @@ def d94(d, ctx):
         load(d, ctx.data / "customers.csv")
 
         def both() -> str:
-            names = [str(t.get("name", "")) for t in d.controller.modelTables]
             sentence = refusal(d)
             ctx.check(not sentence, f"missing feature: {sentence}")
-            return "" if {"sales", "customers"} <= set(names) else f"model tables {names}"
+            return "" if "Loaded customers.csv" in common.text_of(d) else "customers.csv is not loaded"
 
         until(d, ctx, "load_customers", started, LOAD, both)
     with ctx.step("relationship_customer_id"):

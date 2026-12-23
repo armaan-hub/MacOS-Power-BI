@@ -10580,7 +10580,7 @@ class StudioController(QObject):
     @Slot(str, result=bool)
     def connectDataSource(self, source_id: str) -> bool:  # noqa: N802
         """Dispatch connector choices that have an implemented local workflow."""
-        if self._store_tables_loaded():
+        if self._store_tables_loaded() and source_id not in {"file_text_csv", "file_excel_workbook"}:  # OI-194
             self._set_status(self._large_data_refusal("Import"))
             return False
         source = next((item for item in DATA_SOURCE_CATALOG if item["id"] == source_id), None)
@@ -13297,7 +13297,7 @@ class StudioController(QObject):
         self.import_data_dialog(expected_kind="excel")
 
     def import_data_dialog(self, expected_kind: str | None = None) -> None:
-        if self._store_tables_loaded():
+        if self._store_tables_loaded() and expected_kind not in {None, "csv", "excel"}:  # OI-194
             self._set_status(self._large_data_refusal("Import"))
             return
         filters = {
@@ -13738,21 +13738,12 @@ class StudioController(QObject):
         return self._commit_import(folder, dialog.candidate)
 
     def import_csv_path(self, path: Path) -> bool:
-        if self._store_tables_loaded():
-            self._set_status(self._large_data_refusal("Import"))
-            return False
         return self._import_file_path(path, expected_kind="csv")
 
     def import_excel_path(self, path: Path) -> bool:
-        if self._store_tables_loaded():
-            self._set_status(self._large_data_refusal("Import"))
-            return False
         return self._import_file_path(path, expected_kind="excel")
 
     def import_data_path(self, path: Path) -> bool:
-        if self._store_tables_loaded():
-            self._set_status(self._large_data_refusal("Import"))
-            return False
         return self._import_file_path(path)
 
     def _stage_transform_import(
@@ -13813,6 +13804,11 @@ class StudioController(QObject):
                 )
         except ValueError as exc:
             QMessageBox.critical(None, "Unsupported data file", str(exc))
+            return False
+        # OI-194: beside a large table only a CSV or Excel file that stays in memory can be loaded.
+        beside_large = self._store_tables_loaded()
+        if beside_large and source_kind not in {"csv", "excel"}:
+            self._set_status(self._large_data_refusal("Import"))
             return False
 
         from analytics_studio.import_preview_dialog import FileImportPreviewDialog
@@ -13899,6 +13895,9 @@ class StudioController(QObject):
                 opts = {**dialog.candidate.options, "sheet_name": item["name"]}
             return parse_file(path, options=opts, import_rules=dialog.candidate.import_rules)
 
+        if dialog.selected_action == "transform" and beside_large:
+            self._set_status(self._large_data_refusal("Power Query transformations"))
+            return False
         if dialog.selected_action == "transform":
             ticked_other = len(checked_items) == 1 and not item_matches_candidate(checked_items[0])
             if multi_kind and (len(checked_items) > 1 or ticked_other):
@@ -13956,6 +13955,9 @@ class StudioController(QObject):
             parser_options=parsed.options,
             header_row_used=parsed.header_row_used,
         ) or str(uuid4())
+        if getattr(self._loaded_candidates.get(source_id), "is_store_backed", False):  # never replaced by a small load
+            self._set_status(self._large_data_refusal("Import"))
+            return False
         parsed.set_source_identity(source_id, preserve_origins=parsed.kind == "folder")
         existing_source = next(
             (source for source in existing_sources if source.get("id") == source_id),
@@ -16955,9 +16957,6 @@ class StudioController(QObject):
         return refs
 
     def enter_data_dialog(self, use_clipboard: bool = False) -> bool:
-        if self._store_tables_loaded():
-            self._set_status(self._large_data_refusal("Import"))
-            return False
         initial_text = QApplication.clipboard().text() if use_clipboard else ""
         dialog = EnterDataDialog(
             replacing=False,
