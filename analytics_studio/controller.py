@@ -11864,6 +11864,11 @@ class StudioController(QObject):
             drilled = self._drill_cross_filter_values(visual, table_id, [label], contexts_by_id)
             if drilled is not None:  # a date part or a drilled level: the raw values behind the label
                 return table_id, drilled[0], drilled[1]
+        # OI-200: a large table reads a related small table's column as its own; the pages name it by its own table
+        found_star = self._star_fact()
+        wide = getattr(found_star[1], "wide", None) if found_star else None
+        if wide is not None and table_id == self._fact_table_id():
+            table_id, column = next((key for key, name in wide.columns.items() if name == column), (table_id, column))
         return table_id, column, [str(label)]
 
     @Slot(str, str, result="QVariantList")
@@ -11906,7 +11911,8 @@ class StudioController(QObject):
                 return False
             route = self._dax_route()
             checked = route.route_filter_context(
-                self._project, [drill_through.value_filter(table_id, column, values)], candidates=self._loaded_candidates)
+                self._project, [drill_through.value_filter(*self._wide_binding(table_id, column), values)],
+                candidates=self._loaded_candidates)
             if isinstance(checked, route.RouteRefusal):
                 self._set_status(checked.message)
                 return False

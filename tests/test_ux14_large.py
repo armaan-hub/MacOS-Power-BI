@@ -178,3 +178,31 @@ def test_duration_odd_forms_convert_as_in_memory(both, app=None):
     names = [str(model.headerData(i, Qt.Orientation.Horizontal)).split("\n")[0] for i in range(model.columnCount())]
     got = [model.data(model.index(row, names.index("Wait"))) for row in range(len(WAITS))]
     assert got == want, store.statusMessage
+
+
+def test_drill_through_from_a_related_category(app_qt, tmp_path):
+    """OI-200: page 2 takes customers[Segment]; drilling from a Segment column of a large table filters it."""
+    import test_ux11_store_relationship as star
+
+    controller = star.build(app_qt, tmp_path)
+    star.relate(controller)
+    star.add(controller, "column", "c", [("X-axis", "customers", "Segment"), ("Y-axis", "sales", "Amount")])
+    controller.add_page()
+    second = controller._active_page_id
+    controller.selectTable(star.table_source(controller, "customers"))
+    controller.selectVisual("")
+    assert controller.addDrillThroughField("Segment"), controller.statusMessage
+    controller.selectTable(star.table_source(controller, "sales"))
+    star.add(controller, "column", "d", [("X-axis", "sales", "Channel"), ("Y-axis", "sales", "Amount")])
+    controller.setActivePage(0)
+    star.series(app_qt, controller, "c")
+    assert [t["id"] for t in controller.drillThroughTargets("c", "Retail")] == [second], controller.statusMessage
+    assert controller.drillThrough("c", "Retail", second), controller.statusMessage
+    want = star.total_by(lambda r: r[1], lambda r: star.by_segment(r) == "Retail")
+    assert star.series(app_qt, controller, "d") == want
+    assert controller.drillThroughBack()
+
+
+@pytest.fixture(scope="module")
+def app_qt():
+    return QApplication.instance() or QApplication(["ux14"])
