@@ -4426,8 +4426,13 @@ class StudioController(QObject):
         store = self._store_rows_for(visual_name, value_well="Fields")
         field_name = _visual_field_column(visual.get("fields", {}).get("Fields", [""])[0])
         if store is None:
-            if self._store_async and self._store_visual_message(visual_name) == self._route_requests().CALCULATING_TEXT:
-                data["value"] = self._route_requests().CALCULATING_TEXT
+            message = self._store_visual_message(visual_name) if self._store_async else ""
+            if message == self._route_requests().CALCULATING_TEXT:
+                data["value"] = message
+                return data
+            message = message or self._store_visual_spec(visual_name, include_highlights=False, value_well="Fields")[1]
+            if message:  # OI-189, OI-233: a refused card says why inside the card
+                data.update({"kind": "message", "message": message})
             return data
         row = store["rows"][0] if store["rows"] else {}
         measure_name = _visual_measure_name(field_name)
@@ -6728,7 +6733,8 @@ class StudioController(QObject):
             if star_refusal:
                 return star_refusal
         if (
-            visual.get("type") in self._STORE_GRID_TYPES | self._STORE_POINT_TYPES
+            (visual.get("type") in self._STORE_GRID_TYPES | self._STORE_POINT_TYPES | {"kpi"}  # OI-189
+             or (visual.get("type") == "card" and len(visual.get("fields", {}).get("Fields", [])) > 1))
             and self._store_tables_loaded() and self._store_s1()
         ):  # a request that is refused while it is set up asks the store nothing: its words come from the setup
             spec, notice = self._store_visual_spec(visual_name, include_highlights=False, value_well=None)

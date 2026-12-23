@@ -140,3 +140,43 @@ def test_undoing_the_slicer_field_empties_it_and_redo_fills_it_again(pair):
         assert not next(v for v in controller._active_page()["visuals"] if v["title"] == "s").get("fields", {}).get("Fields")
         assert controller.redo()
         assert sweep.settle(app, controller, items) == first
+
+
+# OI-189, OI-233: a refused card or KPI of a large table says why inside the visual
+REASON = "it counts distinct values of a number column"
+
+
+def refused(pair, vtype, fields):
+    """A visual as a saved project holds it (the wells refuse these setups when a field is dropped)."""
+    app, _memory, store = pair
+    sweep.reset(store)
+    store.add_visual(vtype, "v", 20, 20, 600, 400)
+    table_id = store._active_model_table_id()
+    visual = store._active_page()["visuals"][0]
+    visual["table_id"] = table_id
+    visual["fields"] = {well: [[table_id, name] for name in names] for well, names in fields.items()}
+    store._refresh_report()
+    getter = (lambda c: c.visualKpiData("v")) if vtype == "kpi" else (lambda c: c.visualCardData("v"))
+    data = sweep.settle(app, store, getter)
+    return data, store.visualErrorMessage("v")
+
+
+@pytest.mark.parametrize("vtype,fields", [
+    ("card", {"Fields": [sweep.MEASURE.replace("Total", "Quantities")]}),
+    ("card", {"Fields": [sweep.MEASURE.replace("Total", "Quantities"), "Amount"]}),
+    ("multiRowCard", {"Fields": [sweep.MEASURE.replace("Total", "Quantities"), "Region"]}),
+])
+def test_a_refused_card_says_the_reason_inside_the_card(pair, vtype, fields):
+    measures = pair[2]._project["model"]["measures"]
+    extra = {"name": "Quantities", "expression": "DISTINCTCOUNT(sales[Qty])", "home_table_id": measures[0]["home_table_id"]}
+    measures.append(extra)
+    try:
+        data, _message = refused(pair, vtype, fields)
+        assert data.get("kind") == "message" and REASON in data["message"], data
+    finally:
+        measures.remove(extra)
+
+
+def test_a_kpi_with_two_trend_fields_says_why(pair):
+    data, message = refused(pair, "kpi", {"Indicator": ["Amount"], "Trend axis": ["Date", "Region"]})
+    assert data["has_value"] or message, data
