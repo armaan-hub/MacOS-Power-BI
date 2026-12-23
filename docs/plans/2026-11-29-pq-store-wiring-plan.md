@@ -1646,3 +1646,5 @@ Left: OI-216, OI-217, OI-234 to OI-240; check list /Users/armaan/pbi_scratch/UX1
 OPEN 135 -> 85 (triage 92; FIXED 9 test or tool rows, opened OI-241 and OI-243). Quit paths: 11 x 10 runs, 0 crashes. Task check: fast; app fixes 0, expectation changes 1 (tool), test-tool fixes 9.
 Left: groups for UX13.2 to UX13.5 in briefs/UX13_groups.md; OI-241, OI-243, OI-212 (c), J-D06b, OI-086.
 
+## 13.295 UX13.2 large tables: measure drill, kept whole-table answers, refusals (2026-12-23, iteration 604)
+OPEN 85 -> 81; store sweep 92/4/0/0 of 96; 100k slicer 0.21 s, page filter 0.65 s, bar click 0.49 s. Task check: fast + sample. Left: OI-217 (star, 1m), OI-218, OI-202, OI-180, OI-244, OI-245.
