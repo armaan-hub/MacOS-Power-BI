@@ -1648,3 +1648,6 @@ Left: groups for UX13.2 to UX13.5 in briefs/UX13_groups.md; OI-241, OI-243, OI-2
 
 ## 13.295 UX13.2 large tables: measure drill, kept whole-table answers, refusals (2026-12-23, iteration 604)
 OPEN 85 -> 81; store sweep 92/4/0/0 of 96; 100k slicer 0.21 s, page filter 0.65 s, bar click 0.49 s. Task check: fast + sample. Left: OI-217 (star, 1m), OI-218, OI-202, OI-180, OI-244, OI-245.
+
+## 13.296 UX13.3 visuals: second measure, cut-off numbers, marks, export (2026-12-23, iteration 605)
+OPEN 81 -> 75 (FIXED 7, re-check 1, NEEDS 1, opened 3); chart slice 533/0/0; store sweep 92/4/0/0 of 96; daily 14/14. Task check: fast. Left: OI-068 rest, OI-247, OI-248, OI-249, 'then' list.
