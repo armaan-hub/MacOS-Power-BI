@@ -235,3 +235,13 @@ def test_relative_date_counts_from_the_same_day_as_in_memory(both):
     finally:
         store._relative_filter_anchor_date = saved
     assert [c["value"] for c in built["clauses"]] == [NOW.date().isoformat()] * 2
+
+
+def test_a_date_time_filter_with_too_many_values_to_name_is_refused_in_words(both, monkeypatch):
+    from analytics_studio.store import dax_route
+
+    monkeypatch.setattr(dax_route, "_CELL_FILTER_LITERALS", 1)
+    answer = dax_route.route_cell_filter(
+        both[2]._project, "When", lambda text: text >= stamp(2), project_store=both[2]._project_store,
+        candidates=both[2]._loaded_candidates)
+    assert isinstance(answer, dax_route.RouteRefusal) and "too many different values" in answer.message

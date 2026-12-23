@@ -21,6 +21,7 @@ CLASSIFIED: dict[str, str] = {
     "_query_candidate": "static",
     # Refusal: standard user-facing or internal entry-point refusals
     "_add_report_filter": "refuse",
+    "_apply_visual_top_n_rows": "refuse",  # UX14.1: a large table's Top N is applied by the store, never here
     "_build_preview_inputs": "refuse",
     "_commit_odata_import": "refuse",
     "_commit_sql_server_import": "refuse",
@@ -192,6 +193,7 @@ IMPORT_ENTRY_POINTS: dict[str, tuple[str, str]] = {
 
 EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "_add_report_filter": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
+    "_apply_visual_top_n_rows": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_build_preview_inputs": {"_store_tables_loaded": 1, "_large_data_refusal": 2},
     "_commit_odata_import": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_commit_sql_server_import": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
