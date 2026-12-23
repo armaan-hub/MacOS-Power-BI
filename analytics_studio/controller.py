@@ -26484,6 +26484,14 @@ class StudioController(QObject):
         self._history.rebase(self._project["report"], str(self._active_page_id))
         self._history.picks = self._live_picks()
 
+    @Slot("QVariantMap")
+    def set_visual_sort(self, values: dict[str, Any]) -> None:
+        """OI-005: one choice in the header's sort menu writes up to three properties and is one undo step."""
+        self._record_report_step()  # a change still waiting for the timer is a step of its own
+        for key in ("sort_field", "sort_order", "sort_by"):
+            if key in values:
+                self._write_visual_property(key, values[key])
+
     def _write_visual_property(self, property_key: str, value: object) -> None:
         if not self._selected_visual:
             return
@@ -27342,6 +27350,19 @@ class StudioController(QObject):
             target = target.with_suffix(".csv")
         return self.export_visual_data_path(visual_name, target)
 
+    def _single_value_table(
+        self, visual_name: str, vtype: str, fields: dict[str, Any],
+    ) -> tuple[list[str], list[list[Any]]]:
+        """OI-005: Show as table / Export data of a gauge (one row: the bound wells) and a KPI (a row per trend point: the
+        axis, the indicator, the target). NEEDS-PBI-CHECK: the columns and order of Power BI's own table for these two."""
+        data = self.visualGaugeData(visual_name) if vtype == "gauge" else self.visualKpiData(visual_name)
+        wells = (("Value", "value"), ("Minimum", "minimum"), ("Maximum", "maximum"), ("Target", "target")) if vtype == "gauge" \
+            else (("Trend axis", "label"), ("Indicator", "value"), ("Target goals", "target"))
+        bound = [(well, key) for well, key in wells if fields.get(well)]
+        headers = [self.visualFieldLabel(fields[well][0]) for well, _key in bound]
+        points = (data.get("trend") or []) if fields.get("Trend axis") and vtype == "kpi" else [data] if data.get("has_value") else []
+        return headers, [[point.get(key) for _well, key in bound] for point in points]
+
     def _visual_table_columns(self, visual_name: str) -> tuple[list[str], list[list[Any]]] | None:
         """UX12.4: (headers, rows) of Show as table / Export data for a scatter, a map and a chart with Small multiples; None for
         every other chart, whose table is its own series. Texts are str, numbers float (None: no number).
@@ -27356,6 +27377,8 @@ class StudioController(QObject):
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         split = bool(self._small_multiples_column(visual, bound_table_id))
         line = vtype in {"lineClusteredColumn", "lineStackedColumn"} and bool(fields.get("Line Y-axis"))  # OI-152
+        if vtype in {"gauge", "kpi"}:
+            return self._single_value_table(visual_name, vtype, fields)
         if vtype not in {"scatter", "map"} and not split and not line:
             return None
 

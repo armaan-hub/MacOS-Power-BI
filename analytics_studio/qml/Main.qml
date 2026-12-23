@@ -112,12 +112,14 @@ ApplicationWindow {
     function visualSupportsTableView(visual) {
         return Boolean(visual) && ["column", "bar", "line", "area", "pie", "donut", "stackedColumn", "stackedBar",
                                    "bar100", "column100", "stackedArea", "area100", "funnel", "treemap", "waterfall",
-                                   "ribbon", "lineClusteredColumn", "lineStackedColumn", "scatter", "map"].indexOf(String(visual.type)) >= 0
+                                   "ribbon", "lineClusteredColumn", "lineStackedColumn", "scatter", "map", "gauge", "kpi"].indexOf(String(visual.type)) >= 0
     }
     function visualSupportsSort(visual) {
         return Boolean(visual) && ["column", "bar", "line", "area", "pie", "donut", "stackedColumn", "stackedBar",
                                    "bar100", "column100"].indexOf(String(visual.type)) >= 0
     }
+    // OI-005: a mode ends with its page for good, not until the page is shown again
+    onActiveHeaderModeChanged: if (activeHeaderMode === "" && headerMode !== "") backToReport()
     function enterVisualMode(mode, visualId) {
         headerVisualId = String(visualId)
         headerMode = mode
@@ -131,10 +133,10 @@ ApplicationWindow {
         const visual = mainWindow.headerSelectedVisual
         if (!visual)
             return
+        const values = { sort_order: order || String(visual.sort_order || "desc"), sort_by: by || String(visual.sort_by || "value") }
         if (by === "field")
-            mainWindow.studioController.set_visual_property("sort_field", String(field))
-        mainWindow.studioController.set_visual_property("sort_order", order || String(visual.sort_order || "desc"))
-        mainWindow.studioController.set_visual_property("sort_by", by || String(visual.sort_by || "value"))
+            values.sort_field = String(field)
+        mainWindow.studioController.set_visual_sort(values)
     }
     function reportVisualItem(visualId) {
         const target = reportCanvasDropTargets.find(function(entry) { return entry.visualId === String(visualId) })
