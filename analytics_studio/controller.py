@@ -3708,11 +3708,73 @@ class StudioController(QObject):
         if refusal:
             return (), refusal
         try:
+            filters, temporal = self._store_temporal_filters(filters)
+            if isinstance(temporal, route.RouteRefusal):
+                return (), temporal.message
             context = route.route_filter_context(self._project, filters, candidates=self._loaded_candidates)
+            if not isinstance(context, route.RouteRefusal):
+                context = (*context, *temporal)
         except Exception as exc:  # nothing from the large-table path may escape into a refresh
             return (), f"The filters could not be read ({type(exc).__name__})."
         if isinstance(context, route.RouteRefusal):
             return (), context.message
+        return self._store_top_n(visual_name, context)
+
+    def _store_temporal_filters(self, filters: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], Any]:
+        """OI-202: (the other filters, row conditions for those on a date/time or time column, or a refusal)."""
+        table = self._store_table() or {}
+        types = table.get("column_types", {})
+        own = {str(table.get("id", "")), str(table.get("source_id", ""))} - {""}
+        rest: list[dict[str, Any]] = []
+        built: list[Any] = []
+        for item in filters:
+            column = str(item.get("column", ""))
+            column_type = str(types.get(column, ""))
+            if column_type not in ("datetime", "time") or str(item.get("table_id", "")) not in own:
+                rest.append(item)
+                continue
+            if column_type != "datetime" and _report_filter_has_relative_time(item):
+                continue  # ignored, as in memory
+            compiled = _compile_report_filter(
+                item, column_type, self._relative_filter_anchor_date, self._relative_filter_anchor_time)
+            condition = self._dax_route().route_cell_filter(
+                self._project, column, lambda text: _report_filter_matches(text, compiled, column_type),
+                project_store=self._project_store, candidates=self._loaded_candidates)
+            if isinstance(condition, self._dax_route().RouteRefusal):
+                return rest, condition
+            built.append(condition)
+        return rest, tuple(built)
+
+    def _store_top_n(self, visual_name: str | None, context: tuple[str, ...]) -> tuple[tuple[str, ...], str]:
+        """OI-202: the visual's Top N filter on a large table, under the same conditions as _apply_visual_top_n_rows."""
+        page = self._active_page()
+        table_id = self._active_model_table_id()
+        if page is None or visual_name is None or not self._top_n_visual_ok(visual_name, table_id):
+            return context, ""
+        for item in page.get("visual_filters", []):
+            if item.get("visual_name") != visual_name:
+                continue
+            clause = next((c for c in item.get("clauses", []) if c.get("operator") == _REPORT_FILTER_TOP_N), None)
+            if clause is None:
+                continue
+            column, order = str(item.get("column", "")), clause.get("order_by", {})
+            order_column = str(order.get("column", ""))
+            headers = (self._store_table() or {}).get("column_types", {})
+            if (str(item.get("table_id", "")) != table_id or str(order.get("table_id", "")) != table_id
+                    or column not in headers or order_column not in headers or order_column == column):
+                continue
+            route = self._dax_route()
+            try:
+                condition = route.route_top_n(
+                    self._project, column, order_column, clause.get("direction") == "bottom",
+                    int(clause.get("count", 0)), project_store=self._project_store, filter_context=context,
+                    candidates=self._loaded_candidates,
+                )
+            except Exception as exc:
+                return (), f"The Top N filter could not be read ({type(exc).__name__})."
+            if isinstance(condition, route.RouteRefusal):
+                return (), condition.message
+            return (*context, condition), ""
         return context, ""
 
     def _nan_visual_refusal(self, title: str) -> str:
@@ -12626,12 +12688,6 @@ class StudioController(QObject):
             if not self._store_s1():
                 self._set_status(self._large_data_refusal("Report filters"))
                 return False
-            if operator in {_REPORT_FILTER_TOP_N, _REPORT_FILTER_RELATIVE_TIME}:  # UX12.4: relative date is its days
-                self._set_status(
-                    f"The filter on {column} ({_REPORT_FILTER_OPERATOR_LABELS[operator]}) cannot be used on a "
-                    "large table yet."
-                )
-                return False
         table = next(
             (item for item in self._table_catalog
              if item.get("id") == table_id and item.get("loaded") and item.get("loadEnabled")),
@@ -12879,8 +12935,13 @@ class StudioController(QObject):
         if self._store_s1():
             # A filter the large table cannot apply is not created: it would silently do nothing.
             route = self._dax_route()
-            checked = route.route_filter_context(
-                self._project, [self._store_relative_date(report_filter)], candidates=self._loaded_candidates)
+            top = next((c for c in clauses if c.get("operator") == _REPORT_FILTER_TOP_N), None)
+            rest, temporal = self._store_temporal_filters([self._store_relative_date(report_filter)])
+            checked = (temporal if isinstance(temporal, route.RouteRefusal) else route.route_filter_context(
+                self._project, rest, candidates=self._loaded_candidates)
+            ) if top is None else route.route_top_n(  # OI-202: tried once, so a filter the table cannot rank is not saved
+                self._project, column, str(top["order_by"]["column"]), top.get("direction") == "bottom",
+                int(top.get("count", 0)), project_store=self._project_store, candidates=self._loaded_candidates)
             if isinstance(checked, route.RouteRefusal):
                 self._set_status(checked.message)
                 return False

@@ -1530,6 +1530,76 @@ def route_filter_context(
     return tuple(out)
 
 
+def route_top_n(
+    project: Mapping[str, Any] | RouteSnapshot, column: str, order_column: str, bottom: bool, count: int, *,
+    project_store: Any, filter_context: tuple[str, ...] = (), candidates: Mapping[str, Any] | None = None,
+) -> RowCondition | RouteRefusal:
+    """OI-202: a Top N filter as a row condition. The store adds up `order_column` for each cell of `column` (after the
+    other filters); the labels are then merged and ranked as the in-memory filter does (blank cells are "Unknown",
+    outer spaces do not count, a label with no number is not ranked, ties go by name)."""
+    project, candidates = _resolve_inputs(project, candidates)
+    model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
+    table = str(model_table.get("name", ""))
+    answer = route_rows(
+        project, ((table, column, "raw"),), (("total", f"SUM({_dax_column(table, order_column)})"),),
+        project_store=project_store, filter_context=filter_context, candidates=candidates, limit=MAX_GROUPS,
+    )
+    if isinstance(answer, RouteRefusal):
+        return answer
+    totals: dict[str, Decimal] = {}
+    spellings: dict[str, list[str]] = {}
+    for labels, cells in answer.rows:
+        raw = "" if labels[0] is None else str(labels[0])
+        label = raw.strip() or "Unknown"
+        spellings.setdefault(label, []).append(raw)
+        if cells["total"] is not None:
+            totals[label] = totals.get(label, Decimal(0)) + Decimal(str(cells["total"]))
+    ranked = sorted(totals, key=lambda name: (totals[name] if bottom else -totals[name], name.casefold(), name))
+    literals = [pq_plan._text_literal(raw) for name in ranked[:count] for raw in spellings[name]]
+    if any(literal is None for literal in literals):
+        return _filter_refusal(column, "Top N", "one of its values cannot be named")
+    cell = f"COALESCE(CAST({pq_plan.quote_identifier(column)} AS VARCHAR), '')"
+    return RowCondition(table, column, f"{cell} IN ({', '.join(literals)})" if literals else "FALSE")
+
+
+_CELL_FILTER_LITERALS = 100_000
+
+
+def route_cell_filter(
+    project: Mapping[str, Any] | RouteSnapshot, column: str, keep: Any, *, project_store: Any,
+    candidates: Mapping[str, Any] | None = None,
+) -> RowCondition | RouteRefusal:
+    """OI-202: a filter on a date/time or time column as a row condition: `keep` (the in-memory rule) is asked once for
+    each different cell of the column, and the shorter of the kept and the dropped cells is named."""
+    project, candidates = _resolve_inputs(project, candidates)
+    model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
+    physical = _store_info_by_source(project, candidates)[
+        str(model_table.get("source_id") or model_table.get("id") or "")][0]
+    cell = f"COALESCE(CAST({pq_plan.quote_identifier(column)} AS VARCHAR), '')"
+    try:
+        with project_store.read_lease() as reader:
+            found = dax_sql.table_fact(
+                reader, physical, f"SELECT DISTINCT {cell} FROM {pq_plan.quote_identifier(physical)}")
+    except StoreBusyError:
+        return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
+    except StoreError as exc:
+        return RouteRefusal("The large table could not be read.", str(exc), CODE_PLAN)
+    kept: list[str] = []
+    dropped: list[str] = []
+    for (text,) in found:
+        (kept if keep(str(text)) else dropped).append(str(text))
+    negate = len(dropped) < len(kept)
+    named = dropped if negate else kept
+    if not named:
+        sql = "TRUE" if negate else "FALSE"
+    else:
+        literals = [pq_plan._text_literal(text) for text in named]
+        if len(literals) > _CELL_FILTER_LITERALS or any(literal is None for literal in literals):
+            return _filter_refusal(column, "filter", "it keeps too many different values")
+        sql = f"{cell} {'NOT ' if negate else ''}IN ({', '.join(literals)})"
+    return RowCondition(str(model_table.get("name", "")), column, sql)
+
+
 def route_distinct_values(
     project: Mapping[str, Any] | RouteSnapshot,
     table: str,
