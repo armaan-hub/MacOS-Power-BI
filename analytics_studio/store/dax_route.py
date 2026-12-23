@@ -1426,7 +1426,11 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
     if multi or operator == "equals":
         parts = blanks + ([f"{typed} IN ({', '.join(literals)})"] if literals else [])
         chosen = f"COALESCE({' OR '.join(parts)}, FALSE)"
-        return f"NOT {chosen}" if operator == "is_none_of" else chosen
+        if operator != "is_none_of":
+            return chosen
+        # OI-245: a cell that is no number (or date) is in neither "is any of" nor "is none of", as in memory
+        readable = f" AND ({blank} OR {typed} IS NOT NULL)" if number or column_type == "date" else ""
+        return f"NOT {chosen}{readable}"
     if operator == "not_equals" and blanks:
         return f"NOT COALESCE({blanks[0]}, FALSE)"
     if blanks or not literals:
