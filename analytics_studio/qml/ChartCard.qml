@@ -2514,6 +2514,7 @@ Rectangle {
                 columns: panelArea.panelColumns
                 spacing: 8
                 Repeater {
+                    id: panelRepeater
                     model: root.panels || []
                     delegate: Loader {
                         id: panelLoader
@@ -2546,6 +2547,13 @@ Rectangle {
                         Binding { target: panelLoader.item; property: "showBackground"; value: false; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "showBorder"; value: false; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "enabled"; value: false; when: panelLoader.item !== null }
+                        // OI-247: the card's click is handed to the panel under it (panelHit); the panel's pick is the card's pick
+                        Binding { target: panelLoader.item; property: "filterOnCategory"; value: root.filterOnCategory; when: panelLoader.item !== null }
+                        Connections {
+                            target: panelLoader.item
+                            enabled: panelLoader.item !== null
+                            function onCategoryRequested(label) { root.categoryRequested(label) }
+                        }
                         // the panels share one value axis: the card reports the first panel's tick texts (read by tools/ui_charts.py)
                         Connections {
                             target: panelLoader.item
@@ -4339,7 +4347,25 @@ Rectangle {
     }
 
     // UX8.5: the hit test the click and the hover share: the data point under (mx, my) in this card -> pointHit(label)
+    function panelHit(mx, my) {  // OI-247: the data point of the Small multiples panel at (mx, my)
+        for (let i = 0; i < panelRepeater.count; ++i) {
+            const panel = (panelRepeater.itemAt(i) || {}).item
+            if (!panel)
+                continue
+            const at = panel.mapFromItem(root, mx, my)
+            if (panel.contains(at)) {
+                panel.hitTest(at.x, at.y)
+                return
+            }
+        }
+    }
+
     function hitTest(mx, my) {
+        if (root.hasPanels) {
+            if (root.filterOnCategory && !root.hoverProbe && !root.clickIsRight)  // a hover or a right click picks nothing
+                root.panelHit(mx, my)
+            return
+        }
         if (!root.filterOnCategory || (root.chartType === "scatter"
                 ? !(root.scatterPoints || []).length
                 : root.chartType === "filledMap" || root.chartType === "shapeMap"

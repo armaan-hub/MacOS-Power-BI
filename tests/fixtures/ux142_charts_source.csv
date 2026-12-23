@@ -1,0 +1,10 @@
+Region,Product,Units,Sales
+North,A,2,10
+North,B,3,7
+South,A,1,5
+South,B,4,8
+East,A,2,3
+East,B,5,9
+West,A,6,12
+West,B,1,1
+Central,A,2,4
