@@ -285,3 +285,43 @@ def test_large_duration_column_says_duration_in_ribbon_and_field_list(tmp_path):
     finally:
         window.close()
         controller._close_project_store()
+
+
+# OI-199: the line between two related cards and its marks are drawn in the gap, not under the cards
+def test_model_view_draws_a_visible_relationship_line(tmp_path):
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QColor
+
+    controller = controller_for(tmp_path, customers="CustomerID,Segment\n1,a\n2,b\n", sales="CustomerID,Amount\n1,5\n2,7\n1,3\n")
+    ids = {t["name"]: str(t["id"]) for t in controller._table_catalog}
+    assert controller._save_validated_relationships(controller._validate_relationship_candidate([{
+        "relationship_version": 1, "id": "r1", "from": "sales[CustomerID]", "to": "customers[CustomerID]",
+        "from_table_id": ids["sales"], "from_column": "CustomerID", "to_table_id": ids["customers"],
+        "to_column": "CustomerID", "cardinality": "many_to_one", "cross_filter_direction": "single", "is_active": True,
+    }]))
+    import test_ux8_tooltip_pages as ux85
+
+    win = ux85._Win(controller)
+    try:
+        controller.setCurrentView("Model")
+        win.settle(1.5)
+        diagram = win.find("modelRelationshipDiagram")
+        link = win.find("modelDiagramRelationshipLink_r1")
+        assert diagram is not None and link is not None
+        image = win.window.grabWindow()
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+        assert image.save(str(PNG_DIR / "oi199_model_view_line.png"))
+        scale = image.width() / win.window.width()
+        centre = link.mapToScene(QPointF(link.width() / 2, link.height() / 2))
+        green = QColor("#107c71")
+
+        def line_pixel(dx):
+            return any(
+                abs((c := image.pixelColor(int((centre.x() + dx) * scale), int((centre.y() + dy) * scale))).green() - green.green()) < 60
+                and c.red() < 120 and c.green() > c.red() + 40
+                for dy in range(-4, 5)
+            )
+
+        assert line_pixel(-16) and line_pixel(16), "no line beside the round button"
+    finally:
+        win.close()

@@ -431,7 +431,7 @@ Item {
         var availableWidth = Math.max(240,
             Number(root.diagramAvailableWidth || root.width) - 24)
         var minCardWidth = 250
-        var horizontalGap = 24
+        var horizontalGap = 80 // OI-199: room between two cards for the line and its 1 / * marks
         var columns = Math.max(1, Math.min(3,
             Math.floor((availableWidth + horizontalGap) / (minCardWidth + horizontalGap))))
         var verticalHubStack = hubTableId && hubLeafCount > columns * 2
@@ -1431,26 +1431,20 @@ Item {
 
                                                 if (active) {
                                                     var directions = root.relationshipFilterDirections(relationship)
-                                                    var arrowStart = root.diagramRelationshipPoint(
-                                                        route.fromX, route.fromY,
-                                                        route.controlX, route.controlY,
-                                                        route.toX, route.toY, 0.42
-                                                    )
-                                                    var arrowEnd = root.diagramRelationshipPoint(
-                                                        route.fromX, route.fromY,
-                                                        route.controlX, route.controlY,
-                                                        route.toX, route.toY, 0.58
-                                                    )
-                                                    if (directions.indexOf("from_to") >= 0)
-                                                        root.drawDiagramArrow(
-                                                            context, arrowStart.x, arrowStart.y,
-                                                            arrowEnd.x, arrowEnd.y, color
-                                                        )
-                                                    if (directions.indexOf("to_from") >= 0)
-                                                        root.drawDiagramArrow(
-                                                            context, arrowEnd.x, arrowEnd.y,
-                                                            arrowStart.x, arrowStart.y, color
-                                                        )
+                                                    // OI-199: the arrows sit beside the round button, not under it
+                                                    var along = function(amount) {
+                                                        return root.diagramRelationshipPoint(
+                                                            route.fromX, route.fromY, route.controlX, route.controlY,
+                                                            route.toX, route.toY, amount)
+                                                    }
+                                                    if (directions.indexOf("from_to") >= 0) {
+                                                        var toStart = along(0.68), toEnd = along(0.80)
+                                                        root.drawDiagramArrow(context, toStart.x, toStart.y, toEnd.x, toEnd.y, color)
+                                                    }
+                                                    if (directions.indexOf("to_from") >= 0) {
+                                                        var fromStart = along(0.32), fromEnd = along(0.20)
+                                                        root.drawDiagramArrow(context, fromStart.x, fromStart.y, fromEnd.x, fromEnd.y, color)
+                                                    }
                                                 }
 
                                                 var fromMark = String(route.fromMark)
