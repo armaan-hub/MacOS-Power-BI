@@ -85,7 +85,15 @@ Rectangle {
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
+            objectName: "cardValue_" + root.visualName
+            // OI-213: a number shrinks down to 12 px before it is cut; a cut one shows in full on hover
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 12
             elide: Text.ElideRight
+            HoverHandler { id: valueHover }
+            ToolTip.visible: valueHover.hovered && truncated
+            ToolTip.text: text
+            ToolTip.delay: 400
         }
         Text {
             Layout.fillWidth: true
@@ -170,7 +178,13 @@ Rectangle {
                                 font.pixelSize: root.calloutSize
                                 font.weight: Font.DemiBold
                                 horizontalAlignment: Text.AlignHCenter
+                                fontSizeMode: root.cardData.calloutSize === undefined ? Text.HorizontalFit : Text.FixedSize  // a set size stays
+                                minimumPixelSize: 12
                                 elide: Text.ElideRight
+                                HoverHandler { id: tileHover }
+                                ToolTip.visible: tileHover.hovered && truncated
+                                ToolTip.text: text
+                                ToolTip.delay: 400
                             }
                             Text {
                                 objectName: "cardTileLabel_" + root.visualName + "_" + calloutTile.index
@@ -253,6 +267,14 @@ Rectangle {
                                             color: root.valueColor
                                             font.pixelSize: root.calloutSize
                                             font.weight: Font.DemiBold
+                                            width: Math.min(implicitWidth, rowContent.width)
+                                            fontSizeMode: root.cardData.calloutSize === undefined ? Text.HorizontalFit : Text.FixedSize
+                                            minimumPixelSize: 12
+                                            elide: Text.ElideRight
+                                            HoverHandler { id: rowValueHover }
+                                            ToolTip.visible: rowValueHover.hovered && truncated
+                                            ToolTip.text: text
+                                            ToolTip.delay: 400
                                         }
                                         Text {
                                             objectName: "multiRowLabel_" + root.visualName + "_" + cardRow.index + "_" + rowCell.index

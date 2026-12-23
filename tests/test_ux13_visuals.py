@@ -139,3 +139,52 @@ def test_two_measures_on_a_large_table(tmp_path):
                 assert {k: v[name] for k, v in got.items()} == pytest.approx(dict(want[name]))
     finally:
         store._close_project_store()
+
+
+# OI-213: a large total is read whole, or in full on hover
+BIG = [("North", "A", 2, 124540954), ("North", "B", 3, 124540955), ("South", "A", 1, 93318100), ("South", "B", 4, 93318101)]
+
+
+def big_controller(tmp_path):
+    source = tmp_path / "big.csv"
+    source.write_text("Region,Product,Units,Sales\n" + "".join(",".join(str(v) for v in r) + "\n" for r in BIG), encoding="utf-8")
+    controller = ux85.StudioController(ux85.ux6._app(), QSettings(str(tmp_path / "b.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(source, ux85.parse_file(source))
+    return controller
+
+
+def texts(win):
+    return [i for i in ux85._items(win.window.contentItem()) if i.isVisible() and i.property("truncated") is not None]
+
+
+def test_large_numbers_are_whole_in_card_table_and_matrix(tmp_path):
+    controller = big_controller(tmp_path)
+    controller.add_visual("card", "k", 20, 20, 130, 110)
+    controller.add_field_to_well("Fields", "Sales")
+    controller.add_visual("table", "t", 300, 20, 300, 220)
+    for field in ("Region", "Product", "Units", "Sales"):
+        controller.add_field_to_well("Fields", field)
+    controller.add_visual("matrix", "m", 650, 20, 300, 220)
+    for well, field in (("Rows", "Region"), ("Columns", "Product"), ("Values", "Sales")):
+        controller.add_field_to_well(well, field)
+    win = ux85._Win(controller)
+    try:
+        win.settle(1.5)
+        total = f"{sum(r[3] for r in BIG):,}"
+        shown = texts(win)
+        card = win.find("cardValue_k")
+        assert card.property("text").replace(",", "") == str(sum(r[3] for r in BIG)) and not card.property("truncated")
+        numbers = [i for i in shown if str(i.property("text")).replace(",", "").isdigit() and len(str(i.property("text"))) > 6]
+        assert any(str(i.property("text")) == total for i in numbers), [i.property("text") for i in numbers]
+        assert len(numbers) >= 6 and not [i.property("text") for i in numbers if i.property("truncated")]
+        png(win, "large_numbers")
+        controller._active_page()["visuals"][0].update(width=60)  # too narrow even at 12 px: the full text is the tooltip
+        controller._refresh_report()
+        controller.stateChanged.emit()
+        win.settle(1.0)
+        card = win.find("cardValue_k")
+        assert card.property("truncated") and card.property("fontInfo") is not None
+        win.hover(win.point(card), 1.0)
+        png(win, "large_number_tooltip")
+    finally:
+        win.close()

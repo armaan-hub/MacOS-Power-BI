@@ -114,9 +114,43 @@ Rectangle {
                                                 ? (root.columns.length <= fitCount && Math.floor(width / root.columns.length) >= fitFloor
                                                    ? Math.floor(width / root.columns.length)
                                                    : Math.max(130, Math.floor(width / root.columns.length))) : 130
-            contentWidth: Math.max(width, root.columns.length * columnWidth)
+            // OI-213: a number is never cut inside: its column is at least as wide as it, up to the card's width, then it scrolls
+            FontMetrics { id: cellMetrics; font.pixelSize: 11 }
+            FontMetrics { id: totalMetrics; font.pixelSize: 11; font.weight: Font.DemiBold }
+            function numberWidth(value, metrics) {
+                const text = String(value === undefined || value === null ? "" : value)
+                return /^([A-Z]{3} )?[^A-Za-z]*\d[^A-Za-z]*$/.test(text) ? Math.ceil(metrics.advanceWidth(text)) + 2 : 0
+            }
+            readonly property var columnWidths: {
+                const count = root.columns.length
+                const need = []
+                let cut = false
+                for (let c = 0; c < count; ++c) {
+                    let widest = 0
+                    for (let r = 0; r < root.rows.length; ++r)
+                        widest = Math.max(widest, numberWidth((root.rows[r].values || [])[c], cellMetrics)
+                                          + (root.rows[r].formats && root.rows[r].formats[c] && root.rows[r].formats[c].icon ? 22 - padLeft : 0))
+                    widest = Math.max(widest, numberWidth(root.totalCells[c], totalMetrics))
+                    need.push(widest > 0 ? widest + Math.max(8, padLeft) + Math.max(6, padRight) + (c === count - 1 ? 10 : 0) : 0)
+                    cut = cut || need[c] > columnWidth
+                }
+                const widths = need.map(function() { return columnWidth })
+                if (!cut || width <= 0)
+                    return widths
+                const least = need.map(function(n) { return Math.max(n, fitFloor) })
+                const total = least.reduce(function(a, b) { return a + b }, 0)
+                if (total <= width)
+                    return least.map(function(n) { return n + Math.floor((width - total) / count) })
+                return need.map(function(n) { return Math.max(columnWidth, Math.min(n, width)) })
+            }
+            contentWidth: Math.max(width, columnWidths.reduce(function(a, b) { return a + b }, 0))
             function widthOf(index) {
-                return index === root.columns.length - 1 ? contentWidth - index * columnWidth : columnWidth
+                if (index !== root.columns.length - 1)
+                    return columnWidths[index] || columnWidth
+                let before = 0
+                for (let c = 0; c < index; ++c)
+                    before += columnWidths[c] || columnWidth
+                return contentWidth - before
             }
             // UX3.3 r2: the bars are drawn over the Flickable, so the room they take is reserved here and in the last
             // column's text margin (a bar must never cover a row's text)
