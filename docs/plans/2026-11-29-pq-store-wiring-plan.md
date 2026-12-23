@@ -1666,3 +1666,7 @@ Full gate failed once (j08 Model view card width), fixed in 677893f9, passed on 
 ## 13.301 UX14.1 large tables: the last four refusals, answers beside small tables, timing (2026-12-24, iteration 609)
 
 Store sweep 96 SAME, 0 REFUSED, 0 DIFFERS, 0 CRASH; task check fast + sample. OPEN 66 -> 67 (4 fixed, 1 re-check, 6 opened); load of 1,000,000 rows 6.2 s app (target 5 s missed).
+
+## 13.302 UX14.2 charts on the canvas: picks, legends, empty cells, Show as table, marks and lines (2026-12-24, iteration 610)
+
+Chart slice 318 PASS 0 GAP 0 CRASH, store sweep 96 SAME, task check fast. OPEN 67 -> 60 (7 app fixes, 3 test-tool fixes, 3 opened); OI-110 and OI-028 stay open.
