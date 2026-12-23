@@ -1625,3 +1625,7 @@ Next (UX12.2): repeated worker queries per click, waterfall Breakdown (423 SQL),
 ## 13.288 UX12.2 a report change touches only what changed (2026-12-23, iteration 598)
 Refresh keeps store answers whose key is unchanged and remembers the last 32 by key; matrix add 13 -> 1 requests, Format switch 6 -> 0. Task check: fast.
 Left: filter-click queries (OI-217), Table LIMIT (OI-182), 1,000,000-row load (OI-216).
+
+## 13.289 UX12.3 several tables beside a large one; large-table Duration (2026-12-23, iteration 599)
+Small files load after the large one; unrelated and small-only tables work; Duration is stored as exact days. Task check: fast + sample.
+Left: background wide copy with Cancel (OI-195), OI-192, OI-197, OI-200, OI-221.

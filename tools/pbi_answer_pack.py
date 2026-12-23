@@ -331,6 +331,9 @@ in
                                 "Delete the bookmark and the page a button points to and click again.", "Screenshot the Action card."],
                   "What each click does, navigator entries, default button texts and glyphs, Action card labels.",
                   "tests/test_ux9_buttons.py; tools/daily/j_features.py F05."),
+    "OI-226": _ui("sales.csv", [_load("sales.csv"), "Also load a customers table (CustomerID, Segment, Country) related many-to-one, and a products table with no relationship.",
+                                "Make a chart of customers only and pick one Region in a sales slicer.", "Make a matrix with Segment from customers and a product column as values or columns."],
+                  "Whether the large-table filter changes the customers-only chart; what the mixed matrix shows.", "analytics_studio/controller.py _star_visual_refusal; tests/test_ux12_store_tables.py."),
     # ---- OPEN rows that carry the tag
     "OI-046": _ui("text_types.csv", [PQ.format("text_types.csv"), "Select When (type Date): Add Column > Date > Age."], "Cells, type, column name, step name and formula (note today's date).",
                   "Transform > Date: Age (not built)."),
