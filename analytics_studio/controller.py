@@ -4271,6 +4271,13 @@ class StudioController(QObject):
                 group_columns.append(panel)
         coordinates = {names["Latitude"], names["Longitude"]} if vtype == "map" else set()
         route = self._dax_route()
+        size = names["Size"]
+        if size in types and types[size] not in _NUMERIC_MODEL_COLUMN_TYPES:
+            # OI-180: in memory a Size is read as numbers cell by cell, so a column without any is left out
+            cells = route.route_column_cells(
+                self._project, size, project_store=self._project_store, candidates=self._loaded_candidates)
+            if not isinstance(cells, route.RouteRefusal) and all(_report_number(text) is None for text in cells):
+                value_columns = [column for column in value_columns if column != size]
         for column in value_columns:
             if column in group_columns or _visual_measure_name(column) or types.get(column) not in _NUMERIC_MODEL_COLUMN_TYPES:
                 return None, f"{visual_name}: large tables can only add up number columns here for now."

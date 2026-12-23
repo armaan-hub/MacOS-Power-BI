@@ -1565,12 +1565,11 @@ def route_top_n(
 _CELL_FILTER_LITERALS = 100_000
 
 
-def route_cell_filter(
-    project: Mapping[str, Any] | RouteSnapshot, column: str, keep: Any, *, project_store: Any,
+def route_column_cells(
+    project: Mapping[str, Any] | RouteSnapshot, column: str, *, project_store: Any,
     candidates: Mapping[str, Any] | None = None,
-) -> RowCondition | RouteRefusal:
-    """OI-202: a filter on a date/time or time column as a row condition: `keep` (the in-memory rule) is asked once for
-    each different cell of the column, and the shorter of the kept and the dropped cells is named."""
+) -> list[str] | RouteRefusal:
+    """Each different cell of one column once, as text (a blank cell is the empty text)."""
     project, candidates = _resolve_inputs(project, candidates)
     model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
     physical = _store_info_by_source(project, candidates)[
@@ -1584,10 +1583,27 @@ def route_cell_filter(
         return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
     except StoreError as exc:
         return RouteRefusal("The large table could not be read.", str(exc), CODE_PLAN)
+    return [str(text) for (text,) in found]
+
+
+def route_cell_filter(
+    project: Mapping[str, Any] | RouteSnapshot, column: str, keep: Any, *, project_store: Any,
+    candidates: Mapping[str, Any] | None = None,
+) -> RowCondition | RouteRefusal:
+    """OI-202: a filter on a date/time or time column as a row condition: `keep` (the in-memory rule) is asked once for
+    each different cell of the column, and the shorter of the kept and the dropped cells is named."""
+    project, candidates = _resolve_inputs(project, candidates)
+    model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
+    physical = _store_info_by_source(project, candidates)[
+        str(model_table.get("source_id") or model_table.get("id") or "")][0]
+    found = route_column_cells(project, column, project_store=project_store, candidates=candidates)
+    if isinstance(found, RouteRefusal):
+        return found
+    cell = f"COALESCE(CAST({pq_plan.quote_identifier(column)} AS VARCHAR), '')"
     kept: list[str] = []
     dropped: list[str] = []
-    for (text,) in found:
-        (kept if keep(str(text)) else dropped).append(str(text))
+    for text in found:
+        (kept if keep(text) else dropped).append(text)
     negate = len(dropped) < len(kept)
     named = dropped if negate else kept
     if not named:

@@ -41,11 +41,7 @@ CITIES = [("Ashport", "51.50", "-0.12"), ("Brookmere", "48.85", "2.35"), ("Cliff
 MEASURE = "__dax_measure__:Total"
 LIMIT_S = 120.0
 # The cases the large table still refuses with a sentence after UX12.4. A REFUSED case outside this set fails the run.
-EXPECTED_REFUSED = frozenset({
-    "filter_top_n",  # OI-202
-    "card_distinct_measure",  # OI-180: DISTINCTCOUNT of a number column is not on the whitelist
-    "map_size_text_count", "scatter_size_text_count",  # OI-180: a text column in Size (a small table ignores it)
-})
+EXPECTED_REFUSED: frozenset[str] = frozenset()
 
 
 def rows() -> list[list[str]]:
@@ -117,7 +113,8 @@ def build_controllers(work: Path, data: list[list[str]]):
         controller.setActivePage(0)
         controller.create_measure("Total", "SUM(sales[Amount])")
         controller.create_measure("Quantities", "DISTINCTCOUNT(sales[Qty])")
-        assert any(m["name"] == "Total" for m in controller._project["model"].get("measures", [])), controller.statusMessage
+        made = {m["name"] for m in controller._project["model"].get("measures", [])}
+        assert {"Total", "Quantities"} <= made, controller.statusMessage  # OI-258: both, on both engines
     return app, memory, store
 
 
