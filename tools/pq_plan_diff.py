@@ -3359,7 +3359,8 @@ def _run_convert_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: 
 # UX12.6: "duration" (UX12.3, OI-102) is planned by the store but not swept here. The engine this sweep compares with
 # refuses a whole convert-to-duration step for a text it has no answer for ("x", "null", a signed form), so the pools'
 # fail / null / odd cells cannot be compared cell by cell. The store against the engine and plain Python for duration
-# is tests/test_ux12_duration.py.
+# is covered only by tests/test_ux12_duration.py: the shown cells there are compared with the in-memory engine, and only the
+# summed days with plain Python (OI-236).
 CONVERT_DIFF_EXCLUDED_TYPES = frozenset({"duration"})
 CONVERT_NEW_TYPES = [t for t in pq_plan.CONVERT_PLANNED_TYPES if t not in CONVERT_DIFF_EXCLUDED_TYPES]
 # Plan 13.11 (option B): the error-cell refusal is retired (an unconvertible cell is NULL in the store, never a refusal),
