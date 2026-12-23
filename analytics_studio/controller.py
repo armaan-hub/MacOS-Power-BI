@@ -3535,10 +3535,12 @@ class StudioController(QObject):
             binding = self._store_category_binding(source)
             if binding is None:
                 return [], f"A selection in {source_title} cannot be used on a large table yet."
+            column, values = self._store_selection_values(source, binding, [str(value) for value in selected])
             filters.append({
-                "table_id": binding[0], "column": binding[1], "logic": "and",
-                "clauses": [{"operator": "is_any_of", "values": [str(value) for value in selected]}],
+                "table_id": binding[0], "column": column, "logic": "and",
+                "clauses": [{"operator": "is_any_of", "values": values}],
             })
+        filters = [self._store_relative_date(item) for item in filters]
         unlinked = self._unlinked_table_ids()
         filters = [item for item in filters if str(item.get("table_id", "")) not in unlinked]
         for index, item in enumerate(filters):
@@ -3546,6 +3548,26 @@ class StudioController(QObject):
             if column != item.get("column") or table_id != item.get("table_id"):
                 filters[index] = {**item, "table_id": table_id, "column": column}
         return filters, ""
+
+    @staticmethod
+    def _store_relative_date(item: dict[str, Any]) -> dict[str, Any]:
+        """UX12.4 (OI-202): a relative date filter of a large table is its first and last day, counted from today as in memory."""
+        clauses = item.get("clauses") or []
+        if (item.get("logic", "and") != "and" and len(clauses) > 1) or not any(
+                c.get("operator") == _REPORT_FILTER_RELATIVE_DATE for c in clauses):
+            return item
+        built: list[dict[str, Any]] = []
+        try:
+            for clause in clauses:
+                if clause.get("operator") != _REPORT_FILTER_RELATIVE_DATE:
+                    built.append(clause)
+                    continue
+                start, end = _relative_date_bounds(clause, date.today())
+                built += [{"operator": "greater_than_or_equal", "value": start.isoformat()},
+                          {"operator": "less_than_or_equal", "value": end.isoformat()}]
+        except (OverflowError, ValueError, KeyError, TypeError):
+            return item  # the route refuses it in words
+        return {**item, "logic": "and", "clauses": built}
 
     def _fact_table_id(self) -> str:
         found = self._star_fact()
@@ -3631,13 +3653,18 @@ class StudioController(QObject):
 
     def _store_category_binding(self, visual: dict[str, Any]) -> tuple[str, str] | None:
         """(table id, column) a visual groups by (its first category field), or None when it has none we can read."""
-        if visual.get("type") not in self._STORE_VISUAL_TYPES:
+        vtype = visual.get("type")
+        if vtype not in self._STORE_VISUAL_TYPES | {"matrix", "map"}:  # UX12.4 (OI-181): a matrix row, a map bubble
             return None
         fields = visual.get("fields", {})
         default_table_id = str(visual.get("table_id") or self._active_model_table_id())
-        well_order = ("Legend", "X-axis") if visual.get("type") in {"pie", "donut"} else ("Fields", "X-axis")
+        well_order = (
+            ("Legend", "X-axis") if vtype in {"pie", "donut"} else ("Rows",) if vtype == "matrix"
+            else ("Location",) if vtype == "map" else ("Fields", "X-axis"))
         for well in well_order:
             wells = fields.get(well, [])
+            if well == "X-axis" and isinstance(wells, list) and len(wells) > 1 and vtype in _DRILL_TYPES:
+                wells = wells[:1]  # OI-205: a hierarchy filters by its first level until it is drilled, as in memory
             if isinstance(wells, list) and len(wells) == 1:
                 binding = _visual_well_binding(wells, default_table_id)
                 if binding is not None and _visual_measure_name(binding[1]) is None:
@@ -4100,7 +4127,8 @@ class StudioController(QObject):
 
         def grouped(columns: Any) -> tuple[tuple[str, str, str | None], ...]:
             return tuple(
-                (table_name, column, "auto" if column in dated and types.get(column) == "date" else None)
+                (table_name, column, "auto" if column in dated and types.get(column) == "date"
+                 else "raw" if types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES else None)  # UX12.4: a number column as a group
                 for column in columns
             )
 
@@ -4169,7 +4197,8 @@ class StudioController(QObject):
             "column": "", "x_table_id": bound_table_id, "bound_table_id": bound_table_id, "context": context,
             "measure_name": None, "include_highlights": include_highlights, "column_type": "text",
             "groups": tuple(
-                (table_name, column, "raw" if column in coordinates else None) for column in group_columns),
+                (table_name, column, "raw" if column in coordinates or types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES else None)
+                for column in group_columns),
             "values": tuple(values), "measure_aliases": (),
         }, ""
 
@@ -4583,6 +4612,9 @@ class StudioController(QObject):
             return answer.message if isinstance(answer, route.RouteRefusal) else ""
         if vtype in self._STORE_GRID_TYPES | self._STORE_POINT_TYPES | {"kpi"}:  # UX11.3: what cannot be grouped or added up says so in the visual itself
             return ""
+        if vtype == "slicer" and well_name == "Fields" and (self._store_table() or {}).get("column_types", {}).get(
+                field_name) in _NUMERIC_MODEL_COLUMN_TYPES:  # UX12.4 (OI-202): its values are listed as for a text column
+            return ""
         if vtype in self._STORE_ROWS_TYPES:  # UX11.2: a column is a value too, and a Legend (a pie's Details) groups with it
             if well_name in self._STORE_VALUE_WELLS or (vtype == "card" and well_name == "Fields"):
                 return ""
@@ -4615,6 +4647,30 @@ class StudioController(QObject):
             return f"{title} uses more than one grouping field, which large tables do not support yet."
         return ""
 
+    def _store_selection_values(
+        self, source: dict[str, Any], binding: tuple[str, str], selected: list[str]
+    ) -> tuple[str, list[str]]:
+        """UX12.4 (OI-204, OI-205): (column, values) a selection filters by. A year, month or day label of a date axis stands
+        for its days: the days are read from the store and labelled by the same code as in memory."""
+        table = self._store_table() or {}
+        column = binding[1]
+        if str(table.get("column_types", {}).get(column, "")) != "date" or self._project_store is None:
+            return column, selected
+        route = self._dax_route()
+        days = route.route_distinct_values(
+            self._project, str(table.get("name", "")), column, project_store=self._project_store,
+            candidates=self._loaded_candidates)
+        if isinstance(days, route.RouteRefusal):
+            return column, selected
+        table_id = str(source.get("table_id") or binding[0])
+        context = {table_id: {"id": table_id, "rows": [{column: day or None} for day in days]}}
+        if len(source.get("fields", {}).get("X-axis") or []) > 1:  # several fields: the label is the value, as in memory
+            return column, selected
+        found = self._drill_cross_filter_values(source, table_id, selected, context)
+        if found is None:
+            return column, selected
+        return found[0], [str(value) for value in found[1]] or ["0001-01-01"]  # no day has the label: nothing passes
+
     def _store_selection_refusal(self, source_title: str, label: str) -> str:
         """Why a click on a slicer or bar cannot filter the other visuals of a large table, or the empty text."""
         if label in self._cross_filters.get(source_title, []):
@@ -4628,9 +4684,10 @@ class StudioController(QObject):
         if binding is None:
             return f"A selection in {source_title} cannot be used on a large table yet."
         route = self._dax_route()
+        column, values = self._store_selection_values(source, binding, [str(label)])
         checked = route.route_filter_context(self._project, [{
-            "table_id": binding[0], "column": binding[1], "logic": "and",
-            "clauses": [{"operator": "is_any_of", "values": [str(label)]}],
+            "table_id": binding[0], "column": column, "logic": "and",
+            "clauses": [{"operator": "is_any_of", "values": values}],
         }], candidates=self._loaded_candidates)
         if isinstance(checked, route.RouteRefusal):
             return checked.message
@@ -12117,9 +12174,8 @@ class StudioController(QObject):
         if point is None:
             return {**empty, "message": "This data point has no field to filter the tooltip page by."}
         table_id, column, values = point
-        if large and str((self._store_table() or {}).get("column_types", {}).get(column, "text")) == "date":
-            return {**empty, "message": "A report page tooltip over a date is not available on a large table yet.",
-                    "pageName": str(tooltip_page.get("name", ""))}
+        if large:  # UX12.4: the period of a date axis is its days
+            column, values = self._store_selection_values(source, (table_id, column), values)
         carried = self._tooltip_filters(source_page, visual_title)
         saved = (self._active_page_id, self._drill_through, self._cross_filters, self._cross_filter_sources)
         width, height = tooltip_pages.size_of(tooltip_page)
@@ -12386,7 +12442,7 @@ class StudioController(QObject):
             if not self._store_s1():
                 self._set_status(self._large_data_refusal("Report filters"))
                 return False
-            if operator in {_REPORT_FILTER_TOP_N, _REPORT_FILTER_RELATIVE_DATE, _REPORT_FILTER_RELATIVE_TIME}:
+            if operator in {_REPORT_FILTER_TOP_N, _REPORT_FILTER_RELATIVE_TIME}:  # UX12.4: relative date is its days
                 self._set_status(
                     f"The filter on {column} ({_REPORT_FILTER_OPERATOR_LABELS[operator]}) cannot be used on a "
                     "large table yet."
@@ -12639,7 +12695,8 @@ class StudioController(QObject):
         if self._store_s1():
             # A filter the large table cannot apply is not created: it would silently do nothing.
             route = self._dax_route()
-            checked = route.route_filter_context(self._project, [report_filter], candidates=self._loaded_candidates)
+            checked = route.route_filter_context(
+                self._project, [self._store_relative_date(report_filter)], candidates=self._loaded_candidates)
             if isinstance(checked, route.RouteRefusal):
                 self._set_status(checked.message)
                 return False

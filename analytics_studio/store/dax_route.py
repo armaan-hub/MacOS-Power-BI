@@ -1505,21 +1505,32 @@ def route_distinct_values(
     project, candidates = _resolve_inputs(project, candidates)
     if not isinstance(search, str) or not isinstance(table, str) or not isinstance(column, str):
         raise TypeError("table, column and search must be text")
-    answer = route_grouped(
-        project, f"COUNTROWS({_dax_name(table)})", (table, column), project_store=project_store,
-        filter_context=filter_context, budget_s=budget_s, deadline=deadline, candidates=candidates, max_groups=None,
-        reader=reader, cancel=cancel,
-    )
+    model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
+    column_types = {str(c).casefold(): str(t) for c, t in dict(model_table.get("column_types", {})).items()}
+    column_type = column_types.get(column.casefold(), "text")
+    if column_type in ("whole_number", "decimal_number"):  # UX12.4: the values of a number column, as their cells spell them
+        answer = route_rows(
+            project, ((table, column, "raw"),), (("rows", f"COUNTROWS({_dax_name(table)})"),), project_store=project_store,
+            filter_context=filter_context, budget_s=budget_s, deadline=deadline, candidates=candidates, limit=MAX_GROUPS,
+            reader=reader, cancel=cancel,
+        )
+        if isinstance(answer, RouteRefusal):
+            return answer
+        found = [("" if labels[0] is None else str(labels[0]), cells) for labels, cells in answer.rows]
+    else:
+        answer = route_grouped(
+            project, f"COUNTROWS({_dax_name(table)})", (table, column), project_store=project_store,
+            filter_context=filter_context, budget_s=budget_s, deadline=deadline, candidates=candidates, max_groups=None,
+            reader=reader, cancel=cancel,
+        )
+        found = None if isinstance(answer, RouteRefusal) else answer.rows
     if isinstance(answer, RouteRefusal):
         if answer.message == GROUP_TYPE_MESSAGE:
             return RouteRefusal(
                 "Large tables can only list the values of text, date or yes/no columns for now.", answer.reason, CODE_PLAN
             )
         return answer
-    model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
-    column_types = {str(c).casefold(): str(t) for c, t in dict(model_table.get("column_types", {})).items()}
-    column_type = column_types.get(column.casefold(), "text")
-    labels = [label_for_key(key, column_type) for key, _ in answer.rows]
+    labels = [label_for_key(key, column_type) for key, _ in found]
     needle = search.strip().casefold()
     if needle:
         labels = [label for label in labels if needle in label.casefold()]

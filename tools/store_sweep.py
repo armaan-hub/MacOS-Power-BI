@@ -407,7 +407,10 @@ def cases() -> list[tuple[str, Callable, Callable, str]]:
          read=lambda c: c.tooltipPageContent("v", "2024"))
 
     def between(c):
+        from PySide6.QtWidgets import QApplication
+
         add(c, "slicer", [("Fields", "Qty")], title="s", props={"slicerStyle": "Between"})
+        settle(QApplication.instance(), c, lambda c: c.slicerItems("s", ""))  # as a user: the range is set on a filled slicer
         c.set_slicer_range("s", "3", "6")
 
     case("slicer_between_number", "column", xy, then=between)
