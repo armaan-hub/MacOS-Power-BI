@@ -1609,8 +1609,8 @@ def _plan_parts(
         source_kind=source_kind,
         max_digits=max_digits or None,
     )
-    if overrides.get("visual_nonblank") and decision.reasons == (REASON_DISTINCTCOUNT_NUMERIC,):
-        # a visual's Distinct count of a number column (not a DAX measure), as the in-memory visuals count it
+    if (overrides.get("visual_nonblank") or overrides.get("numeric_distinct")) and decision.reasons == (REASON_DISTINCTCOUNT_NUMERIC,):
+        # a Distinct count of a number column, asked by the app (a visual or, with numeric_distinct, a measure)
         decision = WhitelistDecision(True, home_table, "DISTINCTCOUNT", ())
     if not decision.allowed:
         return Refusal("; ".join(decision.reasons) or "refused by the whitelist")

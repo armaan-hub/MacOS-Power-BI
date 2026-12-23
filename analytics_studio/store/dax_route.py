@@ -898,8 +898,8 @@ def _run_on_reader(
                 source_kind=kind,
                 filter_context=filter_context,
             )
-            if visual_nonblank:
-                kwargs["overrides"] = {"visual_nonblank": True}
+            # OI-180: the app's own route counts the distinct numbers of a column (1 and 1.0 are one, a blank is one)
+            kwargs["overrides"] = {"numeric_distinct": True, **({"visual_nonblank": True} if visual_nonblank else {})}
             if group_by is None:
                 plan: Any = plan_measure(expression, **kwargs)
             else:
