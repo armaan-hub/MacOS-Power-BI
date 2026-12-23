@@ -58,6 +58,39 @@ def test_a_running_tooltip_delay_is_busy():
     assert not ctx.idle()
 
 
+@pytest.mark.parametrize("name", ["tooltipDelay", "validateTimer"])
+def test_each_watched_qml_timer_is_by_name(name):
+    assert name in server.DEBOUNCE_QML
+
+
+@pytest.mark.parametrize("name", ["_evaluation_timer", "_file_refresh_timer"])
+@pytest.mark.parametrize("active", [True, False])
+def test_a_running_dialog_timer_is_busy(name, active):
+    ctx = fake_driver()
+    ctx.app = SimpleNamespace(activeModalWidget=lambda: SimpleNamespace(**{name: SimpleNamespace(isActive=lambda: active)}))
+    ctx.tick()
+    assert ctx.idle() is (not active)
+
+
+def test_a_dialog_without_timers_or_no_dialog_is_idle():
+    ctx = fake_driver()
+    ctx.app = SimpleNamespace(activeModalWidget=lambda: None)
+    ctx.tick()
+    assert ctx.idle()
+
+
+def test_d86_regions_only_is_a_missing_feature_that_stops_the_wait(monkeypatch):
+    want = {"pieces": {("N", "Online"): 500, ("S", "Shop"): 700}, "regions": {"N": 500, "S": 700}}
+    monkeypatch.setattr(j_large, "table_of", lambda d, chart: (["Region", "Amount"], [["N", "5.00"], ["S", "7.00"], ["Total", "12.00"]]))
+    wrong = j_large.regions_and_pieces(None, "c", want)
+    assert wrong.startswith("missing feature:")
+    monkeypatch.setattr(j_large, "table_of", lambda d, chart: (["Region", "Online", "Shop"], [["N", "5.00", ""], ["S", "", "7.00"]]))
+    assert j_large.regions_and_pieces(None, "c", want) == ""
+    monkeypatch.setattr(j_large, "table_of", lambda d, chart: (["Region", "Amount"], [["N", "1.00"]]))
+    wrong = j_large.regions_and_pieces(None, "c", want)
+    assert wrong and not wrong.startswith("missing feature:")
+
+
 def test_a_blocked_thread_is_not_idle_before_or_after_the_late_tick():
     ctx = fake_driver()
     ctx._last_tick = time.monotonic() - 0.5

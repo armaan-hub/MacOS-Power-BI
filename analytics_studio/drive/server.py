@@ -21,7 +21,8 @@ from analytics_studio.drive.locators import LocatorError
 
 NEW_LOG_LIMIT = 100
 BLOCKED_GAP_S = 0.1  # UX12.1: ticks are 20 ms apart; a longer gap means the window thread was blocked
-DEBOUNCE_QML = ("tooltipDelay",)  # QML one-shot timers as long as the quiet tail or longer, by objectName
+DEBOUNCE_QML = ("tooltipDelay", "validateTimer")  # QML one-shot timers longer than the quiet tail, by objectName
+DEBOUNCE_WIDGET = ("_evaluation_timer", "_file_refresh_timer")  # the same on the open modal dialog (M editor, folder import)
 QT_LEVELS = {"QtDebugMsg": "debug", "QtInfoMsg": "info", "QtWarningMsg": "warning", "QtCriticalMsg": "error",
              "QtFatalMsg": "critical"}
 
@@ -203,8 +204,12 @@ class DriveServer:
         app = getattr(self, "app", None)
         if app is None or not hasattr(app, "activeModalWidget"):
             return False
-        timer = getattr(app.activeModalWidget(), "_evaluation_timer", None)
-        return timer is not None and timer.isActive()
+        dialog = app.activeModalWidget()
+        for name in DEBOUNCE_WIDGET:
+            timer = getattr(dialog, name, None)
+            if timer is not None and timer.isActive():
+                return True
+        return False
 
     def touch(self) -> None:
         self._last_busy = time.monotonic()
@@ -218,7 +223,7 @@ class DriveServer:
         return [
             "Qt events delivered to any object (application event filter; timer events excluded)",
             "controller.reportBusy and controller.storeCalculating (large-table requests)",
-            f"a gap over {BLOCKED_GAP_S:g} s between ticks (blocked window thread); tooltip and M preview delays",
+            f"a gap over {BLOCKED_GAP_S:g} s between ticks (blocked window thread); tooltip, formula bar check, M preview and folder file list delays",
             "QThreadPool.globalInstance() activeThreadCount (controller store jobs)",
             "measure route-request pool (controller._store_requests._pool), when present",
             "NOT observed: DuckDB/ProjectStore internal threads, other QTimer-only delays, native file dialogs",

@@ -137,6 +137,7 @@ Rectangle {
 
     Timer {
         id: validateTimer
+        objectName: "validateTimer"
         interval: 350
         repeat: false
         onTriggered: if (root.bar && root.bar.active) root.bar.validate()

@@ -455,6 +455,19 @@ def d85(d, ctx):
 
 
 # ------------------------------------------------------------------ D86
+def regions_and_pieces(d, chart, want) -> str:
+    """One readout for both: the Breakdown pieces (their sums per region are then the region values). Regions only is a
+    missing feature (the message keeps its prefix: `until` stops at once on it)."""
+    headers, grid = table_of(d, chart)
+    split = {(r[0], headers[i]): r[i] for r in grid for i in range(1, min(len(r), len(headers))) if r[i] != ""}
+    if not diff(split, want["pieces"]):
+        return ""
+    regions = {r[0]: r[1] for r in grid if len(r) > 1 and r[0] != "Total"}
+    if not diff(regions, want["regions"]):
+        return f"missing feature: the waterfall's Show as table lists only {sorted(regions)}, not the Breakdown pieces"
+    return diff(split, want["pieces"])
+
+
 @large("D86", "Large waterfall with Breakdown and treemap with Legend (load 60 s, change 10 s)")
 def d86(d, ctx):
     path, rows = sales_file(ctx)
@@ -468,18 +481,7 @@ def d86(d, ctx):
         chart = add_chart(d, "waterfall", {"X_axis": "Region", "Y_axis": "Amount"}, "sales")
         drop(d, "sales", "Channel", "Breakdown")
 
-        def regions_and_pieces() -> str:
-            """One readout for both: the Breakdown pieces (their sums per region are then the region values)."""
-            headers, grid = table_of(d, chart)
-            split = {(r[0], headers[i]): r[i] for r in grid for i in range(1, min(len(r), len(headers))) if r[i] != ""}
-            if not diff(split, want["pieces"]):
-                return ""
-            regions = {r[0]: r[1] for r in grid if len(r) > 1 and r[0] != "Total"}
-            if not diff(regions, want["regions"]):
-                return f"the waterfall's Show as table lists only {sorted(regions)}, not the Breakdown pieces"
-            return diff(split, want["pieces"])
-
-        until(d, ctx, "waterfall_breakdown", started, STEP, regions_and_pieces)
+        until(d, ctx, "waterfall_breakdown", started, STEP, lambda: regions_and_pieces(d, chart, want))
         ctx.shot()
     with ctx.step("treemap_region_legend_channel"):
         started = time.monotonic()
