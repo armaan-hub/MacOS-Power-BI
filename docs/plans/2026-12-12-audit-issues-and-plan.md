@@ -1344,3 +1344,57 @@ Total 9 h in 6 tasks. Every task stops at 3 h. Never cut UX13.1, UX13.5 or UX13.
 - 8 to 9 "must" rows in 1.5 h is a lot. UX12 fixed 2, 6 and 10 per feature task (journeys and items together). If UX13.2 to UX13.4 land at 6 each, target B is just reached with the test rows, provided few new rows open.
 - Reviews find new defects: UX12 opened 4 to 7 rows per feature task, and at that rate the net rule fails. Nits go to LATER, real defects stay in the count, and a missed target is reported as missed.
 - UX13.3 changes how numbers fit into cards and tables, so many pictures change; each re-accepted baseline is listed.
+
+## 25. Stage UX14: chapter "Open list under 30": finish the defect list, end the large-table refusals (plan 13.300, Team-Planner, 2026-12-23)
+Input: briefs/PLAN_UX14_planner_brief.md; user decisions that stand (one full gate per chapter, the Sonnet fixer codes round 1 until 2027-01-02, fewer and fuller tasks, 1.5 h budget and 3 h stop, no guest screen, no real-screen runs, NEEDS-PBI-CHECK rows are not work). Read on fix37 fa49c4ca (after UX13.4). UX13.5 (sweeps, order-dependent tests) and UX13.6 (close-out) were still running, so this plan uses OPEN_ITEMS.md as it stands on fa49c4ca; UX14.1 counts again and strikes the rows they closed. Nothing was run or timed for this plan.
+
+Start: 63 OPEN rows on fa49c4ca, counted with
+`git -C /Users/armaan/pbi_scratch/merge_s0 show fix37:OPEN_ITEMS.md | grep -E '^\| *[A-Z]+-' | grep -cE '\| *OPEN[^|]*\| *$'`. UX14.1 counts again with the same command (S0), then makes the one LATER move of this plan (OI-084 back to OPEN): S0' = S0 + 1 is the chapter's start.
+
+Facts this plan starts from (read: briefs/queue_run_ux13.log, briefs/DEADLINES.md UX13 table, the round briefs UX13_2_r3.md, UX13_3_r2.md, UX13_4_r2.md, the review logs, OPEN_ITEMS.md on fa49c4ca):
+- WHY UX13.2 AND UX13.3 WERE SLOW AND UX13.4 FAST. UX13.2 (2 h 56 min, 6 fixed): about 65 min waiting for another session's pytest before its timing run, and a round 3 because round 2 left a DISTINCTCOUNT card empty with no words, which only the store sweep showed and the coder had not run. UX13.3 (2 h 19 min, 7 fixed): coder round 1 took 75 min (cap 60) and broke 4 existing tests and journeys outside the rows (TableCard width, plain scatter ticks, card text, D49); round 2 had 7 blocking items. UX13.4 (1 h 26 min, 12 fixed): one line per row saying what the user sees after, a 31 min round 1, a coder who ran the whole test command once before handing over, and a 20 min round 2 with 6 items. The reviews were not the cost: 2 to 3 min per Thinker in UX13.2, about 10 min in UX13.3 and UX13.4.
+  UX14 copies UX13.4: one outcome line per row, the coder runs the task check itself (sweep slice and journeys too, not pytest alone), round 1 commits at 50 min, round 2 has 20 min, and a foreign job delays a heavy step at most 20 min before the step moves to UX14.5 (run block, SPEED LESSONS).
+- THE FIX RATE IS THE LIMIT, NOT THE LIST. UX13.2 to UX13.4 fixed 19 of their 26 named must rows (73 %), 25 rows in all, and opened 7. At that rate the four fix tasks of UX14 (40 to 43 must rows) end near 35 to 40 OPEN, not 30 (guess). The target needs about 85 % of must rows fixed and at most 1 new row per task.
+- THE SWEEP EXIT CRASH IS NOT OPEN (correction to the planner brief). OI-210 is FIXED e34c36f5 (a window left alive at exit); UX12.5's chart sweep exited 0 ("the exit SIGSEGV of UX11.6 did not recur", briefs/UX12_5_compare.md); no UX13 log holds an exit 139 or a Python fatal error. The one open crash is OI-252 (a segfault in 1 of 23 -n 6 runs in QtWidgets event delivery). UX14.4 reads UX13.5's exit codes and works on OI-252; an exit 139 there opens a row and UX14.4 fixes it.
+- THE FOUR REFUSALS HAVE NO POWER BI EVIDENCE ON FILE. grep of tests/*answers*.json: no DISTINCTCOUNT, no TOPN, no "Count of". So no refusal can be kept as "equal to Power BI's own refusal". The plan lifts all four by giving the large table the small table's answer on the same rows (the run block's reference rule), and parks only the Power BI question about a text column in Size (one NEEDS row).
+- LATER RE-READ (all 27 LATER rows, once): OI-084 goes back to OPEN, cut to "after Back the status bar still reads 'Drill through to ...'": a user sees a status that is no longer true after every drill-through, in daily use. The rest of OI-084 (store drill-through values, measure-only and cross-report drill through, report page tooltips) is not built and becomes a LATER note row. All other LATER rows show no wrong number, no empty visual without words and no lost data (closest calls OI-116, OI-163, OI-148, reasons in briefs/UX14_groups.md).
+- The 1,000,000-row timings were not re-run after UX13.2's speed fix (OI-217), and D92 / D93 load at 5.9 to 6.2 s wall against 5 s while the app load is 1.77 s (OI-216): the gap is outside the app's load, cause unknown.
+
+### 25.1 Tasks, budgets, deadlines (if the queue starts 2026-12-24 01:00 +04 after UX13.6 and each task uses its full budget; another start shifts every row)
+| Task | What the user will see | Rows (must; the rest is in briefs/UX14_groups.md) | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|---|
+| UX14.1 Large tables: last 4 refusals, answers beside small tables, 1,000,000-row seconds | Top N, distinct count and text Size work on a large table; the 1,000,000-row seconds | OI-202, OI-180, OI-244, OI-245, OI-221, OI-192, OI-200, OI-217, OI-216, OI-218 | 1.5 h | Dec 24 01:00 | 02:30 | "then" list, OI-218 |
+| UX14.2 Charts on the canvas | panel and funnel picks, empty cells in Export data, Show as table on every type, readable lines and marks | OI-247, OI-248, OI-249, OI-005, OI-010, OI-029, OI-028, OI-110, CH-018, OI-086 | 1.5 h | 02:30 | 04:00 | "then" list, OI-028, OI-110 |
+| UX14.3 Tables, cards, slicers, buttons, panes | a measure per row in a Multi-row card, separators in tables, saved sort, honest undo and status bar | OI-241, OI-240, OI-068, OI-066, OI-040, OI-144, OI-164, OI-084, UI-024, OI-136 | 1.5 h | 04:00 | 05:30 | "then" list, OI-144, OI-040 |
+| UX14.4 Order-dependent tests, sweep exit, Power Query editor, Model view | a gate without "passed alone"; own ribbon glyphs; the header right click | OI-097, OI-208, OI-224, OI-231 (those UX13.5 left), OI-252, OI-237, OI-243, OI-236, OI-030, OI-024, OI-251, J-D06b, OI-123 + sweep exit check | 1.5 h | 05:30 | 07:00 | "then" list, OI-024 XML part |
+| UX14.5 Every sweep, all journeys, timing at 100,000 and 1,000,000 rows, honest counts | the real numbers | none promised; one fixer round for regressions | 1.5 h | 07:00 | 08:30 | UI part of the chart sweep |
+| UX14.6 CHAPTER CLOSE: full gate first, .dmg, frozen journeys, check list (RESULT: REPLAN) | fresh .dmg and UX14_USER_CHECKLIST.md | none | 1.5 h | 08:30 | 10:00 | j01-j08 light; frozen D92, D93 |
+Total 9 h in 6 tasks. Every task stops at 3 h. Never cut UX14.5 or UX14.6. UX14.5 will probably pass 1.5 h (guess: its runs alone need 1 to 1.5 h). A failed chapter gate adds about 1 h to UX14.6.
+
+### 25.2 What counts as progress
+- Target A: OPEN at the close <= 30 (COUNT COMMAND).
+- Target B (the honest form of A, because moves also lower the count): S0' - (FIXED - OPENED over UX14) <= 30. The close-out prints both; only B means the list went down by repairs.
+- Target C: large-table store sweep REFUSED 0 (or each remaining refusal with its OPEN row and the reason; no Power BI refusal is on file), DIFFERS 0, CRASH 0.
+- Per task: at least 10 rows FIXED in UX14.1 to UX14.4 and FIXED minus OPENED at least 6. A row is FIXED only with a driven-app journey, sweep case or test that failed before and passes after; a row with parts is FIXED only when all parts are.
+- MOVES (re-check, duplicate, NEEDS-PBI-CHECK, LATER) and newly OPENED rows are separate numbers in every RESULT line, never added to FIXED. An expectation change is never a fix; a time limit in a journey is never raised. App fixes, expectation changes and test-tool fixes are three numbers.
+
+### 25.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+1. No triage task: UX13.1 did it. Each task starts from the rows as they stand; a row another task closed is replaced by the next "then" row of its group.
+2. Four fix tasks, each one module family, so one fixer context holds it: store engine (UX14.1), chart canvas (UX14.2), tables / cards / slicers / panes (UX14.3), tests and tools plus the Power Query editor and Model view (UX14.4: the short order-dependence work paired with a small editor group, as the planner brief asks).
+3. The four large-table refusals are lifted by matching the small table's answer on the same rows, not by a guess of Power BI. For a text column in scatter / map Size the small table ignores it today; the large table does the same and one NEEDS-PBI-CHECK row asks what Power BI does. Rejected: keeping them refused "as Power BI does", because no saved answer shows that.
+4. A table copies the matrix's own thousands separators (OI-240); Power BI's table format is not measured, so nothing else changes.
+5. OI-136 is FIXED when its four defect parts are; its not-built controls (greyed with their reason) move to a LATER note row, named as a move.
+6. OI-218 gets one 15-minute attempt on the user's path (a dragged slicer); not reproduced = CLOSED by re-check, a move.
+7. OI-031 (70 wrong DAX values) stays OPEN and is not planned: too big for this chapter; it is one of the 30.
+8. UI-024 may re-accept exactly the j01 / j07 menu-bar steps in UX14.3 (UX13.4 reverted it only because re-accept was not allowed there).
+9. The 1,000,000-row timing runs in UX14.1 alone after the task check; a foreign job delays it at most 20 min, then it moves to UX14.5 and OI-217 / OI-216 stay OPEN in UX14.1.
+
+### 25.4 Risks
+- Target A / B: by UX13's rate the chapter ends near 35 to 40 OPEN (guess). It is reported as missed if missed; no status changes to reach it.
+- UX14.1 holds 10 rows of the engine that cost UX13.2 three rounds. Its review attacks every new answer with a changed table; without the store sweep green nothing merges.
+- UX14.2 and UX14.3 change QML that many pictures depend on; only the j-steps their briefs name may be re-accepted, each listed in briefs/UX14_baselines.md.
+- The order dependence may be fixed by UX13.5 already; then UX14.4 is mostly editor rows and leftovers of UX13.5.
+- Reviews find new defects (UX13: 2 to 3 per task). Nits go to LATER; real defects stay in the count.
+
+- Journey numbers: large-11 (D83-D93), targets T/11, new-12 (D71-D82), user-12 (D59-D70), core-58 (D01-D58), core-N (D01-D94), D94 apart, F01-F06. Store sweep SAME / REFUSED / DIFFERS / CRASH. First free open item: read the highest OI id (OI-253 on fa49c4ca).
+- New files UX14 creates in the repo: tests/test_ux14_large.py, test_ux14_charts.py, test_ux14_panes.py, test_ux14_editor.py. Outside: /Users/armaan/pbi_scratch/ux14_shots, ux14_data, briefs/UX14_groups.md, briefs/UX14_baselines.md, briefs/UX14_5_compare.md, UX14_USER_CHECKLIST.md.
