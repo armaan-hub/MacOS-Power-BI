@@ -167,3 +167,27 @@ def test_split_and_compare():
     old = {"100k": {"card": {"median": {"app": 3.5}}}}
     assert "| 100k | card | 3.5 | 2.0 | -1.50 |" in large_timing.compare(old, new)
     assert "| 100k | card | - | 2.0 | - |" in large_timing.compare({}, new)
+
+
+def test_an_open_type_ahead_window_is_not_idle_until_it_has_passed():
+    ctx = fake_driver()
+    ctx._typeahead_until = time.monotonic() + 0.3
+    assert not ctx.idle()
+    ctx._typeahead_until = time.monotonic() - 0.01
+    assert ctx.idle()
+
+
+def test_a_key_in_a_combo_or_list_opens_the_type_ahead_window_and_a_text_field_does_not():
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit
+
+    app = QApplication.instance() or QApplication([])
+    owner = SimpleNamespace(app=app, _keep=[], _last_busy=0.0)
+    server.DriveServer._install_activity_filter(owner)
+    combo, edit = QComboBox(), QLineEdit()
+    for widget, opens in ((edit, False), (combo, True)):
+        owner._typeahead_until = 0.0
+        app.sendEvent(widget, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_A, Qt.KeyboardModifier.NoModifier, "a"))
+        assert (owner._typeahead_until > time.monotonic()) is opens
+        assert (owner._typeahead_until - time.monotonic() < QApplication.keyboardInputInterval() / 1000.0 + 0.05)

@@ -118,12 +118,19 @@ class DriveServer:
     def _install_activity_filter(self) -> None:
         from PySide6.QtCore import QEvent, QObject
 
+        from PySide6.QtWidgets import QAbstractItemView, QApplication, QComboBox
+
         owner = self
 
         class ActivityFilter(QObject):
             def eventFilter(self, watched, event) -> bool:
-                if event.type() != QEvent.Type.Timer:
+                kind = event.type()
+                if kind != QEvent.Type.Timer:
                     owner._last_busy = time.monotonic()
+                if kind == QEvent.Type.KeyPress and isinstance(watched, (QAbstractItemView, QComboBox)):
+                    # type-ahead (QAbstractItemView.keyboardSearch, QComboBox key search) appends a key to the search text until
+                    # keyboardInputInterval has passed since the previous key; the next pick must not start inside that window
+                    owner._typeahead_until = time.monotonic() + QApplication.keyboardInputInterval() / 1000.0
                 return False
 
         self._keep.append(ActivityFilter())
@@ -217,12 +224,15 @@ class DriveServer:
     def is_idle(self, quiet_ms: int) -> bool:
         if time.monotonic() - self._last_tick > BLOCKED_GAP_S:
             return False  # blocked, and the tick that would say so has not run yet
+        if time.monotonic() < getattr(self, "_typeahead_until", 0.0):
+            return False  # a type-ahead search string is still open: another key would join it
         return time.monotonic() - self._last_busy >= quiet_ms / 1000.0
 
     def observed_for_idle(self) -> list[str]:
         return [
             "Qt events delivered to any object (application event filter; timer events excluded)",
             "controller.reportBusy and controller.storeCalculating (large-table requests)",
+            "the keyboardInputInterval after a key press in a list, tree, table or combo box (type-ahead search text)",
             f"a gap over {BLOCKED_GAP_S:g} s between ticks (blocked window thread); tooltip, formula bar check, M preview and folder file list delays",
             "QThreadPool.globalInstance() activeThreadCount (controller store jobs)",
             "measure route-request pool (controller._store_requests._pool), when present",
