@@ -14,7 +14,7 @@ import re
 import unicodedata
 from typing import Any
 
-from analytics_studio.power_query_values import is_cell_error
+from analytics_studio.power_query_values import is_cell_error, value_in_words
 
 
 MAX_EXPRESSION_LENGTH = 2_000
@@ -816,9 +816,9 @@ def _as_number(value: Any) -> Decimal:
         try:
             result = Decimal(value.strip() if isinstance(value, str) else value)
         except (DecimalException, ValueError):
-            raise ExpressionError(f"Value {value!r} is not a valid number.") from None
+            raise ExpressionError(f"Value {value_in_words(value)} is not a valid number.") from None
     else:
-        raise ExpressionError(f"Value {value!r} cannot be converted to a number.")
+        raise ExpressionError(f"Value {value_in_words(value)} cannot be converted to a number.")
     if not result.is_finite() or (result and abs(result.adjusted()) > 4096):
         raise ExpressionError("Formula numbers must be finite and within the supported range.")
     return result
@@ -843,8 +843,8 @@ def _as_date(value: Any) -> date:
             try:
                 return datetime.fromisoformat(value.strip().replace("Z", "+00:00")).date()
             except ValueError as exc:
-                raise ExpressionError(f"Value {value!r} is not an ISO date or date-time.") from exc
-    raise ExpressionError(f"Value {value!r} cannot be converted to a date.")
+                raise ExpressionError(f"Value {value_in_words(value)} is not an ISO date or date-time.") from exc
+    raise ExpressionError(f"Value {value_in_words(value)} cannot be converted to a date.")
 
 
 def _value_to_text(value: Any) -> str:
@@ -862,7 +862,7 @@ def _value_to_text(value: Any) -> str:
         return value.isoformat()
     if isinstance(value, str):
         return value
-    raise ExpressionError(f"Value {value!r} cannot be converted to text.")
+    raise ExpressionError(f"Value {value_in_words(value)} cannot be converted to text.")
 
 
 def _decimal_to_text(value: Decimal) -> str:

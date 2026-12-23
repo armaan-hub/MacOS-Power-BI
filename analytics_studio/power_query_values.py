@@ -237,3 +237,12 @@ def model_text_normalizer() -> Any:
         return spellings.setdefault(ascii_fold(trimmed), trimmed)
 
     return normalize
+
+
+def value_in_words(value: Any) -> str:
+    """A cell value as an error message writes it: words, never a Python repr such as ``Decimal('NaN')``."""
+    if isinstance(value, Decimal):
+        return "NaN (not a number)" if value.is_nan() else str(value)
+    if isinstance(value, (date, time)):
+        return value.isoformat()
+    return repr(value)

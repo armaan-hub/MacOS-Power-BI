@@ -224,6 +224,7 @@ from analytics_studio.power_query_values import (
     NestedTable,
     is_nested_cell,
     is_supported_cell_value,
+    value_in_words,
 )
 
 
@@ -5199,7 +5200,7 @@ def _parse_row_number(value: Any, row_index: int, column: str) -> Decimal:
         return _parse_number(value)
     except TransformationError as exc:
         raise TransformationError(
-            f"Value {value!r} in row {row_index} of column {column!r} is not a valid number."
+            f"Value {value_in_words(value)} in row {row_index} of column {column!r} is not a valid number."
         ) from exc
 
 

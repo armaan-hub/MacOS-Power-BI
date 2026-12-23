@@ -125,3 +125,30 @@ def test_measure_cycle_from_a_file_says_so_in_the_visual(tmp_path, length):
     assert table_id is None and error.startswith("Measure dependency cycle includes 'M"), error
     shown = opened.visualErrorMessage("t") + " " + str(opened.visualTableData("t").get("error", ""))
     assert "Measure dependency cycle includes 'M" in shown, shown
+
+
+# OI-206: the step after a NaN step says the value in words
+def test_filter_after_a_nan_step_says_nan_in_words(tmp_path):
+    from analytics_studio.transformations import TransformationError, apply_transformations
+
+    source = tmp_path / "a.csv"
+    source.write_text("a\n-4\n9\n", encoding="utf-8")
+    steps = [
+        {"op": "transform_column_function", "column": "a", "function": "number_sqrt", "args": []},
+        {"op": "filter_rows", "column": "a", "operator": "greater_than", "value": "1"},
+    ]
+    with pytest.raises(TransformationError) as error:
+        apply_transformations(parse_file(source), steps, initial_types={"a": "decimal_number"})
+    assert str(error.value) == "Value NaN (not a number) in row 1 of column 'a' is not a valid number."
+
+
+def test_values_in_error_messages_are_words():
+    from datetime import date, datetime
+    from decimal import Decimal
+
+    from analytics_studio.power_query_expression import ExpressionError, _as_date, _as_number
+
+    for call, value, want in ((_as_number, date(2024, 1, 2), "Value 2024-01-02 cannot"), (_as_date, Decimal("1.5"), "Value 1.5 cannot"), (_as_number, datetime(2024, 1, 2, 3), "Value 2024-01-02T03:00:00 cannot")):
+        with pytest.raises(ExpressionError) as error:
+            call(value)
+        assert str(error.value).startswith(want)
