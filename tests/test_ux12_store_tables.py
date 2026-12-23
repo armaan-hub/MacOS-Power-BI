@@ -91,7 +91,9 @@ def test_unrelated_table_switches_nothing_off(app, tmp_path):
     assert series(app, controller, "c") == total_by(lambda row: row[1]), controller.statusMessage
     add(controller, "column", "mix", [("X-axis", "products", "Product"), ("Y-axis", "sales", TOTAL)])
     assert series(app, controller, "mix") == {}
-    assert "not related" in pump(app, controller, lambda c: c.visualErrorMessage("mix") or c.statusMessage)
+    assert "not related" in pump(app, controller, lambda c: c.visualErrorMessage("mix"))  # in the visual itself
+    controller.selectVisual("mix")  # a click on it keeps the sentence
+    assert "not related" in controller.visualErrorMessage("mix")
     assert series(app, controller, "c") == total_by(lambda row: row[1])
 
 
@@ -172,3 +174,23 @@ def test_save_and_reopen_keeps_the_related_and_the_unrelated_table(app, tmp_path
     assert again.open_project_path(saved), again.statusMessage
     assert len(again.modelTables) == 3
     assert series(app, again, "c") == total_by(by_segment), again.statusMessage
+
+
+def test_mixed_visual_says_why_inside_the_visual_also_after_reopen(app, tmp_path):
+    controller = large_first(app, tmp_path)
+    assert get_small(controller, tmp_path / "customers.csv", CUSTOMERS), controller.statusMessage
+    assert get_small(controller, tmp_path / "products.csv", PRODUCTS), controller.statusMessage
+    relate(controller)
+    controller.selectTable(next(t["sourceId"] for t in controller._table_catalog if t["name"] == "sales"))
+    controller.create_measure("Total", "SUM(sales[Amount])")
+    add(controller, "column", "mix", [("X-axis", "products", "Product"), ("Y-axis", "sales", TOTAL)])
+    assert "products, which is not related to the large table" in pump(app, controller, lambda c: c.visualErrorMessage("mix"))
+    saved = tmp_path / "m.npa"
+    assert controller._save_to(saved), controller.statusMessage
+    controller._close_project_store()
+    again = StudioController()
+    again._effective_app_data_dir = lambda: str(tmp_path / "again")  # type: ignore[method-assign]
+    assert again.open_project_path(saved), again.statusMessage
+    assert "products, which is not related to the large table" in pump(app, again, lambda c: c.visualErrorMessage("mix"))
+    again.selectVisual("mix")
+    assert "not related" in again.visualErrorMessage("mix")

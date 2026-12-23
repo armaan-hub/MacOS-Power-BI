@@ -6580,6 +6580,10 @@ class StudioController(QObject):
         ), None)
         if visual is None:
             return ""
+        if self._store_tables_loaded() and self._store_s1():  # UX12.3: a visual of any type that mixes in an unrelated table says why
+            star_refusal = self._star_visual_refusal(visual)
+            if star_refusal:
+                return star_refusal
         if (
             visual.get("type") in self._STORE_GRID_TYPES | self._STORE_POINT_TYPES
             and self._store_tables_loaded() and self._store_s1()
