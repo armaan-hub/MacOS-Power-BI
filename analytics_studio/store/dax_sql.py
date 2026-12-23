@@ -593,6 +593,12 @@ class ColumnMeta:
 _DECIMAL_CELL_RE = "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
 
 
+def table_fact(store: Any, table: str, sql: str) -> list:
+    """The rows of a question about a whole column: a ProjectStore keeps them until the table changes."""
+    ask = getattr(store, "table_fact", None)
+    return ask(table, sql) if ask is not None else store.execute(sql)
+
+
 def column_decimal_meta(store: Any, table: str, columns: list[str]) -> dict[str, ColumnMeta]:
     """Decimal scale (at least 4), max digit count, max integer digits, and exact-cast flag per store column.
 
@@ -607,7 +613,7 @@ def column_decimal_meta(store: Any, table: str, columns: list[str]) -> dict[str,
     for col in columns:
         c_q = quote_identifier(col)
         try:
-            res = store.execute(
+            res = table_fact(store, table,
                 f"WITH vals AS ("
                 f"  SELECT trim({c_q}, {ws}) AS v FROM {t_q} WHERE {c_q} IS NOT NULL"
                 f"), parsed AS ("
@@ -708,9 +714,9 @@ def is_missing_table_error(exc: BaseException) -> bool:
 
 
 def in_column_has_non_ascii(store: Any, guard: tuple[str, str]) -> bool:
-    """Does any cell of the (physical table, column) hold a non-ASCII character? One cheap query, never cached."""
+    """Does any cell of the (physical table, column) hold a non-ASCII character? Kept until the table changes."""
     t_q, c_q = quote_identifier(guard[0]), quote_identifier(guard[1])
-    rows = store.execute(f"SELECT EXISTS (SELECT 1 FROM {t_q} WHERE strlen({c_q}) <> length({c_q}))")
+    rows = table_fact(store, guard[0], f"SELECT EXISTS (SELECT 1 FROM {t_q} WHERE strlen({c_q}) <> length({c_q}))")
     return bool(rows and rows[0][0])
 
 
@@ -723,7 +729,8 @@ def run_plan_guards(
 ) -> Refusal | None:
     """The cheap per-execute guard queries shared by every plan kind: a Refusal on the first failure, else None.
 
-    Never cached: the store can change between two executes of one plan. A table that was dropped after the plan was
+    The answers are kept by the store only while the table is unchanged (table_fact): a write between two executes of one
+    plan moves the table token, and the question is asked again. A table that was dropped after the plan was
     built is a stale plan (Refusal), never a StoreError; every other store error propagates.
     """
     try:
@@ -754,7 +761,7 @@ def _run_plan_guards(
         t_q, c_q = quote_identifier(physical), quote_identifier(column)
         # One scan: any cell the store cannot cast, and the earliest readable cell (before 1900-01-01 the engine
         # shows other key text, other values or raises).
-        rows = store.execute(
+        rows = table_fact(store, physical,
             f"SELECT COALESCE(BOOL_OR({c_q} IS NOT NULL AND trim({c_q}) <> '' AND TRY_CAST({c_q} AS DATE) IS NULL), FALSE), "
             f"COALESCE(MIN(TRY_CAST({c_q} AS DATE)) < DATE '1900-01-01', FALSE) FROM {t_q}"
         )
@@ -1124,9 +1131,9 @@ class MeasurePlan:
     grouped = False
 
     def _in_column_has_non_ascii(self, store: Any, guard: tuple[str, str]) -> bool:
-        """One cheap query per (table, column) on EVERY execute: does any cell hold a non-ASCII character?
+        """Asked on EVERY execute: does any cell hold a non-ASCII character?
 
-        Never cached: the store can gain a non-ASCII cell between two executes of one plan.
+        The store can gain a non-ASCII cell between two executes of one plan; that moves the table token (table_fact).
         """
         return in_column_has_non_ascii(store, guard)
 
@@ -2169,7 +2176,7 @@ class GroupByPlan:
         try:
             for guard in self.space_guards:
                 t_q, c_q = quote_identifier(guard[0]), quote_identifier(guard[1])
-                rows = store.execute(
+                rows = table_fact(store, guard[0],
                     f"SELECT EXISTS (SELECT 1 FROM {t_q} WHERE regexp_matches({c_q}, '[{NON_ASCII_SPACE_CLASS}]'))"
                 )
                 if rows and rows[0][0]:

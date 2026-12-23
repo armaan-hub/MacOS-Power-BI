@@ -295,6 +295,35 @@ _READER_CLOSE_WAIT_S = 10.0
 _READER_REINTERRUPT_S = 0.05
 
 
+_FACTS_MAX = 256
+
+
+def _table_fact(owner: "DuckStore", execute: Any, table: str, sql: str) -> list:
+    """The rows of a question about a whole column (decimal places, non-ASCII text, spellings), asked once per table token.
+
+    A question of this kind does not depend on a filter, only on the table. `table_version` goes up on every append,
+    create and drop, and an answer is kept only when the token is the same before and after the query and no write was
+    committing at either end, so a changed table is always asked again.
+    """
+    key = _ascii_lower(table)
+    version = owner.table_version(table)
+    with owner._facts_lock:
+        found = owner._facts.get((key, version, sql))
+    if found is not None and not owner.table_writing(table):
+        return list(found)
+    writing = owner.table_writing(table)
+    rows = execute(sql)
+    if writing or owner.table_writing(table) or owner.table_version(table) != version:
+        return rows
+    with owner._facts_lock:
+        for old in [k for k in owner._facts if k[0] == key and k[1] != version]:
+            del owner._facts[old]
+        owner._facts[(key, version, sql)] = list(rows)
+        while len(owner._facts) > _FACTS_MAX:
+            del owner._facts[next(iter(owner._facts))]
+    return rows
+
+
 class StoreReader:
     """A read-only handle on a DuckStore with its OWN DuckDB connection (a cursor of the store's connection).
 
@@ -326,6 +355,10 @@ class StoreReader:
     def table_writing(self, name: str) -> bool:
         """True while an append to the table is committing (DuckStore.table_writing; takes no lock)."""
         return self._owner.table_writing(name)
+
+    def table_fact(self, table: str, sql: str) -> List[Tuple[Any, ...]]:
+        """A whole-table question, answered from the owner store while the table has not changed."""
+        return _table_fact(self._owner, self.execute, table, sql)
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> List[Tuple[Any, ...]]:
         """Run a single read query (SELECT only) and return list of tuples (same rules as DuckStore.execute)."""
@@ -418,6 +451,9 @@ class DuckStore:
         # In-memory change counters per table (lower-cased name); never persisted.
         self._versions: dict[str, int] = {}
         self._writing: dict[str, int] = {}  # tables with an append between its last insert and the end of its bumps
+        # UX13.2: (table, token, query) -> the rows of a whole-table question (see table_fact); never a value shown
+        self._facts: dict[tuple[str, int, str], list] = {}
+        self._facts_lock = threading.Lock()
         # True while append_rows or create_table_from_arrow holds an open transaction.
         self._txn_open = False
         # Open StoreReaders. A plain set under its own small lock (never `_lock`), so any thread can interrupt them.
@@ -606,6 +642,10 @@ class DuckStore:
             yield
         finally:
             self._set_writing(name, False)
+
+    def table_fact(self, table: str, sql: str) -> List[Tuple[Any, ...]]:
+        """A whole-table question, asked once while the table has not changed."""
+        return _table_fact(self, self.execute, table, sql)
 
     def table_writing(self, name: str) -> bool:
         """True while a change to this table is committing (append_rows, create_table, drop_table, create_table_from_arrow):

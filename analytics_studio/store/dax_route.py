@@ -1150,7 +1150,7 @@ def route_rows(
         spellings: list[dict[str, str] | None] = []
         for _table, column, grain in items:
             spellings.append(
-                dict(reader.execute(dax_sql.group_dictionary_sql(physical, column)))
+                dict(dax_sql.table_fact(reader, physical, dax_sql.group_dictionary_sql(physical, column)))
                 if column_types.get(column, "text") == "text" and grain != "raw" else None
             )
         rows = []
