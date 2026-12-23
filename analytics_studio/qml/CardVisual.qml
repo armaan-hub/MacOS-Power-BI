@@ -85,7 +85,6 @@ Rectangle {
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            objectName: "cardValue_" + root.visualName
             // OI-213: a number shrinks down to 12 px before it is cut; a cut one shows in full on hover
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 12

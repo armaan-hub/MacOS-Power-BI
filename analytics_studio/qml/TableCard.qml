@@ -131,7 +131,8 @@ Rectangle {
                         widest = Math.max(widest, numberWidth((root.rows[r].values || [])[c], cellMetrics)
                                           + (root.rows[r].formats && root.rows[r].formats[c] && root.rows[r].formats[c].icon ? 22 - padLeft : 0))
                     widest = Math.max(widest, numberWidth(root.totalCells[c], totalMetrics))
-                    need.push(widest > 0 ? widest + Math.max(8, padLeft) + Math.max(6, padRight) + (c === count - 1 ? 10 : 0) : 0)
+                    // the margins the cell really has; the last column also keeps the room of the vertical bar, when there is one
+                    need.push(widest > 0 ? widest + padLeft + padRight + (c === count - 1 && 28 + root.rows.length * 26 > height ? 10 : 0) : 0)
                     cut = cut || need[c] > columnWidth
                 }
                 const widths = need.map(function() { return columnWidth })
@@ -379,8 +380,8 @@ Rectangle {
                             color: "transparent"
                             Text {
                                 anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 6
+                                anchors.leftMargin: tableView.padLeft
+                                anchors.rightMargin: tableView.padRight
                                 verticalAlignment: Text.AlignVCenter
                                 text: String(root.totalCells[index] || "")
                                 color: "#283746"

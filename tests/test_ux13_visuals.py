@@ -158,6 +158,14 @@ def texts(win):
     return [i for i in ux85._items(win.window.contentItem()) if i.isVisible() and i.property("truncated") is not None]
 
 
+def card_value_text(win, title):
+    """The big value of a single card: the number text inside cardVisual_<title>."""
+    found = [i for i in ux85._items(win.find("cardVisual_" + title)) if i.isVisible() and i.property("truncated") is not None
+             and str(i.property("text")).replace(",", "").isdigit()]
+    assert len(found) == 1, [i.property("text") for i in found]
+    return found[0]
+
+
 def test_large_numbers_are_whole_in_card_table_and_matrix(tmp_path):
     controller = big_controller(tmp_path)
     controller.add_visual("card", "k", 20, 20, 130, 110)
@@ -173,7 +181,7 @@ def test_large_numbers_are_whole_in_card_table_and_matrix(tmp_path):
         win.settle(1.5)
         total = f"{sum(r[3] for r in BIG):,}"
         shown = texts(win)
-        card = win.find("cardValue_k")
+        card = card_value_text(win, "k")
         assert card.property("text").replace(",", "") == str(sum(r[3] for r in BIG)) and not card.property("truncated")
         numbers = [i for i in shown if str(i.property("text")).replace(",", "").isdigit() and len(str(i.property("text"))) > 6]
         assert any(str(i.property("text")) == total for i in numbers), [i.property("text") for i in numbers]
@@ -183,7 +191,7 @@ def test_large_numbers_are_whole_in_card_table_and_matrix(tmp_path):
         controller._refresh_report()
         controller.stateChanged.emit()
         win.settle(1.0)
-        card = win.find("cardValue_k")
+        card = card_value_text(win, "k")
         assert card.property("truncated") and card.property("fontInfo") is not None
         win.hover(win.point(card), 1.0)
         png(win, "large_number_tooltip")
