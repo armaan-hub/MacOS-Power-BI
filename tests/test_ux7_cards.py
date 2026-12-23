@@ -427,3 +427,90 @@ def test_c_the_aggregation_choice_of_a_field_survives_the_switch_and_applies_to_
     controller.set_visual_type("Card", "multiRowCard")
     title = next(v["title"] for v in controller._active_page()["visuals"] if v["type"] == "multiRowCard")
     assert _rows(controller, title) == [("", [("Sales", _text(_sum(3))), ("Units", f"{mean_units:,.2f}")])]
+
+
+# ---- UX13.1 (OI-078): a blank region row, a DAX measure per row, several text fields, scroll then resize ---------------------------------
+def test_a_a_blank_region_is_one_extra_row_with_its_own_sums(tmp_path: Path) -> None:
+    rows = [*ROWS, ("", "A", 2, 4), ("", "B", 1, 6)]
+    controller = _controller(tmp_path, rows)
+    _visual(controller, "multiRowCard", "mrc", ["Region", "Sales", "Units"])
+    got = _rows(controller, "mrc")
+    assert len(got) == len(REGIONS) + 1
+    named = {title: cells for title, cells in got if title in REGIONS}
+    assert named == {g: [("Sales", _text(_sum(3, lambda r, g=g: r[0] == g))), ("Units", _text(_sum(2, lambda r, g=g: r[0] == g)))] for g in REGIONS}
+    (blank,) = [(title, cells) for title, cells in got if title not in REGIONS]
+    assert blank[0] != "" and blank[1] == [("Sales", _text(4 + 6)), ("Units", _text(2 + 1))]  # plain Python on the two blank-region rows
+    # NEEDS-PBI-CHECK: the title the blank row carries and where it sits in the list are not asserted (the app says "(Blank)", last)
+
+
+def test_a_a_measure_alone_gives_one_row_with_the_measure_total(tmp_path: Path) -> None:
+    from analytics_studio.controller import _visual_measure_binding
+
+    controller = _controller(tmp_path)
+    assert controller.create_measure("Total Sales", "SUM(sales[Sales])")
+    _visual(controller, "multiRowCard", "mrc", [_visual_measure_binding("Total Sales")])
+    assert _rows(controller, "mrc") == [("", [("Total Sales", _text(_sum(3)))])]
+
+
+@pytest.mark.xfail(strict=True, reason="OI-241: the Fields well of a Multi-row card takes a DAX measure only alone, so no measure can be shown per Region row")
+def test_a_a_dax_measure_gives_one_value_per_row(tmp_path: Path) -> None:
+    from analytics_studio.controller import _visual_measure_binding
+
+    controller = _controller(tmp_path)
+    assert controller.create_measure("Total Sales", "SUM(sales[Sales])")
+    _visual(controller, "multiRowCard", "mrc", ["Region", _visual_measure_binding("Total Sales"), "Units"])
+    want = [(g, [("Total Sales", _text(_sum(3, lambda r, g=g: r[0] == g))), ("Units", _text(_sum(2, lambda r, g=g: r[0] == g)))]) for g in REGIONS]
+    assert _rows(controller, "mrc") == want
+
+
+def test_a_three_text_fields_each_count_the_rows_of_the_first_one(tmp_path: Path) -> None:
+    source = tmp_path / "sales.csv"
+    cities = {"North": "Oslo", "South": "Rome", "East": "Kyiv", "West": "Lima", "Central": "Bern"}
+    source.write_text("Region,Product,City,Units\n" + "".join(f"{r[0]},{r[1]},{cities[r[0]]},{r[2]}\n" for r in ROWS), encoding="utf-8")
+    controller = StudioController(ux6._app(), QSettings(str(tmp_path / "u.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(source, parse_file(source))
+    _visual(controller, "multiRowCard", "mrc", ["Region", "Product", "City", "Units"])
+    got = dict(_rows(controller, "mrc"))
+    assert sorted(got) == REGIONS  # the first text field is the row title
+    for region in REGIONS:
+        count = _text(sum(1 for r in ROWS if r[0] == region))  # plain Python: the rows of the region
+        assert got[region] == [("Product", count), ("City", count), ("Units", _text(_sum(2, lambda r, g=region: r[0] == g)))]
+
+
+def test_ui_a_scroll_then_resize_keeps_the_rows_reachable(tmp_path: Path) -> None:
+    many = [(f"R{i:02d}", "A", 1, i) for i in range(30)]
+    controller = _controller(tmp_path, many)
+    _visual(controller, "multiRowCard", "mrc", ["Region", "Sales"], 20, 20, 300, 200)
+    visual_id = next(v["id"] for v in controller._active_page()["visuals"] if v["title"] == "mrc")
+    from PySide6.QtCore import qInstallMessageHandler
+
+    messages: list[str] = []
+    previous = qInstallMessageHandler(lambda kind, context, text: messages.append(text))
+    win = _Win(controller)
+    try:
+        win.settle(0.6)
+        flick = win.find("multiRowFlick_mrc")
+        assert flick is not None
+        flick.setProperty("contentY", float(flick.property("contentHeight")) - float(flick.property("height")))
+        win.settle(0.4)
+        assert flick.property("contentY") > 0
+        for height in (420, 120, 300):  # taller (everything may fit less), shorter, then in between
+            controller.resize_visual(visual_id, 300, height)
+            win.settle(0.5)
+            flick = win.find("multiRowFlick_mrc")
+            assert flick is not None
+            top, bottom = float(flick.property("contentY")), float(flick.property("contentHeight")) - float(flick.property("height"))
+            assert 0 <= top <= max(0.0, bottom) + 1, (height, top, bottom)  # never scrolled past the end into empty space
+            assert flick.property("height") <= height
+        titles = _texts(win, "multiRowTitle_mrc_")
+        assert titles["multiRowTitle_mrc_0"] == "R00" and titles["multiRowTitle_mrc_29"] == "R29"
+        controller.resize_visual(visual_id, 300, 200)
+        win.settle(0.4)
+        win.find("multiRowFlick_mrc").setProperty("contentY", 0.0)
+        win.settle(0.3)
+        assert win.find("multiRowFlick_mrc").property("contentY") == 0
+        win.shot("multi_row_scroll_resize", "light")
+        assert not [m for m in messages if "TypeError" in m or "ReferenceError" in m or "Binding loop" in m], messages[:3]  # no QML binding error
+    finally:
+        qInstallMessageHandler(previous)
+        win.close()
