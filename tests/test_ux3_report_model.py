@@ -145,6 +145,7 @@ class RealAppTest(unittest.TestCase):
         common.open_csv(driver, source)
         driver.click("name=navigatorLoadButton")
         driver.wait("idle", timeout=30)
+        type(self).loaded = True
 
     def _view(self, name: str) -> None:
         self.driver.click(f"name=workspaceNavigationButton_{name}")
@@ -153,7 +154,10 @@ class RealAppTest(unittest.TestCase):
     def _nodes(self) -> list[dict]:
         return [node for root in self.driver.snapshot(json=True)["tree"] for node in _walk(root)]
 
-    # The tests run in name order on one shared app: test_a loads the data, the others read it.
+    # One app per worker process: test_a loads the data. Under -n a test that reads it can run in a worker that never ran
+    # test_a, so it loads the data itself (OI-231).
+    loaded = False
+
     def test_a_share_and_get_data_not_clipped_at_1280x800(self) -> None:
         self.driver.click("name=ribbonTab_Home")
         self.driver.wait("idle", timeout=10)
@@ -248,6 +252,8 @@ class RealAppTest(unittest.TestCase):
             self.assertEqual(clipped, [], f"{tab}: {clipped}")
 
     def test_c_model_view_no_gap_above_diagram(self) -> None:
+        if not self.loaded:
+            self._load_sales()
         self._view("Model")
         for size in ((1280, 800), (1740, 1100)):
             self.driver.resize(*size)
