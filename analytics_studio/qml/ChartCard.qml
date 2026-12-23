@@ -737,7 +737,7 @@ Rectangle {
         return result
     }
     function highlightedValue(label) {
-        const values = root.highlightSeries || []
+        const values = root.stackRows(root.highlightSeries || [])
         for (let i = 0; i < values.length; ++i) {
             if (String(values[i].label) === String(label))
                 return Number(values[i].value) || 0
@@ -1163,9 +1163,19 @@ Rectangle {
     function noteLegend(text, colour) {  // UX3.4: records one drawn legend item
         root.legendEntries = root.legendEntries.concat([{ text: String(text), colour: String(colour) }])
     }
+    // OI-166: a ribbon or stacked area of one series (a measure, or a value without Legend) has no segments: each row is its
+    // own one segment, so it draws as a stack of one.
+    function stackRows(rows) {
+        if (["ribbon", "stackedArea", "area100"].indexOf(root.chartType) < 0 || !rows.length || rows[0].segments)
+            return rows
+        return rows.map(function(row) {
+            return Object.assign({}, row, { segments: [Object.assign({}, row, { label: "" })] })
+        })
+    }
+
     function drawStackLegend(ctx, canvasWidth, values, padLeft) {
         const segments = values.length ? (values[0].segments || []) : []
-        if (!root.showLegend || !segments.length)
+        if (!root.showLegend || !segments.length || (segments.length === 1 && segments[0].label === ""))
             return
         ctx.font = "10px sans-serif"
         ctx.textAlign = "left"
@@ -1310,7 +1320,7 @@ Rectangle {
         return tiles
     }
     function highlightedSegmentValue(category, segmentLabel) {
-        const values = root.highlightSeries || []
+        const values = root.stackRows(root.highlightSeries || [])
         for (let i = 0; i < values.length; ++i) {
             if (String(values[i].label) !== String(category))
                 continue
@@ -2579,7 +2589,7 @@ Rectangle {
                     }
                     ctx.restore()
                 }
-                const values = root.series || []
+                const values = root.stackRows(root.series || [])
                 const lineValues = root.lineSeries || []
                 const highlightScatterPoints = root.highlightScatterPoints || []
                 const hasScatterHighlights = root.chartType === "scatter" && highlightScatterPoints.length > 0

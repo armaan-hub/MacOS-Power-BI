@@ -59,8 +59,9 @@ def paint(folder: Path, chart_type: str, series: list[dict]):
     ("column", FLAT, 3),
     ("line", FLAT, 5),  # three points and two line pieces
     ("pie", FLAT, 3),
-    ("ribbon", FLAT, 0),  # the S09 shape: values with no legend segments paint no ribbon (OI-166)
-    ("stackedArea", FLAT, 0),
+    ("ribbon", FLAT, 5),  # the S09 shape: one series is one segment per category (3 columns, 2 ribbons; OI-166)
+    ("stackedArea", FLAT, 1),
+    ("area100", FLAT, 1),
     ("column", [point("A", 0), point("B", 0)], 0),
 ])
 def test_mark_counts(chart_type, series, marks):
