@@ -6815,6 +6815,19 @@ class StudioController(QObject):
         return len(names) >= 2 and all(names) and not fields.get("Legend") \
             and self._draws_every_measure(str(visual.get("type")), bool(fields.get("X-axis")))
 
+    def _drill_position_is_empty(self, visual: dict[str, Any]) -> bool:
+        """OI-028: a saved drillPath naming a member that no row of the table has (the chart would be empty without a word).
+        Filters are not counted: a member they hide is an ordinary empty chart."""
+        if not any(member is not None for member in visual.get("drillPath") or []) or self._store_tables_loaded():
+            return False
+        table_id = str(visual.get("table_id") or self._active_model_table_id())
+        table = next((item for item in self._measure_table_context() if str(item["id"]) == table_id), None)
+        found = None if table is None else self._drill_levels(visual, table.get("rows", []))
+        if found is None or not table["rows"]:
+            return False
+        grouped = drill.group_rows(table["rows"], found[0], drill.state_of(visual, *found), _iso_day, _report_cell_text, cell_key)
+        return grouped is not None and not grouped[0]
+
     @Slot(str, result=str)
     def visualNotice(self, visual_name: str) -> str:  # noqa: N802
         """UX7.2 B (E11): a line shown on the card next to the data, never a refusal. A chart of a large (store) table draws one
@@ -6824,6 +6837,8 @@ class StudioController(QObject):
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == visual_name
         ), None)
+        if visual is not None and self._drill_position_is_empty(visual):
+            return "The saved drill position matches no data. Use Drill up."
         if visual is not None and visual.get("type") not in {"table", "matrix", "card", "multiRowCard"}:
             fields = visual.get("fields", {})
             for well in ("Y-axis", "Column Y-axis", "Line Y-axis"):
