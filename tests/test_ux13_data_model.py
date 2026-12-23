@@ -187,3 +187,38 @@ def test_formula_bar_shows_the_custom_column_formula(formula, output_type):
     assert len(dialog._steps) == 2, dialog.formula_bar.placeholderText()
     assert formula in dialog.formula_bar.text() and "Table.AddColumn" in dialog.formula_bar.text(), dialog.formula_bar.placeholderText()
     png(dialog, f"oi160_{output_type}")
+
+
+# OI-161: a click on the header of a column cut at the edge brings its arrow button into view
+def test_click_on_a_cut_column_header_shows_its_arrow_button(tmp_path):
+    from PySide6.QtCore import QPoint
+
+    from analytics_studio.file_import import ImportCandidate
+    from analytics_studio.local_table_dialogs import TransformDataDialog
+
+    ux6._app()
+    names = [f"Column{i}" for i in range(12)]
+    dialog = TransformDataDialog(ImportCandidate("inline", names, [{n: "1" for n in names}], {}, [], column_types={n: "text" for n in names}))
+    dialog.resize(1100, 700)
+    dialog.show()
+    QTest.qWait(150)
+    header = dialog.preview_header
+    width = header.viewport().width()
+    cut = next(i for i in range(12) if header.sectionViewportPosition(i) + header.sectionSize(i) > width)
+
+    def buttons():
+        return {b.property("logicalIndex") for b in header._filter_buttons if b.isVisible()}
+
+    def click_header():
+        QTest.mouseClick(header.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(header.sectionViewportPosition(cut) + 10, header.height() - 5))
+        QTest.qWait(600)
+
+    assert header.sectionViewportPosition(cut) < width - 20 and cut not in buttons()
+    click_header()
+    assert cut in buttons()
+    dialog.preview.horizontalScrollBar().setValue(0)  # the column stays selected, cut at the edge again
+    QTest.qWait(100)
+    assert cut not in buttons()
+    click_header()
+    assert cut in buttons()
+    png(dialog, "oi161_column_scrolled_into_view")

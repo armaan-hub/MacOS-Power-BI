@@ -1145,6 +1145,30 @@ class _PowerQueryProfileHeader(QHeaderView):
                     event.accept()
                     return
         super().mousePressEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._scroll_section_into_view(event.position().toPoint())
+
+    def _scroll_section_into_view(self, pos: QPoint) -> None:
+        """OI-161: a column cut at the edge has no arrow button; a click on its header brings it (and the button) into view."""
+        logical_index = self.logicalIndexAt(pos)
+        view = self.parent()
+        if not 0 <= logical_index < self.count() or not isinstance(view, QTableView):
+            return
+        left = self.sectionViewportPosition(logical_index)
+        if (left >= 0 and left + self.sectionSize(logical_index) <= self.viewport().width()) or self.cursor().shape() == Qt.CursorShape.SplitHCursor:
+            return
+        bar = view.horizontalScrollBar()
+        if view.horizontalScrollMode() == QAbstractItemView.ScrollMode.ScrollPerItem:
+            # per item: the value is the first column shown; step until this column's right edge is in view
+            while bar.value() < bar.maximum() and self.sectionViewportPosition(logical_index) > 0 and (
+                self.sectionViewportPosition(logical_index) + self.sectionSize(logical_index) > self.viewport().width()
+            ):
+                bar.setValue(bar.value() + 1)
+            if self.sectionViewportPosition(logical_index) < 0:
+                bar.setValue(self.visualIndex(logical_index))
+        else:
+            right = left + self.sectionSize(logical_index) - self.viewport().width()
+            bar.setValue(bar.value() + (left if left < 0 else min(right, left)))
 
     def event(self, event: QEvent) -> bool:
         if event.type() == QEvent.Type.MouseButtonPress and isinstance(event, QMouseEvent):
