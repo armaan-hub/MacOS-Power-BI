@@ -1621,3 +1621,7 @@ No app change; check list UX11_USER_CHECKLIST.md outside the repo; OI-213 added.
 ## 13.287 UX12.1 timing harness and honest mark check (2026-12-23, iteration 597)
 Tools and driver only: busy_s, tools/large_timing.py, ChartCard lastMarkCount; large-11 7/11 (test-tool fixes D83, D86, D93), core-58 58/58. Task check: fast.
 Next (UX12.2): repeated worker queries per click, waterfall Breakdown (423 SQL), table and matrix add.
+
+## 13.288 UX12.2 a report change touches only what changed (2026-12-23, iteration 598)
+Refresh keeps store answers whose key is unchanged and remembers the last 32 by key; matrix add 13 -> 1 requests, Format switch 6 -> 0. Task check: fast.
+Left: filter-click queries (OI-217), Table LIMIT (OI-182), 1,000,000-row load (OI-216).
