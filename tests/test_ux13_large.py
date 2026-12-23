@@ -60,3 +60,83 @@ def test_a_drilled_chart_is_filtered_to_the_drilled_member(pair, vtype, value):
 
 def drilled(c):
     return c.visualDrillState("v")["level"] == 1
+
+
+# OI-218: Undo and Redo leave the slicer list of a large table filled
+def items(c):
+    return [str(item.get("label", item.get("value"))) if isinstance(item, dict) else str(item) for item in c.slicerItems("s", "")]
+
+
+def change_pick(c):
+    c.toggle_cross_filter("s", "East")
+
+
+def change_visual(c):
+    c.add_visual("column", "added", 20, 300, 300, 200)
+
+
+def change_filter(c):
+    c.selectVisual("")
+    c.add_page_filter("Region") if hasattr(c, "add_page_filter") else None
+
+
+@pytest.mark.parametrize("change", [change_pick, change_visual])
+def test_the_slicer_list_survives_undo_and_redo(pair, change):
+    app, memory, store = pair
+    seen = []
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, "slicer", [("Fields", "Region")], title="s")
+        first = sweep.settle(app, controller, items)
+        assert first
+        controller._reset_report_history()  # adding the slicer is not the step that is undone
+        change(controller)
+        sweep.settle(app, controller, items)
+        controller._record_report_step()
+        if change is change_pick:  # a pick is not a step: a rename is one
+            controller.add_visual("card", "k", 500, 20, 200, 100)
+            controller._record_report_step()
+        for step in (controller.undo, controller.redo, controller.undo):
+            assert step()
+            seen.append(sweep.settle(app, controller, items))
+            assert seen[-1] == first
+
+
+# OI-218: the table's "Undo last step" cancels the running requests after its refresh; they are asked again
+def test_the_slicer_list_comes_back_after_undoing_a_table_step(pair, tmp_path):
+    from tests.test_controller_store_remove_column import make_controller, remove
+
+    app = pair[0]
+    controller, source_id = make_controller(tmp_path)
+    try:
+        controller._store_async = True
+        sweep.add(controller, "slicer", [("Fields", "region")], title="s")
+        want = sweep.settle(app, controller, items)
+        assert want == ["R0", "R1", "R2"]
+        controller.stateChanged.connect(lambda: items(controller))  # the window reads the list at every change
+        assert remove(controller, source_id, "qty"), controller.statusMessage
+        assert sweep.settle(app, controller, items) == want
+        controller._store_answers.clear()  # an answer not remembered: the list has to be asked again
+        assert controller.undoLastStoreStep(source_id), controller.statusMessage
+        assert sweep.settle(app, controller, items) == want
+    finally:
+        controller._close_project_store()
+
+
+# OI-218: what the old window run most likely saw: its Undo took back the slicer's field, on a small table too
+def test_undoing_the_slicer_field_empties_it_and_redo_fills_it_again(pair):
+    app, memory, store = pair
+    for controller in (memory, store):
+        sweep.reset(controller)
+        controller.add_visual("slicer", "s", 20, 20, 200, 300)
+        controller._reset_report_history()
+        controller.selectVisual("s")
+        controller.add_field_to_well("Fields", "Region")
+        first = sweep.settle(app, controller, items)
+        assert first
+        controller._record_report_step()
+        assert controller.undo()
+        assert sweep.settle(app, controller, items) == []
+        assert not next(v for v in controller._active_page()["visuals"] if v["title"] == "s").get("fields", {}).get("Fields")
+        assert controller.redo()
+        assert sweep.settle(app, controller, items) == first
