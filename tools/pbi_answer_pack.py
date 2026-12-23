@@ -347,6 +347,9 @@ in
     "OI-228": _ui("sales.csv", [_load("sales.csv"), "A scatter chart (Region as Values, Sum of Amount on X and Y), a map, and a column chart with Channel as Small multiples.",
                                 "For each: visual header, More options, Show as a table."],
                   "The column headers and their order, and how the rows are ordered, for each of the three.", "analytics_studio/controller.py _visual_table_columns; tests/test_ux12_store_refusals.py."),
+    "OI-260": _ui("sales.csv", [_load("sales.csv"), "Scatter chart: X Sum of Qty, Y Sum of Amount, Values Region. Drag Product (text) into Size.",
+                              "Map: Location Region. Drag Product into Bubble size."],
+                  "What Size becomes (Count, Count (Distinct), or refused, with the wording).", "analytics_studio/controller.py _store_points_spec, visualScatterData."),
     # ---- OPEN rows that carry the tag
     "OI-046": _ui("text_types.csv", [PQ.format("text_types.csv"), "Select When (type Date): Add Column > Date > Age."], "Cells, type, column name, step name and formula (note today's date).",
                   "Transform > Date: Age (not built)."),
