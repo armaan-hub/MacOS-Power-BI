@@ -3562,7 +3562,7 @@ Rectangle {
                             ctx.fillRect(x, top, barW, height)
                             root.noteMark(barW, height)
                         }
-                        root.markPickedRect(ctx, values[i].label, x, top, barW, height)
+                        if (!isTotal) root.markPickedRect(ctx, values[i].label, x, top, barW, height)
                         const highlighted = isTotal ? null : root.highlightedValue(values[i].label)
                         if (highlighted !== null) {
                             const highlightedEnd = model.starts[i] + highlighted

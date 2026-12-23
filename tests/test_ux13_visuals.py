@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import store_sweep as sweep  # noqa: E402
 import test_ux8_tooltip_pages as ux85  # noqa: E402
-from PySide6.QtCore import QPointF, QSettings  # noqa: E402
+from PySide6.QtCore import QPointF, QSettings, qInstallMessageHandler  # noqa: E402
 
 PNG_DIR = Path(os.environ.get("UX13_3_PNG_DIR") or ROOT.parent / "ux13_shots" / "ux13_3_png")
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -254,6 +254,8 @@ def test_the_picked_item_is_marked(tmp_path, case):
     well = {"multiples": "Small multiples", "legend": "Column legend" if combo else "Legend", "breakdown": "Breakdown"}.get(extra)
     if well:
         controller.add_field_to_well(well, "Product")
+    said: list[str] = []
+    before = qInstallMessageHandler(lambda _kind, _context, message: said.append(message))
     win = ux85._Win(controller)
     try:
         win.settle(1.0)
@@ -274,5 +276,7 @@ def test_the_picked_item_is_marked(tmp_path, case):
         controller.toggle_cross_filter("v", "North")
         win.settle(1.0)
         assert not marks(), marks()
+        assert not [m for m in said if "Error" in m], said  # a paint that stops half way leaves a QML error
     finally:
         win.close()
+        qInstallMessageHandler(before)
