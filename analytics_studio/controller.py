@@ -9316,7 +9316,9 @@ class StudioController(QObject):
             and len(visual.get("fields", {}).get("Fields", [])) == 1
         ):
             return {**self._store_card_data(visual, visual_name)}
-        if self._store_rows is None and self._store_tables_loaded():
+        if (self._store_rows is None and self._store_tables_loaded()
+                and not (visual is not None and visual.get("type") == "card" and not visual.get("fields", {}).get("Fields"))):
+            # OI-244: an empty card reads no rows, so it shows the same prompt on a large table (below)
             empty = {"label": "", "value": "", "aggregation": "", "highlight_value": "", "has_highlights": False}
             if several and self._store_s1():
                 data = self._on_store_rows(visual_name, lambda: self.visualCardData(visual_name), None)
