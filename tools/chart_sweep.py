@@ -2121,8 +2121,14 @@ def ui_case(d, case: Case, r: Report, folder: Path, enabled: set[str], common, j
         return r.missing("ui_type_button", f"visualTypeButton_{case.type_id} is not offered or is disabled", "the visual is offered in the gallery")
     started = time.time()
     try:
-        for well in ui_build(d, case, common, j06):
+        not_offered = ui_build(d, case, common, j06)
+        for well in not_offered:
             r.missing("ui_wells", f"no drop target {well_locator(well)} in the {case.type_id} Build pane", f"Power BI offers the {well} well")
+        own = LEGEND_WELL_OF.get(case.type_id)  # UX13.1 (OI-131): a type's own well (Breakdown on a waterfall) gets its own PASS row, not silence
+        for well, name in case.binds:
+            if own and well == own and well not in not_offered:
+                r.add("ui_wells", "PASS", f"the {well} drop target is in the {case.type_id} Build pane and {name} was dropped into it",
+                      f"Power BI offers the {PBI_LEGEND_WELL.get(case.type_id, well)} well ({DOCS})")
         card = j06.card_name(d)
         if card is None:
             return r.add("ui_not_empty", "GAP", "no card on the page after the drops", f"the visual is drawn ({DOCS})")
