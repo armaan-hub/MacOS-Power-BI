@@ -1323,11 +1323,34 @@ def _filter_value(value: Any) -> tuple[str, str]:
     return "plain", decoded[1]
 
 
-_CELL_BEYOND = Decimal("1e19")  # a filter value this large is refused; a cell this large compares by its sign
+_CELL_BEYOND = Decimal("1e19")  # the store's decimal is not used for a filter value this large: see _exact_compare
+_NUMBER_TEXT = r"^([+-]?)([0-9]*)(?:\.([0-9]*))?(?:[eE]([+-]?[0-9]{1,9}))?$"
 _DECIMAL_TOP = "9" * 20 + "." + "9" * 18
 _ROW_SYMBOLS = {**_NUMBER_OPERATORS, "not_equals": "<>"}
 _ROW_TEXT_OPERATORS = ("contains", "does_not_contain", "begins_with", "does_not_begin_with", "ends_with",
                        "does_not_end_with")
+
+
+def _exact_compare(cell: str, value: Decimal) -> str:
+    """SQL giving -1, 0 or 1 as the number written in `cell` is below, equal to or above `value`, exactly and at any
+    size; NULL for a blank cell or text that is no number. Both sides become (sign, power of ten, digits)."""
+    sign, digits, exponent = value.as_tuple()
+    text = "".join(map(str, digits)).lstrip("0")
+    want_sign = 0 if not text else -1 if sign else 1
+    want_power, want_digits = len(text) + exponent, text.rstrip("0")
+    part = f"regexp_extract(trim({cell}), '{_NUMBER_TEXT}', ['s', 'i', 'f', 'e'])"
+    every = f"({part}.i || {part}.f)"
+    significant = f"ltrim({every}, '0')"
+    power = (f"(length({part}.i) - (length({every}) - length({significant})) "
+             f"+ COALESCE(TRY_CAST({part}.e AS BIGINT), 0))")
+    mine = f"rtrim({significant}, '0')"
+    signum = f"(CASE WHEN {significant} = '' THEN 0 WHEN {part}.s = '-' THEN -1 ELSE 1 END)"
+    return (
+        f"CASE WHEN {every} IS NULL OR {every} = '' THEN NULL "
+        f"WHEN {signum} <> {want_sign} THEN sign({signum} - ({want_sign})) WHEN {want_sign} = 0 THEN 0 "
+        f"WHEN {power} <> {want_power} THEN sign({power} - ({want_power})) * {want_sign} "
+        f"WHEN {mine} > '{want_digits}' THEN {want_sign} WHEN {mine} < '{want_digits}' THEN -({want_sign}) ELSE 0 END"
+    )
 
 
 def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str | None:
@@ -1347,6 +1370,8 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
         return None
     literals: list[str] = []
     blanks: list[str] = []
+    values: list[Decimal] = []
+    beyond = False  # a value the store's decimal cannot hold: every value of this clause compares by its text
     for item in raw:
         kind, text = _filter_value(item)
         if kind == "bad" or (column_type == "text" and _decode_value(item)[0] in ("number", "other")):
@@ -1358,10 +1383,14 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
         if number:
             try:
                 value = Decimal(text.strip())
-                literal = pq_plan._decimal_literal(value) if value.is_finite() and abs(value) < _CELL_BEYOND else None
             except Exception:
-                literal = None
-            literal = None if literal is None else f"CAST('{literal}' AS DECIMAL(38,18))"
+                return None
+            if not value.is_finite():
+                return None
+            values.append(value)
+            literal = pq_plan._decimal_literal(value) if abs(value) < _CELL_BEYOND else None
+            beyond = beyond or literal is None
+            literal = f"CAST('{literal}' AS DECIMAL(38,18))"
         elif column_type == "date":
             try:
                 literal = f"DATE '{date.fromisoformat(text).isoformat()}'"
@@ -1372,6 +1401,17 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
         if literal is None:
             return None
         literals.append(literal)
+    if beyond:
+        if multi or operator == "equals":
+            parts = blanks + [f"{_exact_compare(cell, v)} = 0" for v in values]
+            chosen = f"COALESCE({' OR '.join(parts)}, FALSE)"
+            return f"NOT {chosen}" if operator == "is_none_of" else chosen
+        if operator == "not_equals" and blanks:
+            return f"NOT COALESCE({blanks[0]}, FALSE)"
+        symbol = _ROW_SYMBOLS.get(operator)
+        if blanks or len(values) != 1 or symbol is None:
+            return None
+        return f"COALESCE(({_exact_compare(cell, values[0])}) {symbol} 0, FALSE)"
     if number:
         # OI-207: a cell of 1e19 or more (DECIMAL(38,18) ends below 1e20) lies beyond every value a filter can name here,
         # so only its sign matters: it stands as the largest (or smallest) value instead of being dropped as NULL.

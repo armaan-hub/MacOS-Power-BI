@@ -224,3 +224,54 @@ def test_small_multiples_on_a_number_column(pair, value):
         assert len(shown) == min(9, len({r[COL["Lat"]] for r in DATA}))
         assert {(float(p), r): v for (p, r), v in seen.items()} == pytest.approx(
             {(float(p), r): v for (p, r), v in by_panel.items() if float(p) in {float(s) for s in shown}})
+
+
+# a filter VALUE of 1e19 or more (or with more digits than the store's decimal) is compared exactly, not refused
+BIG_CELLS = HUGE + ["1e19", "10000000000000000000", "9999999999999999999.999999999999999999999", "-5e30", "+5E+30",
+                    "0005e30", "5.000e30", "0.0", "-0", "1e400", "-1e400", ".5e31", None]
+BIG_VALUES = ["1e19", "1e20", "-1e20", "5e30", "-5e30", "100000000000000000000.5", "1e400", "2.0000000000000000000001"]
+
+
+@pytest.mark.parametrize("operator", [
+    "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal", "equals", "not_equals",
+    "is_any_of", "is_none_of",
+])
+def test_a_huge_filter_value_keeps_the_rows_the_memory_filter_keeps(operator):
+    import duckdb
+
+    from analytics_studio import controller as memory_rules
+    from analytics_studio.store import dax_route
+
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t (a VARCHAR, i INT)")
+    con.executemany("INSERT INTO t VALUES (?, ?)", [[cell, i] for i, cell in enumerate(BIG_CELLS)])
+    for value in BIG_VALUES:
+        clause = {"operator": operator, "value": value}
+        if operator in ("is_any_of", "is_none_of"):
+            clause = {"operator": operator, "values": [value, "2"]}
+        sql = dax_route._row_clause("a", "decimal_number", clause)
+        assert sql is not None, value
+        compiled = memory_rules._compile_report_filter({"clauses": [clause], "logic": "and"}, "decimal_number", None, None)
+        want = [i for i, cell in enumerate(BIG_CELLS)
+                if memory_rules._report_filter_matches(cell, compiled, "decimal_number")]
+        got = [i for i, in con.execute(f"SELECT i FROM t WHERE {sql} ORDER BY i").fetchall()]
+        assert got == want, (value, sql)
+
+
+@pytest.mark.parametrize("column", ["Amount", "Qty"])
+@pytest.mark.parametrize("operator,value", [("less_than", "1e19"), ("greater_than", "-1e20"), ("greater_than", "1e19")])
+def test_a_page_filter_with_a_huge_value_on_both_tables(pair, column, operator, value):
+    app, memory, store = pair
+    keep = (lambda r: r[COL[column]] not in (None, "")) if operator == "less_than" or value.startswith("-") else (
+        lambda r: False)
+    want = totals(lambda r: r[COL["Region"]], keep=keep)
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, "column", [("X-axis", "Region"), ("Y-axis", "Amount")])
+        controller._active_page()["filters"] = [{
+            "table_id": controller._active_model_table_id(), "column": column, "logic": "and",
+            "clauses": [{"operator": operator, "value": value}],
+        }]
+        controller._report_filter_context_cache.clear()
+        controller._refresh_report()
+        assert sweep.settle(app, controller, series) == pytest.approx(want), controller.statusMessage
