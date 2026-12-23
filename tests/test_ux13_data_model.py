@@ -454,3 +454,18 @@ def test_menu_bar_text_size_and_data_view_chevrons(tmp_path):
         win.window.grabWindow().save(str(PNG_DIR / "oi002_data_view_chevrons.png"))
     finally:
         win.close()
+
+
+# old project: a relationship and a Custom Column, written by the fix37 code before UX13.4
+def test_old_project_with_a_relationship_and_a_custom_column_opens_the_same(tmp_path):
+    import shutil
+
+    for name in ("ux134_project.npa", "ux134_sales.csv", "ux134_customers.csv"):
+        shutil.copy(ROOT / "tests" / "fixtures" / name, tmp_path / name)
+    controller = StudioController(ux6._app(), QSettings(str(tmp_path / "o.ini"), QSettings.Format.IniFormat))
+    assert controller.open_project_path(tmp_path / "ux134_project.npa"), controller.statusMessage
+    relationships = controller._project["model"]["relationships"]
+    assert [(r["from_column"], r["is_active"], r["cardinality"]) for r in relationships] == [("CustomerID", True, "many_to_one")]
+    sales = next(t for t in controller._table_catalog if t["name"] == "ux134_sales")
+    rows = controller._loaded_candidates[sales["sourceId"]].rows
+    assert [float(r["Twice"]) for r in rows] == [10.0, 14.0, 6.0]  # 2 x (5, 7, 3)

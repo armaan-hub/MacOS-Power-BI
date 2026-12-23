@@ -1,0 +1,115 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 95,
+  "project_id": "9027e752-edad-4317-ad25-7b43b3ee11e6",
+  "name": "ux134_project",
+  "created_at": "2026-12-23T16:04:40Z",
+  "modified_at": "2026-12-23T16:04:40Z",
+  "active_view": "Report",
+  "active_source_id": "d76d6fc8-379d-46f0-b66f-3ae96369edc0",
+  "data_sources": [
+    {
+      "id": "985d0b4c-1410-44be-9086-0e4433e14fb7",
+      "name": "ux134_customers.csv",
+      "kind": "csv",
+      "path": "ux134_customers.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": []
+    },
+    {
+      "id": "d76d6fc8-379d-46f0-b66f-3ae96369edc0",
+      "name": "ux134_sales.csv",
+      "kind": "csv",
+      "path": "ux134_sales.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": [
+        {
+          "op": "add_custom_column",
+          "name": "Twice",
+          "expression": "[Amount] * 2",
+          "output_type": "decimal_number"
+        }
+      ]
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "f3fdd1bf-4502-4cdb-9fd4-0088eac34c74",
+        "name": "Overview",
+        "visuals": [],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "f3fdd1bf-4502-4cdb-9fd4-0088eac34c74",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "985d0b4c-1410-44be-9086-0e4433e14fb7",
+        "name": "ux134_customers",
+        "source_id": "985d0b4c-1410-44be-9086-0e4433e14fb7",
+        "column_types": {
+          "CustomerID": "text",
+          "Segment": "text"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      },
+      {
+        "id": "d76d6fc8-379d-46f0-b66f-3ae96369edc0",
+        "name": "ux134_sales",
+        "source_id": "d76d6fc8-379d-46f0-b66f-3ae96369edc0",
+        "column_types": {
+          "CustomerID": "text",
+          "Amount": "whole_number"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [
+      {
+        "relationship_version": 1,
+        "id": "r1",
+        "from": "ux134_sales[CustomerID]",
+        "to": "ux134_customers[CustomerID]",
+        "from_table_id": "d76d6fc8-379d-46f0-b66f-3ae96369edc0",
+        "from_column": "CustomerID",
+        "to_table_id": "985d0b4c-1410-44be-9086-0e4433e14fb7",
+        "to_column": "CustomerID",
+        "cardinality": "many_to_one",
+        "cross_filter_direction": "single",
+        "is_active": true
+      }
+    ],
+    "measures": []
+  }
+}
