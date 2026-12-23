@@ -4103,7 +4103,7 @@ class StudioController(QObject):
             else:
                 groups_of = [field for field in names if types.get(field) not in _NUMERIC_MODEL_COLUMN_TYPES]
             value_names = [field for field in names if field not in groups_of]
-            keep = 51
+            keep = sys.maxsize if visual_name in self._visual_table_sort else 51  # OI-068: a sort needs every row
             if groups_of:
                 grains.append(())
         elif vtype == "gauge":
@@ -8114,7 +8114,7 @@ class StudioController(QObject):
             group_values.setdefault(key, value)
 
         rows: list[dict[str, object]] = []
-        for key in list(grouped_rows)[:50]:
+        for key in list(grouped_rows)[:self._table_row_limit(visual)]:
             measure_values: dict[str, Any] = {}
             for measure_name in dict.fromkeys(plan_measures):
                 try:
@@ -8483,13 +8483,19 @@ class StudioController(QObject):
                 return {**data, "error": message}
         return data
 
+    def _table_row_limit(self, visual: dict[str, Any]) -> int | None:
+        """The rows a table builds: the 50 it shows, or every row when a header click sorts them (OI-068)."""
+        return None if str(visual.get("title", "")) in self._visual_table_sort else 50
+
     def _apply_table_sort(self, visual_name: str, data: dict[str, object]) -> None:
         """UX7.5: order the rows of a table visual by the column its header click chose (view state, not saved). A column whose
         non-blank cells are all numbers sorts by the numbers, any other column by its text (case ignored); blank cells come
-        last in both directions, equal cells keep their order. Only the rows the table shows are ordered."""
+        last in both directions, equal cells keep their order. Every row is ordered, then the first 50 are shown (OI-068)."""
         sort = self._visual_table_sort.get(visual_name)
         rows, columns = data.get("rows"), data.get("columns")
         if not sort or not isinstance(rows, list) or not isinstance(columns, list) or sort[0] not in columns or not rows:
+            if sort and isinstance(rows, list):
+                data["rows"] = rows[:50]
             return
         column, direction = sort
         index = columns.index(column)
@@ -8509,7 +8515,7 @@ class StudioController(QObject):
             key=(lambda row: number_of(row)) if numeric else (lambda row: (text_of(row).casefold(), text_of(row))),
             reverse=direction == "desc",
         )
-        data["rows"] = filled + blank
+        data["rows"] = (filled + blank)[:50]
         data["sort_column"], data["sort_direction"] = column, direction
 
     @Slot(str, str)
@@ -8642,7 +8648,7 @@ class StudioController(QObject):
                     if number is not None:
                         group["sums"][column].append(number)
             rows = []
-            for group in list(row_groups.values())[:50]:
+            for group in list(row_groups.values())[:self._table_row_limit(visual)]:
                 shown: dict[str, Any] = {}
                 for column in bindings:
                     if column in numeric_columns:
@@ -8676,7 +8682,7 @@ class StudioController(QObject):
 
         rows: list[dict[str, object]] = []
         binding_of_column = dict(zip(bindings, field_bindings))
-        for key in group_keys[:50]:
+        for key in group_keys[:self._table_row_limit(visual)]:
             group_filters = dict(zip(dimension_columns, group_values[key], strict=True))
             row_values: list[str] = []
             row_raw: list[float | None] = []  # UX4.7: the numbers behind the text, for conditional formats

@@ -366,3 +366,26 @@ def test_small_multiples_legend_and_ticks(tmp_path):
         png(win, "small_multiples")
     finally:
         win.close()
+
+
+# OI-068: a sort by header click orders ALL rows, not the 50 shown
+def test_a_table_header_sort_orders_every_row(tmp_path):
+    app, memory, store = sweep.build_controllers(tmp_path, sweep.rows())
+    try:
+        want = defaultdict(float)
+        for row in sweep.rows():
+            want[row[sweep.HEADERS.index("Date")]] += float(row[sweep.HEADERS.index("Qty")] or 0)
+        assert len(want) > 50
+        for controller in (memory, store):
+            sweep.reset(controller)
+            sweep.add(controller, "table", [("Fields", "Date"), ("Fields", "Qty")])
+            read = lambda c: c.visualTableData("v")
+            assert len(sweep.settle(app, controller, read)["rows"]) == 50
+            controller.toggleVisualTableSort("v", "Qty")
+            controller.toggleVisualTableSort("v", "Qty")  # descending
+            data = sweep.settle(app, controller, read)
+            got = [float(r["values"][1].replace(",", "")) for r in data["rows"]]
+            assert got == sorted(want.values(), reverse=True)[:50], (controller.statusMessage, got[:5])
+            assert data["total_rows"] == len(want)
+    finally:
+        store._close_project_store()
