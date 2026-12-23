@@ -222,3 +222,16 @@ def test_top_n_on_a_field_that_is_not_the_axis(both):
 
     memory, store = drawn(both, rule, sweep.series())
     assert store == memory and store, (both[2].statusMessage, both[2].visualErrorMessage("v"))
+
+
+def test_relative_date_counts_from_the_same_day_as_in_memory(both):
+    """The local day and the UTC day differ for some hours of each night: both paths count from the anchor day."""
+    store = both[2]
+    saved = store._relative_filter_anchor_date
+    store._relative_filter_anchor_date = NOW.date()
+    try:
+        built = store._store_relative_date({"logic": "and", "clauses": [
+            {"operator": "relative_date", "direction": "this", "unit": "days", "count": 1, "include_today": True}]})
+    finally:
+        store._relative_filter_anchor_date = saved
+    assert [c["value"] for c in built["clauses"]] == [NOW.date().isoformat()] * 2

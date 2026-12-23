@@ -3575,9 +3575,9 @@ class StudioController(QObject):
                 filters[index] = {**item, "table_id": table_id, "column": column}
         return filters, ""
 
-    @staticmethod
-    def _store_relative_date(item: dict[str, Any]) -> dict[str, Any]:
-        """UX12.4 (OI-202): a relative date filter of a large table is its first and last day, counted from today as in memory."""
+    def _store_relative_date(self, item: dict[str, Any]) -> dict[str, Any]:
+        """UX12.4 (OI-202): a relative date filter of a large table is its first and last day, counted from the day the
+        in-memory filters count from (the UTC day of the last refresh, not the local day)."""
         clauses = item.get("clauses") or []
         if (item.get("logic", "and") != "and" and len(clauses) > 1) or not any(
                 c.get("operator") == _REPORT_FILTER_RELATIVE_DATE for c in clauses):
@@ -3588,7 +3588,7 @@ class StudioController(QObject):
                 if clause.get("operator") != _REPORT_FILTER_RELATIVE_DATE:
                     built.append(clause)
                     continue
-                start, end = _relative_date_bounds(clause, date.today())
+                start, end = _relative_date_bounds(clause, self._relative_filter_anchor_date)
                 built += [{"operator": "greater_than_or_equal", "value": start.isoformat()},
                           {"operator": "less_than_or_equal", "value": end.isoformat()}]
         except (OverflowError, ValueError, KeyError, TypeError):
