@@ -1655,3 +1655,7 @@ OPEN 81 -> 75 (FIXED 7, re-check 1, NEEDS 1, opened 3); chart slice 533/0/0; sto
 ## 13.297 UX13.4 cleaning, model and window: silent losses, unclear errors, controls out of reach (2026-12-23, iteration 606)
 OPEN 75 -> 63 (FIXED 12, re-check 1, NEEDS 1, opened 2); clean sweep 667/0/0; daily 15/15; sample replay 0 DIFF. Task check: fast + sample.
 Left: OI-030, OI-024, OI-123, OI-164 (b), UI-024, OI-136, OI-138, OI-251, OI-252.
+
+## 13.298 UX13.5 order-dependent tests, sweep tools, all sweeps and journeys (2026-12-23, iteration 607)
+OPEN 63 -> 63 (OI-224 fixed, OI-175 closed by re-check, OI-254 and OI-255 opened); task check: fast.
+Daily 94/94, store 92/4/0/0, clean 667/0/0, charts 3241 PASS / 19 GAP / 0 CRASH; details briefs/UX13_5_compare.md.
