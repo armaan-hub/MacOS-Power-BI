@@ -2733,6 +2733,15 @@ def _refused_on_nan(function: Callable[..., Any]) -> Callable[..., Any]:
     return guarded
 
 
+def _beside_large(method: Callable[..., Any]) -> Callable[..., Any]:
+    """OI-191: run a visual's getter with the large table set aside when the visual uses one small table only."""
+    @functools.wraps(method)
+    def run(self: Any, visual_name: str, *args: Any, **kwargs: Any) -> Any:
+        with self._small_model(visual_name):
+            return method(self, visual_name, *args, **kwargs)
+    return run
+
+
 class StudioController(QObject):
     """Owns application state and exposes deliberate, synchronous QML APIs."""
 
@@ -3268,6 +3277,17 @@ class StudioController(QObject):
             if str(t.get("source_id") or t.get("id")) != str(found[0])
         }
 
+    def _unlinked_table_ids(self) -> set[str]:
+        """Small tables beside the large one that have no relationship to it (OI-193)."""
+        small = self._small_table_ids()
+        if not small:
+            return set()
+        ends = {
+            str(item.get(key, "")) for item in self._project.get("model", {}).get("relationships") or []
+            if isinstance(item, dict) for key in ("from_table_id", "to_table_id")
+        }
+        return small - ends
+
     def _leaked_filter_column(self, filters: list[dict[str, Any]]) -> str:
         """A saved filter that names, as the large table's, a column only the wide copy has (the empty text: none)."""
         found = self._star_fact()
@@ -3334,6 +3354,7 @@ class StudioController(QObject):
         small = self._small_table_ids()
         if not small or visual.get("type") == "slicer":
             return ""
+        unlinked, mixed = self._unlinked_table_ids(), ""
         title, bound = str(visual.get("title", "")), str(visual.get("table_id") or self._active_model_table_id())
         fact_seen, small_seen = False, False
         for well, items in visual.get("fields", {}).items():
@@ -3347,12 +3368,23 @@ class StudioController(QObject):
                     fact_seen = True
                     continue
                 small_seen = True
-                if well in self._STAR_SUMMING_WELLS or (
+                if owner in unlinked:
+                    mixed = next((
+                        str(t.get("name")) for t in self._project.get("model", {}).get("tables", [])
+                        if str(t.get("id") or t.get("source_id")) == owner
+                    ), "a table")
+                if not self._small_only_table(visual) and (well in self._STAR_SUMMING_WELLS or (
                     well == "Fields" and self._model_column_type(owner, column) in _NUMERIC_MODEL_COLUMN_TYPES
-                ):
+                )):
                     return f"{title} adds up a column of a small table, which large tables do not support yet."
+        if mixed and fact_seen:
+            return f"{title} mixes in {mixed}, which is not related to the large table."
         if small_seen and not fact_seen:
-            return f"{title} uses only small tables, which cannot be shown beside a large table yet."
+            if not self._small_only_table(visual):
+                return f"{title} uses only small tables, which cannot be shown beside a large table yet."
+            if self._filtered_by_large_table(visual):
+                return (f"{title} uses only small tables and is filtered by the large table: a filter goes from a small "
+                        "table to the large table only.")
         return ""
 
     def _small_slicer_series(self, visual_name: str) -> list[dict[str, object]] | None:
@@ -3466,6 +3498,8 @@ class StudioController(QObject):
                 modes = [self._visual_interaction_mode(source, item) for item in visuals if item is not source]
                 if "filter" not in modes:
                     continue
+            if self._visual_table_ids(source) <= self._unlinked_table_ids():
+                continue  # a pick in an unrelated table filters nothing on the large one
             binding = self._store_category_binding(source)
             if binding is None:
                 return [], f"A selection in {source_title} cannot be used on a large table yet."
@@ -3473,11 +3507,95 @@ class StudioController(QObject):
                 "table_id": binding[0], "column": binding[1], "logic": "and",
                 "clauses": [{"operator": "is_any_of", "values": [str(value) for value in selected]}],
             })
+        unlinked = self._unlinked_table_ids()
+        filters = [item for item in filters if str(item.get("table_id", "")) not in unlinked]
         for index, item in enumerate(filters):
             table_id, column = self._wide_binding(str(item.get("table_id", "")), str(item.get("column", "")))
             if column != item.get("column") or table_id != item.get("table_id"):
                 filters[index] = {**item, "table_id": table_id, "column": column}
         return filters, ""
+
+    def _fact_table_id(self) -> str:
+        found = self._star_fact()
+        return next((
+            str(t.get("id") or t.get("source_id")) for t in self._project.get("model", {}).get("tables", [])
+            if found is not None and str(t.get("source_id") or t.get("id")) == str(found[0])
+        ), "")
+
+    # ---- OI-191: a visual of one small table beside a large one is computed in memory -----------------------
+    def _small_only_table(self, visual: dict[str, Any]) -> str:
+        """The one small table every field of a non-slicer visual comes from, else empty."""
+        if visual.get("type") == "slicer" or self._star_fact() is None:
+            return ""
+        ids = self._visual_table_ids(visual)
+        return next(iter(ids)) if len(ids) == 1 and ids <= self._small_table_ids() else ""
+
+    def _filtered_by_large_table(self, visual: dict[str, Any]) -> bool:
+        """A filter or a pick that names the large table reaches this visual (a filter goes small to large only)."""
+        page = self._active_page() or {}
+        fact_id, title = self._fact_table_id(), visual.get("title")
+        filters = [
+            *self._project.get("report", {}).get("filters", []), *page.get("filters", []),
+            *(f for f in page.get("visual_filters", []) if f.get("visual_name") == title),
+            *self._drill_through_filters(),
+        ]
+        if any(isinstance(f, dict) and str(f.get("table_id", "")) == fact_id for f in filters):
+            return True
+        return any(
+            selected and source.get("title") == source_title and source_title != title
+            and fact_id in self._visual_table_ids(source)
+            and self._visual_interaction_mode(source, visual) != "none"
+            for source_title, selected in self._cross_filters.items()
+            for source in page.get("visuals", [])
+        )
+
+    @contextlib.contextmanager
+    def _small_model(self, visual_name: str) -> Any:
+        """While the block runs, the large table is not there: the in-memory builders draw a visual of one small table
+        as they always do. Any other visual is left alone (nothing is changed)."""
+        found = self._star_fact()
+        page = self._active_page() if found is not None else None
+        visual = next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == visual_name
+        ), None)
+        table_id = self._small_only_table(visual) if visual is not None else ""
+        if not table_id or self._filtered_by_large_table(visual):
+            yield
+            return
+        project, candidates, fact_id = self._project, self._loaded_candidates, self._fact_table_id()
+        model = project.get("model", {})
+        saved_table = visual.get("table_id")
+        self._project = {**project, "model": {
+            **model,
+            "tables": [t for t in model.get("tables", []) if str(t.get("id") or t.get("source_id")) != fact_id],
+            "relationships": [
+                r for r in model.get("relationships") or []
+                if fact_id not in (str(r.get("from_table_id", "")), str(r.get("to_table_id", "")))
+            ],
+        }}
+        self._loaded_candidates = {k: c for k, c in candidates.items() if k != found[0]}
+        visual["table_id"] = table_id
+        self._report_filter_context_cache.clear()
+        try:
+            yield
+        finally:
+            self._project, self._loaded_candidates = project, candidates
+            if saved_table is None:
+                visual.pop("table_id", None)
+            else:
+                visual["table_id"] = saved_table
+            self._report_filter_context_cache.clear()
+
+    def _visual_table_ids(self, visual: dict[str, Any]) -> set[str]:
+        """The tables a visual's column fields come from (a measure counts as the large table)."""
+        bound = str(visual.get("table_id") or self._active_model_table_id())
+        fact_id = self._fact_table_id()
+        return {
+            fact_id if _visual_measure_name(_visual_field_column(item)) is not None
+            else str(item.get("table_id", bound)) if isinstance(item, dict) else bound
+            for items in visual.get("fields", {}).values() if isinstance(items, list) for item in items
+        }
 
     def _store_category_binding(self, visual: dict[str, Any]) -> tuple[str, str] | None:
         """(table id, column) a visual groups by (its first category field), or None when it has none we can read."""
@@ -3646,6 +3764,8 @@ class StudioController(QObject):
         refusal = self._star_visual_refusal(visual)
         if refusal:
             return None, refusal
+        if self._small_only_table(visual):  # OI-191: the getters draw it from memory; the store is asked nothing
+            return None, ""
         # a half-built setup was refused in the status bar: it is served now, so that sentence is no longer true
         title = str(visual.get("title", ""))
         if any(part in self.statusMessage for part in (f"{title} uses only small tables", f"{title} adds up a column of a small")):
@@ -6270,6 +6390,7 @@ class StudioController(QObject):
 
     @Slot(str, result="QVariantList")
     @_refused_on_nan
+    @_beside_large
     def visualSeries(self, visual_name: str) -> list[dict[str, object]]:
         series = self._generate_dynamic_visual_series(visual_name)
         return [dict(item) for item in series]
@@ -6284,6 +6405,7 @@ class StudioController(QObject):
         return binding[1]
 
     @Slot(str, result="QVariantMap")
+    @_beside_large
     def visualPanels(self, visual_name: str) -> dict[str, object]:
         """UX4.3: the panels of a Small multiples chart: {"panels": [{"label", "series"}], "more": N}.
 
@@ -6441,6 +6563,7 @@ class StudioController(QObject):
         return ""
 
     @Slot(str, result=str)
+    @_beside_large
     def visualErrorMessage(self, visual_name: str) -> str:  # noqa: N802
         nan_message = self._nan_visual_refusal(visual_name)  # OI-051: charts and slicers say it too
         if nan_message:
@@ -6536,6 +6659,7 @@ class StudioController(QObject):
 
     @Slot(str, bool, result="QVariantMap")
     @_refused_on_nan
+    @_beside_large
     def visualGaugeData(
         self, visual_name: str, include_highlights: bool = False
     ) -> dict[str, object]:  # noqa: N802
@@ -6663,6 +6787,7 @@ class StudioController(QObject):
 
     @Slot(str, bool, result="QVariantMap")
     @_refused_on_nan
+    @_beside_large
     def visualKpiData(
         self, visual_name: str, include_highlights: bool = False
     ) -> dict[str, object]:  # noqa: N802
@@ -6750,6 +6875,7 @@ class StudioController(QObject):
 
     @Slot(str, bool, result="QVariantList")
     @_refused_on_nan
+    @_beside_large
     def visualMapData(
         self, visual_name: str, include_highlights: bool = False
     ) -> list[dict[str, object]]:  # noqa: N802
@@ -6846,6 +6972,7 @@ class StudioController(QObject):
 
     @Slot(str, bool, result="QVariantList")
     @_refused_on_nan
+    @_beside_large
     def visualShapeMapData(
         self, visual_name: str, include_highlights: bool = False
     ) -> list[dict[str, object]]:  # noqa: N802
@@ -6997,6 +7124,7 @@ class StudioController(QObject):
 
     @Slot(str, bool, result="QVariantList")
     @_refused_on_nan
+    @_beside_large
     def visualScatterData(
         self, visual_name: str, include_highlights: bool = False
     ) -> list[dict[str, object]]:  # noqa: N802
@@ -8118,6 +8246,7 @@ class StudioController(QObject):
 
     @Slot(str, result="QVariantMap")
     @_refused_on_nan
+    @_beside_large
     def visualTableData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
         data = self._store_refusal_words(visual_name, self._visual_table_data_core(visual_name))
         self._apply_table_sort(visual_name, data)
@@ -8380,6 +8509,7 @@ class StudioController(QObject):
 
     @Slot(str, result="QVariantMap")
     @_refused_on_nan
+    @_beside_large
     def visualTableTotals(self, visual_name: str) -> dict[str, object]:  # noqa: N802
         """Total cells of a Table visual: each measure once over the whole filter context.
 
@@ -8539,6 +8669,7 @@ class StudioController(QObject):
 
     @Slot(str, result="QVariantMap")
     @_refused_on_nan
+    @_beside_large
     def visualMatrixData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
         data = self._store_refusal_words(visual_name, self._visual_matrix_data_core(visual_name))
         return self._attach_cell_formats(visual_name, data, "matrix")
@@ -8826,6 +8957,7 @@ class StudioController(QObject):
 
     @Slot(str, result="QVariantMap")
     @_refused_on_nan
+    @_beside_large
     def visualCardData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
         page = self._active_page()
         visual = next((
@@ -10013,7 +10145,7 @@ class StudioController(QObject):
             from analytics_studio.store import star
 
             stores = {str(k) for k, c in self._loaded_candidates.items() if getattr(c, "is_store_backed", False)}
-            _fact, _links, reason = star.analyze(model_tables, normalized, stores, complete=False)
+            _fact, _links, reason = star.analyze(model_tables, normalized, stores)
             if reason:
                 raise RelationshipError(reason)
         unchanged_by_id = {

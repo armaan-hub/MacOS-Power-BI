@@ -19,7 +19,7 @@ from analytics_studio.relationships import _relationship_value_key, relationship
 from analytics_studio.store.base import StoreError
 
 REASON_TWO_LARGE = "Two large tables cannot be combined yet."
-REASON_UNRELATED = "Every other table must be related directly to the large table before reports can use it."
+REASON_UNRELATED = "The related tables could not be combined with the large table."
 REASON_MANY_TO_MANY = "A many-to-many relationship is not available beside a large table yet."
 REASON_ONE_TO_ONE = "A one-to-one relationship is not available beside a large table yet."
 REASON_INACTIVE = "An inactive relationship is not available beside a large table yet."
@@ -64,10 +64,10 @@ def _source_id(table: Mapping[str, Any]) -> str:
 
 
 def analyze(
-    tables: list[Mapping[str, Any]], relationships: list[Any], store_source_ids: set[str], *, complete: bool = True
+    tables: list[Mapping[str, Any]], relationships: list[Any], store_source_ids: set[str]
 ) -> tuple[Mapping[str, Any] | None, list[Link], str]:
-    """(fact table, links, "") for a star, else (None, [], reason). `complete` False lets a small table stay unrelated
-    (the relationship dialog builds the star one link at a time)."""
+    """(fact table, links, "") for a star, else (None, [], reason). A small table may stay unrelated (OI-193): it
+    switches nothing off, and only a visual that mixes it with the large table is refused."""
     stores = [t for t in tables if _source_id(t) in store_source_ids]
     if len(stores) != 1:
         return None, [], REASON_TWO_LARGE
@@ -100,11 +100,6 @@ def analyze(
             str(item.get("from_column" if fact_is_from else "to_column", "")),
             str(item.get("to_column" if fact_is_from else "from_column", "")),
         ))
-    if complete:
-        related = {link.table_id for link in links}
-        for table in tables:
-            if table is not fact and str(table.get("id") or table.get("source_id") or "") not in related:
-                return None, [], REASON_UNRELATED
     return fact, links, ""
 
 
@@ -118,11 +113,13 @@ def view(project: Mapping[str, Any], candidates: Mapping[str, Any] | None) -> tu
     source_id = next(iter(stores))
     candidate = candidates[source_id]
     wide = getattr(candidate, "wide", None)
-    if wide is None:
-        return project, candidates
     model = project.get("model", {})
     fact, links, _reason = analyze(_tables(project), list(model.get("relationships") or []), stores)
-    if fact is None or not links:
+    if fact is None:
+        return project, candidates
+    if not links:  # OI-193: only unrelated small tables beside it: the planner sees the large table alone
+        return {**project, "model": {**model, "tables": [fact], "relationships": []}}, {source_id: candidate}
+    if wide is None:
         return project, candidates
     merged = dict(fact)
     merged["column_types"] = {**dict(fact.get("column_types", {})), **wide.column_types}
