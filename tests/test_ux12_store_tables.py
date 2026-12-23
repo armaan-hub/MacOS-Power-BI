@@ -154,3 +154,21 @@ def test_refresh_of_a_small_table_rebuilds_the_wide_copy(app, tmp_path):
     names = {row[0].casefold() for row in CUSTOMERS[1:]}
     want = total_by(lambda row: "Trade" if row[0].casefold() in names else "")
     assert series(app, controller, "c") == want, controller.statusMessage
+
+
+def test_save_and_reopen_keeps_the_related_and_the_unrelated_table(app, tmp_path):
+    controller = large_first(app, tmp_path)
+    assert get_small(controller, tmp_path / "customers.csv", CUSTOMERS), controller.statusMessage
+    assert get_small(controller, tmp_path / "products.csv", PRODUCTS), controller.statusMessage
+    relate(controller)
+    controller.selectTable(next(t["sourceId"] for t in controller._table_catalog if t["name"] == "sales"))
+    controller.create_measure("Total", "SUM(sales[Amount])")
+    add(controller, "column", "c", [("X-axis", "customers", "Segment"), ("Y-axis", "sales", TOTAL)])
+    saved = tmp_path / "p.npa"
+    assert controller._save_to(saved), controller.statusMessage
+    controller._close_project_store()
+    again = StudioController()
+    again._effective_app_data_dir = lambda: str(tmp_path / "again")  # type: ignore[method-assign]
+    assert again.open_project_path(saved), again.statusMessage
+    assert len(again.modelTables) == 3
+    assert series(app, again, "c") == total_by(by_segment), again.statusMessage
