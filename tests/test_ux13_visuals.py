@@ -317,3 +317,15 @@ def test_a_large_table_chart_shows_the_hover_popup(tmp_path):
     finally:
         win.close()
         store._close_project_store()
+
+
+# OI-183: the map adds Size exactly
+def test_the_map_size_is_the_exact_sum(tmp_path):
+    source = tmp_path / "places.csv"
+    source.write_text("City,Lat,Long,Size\n" + "Dubai,25.2,55.3,510592.78\n" * 3 + "Dubai,25.2,55.3,0.01\n", encoding="utf-8")
+    controller = ux85.StudioController(ux85.ux6._app(), QSettings(str(tmp_path / "m.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(source, ux85.parse_file(source))
+    controller.add_visual("map", "v", 40, 40, 500, 340)
+    for well, field in (("Location", "City"), ("Latitude", "Lat"), ("Longitude", "Long"), ("Size", "Size")):
+        controller.add_field_to_well(well, field)
+    assert [p["size"] for p in controller.visualMapData("v")] == [1531778.35]

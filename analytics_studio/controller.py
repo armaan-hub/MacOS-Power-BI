@@ -7143,7 +7143,7 @@ class StudioController(QObject):
         legend_field = field_name("Legend")
         points: list[dict[str, object]] = []
         points_by_id: dict[str, dict[str, Any]] = {}
-        sized_ids: set[str] = set()
+        sizes: dict[str, Decimal] = {}  # OI-183: added as Decimal, a float once at the end
         for row in rows:
             latitude = _report_number(row.get(latitude_field))
             longitude = _report_number(row.get(longitude_field))
@@ -7164,8 +7164,8 @@ class StudioController(QObject):
             existing = points_by_id.get(point_id)
             if existing is not None:
                 if size is not None:
-                    existing["size"] = (existing["size"] if point_id in sized_ids else 0.0) + max(0.0, float(size))
-                    sized_ids.add(point_id)
+                    sizes[point_id] = sizes.get(point_id, Decimal(0)) + max(Decimal(0), size)
+                    existing["size"] = float(sizes[point_id])
                 continue
             point = {
                 "id": point_id,
@@ -7176,7 +7176,7 @@ class StudioController(QObject):
                 "group": group,
             }
             if size is not None:
-                sized_ids.add(point_id)
+                sizes[point_id] = max(Decimal(0), size)
             points_by_id[point_id] = point
             points.append(point)
         return points
