@@ -50,8 +50,8 @@ def test_the_project_format_is_93() -> None:
 
 
 def test_the_constants_list_the_six_types_and_the_one_not_stored_type() -> None:
-    assert list(STORE_CONVERT_TYPES) == SIX
-    assert STORE_CONVERT_TYPES_NOT_STORED == ("time", "fixed_decimal", "percentage", "duration")  # UX7.3 C: two new engine types (UX8.3 B: expectation change, duration added), named and refused for store tables
+    assert list(STORE_CONVERT_TYPES) == [*SIX, "duration"]
+    assert STORE_CONVERT_TYPES_NOT_STORED == ("time", "fixed_decimal", "percentage")  # UX12.3 OI-102: duration is stored now (expectation change). UX7.3 C: two new engine types (UX8.3 B: expectation change, duration added), named and refused for store tables
     # every type the engine knows is accepted, or named and refused ("number" is an alias, never recorded)
     assert set(transformations._CONVERT_TYPES) == set(STORE_CONVERT_TYPES) | set(STORE_CONVERT_TYPES_NOT_STORED) | {
         "number", "any"}
@@ -107,7 +107,7 @@ def test_the_type_time_is_refused_by_name() -> None:
 def test_a_type_that_is_not_an_exact_accepted_spelling_is_refused_and_the_message_lists_the_spellings(
     type_name: str,
 ) -> None:
-    _refused_step(_step("Region", type_name), "type to be one of text, date, datetime, whole_number, decimal_number, boolean.")
+    _refused_step(_step("Region", type_name), "type to be one of text, date, datetime, whole_number, decimal_number, boolean, duration.")
 
 
 @pytest.mark.parametrize("type_name", [5, None, ["date"], True, {"a": 1}])

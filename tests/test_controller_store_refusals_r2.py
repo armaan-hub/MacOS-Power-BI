@@ -181,10 +181,10 @@ _R2_SLOTS_AND_CALLS = [
     ("set_model_column_sort_by", lambda c: c.set_model_column_sort_by("tbl_store", "cat", "val"), bool, False, "Sort by column"),
     ("refresh_source", lambda c: c.refresh_source(), type(None), None, "Report refresh"),
     ("refresh_all_sources", lambda c: c.refresh_all_sources(), type(None), None, "Report refresh"),
-    ("connectDataSource", lambda c: c.connectDataSource("file_text_csv"), bool, False, "Import"),
+    ("connectDataSource", lambda c: c.connectDataSource("file_json"), bool, False, "Import"),
     ("import_folder_dialog", lambda c: c.import_folder_dialog(), type(None), None, "Import"),
     ("import_folder_path", lambda c: c.import_folder_path(Path("/fake/path")), bool, False, "Import"),
-    ("import_data_dialog", lambda c: c.import_data_dialog(), type(None), None, "Import"),
+    ("import_data_dialog", lambda c: c.import_data_dialog("json"), type(None), None, "Import"),
 ]
 
 

@@ -216,8 +216,8 @@ def test_page_filter_on_the_small_table_and_measure_value(made):
 def test_refused_words(made):
     app, controller, _work = made
     add(controller, "column", "c", [("X-axis", "customers", "Segment"), ("Y-axis", "customers", "Credit")])
-    assert pump(app, controller, lambda c: c.visualSeries("c")) == []
-    assert "small table" in controller._store_visual_spec("c", include_highlights=False, value_well=None)[1]
+    # UX12.3 OI-191 (expectation change): a visual of one small table is computed from that table
+    assert series(app, controller, "c") == {"Retail": 30, "Trade": 70, "Public": 110}
     for change, word in (
         ({"cross_filter_direction": "both"}, "one direction"),
         ({"cardinality": "many_to_many"}, "many-to-many"),

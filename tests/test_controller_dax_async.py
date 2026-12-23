@@ -1064,7 +1064,7 @@ def test_a_result_the_slot_cannot_apply_never_kills_the_qt_slot(app: StudioContr
 # ---------------------------------------------------------------------------------------------------
 # projects that are not S1 never create a manager
 # ---------------------------------------------------------------------------------------------------
-def test_a_mixed_model_keeps_the_old_refusals_and_creates_no_manager(qapp: QApplication, tmp_path: Path) -> None:
+def test_an_unrelated_table_switches_nothing_off(qapp: QApplication, tmp_path: Path) -> None:
     controller, project_store = make_store_controller(tmp_path, small_rows(), async_mode=True)
     try:
         controller._project["model"]["tables"].append(
@@ -1072,11 +1072,9 @@ def test_a_mixed_model_keeps_the_old_refusals_and_creates_no_manager(qapp: QAppl
         )
         controller._reset_silent_refusal_notice()
         ask_again(controller)
-        assert controller._store_requests is None and controller._measure_values == {}
-        assert controller.create_measure("Another", "COUNTROWS(t)") is False
-        assert controller._large_data_refusal("DAX measures") in controller.statusMessage
-        assert controller.visualSeries("anything") == [] and controller.storeCalculating == 0
-        assert controller._store_requests is None
+        # UX12.3 OI-193 (expectation change): the large table works as if it were alone
+        assert controller.create_measure("Another", "COUNTROWS(t)") is True, controller.statusMessage
+        assert controller.visualSeries("anything") == []
     finally:
         controller._close_project_store()
 

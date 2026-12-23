@@ -105,25 +105,6 @@ def test_load_sample_data_refused_when_store_table_loaded(
     c._close_project_store()
 
 
-def test_enter_data_dialog_refused_when_store_table_loaded(
-    qapp: QApplication, tmp_path: Path, small_limit: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    c = _setup_controller_with_store_table(tmp_path, monkeypatch)
-    snap_before = _snapshot(c)
-    monkeypatch.setattr(c, "_commit_inline", _fail_guard)
-    monkeypatch.setattr("analytics_studio.controller.EnterDataDialog.exec", _fail_guard)
-
-    with patch("analytics_studio.controller.EnterDataDialog") as mock_dlg:
-        mock_dlg.side_effect = lambda *a, **k: (_ for _ in ()).throw(AssertionError("guard missing"))
-        res = c.enter_data_dialog()
-        assert res is False
-        assert mock_dlg.call_count == 0
-
-    assert c._status_message == c._large_data_refusal("Import")
-    assert _snapshot(c) == snap_before
-    c._close_project_store()
-
-
 def test_ribbon_commands_refused_when_store_table_loaded(
     qapp: QApplication, tmp_path: Path, small_limit: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -133,20 +114,6 @@ def test_ribbon_commands_refused_when_store_table_loaded(
 
     with patch("analytics_studio.controller.EnterDataDialog") as mock_dlg:
         mock_dlg.side_effect = lambda *a, **k: (_ for _ in ()).throw(AssertionError("guard missing"))
-        # enterData
-        snap = _snapshot(c)
-        c.executeCommand("enterData")
-        assert mock_dlg.call_count == 0
-        assert c._status_message == c._large_data_refusal("Import")
-        assert _snapshot(c) == snap
-
-        # pasteData
-        snap = _snapshot(c)
-        c.executeCommand("pasteData")
-        assert mock_dlg.call_count == 0
-        assert c._status_message == c._large_data_refusal("Import")
-        assert _snapshot(c) == snap
-
         # sampleData
         snap = _snapshot(c)
         c.executeCommand("sampleData")
@@ -156,31 +123,19 @@ def test_ribbon_commands_refused_when_store_table_loaded(
     c._close_project_store()
 
 
-def test_import_paths_refused_when_store_table_loaded(
+# UX12.3 OI-194 (expectation change): CSV, Excel and pasted data load beside a large table (tests/test_ux12_store_tables.py);
+# only the other kinds stay refused.
+def test_other_file_kinds_stay_refused_when_store_table_loaded(
     qapp: QApplication, tmp_path: Path, small_limit: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     c = _setup_controller_with_store_table(tmp_path, monkeypatch)
-    dummy_csv = _make_csv(tmp_path / "dummy.csv", 5)
-    monkeypatch.setattr(c, "_import_file_path", _fail_guard)
     monkeypatch.setattr(c, "_commit_import", _fail_guard)
-
+    other = tmp_path / "dummy.json"
+    other.write_text("[]", encoding="utf-8")
     snap = _snapshot(c)
-    assert c.import_data_path(dummy_csv) is False
+    assert c.import_data_path(other) is False
     assert c._status_message == c._large_data_refusal("Import")
     assert _snapshot(c) == snap
-
-    snap = _snapshot(c)
-    assert c.import_csv_path(dummy_csv) is False
-    assert c._status_message == c._large_data_refusal("Import")
-    assert _snapshot(c) == snap
-
-    snap = _snapshot(c)
-    dummy_excel = tmp_path / "dummy.xlsx"
-    dummy_excel.write_bytes(b"dummy")
-    assert c.import_excel_path(dummy_excel) is False
-    assert c._status_message == c._large_data_refusal("Import")
-    assert _snapshot(c) == snap
-
     c._close_project_store()
 
 

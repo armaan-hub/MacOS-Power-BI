@@ -642,12 +642,10 @@ def test_store_plus_ordinary_table_is_refused_as_today(qapp: QApplication, tmp_p
         )
         controller._reset_silent_refusal_notice()
         controller._refresh_report()
-        assert controller._measure_values == {}
-        assert controller.create_measure("Another", "COUNTROWS(t)") is False
-        assert controller._large_data_refusal("DAX measures") in controller.statusMessage
-        assert MIXED_MODEL_REASON in controller.statusMessage
-        assert controller.remove_measure("Qty Sum") is False
-        assert controller._large_data_refusal("DAX measures") in controller.statusMessage
+        # UX12.3 OI-193 (expectation change): an unrelated small table switches nothing off
+        assert controller._measure_values["Qty Sum"] != "—"
+        assert controller.create_measure("Another", "COUNTROWS(t)") is True, controller.statusMessage
+        assert MIXED_MODEL_REASON not in controller.statusMessage
     finally:
         controller._close_project_store()
 
