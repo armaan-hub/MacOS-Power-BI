@@ -3,7 +3,8 @@
     QT_QPA_PLATFORM=offscreen PYTHONPATH=. python3 tools/ui_screenshots.py --charts --out <folder> [--only-types t1,t2]
 
 Synthetic data only. Writes <folder>/charts/<type>__<combo>.png, contact_<nn>.png and charts/report.json.
-Findings are reported, not failed. Exit 0 when the run completes, 1 when Main.qml cannot be loaded.
+Findings are reported, not failed. Exit 0 when the run completes, 1 when Main.qml cannot be loaded. The exit code is checked by
+tests/test_ux13_quit.py (path ui_charts; a window left alive at interpreter exit once made chart_sweep.py exit 139, OI-210, OI-212 d).
 """
 
 from __future__ import annotations
