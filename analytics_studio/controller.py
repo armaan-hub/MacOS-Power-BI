@@ -28901,7 +28901,7 @@ class StudioController(QObject):
             segments: list[dict[str, object]] = []
             for legend, value in slots:
                 if value is None:
-                    segments.append({"label": _legend_label(legend), "value": 0.0, "empty": True})
+                    segments.append({"label": _legend_label(legend), "value": 0.0, "empty": True, "blank": True})  # OI-249
                     continue
                 segment: dict[str, object] = {
                     "label": _legend_label(legend), "value": float(value),
@@ -29445,8 +29445,10 @@ class StudioController(QObject):
                         "label": _chart_category_text(segment_values[segment]),
                         "value": float(grouped.get((category, segment), Decimal(0))),
                     }
-                    if clustered and (category, segment) not in grouped:
-                        segment_row["empty"] = True  # UX2.1: no rows for this category and legend value
+                    if (category, segment) not in grouped:
+                        segment_row["blank"] = True  # OI-249: no rows: written as an empty cell, not 0
+                        if clustered:
+                            segment_row["empty"] = True  # UX2.1: no rows for this category and legend value
                     segment_rows.append(segment_row)
                 series_rows.append({
                     "label": _chart_category_text(category_values[category]),
