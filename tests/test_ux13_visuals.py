@@ -233,3 +233,46 @@ def test_export_of_a_combo_holds_the_line_values(tmp_path, vtype, split):
     got = {tuple(line[:-2]): [int(line[-2]), int(line[-1])] for line in lines[1:]}
     assert got == {key: value for key, value in want.items()}
     assert controller.visualTableColumns("v")["headers"] == lines[0]
+
+
+# OI-151: the picked item is outlined on every type that filters by a click
+MARKED = ["funnel", "treemap", "waterfall", "ribbon", "area", "stackedArea", "area100", "lineStackedColumn",
+          "lineClusteredColumn", "column+multiples", "funnel+legend", "area+legend", "treemap+legend", "waterfall+breakdown",
+          "lineClusteredColumn+legend"]
+
+
+@pytest.mark.parametrize("case", MARKED)
+def test_the_picked_item_is_marked(tmp_path, case):
+    vtype, _, extra = case.partition("+")
+    controller = ux85._controller(tmp_path)
+    controller.add_visual(vtype, "v", 40, 40, 600, 420)
+    combo = vtype.startswith("line") and vtype.endswith("Column")
+    controller.add_field_to_well("X-axis", "Region")
+    controller.add_field_to_well("Column Y-axis" if combo else "Y-axis", "Sales")
+    if combo:
+        controller.add_field_to_well("Line Y-axis", "Units")
+    well = {"multiples": "Small multiples", "legend": "Column legend" if combo else "Legend", "breakdown": "Breakdown"}.get(extra)
+    if well:
+        controller.add_field_to_well(well, "Product")
+    win = ux85._Win(controller)
+    try:
+        win.settle(1.0)
+
+        def marks():
+            found = []
+            for item in ux85._items(win.window.contentItem()):
+                if item.isVisible() and item.property("lastPickMarks") is not None:
+                    found += prop(item, "lastPickMarks")
+            return found
+
+        assert not marks()
+        controller.toggle_cross_filter("v", "North")
+        win.settle(1.0)
+        assert controller.selectedCrossFiltersForVisual("v") == ["North"]
+        assert marks() and set(marks()) == {"North"}, marks()
+        png(win, f"picked_{case.replace('+', '_')}")
+        controller.toggle_cross_filter("v", "North")
+        win.settle(1.0)
+        assert not marks(), marks()
+    finally:
+        win.close()
