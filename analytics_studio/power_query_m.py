@@ -617,6 +617,7 @@ def steps_to_m_script(
     initial_column_types: dict[str, str] | None = None,
     step_names: list[str | None] | None = None,
     source_preamble: list[tuple[str, str]] | None = None,
+    check_types: bool = True,
 ) -> str:
     """Render supported saved steps as editable linear M code.
 
@@ -642,12 +643,13 @@ def steps_to_m_script(
         known_functions = validate_query_functions(query_functions or [])
     except QueryFunctionError as exc:
         raise PowerQueryMScriptError(f"Power Query function registry: {exc}") from exc
-    _validate_m_text_inputs(
-        validated,
-        parameter_names=parameter_names,
-        query_functions=known_functions,
-        initial_column_types=initial_column_types,
-    )
+    if check_types:  # off only to show a step's formula read only (OI-160)
+        _validate_m_text_inputs(
+            validated,
+            parameter_names=parameter_names,
+            query_functions=known_functions,
+            initial_column_types=initial_column_types,
+        )
     used_functions = function_references(validated, known_functions)
     uses_sparse_boundary = any(
         step["op"] in {"remove_sparse_top_rows", "remove_sparse_bottom_rows"}
@@ -787,6 +789,7 @@ def step_expression_to_m(
     initial_column_types: dict[str, str] | None = None,
     step_names: list[str | None] | None = None,
     source_preamble: list[tuple[str, str]] | None = None,
+    check_types: bool = True,
 ) -> str:
     """Return one generated table expression without assuming it fits on one line."""
     validated = validate_steps(
@@ -819,6 +822,7 @@ def step_expression_to_m(
         initial_column_types=initial_column_types,
         step_names=_prefix_step_names(validated, prefix, step_names),
         source_preamble=source_preamble,
+        check_types=check_types,
     )
     preamble_extra = len(source_preamble) - 1 if source_preamble else 0
     bindings, _output_name = _generated_bindings(script)

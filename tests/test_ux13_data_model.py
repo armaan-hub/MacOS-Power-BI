@@ -164,3 +164,26 @@ def test_saved_decimal_custom_column_on_a_whole_column_has_m(formula):
     script = m.steps_to_m_script(steps, "q", initial_column_types=types)
     back = m.parse_m_script(script, "q", initial_column_types=types)
     assert [(s["name"], s.get("output_type")) for s in back if s["op"] == "add_custom_column"] == [("d", "decimal_number")], script
+
+
+# OI-160: a Custom Column's formula is in the formula bar, whatever its type and whatever the sample row gives
+@pytest.mark.parametrize("formula, output_type", [
+    ("#duration(1,0,0,0)", "duration"), ("Date.FromText([T])", "date"),
+    ("Number.From([D]-#date(2024,1,1))", "whole_number"), ('if [T] = "zz" then 1 else null', "decimal_number"),
+    ('if [T] = "zz" then #date(2024,1,1) else null', "date"),
+])
+def test_formula_bar_shows_the_custom_column_formula(formula, output_type):
+    from analytics_studio.file_import import ImportCandidate
+    from analytics_studio.local_table_dialogs import TransformDataDialog
+
+    ux6._app()
+    candidate = ImportCandidate("inline", ["D", "T"], [{"D": "2024-03-05", "T": "2024-03-05"}], {}, [], column_types={"D": "text", "T": "text"})
+    dialog = TransformDataDialog(candidate)
+    dialog.resize(1300, 800)
+    dialog.show()
+    dialog._add_step({"op": "convert_type", "column": "D", "type": "date"}, power_bi_name=True)
+    dialog._add_step({"op": "add_custom_column", "name": "N", "expression": formula, "output_type": output_type}, power_bi_name=True)
+    QTest.qWait(50)
+    assert len(dialog._steps) == 2, dialog.formula_bar.placeholderText()
+    assert formula in dialog.formula_bar.text() and "Table.AddColumn" in dialog.formula_bar.text(), dialog.formula_bar.placeholderText()
+    png(dialog, f"oi160_{output_type}")

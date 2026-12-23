@@ -15203,7 +15203,9 @@ class TransformDataDialog(QDialog):
             ).get("source_column_types", {}),
             query_name=self._query_name,
         )
-        if issues:
+        # OI-160: a Custom Column's formula is shown whether or not its type can be read from the text; read only then.
+        unchecked = bool(issues) and self._steps[index]["op"] == "add_custom_column"
+        if issues and not unchecked:
             issue = issues[0]
             self.formula_bar.clear()
             self.formula_bar.setPlaceholderText(
@@ -15228,6 +15230,7 @@ class TransformDataDialog(QDialog):
                 ).get("source_column_types", {}),
                 step_names=self._step_names_for(current_steps),
                 source_preamble=self._import_preamble(),
+                check_types=not unchecked,
             )
         except (IndexError, ValueError, PowerQueryMScriptError, TransformationError) as exc:
             self.formula_bar.clear()
@@ -15247,11 +15250,13 @@ class TransformDataDialog(QDialog):
         self.formula_bar.setPlaceholderText("Select an applied step to inspect its M expression")
         self.formula_bar.setText(expression)
         self.formula_bar.setEnabled(True)
-        self.formula_bar.setReadOnly(selected_helper)
-        self.apply_formula_button.setEnabled(not selected_helper)
-        self.cancel_formula_button.setEnabled(not selected_helper)
+        self.formula_bar.setReadOnly(selected_helper or unchecked)
+        self.apply_formula_button.setEnabled(not (selected_helper or unchecked))
+        self.cancel_formula_button.setEnabled(not (selected_helper or unchecked))
         self.formula_bar.setToolTip(
-            "This captured function definition is read-only in the local subset."
+            f"Read only: {issues[0]['message']}"
+            if unchecked
+            else "This captured function definition is read-only in the local subset."
             if selected_helper
             else "Edit this supported step expression and press Return or Apply formula. Edit the complete query in Advanced Editor."
         )
@@ -15275,7 +15280,7 @@ class TransformDataDialog(QDialog):
         return str(parent.get("name", "")).strip() or None
 
     def _apply_formula_bar(self) -> None:
-        if self._current_binding() is not None:
+        if self._current_binding() is not None or self.formula_bar.isReadOnly():
             return
         index = self._selected_step_index()
         expression = self.formula_bar.text().strip()
