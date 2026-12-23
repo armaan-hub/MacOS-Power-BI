@@ -451,7 +451,15 @@ def d85(d, ctx):
         until(d, ctx, "panels", started, STEP, panels)
         ctx.shot()
     with ctx.step("two_year_sums_in_each_panel"):
-        ctx.gap("the numbers of a small multiple panel are only painted on its canvas (no text, no Show as table per panel)")
+        started = time.monotonic()
+
+        def sums() -> str:
+            headers, grid = table_of(d, chart)
+            got = {(r[0], r[1]): r[2] for r in grid if len(r) > 2}
+            return diff(got, {(channel, str(year)): value for (channel, year), value in want["panels"].items()})
+
+        until(d, ctx, "panel_sums", started, STEP, sums)
+        ctx.shot()
 
 
 # ------------------------------------------------------------------ D86

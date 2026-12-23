@@ -112,7 +112,7 @@ ApplicationWindow {
     function visualSupportsTableView(visual) {
         return Boolean(visual) && ["column", "bar", "line", "area", "pie", "donut", "stackedColumn", "stackedBar",
                                    "bar100", "column100", "stackedArea", "area100", "funnel", "treemap", "waterfall",
-                                   "ribbon", "lineClusteredColumn", "lineStackedColumn"].indexOf(String(visual.type)) >= 0
+                                   "ribbon", "lineClusteredColumn", "lineStackedColumn", "scatter", "map"].indexOf(String(visual.type)) >= 0
     }
     function visualSupportsSort(visual) {
         return Boolean(visual) && ["column", "bar", "line", "area", "pie", "donut", "stackedColumn", "stackedBar",
@@ -2675,11 +2675,14 @@ ApplicationWindow {
                                                 const visuals = mainWindow.studioController.activeVisualObjects || []
                                                 return visuals.find(function(item) { return String(item.id) === mainWindow.headerVisualId }) || null
                                             }
-                                            readonly property var rows: visible && visualInfo
-                                                ? mainWindow.studioController.visualSeries(String(visualInfo.title)) : []
+                                            // UX12.4: scatter, map and Small multiples have their own columns (else {})
+                                            readonly property var own: visible && visualInfo
+                                                ? mainWindow.studioController.visualTableColumns(String(visualInfo.title)) : ({})
+                                            readonly property var rows: !visible || !visualInfo ? [] : own.headers ? own.rows
+                                                : mainWindow.studioController.visualSeries(String(visualInfo.title))
                                             readonly property var segmentLabels: {
                                                 const labels = []
-                                                for (let r = 0; r < rows.length; ++r) {
+                                                for (let r = 0; !own.headers && r < rows.length; ++r) {
                                                     const segments = rows[r].segments || []
                                                     for (let s = 0; s < segments.length; ++s)
                                                         if (labels.indexOf(String(segments[s].label)) < 0)
@@ -2709,7 +2712,16 @@ ApplicationWindow {
                                                 return delegateItem ? String(delegateItem.labelFor(Number(match.value), match)) : String(match.value)
                                             }
                                             // one column for the category, then one per legend value (or a single value column)
-                                            readonly property var columnTitles: [categoryTitle].concat(segmentLabels.length ? segmentLabels : [valueTitle])
+                                            readonly property var columnTitles: own.headers ? own.headers
+                                                : [categoryTitle].concat(segmentLabels.length ? segmentLabels : [valueTitle])
+                                            function ownCell(value) {
+                                                if (value === undefined || value === null)
+                                                    return ""
+                                                if (typeof value === "string")
+                                                    return value
+                                                const delegateItem = mainWindow.reportVisualItem(mainWindow.headerVisualId)
+                                                return delegateItem ? String(delegateItem.labelFor(Number(value), ({}))) : String(value)
+                                            }
                                             ColumnLayout {
                                                 anchors.fill: parent
                                                 anchors.margins: 6
@@ -2741,16 +2753,18 @@ ApplicationWindow {
                                                     delegate: Row {
                                                         readonly property var rowData: modelData
                                                         Text {
+                                                            visible: !visualTableView.own.headers
                                                             width: Math.min(260, (visualTableView.width - 12) / Math.max(1, visualTableView.columnTitles.length))
                                                             height: 24
-                                                            text: String(rowData.label)
+                                                            text: visualTableView.own.headers ? "" : String(rowData.label)
                                                             font.pixelSize: 12
                                                             color: "#252423"
                                                             verticalAlignment: Text.AlignVCenter
                                                             elide: Text.ElideRight
                                                         }
                                                         Repeater {
-                                                            model: visualTableView.segmentLabels.length ? visualTableView.segmentLabels : [""]
+                                                            model: visualTableView.own.headers ? []
+                                                                : visualTableView.segmentLabels.length ? visualTableView.segmentLabels : [""]
                                                             delegate: Text {
                                                                 width: Math.min(260, (visualTableView.width - 12) / Math.max(1, visualTableView.columnTitles.length))
                                                                 height: 24
@@ -2758,6 +2772,19 @@ ApplicationWindow {
                                                                 font.pixelSize: 12
                                                                 color: "#252423"
                                                                 horizontalAlignment: Text.AlignRight
+                                                                verticalAlignment: Text.AlignVCenter
+                                                                elide: Text.ElideRight
+                                                            }
+                                                        }
+                                                        Repeater {
+                                                            model: visualTableView.own.headers ? rowData : []
+                                                            delegate: Text {
+                                                                width: Math.min(260, (visualTableView.width - 12) / Math.max(1, visualTableView.columnTitles.length))
+                                                                height: 24
+                                                                text: visualTableView.ownCell(modelData)
+                                                                font.pixelSize: 12
+                                                                color: "#252423"
+                                                                horizontalAlignment: index === 0 ? Text.AlignLeft : Text.AlignRight
                                                                 verticalAlignment: Text.AlignVCenter
                                                                 elide: Text.ElideRight
                                                             }

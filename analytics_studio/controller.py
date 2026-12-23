@@ -3154,6 +3154,7 @@ class StudioController(QObject):
     _STORE_POINT_TYPES = frozenset({"scatter", "map"})
     _STORE_GRID_TYPES = frozenset({"table", "matrix", "multiRowCard", "gauge"})  # UX11.3: their totals are grains of their own
     _store_rows: dict[str, Any] | None = None  # set only while a builder runs on the store's grouped rows
+    _panel_filter: tuple[str, str, set[Any]] | None = None  # set only while one Small multiples panel is built
     _store_popup: dict[tuple[Any, ...], tuple[Any, ...]] | None = None  # set only while a hover popup is built: slot -> key
 
     # ---- UX11.4: a large table related to small tables (store/star.py) -----------------------------------
@@ -6504,7 +6505,11 @@ class StudioController(QObject):
         panels = []
         visual_type = str(visual.get("type"))
         first_well = next(iter(stored), "")
+        members: dict[tuple[Any, ...], set[Any]] = {}
+        for row in rows:  # OI-188: the raw values of each panel, for the filter context of a measure (small tables)
+            members.setdefault(cell_key(row.get(column)), set()).add(row.get(column))
         for key in keys[:_SMALL_MULTIPLE_MAX_PANELS]:
+            self._panel_filter = None if stored else (bound_table_id, column, members[key])
             label = _report_cell_text(values[key]) or BLANK_MEMBER_LABEL
             if visual_type == "scatter":  # UX6.2: a scatter panel draws the points of its own rows
                 only(first_well, key)
@@ -6519,6 +6524,7 @@ class StudioController(QObject):
                 line = self._generate_dynamic_visual_series(visual_name, value_well="Line Y-axis", small_value=key)
                 panel["lineSeries"] = [dict(item) for item in line]
             panels.append(panel)
+        self._panel_filter = None
         return {"panels": panels, "more": max(0, len(keys) - _SMALL_MULTIPLE_MAX_PANELS)}
 
     def _visual_has_cell_errors(
@@ -26985,6 +26991,72 @@ class StudioController(QObject):
             target = target.with_suffix(".csv")
         return self.export_visual_data_path(visual_name, target)
 
+    def _visual_table_columns(self, visual_name: str) -> tuple[list[str], list[list[Any]]] | None:
+        """UX12.4: (headers, rows) of Show as table / Export data for a scatter, a map and a chart with Small multiples; None for
+        every other chart, whose table is its own series. Texts are str, numbers float (None: no number).
+        NEEDS-PBI-CHECK: the columns and order of Power BI's own table for these three."""
+        page = self._active_page()
+        visual = next((v for v in (page or {}).get("visuals", [])
+                       if isinstance(v, dict) and v.get("title") == visual_name), None)
+        if visual is None:
+            return None
+        vtype = str(visual.get("type", ""))
+        fields = visual.get("fields", {})
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        split = bool(self._small_multiples_column(visual, bound_table_id))
+        if vtype not in {"scatter", "map"} and not split:
+            return None
+
+        def label_of(*wells: str) -> str:
+            found = next((fields[well] for well in wells if fields.get(well)), None)
+            return self.visualFieldLabel(found[0]) if found else ""
+
+        headers: list[str] = []
+        keys: list[str] = []
+
+        def column(well: str, key: str) -> None:
+            if fields.get(well):
+                headers.append(label_of(well))
+                keys.append(key)
+
+        if vtype == "map":
+            column("Location", "label")
+            column("Size", "size")
+            column("Legend", "group")
+            return headers, [[point.get(key) for key in keys] for point in self.visualMapData(visual_name)]
+        if vtype == "scatter":
+            column("Details", "label")
+            column("X-axis", "x")
+            column("Y-axis", "y")
+            column("Size", "size")
+            column("Legend", "group")
+        panels = self.visualPanels(visual_name)["panels"] if split else [{"label": None, "scatterPoints": None}]
+        if vtype == "scatter":
+            rows = []
+            for panel in panels:
+                points = panel["scatterPoints"] if split else self.visualScatterData(visual_name)
+                lead = [panel["label"]] if split else []
+                rows += [lead + [point.get(key) for key in keys] for point in points]
+            return ([label_of("Small multiples")] if split else []) + headers, rows
+        segments = list(dict.fromkeys(
+            str(segment.get("label", "")) for panel in panels for row in panel["series"] for segment in (row.get("segments") or [])))
+        headers = [label_of("Small multiples"), label_of("X-axis", "Legend") or "Category"]
+        headers += segments or [label_of("Y-axis", "Column Y-axis", "Values") or "Value"]
+        rows = []
+        for panel in panels:
+            for row in panel["series"]:
+                pieces = {str(segment.get("label", "")): segment.get("value") for segment in (row.get("segments") or [])}
+                values = [pieces.get(label) for label in segments] if segments else [row.get("value")]
+                rows.append([panel["label"], str(row.get("label", ""))] + values)
+        return headers, rows
+
+    @Slot(str, result="QVariantMap")
+    @_beside_large
+    def visualTableColumns(self, visual_name: str) -> dict[str, object]:  # noqa: N802
+        """UX12.4: {"headers", "rows"} for the Show as table of a scatter, map or Small multiples chart, else {}."""
+        found = self._visual_table_columns(visual_name)
+        return {} if found is None else {"headers": found[0], "rows": found[1]}
+
     def export_visual_data_path(self, visual_name: str, path: Path) -> bool:
         """UX10.2: write a chart's data as UTF-8 CSV: the headers and rows of Show as table (cross filters, slicers and the
         drill level as on screen), every row, numbers unformatted with a dot."""
@@ -26997,7 +27069,8 @@ class StudioController(QObject):
         if large and not self._store_s1():
             self._set_status(self._large_data_refusal("Export data"))
             return False
-        series = self.visualSeries(visual_name)
+        own = self._visual_table_columns(visual_name)  # UX12.4: scatter, map, Small multiples
+        series = self.visualSeries(visual_name) if own is None else own[1]
         if large and not series:
             message = self._store_visual_message(visual_name)
             if message:  # still calculating, or the reason the chart itself shows no data
@@ -27008,7 +27081,7 @@ class StudioController(QObject):
         category_well = fields.get("X-axis", fields.get("Legend")) or []
         value_well = fields.get("Y-axis", fields.get("Column Y-axis", fields.get("Values"))) or []
         segments = list(dict.fromkeys(
-            str(segment.get("label", "")) for row in series for segment in (row.get("segments") or [])
+            str(segment.get("label", "")) for row in series if own is None for segment in (row.get("segments") or [])
         ))
         header = [self.visualFieldLabel(category_well[0]) if category_well else "Category"]
         header += segments or [self.visualFieldLabel(value_well[0]) if value_well else "Value"]
@@ -27022,7 +27095,9 @@ class StudioController(QObject):
             return format(exact.normalize(), "f") if exact else "0"
 
         table = [header]
-        for row in series:
+        if own is not None:
+            table = [own[0]] + [[value if isinstance(value, str) else number(value) for value in row] for row in series]
+        for row in series if own is None else []:
             if not segments:
                 table.append([str(row.get("label", "")), number(row.get("value"))])
                 continue
@@ -28209,6 +28284,8 @@ class StudioController(QObject):
         """Evaluate one saved measure with the chart group applied as a context transition (ALLSELECTED ignores it)."""
         if self._store_rows is not None:
             return self._store_row_value(measure_name, group_filters)
+        if self._panel_filter and self._panel_filter[0] == group_table_id:  # OI-188: the panel filters the measure too
+            group_filters = {self._panel_filter[1]: self._panel_filter[2], **group_filters}
         contexts: list[dict[str, Any]] = []
         contexts_by_id: dict[str, dict[str, Any]] = {}
         for source_context in table_context:
