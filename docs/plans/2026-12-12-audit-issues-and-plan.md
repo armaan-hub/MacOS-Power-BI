@@ -1297,3 +1297,50 @@ Total 9 h in 6 tasks. Every task stops at 3 h. Never cut UX12.1, UX12.5 or UX12.
 - UX12.3 and UX12.4 are the most likely to pass 1.5 h (guess); their cut lists are in order.
 - The chapter gate is again the first full gate after four code tasks. One fixer round is planned for it.
 - The open list: about 25 rows can close if nothing is cut; new rows will come (UX11 added 4 to 13 per feature task). The honest measures are large-11, the targets line and the seconds.
+
+## 24. Stage UX13: chapter "Close the open list": the open defect list goes down, not up (plan 13.293, Team-Planner, 2026-12-23)
+Input: briefs/PLAN_UX13_planner_brief.md; user decisions that stand (one full gate per chapter, the Sonnet fixer codes round 1 until 2027-01-02, fewer and fuller tasks, no guest screen, no real-screen runs). Read on fix37 4b6f07da (after UX12.4). UX12.5 was running and UX12.6 had not started, so this plan uses OPEN_ITEMS.md; UX13.1 starts by reading their
+RESULT lines. Nothing was run or timed for this plan.
+
+Start: 126 OPEN rows of 302, counted with
+`git -C /Users/armaan/pbi_scratch/merge_s0 show fix37:OPEN_ITEMS.md | grep -E '^\| *[A-Z]+-' | grep -cE '\| *OPEN[^|]*\| *$'`. UX13.1 counts again with the same command; that number, S0, is the chapter's start.
+
+Facts this plan starts from:
+- ABOUT A THIRD OF THE LIST IS NOT A DEFECT TO FIX. By reading (briefs/UX13_groups.md, one line per row): 3 duplicates, 13 questions only Power BI can answer, 25 parts that are not built or notes, 4 rows that may already work. That is 45 of 126. So the list can fall by 40 without one repair. The target of the planner brief alone would not show progress; 24.2 adds a second one.
+- THE EXIT CRASH IS ALREADY EXPLAINED (correction to the planner brief). UX11.6 found it: the chart sweep left a window alive at exit; fixed in e34c36f5 (OI-210), and a normal quit of the app exits 0. Not tested: the other ways of quitting (unsaved changes, a running query, an open dialog, a failed start). UX13.1 tests those.
+- THE TASK CHECKS OF UX11 AND UX12 HAD A HOLE. Their rule finds the test files of a changed module with `git grep -lE "\b<module>\b"`; on this Mac that finds nothing (0 files for dax_route; `git grep -lw` finds 11). Those files ran only when another list named them. UX13 uses `-lw`. The full gate of UX12.6 covers UX12, but it may find more broken tests than planned.
+- SLICER AND FILTER SPEED: ten times the rows cost only about 1.4 times the worker time (1.58 s to 2.17 s), so most of the time does not depend on the table's size. The code asks the same whole-table questions (decimal places, non-ASCII text, readable dates, spellings) again for every visual at every pick, some of them twice. That they are the main cost is a guess; UX13.2 measures it before it changes anything.
+
+### 24.1 Tasks, budgets, deadlines (if the queue starts 2026-12-23 14:00 +04 and each task uses its full budget; another start shifts every row)
+| Task | What the user will see | Rows (must; the rest is in briefs/UX13_groups.md) | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|---|
+| UX13.1 Triage, test-only rows, every way of quitting (tools, tests, docs) | a list that holds only real defects | OI-041, OI-071, OI-078, OI-087, OI-104, OI-115, OI-131, OI-132, OI-133, and OI-212 (its last part, app text, in UX13.2) | 1.5 h | Dec 23 14:00 | 15:30 | OI-078, OI-071, OI-132 |
+| UX13.2 Large tables | right numbers after a drill, the slicer survives Undo, faster picks, Top N | OI-219, OI-218, OI-217, OI-202, OI-207, OI-189, OI-229, OI-180 | 1.5 h | 15:30 | 17:00 | "then" list, OI-229 |
+| UX13.3 Visuals | two measures in a chart, no cut-off numbers, picked items marked | OI-211, OI-178, OI-213, OI-215, OI-152, OI-151, OI-169, OI-183, OI-018 | 1.5 h | 17:00 | 18:30 | "then" list, OI-018 |
+| UX13.4 Cleaning, model and window | nothing disappears in silence, errors in words, the relationship line | OI-149, OI-209, OI-206, OI-009, OI-160, OI-161, OI-022, OI-227, OI-199, and a quit crash if there is one | 1.5 h | 18:30 | 20:00 | "then" list, OI-160 |
+| UX13.5 Tests that fail beside others; every sweep and all journeys | the real numbers | OI-097, OI-208, OI-224, OI-231, OI-175, OI-214, OI-130, OI-230 | 1.5 h | 20:00 | 21:30 | "then" list, UI part of the chart sweep |
+| UX13.6 CHAPTER CLOSE: full gate first, .dmg, frozen journeys, check list (RESULT: REPLAN) | fresh .dmg and UX13_USER_CHECKLIST.md | none: the close-out promises no fix | 1.5 h | 21:30 | 23:00 | j01-j08 light; frozen D92, D93 |
+Total 9 h in 6 tasks. Every task stops at 3 h. Never cut UX13.1, UX13.5 or UX13.6. UX13.5 will probably pass 1.5 h (guess: its runs alone need 1 to 1.5 h). A failed chapter gate adds about 1 h to UX13.6.
+
+### 24.2 What counts as progress
+- Target A (planner brief): OPEN at the close is at most S0 - 40.
+- Target B (added here, because A can be reached by moving rows): rows FIXED minus rows newly OPENED over the chapter is at least 25. The five tasks name 44 "must" rows.
+- Per task: at least 6 rows FIXED, and FIXED minus OPENED at least 4.
+- FIXED, CLOSED by re-check, duplicate, NEEDS-PBI-CHECK, LATER and newly OPENED are six numbers in every RESULT line and are never added up. FIXED needs a check that failed before and passes after. UX13.1 and UX13.5 fix tests and tools: these count as test-tool fixes, not app fixes.
+- An expectation change is never a fix. UX13.1 will LOWER the PASS count of the chart sweep: about 104 rows that rest on documents become UNCHECKED (OI-104, OI-115).
+
+### 24.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+1. LATER is a status in the same table, not a second file: ids stay and the counting tools keep working. A row that shows a wrong number, an empty visual without words or lost data may not move there; the Thinker reads every moved row.
+2. OI-031 (70 known wrong DAX values) stays OPEN. It is a defect, too big for this chapter.
+3. No Cancel button for the wide copy (OI-195 to LATER): it takes 0.41 s at 1,000,000 rows.
+4. Speed: keep the answers of the whole-table questions per table version, never a value. Rejected: a second worker thread, because cancel and order rest on one.
+5. A second measure in a chart (OI-178) is taken as a defect: several columns work in the same place, and today a chart can drop the second measure in silence (OI-211).
+6. A cut-off number (OI-213): full text on hover, a card font that shrinks, columns as wide as their numbers. This is the app's own answer; Power BI's look was not measured.
+7. Text that starts with = in Export data is written unchanged: a parked question, no silent change of a user's text.
+8. The full chart sweep runs as three processes; one took 57 min. Not tried before; a shard that fails runs again alone.
+
+### 24.4 Risks
+- UX13.2 keeps answers that were never kept, on purpose. A missed way to change the table would let a wrong check pass. Nine tests change the data under a kept answer; without them green the speed part does not merge and the other rows go on.
+- 8 to 9 "must" rows in 1.5 h is a lot. UX12 fixed 2, 6 and 10 per feature task (journeys and items together). If UX13.2 to UX13.4 land at 6 each, target B is just reached with the test rows, provided few new rows open.
+- Reviews find new defects: UX12 opened 4 to 7 rows per feature task, and at that rate the net rule fails. Nits go to LATER, real defects stay in the count, and a missed target is reported as missed.
+- UX13.3 changes how numbers fit into cards and tables, so many pictures change; each re-accepted baseline is listed.
