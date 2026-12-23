@@ -3356,7 +3356,12 @@ def _run_convert_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: 
 # store converts the cells written in the safe form of the type and writes the error cell itself (the row number is the
 # position in the step input). Where the store cannot do that exactly it refuses by name; each refusal is believed only
 # when its condition is true in the data, worked out here with the tool's own code and the engine's own conversion.
-CONVERT_NEW_TYPES = list(pq_plan.CONVERT_PLANNED_TYPES)
+# UX12.6: "duration" (UX12.3, OI-102) is planned by the store but not swept here. The engine this sweep compares with
+# refuses a whole convert-to-duration step for a text it has no answer for ("x", "null", a signed form), so the pools'
+# fail / null / odd cells cannot be compared cell by cell. The store against the engine and plain Python for duration
+# is tests/test_ux12_duration.py.
+CONVERT_DIFF_EXCLUDED_TYPES = frozenset({"duration"})
+CONVERT_NEW_TYPES = [t for t in pq_plan.CONVERT_PLANNED_TYPES if t not in CONVERT_DIFF_EXCLUDED_TYPES]
 # Plan 13.11 (option B): the error-cell refusal is retired (an unconvertible cell is NULL in the store, never a refusal),
 # so it is no longer a named kind here; a plan that refuses with that text is a `differs` ("unexpected reason").
 CONVERT_NEW_REFUSAL_KINDS = {

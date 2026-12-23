@@ -19,7 +19,7 @@ from tools.pq_plan_diff import engine_limit_snapshot, run_sweeps
 
 ITERS = 40
 OPS = ["convert_type"]
-TYPES = list(pq_plan.CONVERT_PLANNED_TYPES)
+TYPES = [t for t in pq_plan.CONVERT_PLANNED_TYPES if t not in pq_plan_diff.CONVERT_DIFF_EXCLUDED_TYPES]
 
 
 def sweep(**kwargs) -> int:

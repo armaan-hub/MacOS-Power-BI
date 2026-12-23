@@ -17,9 +17,9 @@ from analytics_studio.file_import import ImportCandidate
 from analytics_studio.power_query_values import PowerQueryCellError, cell_to_text
 from analytics_studio.store import DuckStore, pq_facts, pq_plan
 from analytics_studio.transformations import apply_transformations
-from tools.pq_plan_diff import read_convert_facts, read_date_facts, read_numeric_facts
+from tools.pq_plan_diff import CONVERT_DIFF_EXCLUDED_TYPES, read_convert_facts, read_date_facts, read_numeric_facts
 
-TYPES = list(pq_plan.CONVERT_PLANNED_TYPES)
+TYPES = [t for t in pq_plan.CONVERT_PLANNED_TYPES if t not in CONVERT_DIFF_EXCLUDED_TYPES]
 
 
 def convert(column: Any = "v", type_name: Any = "date") -> dict[str, Any]:
@@ -509,7 +509,7 @@ def test_convert_type_refusal_text_keeps_working_for_every_type():
 
 
 def test_every_planned_type_is_a_type_the_engine_converts_to_and_not_text_or_time():
-    assert set(pq_plan.CONVERT_PLANNED_TYPES) == {"date", "datetime", "whole_number", "decimal_number", "boolean"}
+    assert set(pq_plan.CONVERT_PLANNED_TYPES) == {"date", "datetime", "whole_number", "decimal_number", "boolean", "duration"}  # UX12.3 added duration
     assert "convert_type" in pq_plan._SUPPORTED_OPS
 
 

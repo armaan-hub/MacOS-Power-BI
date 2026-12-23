@@ -12,9 +12,9 @@ from typing import Any
 import pytest
 
 from analytics_studio.store import DuckStore, pq_facts, pq_plan
-from tools.pq_plan_diff import read_convert_facts
+from tools.pq_plan_diff import CONVERT_DIFF_EXCLUDED_TYPES, read_convert_facts
 
-TARGETS = list(pq_plan.CONVERT_PLANNED_TYPES)
+TARGETS = [t for t in pq_plan.CONVERT_PLANNED_TYPES if t not in CONVERT_DIFF_EXCLUDED_TYPES]
 
 
 def convert(type_name: str) -> dict[str, Any]:

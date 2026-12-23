@@ -16,7 +16,7 @@ from analytics_studio.store import pq_facts, pq_plan
 from tools import pq_plan_diff
 from tools.pq_plan_diff import run_sweeps
 
-TYPES = list(pq_plan.CONVERT_PLANNED_TYPES)
+TYPES = [t for t in pq_plan.CONVERT_PLANNED_TYPES if t not in pq_plan_diff.CONVERT_DIFF_EXCLUDED_TYPES]
 
 
 def sweep(**kwargs) -> int:
