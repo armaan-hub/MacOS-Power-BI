@@ -2790,6 +2790,7 @@ class StudioController(QObject):
         self._store_visual_last_end = 0.0
         self._store_requests: Any = None  # StoreRequestManager, created on the first background request of an S1 project
         self._store_state: dict[Any, tuple[Any, str, Any]] = {}  # slot -> (key, "pending" | "done", payload)
+        self._store_answers: dict[Any, tuple[Any, int]] = {}  # UX12.2: key -> (answer, rows), least recent first
         self._store_identity_n = 0
         self._store_identity_obj: tuple[Any, Any] | None = None
         self._store_state_emit_scheduled = False
@@ -4103,7 +4104,7 @@ class StudioController(QObject):
                     slot = ("popup", *slot[1:])
                     self._store_popup[slot] = key
                     self._store_popup_keys[slot] = key
-                state = self._store_state.get(slot)
+                state = self._store_state_of(slot, key)
                 if state is None or state[0] != key:
                     project_store = self._project_store
                     if project_store is None or project_store.closed:
@@ -4542,7 +4543,14 @@ class StudioController(QObject):
         except Exception:
             versions = None
         column_types = tuple(sorted((str(c), str(t)) for c, t in dict(table.get("column_types", {})).items())) if table else ()
-        base = (self._store_ident(), physical, versions, str(table.get("name", "")) if table else "", column_types)
+        model = self._project.get("model", {})
+        shape = tuple(
+            (str(t.get("id")), str(t.get("name")), tuple(sorted(map(str, dict(t.get("column_types", {})).items()))),
+             bool(t.get("calculated_columns")))
+            for t in model.get("tables", []) if isinstance(t, dict)
+        )
+        base = (self._store_ident(), physical, versions, str(table.get("name", "")) if table else "", column_types,
+                shape, repr(model.get("relationships") or []))
         return base if wide is None else (*base, wide.name)  # UX11.4: a rebuilt wide copy is a new key
 
     def _store_closure(self, name_or_expression: str, measures: dict[str, str]) -> tuple[str, ...]:
@@ -4664,6 +4672,7 @@ class StudioController(QObject):
         manager = self._store_requests
         self._store_requests = None
         self._store_state.clear()
+        self._store_answers.clear()
         self._store_preview_params = None
         if manager is not None:
             try:
@@ -4712,6 +4721,79 @@ class StudioController(QObject):
         keep = self._route_requests().PREVIEW_SLOT
         for slot in [slot for slot in self._store_state if slot != keep]:
             del self._store_state[slot]
+        self._store_answers.clear()
+
+    # UX12.2: a key holds everything an answer depends on, so an answer is good for as long as its key is the key of now.
+    _STORE_ANSWERS_MAX = 32
+    _STORE_ANSWER_ROWS_MAX = 20_000
+    _STORE_VOLATILE = re.compile(r"\b(TODAY|NOW|UTCNOW|UTCTODAY|RAND|RANDBETWEEN)\s*\(", re.IGNORECASE)
+
+    def _store_key_is_lasting(self, key: Any) -> bool:
+        """False for a measure that reads the clock or draws random numbers: the same key may give another answer."""
+        return self._STORE_VOLATILE.search(repr(key)) is None
+
+    def _store_remember(self, key: Any, answer: Any) -> None:
+        if not self._store_key_is_lasting(key):
+            return
+        rows = getattr(answer, "rows", answer if isinstance(answer, list) else None)
+        size = 1 if rows is None else len(rows) + sum(len(found) for _, found in getattr(answer, "extra", ()))
+        self._store_answers.pop(key, None)
+        if size > self._STORE_ANSWER_ROWS_MAX:
+            return
+        self._store_answers[key] = (answer, size)
+        while (len(self._store_answers) > self._STORE_ANSWERS_MAX
+               or sum(n for _, n in self._store_answers.values()) > self._STORE_ANSWER_ROWS_MAX):
+            del self._store_answers[next(iter(self._store_answers))]
+
+    def _store_payload(self, slot: tuple[Any, ...], answer: Any) -> dict[str, Any]:
+        """Put one answer (or refusal) of a card, visual or popup slot on the screen state."""
+        if slot[0] == "card":
+            payload = self._apply_store_card(str(slot[1]), answer)
+        elif slot[0] == "visual":
+            payload = self._apply_store_visual(slot, answer)
+        else:
+            payload = self._apply_store_popup(answer)
+        if not isinstance(answer, self._dax_route().RouteRefusal):
+            payload["raw"] = answer  # applied again when a refresh keeps the slot (number format, sort order)
+        return payload
+
+    def _store_state_of(self, slot: tuple[Any, ...], key: tuple[Any, ...]) -> tuple[Any, str, Any] | None:
+        """The state of a slot; an answer remembered for `key` becomes its state at once, with no request."""
+        state = self._store_state.get(slot)
+        if (state is not None and state[0] == key) or key not in self._store_answers:
+            return state
+        answer, size = self._store_answers.pop(key)
+        self._store_answers[key] = (answer, size)  # most recently used
+        if self._store_requests is not None:
+            self._store_requests.cancel(slot, deliver=False)
+        state = self._store_state[slot] = (key, "done", self._store_payload(slot, answer))
+        return state
+
+    def _store_keep_current(self) -> None:
+        """A report refresh: keep the slots whose key is still the key of now; cancel and forget only the others."""
+        preview = self._route_requests().PREVIEW_SLOT
+        kept = [preview]
+        for slot, (key, status, payload) in list(self._store_state.items()):
+            if slot == preview:
+                continue
+            try:
+                keep = (
+                    slot[0] in ("card", "visual")
+                    and (self._store_requests is not None and self._store_requests.has(slot)  # still on its way
+                         if status == "pending" else "raw" in payload)
+                    and self._store_key_is_lasting(key) and self._store_key_for_slot(slot) == key
+                )
+                if keep and status == "done" and slot[0] == "visual":
+                    self._store_state[slot] = (key, "done", self._store_payload(slot, payload["raw"]))
+            except Exception:
+                logger.exception("A large-table result could not be kept")
+                keep = False
+            if keep:
+                kept.append(slot)
+            else:
+                self._store_state.pop(slot, None)
+        if self._store_requests is not None:
+            self._store_requests.cancel_all(deliver=False, keep=tuple(kept))
 
     def _schedule_store_state_emit(self) -> None:
         """At most one stateChanged per event-loop turn for the results of the background requests."""
@@ -4763,6 +4845,16 @@ class StudioController(QObject):
             key = self._store_slot_key("card", name, filter_context=filter_context)
             if key is None:
                 continue
+            slot = ("card", name)
+            state = self._store_state_of(slot, key)
+            if state is not None and state[0] == key:
+                if state[1] == "done" and "raw" in state[2]:
+                    self._apply_store_card(name, state[2]["raw"])  # formatted again: the format may have changed
+                    continue
+                if state[1] == "pending":
+                    self._measure_values[name] = rr.CALCULATING_TEXT
+                    self._kpis[name] = rr.CALCULATING_TEXT
+                    continue
             self._measure_values[name] = rr.CALCULATING_TEXT
             self._kpis[name] = rr.CALCULATING_TEXT
             self._store_submit(
@@ -4790,7 +4882,7 @@ class StudioController(QObject):
             )
             if key is None:
                 return []
-            state = self._store_state.get(slot)
+            state = self._store_state_of(slot, key)
             if state is not None and state[0] == key:
                 if state[1] == "done":
                     return [dict(item) for item in state[2].get("series", [])]
@@ -4928,12 +5020,10 @@ class StudioController(QObject):
             self._store_after_drop(slot)
             return
         kind = slot[0]
-        if kind == "card":
-            payload = self._apply_store_card(str(slot[1]), answer)
-        elif kind == "visual":
-            payload = self._apply_store_visual(slot, answer)
-        elif kind == "popup":
-            payload = self._apply_store_popup(answer)
+        if kind in ("card", "visual", "popup"):
+            payload = self._store_payload(slot, answer)
+            if "raw" in payload:
+                self._store_remember(key, answer)
         else:
             payload = {"code": ""}
         self._store_state[slot] = (key, "done", payload)
@@ -27430,7 +27520,7 @@ class StudioController(QObject):
             self._monthly_chart_message = self._large_data_refusal("Report view")
             self._region_chart_message = self._large_data_refusal("Report view")
             if self._store_s1():
-                self._reset_store_requests()  # earlier results and requests belong to the old state: never kept
+                self._store_keep_current()  # only what the change touched is asked again
                 self._refresh_store_cards()  # the cards; the visuals ask the store when they are drawn
             else:
                 self._notice_silent_refusal("Report view")
@@ -27650,7 +27740,7 @@ class StudioController(QObject):
             self._monthly_chart_message = self._large_data_refusal("Report view")
             self._region_chart_message = self._large_data_refusal("Report view")
             if self._store_s1():
-                self._reset_store_requests()
+                self._store_keep_current()
                 self._refresh_store_cards()  # background requests (or, with _store_async off, the window thread)
             else:
                 self._notice_silent_refusal("Report view")

@@ -565,6 +565,7 @@ def test_new_probe_shapes_background_cards_match_the_in_memory_twin(
         with lock:
             compute_results.clear()
             seen_budgets.clear()
+        controller._reset_store_requests()  # UX12.2: a refresh alone keeps the answers whose key is unchanged
         controller._refresh_report()
         wait_idle()
 

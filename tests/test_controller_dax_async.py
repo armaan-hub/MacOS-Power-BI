@@ -93,7 +93,7 @@ def set_measures(controller: StudioController, items: list[tuple[str, str]] = CA
     home = controller._active_model_table_id()
     controller._project["model"]["measures"] = [normalize_measure(n, e, home_table_id=home) for n, e in items]
     if refresh:
-        controller._refresh_report()
+        ask_again(controller)
 
 
 def add_region_filter(controller: StudioController, values: list[str]) -> None:
@@ -101,6 +101,17 @@ def add_region_filter(controller: StudioController, values: list[str]) -> None:
         table_id=controller._active_model_table_id(), column="region", operator="is_any_of", value="",
         multi_values=values, report_scope=True,
     ), controller.statusMessage
+
+
+def ask_again(controller: StudioController) -> None:
+    """A full ask: UX12.2 keeps an answer whose key has not changed across a refresh, so forget them first."""
+    controller._reset_store_requests()
+    controller._refresh_report()
+
+
+def ask_again_async(controller: StudioController) -> None:
+    controller._reset_store_requests()
+    controller._refresh_report_async()
 
 
 class Rule:
@@ -223,7 +234,7 @@ def lease_count(controller: StudioController) -> int:
 def test_stale_answer_never_overwrites_a_newer_one(app: StudioController, probe: PlanProbe) -> None:
     gate = probe.gate("qty")
     applied0 = app._store_applied
-    app._refresh_report()  # A: the Qty Sum card is inside its query, the others wait behind it
+    ask_again(app)  # A: the Qty Sum card is inside its query, the others wait behind it
     wait_or_fail(gate.started, "card A inside its query")
     add_region_filter(app, ["East"])  # B: the key of every card changes
     gate.release.set()  # A's slow answer now arrives; it is for the old filter
@@ -239,7 +250,7 @@ def test_a_result_for_an_old_key_is_dropped_by_the_key_check(app: StudioControll
     """The manager forgets a superseded request, so this proves the controller's own recheck: the result is delivered
     for slot and key as they were, the state changed without a refresh in between, and the answer is not shown."""
     gate = probe.gate("qty")
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(gate.started, "card A inside its query")
     # Change what the card depends on WITHOUT any refresh or request (a mutation site that forgot to refresh).
     app._project["model"]["measures"][0]["expression"] = "SUM(t[qty]) + 1000"
@@ -255,7 +266,7 @@ def test_a_result_for_an_old_key_is_dropped_by_the_key_check(app: StudioControll
 def test_cancel_on_filter_change_stops_the_old_query(app: StudioController, probe: PlanProbe) -> None:
     stuck = probe.stoppable("qty")
     applied0 = app._store_applied
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(stuck.started, "card A inside its query")
     add_region_filter(app, ["East"])
     wait_store_idle(app)
@@ -269,7 +280,7 @@ def test_cancel_on_filter_change_stops_the_old_query(app: StudioController, prob
 def test_close_project_while_a_query_runs(app: StudioController, probe: PlanProbe) -> None:
     stuck = probe.stoppable("qty")
     project_store = app._project_store
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(stuck.started, "a query inside the store")
     applied0 = app._store_applied
     assert app.shutdown_store() is True
@@ -285,7 +296,7 @@ def test_closing_the_project_store_stops_the_manager_first(app: StudioController
     stuck = probe.stoppable("qty")
     project_store = app._project_store
     manager_before = app._store_requests
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(stuck.started, "a query inside the store")
     applied0 = app._store_applied
     app._close_project_store()
@@ -300,7 +311,7 @@ def test_shutdown_with_a_gated_query_returns_false_and_store_stays_usable(
 ) -> None:
     gate = probe.gate("qty")
     project_store = app._project_store
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(gate.started, "card inside its query")
     assert app.shutdown_store(timeout=0.2) is False, "a query that cannot be stopped keeps the store open"
     assert not project_store.closed and app._project_store is project_store
@@ -316,7 +327,7 @@ def test_reload_while_a_query_runs(
 ) -> None:
     no_dialogs(monkeypatch)
     stuck = probe.stoppable("qty")
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(stuck.started, "card inside its query")
     new_rows = small_rows(900)
     path = tmp_path / "t.csv"
@@ -341,9 +352,9 @@ def test_reload_while_a_query_runs(
 def test_two_overlapping_refreshes(app: StudioController, probe: PlanProbe) -> None:
     gate = probe.gate("qty")
     applied0 = app._store_applied
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(gate.started, "first refresh: a card inside its query")
-    app._refresh_report()
+    ask_again(app)
     gate.release.set()
     wait_store_idle(app)
     # the one already running (first refresh) plus every measure of the second refresh
@@ -356,7 +367,7 @@ def test_two_overlapping_refreshes(app: StudioController, probe: PlanProbe) -> N
 def test_exception_in_the_worker_is_a_refusal(app: StudioController, probe: PlanProbe) -> None:
     probe.raising("amt")
     names_before = [str(m["name"]) for m in app._project["model"]["measures"]]
-    app._refresh_report()
+    ask_again(app)
     wait_store_idle(app)
     assert app._measure_errors["Amt Sum"] == "Amt Sum could not be computed (RuntimeError)."
     assert "Amt Sum" not in app._measure_values
@@ -371,7 +382,7 @@ def test_exception_in_the_worker_is_a_refusal(app: StudioController, probe: Plan
 def test_pending_requests_are_dropped_at_shutdown(app: StudioController, probe: PlanProbe) -> None:
     set_measures(app, [*CARDS, ("Max Qty", "MAX(t[qty])")], refresh=False)
     stuck = probe.stoppable("qty")
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(stuck.started, "the first card inside its query")
     assert app._store_requests.pending() == 4
     assert app.shutdown_store() is True
@@ -384,7 +395,7 @@ def test_pending_requests_are_dropped_at_shutdown(app: StudioController, probe: 
 # ---------------------------------------------------------------------------------------------------
 def test_grid_reads_while_a_route_query_runs(app: StudioController, probe: PlanProbe) -> None:
     gate = probe.gate("qty")
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(gate.started, "a route query inside its reader")
     store = app._project_store.store
     table = app._active_store_candidate.store_table
@@ -399,7 +410,7 @@ def test_grid_reads_while_a_route_query_runs(app: StudioController, probe: PlanP
 
 def test_calculating_text_and_cancel(app: StudioController, probe: PlanProbe) -> None:
     gate = probe.gate("qty")
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(gate.started, "a card inside its query")
     for name, _ in CARDS:
         assert app._measure_values[name] == CALCULATING_TEXT and app._kpis[name] == CALCULATING_TEXT
@@ -505,8 +516,8 @@ class World:
             c2._restore_visual_state(ctl, state)
             ctl._reset_silent_refusal_notice()
         self.a._store_async, self.b._store_async = True, False
-        self.a._refresh_report()
-        self.b._refresh_report()
+        ask_again(self.a)
+        ask_again(self.b)
         wait_store_idle(self.a)
 
 
@@ -590,7 +601,7 @@ def test_async_results_equal_the_in_memory_engine(world: World) -> None:
     wait_store_idle(store)
     twin_home = twin._active_model_table_id()
     twin._project["model"]["measures"] = [normalize_measure(n, e, home_table_id=twin_home) for n, e in CATALOG]
-    twin._refresh_report()
+    ask_again(twin)
     differences = [
         (name, store._measure_values.get(name), twin._measure_values.get(name))
         for name, _ in CATALOG if store._measure_values.get(name) != twin._measure_values.get(name)
@@ -748,8 +759,8 @@ def run_sequence(world: World, seed: int) -> None:
             QApplication.processEvents()
             a.recalculateStore()
     both(lambda c, fast: c.setActivePage(0))
-    a._refresh_report()
-    b._refresh_report()
+    ask_again(a)
+    ask_again(b)
     settle(a, world.titles)
     where = f"seed {seed}, actions {sequence}"
     assert a._measure_values == b._measure_values and a._measure_errors == b._measure_errors, where
@@ -774,7 +785,7 @@ def test_validation_preview_and_lists_stay_synchronous_and_use_readers(
     app: StudioController, probe: PlanProbe
 ) -> None:
     gate = probe.gate("qty")
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(gate.started, "a card inside its query")
     # nothing below may wait for the gated card, and nothing may say the store is busy
     assert app.create_measure("Sync Count", "COUNTROWS(t)") is True, app.statusMessage
@@ -821,7 +832,7 @@ def test_no_route_query_on_the_gui_thread_or_main_connection(
     monkeypatch.setattr(DuckStore, "execute", main_execute)
     monkeypatch.setattr(DuckStore, "read_page", main_read_page)
     monkeypatch.setattr(StoreReader, "execute", reader_execute)
-    app._refresh_report()
+    ask_again(app)
     app.visualSeries(title)
     done: list[str] = []
     app._preview_measure_expression_async("Draft", "SUM(t[qty])", done.append)
@@ -839,7 +850,7 @@ def test_a_save_waits_for_nothing_and_the_cards_recompute_after_it(
 ) -> None:
     no_dialogs(monkeypatch)
     stuck = probe.stoppable("qty")
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(stuck.started, "a card inside its query")
     target = tmp_path / "saved.npa"
     ident = app._store_ident()
@@ -854,7 +865,7 @@ def test_a_save_waits_for_nothing_and_the_cards_recompute_after_it(
 
 def test_a_busy_refusal_recovers_by_itself_when_the_job_ends(app: StudioController) -> None:
     with app._project_store.job():
-        app._refresh_report()
+        ask_again(app)
         wait_store_idle(app)
         for name, _ in CARDS:
             assert "busy" in app._measure_errors[name] and name not in app._measure_values
@@ -1011,13 +1022,13 @@ def test_the_key_changes_with_the_table_version_the_physical_table_and_the_store
 def test_results_are_cleared_by_every_refresh(app: StudioController, probe: PlanProbe) -> None:
     assert any(slot[0] == "card" for slot in app._store_state)
     gate = probe.gate("qty")
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(gate.started, "a card inside its query")
     assert all(state[1] == "pending" for slot, state in app._store_state.items() if slot[0] == "card")
     gate.release.set()
     wait_store_idle(app)
     assert all(state[1] == "done" for slot, state in app._store_state.items() if slot[0] == "card")
-    app._refresh_report_async()
+    ask_again_async(app)
     assert all(state[1] == "pending" for slot, state in app._store_state.items() if slot[0] == "card")
     wait_store_idle(app)
 
@@ -1038,14 +1049,14 @@ def test_a_result_the_slot_cannot_apply_never_kills_the_qt_slot(app: StudioContr
         raise RuntimeError("bug while applying")
 
     monkeypatch.setattr(StudioController, "_apply_store_card", broken)
-    app._refresh_report()
+    ask_again(app)
     wait_store_idle(app)  # the Qt slot swallowed the exception: the manager still went idle
     assert app.storeCalculating == 0
     for name, _ in CARDS:  # a lost result never leaves "Calculating..." on the card
         assert app._measure_values.get(name) != CALCULATING_TEXT and app._kpis.get(name) != CALCULATING_TEXT
         assert app._measure_errors[name] == "This result could not be shown."
     monkeypatch.undo()
-    app._refresh_report()
+    ask_again(app)
     wait_store_idle(app)
     assert app._measure_values["Qty Sum"] == text_of(qty_sum())
 
@@ -1060,7 +1071,7 @@ def test_a_mixed_model_keeps_the_old_refusals_and_creates_no_manager(qapp: QAppl
             {"id": "ordinary", "source_id": "ordinary", "name": "Small", "column_types": {"a": "text"}}
         )
         controller._reset_silent_refusal_notice()
-        controller._refresh_report()
+        ask_again(controller)
         assert controller._store_requests is None and controller._measure_values == {}
         assert controller.create_measure("Another", "COUNTROWS(t)") is False
         assert controller._large_data_refusal("DAX measures") in controller.statusMessage
@@ -1075,7 +1086,7 @@ def test_a_relationship_keeps_the_old_refusal_and_creates_no_manager(qapp: QAppl
     try:
         controller._project["model"]["relationships"] = [{"id": "r"}]
         controller._reset_silent_refusal_notice()
-        controller._refresh_report()
+        ask_again(controller)
         assert controller._store_requests is None and controller._measure_values == {}
         assert controller.create_measure("Qty Sum", "SUM(t[qty])") is False
         assert controller._store_requests is None
@@ -1100,7 +1111,7 @@ def test_a_refresh_cancels_the_running_visual_request_and_asks_for_it_again(app:
     stuck = probe.stoppable("GROUP BY")
     assert app.visualSeries(title) == []
     wait_or_fail(stuck.started, "the visual inside its query")
-    app._refresh_report()  # a new state: the old visual query must stop, and must not delay the cards
+    ask_again(app)  # a new state: the old visual query must stop, and must not delay the cards
     wait_store_idle(app)
     assert len(probe.interrupted) == 1, "the refresh must stop the visual query"
     assert app._measure_values["Qty Sum"] == text_of(qty_sum())
@@ -1118,7 +1129,7 @@ def test_a_finished_visual_is_asked_again_after_a_refresh(app: StudioController,
     wait_store_idle(app)
     assert len(app.visualSeries(title)) == 2
     grouped = probe.count("GroupByPlan")
-    app._refresh_report()
+    ask_again(app)
     assert app.visualSeries(title) == [], "the result of the old state is not shown after a refresh"
     wait_store_idle(app)
     assert probe.count("GroupByPlan") == grouped + 1 and len(app.visualSeries(title)) == 2
@@ -1150,7 +1161,7 @@ def test_a_store_job_replaces_calculating_by_one_plain_sentence_and_the_end_of_t
     title = make_bar(app)
     wait_store_idle(app)
     gate = probe.stoppable("qty")  # inside its query until the interrupt of the job stops it
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(gate.started, "a card inside its query")
     assert app.visualSeries(title) == []
     assert app.storeCalculating == len(CARDS) + 1
@@ -1184,7 +1195,7 @@ def drift_and_compare_with_sync(app: StudioController, probe: PlanProbe, mutate:
     """A card is inside its query; the project changes under it with no refresh; the answer arrives. Returns what the
     async path shows, what the synchronous path shows for the same state, and how many results were dropped."""
     gate = probe.gate("qty")
-    app._refresh_report()
+    ask_again(app)
     wait_or_fail(gate.started, "a card inside its query")
     dropped0 = app._store_dropped
     mutate(app)
@@ -1194,7 +1205,7 @@ def drift_and_compare_with_sync(app: StudioController, probe: PlanProbe, mutate:
     dropped = app._store_dropped - dropped0
     app._store_async = False
     try:
-        app._refresh_report()
+        ask_again(app)
         expected = (dict(app._measure_values), dict(app._measure_errors))
     finally:
         app._store_async = True
@@ -1265,7 +1276,7 @@ def test_a_filter_added_under_a_running_visual_is_never_shown_as_the_old_series(
     wait_store_idle(app)
     unfiltered = read_visual_when_ready(app, title)
     gate = probe.gate("GROUP BY")
-    app._refresh_report()
+    ask_again(app)
     wait_store_idle(app)
     assert app.visualSeries(title) == []
     wait_or_fail(gate.started, "the visual inside its query")
@@ -1303,7 +1314,7 @@ def test_a_rebind_changes_the_identity_and_an_answer_queued_before_it_is_dropped
     project_store = app._project_store
     before_key, before_ident = card_key(app), app._store_ident()
     finished0 = len(probe.finished)
-    app._refresh_report()
+    ask_again(app)
     for _ in range(10_000):  # the worker answers; nothing is delivered because this thread runs no event loop
         if len(probe.finished) >= finished0 + len(CARDS) and lease_count(app) == 0:
             break
@@ -1349,7 +1360,7 @@ def test_a_timeout_offers_calculate_again_and_stops_sticking_once_the_cause_is_g
 
     monkeypatch.setattr(dax_route, "BACKGROUND_BUDGET_S", 0.3)  # the stoppable query never ends by itself
     stuck = probe.stoppable("qty")
-    app._refresh_report()
+    ask_again(app)
     wait_store_idle(app)
     assert len(probe.interrupted) == 1
     assert "took longer than 0.3 seconds" in app._measure_errors["Qty Sum"]
@@ -1552,7 +1563,7 @@ def test_no_controller_state_is_written_off_the_gui_thread_and_the_compute_funct
     violations.clear()
     ran.clear()
     for step in range(3):
-        app._refresh_report()
+        ask_again(app)
         for title in ("V1 qty by region", "V2 qty by product"):
             app.visualSeries(title)
         wait_store_idle(app)
@@ -1622,7 +1633,7 @@ def test_ten_visuals_and_ten_cards_at_300k_touch_no_store_on_the_gui_thread(
         monkeypatch.setattr(StoreReader, "execute", reader_execute)
         monkeypatch.setattr(DuckStore, "execute", main_execute)
         started = time.monotonic()
-        controller._refresh_report()
+        ask_again(controller)
         refresh_s = time.monotonic() - started
         assert all(controller._measure_values[name] == CALCULATING_TEXT for name, _ in cards)
         assert reader_threads == [] or gui not in reader_threads
@@ -1642,7 +1653,7 @@ def test_ten_visuals_and_ten_cards_at_300k_touch_no_store_on_the_gui_thread(
         monkeypatch.undo()
         page["visuals"] = saved_visuals
         controller._project["model"]["measures"] = []
-        controller._refresh_report()
+        ask_again(controller)
         wait_store_idle(controller)
 
 
@@ -1754,7 +1765,7 @@ def test_the_calculating_bar_follows_the_controller_in_the_real_qml(
         assert bar is not None and cancel is not None and again is not None
         assert bar.property("visible") is False, "nothing is calculating"
         gate = plan_probe.gate("qty")
-        controller._refresh_report()
+        ask_again(controller)
         controller.stateChanged.emit()
         wait_or_fail(gate.started, "a card inside its query")
         QApplication.processEvents()
