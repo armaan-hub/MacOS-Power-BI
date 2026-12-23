@@ -1948,7 +1948,7 @@ ApplicationWindow {
             padding: 0
             leftPadding: 10
             rightPadding: 10
-            font.pixelSize: ThemeTokens.smallSize  // UI-024: the size of the ribbon text
+            font.pixelSize: ThemeTokens.bodySize
         }
         Menu {
             title: "View"
