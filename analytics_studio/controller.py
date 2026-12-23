@@ -7467,7 +7467,10 @@ class StudioController(QObject):
                     name = _visual_measure_name(_visual_field_column(binding))
                     if name is None:
                         continue
-                    error = self._measure_reference_table_id(name)[1] or ""
+                    try:
+                        error = self._measure_reference_table_id(name)[1] or ""
+                    except (MeasureError, LargeTableError):  # no table context to read: the visual says its own reason
+                        return ""
                     if error.startswith("Measure dependency cycle"):
                         return error
         return ""
