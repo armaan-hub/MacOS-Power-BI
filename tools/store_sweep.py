@@ -328,6 +328,8 @@ def cases() -> list[tuple[str, Callable, Callable, str]]:
         case(f"legend_{vtype}", vtype, xy + [("Legend", "Channel")])
     for vtype in ("column", "line"):
         case(f"multiples_{vtype}", vtype, xy + [("Small multiples", "Channel")], read=lambda c: c.visualPanels("v"))
+    case("multiples_number_column", "column", [("X-axis", "Region"), ("Y-axis", "Amount"), ("Small multiples", "Lat")],
+         read=lambda c: c.visualPanels("v"))
     case("breakdown_waterfall", "waterfall", xy + [("Breakdown", "Channel")])
     case("legend_treemap", "treemap", xy + [("Legend", "Channel")])
     case("details_pie", "pie", [("Legend", "Region"), ("Details", "Channel"), ("Y-axis", "Amount")])
