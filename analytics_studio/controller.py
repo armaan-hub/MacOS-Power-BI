@@ -3151,7 +3151,8 @@ class StudioController(QObject):
     })
     _STORE_ROW_COUNT = "__row_count__"
     _STORE_PANELS = "|panels"
-    _STORE_POINT_TYPES = frozenset({"scatter", "map"})
+    _STORE_POINT_TYPES = frozenset({"scatter", "map", "filledMap", "shapeMap"})
+    _STORE_NUMBERS = "__numbers__"  # filled and shape maps: the cells of the value column that are numbers, or not blank
     _STORE_GRID_TYPES = frozenset({"table", "matrix", "multiRowCard", "gauge"})  # UX11.3: their totals are grains of their own
     _store_rows: dict[str, Any] | None = None  # set only while a builder runs on the store's grouped rows
     _panel_filter: tuple[str, str, set[Any]] | None = None  # set only while one Small multiples panel is built
@@ -3654,13 +3655,13 @@ class StudioController(QObject):
     def _store_category_binding(self, visual: dict[str, Any]) -> tuple[str, str] | None:
         """(table id, column) a visual groups by (its first category field), or None when it has none we can read."""
         vtype = visual.get("type")
-        if vtype not in self._STORE_VISUAL_TYPES | {"matrix", "map"}:  # UX12.4 (OI-181): a matrix row, a map bubble
+        if vtype not in self._STORE_VISUAL_TYPES | {"matrix", "map", "filledMap", "shapeMap"}:  # UX12.4 (OI-181): a row, bubble, region
             return None
         fields = visual.get("fields", {})
         default_table_id = str(visual.get("table_id") or self._active_model_table_id())
         well_order = (
             ("Legend", "X-axis") if vtype in {"pie", "donut"} else ("Rows",) if vtype == "matrix"
-            else ("Location",) if vtype == "map" else ("Fields", "X-axis"))
+            else ("Location",) if vtype in {"map", "filledMap", "shapeMap"} else ("Fields", "X-axis"))
         for well in well_order:
             wells = fields.get(well, [])
             if well == "X-axis" and isinstance(wells, list) and len(wells) > 1 and vtype in _DRILL_TYPES:
@@ -4158,11 +4159,13 @@ class StudioController(QObject):
         types = table.get("column_types", {})
         bound = {
             well: _visual_well_binding(fields.get(well, []), bound_table_id)
-            for well in ("X-axis", "Y-axis", "Size", "Details", "Legend", "Location", "Latitude", "Longitude")
+            for well in ("X-axis", "Y-axis", "Size", "Details", "Legend", "Location", "Latitude", "Longitude", "Values")
         }
         if any(found and found[0] != bound_table_id for found in bound.values()):
             return None, elsewhere
         names = {well: found[1] if found else "" for well, found in bound.items()}
+        if vtype in {"filledMap", "shapeMap"}:
+            return self._store_region_spec(visual, visual_name, table_name, bound_table_id, names)
         if vtype == "scatter":
             needed, group_wells, value_wells = ("X-axis", "Y-axis"), ("Details", "Legend"), ("X-axis", "Y-axis", "Size")
         else:
@@ -4200,6 +4203,48 @@ class StudioController(QObject):
                 (table_name, column, "raw" if column in coordinates or types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES else None)
                 for column in group_columns),
             "values": tuple(values), "measure_aliases": (),
+        }, ""
+
+    def _store_region_spec(
+        self, visual: dict[str, Any], visual_name: str, table_name: str, bound_table_id: str, names: dict[str, str]
+    ) -> tuple[dict[str, Any] | None, str]:
+        """UX12.4 (OI-180): a filled or shape map groups by Location and Legend; the rows of each group are counted, so the
+        in-memory builder can pick the legend and average as it does over the rows themselves."""
+        location, legend, value = names["Location"], names["Legend"], names["Values"]
+        if not location:
+            return None, ""
+        route = self._dax_route()
+        types = (self._store_table() or {}).get("column_types", {})
+        groups = list(dict.fromkeys(name for name in (location, legend) if name))
+        values = [(self._STORE_ROW_COUNT, f"COUNTROWS({route._dax_name(table_name)})")]
+        measure_aliases: tuple[tuple[str, str], ...] = ()
+        measure = _visual_measure_name(value) if value else None
+        if measure is not None:
+            if len(groups) > 1:
+                return None, f"{visual_name}: a measure with a Legend is not available on a large table yet."
+            values.append(("__measure_0", measure))
+            measure_aliases = ((measure.casefold(), "__measure_0"),)
+        elif value:
+            if value in groups:
+                return None, f"{visual_name} uses one field both to group and as the value, which large tables do not support yet."
+            aggregation = str(visual.get("field_aggregations", {}).get(value, "sum")).casefold()
+            numeric = types.get(value) in _NUMERIC_MODEL_COLUMN_TYPES
+            column = route._dax_column(table_name, value)
+            values.append((self._STORE_NUMBERS, f"{'COUNT' if numeric else 'COUNTA'}({column})"))
+            if numeric and aggregation != "count":
+                values.append((value, f"SUM({column})"))
+        if self._project_store is None:
+            return None, ""
+        context, refusal = self._store_filter_context(visual_name)
+        if refusal:
+            return None, refusal
+        return {
+            "visual_name": visual_name, "vtype": str(visual.get("type", "")), "table_name": table_name,
+            "value_well": "points", "column": "", "x_table_id": bound_table_id, "bound_table_id": bound_table_id,
+            "context": context, "measure_name": None, "include_highlights": False, "column_type": "text",
+            "groups": tuple((table_name, name, "raw" if types.get(name) in _NUMERIC_MODEL_COLUMN_TYPES else None)
+                            for name in groups),
+            "values": tuple(values), "measure_aliases": measure_aliases,
         }, ""
 
     def _on_store_rows(
@@ -7076,7 +7121,9 @@ class StudioController(QObject):
         self, visual_name: str, include_highlights: bool = False
     ) -> list[dict[str, object]]:  # noqa: N802
         """Join report rows to a local GeoJSON/TopoJSON boundary source."""
-        if self._store_tables_loaded():
+        if self._store_rows is None and self._store_tables_loaded():
+            if self._store_s1() and not include_highlights:
+                return self._on_store_rows(visual_name, lambda: self.visualShapeMapData(visual_name), [], value_well="points")
             self._notice_silent_refusal("Report visual data")
             return []
         page = self._active_page()
@@ -7149,16 +7196,26 @@ class StudioController(QObject):
                 "source_values": {},
                 "groups": {},
             })
-            bucket["count"] += 1
+            # a large table gives one row per group, with the number of rows it stands for
+            weight = int(row.get(self._STORE_ROW_COUNT) or 0) if self._store_rows is not None else 1
+            bucket["count"] += weight
             bucket["source_values"].setdefault(cell_key(location_value), location_value)
             legend_value = _report_cell_text(row.get(legend_field)) if legend_field else ""
             group = bucket["groups"].setdefault(legend_value, 0)
-            bucket["groups"][legend_value] = group + 1
+            bucket["groups"][legend_value] = group + weight
             if not value_field:
                 continue
             if measure_name:
                 continue
             raw_value = row.get(value_field)
+            if self._store_rows is not None:
+                numbers = int(row.get(self._STORE_NUMBERS) or 0)
+                bucket["value_count"] += numbers
+                number = _report_number(raw_value)
+                if number is not None:
+                    bucket["sum"] += number
+                    bucket["number_count"] += numbers
+                continue
             if aggregation == "count":
                 if raw_value is not None and bool(str(raw_value).strip()):
                     bucket["value_count"] += 1

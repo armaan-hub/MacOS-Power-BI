@@ -134,3 +134,64 @@ def test_a_measure_draws_marks(pair, vtype):
         shot(win, f"measure_{vtype}")
     finally:
         win.close()
+
+
+@pytest.mark.parametrize("vtype,wells,label,keep", [
+    ("matrix", [("Rows", "Region"), ("Values", "Amount")], "East", lambda r: r[COL["Region"]] == "East"),
+    ("map", [("Location", "City"), ("Latitude", "Lat"), ("Longitude", "Long"), ("Size", "Amount")], "Ashport",
+     lambda r: r[COL["City"]] == "Ashport"),
+    ("column", [("X-axis", "Date"), ("Y-axis", "Amount")], "2024", lambda r: r[COL["Date"]].startswith("2024")),
+])
+def test_a_click_filters_the_card_as_on_a_small_table(pair, vtype, wells, label, keep):
+    app, memory, store = pair
+    want = sum(float(r[COL["Amount"]]) for r in DATA if keep(r))
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, vtype, wells, title="source")
+        sweep.settle(app, controller, sweep.getter(vtype, "source"))
+        controller.toggle_cross_filter("source", label)
+        sweep.add(controller, "card", [("Fields", "Amount")])
+        got = sweep.settle(app, controller, sweep.getter("card"))
+        assert float(str(got["value"]).replace(",", "")) == pytest.approx(want), controller.statusMessage
+
+
+def test_a_clicked_matrix_row_in_the_app(pair):
+    _app, memory, _store = pair
+    sweep.reset(memory)
+    sweep.add(memory, "matrix", [("Rows", "Region"), ("Values", "Amount")], title="source")
+    memory.toggle_cross_filter("source", "East")
+    sweep.add(memory, "card", [("Fields", "Amount")])
+    memory.setCurrentView("Report")
+    win = ux85._Win(memory)
+    try:
+        win.settle(0.6)
+        shot(win, "clicked_matrix_row")
+    finally:
+        win.close()
+
+
+@pytest.mark.parametrize("wells,cell", [
+    ([("Fields", "Qty"), ("Fields", sweep.MEASURE)], lambda r: r[COL["Qty"]]),
+])
+def test_a_number_column_groups_a_table(pair, wells, cell):
+    want = totals(cell)
+    for got in both(pair, "table", wells, lambda c: c.visualTableData("v")):
+        rows = [list(row.values()) if isinstance(row, dict) else row for row in got["rows"]]
+        assert len(rows) == len(want), rows[:3]
+
+
+def test_region_maps_match_plain_python(pair):
+    def boundaries(c):
+        visual = c._active_page()["visuals"][-1]
+        visual["shape_map_file"], visual["shape_map_key"] = sweep.boundary_file(), "name"
+        c._report_filter_context_cache.clear()
+        c._refresh_report()
+
+    app, memory, store = pair
+    want = totals(lambda r: r[COL["City"]])
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, "filledMap", [("Location", "City"), ("Values", "Amount")])
+        boundaries(controller)
+        got = sweep.settle(app, controller, lambda c: c.visualShapeMapData("v"))
+        assert {p["label"]: p["value"] for p in got} == pytest.approx(want), controller.statusMessage

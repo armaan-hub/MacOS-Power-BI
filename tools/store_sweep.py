@@ -39,11 +39,11 @@ CITIES = [("Ashport", "51.50", "-0.12"), ("Brookmere", "48.85", "2.35"), ("Cliff
           ("Elmcross", "52.52", "13.40"), ("Fairholt", "59.33", "18.07"), ("Glenrock", "55.75", "37.62"), ("Hillford", "30.04", "31.24")]
 MEASURE = "__dax_measure__:Total"
 LIMIT_S = 120.0
-# The cases the large table refuses with a sentence today (UX12.4, newly measured). A REFUSED case outside this set fails the run.
+# The cases the large table still refuses with a sentence after UX12.4. A REFUSED case outside this set fails the run.
 EXPECTED_REFUSED = frozenset({
-    "filter_top_n", "filledMap_sum", "shapeMap_sum", "card_distinct_measure", "map_size_text_count", "scatter_size_text_count",
-    "table_number_group", "matrix_number_rows", "scatter_number_details", "popup_report_page_date", "filter_relative_date",
-    "click_matrix_row", "click_map_bubble", "click_year_bar", "click_day_under_region",
+    "filter_top_n",  # OI-202
+    "card_distinct_measure",  # OI-180: DISTINCTCOUNT of a number column is not on the whitelist
+    "map_size_text_count", "scatter_size_text_count",  # OI-180: a text column in Size (a small table ignores it)
 })
 
 
@@ -389,6 +389,11 @@ def cases() -> list[tuple[str, Callable, Callable, str]]:
 
     for vtype in ("filledMap", "shapeMap"):
         case(f"{vtype}_sum", vtype, [("Location", "City"), ("Values", "Amount")], then=boundaries)
+    regions = [("Location", "City"), ("Values", "Amount")]
+    case("filledMap_average_legend", "filledMap", regions + [("Legend", "Channel")], agg={("Values", "Amount"): "average"},
+         then=boundaries)
+    case("shapeMap_measure", "shapeMap", [("Location", "City"), ("Values", MEASURE)], then=boundaries)
+    case("filledMap_count_text", "filledMap", [("Location", "City"), ("Values", "Product")], then=boundaries)
     case("card_distinct_measure", "card", [("Fields", "__dax_measure__:Quantities")])
     scatter = [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Product")]
     where = [("Location", "City"), ("Latitude", "Lat"), ("Longitude", "Long")]
