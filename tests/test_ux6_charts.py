@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -96,7 +97,7 @@ def test_a_chart_without_a_small_multiples_field_has_no_panels(tmp_path: Path) -
 
 # ---- the real app: the panels are drawn inside the card (dark and light PNGs outside the repo) ----
 
-SHOT_DIR = Path("/Users/armaan/pbi_scratch/ux6_shots")
+SHOT_DIR = Path(os.environ.get("UX6_SHOT_DIR") or Path(tempfile.gettempdir()) / "ux6_shots")
 
 
 @pytest.mark.parametrize("v_type", ["stackedColumn", "area", "lineClusteredColumn", "scatter"])
@@ -243,7 +244,7 @@ def test_stacked_combo_axis_spans_the_stack_not_the_net_total(tmp_path: Path) ->
         neg = [sum(v for c, _l, v, _n in rows if c == cat and v < 0) for cat in ("A", "B")]
         assert ticks[0] <= min(neg) and ticks[-1] >= max(pos), ticks
         assert ticks == sorted(ticks) and 0 in ticks
-        out = Path("/Users/armaan/pbi_scratch/ux6_shots")
+        out = Path(os.environ.get("UX6_SHOT_DIR") or Path(tempfile.gettempdir()) / "ux6_shots")
         out.mkdir(parents=True, exist_ok=True)
         image = window.grabWindow()
         assert _grab_item(card, image, image.width() / max(1, window.width())).save(str(out / "ux6_2_stack_combo_axis.png"))
@@ -271,7 +272,7 @@ def test_scatter_axes_have_round_ticks(tmp_path: Path) -> None:
         want = _nice_axis([row[1] for row in data])
         assert got == want, (got, want)
         assert want == [0.0, 250.0, 500.0, 750.0, 1000.0]
-        out = Path("/Users/armaan/pbi_scratch/ux6_shots")
+        out = Path(os.environ.get("UX6_SHOT_DIR") or Path(tempfile.gettempdir()) / "ux6_shots")
         out.mkdir(parents=True, exist_ok=True)
         image = window.grabWindow()
         assert _grab_item(card, image, image.width() / max(1, window.width())).save(str(out / "ux6_2_scatter_round_ticks.png"))

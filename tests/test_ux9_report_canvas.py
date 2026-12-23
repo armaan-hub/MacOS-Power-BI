@@ -24,7 +24,7 @@ from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
 from unittest import mock
 
-PNG_DIR = Path(os.environ.get("UX9_2_PNG_DIR") or "/Users/armaan/pbi_scratch/ux9_shots/ux9_2_png")
+PNG_DIR = Path(os.environ.get("UX9_2_PNG_DIR") or Path(tempfile.gettempdir()) / "ux9_2_png")
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 # CustomerID, Segment

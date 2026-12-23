@@ -2,12 +2,13 @@
 waterfall Breakdown, treemap Legend, drill on pie / donut / treemap, ribbon bands, scatter marker).
 
 Expected figures are plain Python on the synthetic rows, never asked from the app. PNGs go to
-/Users/armaan/pbi_scratch/ux7_shots/ux7_4_png (or UX7_SHOT_DIR), never into the repo.
+$UX7_SHOT_DIR (default: ux7_4_png in the temp folder), never into the repo.
 """
 
 from __future__ import annotations
 
 import os
+import tempfile
 import statistics
 from collections import defaultdict
 from pathlib import Path
@@ -20,7 +21,7 @@ from PySide6.QtCore import Qt
 import test_ux6_analytics as ux6
 from analytics_studio.controller import StudioController
 
-SHOTS = Path(os.environ.get("UX7_SHOT_DIR") or "/Users/armaan/pbi_scratch/ux7_shots/ux7_4_png")
+SHOTS = Path(os.environ.get("UX7_SHOT_DIR") or Path(tempfile.gettempdir()) / "ux7_4_png")
 
 
 class _Win(ux6._Window):

@@ -229,11 +229,12 @@ def test_expand_steps_write_m_and_parse_it_back(steps, text):
 # ---------------------------------------------------------------- Part B / C: the real editor and the real load path
 
 import os  # noqa: E402
+import tempfile
 from pathlib import Path  # noqa: E402
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-SHOT_DIR = Path("/Users/armaan/pbi_scratch/ux6_shots/ux6_3_ui")
+SHOT_DIR = Path(os.environ.get("UX6_SHOT_DIR") or Path(tempfile.gettempdir()) / "ux6_shots") / "ux6_3_ui"
 
 
 @pytest.fixture(scope="module")

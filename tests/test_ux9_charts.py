@@ -8,6 +8,7 @@ both are the same picture) go to UX9_4_PNG_DIR, never into the repo.
 from __future__ import annotations
 
 import os
+import tempfile
 import sys
 from pathlib import Path
 
@@ -22,7 +23,7 @@ import test_ux8_tooltip_pages as ux85
 from analytics_studio.controller import StudioController
 from analytics_studio import tooltip_pages
 
-PNG_DIR = Path(os.environ.get("UX9_4_PNG_DIR") or "/Users/armaan/pbi_scratch/ux9_shots/ux9_4_png")
+PNG_DIR = Path(os.environ.get("UX9_4_PNG_DIR") or Path(tempfile.gettempdir()) / "ux9_4_png")
 ROWS = ux85.ROWS
 
 

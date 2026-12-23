@@ -2,7 +2,7 @@
 
 Expected figures are plain Python on the synthetic rows, never asked from the app. Power BI rules are from docs, not
 measured: Min / Max / Average / Median over the plotted values, Percentile by linear interpolation between ranks, Trend =
-least squares over the plotted points. PNGs (dark and light) go to /Users/armaan/pbi_scratch/ux6_shots/ux6_7_*, never into the repo.
+least squares over the plotted points. PNGs (dark and light) go to $UX6_SHOT_DIR (default: the temp folder) /ux6_7_*, never into the repo.
 """
 
 from __future__ import annotations

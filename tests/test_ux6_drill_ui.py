@@ -1,12 +1,13 @@
 """UX6.6 B: the drill buttons in the visual header, in the real Analytics Studio window (offscreen), real clicks.
 
 Expected figures are plain Python on the synthetic rows. Power BI drill rules are from docs, not measured.
-PNGs (dark and light) go to /Users/armaan/pbi_scratch/ux6_shots/ux6_6_*, never into the repo.
+PNGs (dark and light) go to $UX6_SHOT_DIR (default: the temp folder) /ux6_6_*, never into the repo.
 """
 
 from __future__ import annotations
 
 import os
+import tempfile
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
@@ -22,7 +23,7 @@ from analytics_studio.file_import import parse_file
 
 QQuickStyle.setStyle("Basic")  # at import time, before any other test file loads QML under the native style
 
-SHOTS = Path("/Users/armaan/pbi_scratch/ux6_shots")
+SHOTS = Path(os.environ.get("UX6_SHOT_DIR") or Path(tempfile.gettempdir()) / "ux6_shots")
 QML = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "Main.qml"
 ROWS = [
     ("2023-02-10", 10), ("2023-05-03", 5), ("2023-05-20", 7), ("2023-11-30", 3), ("2023-12-05", 6),

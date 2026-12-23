@@ -6,6 +6,7 @@ Expected values come from a named Power BI rule or are computed in plain Python 
 from __future__ import annotations
 
 import os
+import tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -162,7 +163,7 @@ def test_time_menu_in_the_editor_with_a_real_header_click(app) -> None:
         dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
         app.processEvents()
         assert "Time.Hour" in dialog.formula_bar.text()
-        out = Path("/Users/armaan/pbi_scratch/ux6_shots")
+        out = Path(os.environ.get("UX6_SHOT_DIR") or Path(tempfile.gettempdir()) / "ux6_shots")
         out.mkdir(parents=True, exist_ok=True)
         assert dialog.grab().save(str(out / "ux6_1_time_editor.png"))
     finally:
