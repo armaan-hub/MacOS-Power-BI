@@ -1,0 +1,180 @@
+"""UX14.1: large tables. Expected values: the in-memory path on the same rows and plain Python on those rows."""
+
+from __future__ import annotations
+
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import store_sweep as sweep  # noqa: E402
+
+NOW = datetime(2026, 1, 10, 12, 0, 0, tzinfo=timezone.utc)
+HEADERS = ["When", "Clock", "Region", "Amount", "Qty", "Score", "Wait"]
+WAITS = ["1.02:03:04", "00:00:01.5", "-00:00:01", "1000.00:00:00", "00:00:10", "", "abc", "12.10:00:00.25"]
+NUMBERS = ["1", "1.0", "2.5", "-0.0", "0", "", "3"]
+
+
+def stamp(hours_ago: int) -> str:
+    return (NOW - timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def data() -> list[list[str]]:
+    """Regions: North 30, South 20, East 20 (a tie), West 10 per block; a blank and a spaced name."""
+    block = [("North", "30"), ("South", "20"), ("East", "20"), ("West", "10"), ("", "5"), (" West", "1"),
+             ("", ""), ("Gap", "")]
+    out = []
+    for i in range(640):
+        region, amount = block[i % len(block)]
+        out.append([stamp(i % 6), f"{i % 6 + 8:02d}:00:00", region, amount, str(i % 4), NUMBERS[i % len(NUMBERS)],
+                    WAITS[i % len(WAITS)]])
+    return out
+
+
+@pytest.fixture(scope="module")
+def both(tmp_path_factory):
+    saved = sweep.HEADERS
+    sweep.HEADERS = HEADERS
+    try:
+        yield sweep.build_controllers(tmp_path_factory.mktemp("ux14"), data())
+    finally:
+        sweep.HEADERS = saved
+
+
+def drawn(both, setup, read):
+    """(in memory, large) for the same visual."""
+    app, memory, store = both
+    out = []
+    for controller in (memory, store):
+        sweep.reset(controller)
+        controller._relative_filter_anchor_time = NOW
+        setup(controller)
+        out.append(sweep.settle(app, controller, read))
+    return out
+
+
+def column_chart(controller, then=None):
+    sweep.add(controller, "column", [("X-axis", "Region"), ("Y-axis", "Amount")])
+    if then:
+        then(controller)
+
+
+def sums(rows) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for row in rows:
+        if row[3]:
+            out[row[2].strip() or "Unknown"] = out.get(row[2].strip() or "Unknown", 0) + float(row[3])
+    return out
+
+
+@pytest.mark.parametrize("direction,count", [("top", 2), ("top", 3), ("bottom", 2)])
+def test_top_n_matches_memory_and_python(both, direction, count):
+    memory, store = drawn(both, lambda c: column_chart(c, lambda c: c.addVisualTopNFilter(
+        "v", c._active_model_table_id(), "Region", direction, count, "Amount")), sweep.series())
+    totals = sums(data())
+    sign = -1 if direction == "top" else 1
+    chosen = sorted(totals, key=lambda name: (sign * totals[name], name.casefold(), name))[:count]
+    assert memory == store, both[2].statusMessage
+    assert {item["label"].strip() or "Unknown" for item in store} - {"(Blank)"} <= set(chosen) | {""}
+    assert sum(item["value"] for item in store) == pytest.approx(sum(totals[name] for name in chosen))
+
+
+def test_distinct_count_of_a_number_column(both):
+    memory, store = drawn(both, lambda c: sweep.add(c, "card", [("Fields", "__dax_measure__:Scores")]) if any(
+        m["name"] == "Scores" for m in c._project["model"].get("measures", [])) else (
+            c.create_measure("Scores", "DISTINCTCOUNT(sales[Score])"),
+            sweep.add(c, "card", [("Fields", "__dax_measure__:Scores")])), sweep.getter("card"))
+    plain = len({float(v) if v else None for v in NUMBERS})  # 1 and 1.0 one, -0.0 and 0 one, the blank one
+    assert store["value"] == str(plain), store
+    assert memory["value"] == str(len(set(NUMBERS))), memory  # OI-261: in memory the cell texts are counted
+
+
+RULE = {"direction": "last", "count": 2, "unit": "hours"}
+
+
+def relative(controller):
+    column_chart(controller)
+    assert controller.addPageRelativeTimeFilter(
+        controller._active_model_table_id(), "When", "last", 2, "hours"), controller.statusMessage
+    controller._relative_filter_anchor_time = NOW
+
+
+def test_relative_time_filter(both):
+    memory, store = drawn(both, relative, sweep.series())
+    want = sum(float(r[3]) for r in data() if r[3] and NOW - timedelta(hours=2)
+               <= datetime.fromisoformat(r[0]).replace(tzinfo=timezone.utc) <= NOW)
+    assert memory == store, both[2].statusMessage
+    assert sum(item["value"] for item in store) == pytest.approx(want)
+
+
+@pytest.mark.parametrize("column,value,keep", [
+    ("When", stamp(2), lambda r: r[0] >= stamp(2)),
+    ("Clock", "11:00:00", lambda r: r[1] >= "11:00:00"),
+])
+def test_date_time_and_time_filters(both, column, value, keep):
+    memory, store = drawn(both, lambda c: column_chart(c, sweep.page_rule(column, "greater_than_or_equal", value)),
+                          sweep.series())
+    assert memory == store, both[2].statusMessage
+    assert sum(item["value"] for item in store) == pytest.approx(sum(float(r[3]) for r in data() if r[3] and keep(r)))
+
+
+@pytest.mark.parametrize("vtype,wells", [
+    ("scatter", [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Region"), ("Size", "Region")]),
+    ("scatter", [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Region"), ("Size", "Clock")]),
+])
+def test_text_size_is_left_out_as_in_memory(both, vtype, wells):
+    memory, store = drawn(both, lambda c: sweep.add(c, vtype, wells), sweep.getter(vtype))
+    assert not sweep.first_difference(memory, store), (sweep.first_difference(memory, store), both[2].statusMessage)
+    assert store
+
+
+def test_empty_card_prompt(both):
+    memory, store = drawn(both, lambda c: sweep.add(c, "card", []), sweep.getter("card"))
+    assert memory["value"] == "Add a field"
+    assert store == memory
+
+
+@pytest.mark.parametrize("values", [["2"], ["2", "3"]])
+@pytest.mark.parametrize("operator", ["is_any_of", "is_none_of"])
+def test_number_list_filter_on_odd_cells(operator, values):
+    """OI-245. No import types a column with x or 1,000 as a number, so the row condition is run on such cells itself."""
+    import duckdb
+
+    from analytics_studio import controller as studio
+    from analytics_studio.store import dax_route
+
+    cells = ["1", "2", "3.0", "x", "1,000", "", " "]
+    clause = {"operator": operator, "values": values}
+    compiled = studio._compile_report_filter(
+        {"clauses": [clause], "logic": "and"}, "whole_number", NOW.date(), NOW)
+    want = [c for c in cells if studio._report_filter_matches(c, compiled, "whole_number")]
+    connection = duckdb.connect()
+    connection.execute("CREATE TABLE t(n VARCHAR, i INTEGER)")
+    connection.executemany("INSERT INTO t VALUES (?, ?)", [(c, i) for i, c in enumerate(cells)])
+    sql = dax_route._row_clause("n", "whole_number", clause)
+    assert [r[0] for r in connection.execute(f"SELECT n FROM t WHERE {sql} ORDER BY i").fetchall()] == want
+
+
+def test_duration_odd_forms_convert_as_in_memory(both, app=None):
+    from analytics_studio.power_query_values import duration_cell_text, is_cell_error
+
+    app, memory, store = both
+    for controller in (memory, store):
+        sweep.reset(controller)
+        assert controller.setColumnType("Wait", "duration"), controller.statusMessage
+        deadline = time.monotonic() + 30
+        while controller._large_import_job is not None and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+    want = [r["Wait"] for r in memory._query_candidates[memory._active_source_id].rows][: len(WAITS)]
+    want = ["" if v is None or is_cell_error(v) else duration_cell_text(v) for v in want]
+    app.processEvents()
+    model = store.dataModel
+    names = [str(model.headerData(i, Qt.Orientation.Horizontal)).split("\n")[0] for i in range(model.columnCount())]
+    got = [model.data(model.index(row, names.index("Wait"))) for row in range(len(WAITS))]
+    assert got == want, store.statusMessage
