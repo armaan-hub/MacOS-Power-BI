@@ -32,7 +32,7 @@ VALUE_LINE_TYPES = frozenset({"column", "bar", "line"})
 TREND_LINE_TYPES = frozenset({"line", "scatter", "column", "bar"})  # UX7.4: clustered column and bar draw it too
 DEFAULT_COLORS = {
     "constant": "#E66C37",
-    "average": "#118DFF",
+    "average": "#252423",  # OI-029: 3:1 against the blue bars and the white card
     "min": "#6B007B",
     "max": "#12239E",
     "median": "#744EC2",
