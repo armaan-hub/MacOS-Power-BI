@@ -222,3 +222,42 @@ def test_click_on_a_cut_column_header_shows_its_arrow_button(tmp_path):
     click_header()
     assert cut in buttons()
     png(dialog, "oi161_column_scrolled_into_view")
+
+
+# OI-022: two SQLite tables: the Navigator note and the status name both
+def test_loading_two_sqlite_tables_names_both_with_their_rows(tmp_path, monkeypatch):
+    import sqlite3
+    import time
+
+
+    from analytics_studio.import_preview_dialog import FileImportPreviewDialog
+
+    path = tmp_path / "rv.sqlite"
+    with sqlite3.connect(path) as con:
+        con.executescript("create table customers(id int); insert into customers values (1),(2),(3); create table orders(id int); insert into orders values (1),(2);")
+    notes: list[str] = []
+
+    def drive(dialog):
+        def wait():
+            deadline = time.monotonic() + 10
+            while not dialog.import_button.isEnabled() and time.monotonic() < deadline:
+                QApplication.processEvents()
+                time.sleep(0.005)
+
+        dialog.show()
+        wait()
+        notes.append(dialog.format_note.text())
+        dialog.navigator_select_multiple.setChecked(True)
+        root = dialog.navigator_tree.topLevelItem(0)
+        for i in range(root.childCount()):
+            root.child(i).setCheckState(0, Qt.CheckState.Checked)
+        wait()
+        png(dialog, "oi022_navigator")
+        QTest.mouseClick(dialog.import_button, Qt.MouseButton.LeftButton)
+        return int(dialog.result())
+
+    monkeypatch.setattr(FileImportPreviewDialog, "exec", drive)
+    controller = controller_for(tmp_path)
+    assert controller.import_data_path(path), controller.statusMessage
+    assert "one or more tables or views" in notes[0]
+    assert controller.statusMessage == "Loaded rv.sqlite · customers 3 rows, orders 2 rows"

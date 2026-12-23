@@ -14295,6 +14295,7 @@ class StudioController(QObject):
                 return True
             success = True
             errors: list[str] = []
+            loaded: list[str] = []
             for item in checked_items:
                 name = item["name"]
                 try:
@@ -14302,6 +14303,8 @@ class StudioController(QObject):
                     if not self._commit_import(path, cand):
                         success = False
                         errors.append(f"{name}: Could not commit table import")
+                    else:
+                        loaded.append(f"{name} {cand.row_count:,} rows")
                 except Exception as exc:
                     success = False
                     errors.append(f"{name}: {exc}")
@@ -14312,6 +14315,8 @@ class StudioController(QObject):
                     "\n".join(errors),
                 )
                 return False
+            if success and len(loaded) > 1:  # OI-022: name every table loaded, not only the last
+                self._set_status(f"Loaded {path.name} · {', '.join(loaded)}")
             return success
         return self._commit_import(path, dialog.candidate)
 

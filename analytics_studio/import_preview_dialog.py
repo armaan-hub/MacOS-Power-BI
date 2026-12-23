@@ -743,7 +743,7 @@ class FileImportPreviewDialog(QDialog):
             )
         elif self._kind == "sqlite":
             self.format_note.setText(
-                "Connects read-only to one table or view in this local SQLite database. "
+                "Connects read-only to one or more tables or views in this local SQLite database. "
                 "Nulls become blank, values become text, and BLOB columns are not supported."
             )
             source_options_pending = self._build_sqlite_options()
