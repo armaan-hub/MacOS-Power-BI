@@ -6,16 +6,21 @@ large-table one keeps answers by key. A key that forgot an input would show the 
 
 from __future__ import annotations
 
+import csv
 import sys
+import time
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import store_sweep as sweep  # noqa: E402
 
 from analytics_studio.controller import StudioController  # noqa: E402
+from tests import test_ux11_store_relationship as star  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -166,3 +171,142 @@ def test_a_refresh_while_the_same_request_is_pending_submits_nothing_and_still_d
     assert [slot for slot in asked if slot[0] == "visual"] == asked[:1]
     assert values(chart(app, store)) == totals(data)
     assert len([slot for slot in asked if slot[0] == "visual"]) == 1
+
+
+# ------------------------------------------------------------------ changes that rewrite the table or the model
+@pytest.fixture
+def own(tmp_path: Path):
+    """A large table of its own: the test changes its rows, columns or steps."""
+    data = sweep.rows()
+    app, _memory, store = sweep.build_controllers(tmp_path, data)
+    sweep.reset(store)
+    sweep.add(store, "column", [("X-axis", "Product"), ("Y-axis", "Amount")])
+    yield data, app, store, tmp_path
+    store._close_project_store()
+
+
+def wait_for_job(app, store) -> None:
+    deadline = time.monotonic() + 60
+    while store._large_import_job is not None:
+        assert time.monotonic() < deadline, "the store job did not end"
+        app.processEvents()
+        time.sleep(0.01)
+
+
+def labels(series) -> list[str]:
+    return [point["label"] for point in series]
+
+
+def test_drill_draws_the_next_level(two):
+    data, app, _memory, store, _asked = two
+    sweep.add(store, "column", [("X-axis", "Date"), ("Y-axis", "Amount")], title="d")
+    years: dict[str, Decimal] = {}
+    quarters: dict[str, Decimal] = {}
+    for row in data:
+        day, amount = row[sweep.HEADERS.index("Date")], Decimal(row[sweep.HEADERS.index("Amount")])
+        years[day[:4]] = years.get(day[:4], Decimal(0)) + amount
+        name = f"Qtr {(int(day[5:7]) - 1) // 3 + 1}"
+        quarters[name] = quarters.get(name, Decimal(0)) + amount
+    assert values(chart(app, store, "d")) == {k: float(v) for k, v in years.items()}
+    store.selectVisual("d")
+    store.drillToNextLevel()
+    assert values(chart(app, store, "d")) == {k: float(v) for k, v in quarters.items()}
+
+
+def test_sort_changes_the_order(two):
+    data, app, _memory, store, _asked = two
+    ascending = sorted(totals(data), key=totals(data).get)
+    assert labels(chart(app, store)) == ascending[::-1]
+    store.selectVisual("v")
+    store.set_visual_property("sort_by", "value")
+    store.set_visual_property("sort_order", "asc")
+    assert labels(chart(app, store)) == ascending
+
+
+def test_top_n_is_refused_and_the_numbers_stay(two):
+    data, app, _memory, store, _asked = two
+    chart(app, store)
+    assert not store.addVisualTopNFilter("v", store._active_model_table_id(), "Product", "top", 3, "Amount")
+    assert store.statusMessage == "The filter on Product (Top N) cannot be used on a large table yet."
+    assert values(chart(app, store)) == totals(data)
+
+
+def test_undo_and_redo_of_a_report_change_draw_the_right_number(two):
+    data, app, _memory, store, _asked = two
+    east = totals(data, lambda r: r["Region"] == "East")
+    chart(app, store)
+    assert store.addPageFilter(store._active_model_table_id(), "Region", "East")
+    assert values(chart(app, store)) == east
+    assert store.undo()
+    assert values(chart(app, store)) == totals(data)
+    assert store.redo()
+    assert values(chart(app, store)) == east
+
+
+def test_undo_and_redo_of_a_table_step_draw_the_right_number(own):
+    data, app, store, _work = own
+    source = str(store._active_store_candidate.source_id)
+    first = totals(data[:1000])
+    assert values(chart(app, store)) == totals(data)
+    for _attempt in ("do", "redo"):
+        assert store.keepTopStoreRows(source, 1000), store.statusMessage
+        wait_for_job(app, store)
+        assert values(chart(app, store)) == first
+        assert store.undoLastStoreStep(source), store.statusMessage
+        wait_for_job(app, store)
+        assert values(chart(app, store)) == totals(data)
+
+
+def test_data_refresh_draws_the_new_rows(own):
+    data, app, store, work = own
+    assert values(chart(app, store)) == totals(data)
+    with (work / "sales.csv").open("w", newline="", encoding="utf-8") as handle:
+        csv.writer(handle).writerows([sweep.HEADERS, *data[:1000]])
+    with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes), \
+            patch.object(StudioController, "_run_store_summary_dialog", lambda self, candidate: None):
+        assert store.reloadLargeTable(), store.statusMessage
+        wait_for_job(app, store)
+    assert values(chart(app, store)) == totals(data[:1000])
+
+
+def test_rename_of_a_used_column_is_refused_and_of_an_unused_one_keeps_the_numbers(own):
+    data, app, store, _work = own
+    source = str(store._active_store_candidate.source_id)
+    chart(app, store)
+    assert not store.renameStoreColumn(source, "Product", "Thing")
+    assert "still used by visual 'v'" in store.statusMessage
+    assert store.renameStoreColumn(source, "City", "Town"), store.statusMessage
+    wait_for_job(app, store)
+    assert values(chart(app, store)) == totals(data)
+
+
+def test_column_type_change_draws_the_new_number(own):
+    data, app, store, _work = own
+    sweep.reset(store)
+    sweep.add(store, "column", [("X-axis", "Date"), ("Y-axis", "Amount")])
+    date, amount = sweep.HEADERS.index("Date"), sweep.HEADERS.index("Amount")
+    days: dict[str, Decimal] = {}
+    years: dict[str, Decimal] = {}
+    for row in data:
+        days[row[date]] = days.get(row[date], Decimal(0)) + Decimal(row[amount])
+        years[row[date][:4]] = years.get(row[date][:4], Decimal(0)) + Decimal(row[amount])
+    assert values(chart(app, store)) == {key: float(value) for key, value in years.items()}
+    assert store.setColumnType("Date", "text"), store.statusMessage
+    wait_for_job(app, store)
+    assert values(chart(app, store)) == {key: float(value) for key, value in days.items()}
+
+
+def test_a_relationship_change_draws_the_new_number(tmp_path: Path):
+    app = QApplication.instance() or QApplication([])
+    store = star.build(app, tmp_path)
+    try:
+        star.relate(store)
+        star.add(store, "column", "s", [("X-axis", "customers", "Segment"), ("Y-axis", "sales", "Amount")])
+        by_segment = star.total_by(star.by_segment)
+        assert star.series(app, store, "s") == by_segment
+        star.relate(store, from_column="Channel", to_column="Channel")  # no sales channel is a customer channel
+        assert star.series(app, store, "s") == {"": sum(by_segment.values())}
+        star.relate(store)
+        assert star.series(app, store, "s") == by_segment
+    finally:
+        store._close_project_store()
