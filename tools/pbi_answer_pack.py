@@ -334,6 +334,9 @@ in
     "OI-226": _ui("sales.csv", [_load("sales.csv"), "Also load a customers table (CustomerID, Segment, Country) related many-to-one, and a products table with no relationship.",
                                 "Make a chart of customers only and pick one Region in a sales slicer.", "Make a matrix with Segment from customers and a product column as values or columns."],
                   "Whether the large-table filter changes the customers-only chart; what the mixed matrix shows.", "analytics_studio/controller.py _star_visual_refusal; tests/test_ux12_store_tables.py."),
+    "OI-228": _ui("sales.csv", [_load("sales.csv"), "A scatter chart (Region as Values, Sum of Amount on X and Y), a map, and a column chart with Channel as Small multiples.",
+                                "For each: visual header, More options, Show as a table."],
+                  "The column headers and their order, and how the rows are ordered, for each of the three.", "analytics_studio/controller.py _visual_table_columns; tests/test_ux12_store_refusals.py."),
     # ---- OPEN rows that carry the tag
     "OI-046": _ui("text_types.csv", [PQ.format("text_types.csv"), "Select When (type Date): Add Column > Date > Age."], "Cells, type, column name, step name and formula (note today's date).",
                   "Transform > Date: Age (not built)."),
