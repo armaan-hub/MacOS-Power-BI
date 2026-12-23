@@ -164,13 +164,13 @@ def test_two_numbers_and_feature_alias(tmp_path):
     assert last[1] == f"DAILY JOURNEYS: core-43 1/2 (50 %); core-58 2/4 (50 %); user-12 1/2; new-12 0/0; large-11 0/0; core-N 3/6 (50 %) PASS, 3 FAIL, out {tmp_path}"
 
 
-def test_registry_has_the_93_core_and_the_two_feature_journeys():
+def test_registry_has_the_94_core_and_the_two_feature_journeys():
     import daily.journeys  # noqa: F401  (registers every journey)
 
     ids = set(core.REGISTRY)
-    assert {f"D{n:02d}" for n in range(1, 94)} <= ids
+    assert {f"D{n:02d}" for n in range(1, 95)} <= ids
     assert {"F01", "F02"} <= ids
-    assert {j for j in ids if core.is_core(j)} == {f"D{n:02d}" for n in range(1, 94)}
+    assert {j for j in ids if core.is_core(j)} == {f"D{n:02d}" for n in range(1, 95)}  # UX12.3 added D94
     assert {j for j in ids if core.is_large_11(j)} == {f"D{n}" for n in range(83, 94)}
     assert {j for j in ids if core.REGISTRY[j].heavy} == {"D92", "D93"}
     assert {j for j in ids if core.is_new_12(j)} == {f"D{n}" for n in range(71, 83)}
