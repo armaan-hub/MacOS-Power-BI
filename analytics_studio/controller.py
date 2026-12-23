@@ -3525,7 +3525,7 @@ class StudioController(QObject):
             if visual_name is None or visual_filter.get("visual_name") != visual_name:
                 continue
             if any(c.get("operator") == _REPORT_FILTER_TOP_N for c in visual_filter.get("clauses", [])):
-                return [], "A Top N filter cannot be used on a large table yet."
+                continue  # OI-202: ranked after the other filters, in _store_top_n
             filters.append(visual_filter)
         # Only filters a project file can name are checked: the app's own (synced slicers, clicked values) name the wide copy.
         state = self._drill_state()
@@ -12745,7 +12745,8 @@ class StudioController(QObject):
             if order_by_column == column:
                 self._set_status("Choose a numeric field other than the category field.")
                 return False
-            if not any(_report_number(row.get(order_by_column)) is not None for row in candidate.rows):
+            if not self._store_tables_loaded() and not any(
+                    _report_number(row.get(order_by_column)) is not None for row in candidate.rows):
                 self._set_status("The order-by field has no numeric values in the active table.")
                 return False
             clauses.append({
