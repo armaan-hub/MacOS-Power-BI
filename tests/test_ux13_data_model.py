@@ -325,3 +325,16 @@ def test_model_view_draws_a_visible_relationship_line(tmp_path):
         assert line_pixel(-16) and line_pixel(16), "no line beside the round button"
     finally:
         win.close()
+
+
+# OI-135 (b): a navigator or button takes no part in Visual interactions
+def test_navigators_and_buttons_are_not_in_visual_interactions(tmp_path):
+    controller = controller_for(tmp_path, sales="Region,Amount\nNorth,5\nSouth,7\n")
+    controller.add_visual("column", "c", 20, 20, 400, 300)
+    controller.add_visual("table", "t", 450, 20, 400, 300)
+    controller.insertNavigator("page")
+    controller.insertReportButton("back")
+    types = {v["title"]: v["type"] for v in controller._active_page()["visuals"]}
+    assert {"navigator", "button"} <= set(types.values()), types
+    controller.selectVisual("c")
+    assert [item["title"] for item in controller.activeVisualInteractions] == ["t"]

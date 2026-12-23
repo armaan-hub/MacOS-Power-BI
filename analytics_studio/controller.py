@@ -5565,11 +5565,11 @@ class StudioController(QObject):
             return []
         visuals = [item for item in page.get("visuals", []) if isinstance(item, dict)]
         source = next((item for item in visuals if item.get("title") == self._selected_visual), None)
-        if source is None or source.get("type") in {"card", "multiRowCard"}:
+        if source is None or source.get("type") in {"card", "multiRowCard", "button", "navigator"}:
             return []
         result = []
         for target in visuals:
-            if target is source or not target.get("title"):
+            if target is source or not target.get("title") or target.get("type") in {"button", "navigator"}:  # OI-135: no data
                 continue
             mode = self._visual_interaction_mode(source, target)
             result.append({
