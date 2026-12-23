@@ -259,6 +259,17 @@ class ItemCheckClickTest(unittest.TestCase):
             app.processEvents()
 
 
+def _clear_quit_flag() -> None:
+    """Run one application loop: after this test's app.exec(), Qt's "quit now" flag stays set in the process, so every later
+    QDialog.exec() / QEventLoop.exec() returns at once (OI-224). Qt clears the flag when an application loop returns."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    QTimer.singleShot(0, app.quit)
+    app.exec()
+
+
 class ModalDialogAnswerTest(unittest.TestCase):
     def test_snapshot_and_click_are_answered_while_a_message_box_is_open(self) -> None:
         from PySide6.QtCore import QTimer
@@ -267,6 +278,7 @@ class ModalDialogAnswerTest(unittest.TestCase):
         from analytics_studio.drive import server as server_module
 
         app = QApplication.instance() or QApplication(["Studio driver tests"])
+        self.addCleanup(_clear_quit_flag)
         main = QWidget()
         main.resize(300, 200)
         main.show()
