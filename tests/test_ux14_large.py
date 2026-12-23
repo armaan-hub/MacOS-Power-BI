@@ -46,6 +46,15 @@ def both(tmp_path_factory):
         sweep.HEADERS = saved
 
 
+def pair(tmp_path_factory, headers, rows):
+    saved = sweep.HEADERS
+    sweep.HEADERS = headers
+    try:
+        return sweep.build_controllers(tmp_path_factory.mktemp("ux14"), rows)
+    finally:
+        sweep.HEADERS = saved
+
+
 def drawn(both, setup, read):
     """(in memory, large) for the same visual."""
     app, memory, store = both
@@ -130,7 +139,14 @@ def test_date_time_and_time_filters(both, column, value, keep):
 def test_text_size_is_left_out_as_in_memory(both, vtype, wells):
     memory, store = drawn(both, lambda c: sweep.add(c, vtype, wells), sweep.getter(vtype))
     assert not sweep.first_difference(memory, store), (sweep.first_difference(memory, store), both[2].statusMessage)
-    assert store
+    want: dict[str, list[float]] = {}
+    for row in data():
+        sums_of = want.setdefault(row[2], [0.0, 0.0])  # " West" is its own point
+        sums_of[0] += float(row[4])
+        sums_of[1] += float(row[3] or 0)
+    assert sorted((p["x"], p["y"]) for p in store) == sorted((x, y) for region, (x, y) in want.items()
+                                                            if any(r[3] for r in data() if r[2] == region))
+    assert not any("size" in p for p in store)
 
 
 def test_empty_card_prompt(both):
@@ -178,6 +194,8 @@ def test_duration_odd_forms_convert_as_in_memory(both, app=None):
     names = [str(model.headerData(i, Qt.Orientation.Horizontal)).split("\n")[0] for i in range(model.columnCount())]
     got = [model.data(model.index(row, names.index("Wait"))) for row in range(len(WAITS))]
     assert got == want, store.statusMessage
+    plain = ["1.02:03:04", "00:00:01.5000000", "-00:00:01", "1000.00:00:00", "00:00:10", "", "", ""]  # days with a fraction are not converted
+    assert got == plain
 
 
 def test_drill_through_from_a_related_category(app_qt, tmp_path):
@@ -208,7 +226,8 @@ def app_qt():
     return QApplication.instance() or QApplication(["ux14"])
 
 
-def test_top_n_on_a_field_that_is_not_the_axis(both):
+def test_top_n_on_a_field_that_is_not_the_axis(tmp_path_factory):
+    both = pair(tmp_path_factory, HEADERS, data())
     def rule(controller):
         column_chart(controller)
         page = controller._active_page()
@@ -222,6 +241,13 @@ def test_top_n_on_a_field_that_is_not_the_axis(both):
 
     memory, store = drawn(both, rule, sweep.series())
     assert store == memory and store, (both[2].statusMessage, both[2].visualErrorMessage("v"))
+    totals: dict[str, int] = {}
+    for row in data():
+        label = row[6].strip() or "Unknown"
+        totals[label] = totals.get(label, 0) + int(row[4])
+    chosen = sorted(totals, key=lambda name: (-totals[name], name.casefold(), name))[:2]
+    want = sum(float(r[3]) for r in data() if r[3] and (r[6].strip() or "Unknown") in chosen)
+    assert sum(item["value"] for item in store) == pytest.approx(want)
 
 
 def test_relative_date_counts_from_the_same_day_as_in_memory(both):
@@ -245,3 +271,35 @@ def test_a_date_time_filter_with_too_many_values_to_name_is_refused_in_words(bot
         both[2]._project, "When", lambda text: text >= stamp(2), project_store=both[2]._project_store,
         candidates=both[2]._loaded_candidates)
     assert isinstance(answer, dax_route.RouteRefusal) and "too many different values" in answer.message
+
+
+def test_top_n_on_a_field_with_2500_values(tmp_path_factory):
+    rows = [["2026-01-10T10:00:00", "10:00:00", f"C{i:04d}", str(i % 997 + 1), "1", "1", ""] for i in range(2500)]
+    both = pair(tmp_path_factory, HEADERS, rows)
+    memory, store = drawn(both, lambda c: column_chart(c, lambda c: c.addVisualTopNFilter(
+        "v", c._active_model_table_id(), "Region", "top", 3, "Amount")), sweep.series())
+    totals = {r[2]: float(r[3]) for r in rows}
+    chosen = sorted(totals, key=lambda name: (-totals[name], name.casefold(), name))[:3]
+    assert memory == store, both[2].statusMessage
+    assert sorted((item["label"], item["value"]) for item in store) == sorted((name, totals[name]) for name in chosen)
+
+
+@pytest.mark.parametrize("vtype,wells", [
+    ("scatter", [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Region"), ("Size", "Tag")]),
+    ("scatter", [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Tag"), ("Size", "Tag")]),
+    ("map", [("Latitude", "Qty"), ("Longitude", "Qty"), ("Location", "Region"), ("Size", "Tag")]),
+])
+def test_text_size_holding_some_numbers(tmp_path_factory, vtype, wells):
+    tags, regions = ["x", "5", "5", "1,000", "", "2.5"], ["North", "South"]
+    rows = [[regions[i % 2], str(i % 7), "1", tags[i % len(tags)]] for i in range(60)]
+    both = pair(tmp_path_factory, ["Region", "Amount", "Qty", "Tag"], rows)
+    memory, store = drawn(both, lambda c: sweep.add(c, vtype, wells), sweep.getter(vtype))
+    assert not sweep.first_difference(memory, store), (sweep.first_difference(memory, store), both[2].statusMessage)
+    numbers = {"5": 5.0, "1,000": 1000.0, "2.5": 2.5}
+    key = 3 if ("Details", "Tag") in wells else 0
+    want: dict[str, float] = {}
+    for row in rows:
+        if row[3] in numbers:
+            want[row[key]] = want.get(row[key], 0.0) + numbers[row[3]]
+    sized = [p["size"] for p in store if p.get("size") is not None]
+    assert sorted(sized) == sorted(want.values()), store

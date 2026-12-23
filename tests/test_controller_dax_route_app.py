@@ -1962,6 +1962,7 @@ def test_a_relative_time_filter_on_a_date_column_is_not_created_on_a_large_table
         table_id=tid, column="order_date", operator="relative_time", value="", report_scope=True,
         relative_time_rule={"direction": "last", "count": 1, "unit": "hours"},
     ) is False
+    assert "relative time" in visual_store.statusMessage
     assert visual_store._project["report"].get("filters", []) == []
 
 
