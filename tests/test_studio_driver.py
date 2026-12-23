@@ -122,8 +122,10 @@ class ProtocolTest(unittest.TestCase):
         cls = type(self)
         if not (cls.opened or cls.typed):
             self.driver.click("text=Get data")
+            cls.opened = True
         if typed and not cls.typed:
             self.driver.type("class=TextField text~=search", "Sales A", clear=True)
+            cls.typed = True
 
     def test_1_snapshot_has_the_main_window_and_many_nodes(self) -> None:
         tree = self.driver.snapshot(json=True)
