@@ -12496,7 +12496,7 @@ class StudioController(QObject):
                     entry["tableData"] = self.visualMatrixData(title)
                     entry["totalsData"] = {}
                 elif kind == "slicer":
-                    pass  # a slicer is not drawn in a tooltip (no note: it is a control, not a picture)
+                    entry["note"] = "A slicer is not drawn in a tooltip."  # OI-110: said, not a silent blank
                 else:  # a visual type the popup cannot draw: said in one line inside the popup, never a silent blank
                     entry["note"] = f"{kind} is not drawn in a tooltip yet"
                 out.append(entry)
@@ -25934,6 +25934,11 @@ class StudioController(QObject):
 
     @Slot(str)
 
+    def _canvas_size(self, page: dict[str, Any] | None = None) -> tuple[int, int]:
+        """OI-110: the page a visual is kept inside: 1280 x 720, or the small size of a tooltip page."""
+        page = page if page is not None else self._active_page()
+        return tooltip_pages.size_of(page) if tooltip_pages.is_tooltip_page(page) else (1280, 720)
+
     @Slot(str, int, int)
     def move_visual(self, visual_id: str, x: int, y: int) -> None:
         page = self._active_page()
@@ -25946,6 +25951,7 @@ class StudioController(QObject):
         ), None)
         if visual is None:
             return
+        page_w, page_h = self._canvas_size(page)
         next_x = max(0, int(x))
         next_y = max(0, int(y))
         delta_x = next_x - float(visual.get("x", 0))
@@ -25960,15 +25966,15 @@ class StudioController(QObject):
             left = min(float(item.get("x", 0)) for item in moving)
             top = min(float(item.get("y", 0)) for item in moving)
             right = max(
-                float(item.get("x", 0)) + min(1280.0, max(10.0, float(item.get("width", 300))))
+                float(item.get("x", 0)) + min(float(page_w), max(10.0, float(item.get("width", 300))))
                 for item in moving
             )
             bottom = max(
-                float(item.get("y", 0)) + min(720.0, max(10.0, float(item.get("height", 200))))
+                float(item.get("y", 0)) + min(float(page_h), max(10.0, float(item.get("height", 200))))
                 for item in moving
             )
-            delta_x = max(-left, min(delta_x, 1280.0 - right))
-            delta_y = max(-top, min(delta_y, 720.0 - bottom))
+            delta_x = max(-left, min(delta_x, page_w - right))
+            delta_y = max(-top, min(delta_y, page_h - bottom))
             for item in moving:
                 item["x"] = max(0.0, float(item.get("x", 0)) + delta_x)
                 item["y"] = max(0.0, float(item.get("y", 0)) + delta_y)
@@ -26445,9 +26451,11 @@ class StudioController(QObject):
             width, height = 300, 260
         else:
             width, height = 330, 248
+        page_w, page_h = self._canvas_size(page)  # OI-110: never larger than a tooltip page
+        width, height = min(width, page_w), min(height, page_h)
         position = None
-        for y in range(14, 720 - height + 1, 20):
-            for x in range(14, 1280 - width + 1, 20):
+        for y in range(14, page_h - height + 1, 20):
+            for x in range(14, page_w - width + 1, 20):
                 overlaps = False
                 for item in visuals:
                     if not isinstance(item, dict):
@@ -26546,18 +26554,19 @@ class StudioController(QObject):
             if not math.isfinite(normalized):
                 self._set_status("Enter a finite number for the visual position or size.")
                 return
+            page_w, page_h = self._canvas_size(page)
             if property_key == "x":
-                width = min(1280.0, max(10.0, float(visual.get("width", 300))))
-                normalized = min(max(0.0, normalized), 1280.0 - width)
+                width = min(float(page_w), max(10.0, float(visual.get("width", 300))))
+                normalized = min(max(0.0, normalized), page_w - width)
             elif property_key == "y":
-                height = min(720.0, max(10.0, float(visual.get("height", 200))))
-                normalized = min(max(0.0, normalized), 720.0 - height)
+                height = min(float(page_h), max(10.0, float(visual.get("height", 200))))
+                normalized = min(max(0.0, normalized), page_h - height)
             elif property_key == "width":
-                x = min(1270.0, max(0.0, float(visual.get("x", 0))))
-                normalized = min(max(10.0, normalized), 1280.0 - x)
+                x = min(page_w - 10.0, max(0.0, float(visual.get("x", 0))))
+                normalized = min(max(10.0, normalized), page_w - x)
             else:
-                y = min(710.0, max(0.0, float(visual.get("y", 0))))
-                normalized = min(max(10.0, normalized), 720.0 - y)
+                y = min(page_h - 10.0, max(0.0, float(visual.get("y", 0))))
+                normalized = min(max(10.0, normalized), page_h - y)
         elif property_key in {"color", "title_color", "data_label_color", "background_color", "border_color"}:
             normalized = str(value)
             if (
@@ -26858,12 +26867,13 @@ class StudioController(QObject):
             return
         for visual in page.get("visuals", []):
             if isinstance(visual, dict) and visual.get("id") == visual_id:
-                x = min(1270.0, max(0.0, float(visual.get("x", 0))))
-                y = min(710.0, max(0.0, float(visual.get("y", 0))))
+                page_w, page_h = self._canvas_size(page)
+                x = min(page_w - 10.0, max(0.0, float(visual.get("x", 0))))
+                y = min(page_h - 10.0, max(0.0, float(visual.get("y", 0))))
                 visual["x"] = x
                 visual["y"] = y
-                visual["width"] = min(1280 - int(x), max(10, width))
-                visual["height"] = min(720 - int(y), max(10, height))
+                visual["width"] = min(page_w - int(x), max(10, width))
+                visual["height"] = min(page_h - int(y), max(10, height))
                 self._dirty = True
                 self.stateChanged.emit()
                 return
@@ -26927,10 +26937,11 @@ class StudioController(QObject):
         from uuid import uuid4
         page = self._project["report"]["pages"][self.activePageIndex]
         visuals = page.setdefault("visuals", [])
-        width = min(1280, max(10, int(width)))
-        height = min(720, max(10, int(height)))
-        x = min(1280 - width, max(0, int(x)))
-        y = min(720 - height, max(0, int(y)))
+        page_w, page_h = self._canvas_size(page)
+        width = min(page_w, max(10, int(width)))
+        height = min(page_h, max(10, int(height)))
+        x = min(page_w - width, max(0, int(x)))
+        y = min(page_h - height, max(0, int(y)))
         new_id = str(uuid4())
         visuals.append({
             "id": new_id,
