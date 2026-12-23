@@ -113,11 +113,16 @@ class ProtocolTest(unittest.TestCase):
             pass
         cls.tmp.cleanup()
 
+    opened = False  # test_3 ran in this worker
+    typed = False  # test_4 ran in this worker
+
     def _open_dialog(self, typed: bool = False) -> None:
-        """The state tests 4 to 6 start from, built here when the earlier tests ran in another xdist worker (OI-097)."""
-        if "GetDataDialog" not in self.driver.snapshot()["text"]:
+        """Builds the state of test_3 (and test_4) only when that test ran in another xdist worker (OI-097): in the same
+        worker the state is left as the earlier tests left it, so a later test still checks that it survived."""
+        cls = type(self)
+        if not (cls.opened or cls.typed):
             self.driver.click("text=Get data")
-        if typed and "Sales A" not in self.driver.snapshot(scope="name=GetDataDialog")["text"]:
+        if typed and not cls.typed:
             self.driver.type("class=TextField text~=search", "Sales A", clear=True)
 
     def test_1_snapshot_has_the_main_window_and_many_nodes(self) -> None:
@@ -127,12 +132,14 @@ class ProtocolTest(unittest.TestCase):
         self.assertGreaterEqual(tree["windows"], 1)
 
     def test_3_click_opens_the_get_data_dialog_and_snapshot_shows_it(self) -> None:
+        type(self).opened = True
         reply = self.driver.click("text=Get data")
         self.assertTrue(reply["opened"])
         self.assertIn("GetDataDialog", self.driver.snapshot()["text"])
 
     def test_4_type_into_the_dialog_field_reads_back(self) -> None:
         self._open_dialog()
+        type(self).typed = True
         reply = self.driver.type("class=TextField text~=search", "Sales A", clear=True)
         self.assertEqual(reply["focus"].split("text='")[-1].rstrip("'"), "Sales A")
         scoped = self.driver.snapshot(scope="name=GetDataDialog")["text"]
