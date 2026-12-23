@@ -1617,3 +1617,7 @@ chart_sweep exit segfault fixed (e34c36f5); open rows OI-211, OI-212.
 ## 13.285 UX11.7 chapter close, large tables (2026-12-23, iteration 596)
 Full chapter gate PASSED on ba94002b; .dmg built; large-11 4/11 and core-N 86/93 on source and packaged app; OPEN 132, NEEDS-PBI-CHECK 42.
 No app change; check list UX11_USER_CHECKLIST.md outside the repo; OI-213 added.
+
+## 13.287 UX12.1 timing harness and honest mark check (2026-12-23, iteration 597)
+Tools and driver only: busy_s, tools/large_timing.py, ChartCard lastMarkCount; large-11 7/11 (test-tool fixes D83, D86, D93), core-58 58/58. Task check: fast.
+Next (UX12.2): repeated worker queries per click, waterfall Breakdown (423 SQL), table and matrix add.
