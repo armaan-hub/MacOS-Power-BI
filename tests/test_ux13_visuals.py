@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import store_sweep as sweep  # noqa: E402
 import test_ux8_tooltip_pages as ux85  # noqa: E402
-from PySide6.QtCore import QPoint, QPointF, QSettings, qInstallMessageHandler  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, QSettings, Qt, qInstallMessageHandler  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 PNG_DIR = Path(os.environ.get("UX13_3_PNG_DIR") or ROOT.parent / "ux13_shots" / "ux13_3_png")
@@ -140,6 +140,43 @@ def test_two_measures_on_a_large_table(tmp_path):
                 assert {k: v[name] for k, v in got.items()} == pytest.approx(dict(want[name]))
     finally:
         store._close_project_store()
+
+
+# OI-211: a blank measure is an empty cell in Export data and Show as table, not 0
+@pytest.mark.parametrize("split", [False, True])
+def test_a_blank_measure_is_an_empty_cell(tmp_path, split):
+    controller = old_project(tmp_path)
+    expression = controller._project["model"]["measures"][0]["expression"]
+    table = expression[expression.index("(") + 1:expression.index("[")]
+    assert controller.create_measure("Gap", f'IF(MAX({table}[Region]) = "East", BLANK(), SUM({table}[Units]))'), controller.statusMessage
+    controller.add_visual("column", "v", 600, 40, 500, 340)
+    for well, field in [("X-axis", "Region")] + [("Y-axis", f"__dax_measure__:{m}") for m in ("Total Sales", "Gap")]:
+        controller.add_field_to_well(well, field)
+    if split:
+        controller.add_field_to_well("Small multiples", "Product")
+    assert controller.export_visual_data_path("v", tmp_path / "out.csv"), controller.statusMessage
+    lines = [line.split(",") for line in (tmp_path / "out.csv").read_text(encoding="utf-8-sig").splitlines()]
+    east = [line for line in lines if "East" in line]
+    assert east and all(line[-1] == "" and line[-2] != "" for line in east), lines
+    assert all(line[-1] not in ("", "0") for line in lines[1:] if "East" not in line), lines
+    if split:
+        return
+    win = ux85._Win(controller)
+    try:
+        win.settle(1.0)
+        controller.selectVisual("v")
+        win.settle(0.5)
+        win.click("visualHeader_more")
+        item = next(i for i in win.popup_items("visualHeader_menu") if i.objectName() == "visualHeader_showAsTable")
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, win.point(item))
+        win.settle(1.0)
+        rows = win.find("visualHeader_tableRows")
+        cells = [[str(i.property("text")) for i in ux85._items(row) if i.isVisible() and i.property("truncated") is not None]
+                 for row in ux85._items(rows) if row.property("rowData") is not None]
+        assert [c[-1] for c in cells if c[0] == "East"] == [""], cells
+        png(win, "blank_measure_table")
+    finally:
+        win.close()
 
 
 # OI-213: a large total is read whole, or in full on hover

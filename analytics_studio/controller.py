@@ -2144,7 +2144,7 @@ def _merge_measure_series(names: list[str], each: list[list[dict[str, object]]])
         for name, points in zip(names, found):
             point = points.get(label)
             if point is None:
-                segments.append({"label": name, "value": 0.0, "empty": True})
+                segments.append({"label": name, "value": 0.0, "empty": True, "blank": True})  # drawn as nothing, written as blank
             else:
                 segments.append({"label": name, **{key: point[key] for key in ("value", "text") if key in point}})
         row: dict[str, object] = {"label": label, "value": sum(s["value"] for s in segments), "segments": segments}
@@ -27242,7 +27242,8 @@ class StudioController(QObject):
         rows = []
         for panel in panels:
             for row in panel["series"]:
-                pieces = {str(segment.get("label", "")): segment.get("value") for segment in (row.get("segments") or [])}
+                pieces = {str(segment.get("label", "")): None if segment.get("blank") else segment.get("value")
+                          for segment in (row.get("segments") or [])}
                 values = [pieces.get(label) for label in segments] if segments else [row.get("value")]
                 if line:
                     values.append(next((point.get("value") for point in panel.get("lineSeries", [])
@@ -27304,7 +27305,7 @@ class StudioController(QObject):
                 continue
             values: dict[str, Any] = {}
             for segment in row.get("segments") or []:
-                values.setdefault(str(segment.get("label", "")), segment.get("value"))
+                values.setdefault(str(segment.get("label", "")), None if segment.get("blank") else segment.get("value"))
             table.append([str(row.get("label", ""))] + [number(values.get(label)) for label in segments])
 
         path = Path(path).expanduser().resolve()

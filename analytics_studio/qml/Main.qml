@@ -2707,7 +2707,7 @@ ApplicationWindow {
                                                 }
                                                 const segments = row.segments || []
                                                 const match = segments.find(function(item) { return String(item.label) === segmentLabel })
-                                                if (!match)
+                                                if (!match || match.blank)
                                                     return ""
                                                 return delegateItem ? String(delegateItem.labelFor(Number(match.value), match)) : String(match.value)
                                             }
