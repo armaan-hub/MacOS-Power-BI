@@ -104,7 +104,7 @@ def _store_controller(tmp_path: Path, rows: int = 3000) -> StudioController:
     return controller
 
 
-def test_b_a_chart_of_a_large_table_with_two_value_fields_says_only_the_first_is_shown(tmp_path: Path) -> None:
+def test_b_a_chart_of_a_large_table_with_two_value_fields_draws_both_series(tmp_path: Path) -> None:
     from analytics_studio.controller import _visual_measure_binding
 
     controller = _store_controller(tmp_path)
@@ -117,11 +117,13 @@ def test_b_a_chart_of_a_large_table_with_two_value_fields_says_only_the_first_is
     visual = next(v for v in controller._active_page()["visuals"] if v["title"] == "Ch")
     visual["fields"]["Y-axis"].append(_visual_measure_binding("SumB"))
     assert controller.visualNotice("Ch") == ""  # UX11.2: the notice is gone; a second DAX measure draws as on a small table
-    want: dict[str, int] = {}
+    want: dict[str, dict[str, float]] = {}  # sums from plain Python over the rows written above
     for i in range(3000):
-        want[f"cat_{i % 4}"] = want.get(f"cat_{i % 4}", 0) + i % 7 + 1
-    got = {row["label"]: float(row["value"]) for row in controller.visualSeries("Ch")}
-    assert got == {k: float(v) for k, v in want.items()}  # the first field is drawn, sums from plain Python
+        row = want.setdefault(f"cat_{i % 4}", {"SumA": 0.0, "SumB": 0.0})
+        row["SumA"] += i % 7 + 1
+        row["SumB"] += (i % 5) * 3
+    got = {row["label"]: {s["label"]: float(s["value"]) for s in row["segments"]} for row in controller.visualSeries("Ch")}
+    assert got == want  # OI-211: both fields are drawn, one series each
 
 
 def test_b_a_small_table_chart_has_no_notice(tmp_path: Path) -> None:
