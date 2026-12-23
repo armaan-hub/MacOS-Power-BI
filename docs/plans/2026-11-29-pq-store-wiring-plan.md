@@ -1637,3 +1637,7 @@ Left: OI-180 (rest), OI-202, OI-203, OI-189, OI-207, OI-229.
 ## 13.291 UX12.5 timing, sweeps and journeys on the UX12 code (2026-12-23, iteration 601)
 large-11 11/11, core-N 94/94, store 91/4/0/0 of 95, charts 3282 PASS / 20 GAP / 0 CRASH; no app change. Task check: fast.
 Left: OI-215, OI-216, OI-217, OI-232 to OI-235.
+
+## 13.292 UX12.6 chapter close-out, Large tables, fast (2026-12-23, iteration 602)
+Full chapter gate: run 1 FAILED (81 convert-sweep tests that listed five types after UX12.3 added Duration; fixed in tools and tests, app fixes 0), run 2 PASSED. .dmg built; frozen app large-11 11/11, core-N 94/94, D94 PASS; studio journeys 290 steps PASS.
+Left: OI-216, OI-217, OI-234 to OI-240; check list /Users/armaan/pbi_scratch/UX12_USER_CHECKLIST.md.
