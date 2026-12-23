@@ -149,6 +149,12 @@ ApplicationWindow {
     readonly property var kpiNames: mainWindow.studioController.reportKpiNames
     readonly property var kpiColors: ["#107C71", "#0078D4", "#8764B8", "#D9A300", "#C65911"]
 
+    // OI-167: at the clicked point, not at the system cursor (which a synthetic or touch click does not move)
+    function popupAtPointer(menu, scenePoint) {
+        const at = mainWindow.contentItem.mapFromItem(null, scenePoint.x, scenePoint.y)
+        menu.popup(mainWindow.contentItem, at.x, at.y)
+    }
+
     function fieldDataType(binding) {
         const field = String(binding)
         const types = mainWindow.studioController.columnTypes || []
@@ -4080,12 +4086,12 @@ ApplicationWindow {
                                             Accessible.name: "Select " + dataNodeDelegate.displayName
                                             TapHandler {
                                                 acceptedButtons: Qt.RightButton
-                                                onTapped: {
+                                                onTapped: function(eventPoint) {
                                                     mainWindow.selectedFieldBinding = dataNodeDelegate.bindingName
                                                     fieldContextMenu.fieldTableId = dataNodeDelegate.tableId
                                                     fieldContextMenu.fieldName = mainWindow.measureNameForBinding(dataNodeDelegate.bindingName) || dataNodeDelegate.bindingName
                                                     fieldContextMenu.binding = dataNodeDelegate.bindingName
-                                                    fieldContextMenu.popup()
+                                                    mainWindow.popupAtPointer(fieldContextMenu, eventPoint.scenePosition)  // OI-167
                                                 }
                                             }
                                             Accessible.description: dataNodeDelegate.daxName !== ""
@@ -7526,12 +7532,12 @@ ApplicationWindow {
                                                 Accessible.name: "Select " + reportNodeDelegate.displayName
                                                 TapHandler {
                                                     acceptedButtons: Qt.RightButton
-                                                    onTapped: {
+                                                    onTapped: function(eventPoint) {
                                                         mainWindow.selectedFieldBinding = reportNodeDelegate.bindingName
                                                         fieldContextMenu.fieldTableId = reportNodeDelegate.tableId
                                                         fieldContextMenu.fieldName = mainWindow.measureNameForBinding(reportNodeDelegate.bindingName) || reportNodeDelegate.bindingName
                                                         fieldContextMenu.binding = reportNodeDelegate.bindingName
-                                                        fieldContextMenu.popup()
+                                                        mainWindow.popupAtPointer(fieldContextMenu, eventPoint.scenePosition)  // OI-167
                                                     }
                                                 }
                                                 Accessible.description: reportNodeDelegate.daxName !== ""

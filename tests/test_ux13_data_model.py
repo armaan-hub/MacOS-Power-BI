@@ -361,3 +361,30 @@ def test_slicer_pick_follows_a_rename_and_its_undo(tmp_path):
     assert total() == picked
     assert controller.undo()
     assert total() == picked and controller._cross_filters.get("s") == ["North"]
+
+
+# OI-167: a field's right-click menu opens at the pointer
+def test_field_menu_opens_at_the_pointer(tmp_path):
+    import test_ux8_tooltip_pages as ux85
+
+    controller = controller_for(tmp_path, sales="Region,Amount\nNorth,5\nSouth,7\n")
+    win = ux85._Win(controller)
+    try:
+        win.settle(0.5)
+        field = win.find("reportFieldSelect_Amount")
+        assert field is not None
+        at = win.point(field)
+        QTest.mouseClick(win.window, Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier, at)
+        win.settle(0.6)
+        menu = win.popup("fieldContextMenu")
+        assert win.popup_open("fieldContextMenu")
+        corner = menu.property("contentItem").mapToScene(menu.property("contentItem").position() * 0)
+        width, height = menu.property("width"), menu.property("height")
+        png_path = PNG_DIR / "oi167_field_menu.png"
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+        win.window.grabWindow().save(str(png_path))
+        # Qt keeps a menu inside the window: the pointer is at one of its corners or edges
+        assert corner.x() - 12 <= at.x() <= corner.x() + width + 12, (at, corner, width, height)
+        assert corner.y() - 12 <= at.y() <= corner.y() + height + 12, (at, corner, width, height)
+    finally:
+        win.close()
