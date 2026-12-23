@@ -598,7 +598,6 @@ COMBO_ROWS = [("North", 10, 100), ("South", 20, 250), ("East", 30, 400), ("West"
 
 @journey("D49", "Combo chart secondary axis on: the line's largest value sits on the right axis top tick", "report")
 def d49(d, ctx):
-    from daily import pixels
     path = ctx.data / "combo.csv"
     data.write_csv(path, ["Region", "Sales", "Units"], [[a, str(b), str(c)] for a, b, c in COMBO_ROWS])
     sales: dict[str, int] = {}
@@ -647,6 +646,25 @@ def d49(d, ctx):
         ctx.check(abs(shared - want_shared) <= 0.04, f"single axis: tallest column / line maximum is {shared:.3f} in pixels, {want_shared:.3f} from the values")
         own = (base - b_top) / max(1, base - l_top)
         ctx.check(own >= 0.6, f"secondary axis on: tallest column / line maximum is {own:.3f}; the columns still look like they share the line's scale")
+
+
+def _piece_sums(rows, products):
+    """Plain Python: Amount per (Region, Product)."""
+    sums: dict[str, dict[str, int]] = {}
+    for r in rows:
+        sums.setdefault(r[2], {p: 0 for p in products})[r[3]] += int(r[6])
+    return sums
+
+
+def _check_split(ctx, table, rows):
+    products = sorted({r[3] for r in rows})
+    want = _piece_sums(rows, products)
+    got = {r[0]: [num(c) for c in r[1:]] for r in table}
+    ctx.check(sorted(got) == sorted(want), f"categories {sorted(got)}, expected {sorted(want)}")
+    for region, pieces in sorted(got.items()):
+        ctx.check(pieces == [float(want[region][p]) for p in products],
+                  f"{region}: pieces {pieces}, plain sums per {products} are {[want[region][p] for p in products]}")
+    return want
 
 
 @journey("D50", "Waterfall chart with a Breakdown field: each step is split into one piece per Product", "report")
