@@ -329,3 +329,40 @@ def test_the_map_size_is_the_exact_sum(tmp_path):
     for well, field in (("Location", "City"), ("Latitude", "Lat"), ("Longitude", "Long"), ("Size", "Size")):
         controller.add_field_to_well(well, field)
     assert [p["size"] for p in controller.visualMapData("v")] == [1531778.35]
+
+
+# OI-018: scatter panel ticks do not overlap; the panels' legend stands above them and their plots are equal
+def test_small_multiples_legend_and_ticks(tmp_path):
+    source = tmp_path / "s.csv"
+    source.write_text("Panel,Group,Name,X,Y\n" + "".join(
+        f"P{p},G{i % 2},n{i},{i * 190 + p},{i * 7}\n" for p in range(4) for i in range(6)), encoding="utf-8")
+    controller = ux85.StudioController(ux85.ux6._app(), QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(source, ux85.parse_file(source))
+    controller.add_visual("scatter", "v", 40, 40, 420, 420)
+    for well, field in (("X-axis", "X"), ("Y-axis", "Y"), ("Legend", "Group"), ("Details", "Name"), ("Small multiples", "Panel")):
+        controller.add_field_to_well(well, field)
+    controller.add_visual("column", "c", 520, 40, 420, 320)
+    for well, field in (("X-axis", "Name"), ("Y-axis", "Y"), ("Legend", "Group"), ("Small multiples", "Panel")):
+        controller.add_field_to_well(well, field)
+    for title in ("v", "c"):
+        controller.selectVisual(title)
+        controller.set_visual_property("show_legend", True)
+    win = ux85._Win(controller)
+    try:
+        win.settle(1.5)
+        items = [i for i in ux85._items(win.window.contentItem()) if i.isVisible()]
+        for title in ("v", "c"):
+            panels = [i for i in items if i.objectName().startswith(f"chartCanvas_{title}::")]
+            assert len(panels) == 4 and len({round(p.height()) for p in panels}) == 1, [p.height() for p in panels]
+            legend = win.find(f"panelLegend_{title}")
+            assert legend is not None and legend.mapToScene(QPointF(0, 0)).y() < min(p.mapToScene(QPointF(0, 0)).y() for p in panels)
+        cards = [i for i in items if str(i.property("visualName") or "").startswith("v::")
+                 and i.property("lastDrawnTickCentres") is not None]
+        assert len(cards) == 4
+        for card in cards:
+            drawn, centres = prop(card, "lastDrawnTickLabels"), prop(card, "lastDrawnTickCentres")
+            ends = [(c - 2.5 * len(t), c + 2.5 * len(t)) for t, c in zip(drawn, centres)]
+            assert drawn and all(a[1] <= b[0] for a, b in zip(ends, ends[1:])), list(zip(drawn, centres))
+        png(win, "small_multiples")
+    finally:
+        win.close()

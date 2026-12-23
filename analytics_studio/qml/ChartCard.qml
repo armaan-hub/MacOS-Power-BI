@@ -16,6 +16,63 @@ Rectangle {
     property int panelsMore: 0
     property var sharedAxisValues: []
     readonly property bool hasPanels: (panels || []).length > 0
+    // OI-018: the legend of Small multiples stands above all panels, so every plot has the same height
+    property var groupOrder: []  // a scatter panel colours its groups by their place among all panels' groups
+    readonly property var panelSegmentNames: {
+        const names = []
+        const list = root.panels || []
+        for (let i = 0; i < list.length; ++i) {
+            const rows = list[i].series || []
+            for (let j = 0; j < rows.length; ++j) {
+                const pieces = rows[j].segments || []
+                for (let k = 0; k < pieces.length; ++k) {
+                    const name = String(pieces[k].label || "")
+                    if (name !== "" && names.indexOf(name) < 0)
+                        names.push(name)
+                }
+            }
+        }
+        return names
+    }
+    readonly property var panelGroupNames: {
+        const names = []
+        const list = root.panels || []
+        for (let i = 0; i < list.length; ++i) {
+            const points = list[i].scatterPoints || []
+            for (let j = 0; j < points.length; ++j) {
+                const name = String(points[j].group || "Series")
+                if (names.indexOf(name) < 0)
+                    names.push(name)
+            }
+        }
+        names.sort(function(left, right) { return left.localeCompare(right) })
+        return names.length === 1 && names[0] === "Series" ? [] : names
+    }
+    readonly property var panelLegend: {
+        if (!root.hasPanels || !root.showLegend)
+            return []
+        const names = root.chartType === "scatter" ? root.panelGroupNames : root.panelSegmentNames
+        const out = names.map(function(name, i) { return { text: name, colour: String(root.pieColor(i)) } })
+        const combo = root.chartType === "lineClusteredColumn" || root.chartType === "lineStackedColumn"
+        if (out.length && combo && ((root.panels[0] || {}).lineSeries || []).length)
+            out.push({ text: root.lineSeriesLabel || "Line", colour: "#C65911" })
+        return out
+    }
+    function paddedSeries(rows) {  // every panel holds every legend value, in one order, so one colour means one value
+        const names = root.panelSegmentNames
+        if (!names.length)
+            return rows
+        return (rows || []).map(function(row) {
+            if (!(row.segments || []).length)
+                return row
+            const copy = Object.assign({}, row)
+            copy.segments = names.map(function(name) {
+                const found = row.segments.find(function(piece) { return String(piece.label) === name })
+                return found || { label: name, value: 0, empty: true }
+            })
+            return copy
+        })
+    }
     readonly property var panelAxisValues: {
         const out = []
         const list = root.panels || []
@@ -2222,6 +2279,8 @@ Rectangle {
         }
         // UX3.4: the legend and the colours follow the sorted group names (A, B, C, D), not the order the points arrive in
         groups.sort(function(left, right) { return left.localeCompare(right) })
+        if ((root.groupOrder || []).length)
+            groups.splice.apply(groups, [0, groups.length].concat(root.groupOrder))
         if (!isFinite(minX)) {
             minX = 0; maxX = 1; minY = 0; maxY = 1
         }
@@ -2381,7 +2440,7 @@ Rectangle {
                     && root.chartType !== "pie" && root.chartType !== "donut" && root.chartType !== "treemap"
                     && root.chartType !== "scatter" && root.chartType !== "gauge"
                     && root.chartType !== "kpi" && root.chartType !== "map"
-                    && (root.series || []).length > 0
+                    && ((root.series || []).length > 0 || root.hasPanels) && !root.panelLegend.length
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? 14 : 0
             spacing: 5
@@ -2410,6 +2469,22 @@ Rectangle {
                 color: "#46515b"
                 font.pixelSize: 10
                 elide: Text.ElideRight
+            }
+        }
+
+        Flow {
+            objectName: "panelLegend_" + root.visualName
+            visible: root.panelLegend.length > 0
+            Layout.fillWidth: true
+            spacing: 10
+            Repeater {
+                model: root.panelLegend
+                delegate: Row {
+                    required property var modelData
+                    spacing: 4
+                    Rectangle { width: 8; height: 8; radius: 2; y: 3; color: modelData.colour }
+                    Text { text: modelData.text; color: "#647382"; font.pixelSize: 10 }
+                }
             }
         }
 
@@ -2451,14 +2526,15 @@ Rectangle {
                         Binding { target: panelLoader.item; property: "title"; value: String(panelLoader.panel.label); when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "visualName"; value: root.visualName + "::" + String(panelLoader.panel.label); when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "chartType"; value: root.chartType; when: panelLoader.item !== null }
-                        Binding { target: panelLoader.item; property: "series"; value: panelLoader.panel.series; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "series"; value: root.paddedSeries(panelLoader.panel.series); when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "lineSeries"; value: panelLoader.panel.lineSeries || []; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "lineSeriesLabel"; value: root.lineSeriesLabel; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "scatterPoints"; value: panelLoader.panel.scatterPoints || []; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "sharedAxisValues"; value: root.panelAxisValues; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "groupOrder"; value: root.panelGroupNames; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "pickedLabels"; value: root.pickedLabels; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "seriesColor"; value: root.seriesColor; when: panelLoader.item !== null }
-                        Binding { target: panelLoader.item; property: "showLegend"; value: index === 0 && root.showLegend; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "showLegend"; value: false; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "legendPosition"; value: root.legendPosition; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "showDataLabels"; value: root.showDataLabels; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "showXAxis"; value: root.showXAxis && !panelLoader.compact; when: panelLoader.item !== null }
@@ -3082,7 +3158,9 @@ Rectangle {
                     const xRawCentres = []
                     for (let tick = 0; tick <= 4; ++tick)
                         xRawCentres.push(layout.plotLeft + layout.plotWidth * tick / 4)
-                    const keptXTicks = xBase ? [0, 1, 2, 3, 4] : root.fittingTickIndexes(xTickTexts, xRawCentres, width)
+                    // OI-018: a narrow panel draws fewer ticks, also on a base axis
+                    const xAll = xBase && root.fittingTickIndexes(xTickTexts, xRawCentres, width).length === 5
+                    const keptXTicks = xAll ? [0, 1, 2, 3, 4] : root.fittingTickIndexes(xTickTexts, xRawCentres, width)
                     const yValues = root.scatterTickValues(layout.minY, layout.maxY, true)
                     const yTickTexts = root.scatterTickTexts(yValues)
                     const yBase = root.isBaseTickAxis(yValues)
@@ -3093,7 +3171,7 @@ Rectangle {
                         ctx.beginPath(); ctx.moveTo(layout.plotLeft, y); ctx.lineTo(layout.plotLeft + layout.plotWidth, y); ctx.stroke()
                         ctx.fillStyle = "#647382"
                         if (keptXTicks.indexOf(tick) >= 0) {
-                            const labelX = xBase ? x : root.tickCentreInside(x, xTickTexts[tick], width)
+                            const labelX = xAll ? x : root.tickCentreInside(x, xTickTexts[tick], width)
                             ctx.textAlign = "center"
                             ctx.textBaseline = "top"
                             ctx.fillText(xTickTexts[tick], labelX, layout.plotTop + layout.plotHeight + 4, 55)
@@ -4226,7 +4304,7 @@ Rectangle {
                     && root.chartType !== "pie" && root.chartType !== "donut" && root.chartType !== "treemap"
                     && root.chartType !== "scatter" && root.chartType !== "gauge"
                     && root.chartType !== "kpi" && root.chartType !== "map"
-                    && (root.series || []).length > 0
+                    && ((root.series || []).length > 0 || root.hasPanels) && !root.panelLegend.length
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? 14 : 0
             spacing: 5
