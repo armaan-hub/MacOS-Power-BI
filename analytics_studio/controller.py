@@ -7460,6 +7460,11 @@ class StudioController(QObject):
                 return self._on_store_rows(visual_name, lambda: self._scatter_data(visual_name), [], value_well="points")
             self._notice_silent_refusal("Report visual data")
             return []
+        if include_highlights:  # CH-018: with nothing highlighted, every point wore a second ring
+            target = next((item for item in (self._active_page() or {}).get("visuals", [])
+                           if isinstance(item, dict) and item.get("title") == visual_name), None)
+            if target is None or not self._is_highlighted(target):
+                return []
         return self._scatter_data(visual_name, include_highlights=include_highlights)
 
     def _scatter_data(
@@ -10186,18 +10191,19 @@ class StudioController(QObject):
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == visual_name
         ), None)
-        if target is None:
+        if target is None or not self._is_highlighted(target):
             return []
-        has_highlight = any(
+        return self._generate_dynamic_visual_series(visual_name, include_highlights=True)
+
+    def _is_highlighted(self, target: dict[str, Any]) -> bool:
+        """True when a pick on the page highlights this visual."""
+        visuals = [item for item in (self._active_page() or {}).get("visuals", []) if isinstance(item, dict)]
+        return any(
             selected
-            and (source := next((
-                item for item in (page.get("visuals", []) if page else [])
-                if isinstance(item, dict) and item.get("title") == source_title
-            ), None)) is not None
+            and (source := next((item for item in visuals if item.get("title") == source_title), None)) is not None
             and self._visual_interaction_mode(source, target) == "highlight"
             for source_title, selected in self._cross_filters.items()
         )
-        return self._generate_dynamic_visual_series(visual_name, include_highlights=True) if has_highlight else []
 
     @Property(bool, notify=stateChanged)
     def formatPainterActive(self) -> bool:  # noqa: N802
