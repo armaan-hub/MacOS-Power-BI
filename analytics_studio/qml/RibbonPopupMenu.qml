@@ -59,7 +59,7 @@ Popup {
     signal actionRequested(string action, string label, var focusTarget)
 
     width: menuType === "buttons" ? 246 : 286
-    height: Math.min(menuType === "buttons" ? 492 : 440,
+    height: Math.min(menuType === "buttons" ? 640 : 440,  // OI-136: every reason on two lines fits
                      menuList.contentHeight + padding * 2)
     padding: 5
     modal: false
@@ -137,7 +137,8 @@ Popup {
             required property int index
             required property var modelData
             width: menuList.width
-            height: modelData.divider ? 8 : 31
+            readonly property bool wraps: root.menuType === "buttons"  // OI-136: the reason is shown whole
+            height: modelData.divider ? 8 : (wraps ? Math.max(31, menuButton.implicitContentHeight + 10) : 31)
             Rectangle {
                 visible: Boolean(menuRow.modelData.divider)
                 anchors.left: parent.left
@@ -197,7 +198,8 @@ Popup {
                             text: String(menuRow.modelData.detail || "")
                             color: "#495157"
                             font.pixelSize: 9
-                            elide: Text.ElideRight
+                            wrapMode: menuRow.wraps ? Text.WordWrap : Text.NoWrap
+                            elide: menuRow.wraps ? Text.ElideNone : Text.ElideRight
                         }
                     }
                     Text {
