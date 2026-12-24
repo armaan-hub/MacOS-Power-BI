@@ -913,6 +913,7 @@ Item {
                     Text { text: "Data"; color: "#263645"; font.pixelSize: 20; font.weight: Font.DemiBold }
                     Text {
                         Layout.fillWidth: true
+                        Layout.maximumWidth: implicitWidth  // as wide as its text and no wider, so the buttons stay beside it in a wide window
                         text: root.appController.sourceLoaded
                               ? root.appController.sourceName + " · " + Number(root.appController.rowCount).toLocaleString(Qt.locale(), 'f', 0) + " rows · " + root.appController.columnCount + " columns"
                               : "Preview a local data source linked to this project"
