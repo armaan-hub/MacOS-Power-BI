@@ -3404,10 +3404,10 @@ CONV_POOLS: dict[str, dict[str, list[str]]] = {
         # F2-3: text with a time of day is an error cell for a convert to date (the engine and the store agree, and
         # Power BI reports an error), so those cells are in "fail" below. The odd cells are date-only forms the engine
         # reads after trimming, or as 8 digits.
-        "odd": ["\t2026-01-05", "20260105", "\n2026-01-05", "2026-01-05\t", "2026-01-05\xa0"],
+        "odd": ["\t2026-01-05", "20260105", "\n2026-01-05", "2026-01-05\t", "2026-01-05\xa0", "12/31/2026", "Jan 5 2026"],
         # F2-3: blank, spaces-only and null text give null for a convert to date (the same in the engine and the store)
         "null": ["", " ", "  ", "null", "NULL", " Null ", " NULL  "],
-        "fail": ["x", "N/A", "-", "2026-02-30", "0000-01-01", "2026-13-01", "2026-13-45", "12/31/2026", "2026-1-5",
+        "fail": ["x", "N/A", "-", "2026-02-30", "0000-01-01", "2026-13-01", "2026-13-45", "31/12/2026", "2026-1-5",
                  "2026-01-05 25:00", "not a date", "2026-01-05 10:00:00.", "TRUE", "5", "2026-01-05 10:60",
                  "2026-01-05 23:59:60", "2026-01-05T23:59:60",
                  # F2-3: text with a time of day (error cells)
