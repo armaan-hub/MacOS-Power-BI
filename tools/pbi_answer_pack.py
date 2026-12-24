@@ -354,6 +354,8 @@ in
                               "Multi-row card: Region and the measure, then add Product.", "Make two bookmarks both named View and open a button's Action list."],
                   "Separators in the source and calculated number columns; the card rows; the two bookmark labels.", "analytics_studio/controller.py visualTableData; tests/test_ux14_panes.py."),
     # ---- OPEN rows that carry the tag
+    "OI-292": _ui("sales.csv", [_load("sales.csv"), "Column chart: X-axis Date (date hierarchy), Y-axis Sum of Amount. Go to the Month level and screenshot the axis labels."],
+                  "Whether a month reads Jan or January on the axis.", "date axis month labels; analytics_studio/drill.py."),
     "OI-286": _ui("sales.csv", [_load("sales.csv"), "Power Query: select Date, then a text column; screenshot the Add Column ribbon (groups and icons, From Text, From Date & Time, From Number).",
                   "Report: scatter chart X Sum of Qty, Y Sum of Amount, Values Region; zoom on one marker.", "Table: Region and Sum of Amount (not a measure).",
                   "Click a column of a column chart: look at the visual header and at the Drill through section of the visual pane."],
