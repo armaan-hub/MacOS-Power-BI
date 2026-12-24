@@ -358,3 +358,59 @@ def test_large_table_pictures_show_as_table_and_clicked_matrix(pair):
         win.window.grabWindow().save(str(SHOTS / "large_clicked_matrix.png"))
     finally:
         win.close()
+
+
+# ---- OI-232: typed, ribbon-entered, pasted and Excel tables load beside a large table ------------------------------------
+ENTERED = [("Anvil", "5"), ("Gasket", "7")]
+
+
+@pytest.mark.parametrize("how", ["typed", "enterData", "pasteData", "excel"])
+def test_a_small_table_beside_a_large_one_loads_with_its_values(tmp_path: Path, how: str) -> None:
+    from unittest.mock import patch
+
+    import openpyxl
+    from test_ux12_store_tables import large_first
+
+    from analytics_studio.local_table_dialogs import EnterDataDialog
+
+    qt = app()
+    controller = large_first(qt, tmp_path)
+    text = "Product\tStock\n" + "".join(f"{a}\t{b}\n" for a, b in ENTERED)
+
+    def fill(dialog) -> int:  # the real dialog: (type) and press OK
+        if how != "pasteData":
+            dialog.text_edit.setPlainText(text)
+        dialog.create_button.click()
+        return dialog.result()
+
+    try:
+        if how == "excel":
+            book = openpyxl.Workbook()
+            for row in [("Product", "Stock"), *((a, int(b)) for a, b in ENTERED)]:
+                book.active.append(row)
+            book.save(tmp_path / "stock.xlsx")
+            from analytics_studio.import_preview_dialog import FileImportPreviewDialog
+
+            def load(dialog) -> int:  # the real Navigator: wait for the preview, press Load
+                deadline = time.monotonic() + 30
+                while not dialog.import_button.isEnabled() and time.monotonic() < deadline:
+                    qt.processEvents()
+                    time.sleep(0.005)
+                dialog.import_button.click()
+                return dialog.result()
+
+            with patch.object(FileImportPreviewDialog, "exec", new=load):
+                assert controller._import_file_path(tmp_path / "stock.xlsx"), controller.statusMessage
+        else:
+            qt.clipboard().setText(text if how == "pasteData" else "")
+            with patch.object(EnterDataDialog, "exec", new=fill):
+                if how == "typed":
+                    assert controller.enter_data_dialog(), controller.statusMessage
+                else:
+                    controller.executeCommand(how)
+        assert len(controller.modelTables) == 2, controller.statusMessage
+        table = next(t for t in controller._project["model"]["tables"] if t["name"] != "sales")
+        candidate = controller._loaded_candidates[table.get("source_id") or table["id"]]
+        assert [(str(r["Product"]), str(r["Stock"])) for r in candidate.rows] == ENTERED
+    finally:
+        controller._close_project_store()
