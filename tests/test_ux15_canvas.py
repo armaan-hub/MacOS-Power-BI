@@ -191,3 +191,49 @@ def test_turning_a_page_into_a_tooltip_page_moves_its_visuals_inside_in_one_undo
         assert _boxes(controller)[0] == before
     finally:
         win.close()
+
+
+# OI-144: every box of a list slicer is drawn whole (all four sides) wherever the slicer lies on the scaled page
+def _broken_boxes(win) -> tuple[int, list[str]]:
+    win.settle(0.6)
+    image = win.window.grabWindow()
+    ratio = image.width() / win.window.width()
+    broken, total = [], 0
+    for item in ux85._items(win.window.contentItem()):
+        if not (item.isVisible() and str(item.objectName()).startswith(("slicerItem_", "slicerSelectAllHit_"))):
+            continue
+        box = next(i for i in ux85._items(item.parentItem()) if i.width() == 14 and i.height() == 14)
+        a, b = box.mapToScene(QPointF(0, 0)), box.mapToScene(QPointF(14, 14))
+        left, top, right, bottom = (round(v * ratio) for v in (a.x(), a.y(), b.x(), b.y()))
+
+        def dark(x, y):
+            return image.pixelColor(x, y).lightness() < 215
+
+        sides = {"left": [[(left + d, y) for d in (-1, 0, 1)] for y in range(top + 3, bottom - 3)],
+                 "right": [[(right + d, y) for d in (-2, -1, 0, 1)] for y in range(top + 3, bottom - 3)],
+                 "top": [[(x, top + d) for d in (-1, 0, 1)] for x in range(left + 3, right - 3)],
+                 "bottom": [[(x, bottom + d) for d in (-2, -1, 0, 1)] for x in range(left + 3, right - 3)]}
+        total += 1
+        missing = [name for name, line in sides.items() if not all(any(dark(*p) for p in spot) for spot in line)]
+        if missing:
+            broken.append(f"{item.objectName()} at x={left}: {missing}")
+    return total, broken
+
+
+def test_every_slicer_box_is_drawn_whole(tmp_path):
+    controller = ux85._controller(tmp_path)
+    for index, x in enumerate((8, 263, 525, 791, 1043)):
+        _add(controller, "slicer", f"s{index}", x, 20 + index * 3, 190, 300, ("Fields", "Region"))
+    for visual in controller._active_page()["visuals"]:
+        visual["slicerSelectAll"] = True
+    controller.selectVisual("")
+    win = _Win(controller)
+    try:
+        ux142.apply_simulated_palette(win.app, "light")
+        win.settle(1.5)
+        total, broken = _broken_boxes(win)
+        win.shots("oi144_boxes")
+        assert total >= 10 and not broken, (total, broken)
+    finally:
+        win.app.setPalette(win.app.style().standardPalette())
+        win.close()

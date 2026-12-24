@@ -3569,7 +3569,7 @@ ApplicationWindow {
                                                                     objectName: "slicerSelectAll_" + String(modelData.id)
                                                                     anchors.verticalCenter: parent.verticalCenter
                                                                     width: 14; height: 14
-                                                                    border.width: 1
+                                                                    border.width: 2  // OI-144
                                                                     border.color: "#333333"
                                                                     color: slicerBody.cfg.selected.length === 0 ? "#0078D4" : "transparent"
                                                                 }
@@ -3601,7 +3601,7 @@ ApplicationWindow {
                                                                         Layout.preferredWidth: 14
                                                                         Layout.preferredHeight: 14
                                                                         radius: slicerBody.single ? 7 : 0
-                                                                        border.width: 1
+                                                                        border.width: 2  // OI-144: on the scaled page a 1 px side was not drawn
                                                                         border.color: "#333333"
                                                                         // Select all active (no pick, no filter): every value shows ticked; display only
                                                                         color: (modelData.selected || (slicerBody.cfg.selectAll && !slicerBody.single && slicerBody.cfg.selected.length === 0)) ? "#0078D4" : "transparent"
