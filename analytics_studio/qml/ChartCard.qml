@@ -3205,10 +3205,10 @@ Rectangle {
                         const x = layout.plotLeft + layout.plotWidth * tick / 4
                         const y = layout.plotTop + layout.plotHeight * tick / 4
                         const yLabelled = yBase || layout.plotLeft - 5 - root.tickTextWidth(yTickTexts[tick]) >= 0
-                        if (keptXTicks.indexOf(tick) >= 0) {  // OI-255: a gridline only where its label is
+                        if (root.showGridlines && keptXTicks.indexOf(tick) >= 0) {  // OI-255: a gridline only where its label is
                             ctx.beginPath(); ctx.moveTo(x, layout.plotTop); ctx.lineTo(x, layout.plotTop + layout.plotHeight); ctx.stroke()
                         }
-                        if (yLabelled) {
+                        if (root.showGridlines && yLabelled) {
                             ctx.beginPath(); ctx.moveTo(layout.plotLeft, y); ctx.lineTo(layout.plotLeft + layout.plotWidth, y); ctx.stroke()
                         }
                         ctx.fillStyle = "#647382"

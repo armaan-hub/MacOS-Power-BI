@@ -145,6 +145,21 @@ def test_a_scatter_draws_one_gridline_per_tick_label(tmp_path):
         win.close()
 
 
+def test_a_scatter_with_gridlines_off_draws_none(tmp_path):
+    controller = ux142._from_csv(tmp_path, "Name,A,B", [("p", 0, 0), ("q", 100, 100)], "sc")
+    _add(controller, "scatter", "v", 40, 40, 560, 400, ("X-axis", "A"), ("Y-axis", "B"), ("Details", "Name"))
+    controller._active_page()["visuals"][0]["show_gridlines"] = False
+    win = _Win(controller)
+    try:
+        ux142.apply_simulated_palette(win.app, "light")
+        win.settle(1.5)
+        win.shots("oi255_scatter_off")
+        assert _gridline_rows(win, "v") == 0
+    finally:
+        win.app.setPalette(win.app.style().standardPalette())
+        win.close()
+
+
 # OI-110: a visual pasted on a tooltip page, and the visuals of a page turned into one, lie inside the page
 def _boxes(controller):
     page = controller._active_page()
