@@ -1,5 +1,7 @@
 # OPEN_ITEMS
 
+UX15.1 start (2026-12-24): S0 = 51 OPEN (COUNT COMMAND on 8a2f5490; UX14.6 opened OI-277 to OI-282 since 6869b02b). Chapter UX15 target: 20 or below, by fixes.
+
 UX14.6 (2026-12-24, chapter close-out): full chapter gate FAILED (3 light journey pictures not re-accepted in UX14.2/14.3, no app defect: OI-277 to OI-279); source and packaged app: large-11 11/11, core-N 94/94, F01-F06 6/6. UX14: S0' 66 -> 51 OPEN (target 30: missed; by fixes alone 55: missed); FIXED 28, CLOSED by re-check 4, newly OPENED 17 (3 gate pictures, 3 found by the close-out review OI-280 to OI-282).
 - By status now: {OPEN: 51, FIXED: 190, NEEDS-PBI-CHECK: 60, LATER: 30, CLOSED: 17, DECIDED-KEEP: 5} (353 rows)
 - OPEN by area {chart 7, chart-gaps 2, data-transfer 2, dax 2, journey 1, large file 10, model 2, process 2, speed 2, sync-slicers 2, tests 13, ui 6}
