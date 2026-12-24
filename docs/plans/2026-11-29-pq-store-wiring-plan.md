@@ -1701,3 +1701,8 @@ Left: OI-280 (small multiples labels), OI-092 (related-axis drill and date group
 ## 13.311 UX15.4 order rows, Model view, column ribbon, distinct count (2026-12-24, iteration 618)
 Merged, task check fast + sample: OPEN 27 -> 22 (FIXED 7; re-check 1; opened 3; net 4). Store sweep 104/0/0/0.
 Left: OI-097, OI-208, OI-231, OI-274 (order), OI-296, OI-297, OI-298.
+
+## 13.312 UX15.5 sweeps, journeys and timing on the UX15 code (2026-12-24, iteration 619)
+Records only, no code change: store 104/0/0/0, clean 667/0/0, charts 3252 PASS / 19 GAP / 0 CRASH, journeys all PASS (100 of 100), 1m load 6.3 s (A/B: same as UX14.4 code). OPEN 22 -> 25 (OI-234 put back; OI-300, OI-301 opened, OI-302 LATER); chapter FIXED 34, opened 12, net 22.
+Left: OI-216 load target, OI-300, OI-301; UX15.6 runs the full gate.
+
