@@ -1713,3 +1713,7 @@ OPEN 51 -> 28 over UX15 (target 20 missed; 34 fixed, 4 closed by re-check, 15 op
 ## 13.315 UX16.1 hunt and canvas text box (2026-12-24, iteration 621)
 OI-288 fixed (4512b531), task check: fast. Hunt: 22 findings, 5 rows OI-305..309, 4 NEEDS OI-310..313; review leftover OI-314 (data loss).
 OPEN 28 -> 33. Power Query and typing hunt areas only partly driven.
+
+## 13.316 UX16.2 wrong DAX values and large-table engine values (2026-12-25, iteration 622)
+OI-296, OI-297, OI-290 fixed (33a1d887), known wrong values 70 -> 41, task check: fast + sample (full replay, 0 DIFF, 0 CRASH).
+OPEN 33 -> 31; OI-316 opened; OI-031, OI-192, OI-264 stay open with shorter text.
