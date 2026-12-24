@@ -30952,15 +30952,16 @@ class StudioController(QObject):
         return True
 
     def _is_measure_name_pick(self, visual_title: str) -> bool:
-        """OI-248: the tiers or tiles of a funnel or treemap with no axis are measures: a pick marks one and filters nothing."""
+        """OI-248 / OI-267: a chart of two or more measures with no axis and no Legend draws the measures themselves (bars,
+        slices, tiers, tiles, or one stack of them): a pick marks one and filters nothing."""
         page = self._active_page()
         visual = next((item for item in (page.get("visuals", []) if page else [])
                        if isinstance(item, dict) and item.get("title") == visual_title), None)
-        if visual is None or visual.get("type") not in {"funnel", "treemap"}:
+        if visual is None or visual.get("type") not in _MULTI_VALUE_TYPES | {"treemap"}:
             return False
         fields = visual.get("fields", {})
         values = fields.get("Y-axis") or []
-        return not fields.get("X-axis") and len(values) >= 2 and all(
+        return not fields.get("X-axis") and not fields.get("Legend") and len(values) >= 2 and all(
             _visual_measure_name(_visual_field_column(value)) for value in values)
 
     @Slot(str, str)
