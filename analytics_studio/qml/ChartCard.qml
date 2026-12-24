@@ -3412,7 +3412,10 @@ Rectangle {
                                              root.chartType === "donut" ? geometry.radius * 0.48 : 0)
                     if (root.showLegend) {
                         const rowHeight = 18
-                        const maxRows = Math.max(1, Math.floor((height - 8) / rowHeight))
+                        const fitRows = Math.max(1, Math.floor((height - 8) / rowHeight))
+                        // OI-302: the "…" that says more slices exist takes the last row that fits (it was drawn one row below the last entry
+                        // and, in a card whose height left under 10 px there, fell outside the canvas: 11 entries for 12 slices, no sign)
+                        const maxRows = slices.length > fitRows ? Math.max(1, fitRows - 1) : fitRows
                         ctx.font = "10px sans-serif"
                         ctx.textAlign = "left"
                         ctx.textBaseline = "middle"

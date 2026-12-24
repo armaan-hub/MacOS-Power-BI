@@ -313,3 +313,32 @@ def test_oi293_a_combo_chart_exports_its_column_and_its_line_values(tmp_path: Pa
         got[0] += float(units)
         got[1] += float(sales)
     assert [(r[0], float(r[1]), float(r[2])) for r in table[1:]] == [(k, want[k][0], want[k][1]) for k in sorted(want)]
+
+
+def test_oi302_a_pie_legend_that_drops_slices_shows_the_more_marker(tmp_path: Path) -> None:
+    """12 slices in a card too low for 12 legend rows: the legend ends with a "…" row that is drawn inside the card at every height
+    (at some heights it fell below the card: 11 entries for 12 slices and no sign). Plain Python: 12 regions, one slice each."""
+    from PySide6.QtCore import QPointF
+    from tools.ui_charts import _items, _list_property
+
+    from ux56_harness import open_studio
+
+    names = [f"Region{i:02d}" for i in range(12)]
+    csv_text = "Region,Sales\n" + "\n".join(f"{name},{10 + i * 7}" for i, name in enumerate(names)) + "\n"
+    with open_studio(csv_text) as studio:
+        studio.add("pie", "P", [("Legend", "Region"), ("Y-axis", "Sales")], size=(420, 300))
+        for height in range(200, 262, 6):
+            card = studio.resize("P", 420, height)
+            drawn = len(_list_property(card, "lastPieLegendRects"))
+            assert 0 < drawn < len(names), (height, drawn)  # the legend is cut: the marker must be there
+            canvas = next(i for i in _items(card) if str(i.objectName()).startswith("chartCanvas_"))
+            image = studio.window.grabWindow()
+            ratio = image.devicePixelRatio()
+            width, canvas_height = int(canvas.width()), int(canvas.height())
+            first, last = 9 + drawn * 18, min(canvas_height, 9 + drawn * 18 + 14)
+            def pixel(x: int, y: int):  # the page may be zoomed: map each canvas point to the window
+                at = canvas.mapToScene(QPointF(x, y))
+                return image.pixelColor(int(at.x() * ratio), int(at.y() * ratio))
+
+            ink = [(x, y) for y in range(first, last) for x in range(int(width * 0.55), width - 20) if pixel(x, y).lightness() < 245]
+            assert ink, f"card height {height}: {drawn} legend entries for {len(names)} slices and no '…' marker under them"
