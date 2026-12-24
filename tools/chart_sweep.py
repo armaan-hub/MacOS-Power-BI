@@ -2140,7 +2140,7 @@ def ui_case(d, case: Case, r: Report, folder: Path, enabled: set[str], common, j
         png = folder / f"{case.id}.png"
         d.shot(png, target=f"name={card}")
         card_text = d.snapshot(scope=f"name={card}")["text"]
-        measured = j06._measure(png, card_text, False)
+        measured = j06._measure(png, d.snapshot()["text"], False, card)
         empty_text = "No data is available yet" in card_text or "Add fields to display rows" in card_text
         errors = [e for e in d.logs(since=started, level="error")]
         r.add("ui_no_exception", "CRASH" if errors else "PASS", "; ".join(str(e.get("text", e))[:200] for e in errors[:3]) or "no error in the log", "no exception")
@@ -2355,7 +2355,7 @@ def ui_click_and_resize(d, case: Case, r: Report, folder: Path, card: str, png: 
         name = j06.card_name(d) or card
         shot = folder / f"{case.id}_{width}x{height}.png"
         d.shot(shot, target=f"name={name}")
-        ink = j06._measure(shot, "", False)["ink"]
+        ink = j06._measure(shot, d.snapshot()["text"], False, name)["ink"]
         clipped = common.findings(d, f"name={name}", "clipped_text")
         results.append(f"{width}x{height}: ink {ink * 100:.1f} %, clipped {len(clipped)}")
         ok = ok and ink > ink_floor(case.type_id) and not clipped

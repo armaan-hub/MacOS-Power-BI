@@ -153,7 +153,7 @@ def run_type(d, ctx, visual: str) -> None:
         ctx.check(card is not None, f"{visual}: no card on the page")
         path = ctx.capture(f"name={card}")
         MEASURED.clear()
-        MEASURED.update(_measure(path, d.snapshot(scope=f"name={card}")["text"], legend))
+        MEASURED.update(_measure(path, d.snapshot()["text"], legend, card))
         drawn = MEASURED["ink"]
         ctx.check(drawn > INK_MIN, f"{visual}: {drawn * 100:.2f} % of the plot has marks (need more than 2 %)")
         ctx.shot(f"name={card}")
@@ -176,11 +176,37 @@ def run_type(d, ctx, visual: str) -> None:
 
 
 SHORT_PLOT = 40  # OI-142: the least plot height the two bands may leave
-SHORT_TITLE = 24
+SHORT_EDGE = 6
 SHORT_HANDLE = 20
 
 
-def _measure(path, card_text: str, legend: bool) -> dict:
+def _without_chrome(rgb, window_text: str, card: str):
+    """The pixels of a short visual's picture that are not chrome: its title, "Selected", the header buttons, the resize
+    handle and the border never count as ink. window_text is the snapshot of the whole window (the header is not inside
+    the card, nor is a slicer's title). Returns an (n, 1, 3) array."""
+    import numpy as np
+
+    found = re.search(rf'#{re.escape(card)} "([^"]*)" @(-?\d+),(-?\d+) (\d+)x(\d+)', window_text)
+    assert found, f"{card}: not in the snapshot, so its title and header cannot be excluded"
+    title = found.group(1)
+    left, top, card_width = int(found.group(2)), int(found.group(3)), int(found.group(4))
+    height, width = rgb.shape[:2]
+    scale = width / card_width
+    keep = np.zeros((height, width), dtype=bool)
+    keep[SHORT_EDGE:height - SHORT_EDGE, SHORT_EDGE:width - SHORT_EDGE] = True
+    keep[height - SHORT_HANDLE:, width - SHORT_HANDLE:] = False
+    rect = r" @(-?\d+),(-?\d+) (\d+)x(\d+)"
+    chrome = re.findall(r"#visualHeader" + rect, window_text)
+    chrome += re.findall(rf'Text\S* "(?:{re.escape(title)}|Selected)"' + rect, window_text)
+    for x, y, w, h in (tuple(map(int, item)) for item in chrome):
+        # 2 px more on every side: the snapshot gives whole pixels and text is smoothed past its box
+        x0, y0 = max(0, int((x - left - 2) * scale)), max(0, int((y - top - 2) * scale))
+        x1, y1 = int((x - left + w + 2) * scale), int((y - top + h + 2) * scale)
+        keep[y0:max(y0, y1), x0:max(x0, x1)] = False
+    return rgb[keep].reshape(-1, 1, 3)
+
+
+def _measure(path, window_text: str, legend: bool, card: str) -> dict:
     """Ink, series colours of the plot, and (legend types) the plot colours without a legend swatch on the whole card.
 
     The legend is searched on the whole card, not in a fixed band: a top legend sits near y=47, a pie or donut legend
@@ -195,8 +221,8 @@ def _measure(path, card_text: str, legend: bool) -> dict:
     plot = rgb[TITLE_BAND:height - LEGEND_BAND, 6:width - 6]
     if not legend and height < TITLE_BAND + LEGEND_BAND + SHORT_PLOT:
         # OI-142: a visual this short (108 x 65 at 1100x700) has no room for the two bands: the slice above is empty or a
-        # sliver. Measure below the title and header buttons, and left of the resize handle, so chrome is never ink.
-        plot = rgb[SHORT_TITLE:height - 6, 6:width - SHORT_HANDLE]
+        # sliver. Measure the whole visual without its chrome.
+        plot = _without_chrome(rgb, window_text, card)
     result = {"ink": pixels.ink_fraction(plot), "colours": len(pixels.series_colours(plot)), "legend_missing": []}
     if legend:
         result["legend_missing"] = pixels.legend_missing(rgb, plot)
