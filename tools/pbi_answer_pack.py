@@ -354,6 +354,10 @@ in
                               "Multi-row card: Region and the measure, then add Product.", "Make two bookmarks both named View and open a button's Action list."],
                   "Separators in the source and calculated number columns; the card rows; the two bookmark labels.", "analytics_studio/controller.py visualTableData; tests/test_ux14_panes.py."),
     # ---- OPEN rows that carry the tag
+    "OI-286": _ui("sales.csv", [_load("sales.csv"), "Power Query: select Date, then a text column; screenshot the Add Column ribbon (groups and icons, From Text, From Date & Time, From Number).",
+                  "Report: scatter chart X Sum of Qty, Y Sum of Amount, Values Region; zoom on one marker.", "Table: Region and Sum of Amount (not a measure).",
+                  "Click a column of a column chart: look at the visual header and at the Drill through section of the visual pane."],
+                  "Ribbon screenshot; marker ring or plain dot; whether the table sums have thousands separators; whether Drill through is hidden while the visual is selected and which icons its header has.", "analytics_studio/qml/ChartCard.qml; tools/daily journey pictures j04-j07."),
     "OI-046": _ui("text_types.csv", [PQ.format("text_types.csv"), "Select When (type Date): Add Column > Date > Age."], "Cells, type, column name, step name and formula (note today's date).",
                   "Transform > Date: Age (not built)."),
     "OI-100": _ui("durations.csv", [PQ.format("durations.csv"), "Add End - Start. Run Total Years, Total Minutes, Subtract, Multiply, Divide, the Statistics entries; "
