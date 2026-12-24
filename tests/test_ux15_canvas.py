@@ -14,6 +14,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PySide6.QtCore import QPointF  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -106,4 +107,38 @@ def test_a_column_with_no_data_and_no_axis_is_an_empty_cell(tmp_path, vtype):
         flat = [c for row in exported[1:] for c in row]
         assert "" in flat and "15" in flat and "0" in flat, (exported, shown)
     finally:
+        win.close()
+
+
+# OI-255: a scatter chart draws one gridline per tick label and no others
+def _gridline_rows(win, title: str) -> int:
+    """Distinct horizontal gridlines of the chart, read from the light picture: rows that are grid grey across the plot."""
+    canvas = win.canvas(title)
+    win.settle(0.4)
+    image = win.window.grabWindow()
+    ratio = image.width() / win.window.width()
+    at = lambda fx: round(canvas.mapToScene(QPointF(canvas.width() * fx, 0)).x() * ratio)
+    top = round(canvas.mapToScene(QPointF(0, 0)).y() * ratio)
+    bottom = top + round(canvas.height() * ratio)
+
+    def grey(x, y):
+        c = image.pixelColor(x, y)
+        return 222 <= c.red() <= 250 and 0 < c.blue() - c.red() <= 14
+
+    columns = [at(fx) for fx in (0.3, 0.45, 0.6, 0.7)]
+    rows = [y for y in range(top, bottom) if sum(grey(x, y) for x in columns) >= 3]
+    return sum(1 for i, y in enumerate(rows) if i == 0 or y - rows[i - 1] > 2)
+
+
+def test_a_scatter_draws_one_gridline_per_tick_label(tmp_path):
+    controller = ux142._from_csv(tmp_path, "Name,A,B", [("p", 0, 0), ("q", 100, 100)], "sc")
+    _add(controller, "scatter", "v", 40, 40, 560, 400, ("X-axis", "A"), ("Y-axis", "B"), ("Details", "Name"))
+    win = _Win(controller)
+    try:
+        ux142.apply_simulated_palette(win.app, "light")
+        win.settle(1.5)
+        win.shots("oi255_scatter")
+        assert _gridline_rows(win, "v") == 5
+    finally:
+        win.app.setPalette(win.app.style().standardPalette())
         win.close()

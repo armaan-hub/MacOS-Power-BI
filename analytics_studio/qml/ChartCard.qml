@@ -2739,6 +2739,7 @@ Rectangle {
                         && root.chartType !== "kpi"
                         && root.chartType !== "map"
                         && root.chartType !== "funnel" && root.chartType !== "treemap"
+                        && root.chartType !== "scatter"  // OI-255: a scatter draws its gridlines at its own ticks
                         && !root.stackedAxisType()) {  // UX3.3: stacked column and bar draw their gridlines at the ticks
                     ctx.strokeStyle = "#e7ebef"
                     ctx.lineWidth = 1
@@ -3203,8 +3204,13 @@ Rectangle {
                     for (let tick = 0; tick <= 4; ++tick) {
                         const x = layout.plotLeft + layout.plotWidth * tick / 4
                         const y = layout.plotTop + layout.plotHeight * tick / 4
-                        ctx.beginPath(); ctx.moveTo(x, layout.plotTop); ctx.lineTo(x, layout.plotTop + layout.plotHeight); ctx.stroke()
-                        ctx.beginPath(); ctx.moveTo(layout.plotLeft, y); ctx.lineTo(layout.plotLeft + layout.plotWidth, y); ctx.stroke()
+                        const yLabelled = yBase || layout.plotLeft - 5 - root.tickTextWidth(yTickTexts[tick]) >= 0
+                        if (keptXTicks.indexOf(tick) >= 0) {  // OI-255: a gridline only where its label is
+                            ctx.beginPath(); ctx.moveTo(x, layout.plotTop); ctx.lineTo(x, layout.plotTop + layout.plotHeight); ctx.stroke()
+                        }
+                        if (yLabelled) {
+                            ctx.beginPath(); ctx.moveTo(layout.plotLeft, y); ctx.lineTo(layout.plotLeft + layout.plotWidth, y); ctx.stroke()
+                        }
                         ctx.fillStyle = "#647382"
                         if (keptXTicks.indexOf(tick) >= 0) {
                             const labelX = xAll ? x : root.tickCentreInside(x, xTickTexts[tick], width)
@@ -3216,7 +3222,7 @@ Rectangle {
                         }
                         // VALUE1: a Y tick is drawn only when it fits left of the canvas edge (a base axis always fits its 48 px)
                         const yTickText = yTickTexts[tick]
-                        if (yBase || layout.plotLeft - 5 - root.tickTextWidth(yTickText) >= 0) {
+                        if (yLabelled) {
                             ctx.textAlign = "right"
                             ctx.textBaseline = "middle"
                             ctx.fillText(yTickText, layout.plotLeft - 5, y, Math.max(25, layout.plotLeft - 8))
