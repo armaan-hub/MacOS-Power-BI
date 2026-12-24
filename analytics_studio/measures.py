@@ -12005,8 +12005,8 @@ def _evaluate_measures_once(
 
             def value_key(value: Any, column: str) -> tuple[str, Any]:
                 _reject_power_query_error(value, column, None)
-                if column in number_columns:
-                    return distinct_value_key(value, "decimal_number")  # OI-296: 1 and 1.0, -0.0 and 0 are one value, an empty cell is the blank
+                if column in number_columns and value != "":
+                    return distinct_value_key(value, "decimal_number")  # OI-296: 1 and 1.0, -0.0 and 0 are one value
                 return cell_key(value)
 
             output_rows = []
@@ -16724,8 +16724,8 @@ def _evaluate_measures_once(
             for row_index, source_row in enumerate(rows_by_table_id[context["id"]], 1):
                 value = source_row.get(actual)
                 _reject_power_query_error(value, actual, row_index)
-                # OI-296: in a number column 1 and 1.0, -0.0 and 0 are one value and an empty cell is the blank (as DISTINCTCOUNT counts them)
-                key = distinct_value_key(value, "decimal_number") if number_column else cell_key(ascii_fold(value) if isinstance(value, str) else value)
+                # OI-296: in a number column 1 and 1.0, -0.0 and 0 are one value (as DISTINCTCOUNT counts them); an empty cell keeps its own key
+                key = distinct_value_key(value, "decimal_number") if number_column and value != "" else cell_key(ascii_fold(value) if isinstance(value, str) else value)
                 if key not in seen:
                     seen.add(key)
                     value_rows.append({actual: value})
