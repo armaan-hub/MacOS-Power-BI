@@ -73,7 +73,7 @@ ALREADY_CONVERTED = "The column was already converted; converting it again is no
 BAD_VALUES = "Converting a column that holds values in an unusual form is not available for large tables yet."
 DEDUPE_TEXT = "Removing duplicates on a converted decimal column is not available for large tables yet."
 NUMERIC_TEXT = (
-    "A number comparison on a converted date, date and time or true/false column is not available for store "
+    "A number comparison on a converted date, date and time or true/false column is not available for large "
     "tables yet; the engine would report an error for it."
 )
 DECIMAL_TEXT = DEDUPE_TEXT
