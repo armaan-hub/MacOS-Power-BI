@@ -451,13 +451,23 @@ def _output(process: subprocess.Popen) -> str:
     return process.log.read()
 
 
+# a whole node id: a parameter part may hold spaces and dashes, so it ends at "]" before " - " or the end of the line
+_TEST_ID = r"(tests/[^\s:]+\.py::[^\s\[]+(?:\[.*?\](?=\s+-\s|\s*$)|\[[^\s]*)?)"
+
+
+def _passed_test_ids(output: str) -> set[str]:
+    """Test node ids from the PASSED summary lines (`-rp`): the proof that a test really ran and passed."""
+    found = (re.match(r"PASSED " + _TEST_ID, line) for line in output.splitlines())
+    return {match.group(1) for match in found if match}
+
+
 def _failed_test_ids(output: str) -> list[str]:
     """Test node ids from FAILED / ERROR / SUBFAILED summary lines (a subtest's parameters may hold spaces)."""
     ids = []
     for line in output.splitlines():
         if not line.startswith(("FAILED ", "ERROR ", "SUBFAILED")):
             continue
-        found = re.search(r"(tests/[^\s:]+\.py::[^\s]+)", line)
+        found = re.search(_TEST_ID, line)
         if found and found.group(1) not in ids:
             ids.append(found.group(1))
     return ids
@@ -497,16 +507,19 @@ def _finish_pytest(suite: subprocess.Popen, env: dict) -> list[str]:
     failed = _failed_test_ids(output)
     if not failed:
         return ["pytest suite failed (no test ids found in its output)"]
-    rerun = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfE",
+    rerun = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfEp",
                             *_basetemp_arg(env, "pytest_rerun"), *failed], cwd=ROOT, env=env,
                            capture_output=True, text=True)
     still = _failed_test_ids(rerun.stdout) if rerun.returncode else []
-    flaky = [t for t in failed if t not in still]
+    # a clean exit with nothing skipped ran every id; otherwise only a PASSED line says so
+    passed = set(failed) if rerun.returncode == 0 and " skipped" not in rerun.stdout else _passed_test_ids(rerun.stdout)
+    flaky = [t for t in failed if t in passed and t not in still]
     if flaky:
         print(f"pytest: {len(flaky)} test(s) failed only beside other tests and passed when re-run alone:", ", ".join(flaky))
     if rerun.returncode and not still:
         return ["pytest re-run failed: " + ((rerun.stdout.strip().splitlines() or ["no output"])[-1])]
-    return [f"pytest failed: {t}" for t in still]
+    not_run = [t for t in failed if t not in still and t not in flaky]
+    return [f"pytest failed: {t}" for t in still] + [f"pytest failed: {t} (the re-run did not run it)" for t in not_run]
 
 
 def main() -> int:
