@@ -98,6 +98,10 @@ QMenu::item:selected {{
     background-color: {T["selection"]};
     color: {T["text"]};
 }}
+QMenu::item:disabled {{
+    background-color: transparent;
+    color: {T["disabled"]};
+}}
 QToolTip {{
     background-color: {T["window"]};
     color: {T["text"]};

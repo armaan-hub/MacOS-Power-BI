@@ -99,3 +99,37 @@ def test_column_ribbon_values_are_whole(tmp_path):
                 assert box.mapToScene(QPointF(box.width(), 0)).x() <= width, (width, name)
     finally:
         case.tearDown()
+
+
+# OI-281: a disabled entry of the Power Query column header menu looks disabled (its text is lighter than an enabled one)
+def test_header_menu_disabled_items_look_disabled():
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QApplication
+
+    import test_ux182_header_menus as menus
+
+    app = QApplication.instance() or QApplication(["ux15"])
+    dialog = menus.TransformDataDialog(menus._source(), steps=None, query_name="Sales")
+    menu = dialog._build_header_context_menu(0)
+    try:
+        menu.popup(QPoint(10, 10))
+        app.processEvents()
+        picture = menu.grab()
+        assert picture.save(str(SHOTS / "header_menu_disabled.png"))
+        image = picture.toImage()
+        ratio = image.devicePixelRatio()
+
+        def darkest(action) -> int:
+            box = menu.actionGeometry(action)
+            return min(image.pixelColor(x, y).lightness()
+                       for x in range(int(box.left() * ratio), int(box.right() * ratio))
+                       for y in range(int(box.top() * ratio), int(box.bottom() * ratio)))
+
+        items = [a for a in menu.actions() if a.text() and not a.menu()]
+        enabled = [darkest(a) for a in items if a.isEnabled()]
+        disabled = [darkest(a) for a in items if not a.isEnabled()]
+        assert enabled and disabled
+        assert min(disabled) > max(enabled) + 60, (enabled, disabled)
+    finally:
+        menu.close()
+        dialog.deleteLater()
