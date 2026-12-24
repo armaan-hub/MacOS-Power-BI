@@ -26551,9 +26551,16 @@ class StudioController(QObject):
     def set_visual_sort(self, values: dict[str, Any]) -> None:
         """OI-005: one choice in the header's sort menu writes up to three properties and is one undo step."""
         self._record_report_step()  # a change still waiting for the timer is a step of its own
+        title = self._selected_visual
+        visual = next((v for v in (self._active_page() or {}).get("visuals", [])
+                       if isinstance(v, dict) and v.get("title") == title), None)
+        first = visual is not None and "sort_by" not in visual and "sort_order" not in visual
+        before = self.visualSeries(title) if first else None
         for key in ("sort_field", "sort_order", "sort_by"):
             if key in values:
                 self._write_visual_property(key, values[key])
+        if first and self.visualSeries(title) == before:  # OI-164: the order already drawn, now saved: nothing changed
+            self._history.rebase(self._project["report"], str(self._active_page_id))
 
     def _write_visual_property(self, property_key: str, value: object) -> None:
         if not self._selected_visual:
@@ -26567,6 +26574,8 @@ class StudioController(QObject):
         ), None)
         if visual is None:
             return
+        if property_key == "show_title" and value is True and "show_title" not in visual:
+            return  # OI-164: the title is already shown; nothing changes and no undo step
         if property_key.startswith("cf_"):  # UX4.7: Cell elements (conditional formats) of a table or matrix
             self._set_conditional_format_property(visual, property_key, value)
             return
