@@ -315,6 +315,13 @@ Item {
         return Boolean(table.loaded)
     }).length === 1
 
+    // OI-275: the selection border goes with the inspector: the selected field's table, else the active table.
+    function hasSelectionBorder(table) {
+        return root.selectedModelTable
+                ? String(table.id) === root.selectedModelTableId
+                : table.sourceId === root.appController.activeTableId
+    }
+
     function selectModelColumn(tableId, column) {
         root.selectedModelTableId = String(tableId)
         root.selectedModelColumn = String(column)
@@ -1571,6 +1578,7 @@ Item {
                                             required property var modelData
                                             required property int index
                                             property var tableRecord: modelData
+                                            objectName: "modelDiagramCard_" + String(modelData.id)
                                             readonly property var node: root.diagramNodes[index]
                                                                         || ({ "x": 0, "y": 0, "width": 220, "height": 236 })
                                             x: Number(node.x)
@@ -1580,9 +1588,9 @@ Item {
                                             z: 1
                                             radius: 6
                                             color: "#ffffff"
-                                            border.color: tableRecord.sourceId === root.appController.activeTableId
+                                            border.color: root.hasSelectionBorder(tableRecord)
                                                           ? "#107c71" : "#cfd5da"
-                                            border.width: tableRecord.sourceId === root.appController.activeTableId ? 2 : 1
+                                            border.width: root.hasSelectionBorder(tableRecord) ? 2 : 1
                                             Accessible.name: "Diagram table " + String(tableRecord.displayName)
                                             Accessible.description: tableRecord.loaded
                                                     ? Number(tableRecord.rowCount).toLocaleString(Qt.locale(), 'f', 0)
@@ -1812,12 +1820,12 @@ Item {
                                     required property var modelData
                                     width: Math.max(270, Math.min(360, tableCards.width))
                                     height: modelData.loaded ? 250 : 112
+                                    objectName: "modelTableCard_" + String(modelData.id)
                                     radius: 6
                                     color: "#ffffff"
-                                    border.color: modelData.sourceId === root.appController.activeTableId
+                                    border.color: root.hasSelectionBorder(modelData)
                                                   ? "#107c71" : "#cfd5da"
-                                    border.width: modelData.sourceId === root.appController.activeTableId
-                                                  ? 2 : 1
+                                    border.width: root.hasSelectionBorder(modelData) ? 2 : 1
                                     Accessible.name: "Table " + String(modelData.displayName)
                                     Accessible.description: modelData.loaded
                                                             ? Number(modelData.rowCount).toLocaleString(Qt.locale(), 'f', 0) + " rows, "

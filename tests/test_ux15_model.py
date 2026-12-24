@@ -187,3 +187,53 @@ def test_no_inactive_offer_beside_a_large_table(tmp_path):
         assert [r["from_column"] for r in controller._project["model"]["relationships"]] == ["CustomerID"]
     finally:
         controller._close_project_store()
+
+
+# OI-275: after a click on a field and Space, the card with the selection border is the table the inspector names
+def test_model_view_border_and_inspector_name_the_same_table(tmp_path):
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtQml import QQmlProperty
+    from PySide6.QtTest import QTest
+
+    import test_ux192_column_tools as tools
+    from analytics_studio.file_import import parse_file
+
+    case = tools.ColumnToolsRibbonTests("test_no_column_selected_has_no_column_tools_tab")
+    case.setUpClass()
+    case.setUp()
+    try:
+        second = tmp_path / "Shops.csv"
+        second.write_text("Shop,Size\na,1\n", encoding="utf-8")
+        assert case.controller._commit_import(second, parse_file(second))
+        case.controller.setCurrentView("Model")
+        case.process()
+        tables = {t["name"]: str(t["id"]) for t in case.controller._project["model"]["tables"]}
+
+        def shown(item=None):
+            for child in (item or case.window.contentItem()).childItems():
+                if child.isVisible():
+                    yield child
+                    yield from shown(child)
+
+        def click_field(table: str, column: str) -> None:
+            field = next(i for i in shown() if i.objectName() in (
+                f"modelFieldSelect_{tables[table]}_{column}", f"modelDiagramFieldSelect_{tables[table]}_{column}"))
+            centre = field.mapToScene(QPointF(field.width() / 2, field.height() / 2)).toPoint()
+            QTest.mouseClick(case.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centre)
+            case.process()
+            QTest.keyClick(case.window, Qt.Key.Key_Space)
+            case.process()
+
+        def bordered(prefix: str) -> list[str]:
+            return [str(i.objectName()).removeprefix(prefix) for i in shown()
+                    if str(i.objectName()).startswith(prefix) and QQmlProperty(i, "border.width").read() == 2]
+
+        for table, column in (("Orders", "Quantity"), ("Shops", "Size"), ("Orders", "Customer")):
+            click_field(table, column)
+            assert case.window.grabWindow().save(str(SHOTS / f"model_view_{table}.png"))
+            named = [str(i.property("text")) for i in shown() if str(i.property("text")).startswith("Table: ")]
+            assert named == [f"Table: {table}"], named
+            cards = bordered("modelTableCard_") + bordered("modelDiagramCard_")
+            assert cards and set(cards) == {tables[table]}, (table, cards, tables)
+    finally:
+        case.tearDown()
