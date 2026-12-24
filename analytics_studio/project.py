@@ -1604,6 +1604,12 @@ def validate_project(value: Any) -> dict[str, Any]:
             if "legend_position" in visual:
                 if visual["legend_position"] not in {"top", "bottom"}:
                     raise ProjectFileError("Report visual legend_position must be top or bottom.")
+            table_sort = visual.get("table_sort")
+            if table_sort is not None and not (
+                isinstance(table_sort, list) and len(table_sort) == 2 and isinstance(table_sort[0], str)
+                and table_sort[1] in {"asc", "desc"}
+            ):
+                raise ProjectFileError("Report visual table_sort must be a column name and asc or desc.")
             if "conditional_formats" in visual:
                 if visual.get("type") not in {"table", "matrix"}:
                     raise ProjectFileError("Only a table or matrix visual can carry conditional_formats.")

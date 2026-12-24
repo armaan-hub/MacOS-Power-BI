@@ -2839,7 +2839,6 @@ class StudioController(QObject):
         self._field_tree_flat_key: Any = None
         self._current_region: str | None = None
         self._selected_visual = ""
-        self._visual_table_sort: dict[str, tuple[str, str]] = {}  # UX7.5: table visual title -> (column, "asc" or "desc"), view state
         self._cf_picked_field: dict[str, str] = {}  # UX4.7: visual title -> the value field its Cell elements section edits
         self._selected_visual_ids: list[str] = []
         self._creating_visual = False
@@ -4167,7 +4166,7 @@ class StudioController(QObject):
             else:
                 groups_of = [field for field in names if types.get(field) not in _NUMERIC_MODEL_COLUMN_TYPES]
             value_names = [field for field in names if field not in groups_of]
-            keep = sys.maxsize if visual_name in self._visual_table_sort else 51  # OI-068: a sort needs every row
+            keep = sys.maxsize if self._table_sort_of(visual_name) else 51  # OI-068: a sort needs every row
             if groups_of:
                 grains.append(())
         elif vtype == "gauge":
@@ -8627,13 +8626,19 @@ class StudioController(QObject):
 
     def _table_row_limit(self, visual: dict[str, Any]) -> int | None:
         """The rows a table builds: the 50 it shows, or every row when a header click sorts them (OI-068)."""
-        return None if str(visual.get("title", "")) in self._visual_table_sort else 50
+        return None if visual.get("table_sort") else 50
+
+    def _table_sort_of(self, visual_name: str) -> tuple[str, str] | None:
+        """OI-068: the header sort saved on the table visual: (column, "asc" or "desc")."""
+        saved = next((v.get("table_sort") for v in (self._active_page() or {}).get("visuals", [])
+                      if isinstance(v, dict) and v.get("title") == visual_name), None)
+        return (saved[0], saved[1]) if saved else None
 
     def _apply_table_sort(self, visual_name: str, data: dict[str, object]) -> None:
-        """UX7.5: order the rows of a table visual by the column its header click chose (view state, not saved). A column whose
+        """UX7.5: order the rows of a table visual by the column its header click chose (saved on the visual). A column whose
         non-blank cells are all numbers sorts by the numbers, any other column by its text (case ignored); blank cells come
         last in both directions, equal cells keep their order. Every row is ordered, then the first 50 are shown (OI-068)."""
-        sort = self._visual_table_sort.get(visual_name)
+        sort = self._table_sort_of(visual_name)
         rows, columns = data.get("rows"), data.get("columns")
         if not sort or not isinstance(rows, list) or not isinstance(columns, list) or sort[0] not in columns or not rows:
             if sort and isinstance(rows, list):
@@ -8663,9 +8668,14 @@ class StudioController(QObject):
     @Slot(str, str)
     def toggleVisualTableSort(self, visual_name: str, column: str) -> None:  # noqa: N802
         """UX7.5: a click on a table visual's column header: ascending first, then descending, then ascending again."""
-        current = self._visual_table_sort.get(visual_name)
+        visual = next((v for v in (self._active_page() or {}).get("visuals", [])
+                       if isinstance(v, dict) and v.get("title") == visual_name), None)
+        if visual is None:
+            return
+        current = self._table_sort_of(visual_name)
         direction = "desc" if current and current[0] == column and current[1] == "asc" else "asc"
-        self._visual_table_sort[visual_name] = (column, direction)
+        visual["table_sort"] = [column, direction]
+        self._dirty = True
         self._report_filter_context_cache.clear()
         self._refresh_report()
         self.stateChanged.emit()
@@ -20306,15 +20316,16 @@ class StudioController(QObject):
 
     def _rename_view_state(self, table_id: str | None, old: str, new: str) -> None:
         """The unsaved per-visual choices keyed by a field name: the table header sort and the Cell elements field."""
-        titles = {
-            str(visual.get("title", "")) for page in self._project.get("report", {}).get("pages", [])
+        named = [
+            visual for page in self._project.get("report", {}).get("pages", [])
             for visual in page.get("visuals", [])
             if table_id is None or str(visual.get("table_id", "")) in ("", table_id)
-        }
-        for title in titles:
-            sort = self._visual_table_sort.get(title)
+        ]
+        for visual in named:
+            sort = visual.get("table_sort")
             if sort and sort[0] == old:
-                self._visual_table_sort[title] = (new, sort[1])
+                visual["table_sort"] = [new, sort[1]]
+        for title in {str(visual.get("title", "")) for visual in named}:
             if self._cf_picked_field.get(title) == old:
                 self._cf_picked_field[title] = new
 
