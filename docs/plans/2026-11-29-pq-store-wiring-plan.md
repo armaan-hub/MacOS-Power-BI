@@ -1674,3 +1674,7 @@ Chart slice 318 PASS 0 GAP 0 CRASH, store sweep 96 SAME, task check fast. OPEN 6
 ## 13.303 UX14.3 tables, cards, slicers, buttons and panes (2026-12-24, iteration 611)
 Merged, task check: fast. FIXED 7 (OI-241, OI-240, OI-066, OI-040, OI-164, UI-024, OI-136), OPEN 60 -> 52.
 Left: OI-068 (large-table sort list, table More menu), OI-144; OI-273 must be fixed before the UX14.6 gate.
+
+## 13.304 UX14.4 tests, sweep exit, Power Query editor, Model view (2026-12-24, iteration 612)
+Merged ux14-4-tests-editor into fix37, task check: fast + sample; FIXED 8, CLOSED by re-check 1, OPEN 52 -> 45.
+Still open: the order-dependent tests (OI-097, OI-208, OI-231, OI-274).
