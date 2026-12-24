@@ -137,3 +137,63 @@ def test_a_measure_naming_the_small_and_the_large_table_is_still_refused_in_word
     assert memory.create_measure("Mixed", "SUM(cust[Score]) + SUM(sales[Amount])"), memory.statusMessage
     assert not store.create_measure("Mixed", "SUM(cust[Score]) + SUM(sales[Amount])")
     assert "cust" in store.statusMessage and "beside the large table" in store.statusMessage, store.statusMessage
+
+
+# ---- OI-290: a large table draws more than 10,000 groups as memory does (scatter Details, number X-axis) ------------------
+def _groups_pair(tmp_path_factory, count, with_memory=True):
+    rows = [[f"D{i}", str(i), str(i % 9 + 1), "1"] for i in range(count)]  # Id, X, Amount, Qty: every row its own group
+    saved = sweep.HEADERS
+    sweep.HEADERS = ["Id", "X", "Amount", "Qty"]
+    try:
+        return sweep.build_controllers(tmp_path_factory.mktemp("ux16_290"), rows, with_memory=with_memory), rows
+    finally:
+        sweep.HEADERS = saved
+
+
+@pytest.mark.parametrize("wells", [
+    [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Id")],
+    [("X-axis", "X"), ("Y-axis", "Amount"), ("Details", "Id")],
+])
+def test_a_scatter_with_30000_details_draws_the_same_points_as_memory(tmp_path_factory, wells):
+    (app, memory, store), _rows = _groups_pair(tmp_path_factory, 30_000)
+    drawn = []
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, "scatter", wells)
+        drawn.append(sweep.settle(app, controller, sweep.getter("scatter")))
+    assert drawn[1], store.statusMessage
+    assert not sweep.first_difference(drawn[0], drawn[1]), (sweep.first_difference(drawn[0], drawn[1]), store.statusMessage)
+    assert len(drawn[1]) == 30_000  # plain Python: one point per Id
+
+
+def test_a_scatter_with_120000_details_draws_every_point(tmp_path_factory):  # past the 100,000-row memory import limit: plain Python is the reference
+    (app, _memory, store), rows = _groups_pair(tmp_path_factory, 120_000, with_memory=False)
+    sweep.reset(store)
+    sweep.add(store, "scatter", [("X-axis", "X"), ("Y-axis", "Amount"), ("Details", "Id")])
+    points = sweep.settle(app, store, sweep.getter("scatter"))
+    assert len(points) == len(rows), store.statusMessage
+    want = {r[0]: (float(r[1]), float(r[2])) for r in rows}
+    assert {p["label"]: (p["x"], p["y"]) for p in points} == want
+
+
+@pytest.mark.parametrize("count", [15_000, 30_000])
+@pytest.mark.parametrize("vtype", ["line", "column", "area"])
+def test_a_number_x_axis_with_more_than_10000_values_draws_as_memory(tmp_path_factory, count, vtype):
+    (app, memory, store), rows = _groups_pair(tmp_path_factory, count)
+    drawn = []
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, vtype, [("X-axis", "X"), ("Y-axis", "Amount")])
+        drawn.append(sweep.settle(app, controller, sweep.series()))
+    assert drawn[1], store.statusMessage
+    assert not sweep.first_difference(drawn[0], drawn[1]), (sweep.first_difference(drawn[0], drawn[1]), store.statusMessage)
+    assert len(drawn[1]) == count and sum(p["value"] for p in drawn[1]) == pytest.approx(sum(float(r[2]) for r in rows))
+
+
+def test_a_number_x_axis_with_120000_values_draws_every_point(tmp_path_factory):  # past the 100,000-row memory import limit: plain Python is the reference
+    (app, _memory, store), rows = _groups_pair(tmp_path_factory, 120_000, with_memory=False)
+    sweep.reset(store)
+    sweep.add(store, "line", [("X-axis", "X"), ("Y-axis", "Amount")])
+    points = sweep.settle(app, store, sweep.series())
+    assert len(points) == len(rows), store.statusMessage
+    assert sum(p["value"] for p in points) == pytest.approx(sum(float(r[2]) for r in rows))

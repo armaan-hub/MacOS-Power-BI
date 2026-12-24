@@ -4105,6 +4105,8 @@ class StudioController(QObject):
             "measure_name": None, "include_highlights": include_highlights,
             "column_type": str(types.get(x_col, "text")) if x_col else "text",
             "groups": groups, "values": tuple(values), "measure_aliases": tuple(measure_aliases.items()),
+            # OI-290: memory draws a number axis point by point however many values it has; a text axis keeps the 10,000-group cap
+            **({"limit": 1 << 40} if x_col and types.get(x_col) in _NUMERIC_MODEL_COLUMN_TYPES else {}),
         }, ""
 
     def _store_grid_spec(
@@ -4303,6 +4305,7 @@ class StudioController(QObject):
                 (table_name, column, "raw" if column in coordinates or types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES else None)
                 for column in group_columns),
             "values": tuple(values), "measure_aliases": (),
+            "limit": 1 << 40,  # OI-290: memory draws every point; the group count is not capped here
         }, ""
 
     def _store_region_spec(
@@ -4373,13 +4376,14 @@ class StudioController(QObject):
     @staticmethod
     def _store_rows_compute(
         snapshot: Any, project_store: Any, groups: Any, values: Any, context: tuple[str, ...], reader: Any, cancel: Any,
-        grains: tuple[Any, ...] = (), keep: int | None = None,
+        grains: tuple[Any, ...] = (), keep: int | None = None, limit: int | None = None,
     ) -> Any:
         """The worker function of a visual that draws grouped rows: plain arguments only."""
         route = StudioController._dax_route()
+        more = {} if limit is None else {"limit": limit}  # OI-290: a point visual draws every group, as memory does
         return StudioController._store_all_grains(
             route, snapshot, groups, values, grains, keep, project_store=project_store, filter_context=context,
-            budget_s=route.BACKGROUND_BUDGET_S, reader=reader, cancel=cancel,
+            budget_s=route.BACKGROUND_BUDGET_S, reader=reader, cancel=cancel, **more,
         )
 
     @staticmethod
@@ -4419,6 +4423,7 @@ class StudioController(QObject):
                     route, self._project, spec["groups"], spec["values"], spec.get("grains", ()), spec.get("keep"),
                     project_store=self._project_store, filter_context=spec["context"], budget_s=route.DEFAULT_VISUAL_REFRESH_BUDGET_S,
                     deadline=self._store_visual_deadline(), candidates=self._loaded_candidates,
+                    **({"limit": spec["limit"]} if spec.get("limit") is not None else {}),
                 )
                 if isinstance(answer, route.RouteRefusal):
                     self._notice_silent_message(answer.message)
@@ -4442,11 +4447,11 @@ class StudioController(QObject):
                     snapshot = self._store_snapshot()
                     compute = self._store_rows_compute
                     groups, values, context = spec["groups"], spec["values"], spec["context"]
-                    grains, keep = spec.get("grains", ()), spec.get("keep")
+                    grains, keep, limit = spec.get("grains", ()), spec.get("keep"), spec.get("limit")
                     self._store_submit(
                         slot, key,
                         lambda reader, cancel: compute(
-                            snapshot, project_store, groups, values, context, reader, cancel, grains, keep),
+                            snapshot, project_store, groups, values, context, reader, cancel, grains, keep, limit),
                     )
                     return None
                 answer = state[2].get("answer") if state[1] == "done" else None
