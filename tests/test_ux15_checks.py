@@ -495,3 +495,49 @@ def test_export_data_through_the_menu_of_a_large_scatter_and_map(pair, tmp_path:
         rows = list(csv.reader(stream))
     assert rows[0][0].endswith(key) and rows[0][-1].endswith("Amount"), rows[0]
     assert {r[0]: float(r[-1]) for r in rows[1:]} == pytest.approx(_sums(lambda get: get(key), "Amount"))
+
+
+# ---- OI-130: the chart sweep clicks only a mark the snapshot reports; a wrong spot is GAP, no spot is UNCHECKED ------------
+class _Chart:
+    """A stand-in app: the snapshot lines of the card and its canvas; the table keeps only North after a click on (20, 30)."""
+
+    def __init__(self, marks: str) -> None:
+        self.marks, self.cells, self.clicked = marks, ["North", "10", "South", "20"], []
+
+    def click(self, name: str, offset=None) -> None:
+        if offset is None:
+            return
+        self.clicked.append(offset)
+        if offset == (20, 30):
+            self.cells = ["North", "10"] if len(self.cells) == 4 else ["North", "10", "South", "20"]
+
+    def wait(self, *args, **kwargs) -> None:
+        pass
+
+    def drag(self, *args, **kwargs) -> None:
+        pass
+
+
+@pytest.mark.parametrize("marks,mark,status", [
+    ("bar[North]@10,20 20x20", (20, 30), "PASS"),
+    ("mark[North]@20,30", (20, 30), "PASS"),
+    ("bar[North]@200,200 20x20", (210, 210), "GAP"),
+    ("mark[North]@90,90", (90, 90), "GAP"),
+    ("", None, "UNCHECKED"),
+])
+def test_the_chart_click_row_follows_the_reported_mark(monkeypatch, marks: str, mark, status: str) -> None:
+    import chart_sweep
+
+    monkeypatch.setattr(chart_sweep, "file_rows", lambda file_id: [])
+    monkeypatch.setattr(chart_sweep, "group_totals", lambda rows, by, value: {"North": 10.0, "South": 20.0})
+    monkeypatch.setattr(chart_sweep, "_table_cell_texts", lambda text: app_.cells)
+    monkeypatch.setattr(chart_sweep, "_rect_of_item", lambda text, name: (0, 0, 640, 400))
+    app_ = _Chart(marks)
+    common = SimpleNamespace(click_named=lambda d, name: None, text_of=lambda d: f"  #chartCanvas_c {d.marks}\n")
+    assert chart_sweep.mark_spot(common.text_of(app_), "chartCanvas_c", {"North": 10.0}) == mark
+    rows: list[str] = []
+    report = SimpleNamespace(add=lambda check, result, *rest: rows.append(result),
+                             check=lambda check, ok, *rest: rows.append("PASS" if ok else "GAP"))
+    chart_sweep.ui_click_selects(app_, SimpleNamespace(file_id="f", type_id="pie"), report, "chartCard_c", common)
+    assert rows == [status]
+    assert app_.clicked == ([] if mark is None else [mark] * (2 if status == "PASS" else 1))
