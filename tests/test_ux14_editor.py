@@ -2,11 +2,65 @@
 
 from __future__ import annotations
 
+import os
+import sys
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
+from PySide6.QtCore import QMetaObject, QObject, QSettings, QUrl
+from PySide6.QtGui import QKeySequence
+from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
-from tools import parity_check
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import ux13_quit_table as quit_table  # noqa: E402
+
+from analytics_studio.controller import StudioController  # noqa: E402
+from tools import parity_check  # noqa: E402
+
+SHOTS = Path(os.environ.get("UX14_SHOTS", str(Path(tempfile.gettempdir()) / "ux14_shots"))) / "ux14_4_png"
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication(["ux14 editor"])
+
+
+def pause(app, ms: int = 40) -> None:
+    for _ in range(4):
+        app.processEvents()
+        QTest.qWait(ms // 4)
+
+
+def open_window(app, folder: Path, width: int = 1500, height: int = 900):
+    """The real Main.qml with a fresh controller; returns (window, controller, close)."""
+    controller = StudioController(app, QSettings(str(folder / "settings.ini"), QSettings.Format.IniFormat))
+    controller._effective_app_data_dir = lambda: str(folder)  # type: ignore[method-assign]
+    engine = QQmlEngine()
+    component = QQmlComponent(engine)
+    component.loadUrl(QUrl.fromLocalFile(str(ROOT / "analytics_studio/qml/Main.qml")))
+    window = component.createWithInitialProperties({"studioController": controller})
+    assert window is not None, "\n".join(e.toString() for e in component.errors())
+    window.resize(width, height)
+    window.show()
+    window.requestActivate()
+    QTest.qWaitForWindowExposed(window)
+    pause(app)
+
+    def close() -> None:
+        controller._dirty = False
+        window.close()
+        window.deleteLater()
+        component.deleteLater()
+        engine.deleteLater()
+        pause(app)
+
+    return window, controller, close
 
 # ----------------------------------------------------------------------------------------------------------- OI-237
 
@@ -46,3 +100,37 @@ def test_only_the_ids_whose_rerun_passed_are_called_flaky(monkeypatch, tmp_path,
     failures = parity_check._finish_pytest(_Suite(f"FAILED {SPACED} - a\nFAILED {OTHER} - b\n"), {})
     assert failures == [f"pytest failed: {OTHER}"]
     assert f"passed when re-run alone: {SPACED}\n" in capsys.readouterr().out
+
+
+# ----------------------------------------------------------------------------------------------------------- OI-243
+
+def test_the_quit_table_keeps_each_runs_log_beside_the_table(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(sys, "argv", ["ux13_quit_table.py", "--runs", "1", "--only", "a_close", "--out", str(tmp_path)])
+    assert quit_table.main() == 0
+    assert "QUIT-AT" in (tmp_path / "logs" / "a_close_0.log").read_text(encoding="utf-8")
+
+
+def test_quit_with_the_power_query_editor_open_goes_through_the_quit_command(tmp_path) -> None:
+    run = quit_table.run_path("e_power_query", tmp_path)
+    log = (tmp_path / "app.log").read_text(encoding="utf-8")
+    assert "PowerQueryMEditorDialog" in log, log[-2000:]
+    assert "answered the unsaved-changes question" in log, "the Quit command asks about the loaded table: " + log[-2000:]
+    assert run["ok"], run
+
+
+def test_the_quit_key_shortcut_object_runs_the_quit_command(app, tmp_path) -> None:
+    window, controller, close = open_window(app, tmp_path)
+    try:
+        shortcut = window.findChild(QObject, "quitShortcut")
+        assert shortcut is not None
+        # offscreen has no key for StandardKey.Quit, so `sequences` reads empty there; `keys` is what it is bound to
+        keys = shortcut.property("keys")
+        keys = keys.toVariant() if hasattr(keys, "toVariant") else keys
+        assert [int(getattr(key, "value", key)) for key in keys] == [QKeySequence.StandardKey.Quit.value]
+        assert shortcut.property("enabled") is True
+        with patch.object(QApplication, "quit") as quit_call:
+            QMetaObject.invokeMethod(shortcut, "activated")
+            app.processEvents()
+        quit_call.assert_called_once_with()
+    finally:
+        close()

@@ -152,7 +152,7 @@ def scenario(name: str, app, window, controller, work: Path) -> None:
         def end() -> None:
             print("top-level widgets open:", [type(w).__name__ for w in QApplication.topLevelWidgets() if w.isVisible()],
                   flush=True)
-            leave(QApplication.quit)
+            leave(lambda: controller.executeCommand("quit"))
 
         later(2500, end)
         open_editor()

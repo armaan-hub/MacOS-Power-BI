@@ -42,6 +42,6 @@ def test_the_app_quits_cleanly(path: str, tmp_path: Path) -> None:
 def test_the_quit_key_and_the_quit_button_both_run_the_quit_command() -> None:
     """The quit KEY cannot be pressed offscreen (StandardKey.Quit has no binding there); path c_exit_command runs the command both call."""
     qml = (ROOT / "analytics_studio/qml/Main.qml").read_text(encoding="utf-8")
-    assert re.search(r'Shortcut \{ sequences: \[StandardKey\.Quit\]; onActivated: studioController\.executeCommand\("quit"\) \}', qml)
+    assert re.search(r'Shortcut \{ objectName: "quitShortcut"; readonly property var keys: \[StandardKey\.Quit\]; sequences: keys; onActivated: studioController\.executeCommand\("quit"\) \}', qml)
     assert 'case "app.quit": mainWindow.studioController.executeCommand("quit"); break' in qml
 

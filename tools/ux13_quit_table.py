@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import signal
 import statistics
 import subprocess
@@ -101,6 +102,7 @@ def run_path(path: str, work: Path) -> dict:
     except subprocess.TimeoutExpired as exc:
         code, text = None, f"timeout after {RUN_TIMEOUT_S} s\n" + ((exc.stdout or b"").decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or ""))
     finished = time.time()
+    (work / "app.log").write_text(text, encoding="utf-8")
     found = re.search(r"QUIT-AT (\d+\.\d+)", text)
     return _result(path, code, text, finished - begun, float(found.group(1)) if found else None, finished)
 
@@ -152,6 +154,9 @@ def main() -> int:
             for number in range(args.runs):
                 run = run_path(path, Path(tmp) / f"{path}_{number}")
                 results[path].append(run)
+                logs = Path(args.out) / "logs"  # the raw output of every run stays beside quit.md
+                logs.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(Path(tmp) / f"{path}_{number}" / "app.log", logs / f"{path}_{number}.log")
                 print(f"{path} run {number + 1}/{args.runs}: exit {run['exit']} to-exit {run['quit_to_exit']} ok={run['ok']}", flush=True)
     target = write_table(results, Path(args.out))
     print(f"table: {target}")

@@ -2030,7 +2030,7 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Paste]; onActivated: mainWindow.runCommand("format.paste") }
     Shortcut { sequences: [StandardKey.Cut]; onActivated: mainWindow.runCommand("format.cut") }
     Shortcut { sequences: [StandardKey.SaveAs]; onActivated: mainWindow.runCommand("project.saveAs") }
-    Shortcut { sequences: [StandardKey.Quit]; onActivated: studioController.executeCommand("quit") }
+    Shortcut { objectName: "quitShortcut"; readonly property var keys: [StandardKey.Quit]; sequences: keys; onActivated: studioController.executeCommand("quit") }
 
     // UX10.5: report Undo / Redo. Report view only; a focused text field keeps its own undo.
     readonly property bool reportUndoReachable: mainWindow.studioController.currentView === "Report"
