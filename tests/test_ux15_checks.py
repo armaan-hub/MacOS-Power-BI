@@ -147,11 +147,7 @@ def _by_prefix(win, ux85, prefix: str):
     return next((i for i in ux85._items(win.window.contentItem()) if i.objectName().startswith(prefix) and i.isVisible()), None)
 
 
-TEXT_BOX_BUG = pytest.mark.xfail(strict=True, reason="OI-288 (app defect, OPEN): the first key changes the text, the canvas text box "
-                                 "is rebuilt and loses the focus, so the Backspace after it removes the visual")
-
-
-@pytest.mark.parametrize("box", [pytest.param("reportTextInput_", marks=TEXT_BOX_BUG), "slicerSearch_", "slicerFrom_", "visualProperty_title", "filterValueSearch",
+@pytest.mark.parametrize("box", ["reportTextInput_", "slicerSearch_", "slicerFrom_", "visualProperty_title", "filterValueSearch",
                                  "bookmarkRenameField_", "fieldRenameInput", "dataPaneSearchFields", "secondFilterValue",
                                  "topNCountSpin", "pageRename", "slicerTo_"])
 def test_delete_and_backspace_with_the_focus_in_a_text_box_leave_every_visual(tmp_path: Path, box: str) -> None:

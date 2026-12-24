@@ -26482,6 +26482,25 @@ class StudioController(QObject):
         self._creating_visual = False
         self.add_visual(visual_type, title, *position, width, height)
 
+    @Slot(str, str)
+    def set_text_box_text(self, visual_id: str, text: str) -> None:
+        """OI-288: a canvas text box writes its text once, when its editing ends, to the visual with this id.
+
+        The visual is looked up by id, so the write lands on the right box even when another visual was selected first;
+        the selection stays as the user left it.
+        """
+        page = self._active_page() or {}
+        visual = next((v for v in page.get("visuals", []) if isinstance(v, dict) and str(v.get("id")) == str(visual_id)
+                       and v.get("type") == "text_box"), None)
+        if visual is None:
+            return
+        selected = self._selected_visual
+        self._selected_visual = str(visual.get("title"))
+        try:
+            self.set_visual_property("text", text)
+        finally:
+            self._selected_visual = selected
+
     @Slot(str, "QVariant")
     def set_visual_property(self, property_key: str, value: object) -> None:
         self._record_report_step()  # a change still waiting for the timer is a step of its own

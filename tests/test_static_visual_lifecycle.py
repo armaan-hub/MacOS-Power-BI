@@ -98,6 +98,11 @@ def test_static_visuals_insert_render_edit_and_reopen(tmp_path: Path) -> None:
         _find(text_name).forceActiveFocus()
         _find(text_name).setProperty("text", "Typed on the canvas")
         app.processEvents()
+        # OI-288 (UX16.1): the text goes to the model when the editing ends (focus out, or a save that asks the box first);
+        # this window is not the active one, so the box is asked as a save does
+        from PySide6.QtCore import QMetaObject
+        assert QMetaObject.invokeMethod(_find(text_name), "commitText")
+        assert _wait_until(lambda: next(item for item in controller.activeVisualObjects if item["id"] == text_visual_id)["text"] == "Typed on the canvas")
         assert next(item for item in controller.activeVisualObjects if item["id"] == text_visual_id)["text"] == "Typed on the canvas"
         assert _find(image_name).property("isImageVisual") is True
         assert _wait_until(lambda: _find(image_name) is not None and _find(image_name).property("imageReady") is True)

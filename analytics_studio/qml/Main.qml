@@ -1430,7 +1430,16 @@ ApplicationWindow {
         }
     }
 
+    // UX16.1 (OI-288): a canvas text box writes its text when its editing ends; a command that saves or changes
+    // the report first asks the box that still has the focus to write what it holds.
+    function commitTextEdits() {
+        const focused = mainWindow.activeFocusItem
+        if (focused && focused.commitText)
+            focused.commitText()
+    }
+
     function runCommand(commandId) {
+        commitTextEdits()
         switch (commandId) {
         case "project.new": clearFieldSearch(); mainWindow.studioController.executeCommand("newProject"); break
         case "project.open": clearFieldSearch(); mainWindow.studioController.executeCommand("openProject"); break
@@ -2101,8 +2110,13 @@ ApplicationWindow {
                                 color: historyButton.enabled ? "#263a49" : "#a9b0b6"
                                 font.pixelSize: ThemeTokens.smallSize
                             }
-                            onClicked: historySlot.modelData.name === "undoButton"
-                                ? mainWindow.studioController.undo() : mainWindow.studioController.redo()
+                            onClicked: {
+                                mainWindow.commitTextEdits()
+                                if (historySlot.modelData.name === "undoButton")
+                                    mainWindow.studioController.undo()
+                                else
+                                    mainWindow.studioController.redo()
+                            }
                         }
                     }
                 }
@@ -3264,15 +3278,21 @@ ApplicationWindow {
                                                         wrapMode: Text.WordWrap
                                                         background: Rectangle { color: "transparent" }
                                                         color: "#202020"
+                                                        // OI-288: the text goes to the model when the editing ends (focus out, or a command that
+                                                        // saves or undoes), never per key: a write rebuilds the visual and the box loses the focus.
+                                                        property string committedText: String(modelData.text || "Type here...")
+                                                        function commitText() {
+                                                            if (text === committedText)
+                                                                return
+                                                            committedText = text
+                                                            mainWindow.studioController.set_text_box_text(String(modelData.id), text)
+                                                        }
+                                                        onActiveFocusChanged: if (!activeFocus) commitText()
                                                         onPressed: function(mouse) {
                                                             if (mouse.modifiers & Qt.ShiftModifier)
                                                                 mainWindow.studioController.toggleVisualSelection(String(modelData.title))
                                                             else
                                                                 mainWindow.studioController.selectVisual(String(modelData.title))
-                                                        }
-                                                        onTextChanged: {
-                                                            if (text !== String(modelData.text || "Type here..."))
-                                                                mainWindow.studioController.set_visual_property("text", text)
                                                         }
                                                     }
                                                 }
