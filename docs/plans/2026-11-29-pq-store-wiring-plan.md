@@ -1697,3 +1697,7 @@ Left: OI-192, OI-266 (SQL ranking), OI-264 (blank yes/no), OI-216/217 and 1,000,
 ## 13.310 UX15.3 report canvas: picks, exports, sort, tooltip pages (2026-12-24, iteration 617)
 Merged, task check fast: OPEN 35 -> 27 (FIXED 9, of which 1 test tool; re-check 1; opened 2; net 7). Store sweep 104/0/0/0.
 Left: OI-280 (small multiples labels), OI-092 (related-axis drill and date grouping), OI-293, OI-294.
+
+## 13.311 UX15.4 order rows, Model view, column ribbon, distinct count (2026-12-24, iteration 618)
+Merged, task check fast + sample: OPEN 27 -> 22 (FIXED 7; re-check 1; opened 3; net 4). Store sweep 104/0/0/0.
+Left: OI-097, OI-208, OI-231, OI-274 (order), OI-296, OI-297, OI-298.
