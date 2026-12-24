@@ -17,6 +17,18 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
 from analytics_studio.local_table_dialogs import TransformDataDialog
+import pytest
+
+@pytest.fixture(autouse=True)
+def _no_window_stays_open():
+    """OI-097 / OI-274: a window left visible here is found (or covers a click) by a later driver test in the same process."""
+    yield
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    for widget in app.topLevelWidgets() if app else []:
+        if widget.isVisible():
+            widget.hide()  # not close(): a pending-changes prompt would wait for an answer
 
 
 class PowerQueryDirectApplyTests(unittest.TestCase):

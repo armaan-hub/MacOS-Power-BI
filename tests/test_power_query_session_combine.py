@@ -37,6 +37,18 @@ from analytics_studio.project import validate_project
 from analytics_studio.sql_server_credentials import CredentialStoreError, credential_account
 from analytics_studio.query_engine import append_candidates, merge_candidates
 from analytics_studio.transformations import apply_transformations
+import pytest
+
+@pytest.fixture(autouse=True)
+def _no_window_stays_open():
+    """OI-097 / OI-274: a window left visible here is found (or covers a click) by a later driver test in the same process."""
+    yield
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    for widget in app.topLevelWidgets() if app else []:
+        if widget.isVisible():
+            widget.hide()  # not close(): a pending-changes prompt would wait for an answer
 
 
 class PowerQuerySessionCombineTests(unittest.TestCase):

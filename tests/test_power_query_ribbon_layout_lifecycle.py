@@ -18,8 +18,20 @@ from PySide6.QtWidgets import QApplication, QLabel, QMenu, QScrollArea, QToolBut
 
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.local_table_dialogs import TransformDataDialog
+import pytest
 
 WIDTHS = (1000, 1280, 1600)
+
+@pytest.fixture(autouse=True)
+def _no_window_stays_open():
+    """OI-097 / OI-274: a window left visible here is found (or covers a click) by a later driver test in the same process."""
+    yield
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    for widget in app.topLevelWidgets() if app else []:
+        if widget.isVisible():
+            widget.hide()  # not close(): a pending-changes prompt would wait for an answer
 
 
 def _source() -> ImportCandidate:

@@ -20,8 +20,20 @@ import test_ux6_analytics as ux6  # noqa: E402
 from analytics_studio.controller import StudioController  # noqa: E402
 from analytics_studio.file_import import parse_file  # noqa: E402
 from analytics_studio.relationship_dialog import RelationshipDialog  # noqa: E402
+import pytest
 
 PNG_DIR = Path(os.environ.get("UX13_4_PNG_DIR") or ROOT.parent / "ux13_shots" / "ux13_4_png")
+
+@pytest.fixture(autouse=True)
+def _no_window_stays_open():
+    """OI-097 / OI-274: a window left visible here is found (or covers a click) by a later driver test in the same process."""
+    yield
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    for widget in app.topLevelWidgets() if app else []:
+        if widget.isVisible():
+            widget.hide()  # not close(): a pending-changes prompt would wait for an answer
 
 
 def controller_for(tmp_path: Path, **tables: str) -> StudioController:
