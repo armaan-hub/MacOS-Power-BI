@@ -1709,3 +1709,7 @@ Left: OI-216 load target, OI-300, OI-301; UX15.6 runs the full gate.
 ## 13.313 UX15.6 chapter close-out (2026-12-24, iteration 620)
 Full gate PASSED (118,822 passed, 831,798 answers, 0 DIFF); source and packaged journeys core-N 94/94, F01-F06 6/6; .dmg built.
 OPEN 51 -> 28 over UX15 (target 20 missed; 34 fixed, 4 closed by re-check, 15 opened). Back to Team-Planner.
+
+## 13.315 UX16.1 hunt and canvas text box (2026-12-24, iteration 621)
+OI-288 fixed (4512b531), task check: fast. Hunt: 22 findings, 5 rows OI-305..309, 4 NEEDS OI-310..313; review leftover OI-314 (data loss).
+OPEN 28 -> 33. Power Query and typing hunt areas only partly driven.
