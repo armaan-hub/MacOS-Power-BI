@@ -128,16 +128,20 @@ def test_a_header_sort_is_no_undo_step_and_survives_undo(tmp_path):
     assert [r["values"][0] for r in controller.visualTableData("t")["rows"]] == REGIONS
 
 
-def test_sort_by_another_field_lists_every_field(tmp_path):
-    rows = [("A", 30, 1, 5), ("B", 10, 2, 9), ("C", 20, 3, 1)]
-    controller = t14._from_csv(tmp_path, "Name,Value,Other,Third", rows)
+def test_a_chart_offers_value_fields_only_and_a_table_header_sorts_text_by_text(tmp_path):
+    rows = [("Central", 30, 1), ("West", 10, 2), ("East", 20, 3), ("North", 5, 4), ("West", 1, 5)]
+    controller = t14._from_csv(tmp_path, "Name,Value,Other", rows)
     t14._add(controller, "column", "c", 20, 20, 420, 300, ("X-axis", "Name"), ("Y-axis", "Value"))
-    assert set(controller.visualSortFields("c")) == {"Name", "Value", "Other", "Third"}
+    assert controller.visualSortFields("c") == []  # as on fix37: one value field, no text column
+    t14._add(controller, "column", "two", 460, 20, 420, 300, ("X-axis", "Name"), ("Y-axis", "Value"), ("Y-axis", "Other"))
+    assert controller.visualSortFields("two") == ["Value", "Other"]
+    t14._add(controller, "table", "t", 20, 340, 420, 300, ("Fields", "Name"), ("Fields", "Value"))
+    names = {r[0] for r in rows}
+    for want in (sorted(names, key=str.casefold), sorted(names, key=str.casefold, reverse=True)):
+        controller.toggleVisualTableSort("t", "Name")
+        assert [r["values"][0] for r in controller.visualTableData("t")["rows"]] == want
     controller.selectVisual("c")
-    controller.set_visual_sort({"sort_order": "desc", "sort_by": "field", "sort_field": "Third"})
-    want = [r[0] for r in sorted(rows, key=lambda r: -r[3])]
-    assert [p["label"] for p in controller.visualSeries("c")] == want
-    assert [p["value"] for p in controller.visualSeries("c")] == [float(r[1]) for r in sorted(rows, key=lambda r: -r[3])]
+    controller.set_visual_sort({"sort_order": "desc", "sort_by": "value"})
     win = _Win(controller)
     try:
         win.select("c")

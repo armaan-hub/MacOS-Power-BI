@@ -106,7 +106,6 @@ CLASSIFIED: dict[str, str] = {
     "_store_refusal_words": "housekeeping",  # UX11.3: an empty table or matrix says why in the card
     "visualErrorMessage": "housekeeping",  # UX11.3: the words of a request refused while it is set up
     "_visual_table_data_core": "refuse",
-    "_visual_sort_choices": "housekeeping",  # UX14.3: a large table offers the value fields only
     "visualTableTotals": "refuse",
 }
 
@@ -283,7 +282,6 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "_store_refusal_words": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualErrorMessage": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_visual_table_data_core": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
-    "_visual_sort_choices": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualTableTotals": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
 }
 
