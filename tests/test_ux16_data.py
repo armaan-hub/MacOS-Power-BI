@@ -7,6 +7,8 @@ synthetic rows of the same shape as the hunt file; never from the app under test
 from __future__ import annotations
 
 from datetime import date
+import json
+from pathlib import Path
 
 import pytest
 
@@ -40,12 +42,31 @@ def test_oi305_day_over_twelve_stays_an_error():
     assert is_cell_error(got[0])
 
 
+# Saved Power BI answers: tests/pq_convert_answers.json, key (target, text).
+# No saved key, and no converting key of the same shape: the test below keeps "stays an error".
+# "2026/10/02", "10-02-2026", "10.02.2026", "10/02/26" have no key either, but the same shapes convert
+# (("date", "2026/01/05"), "05-01-2026", "05.01.2026", "05/01/26"), so no error is asserted for them.
 @pytest.mark.parametrize("text", [
-    "2026/10/02", "10-02-2026", "10.02.2026", "13/13/2026", "02/30/2026", "Foo 5 2026", "Jan 32 2026", "Jan 5", "10/02/26",
-    "5 Jan 2026", "Jan 5, 2026", "10/02/2026 10:00",
+    "13/13/2026", "02/30/2026", "Foo 5 2026", "Jan 32 2026", "Jan 5, 2026", "10/02/2026 10:00",
 ])
-def test_oi305_other_shapes_not_converted(text):
+def test_oi305_shapes_without_a_saved_value_stay_errors(text):
     assert is_cell_error(_change_type_date([text])[0])
+
+
+def _saved_date(text):
+    entries = json.loads((Path(__file__).with_name("pq_convert_answers.json")).read_text(encoding="utf-8"))
+    (entry,) = [e for e in entries if (e["target"], e["text"]) == ("date", text)]
+    assert entry["power_bi"] == "value"
+    return date.fromisoformat(entry["value"])
+
+
+# Power BI converts these (saved key ("date", text)); the app still gives an error. Known difference, not widened here.
+@pytest.mark.xfail(strict=True, reason="Power BI converts this shape, the app does not yet")
+@pytest.mark.parametrize("text", [
+    "2026/01/05", "05-01-2026", "05.01.2026", "05/01/26", "5 Jan 2026", "Jan 5",
+])
+def test_oi305_shapes_power_bi_converts_that_the_app_does_not(text):
+    assert _change_type_date([text]) == [_saved_date(text)]
 
 
 def test_oi305_blank_and_real_dates_unchanged():
