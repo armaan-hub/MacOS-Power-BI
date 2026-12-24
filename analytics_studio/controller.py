@@ -10474,6 +10474,10 @@ class StudioController(QObject):
                 "group_by_columns": dict(model_table.get("group_by_columns", {})),
                 "key_column": model_table.get("key_column"),
             })
+        if self._store_tables_loaded():
+            from analytics_studio.store.star import REASON_INACTIVE
+
+            dialog_kwargs["inactive_refusal"] = REASON_INACTIVE
         dialog = RelationshipDialog(
             self._table_catalog,
             existing_relationships,

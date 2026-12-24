@@ -45,8 +45,10 @@ class RelationshipDialog(QDialog):
         detect_candidates: Callable[..., list[dict[str, Any]]] | None = None,
         initial_new: dict[str, Any] | None = None,
         initial_edit_id: str | None = None,
+        inactive_refusal: str = "",
     ) -> None:
         super().__init__(parent)
+        self._inactive_refusal = inactive_refusal  # OI-256: why this model cannot save an inactive relationship
         self.setWindowTitle("Manage relationships")
         self.setMinimumSize(760, 590)
         self.resize(860, 680)
@@ -746,7 +748,12 @@ class RelationshipDialog(QDialog):
             "cross_filter_direction": str(self.cross_filter.currentData()),
             "is_active": self.active_check.isChecked(),
         }
-        if relationship["is_active"] and (other := self._other_active(relationship)) is not None:
+        other = self._other_active(relationship)
+        if self._inactive_refusal and (other is not None or not relationship["is_active"]):
+            self.status_label.setText(self._inactive_refusal)
+            QMessageBox.warning(self, "Relationship not added", self._inactive_refusal)
+            return
+        if relationship["is_active"] and other is not None:
             answer = QMessageBox.question(
                 self,
                 "Only one active relationship",

@@ -133,3 +133,57 @@ def test_header_menu_disabled_items_look_disabled():
     finally:
         menu.close()
         dialog.deleteLater()
+
+
+# OI-256: beside a large table a second relationship is refused in words at once, never offered as inactive
+def test_no_inactive_offer_beside_a_large_table(tmp_path):
+    from unittest.mock import patch
+
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    import test_ux11_store_relationship as star_tests
+    from analytics_studio.relationship_dialog import RelationshipDialog
+    from analytics_studio.store.star import REASON_INACTIVE
+
+    app = QApplication.instance() or QApplication(["ux15"])
+    controller = star_tests.build(app, tmp_path)
+    try:
+        star_tests.relate(controller)
+        sales, customers = star_tests.ids(controller)
+        asked, said, seen = [], [], {}
+
+        def drive(dialog):
+            dialog.show()
+            app.processEvents()
+            dialog._start_new()
+            for table, column, table_id, name in (
+                (dialog.from_table, dialog.from_column, sales, "Channel"),
+                (dialog.to_table, dialog.to_column, customers, "CustomerID"),
+            ):
+                table.setCurrentIndex(table.findData(table_id))
+                column.setCurrentIndex(column.findData(name))
+            dialog.cardinality.setCurrentIndex(dialog.cardinality.findData("many_to_one"))
+            QTest.mouseClick(dialog.apply_button, Qt.MouseButton.LeftButton)
+            app.processEvents()
+            seen["count"] = len(dialog._relationships)
+            seen["status"] = dialog.status_label.text()
+            dialog.grab().save(str(SHOTS / "relationship_beside_large.png"))
+            dialog.accept()  # Save
+            return dialog.result()
+
+        def question(*args):
+            asked.append(args[2])
+            return QMessageBox.StandardButton.Yes
+
+        with patch.object(RelationshipDialog, "exec", drive), \
+                patch.object(QMessageBox, "question", question), \
+                patch.object(QMessageBox, "warning", lambda *args: said.append(args[2])):
+            saved = controller.manage_relationships()
+        assert not asked, asked
+        assert said == [REASON_INACTIVE] and seen == {"count": 1, "status": REASON_INACTIVE}, (said, seen)
+        assert saved, controller.statusMessage  # the first relationship is stored as it was, nothing to delete
+        assert [r["from_column"] for r in controller._project["model"]["relationships"]] == ["CustomerID"]
+    finally:
+        controller._close_project_store()
