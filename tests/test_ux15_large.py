@@ -354,3 +354,37 @@ def test_a_yes_no_axis_says_the_cells_own_first_spelling(tmp_path_factory, flags
         want[name] = want.get(name, 0.0) + float(row[2])
     assert memory == store, (memory, store)
     assert sorted((p["label"], p["value"]) for p in store) == sorted(want.items())
+
+
+# ---- OI-192: a measure that names a table beside the large table: refused IN WORDS (the row stays OPEN) --------------
+def test_a_measure_on_a_table_beside_the_large_table_is_refused_in_words(tmp_path_factory):
+    import csv
+
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QMessageBox
+
+    from analytics_studio import file_import
+
+    rows = [[f"C{i % 3}", str(i % 7 + 1), "1"] for i in range(800)]
+    work = tmp_path_factory.mktemp("ux15")
+    saved = sweep.HEADERS
+    sweep.HEADERS = ["Region", "Amount", "Qty"]
+    try:
+        app, memory, store = sweep.build_controllers(work, rows)
+    finally:
+        sweep.HEADERS = saved
+    small = work / "cust.csv"
+    with small.open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["Cust", "Score"])
+        writer.writerows([[f"K{i}", i * 2] for i in range(10)])
+    for controller in (memory, store):
+        with patch.object(QMessageBox, "critical", lambda *args: None):
+            assert controller._commit_import(small, file_import.parse_file(small))
+    memory.create_measure("S", "SUM(cust[Score])")
+    assert memory.statusMessage == "Created measure S = 90", memory.statusMessage
+    store.create_measure("S", "SUM(cust[Score])")
+    assert "Created measure" not in store.statusMessage
+    assert "cust" in store.statusMessage and "beside the large table" in store.statusMessage, store.statusMessage
+    assert "was not found" not in store.statusMessage

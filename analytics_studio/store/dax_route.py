@@ -657,6 +657,31 @@ def _foreign_column(expression: str, measures: Mapping[str, str], table: str, ad
     return ""
 
 
+def _beside_table(expression: str, measures: Mapping[str, str], table: str, others: Sequence[str]) -> str:
+    """OI-192: the first table of the project, other than the large one, that the expression (or a measure it uses) names."""
+    folded = {key.casefold(): body for key, body in measures.items()}
+    wanted = {str(name).strip().casefold() for name in others} - {table.casefold()}
+    pending: list[Any] = [expression]
+    seen: set[str] = set()
+    while pending:
+        try:
+            node = parse_expression(pending.pop())
+        except Exception:
+            continue
+        refs: set[tuple[str, str]] = set()
+        _column_references(node, refs)
+        for owner, _column in sorted(refs):
+            if owner and owner.strip().casefold() in wanted:
+                return owner.strip()
+        found: set[str] = set()
+        _referenced_measure_names(node, found)
+        for reference in found:
+            if reference in folded and reference not in seen:
+                seen.add(reference)
+                pending.append(folded[reference])
+    return ""
+
+
 def _column_references(node: Any, found: set[tuple[str, str]]) -> None:
     if isinstance(node, tuple):
         if len(node) == 3 and node[0] == "reference":
@@ -793,6 +818,8 @@ def route_measure(
     It raises only for programmer errors (wrong argument types).
     `internal` is for the app's own queries of a grouping column, which may be a related small table's.
     """
+    named_tables = [str(t.get("name", "")) for t in _model(project)["tables"] if isinstance(t, Mapping)] \
+        if isinstance(project, Mapping) else []  # before the snapshot: it holds the store table only
     project, candidates = _resolve_inputs(project, candidates)
     if not isinstance(project, Mapping):
         raise TypeError("project must be a mapping")
@@ -852,6 +879,11 @@ def route_measure(
                 f"{table_name}'s own columns."
             )
             return RouteRefusal(f"{name} cannot be computed on a large table: {sentence}", sentence, CODE_PLAN)
+    beside = _beside_table(expression, measure_map, table_name, named_tables)
+    if beside and not internal:
+        sentence = (f"it uses table {beside}, which sits beside the large table {table_name}; a measure that uses "
+                    f"{beside} is not available while a large table is loaded yet")
+        return RouteRefusal(f"{name} cannot be computed on a large table: {sentence}.", sentence, CODE_PLAN)
     physical, kind = info[str(model_table.get("source_id") or model_table.get("id") or "")]
     column_types = {str(c): str(t) for c, t in dict(model_table.get("column_types", {})).items()}
     tables = {table_name: column_types}
