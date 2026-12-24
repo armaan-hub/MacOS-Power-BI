@@ -287,6 +287,29 @@ def test_oi293_a_chart_with_two_value_columns_exports_both(tmp_path: Path, vtype
         got[0] += float(units)
         got[1] += float(sales)
     assert sorted((r[0], float(r[1]), float(r[2])) for r in table[1:]) == sorted((k, v[0], v[1]) for k, v in want.items())
-    # the rows keep the order the chart draws them in
-    assert [r[0] for r in table[1:]] == [p["label"] for p in controller.visualSeries("v")]
+    # the rows keep the order the chart draws them in: plain Python, not the app (ribbon and waterfall by name; funnel and
+    # treemap by the first value column, largest first, equal values by name)
+    names = sorted(want)
+    order = names if vtype in {"ribbon", "waterfall"} else sorted(names, key=lambda n: (-want[n][0], n))
+    assert [r[0] for r in table[1:]] == order
     assert [v["title"] for v in controller._active_page()["visuals"]] == ["v"]  # the helper visual is gone
+
+
+def test_oi293_a_combo_chart_exports_its_column_and_its_line_values(tmp_path: Path) -> None:
+    import csv
+
+    controller = ux85._controller(tmp_path)
+    controller.add_visual("lineClusteredColumn", "v", 20, 20, 400, 300)
+    for well, field in (("X-axis", "Region"), ("Column Y-axis", "Units"), ("Line Y-axis", "Sales")):
+        controller.selectVisual("v")
+        controller.add_field_to_well(well, field)
+    target = tmp_path / "out.csv"
+    assert controller.export_visual_data_path("v", target), controller.statusMessage
+    table = list(csv.reader(target.read_text(encoding="utf-8-sig").splitlines()))
+    assert table[0] == ["Region", "Units", "Sales"], table[0]
+    want: dict[str, list[float]] = {}
+    for region, _product, units, sales in ux85.ROWS:
+        got = want.setdefault(str(region), [0.0, 0.0])
+        got[0] += float(units)
+        got[1] += float(sales)
+    assert [(r[0], float(r[1]), float(r[2])) for r in table[1:]] == [(k, want[k][0], want[k][1]) for k in sorted(want)]
