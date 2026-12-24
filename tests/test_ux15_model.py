@@ -25,9 +25,10 @@ def numbers(tmp_path_factory):
     sweep.HEADERS = DC_HEADERS
     try:
         rows = [["g", SCORES[i % 7], CODES[i % 7], "1", "1"] for i in range(70)]
-        yield sweep.build_controllers(tmp_path_factory.mktemp("ux15dc"), rows)
+        built = sweep.build_controllers(tmp_path_factory.mktemp("ux15dc"), rows)
     finally:
-        sweep.HEADERS = saved
+        sweep.HEADERS = saved  # before the yield: the other tests of this file read the sweep's own headers
+    yield built
 
 
 # OI-261: a number column counts numbers; a text column counts texts (ASCII case folded) as before
