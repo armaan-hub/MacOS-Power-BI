@@ -147,6 +147,12 @@ class UnsupportedProjectVersion(ProjectFileError):
     """The project was written by a format version this app cannot read."""
 
 
+# OI-136 (d): every visual type this version writes or offers
+_VISUAL_TYPES = frozenset(
+    "area area100 azureMaps bar bar100 button card column column100 decomposition donut filledMap funnel gauge image keyInfluencers kpi line lineClusteredColumn lineStackedColumn map matrix moreVisuals multiCard multiRowCard navigator paginated pie pythonScript qa quickVisual ribbon rScript scatter scorecard shape shapeMap slicer smartVisual stackedArea stackedBar stackedColumn table text_box treemap visualFilter waterfall".split()
+)
+
+
 def _validate_report_filters(filters: Any, *, scope_name: str, visual: bool = False) -> None:
     if not isinstance(filters, list) or len(filters) > 256:
         raise ProjectFileError(
@@ -1540,6 +1546,8 @@ def validate_project(value: Any) -> dict[str, Any]:
                 raise ProjectFileError("Report visual title must be a non-empty string.")
             if not isinstance(visual.get("type"), str):
                 raise ProjectFileError("Report visual type must be a string.")
+            if visual["type"] not in _VISUAL_TYPES and not visual["type"].startswith("shape:"):
+                raise ProjectFileError(f"Report visual type {visual['type']!r} is not known to this version.")
             button_problem = report_buttons.validate_visual(visual)  # UX9.5: button action keys and the navigator kind
             if button_problem:
                 raise ProjectFileError(button_problem)
