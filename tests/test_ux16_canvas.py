@@ -243,3 +243,26 @@ def test_oi301_picture_top_n_on_a_date_time_column_of_a_large_table(tmp_path_fac
         lambda c: (sweep.add(c, "column", [("X-axis", "Region"), ("Y-axis", "Amount")]),
                    c.addVisualTopNFilter("v", c._active_model_table_id(), "When", "top", 2, "Amount")),
         sweep.series(), want)
+
+
+def test_oi302_the_more_options_button_of_a_visual_header_shows_its_dots(tmp_path: Path) -> None:
+    controller = ux85._controller(tmp_path)
+    controller.add_visual("card", "k", 40, 40, 200, 120)
+    controller.selectVisual("k")
+    win = ux85._Win(controller)
+    try:
+        win.settle(0.6)
+        button = win.find("visualHeader_more")
+        assert button is not None, "the selected visual has no More options button"
+        image = win.window.grabWindow()
+        from PySide6.QtCore import QPointF
+
+        top_left = button.mapToScene(QPointF(0, 0))
+        ratio = image.devicePixelRatio()
+        darkest = min(
+            image.pixelColor(int((top_left.x() + x) * ratio), int((top_left.y() + y) * ratio)).lightness()
+            for x in range(int(button.width())) for y in range(int(button.height())))
+        assert darkest < 120, f"the button is blank: its darkest pixel has lightness {darkest}"
+        _shot(win, "oi302_header_more")
+    finally:
+        win.close()

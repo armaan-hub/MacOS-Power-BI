@@ -2741,6 +2741,14 @@ ApplicationWindow {
                                                     text: "..."
                                                     font.pixelSize: 14
                                                     font.bold: true
+                                                    // OI-302: the dots were drawn in the header's own light colour: a dark one, as the focus icon next to it
+                                                    contentItem: Text {
+                                                        text: parent.text
+                                                        font: parent.font
+                                                        color: "#201f1e"
+                                                        horizontalAlignment: Text.AlignHCenter
+                                                        verticalAlignment: Text.AlignVCenter
+                                                    }
                                                     Accessible.name: "More options"
                                                     Accessible.description: "Show as table, Export data and Sort axis."
                                                     ToolTip.visible: hovered
