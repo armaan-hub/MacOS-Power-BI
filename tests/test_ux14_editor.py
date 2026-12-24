@@ -10,11 +10,11 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from PySide6.QtCore import QMetaObject, QObject, QSettings, QUrl
+from PySide6.QtCore import QMetaObject, QObject, QSettings, Qt, QUrl
 from PySide6.QtGui import QKeySequence
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QTabBar
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -134,3 +134,56 @@ def test_the_quit_key_shortcut_object_runs_the_quit_command(app, tmp_path) -> No
         quit_call.assert_called_once_with()
     finally:
         close()
+
+
+# ----------------------------------------------------------------------------------------------------------- OI-030
+
+def editor_of(folder: Path, text: str, name: str = "t.csv"):
+    from analytics_studio import file_import, local_table_dialogs
+
+    path = folder / name
+    path.write_text(text, encoding="utf-8")
+    return local_table_dialogs.TransformDataDialog(file_import.parse_file(path))
+
+
+def shape(icon) -> bytes:
+    """The glyph without its colour: the alpha channel of the 20 px picture."""
+    image = icon.pixmap(20, 20).toImage()
+    return bytes(image.pixelColor(x, y).alpha() > 96 for x in range(image.width()) for y in range(image.height()))
+
+
+def test_no_two_power_query_commands_share_a_glyph(app, tmp_path, monkeypatch) -> None:
+    from analytics_studio import local_table_dialogs
+
+    seen: list[tuple[str, bytes]] = []
+    real = local_table_dialogs.TransformDataDialog._ribbon_icon
+
+    def spy(self, entry):
+        icon = real(self, entry)
+        label = " ".join(str(entry.get("label", "")).split()).casefold()
+        seen.append((label or str(entry.get("object_name")), shape(icon)))
+        return icon
+
+    monkeypatch.setattr(local_table_dialogs.TransformDataDialog, "_ribbon_icon", spy)
+    editor = editor_of(tmp_path, "Region,Amount\nA,1\nB,2\n")
+    by_glyph: dict[bytes, set[str]] = {}
+    for label, glyph in seen:
+        by_glyph.setdefault(glyph, set()).add(label)
+    shared = sorted(sorted(labels) for labels in by_glyph.values() if len(labels) > 1)
+    assert len({label for label, _ in seen}) > 50
+    assert not shared, shared
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    editor.resize(1500, 800)
+    editor.show()
+    tabs = editor.findChildren(QTabBar)
+    ribbon = next(bar for bar in tabs if any(bar.tabText(i) == "Transform" for i in range(bar.count())))
+    # the editor is drawn light in both schemes since UX1.8; both names are saved
+    for scheme, word in ((Qt.ColorScheme.Light, "light"), (Qt.ColorScheme.Dark, "dark")):
+        app.styleHints().setColorScheme(scheme)
+        for i in range(ribbon.count()):
+            ribbon.setCurrentIndex(i)
+            pause(app)
+            editor.grab().save(str(SHOTS / f"ribbon_{word}_{ribbon.tabText(i).replace(' ', '_')}.png"))
+    app.styleHints().unsetColorScheme()
+    editor.close()
+    editor.deleteLater()

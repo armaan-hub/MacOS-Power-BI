@@ -8348,6 +8348,47 @@ class TransformDataDialog(QDialog):
             "move step down": "arrow_circle_down",
             "feature guide": "question",
         }
+        # OI-030: a command that would otherwise draw another command's shape gets its own shipped glyph
+        own_icons = {
+            "information": "info",
+            "rounding": "circle_multiple_concentric",
+            "scientific": "lightbulb",
+            "statistics": "data_line",
+            "trigonometry": "data_area",
+            "manage parameters": "form",
+            "capitalize each word": "button",
+            "clean": "paint_brush",
+            "lowercase": "zoom_out",
+            "uppercase": "zoom_in",
+            "replace values": "search",
+            "reverse": "share",
+            "trim": "cut",
+            "use first row as headers": "grid",
+            "demote headers": "shapes",
+            "manage": "database_multiple",
+            "rename": "keyboard",
+            "schema view": "eye",
+            "time": "gauge",
+            "duration": "pause",
+            "formula bar": "calculator_arrow_clockwise",
+            "invoke custom function": "plug_connected",
+            "manage functions": "book_open",
+            "merge columns": "chevron_double_right",
+            "duplicate column": "copy",
+            "pivot column": "data_treemap",
+            "unpivot columns": "database_arrow_right",
+            "transpose": "chart_multiple",
+            "custom column": "document_add",
+            "text before/after delimiter": "panel_right",
+            "text between delimiters": "panel_left",
+            "advanced filter": "data_funnel",
+            "conditional column": "data_waterfall",
+            "update step": "save",
+            "query settings": "map_drive",
+            "merge queries": "database_link",
+            "combine files": "save_copy",
+            "reverse rows": "arrow_reset",
+        }
         operation = str(entry.get("operation", "")).casefold()
         widget = entry.get("widget")
         object_name = str(
@@ -8358,6 +8399,7 @@ class TransformDataDialog(QDialog):
         # Only the reference PNGs that are 68 px or more on both sides stay; the rest are Fluent icons (UX1.11).
         reference_icons = {
             "managePowerQueryParametersButton": "manage_parameters",
+            "powerQueryManageParametersViewButton": "manage_parameters",
             "powerQueryEditSourceSettingsButton": "data_source_settings",
         }
         operation_reference_icons = {
@@ -8388,7 +8430,8 @@ class TransformDataDialog(QDialog):
             self._ribbon_icon_cache[cache_key] = icon
             return icon
         icon_name = (
-            operation_icons.get(operation)
+            own_icons.get(label)
+            or operation_icons.get(operation)
             or object_icons.get(object_name)
             or label_icons.get(label)
         )
