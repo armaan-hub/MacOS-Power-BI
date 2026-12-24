@@ -1179,9 +1179,9 @@ def _ux73_cases() -> None:
     case("ux73_04", "ux73", "Information: Is Even (Transform)", "numbers stored as text, typed whole", "messy",
          lambda e: (e.step(whole), e.step({"op": "transform_column_function", "column": "Qty", "function": "number_is_even", "args": []})),
          lambda: Expect(cells={"Qty": [q % 2 == 0 for q in qty]}, rows=12, rule=rule), op="transform_column_function", m_has="Number.IsEven", rule=rule)
-    add_name = pcc.COMMANDS["number_add"].new_column_name
+    add_name = "Addition"  # OI-089: the expected name is stated here; the step below takes the app's own
     case("ux73_05", "ux73", "Standard: Add 5 (Add Column)", "numbers stored as text, typed whole", "messy",
-         lambda e: (e.step(whole), e.step({"op": "add_custom_column", "name": add_name, "expression": pcc.expression("number_add", "[Qty]", [5]),
+         lambda e: (e.step(whole), e.step({"op": "add_custom_column", "name": pcc.COMMANDS["number_add"].new_column_name, "expression": pcc.expression("number_add", "[Qty]", [5]),
                                            "output_type": pcc.resolved_output_type("number_add", [5], "whole_number")})),
          lambda: Expect(cells={add_name: [q + 5 for q in qty]}, rows=12, rule=rule), op="add_custom_column", m_has="Table.AddColumn", rule=rule)
     case("ux73_06", "ux73", "Change Type: Fixed decimal number", "numbers stored as text", "messy",
@@ -1634,6 +1634,16 @@ def run_combine_cases(report: Report, files: dict[str, Path], data: Path, only: 
 
 # ------------------------------------------------------------------ every menu item once: right-click column menu, header filter menu, View tab
 
+def _frozen_drive(drive: Callable) -> Callable:
+    from analytics_studio.m_engine import clock
+
+    def frozen(e) -> None:
+        with clock.freeze(datetime.datetime(2024, 3, 10, 10, 0, 0), 240):
+            drive(e)
+
+    return frozen
+
+
 def run_menu_cases(qt, files: dict[str, Path], report: Report, only: set[str] | None, fams: set[str] | None) -> int:
     """One robust case per enabled right-click and header-filter item (greyed-out items are DISABLED rows from the inventory)."""
     if fams and "menus" not in fams:
@@ -1692,7 +1702,12 @@ def run_menu_cases(qt, files: dict[str, Path], report: Report, only: set[str] | 
     for cid, surface, path, column, drive in jobs:
         if only and cid not in only:
             continue
-        c = Case(cid, "menus", f"{surface}: {path}", "a column menu item", "messy", drive, lambda: Expect(robust=True), rule="rows")
+        expect = lambda: Expect(robust=True)  # noqa: E731
+        clock_day = {"In the Next": 11, "In the Previous": 9}.get(path.split(" > ")[-1].rstrip(".…")) if path.startswith("Date Filters") else None
+        if clock_day is not None:  # OI-089: a value row; the dialog's default (1 day) with "today" frozen at 10 March 2024
+            drive = _frozen_drive(drive)
+            expect = lambda day=clock_day: Expect(cells={"Date ISO": [datetime.date(2024, 3, day)]}, rows=1, rule="plain Python")  # noqa: E731
+        c = Case(cid, "menus", f"{surface}: {path}", "a column menu item", "messy", drive, expect, rule="rows")
         prep = None
         if surface.startswith("header filter menu (Qty)"):
             c.prep = lambda e: (e.select("Qty"), e.datatype("whole_number"))
@@ -1898,6 +1913,9 @@ def collect_inventory(editor_dialog) -> list[tuple[str, str, bool]]:
     return [(s, p, e) for (s, p), e in items.items()]
 
 
+STANDARD_COMMANDS = ("Add", "Multiply", "Subtract", "Divide", "Integer-Divide", "Modulo")
+
+
 def cl_of_disabled(surface: str, path: str) -> str:
     """The gaps-list group (docs/audits/ux5-cleaning-gaps.md) a greyed-out item belongs to."""
     leaf = path.split(" > ")[-1]
@@ -1994,6 +2012,12 @@ def run_inventory(report: Report, files: dict[str, Path], data: Path) -> dict[st
         report.title = label
         # UX7.3 r2: a PASS comes from a live menu or ribbon label that IS the probe (a whole label, not a piece of one, and never a quoted string
         # in the source file); "Parent > Label" asks for that label under that menu
+        if probe == "Standard":  # OI-089: the group passes only if each of its six commands is offered
+            missing = [n for n in STANDARD_COMMANDS
+                       if not any(e for _s, p_, e in items if _plain_path(p_).endswith(f"standard > {n.lower()}"))]
+            report.add("offered", "MISSING" if missing else "PASS", f"the app has no {', '.join(missing)}" if missing
+                       else f"the app offers {', '.join(STANDARD_COMMANDS)}", f"{what} ({DOCS})", via="inventory", item=label, cl=cl_of_missing(label))
+            continue
         if " > " in probe:
             found = [e for s_, p_, e in items if _plain_path(p_).endswith(probe.lower())] or None
         else:
@@ -2601,6 +2625,24 @@ def run_e2e_combine(qt, data: Path, out: Path, report: Report, fams: set[str] | 
 # ------------------------------------------------------------------ one case run
 
 def run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, Any] | None:
+    """OI-089: PySide only prints an exception raised inside a QAction slot; it is collected here and the case gets a CRASH row."""
+    raised: list[str] = []
+
+    def hook(kind, value, tb) -> None:
+        last = traceback.extract_tb(tb)[-1] if tb else None
+        raised.append(f"{kind.__name__}: {value}" + (f" at {Path(last.filename).name}:{last.lineno}" if last else ""))
+        sys.__excepthook__(kind, value, tb)
+
+    previous, sys.excepthook = sys.excepthook, hook
+    try:
+        return _run_case(qt, c, files, report)
+    finally:
+        sys.excepthook = previous
+        if raised:
+            report.add("command", "CRASH", f"exception inside a Qt slot: {raised[0]}"[:400], "no exception")
+
+
+def _run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, Any] | None:
     """Runs one case; returns {headers, rows, types, steps} for the UI comparison (or None after a crash)."""
     from unittest.mock import patch
 
