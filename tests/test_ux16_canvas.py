@@ -392,3 +392,29 @@ def test_oi314_sorting_a_chart_from_its_header_while_typing_keeps_the_text(tmp_p
         assert live is not None and live.property("text") == typing_.TYPED
     finally:
         win.close()
+
+
+@pytest.mark.parametrize("vtype", ["ribbon", "waterfall", "funnel", "treemap"])
+def test_oi293_export_keeps_the_values_of_a_blank_category(tmp_path: Path, vtype: str) -> None:
+    import csv
+
+    # an empty-text region beside a region literally named "(Blank)"
+    rows = [("North", 2, 10), ("", 5, 20), ("(Blank)", 7, 30), ("", 1, 5), ("East", 3, 8)]
+    source = tmp_path / "blank.csv"
+    source.write_text("Region,Units,Sales\n" + "".join(f"{r},{u},{s}\n" for r, u, s in rows), encoding="utf-8")
+    controller = ux85.StudioController(ux85.ux6._app(), ux85.QSettings(str(tmp_path / "u.ini"), ux85.QSettings.Format.IniFormat))
+    assert controller._commit_import(source, ux85.parse_file(source))
+    controller.add_visual(vtype, "v", 20, 20, 400, 300)
+    for well, field in (("X-axis", "Region"), ("Y-axis", "Units"), ("Y-axis", "Sales")):
+        controller.selectVisual("v")
+        controller.add_field_to_well(well, field)
+    target = tmp_path / "out.csv"
+    assert controller.export_visual_data_path("v", target), controller.statusMessage
+    table = list(csv.reader(target.read_text(encoding="utf-8-sig").splitlines()))
+    want: dict[str, list[float]] = {}
+    for region, units, sales in rows:
+        got = want.setdefault(region, [0.0, 0.0])
+        got[0] += units
+        got[1] += sales
+    got_rows = sorted((r[0], float(r[1] or "nan"), float(r[2] or "nan")) for r in table[1:])
+    assert got_rows == sorted((k, v[0], v[1]) for k, v in want.items()), table

@@ -27559,6 +27559,12 @@ class StudioController(QObject):
         finally:
             self._mark_blanks = False
 
+    _mark_keys = False  # OI-293: set only while an export matches a chart's rows with those of every value column
+
+    def _export_key(self, key: tuple[Any, ...]) -> dict[str, str]:
+        """OI-293: two categories can share a label (empty text is "(Blank)" on a stacked chart); their keys differ."""
+        return {"key": repr(key)} if self._mark_keys else {}
+
     @Slot(str, result="QVariantList")
     def visualTableSeries(self, visual_name: str) -> list[dict[str, object]]:  # noqa: N802
         """OI-249: the chart's series as Show as table writes them: a missing legend and category combination is "blank"."""
@@ -27652,7 +27658,7 @@ class StudioController(QObject):
     _ONE_VALUE_DRAWN_TYPES = frozenset({"ribbon", "waterfall", "funnel", "treemap"})
 
     def _every_value_column_rows(self, visual: dict[str, Any]) -> tuple[list[str], dict[str, dict[str, Any]]] | None:
-        """OI-293: (value column names, {category: {column: value}}) of a ribbon, waterfall, funnel or treemap that holds a category
+        """OI-293: (value column names, {category key: {column: value}}) of a ribbon, waterfall, funnel or treemap that holds a category
         and two or more value columns but draws only the first: the columns are read as a stacked chart reads them, in the order of
         the Y-axis well. None for every other visual."""
         fields = visual.get("fields", {})
@@ -27673,7 +27679,7 @@ class StudioController(QObject):
         names = list(dict.fromkeys(str(seg.get("label", "")) for row in rows for seg in (row.get("segments") or [])))
         if len(names) < 2:
             return None
-        return names, {str(row.get("label", "")): {str(seg.get("label", "")): None if seg.get("blank") else seg.get("value")
+        return names, {str(row.get("key", "")): {str(seg.get("label", "")): None if seg.get("blank") else seg.get("value")
                                                   for seg in (row.get("segments") or [])} for row in rows}
 
     def export_visual_data_path(self, visual_name: str, path: Path) -> bool:
@@ -27690,7 +27696,11 @@ class StudioController(QObject):
             return False
         with self._marking_blanks():
             own = self._visual_table_columns(visual_name)  # UX12.4: scatter, map, Small multiples
-        series = self.visualTableSeries(visual_name) if own is None else own[1]
+        self._mark_keys = True
+        try:
+            series = self.visualTableSeries(visual_name) if own is None else own[1]
+        finally:
+            self._mark_keys = False
         if large and not series:
             message = self._store_visual_message(visual_name)
             if message:  # still calculating, or the reason the chart itself shows no data
@@ -27704,10 +27714,14 @@ class StudioController(QObject):
             str(segment.get("label", "")) for row in series if own is None for segment in (row.get("segments") or [])
         ))
         if own is None and not large and len(segments) <= 1:  # OI-293: a chart that draws one value still exports every value column
-            every = self._every_value_column_rows(visual)
+            self._mark_keys = True
+            try:
+                every = self._every_value_column_rows(visual)
+            finally:
+                self._mark_keys = False
             if every is not None:
-                segments, by_label = every
-                series = [{**row, "segments": [{"label": name, "value": by_label.get(str(row.get("label", "")), {}).get(name)}
+                segments, by_key = every
+                series = [{**row, "segments": [{"label": name, "value": by_key.get(str(row.get("key", "")), {}).get(name)}
                                                for name in segments]} for row in series]
         header = [self.visualFieldLabel(category_well[0]) if category_well else "Category"]
         header += segments or [self.visualFieldLabel(value_well[0]) if value_well else "Value"]
@@ -29718,6 +29732,7 @@ class StudioController(QObject):
                     "label": _chart_category_text(category_values[category]),
                     "value": float(totals[category]),
                     "segments": segment_rows,
+                    **self._export_key(category),
                 })
             return series_rows
 
@@ -29792,7 +29807,7 @@ class StudioController(QObject):
                     ),
                 )
             series = [
-                {"label": _chart_category_text(category_values[key]), "value": float(value)}
+                {"label": _chart_category_text(category_values[key]), "value": float(value), **self._export_key(key)}
                 for key, value in ordered_values
             ]
         elif model_order is not None:
@@ -29804,12 +29819,12 @@ class StudioController(QObject):
                 )
             ]
             series = [
-                {"label": _chart_category_text(category_values[key]), "value": float(value)}
+                {"label": _chart_category_text(category_values[key]), "value": float(value), **self._export_key(key)}
                 for key, value in ordered_values
             ]
         else:
             series = [
-                {"label": _chart_category_text(category_values[key]), "value": float(value)}
+                {"label": _chart_category_text(category_values[key]), "value": float(value), **self._export_key(key)}
                 for key, value in sorted(aggregated.items(), key=lambda item: item[1], reverse=True)
             ]
 
@@ -29897,6 +29912,7 @@ class StudioController(QObject):
                 "label": _chart_category_text(category_values[key]) or BLANK_MEMBER_LABEL,
                 "value": float(sum((Decimal(str(s["value"])) for s in segments), Decimal(0))),
                 "segments": segments,
+                **self._export_key(key),
             })
         return series
 
