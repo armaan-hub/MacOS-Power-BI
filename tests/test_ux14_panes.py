@@ -6,6 +6,7 @@ UX14_3_PNG_DIR (default: a temp folder). Old-project fixture: tests/fixtures/ux1
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import tempfile
@@ -208,6 +209,26 @@ def test_a_chosen_bar_colour_is_kept_and_the_default_still_darkens(tmp_path):
     assert controller._save_to(saved)
     again = _reopen(tmp_path, saved)
     assert {r["formats"][1]["bar_color"].upper() for r in again.visualTableData("t")["rows"]} == {"#118DFF"}
+
+
+def test_an_old_default_bar_colour_off_white_still_darkens(tmp_path):
+    def contrast(first, second):
+        def light(colour):
+            parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            r, g, b = [p / 12.92 if p <= 0.03928 else ((p + 0.055) / 1.055) ** 2.4 for p in parts]
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        high, low = sorted((light(first), light(second)), reverse=True)
+        return (high + 0.05) / (low + 0.05)
+
+    project = json.loads(FIXTURE.read_text())  # fix37's project: #118DFF saved with no "chosen" mark
+    rules = project["report"]["pages"][0]["visuals"][0]["conditional_formats"]["Amount"]
+    rules["background"] = {"min_color": "#888888", "max_color": "#888888"}
+    copy = tmp_path / "old.npa"
+    copy.write_text(json.dumps(project))
+    old = _reopen(tmp_path, copy)
+    assert contrast("#118DFF", "#888888") < 3  # the plain colour does not read on this cell
+    shown = {r["formats"][1]["bar_color"] for r in old.visualTableData("bars")["rows"]}
+    assert shown and all(c.upper() != "#118DFF" and contrast(c, "#888888") >= 3 for c in shown), shown
 
 
 # ---- OI-040 ----
