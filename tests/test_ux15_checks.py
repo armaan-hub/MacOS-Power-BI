@@ -414,3 +414,52 @@ def test_a_small_table_beside_a_large_one_loads_with_its_values(tmp_path: Path, 
         assert [(str(r["Product"]), str(r["Stock"])) for r in candidate.rows] == ENTERED
     finally:
         controller._close_project_store()
+
+
+# ---- OI-239: an unrelated small table beside a large one, a plain Amount on the Y-axis; Export data on scatter and map ----
+def test_a_plain_amount_chart_with_an_unrelated_small_table_beside_a_large_one(tmp_path: Path) -> None:
+    from test_ux11_store_relationship import SALES, add, series
+    from test_ux12_store_tables import PRODUCTS, get_small, large_first
+
+    qt = app()
+    controller = large_first(qt, tmp_path)
+    try:
+        assert get_small(controller, tmp_path / "products.csv", PRODUCTS), controller.statusMessage
+        controller.selectTable(next(t["sourceId"] for t in controller._table_catalog if t["name"] == "sales"))
+        add(controller, "column", "c", [("X-axis", "sales", "Channel"), ("Y-axis", "sales", "Amount")])
+        want: dict = {}
+        for _customer, channel, amount in SALES:
+            want[channel] = want.get(channel, 0.0) + float(amount or 0)
+        assert {k: float(v) for k, v in series(qt, controller, "c").items()} == pytest.approx(want), controller.statusMessage
+    finally:
+        controller._close_project_store()
+
+
+@pytest.mark.parametrize("vtype,wells,key", [
+    ("scatter", [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Product")], "Product"),
+    ("map", [("Location", "City"), ("Latitude", "Lat"), ("Longitude", "Long"), ("Size", "Amount")], "City"),
+])
+def test_export_data_through_the_menu_of_a_large_scatter_and_map(pair, tmp_path: Path, vtype: str, wells, key: str) -> None:
+    import csv
+    from unittest.mock import patch
+
+    import test_ux10_report_canvas as ux10
+    import test_ux8_tooltip_pages as ux85
+    from analytics_studio import controller as controller_module
+
+    _large(pair, vtype, wells, lambda c: c.visualTableColumns("v"))
+    store = pair[1]
+    store.setCurrentView("Report")
+    target = tmp_path / "out.csv"
+    win = ux85._Win(store)
+    try:
+        win.settle(1.0)
+        with patch.object(controller_module.QFileDialog, "getSaveFileName", return_value=(str(target), "")):
+            ux10._menu_click(win, "visualHeader_exportData")
+            win.settle(1.5)
+    finally:
+        win.close()
+    with target.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.reader(stream))
+    assert rows[0][0].endswith(key) and rows[0][-1].endswith("Amount"), rows[0]
+    assert {r[0]: float(r[-1]) for r in rows[1:]} == pytest.approx(_sums(lambda get: get(key), "Amount"))
