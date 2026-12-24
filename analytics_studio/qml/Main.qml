@@ -1796,6 +1796,35 @@ ApplicationWindow {
         palette.highlightedText: "#252423"
         palette.mid: "#ccd4da"
     }
+    // OI-068: a header menu entry; the active sort carries a check mark in the theme colour
+    component SortMenuItem: MenuItem {
+        id: sortItem
+        readonly property color markColor: ThemeTokens.tealText
+        font.pixelSize: ThemeTokens.smallSize
+        indicator: Text {
+            x: 8
+            y: (sortItem.height - height) / 2
+            text: "\u2713"
+            visible: sortItem.checked
+            color: sortItem.markColor
+            font.pixelSize: ThemeTokens.bodySize
+            font.bold: true
+        }
+        contentItem: Text {
+            leftPadding: 20
+            text: sortItem.text
+            font: sortItem.font
+            color: !sortItem.enabled ? "#87939b" : (sortItem.checked ? sortItem.markColor : ThemeTokens.text)
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+        background: Rectangle {
+            implicitWidth: 200
+            implicitHeight: 28
+            color: sortItem.highlighted ? "#f0f4f6" : "transparent"
+        }
+    }
+
     component AnalyticsCheck: CheckBox {
         palette.base: "#ffffff"
         palette.text: "#252423"
@@ -2608,21 +2637,23 @@ ApplicationWindow {
                                             Menu {
                                                 id: visualMoreMenu
                                                 objectName: "visualHeader_menu"
+                                                delegate: SortMenuItem {}  // the submenu entry is themed like the others
+                                                background: Rectangle { implicitWidth: 210; color: "#ffffff"; border.color: "#c8d1d7"; radius: 4 }
                                                 readonly property var target: visualHeaderBar.target
-                                                MenuItem {
+                                                SortMenuItem {
                                                     objectName: "visualHeader_showAsTable"
                                                     text: "Show as table"
                                                     enabled: mainWindow.visualSupportsTableView(visualMoreMenu.target)
                                                     onTriggered: mainWindow.enterVisualMode("table", String(visualMoreMenu.target.id))
                                                 }
-                                                MenuItem {
+                                                SortMenuItem {
                                                     objectName: "visualHeader_exportData"
                                                     text: "Export data"
                                                     enabled: mainWindow.visualSupportsTableView(visualMoreMenu.target)
                                                     onTriggered: mainWindow.studioController.export_visual_data_dialog(String(visualMoreMenu.target.title))
                                                 }
                                                 MenuSeparator {}
-                                                MenuItem {
+                                                SortMenuItem {
                                                     objectName: "visualHeader_sortDesc"
                                                     text: "Sort descending"
                                                     enabled: mainWindow.visualSupportsSort(visualMoreMenu.target)
@@ -2630,7 +2661,7 @@ ApplicationWindow {
                                                     checked: Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_order === "desc"
                                                     onTriggered: mainWindow.applyVisualSort("", "desc")
                                                 }
-                                                MenuItem {
+                                                SortMenuItem {
                                                     objectName: "visualHeader_sortAsc"
                                                     text: "Sort ascending"
                                                     enabled: mainWindow.visualSupportsSort(visualMoreMenu.target)
@@ -2639,7 +2670,7 @@ ApplicationWindow {
                                                     onTriggered: mainWindow.applyVisualSort("", "asc")
                                                 }
                                                 MenuSeparator {}
-                                                MenuItem {
+                                                SortMenuItem {
                                                     objectName: "visualHeader_sortByValue"
                                                     text: "Sort by value"
                                                     enabled: mainWindow.visualSupportsSort(visualMoreMenu.target)
@@ -2655,7 +2686,7 @@ ApplicationWindow {
                                                     Repeater {
                                                         id: sortFieldRepeater
                                                         model: visualMoreMenu.target ? mainWindow.studioController.visualSortFields(String(visualMoreMenu.target.title)) : []
-                                                        delegate: MenuItem {
+                                                        delegate: SortMenuItem {
                                                             required property var modelData
                                                             objectName: "visualHeader_sortField_" + String(modelData)
                                                             text: String(modelData)
@@ -2666,7 +2697,7 @@ ApplicationWindow {
                                                         }
                                                     }
                                                 }
-                                                MenuItem {
+                                                SortMenuItem {
                                                     objectName: "visualHeader_sortByCategory"
                                                     text: "Sort by category"
                                                     enabled: mainWindow.visualSupportsSort(visualMoreMenu.target)
