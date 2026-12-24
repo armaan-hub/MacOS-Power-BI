@@ -7140,6 +7140,26 @@ ApplicationWindow {
                                                                             visible: Boolean(modelData.toggleKey)
                                                                             checked: Boolean(modelData.toggleValue)
                                                                             focusPolicy: Qt.NoFocus
+                                                                            implicitWidth: 32
+                                                                            implicitHeight: 20
+                                                                            padding: 0
+                                                                            indicator: Rectangle {
+                                                                                implicitWidth: 32
+                                                                                implicitHeight: 16
+                                                                                x: parent.width - width
+                                                                                y: (parent.height - height) / 2
+                                                                                radius: 8
+                                                                                color: parent.checked ? "#0c5a52" : "#ffffff"
+                                                                                border.color: parent.checked ? "#0c5a52" : "#605e5c"
+                                                                                Rectangle {
+                                                                                    x: parent.parent.checked ? parent.width - width - 2 : 2
+                                                                                    y: 2
+                                                                                    width: 12
+                                                                                    height: 12
+                                                                                    radius: 6
+                                                                                    color: parent.parent.checked ? "#ffffff" : "#605e5c"
+                                                                                }
+                                                                            }
                                                                             function applyVisualProperty() {
                                                                                 if (modelData.toggleKey) {
                                                                                     mainWindow.studioController.set_visual_property(
@@ -7220,8 +7240,25 @@ ApplicationWindow {
                                                                                 checked: Boolean(modelData.value)
                                                                                 focusPolicy: Qt.NoFocus
                                                                                 padding: 0
-                                                                                scale: 0.8  // small enough that a long label ("Select all option") is not covered
-                                                                                transformOrigin: Item.Right
+                                                                                implicitWidth: 32
+                                                                                implicitHeight: 20
+                                                                                indicator: Rectangle {
+                                                                                    implicitWidth: 32
+                                                                                    implicitHeight: 16
+                                                                                    x: parent.width - width
+                                                                                    y: (parent.height - height) / 2
+                                                                                    radius: 8
+                                                                                    color: parent.checked ? "#0c5a52" : "#ffffff"
+                                                                                    border.color: parent.checked ? "#0c5a52" : "#605e5c"
+                                                                                    Rectangle {
+                                                                                        x: parent.parent.checked ? parent.width - width - 2 : 2
+                                                                                        y: 2
+                                                                                        width: 12
+                                                                                        height: 12
+                                                                                        radius: 6
+                                                                                        color: parent.parent.checked ? "#ffffff" : "#605e5c"
+                                                                                    }
+                                                                                }
                                                                                 Accessible.name: String(modelData.label)
                                                                                 function applyVisualProperty() {
                                                                                     mainWindow.studioController.set_visual_property(
