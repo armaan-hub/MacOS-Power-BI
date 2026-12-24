@@ -131,6 +131,7 @@ DATA = {
                                   "2,2024-03-09 23:59:59,2024-03-10 00:00:00", "3,2022-05-05 00:00:00,2024-05-05 12:30:00"),
     "types_probe.csv": lambda: _csv("Id,Qty,Price", "1,2,1.5", "2,3,2.25", "3,5,4"),
     "case_text.csv": lambda: _csv("Id,Name,Amount", "1,east,10", "2,East,20", "3,EAST,30", "4,west,40"),
+    "negative_slices.csv": lambda: _csv("Category,Amount", "Alpha,500", "Beta,300", "Gamma,-200", "Delta,-800"),
     "spaces.csv": lambda: _csv("Id,Label,Amount", "1,a,10", "2,\u00a0,20", "3,\u3000,30", "4, ,40", "5,,50"),
 }
 
@@ -425,6 +426,31 @@ in
                   "In turn: pick a slicer value, drill down, click the bookmark, change the page; after each press Ctrl+Z once."],
                   "For each of the four actions: what Ctrl+Z takes back (screenshot before and after).",
                   "which view actions are undo steps; tests/test_ux10_undo.py."),
+    "OI-310": _ui("negative_slices.csv sales.csv", [_load("negative_slices.csv"), "Donut chart: Legend Category, Values Sum of Amount (total -200). Screenshot slices, legend and centre label. Repeat with a Pie chart.",
+                  _load("sales.csv"), "Insert 7 visuals one after the other from the Visualizations pane (leave each where Power BI puts it); screenshot the page and note whether the 7th covers the first.",
+                  "Add a Table visual (Region, Sum of Amount): open its More options and note whether Export data is offered or greyed.",
+                  "Rename two visuals to 'Quarterly revenue by region and channel A' and '... channel B'; open Format > Edit interactions and read both names. "
+                  "Add a column chart with data labels on and a long legend (Region by Product by Channel) that wraps; screenshot the legend against the plot."],
+                  "Donut / pie: which slices are drawn for the negative Categories, legend entries, centre label text; the position of the 7th visual; whether Export data is greyed on a table; "
+                  "how the two long names read in Edit interactions; whether the wrapped legend and data labels overlap the plot (screenshots).",
+                  "donut / pie with negative values, the 7th New visual position, table Export data, Visual interactions names, wrapped legend; OPEN_ITEMS OI-310; briefs/UX16_1_findings.md F-charts-1,2,3,4,6,7."),
+    "OI-311": _ui("sales.csv", [PQ.format("sales.csv"), "Apply three steps in turn (Remove Columns on Share, Rename Region to Area, Change Type on Qty). After each step read the status line text and the number of Applied steps.",
+                  "Select the Qty column: read the Data Type box of the Transform tab. Select Region: read it again.",
+                  "Close & Apply; on the Report view select the table in the Data pane and press Transform data (Home): screenshot the window title of the editor."],
+                  "Status line wording against the Applied steps count (step N of M); the type shown in Data Type for each selected column; the editor window title (the query name or the report table name).",
+                  "Power Query status line 'after step N', Data Type of the selected column, editor window title from the Navigator; OPEN_ITEMS OI-311; briefs/UX16_1_findings.md F-pq-3, F-pq-4."),
+    "OI-312": _ui("sales.csv", [PQ.format("sales.csv"), "Select the Qty column and run a column step on it (Change Type to Decimal Number, then Rename to Quantity). After each step check whether the column is still selected "
+                  "(highlighted header) and press a column command that needs a selection: note the message if any.",
+                  "Home > Refresh Preview: read the status bar text; the query's first row is the header (Promote Headers applied by the load)."],
+                  "Whether the column stays selected after each column step; the status bar text after Refresh Preview (does it mention headers).",
+                  "column selection kept after a column step, status text after Refresh; OPEN_ITEMS OI-312; briefs/UX16_1_findings.md F-roundtrip-2, F-roundtrip-4."),
+    "OI-313": _ui("sales.csv", [_load("sales.csv"), "Insert > Text box, type 'Hello'. Select it and read the Visualizations pane: are visual types offered; if one is, click Table and screenshot the result.",
+                  "New measure: 'Total, East (2024) = SUM(sales[Amount])' and then 'Total (2024) = SUM(sales[Amount])': accepted or refused (screenshot of the message). "
+                  "In the Name part, press Enter with the name selected.",
+                  "Select a column chart; Format > General > Title: type 'Abc' in the Title text, press Escape, then click away."],
+                  "Whether a text box offers visual types and what becomes of the typed text; whether a measure name with comma or parentheses is accepted and what Enter does in the name; "
+                  "whether Escape reverts the Title text or keeps 'Abc'.",
+                  "text box visual types, measure names with comma or parentheses, Escape in the Title field; OPEN_ITEMS OI-313; briefs/UX16_1_findings.md F-typing-2, F-typing-3, F-typing-4."),
 }
 
 
