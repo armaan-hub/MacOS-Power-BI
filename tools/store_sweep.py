@@ -24,7 +24,7 @@ import sys
 import tempfile
 import time
 import traceback
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
@@ -32,7 +32,24 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 ROWS = 5_000
-HEADERS = ["Date", "Region", "Product", "Channel", "City", "Lat", "Long", "Qty", "Price", "Amount", "Flag"]
+HEADERS = ["Date", "Region", "Product", "Channel", "City", "Lat", "Long", "Qty", "Price", "Amount", "Flag", "Id", "When", "Clock", "Wait"]
+_START = datetime(2026, 1, 1)
+
+
+def _when(i: int) -> str:
+    return (_START + timedelta(seconds=37 * i)).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _clock(i: int) -> str:
+    seconds = 37 * i % 86400
+    return f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+
+
+def _wait(i: int) -> str:  # a Duration form the engine converts but the store does not read directly (fractions of a second)
+    return f"{i % 86400 // 3600:02d}:{i // 60 % 60:02d}:{i % 60:02d}.{i // 86400 + 1}5"
+
+
+WHEN_CUT = _when(ROWS // 2)  # half of the 5,000 different date/times lie at or after it
 REGIONS = ["North", "South", "East", "West", "Central"]
 PRODUCTS = [f"Item {chr(65 + i)}" for i in range(12)]
 CHANNELS = ["Online", "Retail", "Partner"]
@@ -48,14 +65,15 @@ def rows() -> list[list[str]]:
     rng = random.Random(1101)
     days = [(date(2023, 1, 1) + timedelta(days=i)).isoformat() for i in range(731)]
     out = []
-    for _ in range(ROWS):
+    for i in range(ROWS):
         city, lat, long = rng.choice(CITIES)
         region = "" if rng.random() < 0.03 else rng.choice(REGIONS)
         qty = "" if rng.random() < 0.04 else str(rng.randint(1, 9))
         price = rng.randint(100, 99_900)
         amount = price * (int(qty) if qty else 1)
         out.append([rng.choice(days), region, rng.choice(PRODUCTS), rng.choice(CHANNELS), city, lat, long, qty,
-                    f"{price / 100:.2f}", f"{amount / 100:.2f}", rng.choice(["TRUE", "FALSE"])])
+                    f"{price / 100:.2f}", f"{amount / 100:.2f}", rng.choice(["TRUE", "FALSE"]),
+                    f"ID{i:05d}", _when(i), _clock(i), _wait(i)])
     return out
 
 
@@ -420,6 +438,17 @@ def cases() -> list[tuple[str, Callable, Callable, str]]:
         c.set_slicer_range("s", "3", "6")
 
     case("slicer_between_number", "column", xy, then=between)
+    # UX15.2: one case for each large-table refusal lifted in that task
+    def top(column):
+        return lambda c: c.addVisualTopNFilter("v", c._active_model_table_id(), column, "top", 3, "Amount")
+
+    case("top_n_date_time", "column", xy, then=top("When"))  # OI-262
+    case("top_n_time", "column", xy, then=top("Clock"))  # OI-262
+    case("top_n_many_values", "column", xy, then=top("Id"))  # OI-266: 5,000 different values
+    case("filter_date_time_many_cells", "column", xy, then=page_rule("When", "greater_than_or_equal", WHEN_CUT))  # OI-202: 2,500 kept cells
+    case("flag_axis", "column", [("X-axis", "Flag"), ("Y-axis", "Amount")])  # OI-264
+    case("number_axis", "column", [("X-axis", "Qty"), ("Y-axis", "Amount")])  # OI-265
+    case("scatter_text_size_many", "scatter", scatter + [("Size", "Id")])  # OI-180: 5,000 different Size texts
     case("filter_relative_date", "column", xy,
          then=lambda c: c.addPageRelativeDateFilter(c._active_model_table_id(), "Date", "last", 3, "years", True))
 
@@ -436,6 +465,33 @@ def cases() -> list[tuple[str, Callable, Callable, str]]:
             ("click_year_bar", "column", [("X-axis", "Date"), ("Y-axis", "Amount")], "2024"),
             ("click_day_under_region", "column", [("X-axis", "Date"), ("X-axis", "Region"), ("Y-axis", "Amount")], "2024-03-05")):
         case(cid, "card", [("Fields", "Amount")], then=click_on(vtype, wells, label))
+
+    def convert_wait(c):  # OI-221: 5,000 different fractional-second cells
+        from PySide6.QtWidgets import QApplication
+
+        c.setColumnType("Wait", "duration")
+        deadline = time.monotonic() + 120
+        while getattr(c, "_large_import_job", None) is not None and time.monotonic() < deadline:
+            QApplication.instance().processEvents()
+            time.sleep(0.01)
+
+    def wait_cells(c):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.instance().processEvents()
+        if not c._store_tables_loaded():  # in memory the model holds days: the cells are read as the convert made them
+            from analytics_studio.power_query_values import duration_cell_text
+
+            found = c._query_candidates[c._active_source_id].rows[:20]
+            return [duration_cell_text(r["Wait"]) if isinstance(r.get("Wait"), timedelta) else None for r in found]
+        model = c.dataModel
+        names = [str(model.headerData(i, Qt.Orientation.Horizontal)).split("\n")[0] for i in range(model.columnCount())]
+        if "Wait" not in names:
+            return []
+        return [model.data(model.index(row, names.index("Wait"))) for row in range(20)]
+
+    case("convert_duration_fractions", "table", [("Fields", "Region"), ("Fields", "Amount")], then=convert_wait, read=wait_cells)
     return out
 
 
@@ -471,7 +527,28 @@ def references(data: list[list[str]]) -> dict[str, tuple[Callable[[Any], Any], A
     years: dict[str, float] = {}
     for r in data:
         years[r[col["Date"]][:4]] = years.get(r[col["Date"]][:4], 0.0) + float(r[col["Amount"]])
+    def top3_regions(column: str) -> dict[str, float]:  # the Top 3 labels of `column` by Amount (ties by name), summed by Region
+        totals: dict[str, float] = {}
+        for r in data:
+            totals[r[col[column]]] = totals.get(r[col[column]], 0.0) + float(r[col["Amount"]])
+        chosen = set(sorted(totals, key=lambda name: (-totals[name], name.casefold(), name))[:3])
+        return grouped("Region", keep=lambda r: r[col[column]] in chosen)
+
+    def by_flag() -> dict[str, float]:
+        out: dict[str, float] = {}
+        spelling: dict[str, str] = {}  # a yes/no group shows its first cell's own text
+        for r in data:
+            name = spelling.setdefault(r[col["Flag"]].lower(), r[col["Flag"]])
+            out[name] = out.get(name, 0.0) + float(r[col["Amount"]])
+        return out
+
     return {
+        "top_n_date_time": (bars, top3_regions("When")),
+        "top_n_time": (bars, top3_regions("Clock")),
+        "top_n_many_values": (bars, top3_regions("Id")),
+        "filter_date_time_many_cells": (bars, grouped("Region", keep=lambda r: r[col["When"]] >= WHEN_CUT)),
+        "flag_axis": (bars, by_flag()),
+        "number_axis": (bars, grouped("Qty")),
         "type_column": (bars, grouped("Region")),
         "column_count": (bars, grouped("Region", "count")),
         "column_average": (bars, grouped("Region", "average")),

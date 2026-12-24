@@ -967,8 +967,6 @@ def label_for_key(key: str, column_type: str) -> str:
 
     Every other key is shown as it is (the blank key is the empty text, as for the in-memory path).
     """
-    if column_type == "boolean" and key in ("TRUE", "FALSE"):
-        return key.lower()  # OI-264: the in-memory path shows true / false
     if column_type == "date":
         match = _DATE_KEY.match(key)
         if match is not None:
@@ -1163,9 +1161,12 @@ def route_rows(
         column_types = dict(model_table.get("column_types", {}))
         spellings: list[dict[str, str] | None] = []
         for _table, column, grain in items:
+            kind = column_types.get(column, "text")
             spellings.append(
                 dict(dax_sql.table_fact(reader, physical, dax_sql.group_dictionary_sql(physical, column)))
-                if column_types.get(column, "text") == "text" and grain != "raw" else None
+                if kind == "text" and grain != "raw" else
+                dict(dax_sql.table_fact(reader, physical, dax_sql.boolean_dictionary_sql(physical, column)))
+                if kind == "boolean" and grain != "raw" else None  # OI-264: a yes/no axis says the cell's own spelling
             )
         rows = []
         for key, found in itertools.islice(merged.items(), keep):
@@ -1173,10 +1174,7 @@ def route_rows(
             if items:
                 for index, member in enumerate(json.loads(key).values()):
                     book = spellings[index]
-                    label = book.get(member or "", member) if book is not None else member
-                    if column_types.get(items[index][1]) == "boolean" and items[index][2] != "raw":
-                        label = label_for_key(label, "boolean") if isinstance(label, str) else label
-                    labels.append(label)
+                    labels.append(book.get(member or "", member) if book is not None else member)
             rows.append((tuple(labels), {alias: found.get(alias) for alias, _ in values}))
         # A summed decimal column a Table prints shows the places its cells have, as in memory, not the store's four
         meta = dax_sql.column_decimal_meta(
@@ -1804,6 +1802,15 @@ def route_distinct_values(
             )
         return answer
     labels = [label_for_key(key, column_type) for key, _ in found]
+    if column_type == "boolean":  # OI-264: the cell's own spelling (true, TRUE), as in memory
+        try:
+            with project_store.read_lease() as leased:
+                physical = _store_info_by_source(project, candidates)[
+                    str(model_table.get("source_id") or model_table.get("id") or "")][0]
+                book = dict(dax_sql.table_fact(leased, physical, dax_sql.boolean_dictionary_sql(physical, column)))
+        except (StoreBusyError, StoreError):
+            book = {}
+        labels = [book.get(key, label) for (key, _), label in zip(found, labels)]
     needle = search.strip().casefold()
     if needle:
         labels = [label for label in labels if needle in label.casefold()]

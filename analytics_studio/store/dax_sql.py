@@ -2295,6 +2295,17 @@ def group_dictionary_sql(physical: str, column: str) -> str:
     )
 
 
+def boolean_dictionary_sql(physical: str, column: str) -> str:
+    """(TRUE / FALSE group, spelling) of one yes/no column over the WHOLE table: the first cell text of each group, which
+    is what the in-memory path shows (OI-264)."""
+    g_col = quote_identifier(column)
+    flag = _group_key_sql(g_col, "boolean", STORE_ORDER_COLUMN, {})[0]
+    return (
+        f"SELECT {flag} AS g, {first_spelling_expr_sql(g_col, STORE_ORDER_COLUMN)} AS k "
+        f"FROM {quote_identifier(physical)} GROUP BY {flag}"
+    )
+
+
 def _multi_group_sql(resolved: list[tuple[Any, str | None]], overrides: Mapping[str, Any]) -> tuple[str, str, str, str]:
     """The `_group_key_sql` answer for several grouping columns (or one date grain): the group is a struct of the
     folded members, the key its JSON text. Spellings are looked up from the whole column by the caller."""

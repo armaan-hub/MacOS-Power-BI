@@ -202,9 +202,8 @@ def test_a_date_time_filter_with_a_cell_that_holds_the_separator_is_refused_in_w
 
 
 # ---- OI-264: a yes/no field shows true / false as in memory -------------------------------------------------------
-def _flag_rows():
-    flags = ["true", "false", "TRUE", "False", "false"]
-    return [[flags[i % 5], f"C{i % 3}", str(i + 1), "1"] for i in range(60)]
+def _flag_rows(flags=("true", "false", "TRUE", "False", "false")):
+    return [[flags[i % len(flags)], f"C{i % 3}", str(i + 1), "1"] for i in range(60)]
 
 
 FLAG_CASES = [
@@ -341,3 +340,17 @@ def test_a_duration_column_with_many_fractional_second_cells_converts_as_in_memo
     if memory is not None:
         _convert_wait(app, memory)
         assert got == _wait_cells(app, memory, sample)
+
+
+@pytest.mark.parametrize("flags", [("TRUE", "FALSE", "true"), ("True", "False")])
+def test_a_yes_no_axis_says_the_cells_own_first_spelling(tmp_path_factory, flags):
+    rows = _flag_rows(flags)
+    both = pair(tmp_path_factory, ["Flag", "Region", "Amount", "Qty"], rows)
+    memory, store = drawn(both, lambda c: sweep.add(c, "column", [("X-axis", "Flag"), ("Y-axis", "Amount")]), sweep.series())
+    spelling: dict[str, str] = {}
+    want: dict[str, float] = {}
+    for row in rows:
+        name = spelling.setdefault(row[0].lower(), row[0])
+        want[name] = want.get(name, 0.0) + float(row[2])
+    assert memory == store, (memory, store)
+    assert sorted((p["label"], p["value"]) for p in store) == sorted(want.items())
