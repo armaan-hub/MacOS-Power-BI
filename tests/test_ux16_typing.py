@@ -347,3 +347,26 @@ def test_quit_and_window_close_commit_the_box_before_the_unsaved_check(tmp_path:
         assert next(v.get("text") for p in report["pages"] for v in p["visuals"] if v.get("type") == "text_box") == TYPED
     finally:
         win.close()
+def test_two_text_boxes_the_first_keeps_its_text_when_the_second_is_clicked(tmp_path: Path) -> None:
+    controller, win, box = _setup(tmp_path)
+    try:
+        controller.add_visual("text_box", "Notes B", 500, 200, 300, 140)
+        win.settle(0.5)
+        boxes = [i for i in ux85._items(win.window.contentItem()) if i.objectName().startswith("reportTextInput_") and i.isVisible()]
+        assert len(boxes) == 2, boxes
+        first, second = sorted(boxes, key=lambda i: win.point(i).y())
+        second_name = second.objectName()
+        _type_in_box(win, first, "first box text")
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, NONE, win.point(second, 0.5, 0.5))
+        win.settle(0.4)
+        texts = {v["title"]: v.get("text") for v in controller._active_page()["visuals"] if v.get("type") == "text_box"}
+        second = next(i for i in ux85._items(win.window.contentItem()) if i.objectName() == second_name and i.isVisible())
+        focus_after_first_click = bool(second.property("activeFocus"))
+        assert texts["Notes"] == "first box text", texts
+        QTest.keyClick(win.window, "D")
+        win.settle(0.3)
+        live_second = next(i for i in ux85._items(win.window.contentItem()) if i.objectName() == second_name and i.isVisible())
+        assert focus_after_first_click, "the first click on the second box only selected it (no focus)"
+        assert "D" in live_second.property("text"), live_second.property("text")
+    finally:
+        win.close()
