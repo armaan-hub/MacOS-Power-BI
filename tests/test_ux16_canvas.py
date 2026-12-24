@@ -369,3 +369,26 @@ def test_oi304_the_data_view_source_line_is_whole_in_a_wide_window_and_the_butto
             for name in ("dataRefreshAllButton", "dataGroupQueryButton"):
                 button = next(i for i in items if i.objectName() == name)
                 assert button.mapToScene(QPointF(button.width(), 0)).x() <= pane_left, (width, name)
+
+
+def test_oi314_sorting_a_chart_from_its_header_while_typing_keeps_the_text(tmp_path: Path) -> None:
+    """A user can reach this: the box has the keys, the mouse is over a chart, its header's Sort axis runs applyVisualSort (it selects
+    the hovered chart, then set_visual_sort). The typed text must be in the model afterwards and in the live box."""
+    from PySide6.QtCore import Q_ARG, QMetaObject
+
+    controller, win, box = typing_._setup(tmp_path)
+    try:
+        typing_._type_in_box(win, box, typing_.TYPED)
+        chart = next(v for v in controller.activeVisualObjects if v["title"] == "by region")
+        win.window.setProperty("hoveredVisualId", str(chart["id"]))
+        assert QMetaObject.invokeMethod(
+            win.window, "applyVisualSort", Qt.ConnectionType.DirectConnection,
+            Q_ARG("QVariant", "value"), Q_ARG("QVariant", "asc"), Q_ARG("QVariant", ""))
+        win.settle(0.6)
+        assert controller._selected_visual == "by region"  # the sort really ran on the chart
+        assert next(v for v in controller.activeVisualObjects if v["title"] == "by region")["sort_order"] == "asc"
+        assert typing_._notes(controller).get("text") == typing_.TYPED
+        live = typing_._live_box(win)
+        assert live is not None and live.property("text") == typing_.TYPED
+    finally:
+        win.close()
