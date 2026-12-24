@@ -27649,6 +27649,33 @@ class StudioController(QObject):
             found = self._visual_table_columns(visual_name)
         return {} if found is None else {"headers": found[0], "rows": found[1]}
 
+    _ONE_VALUE_DRAWN_TYPES = frozenset({"ribbon", "waterfall", "funnel", "treemap"})
+
+    def _every_value_column_rows(self, visual: dict[str, Any]) -> tuple[list[str], dict[str, dict[str, Any]]] | None:
+        """OI-293: (value column names, {category: {column: value}}) of a ribbon, waterfall, funnel or treemap that holds a category
+        and two or more value columns but draws only the first: the columns are read as a stacked chart reads them, in the order of
+        the Y-axis well. None for every other visual."""
+        fields = visual.get("fields", {})
+        y_axis = fields.get("Y-axis") or []
+        if (visual.get("type") not in self._ONE_VALUE_DRAWN_TYPES or len(fields.get("X-axis") or []) != 1 or len(y_axis) < 2
+                or fields.get("Legend") or fields.get("Breakdown")):
+            return None
+        page = self._active_page()
+        probe = deepcopy(visual)
+        probe["type"] = "stackedColumn"
+        probe["title"] = "\x00export values"
+        page.setdefault("visuals", []).append(probe)
+        try:
+            with self._marking_blanks():
+                rows = self.visualSeries(probe["title"])
+        finally:
+            page["visuals"] = [v for v in page["visuals"] if v is not probe]
+        names = list(dict.fromkeys(str(seg.get("label", "")) for row in rows for seg in (row.get("segments") or [])))
+        if len(names) < 2:
+            return None
+        return names, {str(row.get("label", "")): {str(seg.get("label", "")): None if seg.get("blank") else seg.get("value")
+                                                  for seg in (row.get("segments") or [])} for row in rows}
+
     def export_visual_data_path(self, visual_name: str, path: Path) -> bool:
         """UX10.2: write a chart's data as UTF-8 CSV: the headers and rows of Show as table (cross filters, slicers and the
         drill level as on screen), every row, numbers unformatted with a dot."""
@@ -27676,6 +27703,12 @@ class StudioController(QObject):
         segments = list(dict.fromkeys(
             str(segment.get("label", "")) for row in series if own is None for segment in (row.get("segments") or [])
         ))
+        if own is None and not large and len(segments) <= 1:  # OI-293: a chart that draws one value still exports every value column
+            every = self._every_value_column_rows(visual)
+            if every is not None:
+                segments, by_label = every
+                series = [{**row, "segments": [{"label": name, "value": by_label.get(str(row.get("label", "")), {}).get(name)}
+                                               for name in segments]} for row in series]
         header = [self.visualFieldLabel(category_well[0]) if category_well else "Category"]
         header += segments or [self.visualFieldLabel(value_well[0]) if value_well else "Value"]
 

@@ -266,3 +266,27 @@ def test_oi302_the_more_options_button_of_a_visual_header_shows_its_dots(tmp_pat
         _shot(win, "oi302_header_more")
     finally:
         win.close()
+
+
+@pytest.mark.parametrize("vtype", ["ribbon", "waterfall", "funnel", "treemap"])
+def test_oi293_a_chart_with_two_value_columns_exports_both(tmp_path: Path, vtype: str) -> None:
+    import csv
+
+    controller = ux85._controller(tmp_path)
+    controller.add_visual(vtype, "v", 20, 20, 400, 300)
+    for well, field in (("X-axis", "Region"), ("Y-axis", "Units"), ("Y-axis", "Sales")):
+        controller.selectVisual("v")
+        controller.add_field_to_well(well, field)
+    target = tmp_path / "out.csv"
+    assert controller.export_visual_data_path("v", target), controller.statusMessage
+    table = list(csv.reader(target.read_text(encoding="utf-8-sig").splitlines()))
+    assert table[0] == ["Region", "Units", "Sales"], table[0]
+    want: dict[str, list[float]] = {}
+    for region, _product, units, sales in ux85.ROWS:
+        got = want.setdefault(str(region), [0.0, 0.0])
+        got[0] += float(units)
+        got[1] += float(sales)
+    assert sorted((r[0], float(r[1]), float(r[2])) for r in table[1:]) == sorted((k, v[0], v[1]) for k, v in want.items())
+    # the rows keep the order the chart draws them in
+    assert [r[0] for r in table[1:]] == [p["label"] for p in controller.visualSeries("v")]
+    assert [v["title"] for v in controller._active_page()["visuals"]] == ["v"]  # the helper visual is gone
