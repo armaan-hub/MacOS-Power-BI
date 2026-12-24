@@ -339,6 +339,7 @@ def test_a_right_click_through_the_driver_opens_the_column_header_menu(app, tmp_
     class Context:
         def __init__(self) -> None:
             self.app = app
+            self._last_busy = 0.0  # OI-214: a driver context records its last activity
 
         def window_ids(self, popups: bool = True) -> dict:
             return {}
