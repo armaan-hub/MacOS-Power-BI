@@ -3740,12 +3740,12 @@ class StudioController(QObject):
                 continue  # ignored, as in memory
             compiled = _compile_report_filter(
                 item, column_type, self._relative_filter_anchor_date, self._relative_filter_anchor_time)
-            condition = self._dax_route().route_cell_filter(
-                self._project, column, lambda text: _report_filter_matches(text, compiled, column_type),
-                project_store=self._project_store, candidates=self._loaded_candidates)
-            if isinstance(condition, self._dax_route().RouteRefusal):
-                return rest, condition
-            built.append(condition)
+            # not read here (that asks every different cell): the store worker compiles it, as it ranks a Top N
+            signature = repr((item, column_type, self._relative_filter_anchor_date, self._relative_filter_anchor_time))
+            built.append(self._dax_route().CellFilterPending(
+                column,
+                lambda text, compiled=compiled, kind=column_type: _report_filter_matches(text, compiled, kind),
+                signature))
         return rest, tuple(built)
 
     def _store_top_n(self, visual_name: str | None, context: tuple[str, ...]) -> tuple[tuple[str, ...], str]:

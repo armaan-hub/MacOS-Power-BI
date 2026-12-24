@@ -1602,6 +1602,23 @@ class TopNPending(str):
         return (self.column, self.order_column, self.bottom, self.count, self.base)
 
 
+class CellFilterPending(str):
+    """OI-202: a date/time or time filter not compiled yet. Like `TopNPending` it stands in a filter context and the store
+    worker turns it into a RowCondition. `signature` names everything `keep` depends on (it is the text and cache key)."""
+
+    column: str
+    keep: Any
+    signature: str
+
+    def __new__(cls, column: str, keep: Any, signature: str) -> "CellFilterPending":
+        made = super().__new__(cls, f"cell filter pending: {column!r} {signature}")
+        made.column, made.keep, made.signature = column, keep, signature
+        return made
+
+    def __getnewargs__(self) -> tuple[Any, ...]:
+        return (self.column, self.keep, self.signature)
+
+
 def route_top_n_check(
     project: Mapping[str, Any] | RouteSnapshot, column: str, order_column: str, *, candidates: Mapping[str, Any] | None = None,
 ) -> RouteRefusal | None:
@@ -1628,16 +1645,16 @@ def resolve_pending(
     project: Mapping[str, Any], filter_context: tuple[str, ...], *, project_store: Any, reader: Any = None,
     cancel: threading.Event | None = None, deadline: float | None = None, candidates: Mapping[str, Any] | None = None,
 ) -> tuple[str, ...] | RouteRefusal:
-    """The filter context with each `TopNPending` ranked (a RowCondition). The answer is kept until the table's version
-    or the filter changes, so a page that asks for the same visual several times ranks once."""
-    if not any(isinstance(item, TopNPending) for item in filter_context):
+    """The filter context with each `TopNPending` ranked and each `CellFilterPending` compiled (a RowCondition). The
+    answer is kept until the store, the table's version or the filter changes, so a page does the work once."""
+    if not any(isinstance(item, (TopNPending, CellFilterPending)) for item in filter_context):
         return filter_context
     model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
     physical = _store_info_by_source(project, candidates)[
         str(model_table.get("source_id") or model_table.get("id") or "")][0]
     out: list[str] = []
     for item in filter_context:
-        if not isinstance(item, TopNPending):
+        if not isinstance(item, (TopNPending, CellFilterPending)):
             out.append(item)
             continue
         try:
@@ -1655,10 +1672,18 @@ def resolve_pending(
         with _TOP_N_LOCK:
             hit = _TOP_N_CACHE.get(key)
         if hit is None:
-            ranked = route_top_n(
-                project, item.column, item.order_column, item.bottom, item.count, project_store=project_store,
-                filter_context=item.base, candidates=candidates, reader=reader, cancel=cancel, deadline=deadline,
-            )
+            if isinstance(item, CellFilterPending):
+                try:
+                    ranked = route_cell_filter(
+                        project, item.column, item.keep, project_store=project_store, candidates=candidates,
+                        reader=reader)
+                except Exception as exc:  # nothing from the large-table path may escape into a refresh
+                    return RouteRefusal(f"The filters could not be read ({type(exc).__name__}).", str(exc), CODE_PLAN)
+            else:
+                ranked = route_top_n(
+                    project, item.column, item.order_column, item.bottom, item.count, project_store=project_store,
+                    filter_context=item.base, candidates=candidates, reader=reader, cancel=cancel, deadline=deadline,
+                )
             if isinstance(ranked, RouteRefusal):
                 return ranked
             if not stamp[1]:  # a table that is being written is not kept
@@ -1727,7 +1752,7 @@ _CELL_SEPARATOR = "\x1f"
 
 def route_column_cells(
     project: Mapping[str, Any] | RouteSnapshot, column: str, *, project_store: Any,
-    candidates: Mapping[str, Any] | None = None,
+    candidates: Mapping[str, Any] | None = None, reader: Any = None,
 ) -> list[str] | RouteRefusal:
     """Each different cell of one column once, as text (a blank cell is the empty text)."""
     project, candidates = _resolve_inputs(project, candidates)
@@ -1735,10 +1760,13 @@ def route_column_cells(
     physical = _store_info_by_source(project, candidates)[
         str(model_table.get("source_id") or model_table.get("id") or "")][0]
     cell = f"COALESCE(CAST({pq_plan.quote_identifier(column)} AS VARCHAR), '')"
+    sql = f"SELECT DISTINCT {cell} FROM {pq_plan.quote_identifier(physical)}"
     try:
-        with project_store.read_lease() as reader:
-            found = dax_sql.table_fact(
-                reader, physical, f"SELECT DISTINCT {cell} FROM {pq_plan.quote_identifier(physical)}")
+        if reader is not None:
+            found = dax_sql.table_fact(reader, physical, sql)
+        else:
+            with project_store.read_lease() as leased:
+                found = dax_sql.table_fact(leased, physical, sql)
     except StoreBusyError:
         return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
     except StoreError as exc:
@@ -1748,7 +1776,7 @@ def route_column_cells(
 
 def route_cell_filter(
     project: Mapping[str, Any] | RouteSnapshot, column: str, keep: Any, *, project_store: Any,
-    candidates: Mapping[str, Any] | None = None,
+    candidates: Mapping[str, Any] | None = None, reader: Any = None,
 ) -> RowCondition | RouteRefusal:
     """OI-202: a filter on a date/time or time column as a row condition: `keep` (the in-memory rule) is asked once for
     each different cell of the column, and the shorter of the kept and the dropped cells is named."""
@@ -1756,7 +1784,8 @@ def route_cell_filter(
     model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
     physical = _store_info_by_source(project, candidates)[
         str(model_table.get("source_id") or model_table.get("id") or "")][0]
-    found = route_column_cells(project, column, project_store=project_store, candidates=candidates)
+    found = route_column_cells(
+        project, column, project_store=project_store, candidates=candidates, reader=reader)
     if isinstance(found, RouteRefusal):
         return found
     cell = f"COALESCE(CAST({pq_plan.quote_identifier(column)} AS VARCHAR), '')"

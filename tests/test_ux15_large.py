@@ -454,3 +454,36 @@ def test_top_n_is_ranked_again_after_a_filter_change_and_a_table_change(tmp_path
     name = next(c.store_table for c in store._loaded_candidates.values() if getattr(c, "is_store_backed", False))
     inner.append_rows(name, [["C0", "100000", "0"]])
     assert drawn_now() == top([r for r in rows + [["C0", "100000", "0"]] if r[0] != "C5"])
+
+
+def test_a_date_time_filter_is_compiled_once_and_not_on_the_window_thread(tmp_path_factory, monkeypatch):
+    import threading
+
+    from analytics_studio.store import dax_route
+
+    rows = _stamp_rows(5_000)
+    saved = sweep.HEADERS
+    sweep.HEADERS = ["When", "Amount", "Qty"]
+    try:
+        app, _memory, store = sweep.build_controllers(tmp_path_factory.mktemp("ux15"), rows, with_memory=False)
+    finally:
+        sweep.HEADERS = saved
+    calls: list[str] = []
+    real = dax_route.route_cell_filter
+
+    def spy(*args, **kwargs):
+        calls.append(threading.current_thread().name)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(dax_route, "route_cell_filter", spy)
+    cut = rows[2_500][0]
+    sweep.reset(store)
+    for title in ("a", "b", "c"):
+        sweep.add(store, "card", [("Fields", "__dax_measure__:Total")], title=title)
+    sweep.page_rule("When", "greater_than_or_equal", cut)(store)
+    want = f"{sum(float(r[1]) for r in rows if r[0] >= cut):.0f}"
+    for _again in range(3):
+        for title in ("a", "b", "c"):
+            answer = sweep.settle(app, store, sweep.getter("card", title))
+            assert answer["value"].replace(",", "") == want, (answer, store.statusMessage)
+    assert len(calls) == 1 and threading.current_thread().name not in calls, calls
