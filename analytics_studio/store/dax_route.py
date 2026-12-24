@@ -967,6 +967,8 @@ def label_for_key(key: str, column_type: str) -> str:
 
     Every other key is shown as it is (the blank key is the empty text, as for the in-memory path).
     """
+    if column_type == "boolean" and key in ("TRUE", "FALSE"):
+        return key.lower()  # OI-264: the in-memory path shows true / false
     if column_type == "date":
         match = _DATE_KEY.match(key)
         if match is not None:
@@ -1171,7 +1173,10 @@ def route_rows(
             if items:
                 for index, member in enumerate(json.loads(key).values()):
                     book = spellings[index]
-                    labels.append(book.get(member or "", member) if book is not None else member)
+                    label = book.get(member or "", member) if book is not None else member
+                    if column_types.get(items[index][1]) == "boolean" and items[index][2] != "raw":
+                        label = label_for_key(label, "boolean") if isinstance(label, str) else label
+                    labels.append(label)
             rows.append((tuple(labels), {alias: found.get(alias) for alias, _ in values}))
         # A summed decimal column a Table prints shows the places its cells have, as in memory, not the store's four
         meta = dax_sql.column_decimal_meta(
@@ -1408,6 +1413,9 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
                 literal = f"DATE '{date.fromisoformat(text).isoformat()}'"
             except ValueError:
                 literal = None
+        elif column_type == "boolean":
+            # OI-264: a yes/no pick is true / false whatever the cell's case or spaces ("TRUE", " true")
+            literal = {"true": "'TRUE'", "false": "'FALSE'"}.get(text.strip().casefold())
         else:
             literal = pq_plan._text_literal(text)
         if literal is None:
@@ -1433,6 +1441,8 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
                  f"ELSE -{top} END) ELSE TRY_CAST(trim({cell}) AS DECIMAL(38,18)) END")
     elif column_type == "date":
         typed = f"TRY_CAST({cell} AS DATE)"
+    elif column_type == "boolean":
+        typed = f"(CASE WHEN {blank} THEN NULL WHEN UPPER(TRIM({cell})) = 'TRUE' THEN 'TRUE' ELSE 'FALSE' END)"
     else:
         typed = cell
     if multi or operator == "equals":

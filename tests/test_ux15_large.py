@@ -199,3 +199,68 @@ def test_a_date_time_filter_with_a_cell_that_holds_the_separator_is_refused_in_w
     assert isinstance(answer, dax_route.RowCondition)  # all cells kept: nothing is named
     answer = dax_route.route_cell_filter({}, "When", lambda text: text.startswith(("b", "a0")), project_store=None, candidates=None)
     assert isinstance(answer, dax_route.RouteRefusal) and "cannot be named" in answer.message
+
+
+# ---- OI-264: a yes/no field shows true / false as in memory -------------------------------------------------------
+def _flag_rows():
+    flags = ["true", "false", "TRUE", "False", "false"]
+    return [[flags[i % 5], f"C{i % 3}", str(i + 1), "1"] for i in range(60)]
+
+
+FLAG_CASES = [
+    ("axis", "column", [("X-axis", "Flag"), ("Y-axis", "Amount")], lambda c: sweep.series()(c)),
+    ("slicer", "slicer", [("Fields", "Flag")], lambda c: c.slicerItems("v", "")),
+    ("legend", "stackedColumn", [("X-axis", "Region"), ("Legend", "Flag"), ("Y-axis", "Amount")], lambda c: sweep.getter("stackedColumn")(c)),
+    ("tooltip", "pie", [("Legend", "Flag"), ("Y-axis", "Amount")], lambda c: c.defaultTooltipContent("v", "true")),
+]
+
+
+@pytest.mark.parametrize("name,vtype,wells,read", FLAG_CASES, ids=[c[0] for c in FLAG_CASES])
+def test_a_yes_no_field_shows_true_false_as_in_memory(tmp_path_factory, name, vtype, wells, read):
+    rows = _flag_rows()
+    both = pair(tmp_path_factory, ["Flag", "Region", "Amount", "Qty"], rows)
+    memory, store = drawn(both, lambda c: sweep.add(c, vtype, wells), read)
+    assert memory, "the in-memory path drew nothing"
+    assert not sweep.first_difference(memory, store), (name, sweep.first_difference(memory, store), memory, store)
+    text = repr(store)
+    assert "TRUE" not in text and "FALSE" not in text, store
+    if name == "axis":
+        want: dict[str, float] = {}
+        for row in rows:
+            want[row[0].lower()] = want.get(row[0].lower(), 0.0) + float(row[2])
+        assert sorted((p["label"], p["value"]) for p in store) == sorted(want.items())
+
+
+def test_a_pick_on_a_yes_no_axis_filters_the_other_visual_as_in_memory(tmp_path_factory):
+    rows = _flag_rows()
+    both = pair(tmp_path_factory, ["Flag", "Region", "Amount", "Qty"], rows)
+
+    def setup(c):
+        sweep.add(c, "column", [("X-axis", "Flag"), ("Y-axis", "Amount")])
+        sweep.add(c, "column", [("X-axis", "Region"), ("Y-axis", "Amount")], title="w")
+        c.toggle_cross_filter("v", "true")
+
+    memory, store = drawn(both, setup, sweep.series("w"))
+    want: dict[str, float] = {}
+    for row in rows:
+        if row[0].lower() == "true":
+            want[row[1]] = want.get(row[1], 0.0) + float(row[2])
+    assert memory, "the in-memory path drew nothing"
+    assert memory == store, (both[2].statusMessage, both[2].visualErrorMessage("w"))
+    assert sorted((p["label"], p["value"]) for p in store) == sorted(want.items())
+
+
+def test_export_data_of_a_yes_no_axis_says_true_false_as_in_memory(tmp_path_factory):
+    rows = _flag_rows()
+    both = pair(tmp_path_factory, ["Flag", "Region", "Amount", "Qty"], rows)
+    app, memory, store = both
+    out = []
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, "column", [("X-axis", "Flag"), ("Y-axis", "Amount")])
+        sweep.settle(app, controller, sweep.series())
+        path = tmp_path_factory.mktemp("exp") / "v.csv"
+        assert controller.export_visual_data_path("v", path), controller.statusMessage
+        out.append(path.read_text(encoding="utf-8"))
+    assert out[0] == out[1], out
+    assert "TRUE" not in out[1] and "true" in out[1]
