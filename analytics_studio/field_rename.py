@@ -90,6 +90,49 @@ def _bare_use_and_tables(expression: str, old: str, known: set[str]) -> tuple[bo
     return bare, named
 
 
+_ITERATORS = frozenset({
+    "sumx", "averagex", "minx", "maxx", "countx", "countax", "productx", "medianx", "filter", "addcolumns",
+    "selectcolumns", "concatenatex", "rankx",
+})
+
+
+def _bare_bound_elsewhere(expression: str, old: str, sharing: set[str]) -> bool:
+    """True when every bare [old] sits in an iterator over a table (casefold, in ``sharing``) that has its own ``old``:
+    the innermost such row context is what it reads, so it cannot mean the renamed column."""
+    calls: list[list[Any]] = []  # per open parenthesis: [function, the table it iterates, inside a later argument]
+    position, previous, pending = 0, "", ""
+    while position < len(expression):
+        try:
+            comment_end = _comment_end(expression, position)
+        except MeasureError:
+            comment_end = len(expression)
+        if comment_end is not None:
+            position = comment_end
+            continue
+        match = _TOKEN_PATTERN.match(expression, position)
+        if match is None:
+            position += 1
+            continue
+        token, kind = match.group(), match.lastgroup
+        position = match.end()
+        first = pending  # the table name just after "(": it counts only when "," follows it
+        pending = ""
+        if token == "(":
+            calls.append([previous.casefold(), "", False])
+        elif token == ")" and calls:
+            calls.pop()
+        elif token == "," and calls:
+            if not calls[-1][2]:
+                calls[-1][1:] = [first, True]
+        elif kind in {"identifier", "table_name"} and previous == "(":
+            pending = (token[1:-1].replace("''", "'") if kind == "table_name" else token).casefold()
+        elif kind == "ref" and _bare(token).casefold() == old.casefold():
+            if not any(call[0] in _ITERATORS and call[2] and call[1] in sharing for call in calls):
+                return False
+        previous = token
+    return True
+
+
 def _rewrite_formula(expression: str, old: str, new: str, *, where: str, table_name: str, own: bool,
                      known: set[str], sharing: set[str], bare_is_column: bool) -> str:
     """rewrite_dax for a column, refusing when what a bare [old] binds to cannot be told from the text.
@@ -97,7 +140,8 @@ def _rewrite_formula(expression: str, old: str, new: str, *, where: str, table_n
     ``own``: the formula is homed on the renamed table. ``sharing``: other tables that have a column ``old``."""
     bare, named = _bare_use_and_tables(expression, old, known)
     renamed = table_name.casefold()
-    if bare and bare_is_column and (named & sharing if own else renamed in named):
+    if bare and bare_is_column and (
+            named & sharing if own else renamed in named and not _bare_bound_elsewhere(expression, old, sharing)):
         written = table_name if table_name.replace("_", "a").isalnum() else "'" + table_name.replace("'", "''") + "'"
         raise FieldRenameError(
             f"{where} uses [{old}] without its table name, so it is not clear which column it means. "

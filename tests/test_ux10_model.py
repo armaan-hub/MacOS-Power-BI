@@ -495,3 +495,63 @@ def test_old_fix37_project_opens_with_the_same_values_visuals_and_slicer_selecti
     assert controller.selectedCrossFiltersForVisual("Customer slicer") == want["picked"] == ["C1"]
     assert [[v["title"], v["type"]] for v in controller._active_page()["visuals"]] == want["visuals"]
     _shot(win, "r2_old_project")
+
+
+# ---- UX15.4 (OI-157) ---------------------------------------------------------------------------------------------------
+def test_oi157_the_region_box_refuses_a_rename_of_its_column(tmp_path: Path) -> None:
+    controller, table = _sales(tmp_path)
+    controller.setRegionFilter("North")
+    before = deepcopy(controller._project)
+    assert not controller.renameField(table, "Region", "Area")
+    assert "the Region box filters by this column" in controller.statusMessage, controller.statusMessage
+    assert controller._project == before
+    controller.setRegionFilter("All regions")
+    assert controller.renameField(table, "Region", "Area"), controller.statusMessage
+
+
+@pytest.mark.parametrize("formula", [
+    "SUMX(orders, orders[Amount]) + SUMX(returns, [Amount])",
+    "SUMX(returns, [Amount] + COUNTROWS(orders))",
+    "SUMX(orders, SUMX(returns, [Amount]))",
+])
+def test_oi157_a_bare_column_of_a_third_table_does_not_refuse_the_rename(tmp_path: Path, formula: str) -> None:
+    controller, orders, shops = _two_tables(tmp_path)
+    _load(controller, tmp_path, "returns", "Amount", [(1,), (2,)])
+    assert controller.create_measure("Mixed", formula, home_table_id=shops), controller.statusMessage
+    controller.setCurrentView("Report")
+    controller.add_visual("card", "card", 20, 20, 200, 120)
+    controller.add_field_to_well("Fields", "__dax_measure__:Mixed")
+    value = controller.visualCardData("card")["value"]
+    assert controller.renameField(orders, "Amount", "Sales"), controller.statusMessage
+    text = next(m["expression"] for m in controller._project["model"]["measures"] if m["name"] == "Mixed")
+    assert text == formula.replace("orders[Amount]", "orders[Sales]")  # the bare [Amount] is the returns column
+    assert controller.visualCardData("card")["value"] == value != "Error"
+
+
+@pytest.mark.parametrize("picked", ["", "C1", "C2", "C3"])
+def test_oi157_old_project_values_with_every_customer_picked(tmp_path: Path, picked: str) -> None:
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    for name in ("old_project.npa", "orders.csv", "customers.csv", "products.csv"):
+        shutil.copy(fixtures / f"ux103_{name}", tmp_path / f"ux103_{name}")
+    rows = [line.split(",") for line in (fixtures / "ux103_orders.csv").read_text().split()[1:]]
+    controller = _app_controller(tmp_path)
+    assert controller.open_project_path(tmp_path / "ux103_old_project.npa"), controller.statusMessage
+    controller.setCurrentView("Report")
+    if picked != "C1":  # C1 is the saved pick: toggle it off, then pick the other value
+        controller.toggle_cross_filter("Customer slicer", "C1")
+        if picked:
+            controller.toggle_cross_filter("Customer slicer", picked)
+    assert controller.selectedCrossFiltersForVisual("Customer slicer") == ([picked] if picked else [])
+    customers = [picked] if picked else ["C1", "C2", "C3"]
+    matrix = controller.visualMatrixData("Old matrix")
+    table = controller.visualTableData("Measure table")
+
+    def total(customer: str, product: str = "") -> str:
+        return str(sum(int(a) for c, p, a in rows if c == customer and product in ("", p)) or "")
+
+    products = sorted({p for c, p, _a in rows if c in customers})  # a product no picked customer bought has no column
+    assert matrix["columns"][:len(products) + 1] == ["CustomerID", *products], matrix
+    assert [r["values"][:len(products) + 1] for r in matrix["rows"] if r["values"][0] in customers] == [
+        [c, *(total(c, p) for p in products)] for c in customers], matrix
+    assert [r["values"] for r in table["rows"] if r["values"][0] in customers] == [[c, total(c)] for c in customers], table
+    assert {r["values"][0] for r in matrix["rows"] + table["rows"]} <= {*customers, "Total"}
