@@ -3634,6 +3634,52 @@ class StudioController(QObject):
             for source in page.get("visuals", [])
         )
 
+    def _small_measure_table(self, expression: str, measures: dict[str, str] | None = None) -> str:
+        """OI-192: the one small table beside the large one that a DAX measure names (also through the measures it uses), else empty.
+        A measure that names no table, the large table, or two tables is not one of these."""
+        found = self._star_fact()
+        if found is None:
+            return ""
+        by_name = measures if measures is not None else {
+            str(m.get("name", "")): str(m.get("expression", "")) for m in self._project.get("model", {}).get("measures", [])
+            if isinstance(m, dict)}
+        owners = self._dax_route().tables_named(expression, by_name)
+        if not owners:
+            return ""
+        small = {
+            str(t.get("name", "")).strip().casefold(): str(t.get("id") or t.get("source_id"))
+            for t in self._project.get("model", {}).get("tables", [])
+            if isinstance(t, dict) and str(t.get("id") or t.get("source_id")) in self._small_table_ids()
+        }
+        return small[next(iter(owners))] if len(owners) == 1 and next(iter(owners)) in small else ""
+
+    @contextlib.contextmanager
+    def _small_tables_only(self) -> Any:
+        """While the block runs, the large table is not there (as in _small_model, without a visual): a measure over a small table is evaluated in memory."""
+        found = self._star_fact()
+        if found is None:
+            yield
+            return
+        project, candidates, fact_id = self._project, self._loaded_candidates, self._fact_table_id()
+        model = project.get("model", {})
+        self._project = {**project, "model": {
+            **model,
+            "tables": [t for t in model.get("tables", []) if str(t.get("id") or t.get("source_id")) != fact_id],
+            "relationships": [
+                r for r in model.get("relationships") or []
+                if fact_id not in (str(r.get("from_table_id", "")), str(r.get("to_table_id", "")))
+            ],
+            "measures": [  # OI-192: a measure whose home is the large table cannot be read while it is out
+                m for m in model.get("measures", []) if not isinstance(m, dict) or str(m.get("home_table_id", "")) != fact_id],
+        }}
+        self._loaded_candidates = {k: c for k, c in candidates.items() if k != found[0]}
+        self._report_filter_context_cache.clear()
+        try:
+            yield
+        finally:
+            self._project, self._loaded_candidates = project, candidates
+            self._report_filter_context_cache.clear()
+
     @contextlib.contextmanager
     def _small_model(self, visual_name: str) -> Any:
         """While the block runs, the large table is not there: the in-memory builders draw a visual of one small table
@@ -3658,6 +3704,8 @@ class StudioController(QObject):
                 r for r in model.get("relationships") or []
                 if fact_id not in (str(r.get("from_table_id", "")), str(r.get("to_table_id", "")))
             ],
+            "measures": [  # OI-192: a measure whose home is the large table cannot be read while it is out
+                m for m in model.get("measures", []) if not isinstance(m, dict) or str(m.get("home_table_id", "")) != fact_id],
         }}
         self._loaded_candidates = {k: c for k, c in candidates.items() if k != found[0]}
         visual["table_id"] = table_id
@@ -3676,8 +3724,15 @@ class StudioController(QObject):
         """The tables a visual's column fields come from (a measure counts as the large table)."""
         bound = str(visual.get("table_id") or self._active_model_table_id())
         fact_id = self._fact_table_id()
+        measure_expressions = {
+            str(m.get("name", "")).casefold(): str(m.get("expression", ""))
+            for m in self._project.get("model", {}).get("measures", []) if isinstance(m, dict)}
+
+        def measure_table(name: str) -> str:  # OI-192: a measure that names one small table only belongs to that table
+            return self._small_measure_table(measure_expressions.get(name.casefold(), "")) or fact_id if fact_id else fact_id
+
         return {
-            fact_id if _visual_measure_name(_visual_field_column(item)) is not None
+            measure_table(_visual_measure_name(_visual_field_column(item))) if _visual_measure_name(_visual_field_column(item)) is not None
             else str(item.get("table_id", bound)) if isinstance(item, dict) else bound
             for items in visual.get("fields", {}).values() if isinstance(items, list) for item in items
         }
@@ -19957,7 +20012,25 @@ class StudioController(QObject):
             if len(current) >= MAX_MEASURES:
                 raise MeasureError(f"A model can contain at most {MAX_MEASURES} measures.")
             candidate_measures = [*current, measure]
-            if self._store_tables_loaded():
+            small_measure = self._small_measure_table(measure["expression"], {str(m["name"]): str(m["expression"]) for m in candidate_measures}) \
+                if self._store_tables_loaded() else ""
+            if small_measure:
+                # OI-192: a measure that names one small table beside the large one is computed in memory over that table
+                needed = [measure]
+                for held in needed:  # the measure and the measures it uses (the others may belong to the large table)
+                    text = str(held["expression"]).casefold()
+                    needed += [m for m in candidate_measures if m not in needed and f"[{str(m['name']).casefold()}]" in text]
+                with self._small_tables_only():
+                    filtered_rows_by_table, measure_table_context, filter_table_ids = self._report_filter_context()
+                    evaluate_measures(
+                        needed, filtered_rows_by_table.get(small_measure, []), self._headers, str(next(
+                            (t.get("name", "") for t in self._project.get("model", {}).get("tables", [])
+                             if str(t.get("id") or t.get("source_id")) == small_measure), "")),
+                        measure_names=[measure["name"]], table_context=measure_table_context,
+                        relationships=self._project.get("model", {}).get("relationships", []),
+                        filter_table_ids=filter_table_ids, active_table_id=small_measure,
+                    )
+            elif self._store_tables_loaded():
                 # A large table: the store must be able to compute it, or the card would refuse for ever.
                 self._validate_store_measures(candidate_measures, [measure["name"]])
             else:

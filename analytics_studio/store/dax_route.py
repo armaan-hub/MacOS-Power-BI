@@ -682,6 +682,38 @@ def _beside_table(expression: str, measures: Mapping[str, str], table: str, othe
     return ""
 
 
+def tables_named(expression: str, measures: Mapping[str, str]) -> set[str] | None:
+    """OI-192: the casefolded names of every table whose column the expression, or a measure it uses, names (None: it cannot be read)."""
+    folded = {key.casefold(): body for key, body in measures.items()}
+    owners: set[str] = set()
+    pending: list[str] = [expression]
+    seen: set[str] = set()
+    while pending:
+        try:
+            node = parse_expression(pending.pop())
+        except Exception:
+            return None
+        refs: set[tuple[str, str]] = set()
+        _column_references(node, refs)
+        owners |= {owner.strip().casefold() for owner, _column in refs if owner and owner.strip()}
+        stack: list[Any] = [node]
+        while stack:  # a whole table named by itself: COUNTROWS(cust)
+            item = stack.pop()
+            if isinstance(item, tuple):
+                if len(item) == 2 and item[0] == "table" and isinstance(item[1], str):
+                    owners.add(item[1].strip().casefold())
+                stack.extend(child for child in item if isinstance(child, (tuple, list)))
+            elif isinstance(item, list):
+                stack.extend(child for child in item if isinstance(child, (tuple, list)))
+        found: set[str] = set()
+        _referenced_measure_names(node, found)
+        for reference in found:
+            if reference in folded and reference not in seen:
+                seen.add(reference)
+                pending.append(folded[reference])
+    return owners
+
+
 def _column_references(node: Any, found: set[tuple[str, str]]) -> None:
     if isinstance(node, tuple):
         if len(node) == 3 and node[0] == "reference":
