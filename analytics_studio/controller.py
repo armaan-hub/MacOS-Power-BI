@@ -26164,12 +26164,13 @@ class StudioController(QObject):
             for item in well_fields
         ):
             return
-        if is_measure and well_fields and not table_field_well and not self._takes_measure(visual, well_name, well_fields):
+        beside = visual.get("type") == "multiRowCard" and well_name == "Fields"  # OI-241: columns and measures, one row each
+        if is_measure and well_fields and not (table_field_well or beside) and not self._takes_measure(visual, well_name, well_fields):
             self._set_status("This value well uses one DAX measure at a time.")
             return
         if (
             not is_measure
-            and not table_field_well
+            and not (table_field_well or beside)
             and well_name in {
                 "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum",
                 "Maximum", "Target", "Indicator", "Target goals", "Fields", "Values",
