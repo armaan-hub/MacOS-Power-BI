@@ -21,6 +21,9 @@ from tests.test_ux12_marks import FLAT, QML  # noqa: E402
 SHOTS = Path(os.environ.get("UX15_SHOT_DIR") or Path(__file__).resolve().parents[2] / "ux15_shots" / "ux15_1_png")
 
 
+SHOTS.mkdir(parents=True, exist_ok=True)
+
+
 def app() -> QApplication:
     return QApplication.instance() or QApplication([])
 
@@ -125,3 +128,131 @@ def test_a_marker_or_line_piece_at_no_real_point_is_not_a_mark():
     finally:
         view.close()
         view.deleteLater()
+
+
+# ---- OI-153: Delete and Backspace in every text box of the report, the saved sync lists, a drag after a text field ----------
+def _report(tmp_path: Path):
+    import test_ux10_report_canvas as ux10
+
+    controller = ux10._controller(tmp_path, [("North", "Gadget", 3), ("South", "Widget", 5), ("East", "Gadget", 7)])
+    ux10._column(controller, "by region")
+    return controller, ux10
+
+
+def _by_prefix(win, ux85, prefix: str):
+    return next((i for i in ux85._items(win.window.contentItem()) if i.objectName().startswith(prefix) and i.isVisible()), None)
+
+
+TEXT_BOX_BUG = pytest.mark.xfail(strict=True, reason="OI-288 (app defect, OPEN): the first key changes the text, the canvas text box "
+                                 "is rebuilt and loses the focus, so the Backspace after it removes the visual")
+
+
+@pytest.mark.parametrize("box", [pytest.param("reportTextInput_", marks=TEXT_BOX_BUG), "slicerSearch_", "slicerFrom_", "visualProperty_title", "filterValueSearch",
+                                 "bookmarkRenameField_"])
+def test_delete_and_backspace_with_the_focus_in_a_text_box_leave_every_visual(tmp_path: Path, box: str) -> None:
+    import test_ux8_tooltip_pages as ux85
+    from PySide6.QtCore import QObject
+    from PySide6.QtTest import QTest
+
+    controller, _ = _report(tmp_path)
+    if box == "reportTextInput_":
+        controller.add_visual("text_box", "Notes", 500, 20, 260, 120)
+        controller.selectVisual("Notes")
+    elif box.startswith("slicer"):
+        controller.add_visual("slicer", "picker", 500, 20, 220, 300)
+        controller.add_field_to_well("Fields", "Region" if box == "slicerSearch_" else "Sales")
+        controller.selectVisual("picker")
+        if box == "slicerSearch_":
+            controller.set_visual_property("slicerSearch", True)
+        else:
+            controller.set_visual_property("slicerStyle", "Between")
+    else:
+        controller.selectVisual("by region")
+    win = ux85._Win(controller)
+    try:
+        if box == "visualProperty_title":
+            win.window.setProperty("activeVisualTab", "format")
+            win.window.setProperty("activeFormatSubTab", "General")
+        elif box == "filterValueSearch":
+            combo = win.window.findChild(QObject, "pageFilterOperatorCombo")
+            options = combo.property("model")
+            options = options.toVariant() if hasattr(options, "toVariant") else options
+            combo.setProperty("currentIndex", next(i for i, o in enumerate(options) if o["value"] == "is_any_of"))
+        elif box == "bookmarkRenameField_":
+            first = controller.addBookmark()
+            win.window.setProperty("bookmarksPaneVisible", True)
+            win.window.setProperty("inspectorVisible", True)
+            win.window.setProperty("sidePaneTab", "bookmarks")
+            win.settle(0.6)
+            win.click("bookmarkRename_" + first)
+        win.settle(0.6)
+        item = _by_prefix(win, ux85, box)
+        assert item is not None, f"no visible {box}"
+        visuals = [v["title"] for v in controller.activeVisualObjects]
+        item.forceActiveFocus()
+        win.settle(0.3)
+        focused = win.window.activeFocusItem()
+        assert focused.metaObject().indexOfProperty("cursorPosition") >= 0, f"{box}: the focus is not in a text box"
+        for key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            QTest.keyClick(win.window, key)
+            win.settle(0.3)
+        assert [v["title"] for v in controller.activeVisualObjects] == visuals
+        win.window.grabWindow().save(str(SHOTS / f"delete_in_{box.strip('_')}.png"))
+    finally:
+        win.close()
+
+
+def test_the_saved_file_holds_the_pruned_sync_list(tmp_path: Path) -> None:
+    import json
+
+    controller, _ = _report(tmp_path)
+    controller.add_visual("slicer", "picker", 10, 10, 160, 200)
+    controller.add_field_to_well("Fields", "Product")
+    pages = [controller._active_page_id]
+    for _ in range(2):
+        controller.add_page()
+        pages.append(controller._project["report"]["pages"][-1]["id"])
+    controller.setActivePage(0)
+    for page_id in pages[1:]:
+        assert controller.setSlicerSync("picker", page_id, True), controller.statusMessage
+
+    def saved() -> list:
+        assert controller._save_to(tmp_path / "sync.npa"), controller.statusMessage
+        report = json.loads((tmp_path / "sync.npa").read_text(encoding="utf-8"))["report"]
+        return [v.get("sync") for p in report["pages"] for v in p["visuals"] if v.get("type") == "slicer"]
+
+    assert saved() == [pages]
+    controller.delete_page(pages[2])
+    assert saved() == [pages[:2]]
+    controller.delete_page(pages[1])
+    assert saved() == [None]
+
+
+def test_a_visual_is_still_dragged_after_a_text_field_had_the_focus(tmp_path: Path) -> None:
+    import test_ux8_tooltip_pages as ux85
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+
+    controller, _ = _report(tmp_path)
+    win = ux85._Win(controller)
+    try:
+        search = win.find("reportFieldSearch")
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, win.point(search))
+        QTest.keyClick(win.window, Qt.Key.Key_R)
+        win.settle(0.3)
+        assert search.property("activeFocus")
+        visual = lambda: controller._active_page()["visuals"][0]  # noqa: E731
+        before = (visual()["x"], visual()["y"])
+        start, none = win.point(win.find("chartCard_by region"), 0.5, 0.04), Qt.KeyboardModifier.NoModifier
+        QTest.mousePress(win.window, Qt.MouseButton.LeftButton, none, start)
+        for n in range(1, 9):
+            QTest.mouseMove(win.window, start + QPoint(10 * n, 6 * n), 20)
+            win.settle(0.05)
+        QTest.mouseRelease(win.window, Qt.MouseButton.LeftButton, none, start + QPoint(80, 48))
+        win.settle(0.6)
+        assert visual()["x"] > before[0] + 40 and visual()["y"] > before[1] + 20, (before, visual())
+        QTest.keyClick(win.window, Qt.Key.Key_Delete)  # the dragged visual has the focus now, not the search box
+        win.settle(0.4)
+        assert controller.activeVisualObjects == []
+    finally:
+        win.close()
