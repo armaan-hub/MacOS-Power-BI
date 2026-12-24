@@ -201,6 +201,7 @@ from analytics_studio.relationships import (
     unknown_member_table_ids,
     unmeasured_key_type_message,
 )
+from analytics_studio.power_query_values import duration_cell_text
 from analytics_studio.report_undo import (
     ReportHistory, model_signature, restored_report, returned_visuals, slicer_pick,
 )
@@ -8288,7 +8289,7 @@ class StudioController(QObject):
                     raw_numbers.append(_conditional_format_number(value))
                 elif column in sums:
                     value = measure_values[column]
-                    values.append("" if value is None else self._visual_column_text(visual, binding, column, value))
+                    values.append("" if value is None else self._table_number_text(visual, binding, column, value))
                     raw_numbers.append(_conditional_format_number(value))
                 else:
                     values.append(self._visual_column_text(visual, binding, column, grouped_rows[key].get(column)))
@@ -8797,7 +8798,7 @@ class StudioController(QObject):
                         shown[column] = group["row"].get(column)
                 rows.append({
                     "values": [
-                        self._visual_column_text(visual, field_binding, column, "" if shown[column] is None else shown[column])
+                        self._table_number_text(visual, field_binding, column, "" if shown[column] is None else shown[column])
                         for field_binding, column in zip(field_bindings, bindings)
                     ],
                     "category": _report_cell_text(shown.get(category_column, "")),
@@ -9002,7 +9003,7 @@ class StudioController(QObject):
             elif measure_name:
                 cells.append(_format_report_number(value, self._measure_format(measure_name)))
             else:
-                cells.append(self._visual_column_text(visual, field_binding, binding, value))
+                cells.append(self._table_number_text(visual, field_binding, binding, value))
         return {"cells": cells}
 
     def _table_plain_totals(
@@ -9030,7 +9031,7 @@ class StudioController(QObject):
         for index, (field_binding, column) in enumerate(zip(field_bindings, bindings)):
             if column in numeric:
                 numbers = [number for number in (_report_number(row.get(column)) for row in source_rows) if number is not None]
-                cells.append(self._visual_column_text(visual, field_binding, column, sum(numbers, Decimal(0)) if numbers else ""))
+                cells.append(self._table_number_text(visual, field_binding, column, sum(numbers, Decimal(0)) if numbers else ""))
             else:
                 cells.append("Total" if index == first_text else "")
         return {"cells": cells}
@@ -9974,6 +9975,8 @@ class StudioController(QObject):
             q_col = _quote_identifier(column)
             q_tbl = _quote_identifier(table_name)
 
+            days_are_durations = column in self._store_duration_columns()
+
             def _query_profile(store: Any) -> dict[str, Any]:
                 # Store tables never report conversion errors (errorCount is always 0).
                 # The importer decides the column types: a column whose values did not
@@ -10032,9 +10035,13 @@ class StudioController(QObject):
                 top_rows = store.execute(candidate_sql)
                 raw_entries = []
                 for raw_val, cnt in top_rows:
-                    formatted_val, ptype = _format_store_cell(
-                        raw_val, app_type, target="profile", source_arrow_type=arrow_type
-                    )
+                    if days_are_durations and raw_val is not None:  # OI-240: stored days read as the grid shows them
+                        formatted_val = duration_cell_text(timedelta(microseconds=round(float(raw_val) * 864e9) / 10))
+                        ptype = "duration"
+                    else:
+                        formatted_val, ptype = _format_store_cell(
+                            raw_val, app_type, target="profile", source_arrow_type=arrow_type
+                        )
                     raw_entries.append({
                         "value": formatted_val,
                         "count": int(cnt),
@@ -20448,6 +20455,18 @@ class StudioController(QObject):
         ), None)
         pattern = _numeric_column_formats(table).get(column) if table else None
         return _column_format_cell_text(text, str(pattern)) if pattern else text
+
+    def _table_number_text(self, visual: dict[str, Any], binding: Any, column: str, value: Any) -> str:
+        """OI-240: a summed number of a table reads like the same number in a matrix; a column's own format still wins."""
+        text = self._visual_column_text(visual, binding, column, value)
+        if not isinstance(value, Decimal) or not value.is_finite() or text != _report_cell_text(value):
+            return text
+        table_id = str(binding.get("table_id") or "") if isinstance(binding, dict) else ""
+        table_id = table_id or str(visual.get("table_id") or self._active_model_table_id())
+        table = next((item for item in self._project.get("model", {}).get("tables", []) if item.get("id") == table_id), None)
+        if table and _numeric_column_formats(table).get(column):
+            return text
+        return _format_report_number(value)
 
     def _active_model_table_id(self) -> str:
         table = next(
