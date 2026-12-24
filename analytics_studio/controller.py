@@ -19981,6 +19981,23 @@ class StudioController(QObject):
             editing_name=editing_name, home_table_id=home_table_id,
         )
 
+    def _validate_small_measure(self, candidate_measures: list[dict[str, Any]], measure: dict[str, Any], table_id: str) -> None:
+        """OI-192: a measure that names one small table beside the large one is computed in memory over that table."""
+        needed = [measure]
+        for held in needed:  # the measure and the measures it uses (the others may belong to the large table)
+            text = str(held["expression"]).casefold()
+            needed += [m for m in candidate_measures if m not in needed and f"[{str(m['name']).casefold()}]" in text]
+        with self._small_tables_only():
+            filtered_rows_by_table, measure_table_context, filter_table_ids = self._report_filter_context()
+            evaluate_measures(
+                needed, filtered_rows_by_table.get(table_id, []), self._headers, str(next(
+                    (t.get("name", "") for t in self._project.get("model", {}).get("tables", [])
+                     if str(t.get("id") or t.get("source_id")) == table_id), "")),
+                measure_names=[measure["name"]], table_context=measure_table_context,
+                relationships=self._project.get("model", {}).get("relationships", []),
+                filter_table_ids=filter_table_ids, active_table_id=table_id,
+            )
+
     def create_measure(
         self,
         name: str,
@@ -20020,21 +20037,7 @@ class StudioController(QObject):
             small_measure = self._small_measure_table(measure["expression"], {str(m["name"]): str(m["expression"]) for m in candidate_measures}) \
                 if self._store_tables_loaded() else ""
             if small_measure:
-                # OI-192: a measure that names one small table beside the large one is computed in memory over that table
-                needed = [measure]
-                for held in needed:  # the measure and the measures it uses (the others may belong to the large table)
-                    text = str(held["expression"]).casefold()
-                    needed += [m for m in candidate_measures if m not in needed and f"[{str(m['name']).casefold()}]" in text]
-                with self._small_tables_only():
-                    filtered_rows_by_table, measure_table_context, filter_table_ids = self._report_filter_context()
-                    evaluate_measures(
-                        needed, filtered_rows_by_table.get(small_measure, []), self._headers, str(next(
-                            (t.get("name", "") for t in self._project.get("model", {}).get("tables", [])
-                             if str(t.get("id") or t.get("source_id")) == small_measure), "")),
-                        measure_names=[measure["name"]], table_context=measure_table_context,
-                        relationships=self._project.get("model", {}).get("relationships", []),
-                        filter_table_ids=filter_table_ids, active_table_id=small_measure,
-                    )
+                self._validate_small_measure(candidate_measures, measure, small_measure)
             elif self._store_tables_loaded():
                 # A large table: the store must be able to compute it, or the card would refuse for ever.
                 self._validate_store_measures(candidate_measures, [measure["name"]])
@@ -20133,7 +20136,16 @@ class StudioController(QObject):
                 # A large table: the edited measure and every measure that uses it must be computable by the store.
                 by_name = {str(item["name"]): str(item["expression"]) for item in candidate_measures}
                 dependents = self._dax_route().measures_depending_on(by_name, {existing_name, measure["name"]})
-                self._validate_store_measures(candidate_measures, [measure["name"], *dependents])
+                stored: list[str] = []
+                for checked in [measure["name"], *dependents]:  # OI-192: a measure of one small table is checked in memory, as at New measure
+                    item = next(m for m in candidate_measures if str(m["name"]).casefold() == str(checked).casefold())
+                    small = self._small_measure_table(str(item["expression"]), by_name)
+                    if small:
+                        self._validate_small_measure(candidate_measures, item, small)
+                    else:
+                        stored.append(checked)
+                if stored:
+                    self._validate_store_measures(candidate_measures, stored)
             else:
                 filtered_rows_by_table, measure_table_context, filter_table_ids = (
                     self._report_filter_context()

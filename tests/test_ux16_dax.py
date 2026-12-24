@@ -132,6 +132,21 @@ def test_a_measure_on_a_small_table_beside_a_large_one_answers_as_in_memory(tmp_
     assert cards[1]["value"] == cards[0]["value"], cards
 
 
+def test_editing_a_measure_on_a_small_table_beside_a_large_one_is_accepted(tmp_path_factory):
+    app, memory, store, _rows = _beside_pair(tmp_path_factory)
+    cards = []
+    for controller in (memory, store):
+        assert controller.create_measure("S", "SUM(cust[Score])"), controller.statusMessage
+        assert controller.update_measure("S", "S", "SUM(cust[Score]) + 1"), controller.statusMessage
+        sweep.reset(controller)
+        sweep.add(controller, "card", [("Fields", "__dax_measure__:S")])
+        cards.append(sweep.settle(app, controller, sweep.getter("card")))
+    assert cards[0]["value"] == "91", cards[0]
+    assert cards[1]["value"] == cards[0]["value"], cards
+    assert not store.update_measure("S", "S", "SUM(cust[Score]) + SUM(sales[Amount])")
+    assert "beside the large table" in store.statusMessage, store.statusMessage
+
+
 def test_a_measure_naming_the_small_and_the_large_table_is_still_refused_in_words(tmp_path_factory):
     _app, memory, store, _rows = _beside_pair(tmp_path_factory)
     assert memory.create_measure("Mixed", "SUM(cust[Score]) + SUM(sales[Amount])"), memory.statusMessage
