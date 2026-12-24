@@ -133,9 +133,12 @@ def validate_conditional_formats(value: Any) -> str | None:
                 if not isinstance(rule.get("field"), str):
                     return f"The {kind} field value conditional format needs a field name."
                 continue
-            if set(rule) - set(_RULE_KEYS[kind]) - {"style"}:
+            flags = {f"{key}_chosen" for key in _RULE_KEYS[kind]} if kind == "data_bars" else set()
+            if set(rule) - set(_RULE_KEYS[kind]) - {"style"} - flags:
                 return f"The {kind} conditional format must be an object with {' and '.join(_RULE_KEYS[kind])}."
-            if any(not is_hex_color(rule.get(key)) for key in rule if key != "style"):
+            if any(type(rule[key]) is not bool for key in rule if key in flags):
+                return "A data bar colour choice must be true or false."
+            if any(not is_hex_color(rule.get(key)) for key in rule if key != "style" and key not in flags):
                 return "Conditional format colors must use #RRGGBB hex values."
     return None
 
@@ -277,12 +280,12 @@ def cell_formats(
                 if number >= 0:
                     cell["bar_start"], cell["bar_end"] = axis, position
                     cell["bar_color"] = str(bars.get("positive_color", defaults["positive_color"]))
-                    default_bar = defaults["positive_color"]
+                    default_bar, chosen = defaults["positive_color"], bars.get("positive_color_chosen") is True
                 else:
                     cell["bar_start"], cell["bar_end"] = position, axis
                     cell["bar_color"] = str(bars.get("negative_color", defaults["negative_color"]))
-                    default_bar = defaults["negative_color"]
-                if cell["bar_color"].lower() == default_bar.lower():  # only the default colour is adjusted, never the user's
+                    default_bar, chosen = defaults["negative_color"], bars.get("negative_color_chosen") is True
+                if not chosen and cell["bar_color"].lower() == default_bar.lower():  # OI-066: never a colour the user chose
                     cell["bar_color"] = visible_bar_color(cell["bar_color"], cell.get("background", CELL_WHITE))
         if "background" in cell and "font" not in cell and "font" not in rules:
             text_color = readable_text_color(cell["background"])  # UX7.5: the default text reads on the cell colour

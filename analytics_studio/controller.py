@@ -8594,6 +8594,8 @@ class StudioController(QObject):
                 return
             rule = rules.setdefault(kind, default_rule(kind))
             rule[part] = str(value)
+            if kind == "data_bars":
+                rule[part + "_chosen"] = True  # OI-066: a chosen colour is kept as chosen, the default may be darkened
         if not rules:
             formats.pop(field, None)
         if formats == (visual.get("conditional_formats") or {}):
