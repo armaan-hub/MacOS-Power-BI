@@ -2035,9 +2035,9 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.New]; onActivated: mainWindow.runCommand("project.new") }
     Shortcut { sequences: [StandardKey.Open]; onActivated: mainWindow.runCommand("project.open") }
     Shortcut { sequences: [StandardKey.Save]; onActivated: mainWindow.runCommand("project.save") }
-    Shortcut { sequences: [StandardKey.Copy]; onActivated: mainWindow.runCommand("format.copy") }
-    Shortcut { sequences: [StandardKey.Paste]; onActivated: mainWindow.runCommand("format.paste") }
-    Shortcut { sequences: [StandardKey.Cut]; onActivated: mainWindow.runCommand("format.cut") }
+    Shortcut { sequences: [StandardKey.Copy]; enabled: !mainWindow.textFieldFocused; onActivated: mainWindow.runCommand("format.copy") }  // UX16.1: a text editor keeps its own copy
+    Shortcut { sequences: [StandardKey.Paste]; enabled: !mainWindow.textFieldFocused; onActivated: mainWindow.runCommand("format.paste") }  // UX16.1: a text editor keeps its own paste
+    Shortcut { sequences: [StandardKey.Cut]; enabled: !mainWindow.textFieldFocused; onActivated: mainWindow.runCommand("format.cut") }  // UX16.1: a text editor keeps its own cut
     Shortcut { sequences: [StandardKey.SaveAs]; onActivated: mainWindow.runCommand("project.saveAs") }
     Shortcut { objectName: "quitShortcut"; readonly property var keys: [StandardKey.Quit]; sequences: keys; onActivated: studioController.executeCommand("quit") }
 
