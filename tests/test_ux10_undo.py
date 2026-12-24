@@ -421,6 +421,41 @@ def _steps(controller) -> tuple:
     return _state(controller)[1:]
 
 
+# OI-165: the keys a no-op may write into the saved report because the shown default is now stored. Every other difference fails.
+NEW_DEFAULT_KEYS = {
+    "background_color", "background_transparency", "border_color", "border_radius", "color", "data_label_color", "legend_position",
+    "show_background", "show_border", "show_gridlines", "show_x_axis", "show_x_title", "show_y_axis", "show_y_title", "slicerSearch",
+    "slicerSelectAll", "slicerSelection", "table_totals", "title_align", "title_color", "title_font_size", "tooltip_type",
+}
+
+
+def _saved_report(controller) -> dict:
+    """The whole report as the project FILE holds it (picks and the active page are no undo step)."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "noop.npa"
+        assert controller._save_to(path), controller.statusMessage
+        report = json.loads(path.read_text(encoding="utf-8"))["report"]
+    report.pop("active_page_id", None)
+    report.pop("chart_types", None)
+    for page in report["pages"]:
+        for visual in page.get("visuals", []):
+            for key in PICKS:
+                visual.pop(key, None)
+    return report
+
+
+def _differences(before, after, at: str = "report") -> list[str]:
+    if isinstance(before, dict) and isinstance(after, dict):
+        found = [f"{at}.{key} is gone" for key in before.keys() - after.keys()]
+        found += [f"{at}.{key} is new: {after[key]!r}" for key in after.keys() - before.keys() if key not in NEW_DEFAULT_KEYS]
+        return found + [d for key in before.keys() & after.keys() for d in _differences(before[key], after[key], f"{at}.{key}")]
+    if isinstance(before, list) and isinstance(after, list) and len(before) == len(after):
+        return [d for i, (a, b) in enumerate(zip(before, after)) for d in _differences(a, b, f"{at}[{i}]")]
+    if isinstance(before, str) and isinstance(after, str) and before.startswith("#") and before.lower() == after.lower():
+        return []  # the same colour: a re-typed hex value keeps its letters as typed
+    return [] if before == after else [f"{at}: {before!r} -> {after!r}"]
+
+
 def _with_redo(controller) -> None:
     controller.move_visual(_id(controller, "total"), 400, 320)
     _tick()
@@ -441,17 +476,19 @@ def test_setting_the_shown_value_again_is_no_step_and_keeps_redo(tmp_path: Path)
             for key, value in pairs:
                 if key.startswith("cf_") or key == "actionTarget" or (key == "tooltip_page" and not value):
                     continue
-                before = _steps(controller)
+                before, saved = _steps(controller), _saved_report(controller)
                 controller.set_visual_property(key, value)
                 _tick()
                 assert _steps(controller) == before, f"{title}: {key}={value!r}: {controller.statusMessage}"
+                assert _differences(saved, _saved_report(controller)) == [], f"{title}: {key}={value!r}"
     _select(controller, "by product")
     for key, value in (("show_title", True), ("title_font_size", 14), ("background_color", "#FFFFFF"),
                        ("background_color", "#ffffff")):
-        before = _steps(controller)
+        before, saved = _steps(controller), _saved_report(controller)
         controller.set_visual_property(key, value)
         _tick()
         assert _steps(controller) == before, key
+        assert _differences(saved, _saved_report(controller)) == [], key
     controller.add_page()
     _tick()
     assert controller.undo()
@@ -466,10 +503,11 @@ def test_setting_the_shown_value_again_is_no_step_and_keeps_redo(tmp_path: Path)
         "same type": lambda: controller.set_visual_type("by product", _visual(controller, "by product")["type"]),
         "clear no filters": lambda: controller.clear_filters(),
     }.items():
-        before = _state(controller)
+        before, saved = _state(controller), _saved_report(controller)
         act()
         _tick()
         assert _state(controller) == before, f"{name}: {controller.statusMessage}"
+        assert _differences(saved, _saved_report(controller)) == [], name
 
 
 def test_focusing_the_format_boxes_in_and_out_is_no_step(tmp_path: Path) -> None:
@@ -487,18 +525,44 @@ def test_focusing_the_format_boxes_in_and_out_is_no_step(tmp_path: Path) -> None
             names = [i.objectName() for i in ux6._items(win.window.contentItem())
                      if i.objectName().startswith("visualProperty_") and i.isVisible()]
             for name in names:
-                before = _steps(controller)
+                before, saved = _steps(controller), _saved_report(controller)
                 win.find(name).forceActiveFocus()
                 win.settle(0.05)
                 assert win.find(name).property("activeFocus"), name
                 win.window.contentItem().forceActiveFocus()
                 win.settle(0.15)
                 assert _steps(controller) == before, f"focus in and out of {name} made a step"
+                assert _differences(saved, _saved_report(controller)) == [], name
                 boxes_seen.add(name)
         assert len(boxes_seen) >= 10, boxes_seen
         assert controller.canRedo and not controller.canUndo
     finally:
         win.close()
+
+
+def test_a_no_op_then_undo_then_redo_and_a_pending_change_then_a_no_op(tmp_path: Path) -> None:
+    controller = _report_controller(tmp_path)
+    controller._reset_report_history()
+    start = _saved_report(controller)
+    _select(controller, "by product")
+    controller.set_visual_property("title_font_size", 18)
+    _tick()
+    changed = _saved_report(controller)
+    assert changed != start
+    controller.set_visual_property("title_font_size", 18)  # the no-op
+    _tick()
+    assert len(controller._history.undo_steps) == 1
+    assert controller.undo()
+    assert _differences(start, _saved_report(controller)) == []
+    assert controller.redo()
+    assert _differences(changed, _saved_report(controller)) == []
+
+    controller.set_visual_property("title_font_size", 20)  # pending: the event loop has not seen it
+    controller.set_visual_property("title_font_size", 20)  # the no-op
+    _tick()
+    assert len(controller._history.undo_steps) == 2
+    assert controller.undo()
+    assert _differences(changed, _saved_report(controller)) == []
 
 
 # ---- round 2: a visual that comes back has its pick ----
