@@ -1686,3 +1686,6 @@ Next: UX14.6; OI-273 first, before the chapter gate.
 ## 13.306 UX14.6 chapter close of UX14 (2026-12-24, iteration 614)
 Full gate FAILED on 3 light journey pictures (OI-277..279); frozen app journeys 94/94; .dmg built.
 OPEN 66 -> 51, target 30 missed (by fixes alone 55); FIXED 28; next: Team-Planner.
+
+## 13.308 UX15.1 audit and checks that did not check (2026-12-24, iteration 615)
+Merged, task check fast: OPEN 51 -> 40 (FIXED 15, test/tool; opened 4; app fixes 0). Audit in briefs/UX15_1_audit.md; load-time change was the timer; app defect OI-288 open.
