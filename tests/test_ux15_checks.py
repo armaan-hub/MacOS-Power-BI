@@ -541,3 +541,38 @@ def test_the_chart_click_row_follows_the_reported_mark(monkeypatch, marks: str, 
     chart_sweep.ui_click_selects(app_, SimpleNamespace(file_id="f", type_id="pie"), report, "chartCard_c", common)
     assert rows == [status]
     assert app_.clicked == ([] if mark is None else [mark] * (2 if status == "PASS" else 1))
+
+
+@pytest.mark.parametrize("shape", ["legend", "panels"])
+def test_the_noted_size_of_a_sloped_line_piece_is_its_drawn_size(shape: str) -> None:
+    """OI-214 (c): values 4, 7, 2 give two pieces whose heights are as 3 to 5, one x step wide."""
+    from PySide6.QtCore import QUrl
+    from PySide6.QtQuick import QQuickView
+    from PySide6.QtTest import QTest
+
+    from tests.test_ux12_marks import point
+
+    app()
+    view = QQuickView()
+    view.setSource(QUrl.fromLocalFile(str(QML / "ChartCard.qml")))
+    card = view.rootObject()
+    card.setProperty("width", 640)
+    card.setProperty("height", 400)
+    card.setProperty("chartType", "line")
+    if shape == "legend":
+        card.setProperty("series", [{"label": label, "value": v, "segments": [point("x", v)]} for label, v in zip("ABC", (4, 7, 2))])
+    else:
+        card.setProperty("series", FLAT)
+        card.setProperty("panels", [{"label": "one", "series": FLAT}, {"label": "two", "series": FLAT}])
+    view.show()
+    QTest.qWait(400)
+    try:
+        sizes = card.property("lineSizes")
+        sizes = sizes.toVariant() if hasattr(sizes, "toVariant") else sizes
+        assert len(sizes) >= 2, sizes
+        (w0, h0), (w1, h1) = sizes[0], sizes[1]
+        print(f"[measured] {shape} line pieces {sizes[:2]}")
+        assert h0 > 5 and h1 / h0 == pytest.approx(5 / 3, rel=0.02) and w0 == pytest.approx(w1)
+    finally:
+        view.close()
+        view.deleteLater()

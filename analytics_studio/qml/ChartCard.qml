@@ -631,12 +631,16 @@ Rectangle {
     property var lastPieLegendRects: []  // UX5.6: {text, right, canvas} of each pie legend name drawn (read by tests)
     property var lastLineMarkerCount: -1  // UX5.6: markers drawn in the last line paint (read by tests)
     property int lastMarkCount: 0  // UX12.1: data marks (bar, band, slice, tile, point, line piece) of the last paint (tests)
+    property var lineSizes: []
     function noteMark(w, h) { if (Math.abs(w) > 0 && Math.abs(h) > 0) root.lastMarkCount += 1 }
     // OI-214: a marker or a line piece is a mark at the size it is drawn; nothing is drawn at a point that is not a number
     function noteDot(x, y, radius) { if (isFinite(x) && isFinite(y)) root.noteMark(2 * radius, 2 * radius) }
     function noteLine(x0, y0, x1, y1, width) {
         const dx = x1 - x0, dy = y1 - y0
-        if (isFinite(dx) && isFinite(dy) && (dx !== 0 || dy !== 0)) root.noteMark(Math.max(Math.abs(dx), width), Math.max(Math.abs(dy), width))
+        if (!isFinite(dx) || !isFinite(dy) || (dx === 0 && dy === 0)) return
+        const w = Math.max(Math.abs(dx), width), h = Math.max(Math.abs(dy), width)
+        root.lineSizes.push([w, h])  // OI-214: the drawn size of each line piece of the last paint (tests)
+        root.noteMark(w, h)
     }
     function noteBand(top, bottom, baseY) {  // an area: one mark when it has width and some height
         let height = 0
@@ -1148,6 +1152,7 @@ Rectangle {
                 ctx.lineWidth = 2
                 ctx.beginPath()
                 let open = false
+                let previousY = 0
                 for (let i = 0; i < values.length; ++i) {
                     const segment = (values[i].segments || [])[j]
                     if (segment.empty) {
@@ -1156,7 +1161,8 @@ Rectangle {
                     }
                     const y = padTop + plotH - plotH * (zeroFrac + (Number(segment.value) || 0) / maxValue)
                     if (open) ctx.lineTo(xs[i], y); else ctx.moveTo(xs[i], y)
-                    if (open) root.noteLine(xs[i - 1], y, xs[i], y, ctx.lineWidth)
+                    if (open) root.noteLine(xs[i - 1], previousY, xs[i], y, ctx.lineWidth)
+                    previousY = y
                     open = true
                 }
                 ctx.stroke()
@@ -2650,6 +2656,7 @@ Rectangle {
                 root.lastDrawnTickRects = []
                 root.lastLineMarkerCount = 0
                 root.lastMarkCount = 0
+                root.lineSizes = []
                 root.lastSecondaryTicks = []  // UX7.4
                 root.lastTreemapGroups = []
                 root.lastTreemapLabels = []
@@ -4009,11 +4016,13 @@ Rectangle {
                     ctx.strokeStyle = hasHighlights ? "#b8c2cc" : color
                     ctx.lineWidth = 2
                     ctx.beginPath()
+                    let previousY = 0
                     for (let i = 0; i < values.length; ++i) {
                         const x = padLeft + plotW * (i + 0.5) / values.length
                         const y = padTop + plotH - plotH * (zeroFrac + (Number(values[i].value) || 0) / maxValue)
                         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
-                        if (i > 0) root.noteLine(x - plotW / values.length, y, x, y, ctx.lineWidth)
+                        if (i > 0) root.noteLine(x - plotW / values.length, previousY, x, y, ctx.lineWidth)
+                        previousY = y
                     }
                     ctx.stroke()
                     ctx.fillStyle = hasHighlights ? "#b8c2cc" : color
