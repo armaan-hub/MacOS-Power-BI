@@ -236,12 +236,13 @@ def _broken_boxes(win) -> tuple[int, list[str]]:
     return total, broken
 
 
-def test_every_slicer_box_is_drawn_whole(tmp_path):
+@pytest.mark.parametrize("select_all", [True, False])
+def test_every_slicer_box_is_drawn_whole(tmp_path, select_all):
     controller = ux85._controller(tmp_path)
     for index, x in enumerate((8, 263, 525, 791, 1043)):
         _add(controller, "slicer", f"s{index}", x, 20 + index * 3, 190, 300, ("Fields", "Region"))
     for visual in controller._active_page()["visuals"]:
-        visual["slicerSelectAll"] = True
+        visual["slicerSelectAll"] = select_all
     controller.selectVisual("")
     win = _Win(controller)
     try:
