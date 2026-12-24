@@ -5,8 +5,8 @@
 **New defects found at UX6.9 (all OPEN, low):** NEW-UX6-4: the SQLite Navigator note still says "Connects read-only to one table or view" with several ticked, and the status after Load says "Loaded rv.sqlite · 2 rows" for two tables. NEW-UX6-5: in the Expand dialog "(Select All Columns)" stays checked while a field is unticked, and checked boxes show a solid square without a tick.
 
 Source: `tools/transfer_sweep.py` (real controller, real Navigator and Power Query editor, plus a UI pass through the Studio Driver in dark and light).
-Before (fix37 code, branch point of `ux3-1-transfer`): `/Users/armaan/pbi_scratch/ux3_shots/ux3_1_sweep_before/` (report.md, report.json, PNGs).
-After (this branch): `/Users/armaan/pbi_scratch/ux3_shots/ux3_1_sweep_after/`.
+Before (fix37 code, branch point of `ux3-1-transfer`): `<scratch>/ux3_shots/ux3_1_sweep_before/` (report.md, report.json, PNGs).
+After (this branch): `<scratch>/ux3_shots/ux3_1_sweep_after/`.
 
 "What Power BI does" is **from docs / the user's own Power BI screens / saved measured answers, not measured in this task** (the Power BI answer check on the VM is parked).
 Where a saved measured answer exists it is named. Root-cause lines are fix37 lines (the code before the fixes) with the commit that fixed them.
@@ -48,21 +48,21 @@ Rows that PASS and are worth keeping in the sweep: c03 (BOM and blank trailing l
 
 ## Sweep counts
 Before (fix37 code): PASS 88, GAP 21, CRASH 0. After (round 2, duplicate names back to fix37): PASS 100, GAP 9, CRASH 0. Remaining GAP rows: DT-004 (3 rows), DT-008, DT-009, DT-002 (2 rows), DT-006 (2 rows: load `Name_2` against the editor's Promoted Headers `Name.1`, unmeasured).
-After UX3.2 (DT-002 fixed, DT-004 parked; `/Users/armaan/pbi_scratch/ux3_shots/ux3_2_sweep_after3`): PASS 106, GAP 7, CRASH 0. GAP rows: DT-004 (3 rows, c01), DT-008 (c04), DT-009 (c07), DT-006 (2 rows, c14). The 2 c12 delete-Promoted-Headers `__apply` rows now expect the DT-002 behaviour (Close & Apply refuses, names "Changed Type", the model table is unchanged; from docs, not measured) and pass, as do the new `__apply_after_fix` rows (after the errored step is deleted the table follows, Column1..).
-Journeys j01 and j02 re-run after the changes (`/Users/armaan/pbi_scratch/ux3_shots/ux3_1_after`): j01 dark and light PASS, j02 dark PASS; j02 light has no baseline (pre-existing, not in the gate); nothing re-accepted.
+After UX3.2 (DT-002 fixed, DT-004 parked; `<scratch>/ux3_shots/ux3_2_sweep_after3`): PASS 106, GAP 7, CRASH 0. GAP rows: DT-004 (3 rows, c01), DT-008 (c04), DT-009 (c07), DT-006 (2 rows, c14). The 2 c12 delete-Promoted-Headers `__apply` rows now expect the DT-002 behaviour (Close & Apply refuses, names "Changed Type", the model table is unchanged; from docs, not measured) and pass, as do the new `__apply_after_fix` rows (after the errored step is deleted the table follows, Column1..).
+Journeys j01 and j02 re-run after the changes (`<scratch>/ux3_shots/ux3_1_after`): j01 dark and light PASS, j02 dark PASS; j02 light has no baseline (pre-existing, not in the gate); nothing re-accepted.
 
-After UX3.8 (`/Users/armaan/pbi_scratch/ux3_shots/ux3_8_sweep`): PASS 106, GAP 7, CRASH 0 (unchanged since UX3.2). The 7 GAP rows are DT-004 (3), DT-006 (2), DT-008 (1), DT-009 (1). Transfer gaps: 5 FIXED (001, 002, 003, 005, 007), 5 OPEN (004, 006, 008, 009, 010).
+After UX3.8 (`<scratch>/ux3_shots/ux3_8_sweep`): PASS 106, GAP 7, CRASH 0 (unchanged since UX3.2). The 7 GAP rows are DT-004 (3), DT-006 (2), DT-008 (1), DT-009 (1). Transfer gaps: 5 FIXED (001, 002, 003, 005, 007), 5 OPEN (004, 006, 008, 009, 010).
 
 ## UX4.2 sweep round 2 (c16..c35: other sources, refresh, edits after Load, merge, append)
-`tools/transfer_sweep.py` now has 35 cases. Before (UX4.1 code, new cases added): `/Users/armaan/pbi_scratch/ux4_shots/ux4_2_sweep_before`: PASS 157, GAP 15, CRASH 0 (all 15 GAP rows are new cases). After (this branch): `/Users/armaan/pbi_scratch/ux4_shots/ux4_2_sweep_after`: PASS 172, GAP 11, CRASH 0 (the 8 extra PASS rows are the new UI rows for c33 and c34, dark and light). Fixed: DT-013 (c33, 2 rows), DT-014 (c30), DT-015 (c34). OPEN: DT-011 (c16, 2 rows), DT-012 (c17, 2 rows), DT-016 (c20), DT-017 (c31, 2 rows), DT-018 (c25, 2 rows), DT-019 (c21), DT-020 (c18). Screens of the fixes (dark and light): `/Users/armaan/pbi_scratch/ux4_shots/ux4_2_fixed` (c33, c34 Navigator, Transform Data, loaded; c30 Append dialog).
+`tools/transfer_sweep.py` now has 35 cases. Before (UX4.1 code, new cases added): `<scratch>/ux4_shots/ux4_2_sweep_before`: PASS 157, GAP 15, CRASH 0 (all 15 GAP rows are new cases). After (this branch): `<scratch>/ux4_shots/ux4_2_sweep_after`: PASS 172, GAP 11, CRASH 0 (the 8 extra PASS rows are the new UI rows for c33 and c34, dark and light). Fixed: DT-013 (c33, 2 rows), DT-014 (c30), DT-015 (c34). OPEN: DT-011 (c16, 2 rows), DT-012 (c17, 2 rows), DT-016 (c20), DT-017 (c31, 2 rows), DT-018 (c25, 2 rows), DT-019 (c21), DT-020 (c18). Screens of the fixes (dark and light): `<scratch>/ux4_shots/ux4_2_fixed` (c33, c34 Navigator, Transform Data, loaded; c30 Append dialog).
 Transfer gaps after UX4.2: 11 FIXED (001 to 008 and 013 to 015), 7 OPEN (011, 012, 016, 017, 018, 019, 020), 2 KEPT (009, 010).
 
 ## UX4.8 close-out (2026-12-19)
-Sweep after UX4 (`/Users/armaan/pbi_scratch/ux4_shots/ux4_8_sweep`, 35 cases): PASS 172, GAP 11, CRASH 0. The 11 GAP rows map one-to-one onto the 7 OPEN items (c16 and c17 DT-011/012, c18 DT-020, c20 DT-016, c21 DT-019, c25 DT-018, c31 DT-017).
+Sweep after UX4 (`<scratch>/ux4_shots/ux4_8_sweep`, 35 cases): PASS 172, GAP 11, CRASH 0. The 11 GAP rows map one-to-one onto the 7 OPEN items (c16 and c17 DT-011/012, c18 DT-020, c20 DT-016, c21 DT-019, c25 DT-018, c31 DT-017).
 Transfer gaps after UX4: 11 FIXED (001 to 008 and 013 to 015), 7 OPEN (011, 012, 016, 017, 018, 019, 020), 2 KEPT (009, 010). Statuses unchanged from UX4.2; the sweep agrees.
 
 ## UX6.4 transfer leftovers (2026-12-20)
-Sweep after UX6.4 (`/Users/armaan/pbi_scratch/ux6_shots/ux6_4_after`, 35 cases): PASS 190, GAP 0, CRASH 0 (before, UX4.8: PASS 172, GAP 11, CRASH 0). The 11 GAP rows are gone: c20 (DT-016), c31 (DT-017), c25 (DT-018, 2 rows), c21 (DT-019), c18 (DT-020); the other new PASS rows are the c20 / c31 checks that now run.
+Sweep after UX6.4 (`<scratch>/ux6_shots/ux6_4_after`, 35 cases): PASS 190, GAP 0, CRASH 0 (before, UX4.8: PASS 172, GAP 11, CRASH 0). The 11 GAP rows are gone: c20 (DT-016), c31 (DT-017), c25 (DT-018, 2 rows), c21 (DT-019), c18 (DT-020); the other new PASS rows are the c20 / c31 checks that now run.
 Fixed: DT-016, DT-017 (79f8ffc4), DT-018 (12d1c593), DT-019, DT-020 (e98f83da); one gate fix after the first sweep (e55fb79b: a multi-item Transform Data import reads the other worksheets like the previewed one, raw rows and import steps, also when the previewed item is a Table). All of DT-016 to DT-020 are now FIXED here; DT-011 and DT-012 are closed in the plan log (section 13.235, UX6.3); KEPT: DT-009, DT-010.
 Decisions: a remote `http://` address stays refused; DT-020 uses a source-record key `import_steps` (new imports only, no project version bump; an older build ignores it); DT-018 compares the refreshed file with the raw columns of the last good load (rules-2 imports only).
 Not measured against Power BI Desktop (the answer check on the VM is parked): every rule above is "from docs, not measured".

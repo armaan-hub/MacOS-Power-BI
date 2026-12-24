@@ -995,14 +995,20 @@ def case_c20(h: Harness, r: Report, files: dict) -> None:
             "the Navigator lists both tables (customers, orders) as a tree with check boxes")
     r.check("tick_both_tables", len(tables(c)) == 2, f"{len(tables(c))} table(s) loaded: {sorted(tables(c))}; tick boxes in the Navigator: {seen.get('nav_multi_checkbox')}",
             "tick both tables and Load: two tables in the model")
+    counts = {name: len(t["rows"]) for name, t in tables(c).items()}
+    r.check("row_counts", counts == {"customers": 5, "orders": 8}, f"{counts}", "customers 5 rows, orders 8 rows (the synthetic file)")
 
 
 def case_c21(h: Harness, r: Report, files: dict) -> None:
     import functools
     import http.server
     import threading
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QDialog
 
     from analytics_studio.web_import import WebImportError, validate_web_url
+    from analytics_studio.web_import_dialog import WebImportDialog
 
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(files["c21"].parent))
     handler.log_message = lambda *a, **k: None  # type: ignore[attr-defined]
@@ -1017,6 +1023,27 @@ def case_c21(h: Harness, r: Report, files: dict) -> None:
             message = str(exc)
         r.check("http_url_accepted", message == "accepted", message,
                 "Web.Contents / From Web accepts an http:// URL (anonymous GET) and reads the CSV")
+        seen: dict[str, Any] = {}
+
+        def fake_exec(dialog) -> int:  # the real From Web dialog: type the address, Connect, Load
+            dialog.url_edit.setText(url)
+            dialog.connect_button.click()
+            deadline = time.monotonic() + 30
+            while not dialog.import_button.isEnabled() and time.monotonic() < deadline:
+                h.qt.processEvents()
+                time.sleep(0.005)
+            dialog.import_button.click()
+            seen["result"] = dialog.result()
+            return int(dialog.result() or QDialog.DialogCode.Rejected)
+
+        c = h.controller()
+        with patch.object(WebImportDialog, "exec", new=fake_exec):
+            c._import_web_dialog()
+        h.spin()
+        want = [line.split(",") for line in files["c21"].read_text(encoding="utf-8").splitlines()]
+        t = next(iter(tables(c).values()), {"headers": [], "rows": []})
+        got = [list(t["headers"])] + [[str(row.get(name)) for name in t["headers"]] for row in t["rows"]]
+        r.check("cells_over_http", got == want, f"{got}", f"the header and 5 rows of the served CSV: {want}")
     finally:
         server.shutdown()
 
