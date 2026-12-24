@@ -2,6 +2,7 @@ import QtQuick 6.5
 import QtQuick.Controls 6.5
 import QtQuick.Layouts 6.5
 import QtQuick.Dialogs 6.5
+import QtQml 6.5
 
 ApplicationWindow {
     id: mainWindow
@@ -1432,6 +1433,7 @@ ApplicationWindow {
 
     // UX16.1 (OI-288): a canvas text box writes its text when its editing ends; a command that saves or changes
     // the report first asks the box that still has the focus to write what it holds.
+    property var currentRibbonFlick: null  // OI-298: the scrolling row of the ribbon tab that is shown
     property string pendingTextBoxFocusId: ""
     property int pendingTextBoxCursor: 0
     // The edit is held here (box id -> live text), not read from the focused item: the box may have lost the focus,
@@ -2241,6 +2243,7 @@ ApplicationWindow {
             border.color: "#d4d8dc"
             clip: true
             StackLayout {
+                id: ribbonStack
                 anchors.fill: parent
                 anchors.leftMargin: 5
                 anchors.rightMargin: 5
@@ -2257,11 +2260,27 @@ ApplicationWindow {
                         contentHeight: height
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                        // OI-298: the commands of the groups cut off at the right edge stay reachable from the overflow button
+                        readonly property bool overflowing: contentWidth > width + 1
+                        property bool isCurrentTab: StackLayout.isCurrentItem
+                        onIsCurrentTabChanged: if (isCurrentTab) mainWindow.currentRibbonFlick = this
+                        Component.onCompleted: if (isCurrentTab) mainWindow.currentRibbonFlick = this
+                        function hiddenActions() {
+                            const out = []
+                            for (let i = 0; i < groupRepeater.count; ++i) {
+                                const group = groupRepeater.itemAt(i)
+                                if (group && group.x + group.width > contentX + width + 1)
+                                    for (const action of (group.commands || []))
+                                        out.push(action)
+                            }
+                            return out
+                        }
                         RowLayout {
                             id: ribbonRow
                             height: parent.height
                             spacing: 0
                             Repeater {
+                                id: groupRepeater
                                 model: mainWindow.groupsForRibbonTab(tabDefinition, tabName)
                                 delegate: RibbonGroup {
                                     required property var modelData
@@ -2275,6 +2294,41 @@ ApplicationWindow {
                             }
                         }
                     }
+                }
+            }
+            ToolButton {
+                id: ribbonOverflowButton
+                objectName: "ribbonOverflowButton"
+                visible: mainWindow.currentRibbonFlick !== null && mainWindow.currentRibbonFlick.overflowing
+                text: "\u2026"
+                z: 10
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.topMargin: 4
+                width: 28
+                height: 26
+                ToolTip.visible: hovered
+                ToolTip.text: "More commands"
+                onClicked: {
+                    ribbonOverflowMenu.hidden = mainWindow.currentRibbonFlick.hiddenActions()
+                    ribbonOverflowMenu.popup(ribbonOverflowButton, 0, height)
+                }
+            }
+            Menu {
+                id: ribbonOverflowMenu
+                objectName: "ribbonOverflowMenu"
+                property var hidden: []
+                Instantiator {
+                    model: ribbonOverflowMenu.hidden
+                    delegate: MenuItem {
+                        required property var modelData
+                        objectName: "ribbonOverflow_" + String(modelData.commandId || "")
+                        text: String(modelData.label || "")
+                        enabled: modelData.available === false ? false : mainWindow.commandAvailable(String(modelData.commandId || ""))
+                        onTriggered: mainWindow.handleRibbonAction(String(modelData.commandId || ""), ribbonOverflowButton)
+                    }
+                    onObjectAdded: function(index, object) { ribbonOverflowMenu.insertItem(index, object) }
+                    onObjectRemoved: function(index, object) { ribbonOverflowMenu.removeItem(object) }
                 }
             }
         }

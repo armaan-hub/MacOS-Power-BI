@@ -117,3 +117,43 @@ def test_oi294_a_visual_pasted_from_the_bottom_right_corner_is_offset_inside_the
         _shot(win, "oi294_paste_from_corner")
     finally:
         win.close()
+
+
+def _column_tools_case():
+    import test_ux192_column_tools as tools
+
+    case = tools.ColumnToolsRibbonTests("test_no_column_selected_has_no_column_tools_tab")
+    case.setUpClass()
+    case.setUp()
+    return case
+
+
+def _click_scene(case, item) -> None:
+    from PySide6.QtCore import QPointF
+
+    point = item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint()
+    QTest.mouseClick(case.window, Qt.MouseButton.LeftButton, NONE, point)
+    case.process()
+
+
+def test_oi298_at_1100_px_the_column_tools_ribbon_reaches_new_column_and_manage_relationships() -> None:
+    case = _column_tools_case()
+    try:
+        case.select_column_header(2)
+        case.window.resize(1100, 900)
+        case.process()
+        button = case.child("ribbonOverflowButton")
+        assert button is not None and button.isVisible(), "no overflow button at 1100 px"
+        _click_scene(case, button)
+        entries = {name: case.child(name) for name in ("ribbonOverflow_model.manageRelationships", "ribbonOverflow_model.newCalculatedColumn")}
+        assert all(item is not None and item.isVisible() for item in entries.values()), entries
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+        assert case.window.grabWindow().save(str(PNG_DIR / "oi298_overflow_1100.png"))
+        assert not case.controller.formulaBar.active
+        _click_scene(case, entries["ribbonOverflow_model.newCalculatedColumn"])
+        assert case.controller.formulaBar.active and case.controller.formulaBar.mode == "column"
+        case.window.resize(1600, 900)  # wide enough: nothing is cut, no overflow button
+        case.process()
+        assert not case.child("ribbonOverflowButton").isVisible()
+    finally:
+        case.tearDown()
