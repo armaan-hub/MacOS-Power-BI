@@ -1,0 +1,125 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 100,
+  "project_id": "e3724d65-6b93-49a5-9076-970af23f38eb",
+  "name": "ux143_panes_project",
+  "created_at": "2026-12-23T23:56:08Z",
+  "modified_at": "2026-12-23T23:56:08Z",
+  "active_view": "Report",
+  "active_source_id": "2dd2f339-5b54-4967-b00c-a809c14976ea",
+  "data_sources": [
+    {
+      "id": "2dd2f339-5b54-4967-b00c-a809c14976ea",
+      "name": "sales.csv",
+      "kind": "csv",
+      "path": "/private/var/folders/s2/9xdl2vd14nj2jlfypqbkz4th0000gn/T/tmpobdg6an8/sales.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": []
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "50ec1115-cb7a-4c43-ae4e-29560346cd76",
+        "name": "Overview",
+        "visuals": [
+          {
+            "id": "e42b34d4-e62f-4c12-9013-92b08636a72c",
+            "type": "table",
+            "title": "bars",
+            "x": 20,
+            "y": 20,
+            "width": 360,
+            "height": 240,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Fields": [
+                "Region",
+                "Amount"
+              ]
+            },
+            "table_id": "2dd2f339-5b54-4967-b00c-a809c14976ea",
+            "conditional_formats": {
+              "Amount": {
+                "data_bars": {
+                  "positive_color": "#118DFF",
+                  "negative_color": "#D64550"
+                }
+              }
+            }
+          },
+          {
+            "id": "544a7ffe-aa84-481e-9a9a-5a8c02e2bf53",
+            "type": "button",
+            "title": "Button 2",
+            "x": 380,
+            "y": 20,
+            "width": 100,
+            "height": 35,
+            "show_data_labels": false,
+            "show_legend": false,
+            "actionType": "bookmark",
+            "text": "Bookmark",
+            "actionTargetId": "f6d4fe3b-68a1-4ecb-be11-b767a512312b",
+            "actionTargetName": "View"
+          }
+        ],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "50ec1115-cb7a-4c43-ae4e-29560346cd76",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    },
+    "bookmarks": [
+      {
+        "id": "f6d4fe3b-68a1-4ecb-be11-b767a512312b",
+        "name": "View",
+        "page_id": "50ec1115-cb7a-4c43-ae4e-29560346cd76",
+        "visuals": [
+          "e42b34d4-e62f-4c12-9013-92b08636a72c"
+        ],
+        "hidden": [],
+        "cross_filters": {},
+        "slicer_ranges": {},
+        "page_filters": [],
+        "report_filters": [],
+        "visual_filters": []
+      }
+    ]
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "2dd2f339-5b54-4967-b00c-a809c14976ea",
+        "name": "sales",
+        "source_id": "2dd2f339-5b54-4967-b00c-a809c14976ea",
+        "column_types": {
+          "Region": "text",
+          "Amount": "whole_number"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}
