@@ -94,3 +94,26 @@ def test_oi318_changing_the_to_table_drops_the_old_to_column(tmp_path: Path) -> 
         assert dialog.grab().save(str(PNG_DIR / "oi318_to_table_changed.png"))
     finally:
         dialog.close()
+
+
+def test_oi294_a_visual_pasted_from_the_bottom_right_corner_is_offset_inside_the_page(tmp_path: Path) -> None:
+    controller = ux85._controller(tmp_path)
+    page_w, page_h = controller._canvas_size(controller._active_page())
+    controller.add_visual("card", "corner", int(page_w - 200), int(page_h - 120), 200, 120)
+    controller.add_visual("card", "inner", 40, 40, 200, 120)
+    win = ux85._Win(controller)
+    try:
+        for source, (ex, ey) in (("corner", (page_w - 220, page_h - 140)), ("inner", (60, 60))):
+            controller.selectVisual(source)
+            controller.copy_selected_visual()
+            controller.paste_visual()
+            win.settle(0.6)
+            pasted = next(v for v in controller._active_page()["visuals"] if v["title"] == f"{source} (2)")
+            original = next(v for v in controller._active_page()["visuals"] if v["title"] == source)
+            # expected: the app's own paste offset of 20, back from the edge where the page cannot take it
+            assert (pasted["x"], pasted["y"]) == (ex, ey), (pasted["x"], pasted["y"], original["x"], original["y"])
+            assert (pasted["x"], pasted["y"]) != (original["x"], original["y"])
+            assert pasted["x"] + pasted["width"] <= page_w and pasted["y"] + pasted["height"] <= page_h
+        _shot(win, "oi294_paste_from_corner")
+    finally:
+        win.close()

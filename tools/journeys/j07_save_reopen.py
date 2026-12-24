@@ -107,7 +107,8 @@ def run(d, ctx) -> None:
         d.click("name=workspaceNavigationButton_Report")
         d.wait("idle")
         card = re.search(r"#(chartCard_[^ ]+ ?[^\"@]*?)\"? @", d.snapshot()["text"])
-        d.click(f"name={card.group(1).strip()}") if card else None
+        # OI-285: the card's title strip (top-left), never its centre: the centre lands on a column and picks it
+        d.click(f"name={card.group(1).strip()}", offset=(12, 8)) if card else None
         d.wait("idle")
         after = ctx.capture()
         share = _diff(before, after)

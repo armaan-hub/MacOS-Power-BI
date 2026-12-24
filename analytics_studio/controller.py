@@ -31307,8 +31307,12 @@ class StudioController(QObject):
         new_visual.pop("slicerPicked", None)
         
         # Offset coordinates by a small amount to make it visible it was pasted
-        new_visual["x"] = new_visual.get("x", 10) + 20
-        new_visual["y"] = new_visual.get("y", 10) + 20
+        # OI-294: at the right or bottom edge the page cannot take the +20, and the paste would land on the original: it goes 20 back
+        page_w, page_h = self._canvas_size(page)
+        for position, size, limit, fallback in (("x", "width", page_w, 300), ("y", "height", page_h, 200)):
+            start = float(new_visual.get(position, 10))
+            room = float(limit) - min(float(limit), float(new_visual.get(size, fallback)))
+            new_visual[position] = start + 20 if start + 20 <= room else start - 20
         
         # Deal with duplicate titles
         base_title = new_visual.get("title", "Visual")
