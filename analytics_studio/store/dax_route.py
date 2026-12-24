@@ -1531,6 +1531,18 @@ def route_filter_context(
     return tuple(out)
 
 
+def _with_column_type(project: Mapping[str, Any], column: str, column_type: str) -> dict[str, Any]:
+    """A copy of the project in which one column of the model table has another type (for one grouped query)."""
+    copy = dict(project)
+    model = dict(copy["model"])
+    tables = [dict(t) if isinstance(t, Mapping) else t for t in model["tables"]]
+    first = next(t for t in tables if isinstance(t, dict))
+    first["column_types"] = {**dict(first.get("column_types", {})), column: column_type}
+    model["tables"] = tables
+    copy["model"] = model
+    return copy
+
+
 def route_top_n(
     project: Mapping[str, Any] | RouteSnapshot, column: str, order_column: str, bottom: bool, count: int, *,
     project_store: Any, filter_context: tuple[str, ...] = (), candidates: Mapping[str, Any] | None = None,
@@ -1541,6 +1553,10 @@ def route_top_n(
     project, candidates = _resolve_inputs(project, candidates)
     model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
     table = str(model_table.get("name", ""))
+    types = dict(model_table.get("column_types", {}))
+    if str(types.get(column)) in ("datetime", "time"):
+        # OI-262: the planner cannot group by these types; their stored cells are text, ranked as the cell texts
+        project = _with_column_type(project, column, "text")
     answer = route_rows(
         project, ((table, column, "raw"),), (("total", f"SUM({_dax_column(table, order_column)})"),),
         project_store=project_store, filter_context=filter_context, candidates=candidates, limit=sys.maxsize,
