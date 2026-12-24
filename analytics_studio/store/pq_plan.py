@@ -145,7 +145,7 @@ DEDUPE_CONVERTED_DECIMAL_TEXT = (
     "Removing duplicates on a converted decimal column is not available for large tables yet."
 )
 NUMERIC_FILTER_CONVERTED_TEXT = (
-    "A number comparison on a converted date, date and time or true/false column is not available for store "
+    "A number comparison on a converted date, date and time or true/false column is not available for large "
     "tables yet; the engine would report an error for it."
 )
 # The start of every error cell text the engine writes ("Error: Cannot convert value 'x' in row 3 of column 'c' to date.").

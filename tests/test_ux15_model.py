@@ -49,3 +49,12 @@ def test_in_memory_matrix_distinct_count_of_numbers(numbers):
     data = memory.visualMatrixData("v")
     want = len({float(v) for v in SCORES if v})  # the matrix count skips blank
     assert data["rows"][0]["values"][-1] == str(want), data
+
+
+# OI-254: every refusal a user reads says "large tables"
+def test_no_refusal_says_store_tables():
+    from analytics_studio.store import pq_plan
+
+    texts = {name: value for name, value in vars(pq_plan).items() if name.endswith("_TEXT") and isinstance(value, str)}
+    assert "large tables" in texts["NUMERIC_FILTER_CONVERTED_TEXT"]
+    assert not [name for name, value in texts.items() if "store table" in value.lower()]
