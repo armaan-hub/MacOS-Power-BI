@@ -224,6 +224,9 @@ def test_a_number_x_axis_with_120000_values_draws_every_point(tmp_path_factory):
     ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],"s",SUMX(VALUES(Facts[Note]),CALCULATE(MAX(Facts[Sales]),ALLSELECTED(Facts[Region])))),[s]),Facts[Quantity]>0)', "53.5"),
     ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],"s",CALCULATE(DISTINCTCOUNT(Facts[Quantity]),ALLSELECTED(Facts[Region]))),[s]),Facts[Sales]>0)', "4"),
     ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Quantity],"s",CALCULATE(MIN(Facts[Sales]),ALLSELECTED(Facts))),[s]),Facts[Region]<>"North")', "-7.5"),
+    ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],"s",SUMX(VALUES(Facts[Note]),SUMX(VALUES(Facts[Region]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Note]))))),[s]),Facts[Region]<>"North",Facts[Note]<>"Late")', '5'),  # ux16_data/ux16_2_probe16_answered.json item 1: two nested iterators
+    ('SUMX(SUMMARIZE(Facts,Facts[Region],"s",SUMX(VALUES(Facts[Region]),SUMX(VALUES(Facts[Note]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Region]))))),[s])', '6'),  # ux16_data/ux16_2_probe16_answered.json item 2: two nested iterators
+    ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],"s",SUMX(VALUES(Facts[Note]),SUMX(VALUES(Facts[Region]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts))))),[s]),Facts[Quantity]>1)', '6'),  # ux16_data/ux16_2_probe16_answered.json item 3: two nested iterators
 ])
 def test_allselected_inside_a_summarize_column(expression, want):
     import parity_check

@@ -271,10 +271,11 @@ class _Shadow:
     """An iterator's filter as ALLSELECTED sees it: the distinct value tuples of the iterated table over the columns it
     came from. Built lazily, because most iterations never meet an ALLSELECTED."""
 
-    __slots__ = ("table", "columns", "_build", "_tuples")
+    __slots__ = ("table", "columns", "_build", "_tuples", "origin")
 
     def __init__(self, table: str, columns: tuple[str, ...], build: Callable[[], frozenset[tuple[Any, ...]]]) -> None:
         self.table, self.columns, self._build, self._tuples = table, columns, build, None
+        self.origin: _Shadow = self  # the shadow a projection was cut from
 
     @property
     def tuples(self) -> frozenset[tuple[Any, ...]]:
@@ -290,10 +291,12 @@ class _Shadow:
         if not keep:
             return None
         parent = self
-        return _Shadow(
+        cut = _Shadow(
             self.table, tuple(self.columns[index] for index in keep),
             lambda: frozenset(tuple(item[index] for index in keep) for item in parent.tuples),
         )
+        cut.origin = self.origin
+        return cut
 
 
 _NEVER_CONSTANT_CALLS = frozenset({
@@ -19370,6 +19373,8 @@ def _evaluate_measures_once(
             ):
                 return False  # a loop over a SUMMARIZE input narrower than the outer-filtered table (FILTER, TOPN)
         inner_layers = [layer for layer in eff_layers if layer.table == table_id and layer not in meta["layers"]]
+        if len([layer for layer in inner_layers if layer.origin not in [held.origin for held in meta["layers"]]]) > 1:
+            return False  # not exactly one iterator inside the added column
         if inner_layers and any(held == table_id and current_filter(table_id, column) not in (None, meta["objects"]) for held, column in eff_touched):
             return False  # a loop beside a filter set inside the added column
         if inner_layers and wanted is not None:
