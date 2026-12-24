@@ -451,6 +451,12 @@ in
                   "Whether a text box offers visual types and what becomes of the typed text; whether a measure name with comma or parentheses is accepted and what Enter does in the name; "
                   "whether Escape reverts the Title text or keeps 'Abc'.",
                   "text box visual types, measure names with comma or parentheses, Escape in the Title field; OPEN_ITEMS OI-313; briefs/UX16_1_findings.md F-typing-2, F-typing-3, F-typing-4."),
+    "OI-317": _ui("text_types.csv blanks.xlsx", [PQ.format("text_types.csv"), "Delete the Changed Type step. Demote headers, then Use First Row as Headers, then Home > Remove Rows > Remove Top Rows 1 (note the column names). "
+                  "On a text column run in turn, undoing each: Transform > Format > Clean, lowercase, UPPERCASE, Capitalize Each Word; Split Column by delimiter '-'; Merge Columns (two text columns); "
+                  "open the Transform tab and note whether a Reverse command is offered. Screenshot the formula bar after each. Repeat one of them directly after Demote headers only and after Remove Top Rows only.",
+                  _load("blanks.xlsx") + " Press Transform Data. Delete the Changed Type step, so Number is type any and holds numbers; select Number and run Transform > Format > Trim."],
+                  "For each command: whether it is offered, its M formula and the cells; for Trim on the any column: the cells or the exact error text.",
+                  "M for text commands after a reshaping step (analytics_studio/power_query_m.py _validate_m_text_inputs), Trim of numbers in an any column; OPEN_ITEMS OI-317; tests/test_ux16_data.py."),
 }
 
 
