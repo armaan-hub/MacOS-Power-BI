@@ -92,13 +92,15 @@ def _bare_use_and_tables(expression: str, old: str, known: set[str]) -> tuple[bo
 
 _ITERATORS = frozenset({
     "sumx", "averagex", "minx", "maxx", "countx", "countax", "productx", "medianx", "filter", "addcolumns",
-    "selectcolumns", "concatenatex", "rankx",
+    "selectcolumns", "concatenatex", "rankx", "generate", "generateall", "topn", "summarize", "groupby",
+    "firstnonblank", "lastnonblank", "firstnonblankvalue", "lastnonblankvalue",
 })
 
 
 def _bare_bound_elsewhere(expression: str, old: str, sharing: set[str]) -> bool:
-    """True when every bare [old] sits in an iterator over a table (casefold, in ``sharing``) that has its own ``old``:
-    the innermost such row context is what it reads, so it cannot mean the renamed column."""
+    """True when every bare [old] has, as its INNERMOST row context, an iterator over a table (casefold, in ``sharing``)
+    that has its own ``old``, so it cannot mean the renamed column. An inner iterator over any other or unknown table
+    (a filter over the renamed table, VALUES(...)) decides, even inside an outer iterator over a sharing table."""
     calls: list[list[Any]] = []  # per open parenthesis: [function, the table it iterates, inside a later argument]
     position, previous, pending = 0, "", ""
     while position < len(expression):
@@ -127,7 +129,8 @@ def _bare_bound_elsewhere(expression: str, old: str, sharing: set[str]) -> bool:
         elif kind in {"identifier", "table_name"} and previous == "(":
             pending = (token[1:-1].replace("''", "'") if kind == "table_name" else token).casefold()
         elif kind == "ref" and _bare(token).casefold() == old.casefold():
-            if not any(call[0] in _ITERATORS and call[2] and call[1] in sharing for call in calls):
+            inner = next((call for call in reversed(calls) if call[0] in _ITERATORS and call[2]), None)
+            if inner is None or inner[1] not in sharing:
                 return False
         previous = token
     return True

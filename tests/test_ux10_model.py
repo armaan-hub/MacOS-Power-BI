@@ -528,6 +528,20 @@ def test_oi157_a_bare_column_of_a_third_table_does_not_refuse_the_rename(tmp_pat
     assert controller.visualCardData("card")["value"] == value != "Error"
 
 
+@pytest.mark.parametrize("formula", [
+    "SUMX(returns, SUMX(orders, [Amount]))",
+    "SUMX(returns, SUMX(FILTER(orders, [Amount] > 1), [Amount]))",
+    "SUMX(returns, MAXX(VALUES(orders[Amount]), [Amount]))",
+])
+def test_oi157_only_the_innermost_row_context_decides_a_bare_column(tmp_path: Path, formula: str) -> None:
+    """An outer iterator over another table does not bind a bare [Amount] that sits in an inner row context over the
+    renamed table (or one that cannot be told): the rename is refused and nothing changes."""
+    controller, orders, shops = _two_tables(tmp_path)
+    _load(controller, tmp_path, "returns", "Amount", [(1,), (2,)])
+    assert controller.create_measure("Nested", formula, home_table_id=shops), controller.statusMessage
+    _unchanged_refusal(controller, orders, 'the measure "Nested"', "[Amount]")
+
+
 @pytest.mark.parametrize("picked", ["", "C1", "C2", "C3"])
 def test_oi157_old_project_values_with_every_customer_picked(tmp_path: Path, picked: str) -> None:
     fixtures = Path(__file__).resolve().parent / "fixtures"
