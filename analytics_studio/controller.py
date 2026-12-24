@@ -11760,6 +11760,7 @@ class StudioController(QObject):
             return
         if self._current_view == view_name:
             return
+        self._flush_text_edits()  # OI-314: the text a canvas box still holds is written before the view changes
         self._current_view = view_name
         self._dirty = True
         self._set_status(f"{view_name} view")
@@ -26629,6 +26630,7 @@ class StudioController(QObject):
 
     @Slot(str, "QVariant")
     def set_visual_property(self, property_key: str, value: object) -> None:
+        self._flush_text_edits()  # OI-314: a Format switch rebuilds the canvas boxes: write the text a box still holds first
         self._record_report_step()  # a change still waiting for the timer is a step of its own
         before = None if property_key.startswith("cf_") else self._shown_property_value(property_key)
         title = self._selected_visual
@@ -26654,6 +26656,7 @@ class StudioController(QObject):
     @Slot("QVariantMap")
     def set_visual_sort(self, values: dict[str, Any]) -> None:
         """OI-005: one choice in the header's sort menu writes up to three properties and is one undo step."""
+        self._flush_text_edits()
         self._record_report_step()  # a change still waiting for the timer is a step of its own
         title = self._selected_visual
         visual = next((v for v in (self._active_page() or {}).get("visuals", [])
