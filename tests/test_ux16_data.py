@@ -51,3 +51,37 @@ def test_oi305_other_shapes_not_converted(text):
 def test_oi305_blank_and_real_dates_unchanged():
     got = _change_type_date(["", None, date(2026, 5, 1)])
     assert got[0] is None and got[1] is None and got[2] == date(2026, 5, 1)
+
+
+# OI-306: Trim after Remove top rows / Use first row as headers shows its M (Power BI answers rows 5-6: Text.Trim on text and
+# on an any column is valid M).
+def _rows_after(steps, headers, rows):
+    result = apply_transformations(
+        ImportCandidate(kind="csv", headers=headers, rows=rows, options={}, notices=[]), steps,
+        initial_types={h: "text" for h in headers},
+    )
+    return result.headers, [dict(r) for r in result.rows]
+
+
+@pytest.mark.parametrize("reshape", [
+    [{"op": "remove_top_rows", "count": 1}, {"op": "promote_headers"}],
+    [{"op": "demote_headers"}],
+    [{"op": "remove_top_rows", "count": 1}, {"op": "promote_headers"}, {"op": "demote_headers"}, {"op": "promote_headers"}],
+])
+def test_oi306_trim_after_reshaping_has_m_and_reads_back(reshape):
+    from analytics_studio.power_query_m import steps_to_m_script
+
+    headers = ["c1", "c2"]
+    rows = [{"c1": "Title", "c2": "x"}, {"c1": "Region", "c2": "Item"}, {"c1": " East ", "c2": "a "}, {"c1": "West", "c2": " b"}]
+    pre = _rows_after(reshape, headers, rows)
+    col = pre[0][0]
+    steps = list(reshape) + [{"op": "trim_text", "column": col}]
+    m = steps_to_m_script(steps, "Sales", initial_column_types={h: "text" for h in headers})
+    assert "Text.Trim" in m
+    _, parsed = parse_m_query_script(m, "Sales", initial_column_types={h: "text" for h in headers})
+    assert [s["op"] for s in parsed] == [s["op"] for s in steps]
+    want = _rows_after(steps, headers, rows)
+    got = _rows_after(parsed, headers, rows)
+    assert got == want
+    # plain Python on the same rows: the column holds no leading / trailing blanks
+    assert all(r[col] == r[col].strip() for r in want[1] if isinstance(r[col], str))
