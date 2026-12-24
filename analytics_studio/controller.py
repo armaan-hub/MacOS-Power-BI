@@ -4060,7 +4060,8 @@ class StudioController(QObject):
         split = self._small_multiples_column(visual, bound_table_id) if panels else None
         groups = tuple(
             (table_name, column, date_grain if column == x_col and types.get(column) == "date"
-             else "raw" if column == split and types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES else None)  # OI-229
+             else "raw" if (column == split or column == x_col) and types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES
+             else None)  # OI-229 (small multiples), OI-265 (a number axis)
             for column in group_columns
         )
         route = self._dax_route()
@@ -4791,7 +4792,8 @@ class StudioController(QObject):
         if well_name not in ("X-axis", "Fields") and not pie_category:
             return "This well cannot be used with a large table yet."
         table = self._store_table() or {}
-        if str(table.get("column_types", {}).get(field_name, "text")) not in ("text", "date", "boolean"):
+        if str(table.get("column_types", {}).get(field_name, "text")) not in (
+                "text", "date", "boolean", *_NUMERIC_MODEL_COLUMN_TYPES):  # OI-265: a number axis groups by its cells
             return self._dax_route().GROUP_TYPE_MESSAGE
         hierarchy = well_name == "X-axis" and vtype in _DRILL_TYPES & self._STORE_ROWS_TYPES  # UX11.5: drill levels
         if visual.get("fields", {}).get(well_name) and not hierarchy:

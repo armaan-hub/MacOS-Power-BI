@@ -264,3 +264,19 @@ def test_export_data_of_a_yes_no_axis_says_true_false_as_in_memory(tmp_path_fact
         out.append(path.read_text(encoding="utf-8"))
     assert out[0] == out[1], out
     assert "TRUE" not in out[1] and "true" in out[1]
+
+
+# ---- OI-265: a number field on the X-axis of a large table --------------------------------------------------------
+@pytest.mark.parametrize("column", ["Qty", "Price"])
+def test_a_number_on_the_x_axis_draws_as_in_memory_and_leaves_no_blank_bar(tmp_path_factory, column):
+    rows = [[f"C{i % 3}", str(i + 1), str(i % 4 - 1), f"{i % 5}.5" if i % 7 else ""] for i in range(70)]
+    both = pair(tmp_path_factory, ["Region", "Amount", "Qty", "Price"], rows)
+    memory, store = drawn(both, lambda c: sweep.add(c, "column", [("X-axis", column), ("Y-axis", "Amount")]), sweep.series())
+    index = 2 if column == "Qty" else 3
+    want: dict[str, float] = {}
+    for row in rows:  # a blank cell is its own group, as in memory
+        want[row[index]] = want.get(row[index], 0.0) + float(row[1])
+    assert memory, "the in-memory path drew nothing"
+    assert memory == store, (both[2].statusMessage, both[2].visualErrorMessage("v"), memory, store)
+    assert sorted((p["label"], p["value"]) for p in store) == sorted(
+        (str(float(k)).rstrip("0").rstrip(".") if "." in k else k, v) for k, v in want.items())
