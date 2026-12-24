@@ -11,7 +11,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 QML = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml"
-CALL = re.compile(r"^\s*(if \(.*\) )?root\.note(Mark|Band)\(")
+CALL = re.compile(r"^\s*(if \(.*\) )?root\.note(Mark|Band|Dot|Line)\(")
 
 
 def point(label: str, value: float) -> dict:

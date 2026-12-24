@@ -127,7 +127,8 @@ class DriveServer:
                 kind = event.type()
                 if kind != QEvent.Type.Timer:
                     owner._last_busy = time.monotonic()
-                if kind == QEvent.Type.KeyPress and isinstance(watched, (QAbstractItemView, QComboBox)):
+                if (kind == QEvent.Type.KeyPress and isinstance(watched, (QAbstractItemView, QComboBox))
+                        and event.text().isprintable() and event.text()):  # OI-214: Return and arrows type nothing
                     # type-ahead (QAbstractItemView.keyboardSearch, QComboBox key search) appends a key to the search text until
                     # keyboardInputInterval has passed since the previous key; the next pick must not start inside that window
                     owner._typeahead_until = time.monotonic() + QApplication.keyboardInputInterval() / 1000.0

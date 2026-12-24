@@ -632,6 +632,12 @@ Rectangle {
         let height = 0
         for (let i = 0; i < top.length; ++i)
             height = Math.max(height, Math.abs(top[i].y - (bottom ? bottom[i].y : baseY)))
+    // OI-214: a marker or a line piece is a mark at the size it is drawn; nothing is drawn at a point that is not a number
+    function noteDot(x, y, radius) { if (isFinite(x) && isFinite(y)) root.noteMark(2 * radius, 2 * radius) }
+    function noteLine(x0, y0, x1, y1, width) {
+        const dx = x1 - x0, dy = y1 - y0
+        if (isFinite(dx) && isFinite(dy) && (dx !== 0 || dy !== 0)) root.noteMark(Math.max(Math.abs(dx), width), Math.max(Math.abs(dy), width))
+    }
         if (top.length)
             root.noteMark(top[top.length - 1].x - top[0].x, height)
     }
@@ -1146,7 +1152,7 @@ Rectangle {
                     }
                     const y = padTop + plotH - plotH * (zeroFrac + (Number(segment.value) || 0) / maxValue)
                     if (open) ctx.lineTo(xs[i], y); else ctx.moveTo(xs[i], y)
-                    if (open) root.noteMark(1, 1)
+                    if (open) root.noteLine(xs[i - 1], y, xs[i], y, ctx.lineWidth)
                     open = true
                 }
                 ctx.stroke()
@@ -1160,7 +1166,7 @@ Rectangle {
                     if (plotW / Math.max(1, values.length) >= root.lineMarkerMinStep) {
                         ctx.beginPath(); ctx.arc(xs[i], y, 3, 0, Math.PI * 2); ctx.fill()
                         root.lastLineMarkerCount += 1
-                        root.noteMark(6, 6)
+                        root.noteDot(xs[i], y, 3)
                     }
                     root.markPickedPoint(ctx, values[i].label, xs[i], y)
                     if (root.showDataLabels) {
@@ -2177,7 +2183,7 @@ Rectangle {
             for (let i = 0; i < linePoints.length; ++i) {
                 const y = lay.toPx(linePoints[i].value)
                 if (i === 0) ctx.moveTo(linePoints[i].x, y); else ctx.lineTo(linePoints[i].x, y)
-                if (i > 0) root.noteMark(1, 1)
+                if (i > 0) root.noteLine(linePoints[i - 1].x, lay.toPx(linePoints[i - 1].value), linePoints[i].x, y, ctx.lineWidth)
             }
             ctx.stroke()
             for (let i = 0; i < linePoints.length; ++i) {
@@ -2185,7 +2191,7 @@ Rectangle {
                 const y = lay.toPx(point.value)
                 ctx.fillStyle = hasHighlights ? "#b8c2cc" : "#C65911"
                 ctx.beginPath(); ctx.arc(point.x, y, 3.5, 0, Math.PI * 2); ctx.fill()
-                root.noteMark(7, 7)
+                root.noteDot(point.x, y, 3.5)
                 root.markPickedPoint(ctx, point.label, point.x, y)
                 const selectedValue = root.highlightedLineValue(point.label)
                 if (selectedValue !== null) {
@@ -2968,7 +2974,7 @@ Rectangle {
                         for (let i = 0; i < trend.length; ++i) {
                             const y = yFor(trend[i].value)
                             if (i === 0) ctx.moveTo(xFor(i), y); else ctx.lineTo(xFor(i), y)
-                            if (i > 0) root.noteMark(1, 1)
+                            if (i > 0) root.noteLine(xFor(i - 1), yFor(trend[i - 1].value), xFor(i), y, ctx.lineWidth)
                         }
                         ctx.stroke()
                         for (let i = 0; i < trend.length; ++i) {
@@ -2976,7 +2982,7 @@ Rectangle {
                             const selected = root.highlightedValue(trend[i].label)
                             ctx.fillStyle = selected !== null ? "#b8c2cc" : root.seriesColor
                             ctx.beginPath(); ctx.arc(xFor(i), yFor(value), 3, 0, Math.PI * 2); ctx.fill()
-                            root.noteMark(6, 6)
+                            root.noteDot(xFor(i), yFor(value), 3)
                             if (selected !== null) {
                                 ctx.fillStyle = "#C65911"
                                 ctx.beginPath(); ctx.arc(xFor(i), yFor(selected), 4, 0, Math.PI * 2); ctx.fill()
@@ -3964,7 +3970,7 @@ Rectangle {
                             for (let i = 0; i < linePoints.length; ++i) {
                                 const y = padTop + plotH - plotH * (zeroFrac + linePoints[i].value / maxValue)
                                 if (i === 0) ctx.moveTo(linePoints[i].x, y); else ctx.lineTo(linePoints[i].x, y)
-                                if (i > 0) root.noteMark(1, 1)
+                                if (i > 0) root.noteLine(linePoints[i - 1].x, padTop + plotH - plotH * (zeroFrac + linePoints[i - 1].value / maxValue), linePoints[i].x, y, ctx.lineWidth)
                             }
                             ctx.stroke()
                             for (let i = 0; i < linePoints.length; ++i) {
@@ -3972,7 +3978,7 @@ Rectangle {
                                 const y = padTop + plotH - plotH * (zeroFrac + point.value / maxValue)
                                 ctx.fillStyle = hasHighlights ? "#b8c2cc" : "#C65911"
                                 ctx.beginPath(); ctx.arc(point.x, y, 3.5, 0, Math.PI * 2); ctx.fill()
-                                root.noteMark(7, 7)
+                                root.noteDot(point.x, y, 3.5)
                                 root.markPickedPoint(ctx, point.label, point.x, y)
                                 const selectedValue = root.highlightedLineValue(point.label)
                                 if (selectedValue !== null) {
@@ -3998,7 +4004,7 @@ Rectangle {
                         const x = padLeft + plotW * (i + 0.5) / values.length
                         const y = padTop + plotH - plotH * (zeroFrac + (Number(values[i].value) || 0) / maxValue)
                         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
-                        if (i > 0) root.noteMark(1, 1)
+                        if (i > 0) root.noteLine(x - plotW / values.length, y, x, y, ctx.lineWidth)
                     }
                     ctx.stroke()
                     ctx.fillStyle = hasHighlights ? "#b8c2cc" : color
@@ -4008,7 +4014,7 @@ Rectangle {
                         if (plotW / values.length >= root.lineMarkerMinStep) {
                             ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill()
                             root.lastLineMarkerCount += 1
-                            root.noteMark(6, 6)
+                            root.noteDot(x, y, 3)
                         }
                         root.markPickedPoint(ctx, values[i].label, x, y)
                         if (root.showDataLabels) {
@@ -4132,7 +4138,7 @@ Rectangle {
                         if (step >= root.lineMarkerMinStep) {  // OI-010: the line chart's rule for a crowded axis
                             ctx.beginPath(); ctx.arc(points[i].x, points[i].y, 3, 0, Math.PI * 2); ctx.fill()
                             root.lastLineMarkerCount += 1
-                            root.noteMark(6, 6)
+                            root.noteDot(points[i].x, points[i].y, 3)
                         }
                         root.markPickedPoint(ctx, values[i].label, points[i].x, points[i].y)
                         if (root.showDataLabels) {
@@ -4284,7 +4290,7 @@ Rectangle {
                         for (let i = 0; i < linePoints.length; ++i) {
                             const y = lineY(linePoints[i].value)
                             if (i === 0) ctx.moveTo(linePoints[i].x, y); else ctx.lineTo(linePoints[i].x, y)
-                            if (i > 0) root.noteMark(1, 1)
+                            if (i > 0) root.noteLine(linePoints[i - 1].x, lineY(linePoints[i - 1].value), linePoints[i].x, y, ctx.lineWidth)
                         }
                         ctx.stroke()
                         for (let i = 0; i < linePoints.length; ++i) {
@@ -4293,7 +4299,7 @@ Rectangle {
                             drawnPoints.push({ label: String(point.label), value: point.value, x: point.x, y: y })
                             ctx.fillStyle = hasHighlights ? "#b8c2cc" : "#C65911"
                             ctx.beginPath(); ctx.arc(point.x, y, 3.5, 0, Math.PI * 2); ctx.fill()
-                            root.noteMark(7, 7)
+                            root.noteDot(point.x, y, 3.5)
                             root.markPickedPoint(ctx, point.label, point.x, y)
                             const selectedValue = root.highlightedLineValue(point.label)
                             if (selectedValue !== null) {
