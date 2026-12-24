@@ -1450,3 +1450,55 @@ Total 9 h in 6 tasks. Every task stops at 3 h. UX15.1 (audit before the coder) a
 
 - Journey numbers: large-11 (D83-D93), targets T/11, new-12 (D71-D82), user-12 (D59-D70), core-58 (D01-D58), core-N (D01-D94), D94 apart, F01-F06. Store sweep SAME / REFUSED / DIFFERS / CRASH. First free open item: read the highest OI id (OI-276 on 6869b02b).
 - New files UX15 creates in the repo: tests/test_ux15_checks.py, test_ux15_large.py, test_ux15_canvas.py, test_ux15_model.py. Outside: /Users/armaan/pbi_scratch/ux15_shots, ux15_data, briefs/UX15_groups.md, briefs/UX15_1_audit.md, briefs/UX15_1_expectations.md, briefs/UX15_baselines.md, briefs/UX15_5_compare.md, UX15_USER_CHECKLIST.md.
+
+## 27. Stage UX16: chapter "Hunt fresh defects, wrong DAX values, open list under 12": look for new defects on purpose, then fix them worst first (plan 13.314, Team-Planner, 2026-12-24)
+Input: briefs/PLAN_UX16_planner_brief.md; user decisions that stand (one full gate per chapter, the Sonnet fixer codes round 1 until 2027-01-02, fewer and fuller tasks, 1.5 h budget and 3 h stop, no guest screen, no real-screen runs, NEEDS-PBI-CHECK rows that need the Power BI window are not work). NEW user decision (planner brief, 2026-12-24): the HEADLESS Power BI answer check (tools/pbi_probe.py, tools/m_oracle_diff.py, tools/dax_oracle_diff.py) is approved; driving the Power BI window is not. Read on fix37 2a0afea6 (after UX15.4). UX15.5 (sweeps) and UX15.6 (close-out) were still running; UX16.1 counts again. No app, test or sweep was run for this plan.
+
+Start: 22 OPEN rows on 2a0afea6, counted with
+`git -C /Users/armaan/pbi_scratch/merge_s0 show fix37:OPEN_ITEMS.md | grep -E '^\| *[A-Z]+-' | grep -cE '\| *OPEN[^|]*\| *$'`. S0 = the same command when UX16.1 starts, BEFORE the hunt writes a row.
+
+Facts this plan starts from (read: queue_run_ux15.log RESULT lines, OPEN_ITEMS.md and PARITY_LEDGER.md on fix37, tools/parity/known_diffs.json, the UX15 briefs and DEADLINES.md):
+- THE LIST SHRINKS BECAUSE NOBODY LOOKS. UX15.1 to UX15.4 took OPEN 51 -> 22 (15, 4, 9, 7 fixed; 4, 1, 2, 3 opened). Every row opened since UX13 came from a Thinker who happened to see it. The user said on 2026-12-18 that charts and data cleaning in the installed app were still wrong and "there might be more". So a low count is not proof of a good app; UX16.1 hunts first.
+- THE 70 WRONG DAX VALUES ARE MOSTLY ONE CAUSE. tools/parity/known_diffs.json holds 69 rows (plus 1 exit-model row, FORMAT(AVERAGE(Discount), "0.000000") off in the sixth decimal = 70): 61 are "ALLSELECTED inside the added column of SUMMARIZE", 4 "ALL of a column inside the added column of SUMMARIZE", 4 "CONCATENATEX over an inner table: row order or value". 62 sit in tools/parity/dax_battery_hunt_review246.json. The ledger (PARITY_LEDGER.md) was generated 2026-12-11; the UX14.6 gate replay matched it (831,798 answers: known-diff 70, refused 35,528, DIFF 0, CRASH 0).
+- THE VM "Windows 11" WAS RUNNING when this plan was written (prlctl list, 2026-12-24). Whether Power BI Desktop is open in it was not checked; every task treats "no answer in 5 min" as NEEDS-PBI-CHECK and goes on.
+- OI-097 failed at the UX12, UX13 and UX14 chapter gates; UX15.4 reproduced it with worker gw1's list but did not isolate the leaking test. UX14 closed with a FAILED gate and no second run because its close-out allowed no fix; UX16.6 may fix once and gate again.
+- OI-288 is data loss (a canvas text box keeps only the first key; Backspace then deletes the visual). It is fixed in UX16.1, before the hunt's typing area is fixed, because the hunt Thinker for typing would otherwise trip on it every step.
+
+### 27.1 Tasks, budgets, deadlines (if the queue starts 2026-12-24 22:00 +04 after UX15.6; another start shifts every row)
+| Task | What the user will see | Rows (must; the rest is in briefs/UX16_groups.md) | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|---|
+| UX16.1 HUNT: 4 read-only Thinkers drive the app on new messy data (charts, Power Query, round trip, typing); second Thinker confirms; OI-288 fixed | a ranked list of new defects with steps and pictures; typing in a text box keeps every key | OI-288 (+ at most 3 rank-1 hunt rows of the same text-input code) | 1.5 h (about 2 h, guess) | Dec 24 22:00 | 23:30 | the extra rank-1 rows; never a hunt area, never the confirm pass |
+| UX16.2 WRONG DAX VALUES: ledger refreshed, the 70 known wrong values worst cause first, in-memory distinct counts, large-table engine values | DAX answers equal to the saved Power BI answers | OI-031, OI-296, OI-297, OI-264, OI-192, OI-290 | 1.5 h | 23:30 | Dec 25 01:00 | OI-290, the 4 CONCATENATEX rows of OI-031 |
+| UX16.3 DATA SIDE: hunt rows of Power Query, import, save, reopen, refresh; load seconds | cleaning commands that do what Power BI does; a refreshed file shows the new rows | 10 to 12 from the hunt (areas b, c), ranked; then OI-216, OI-217 | 1.5 h | 01:00 | 02:30 | OI-217, OI-216, rank-5 rows |
+| UX16.4 CANVAS AND UI: hunt rows of charts and typing surfaces; OI-097 isolated by halving; old canvas rows | charts that show the right numbers; a gate without "passed alone" | 10 to 12: hunt (areas a, d) ranked, OI-097, OI-285, OI-293, OI-294, OI-298, OI-280, OI-092, OI-274 | 1.5 h | 02:30 | 04:00 | OI-280, OI-092, rank-5 rows; never OI-097 |
+| UX16.5 Every sweep, all journeys, the timings UX15.2 did not measure, honest counts | the real numbers | none promised; one fixer round for regressions | 1.5 h (about 2 h, guess) | 04:00 | 05:30 | UI part of the chart sweep |
+| UX16.6 CHAPTER CLOSE: full gate alone; if red ONE fix round and ONE second gate; .dmg, frozen journeys, check list (RESULT: REPLAN) | fresh .dmg, UX16_USER_CHECKLIST.md with every hunt row's state | none | 1.5 h (+1 h if the gate is red) | 05:30 | 07:00 (08:00) | j01-j08 light; frozen D92, D93; never the second gate |
+Total 9 h in 6 tasks (UX15 used about 2 h per task, so about 12 h is the honest guess). Every task stops at 3 h. Never cut a hunt area, UX16.5 or UX16.6.
+
+### 27.2 What counts as progress
+- Target A: OPEN at the close <= 12 (COUNT COMMAND), COUNTING every row the hunt opens. Target B, the honest form: S0 + OPENED - FIXED <= 12 with MOVED rows left out. Both are printed.
+- Target C (hunt honesty): every hunt area lists what it drove; an area with no finding shows that list; every rank-1 and rank-2 finding was replayed by a second Thinker before it became a row.
+- Target D: OI-031 known wrong values 70 -> printed number after UX16.2, with the cause groups; DIFF 0 and CRASH 0 in the sampled replay; no saved Power BI answer changed.
+- Target E: OI-097 isolated (the leaking test named) and the full gw1 list green 3 times; the UX16.6 gate shows no "passed alone" for it.
+- Per fix task (2, 3, 4): FIXED minus OPENED at least 6. UX16.1 is exempt and reports rows FOUND. A row is FIXED only with a journey, sweep case or test that failed before and passes after (PLANTED BREAK for "no test looks at this"). No re-labelling counts, no expectation change counts, no time limit raised, no new feature.
+
+### 27.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+1. HUNT DATA IS NEW: written by the UX16.1 Runner from a fixed seed into /Users/armaan/pbi_scratch/ux16_data/hunt/ (messy workbook and CSVs, a changed copy for refresh, the expected answers by plain Python). No fixture the journeys already use.
+2. The four hunt Thinkers run at the same time (read-only testers; the brief allows it), each with its own driver session and output folder, nothing else beside them. Cap 45 min each.
+3. A finding becomes OPEN only when a second, fresh Thinker replays its steps (ranks 1 to 3) and the expected answer has a source (plain Python, a recorded Power BI behaviour, or a headless Power BI answer). Rank 4 and 5 need the source only. Without a source: NEEDS-PBI-CHECK; the hunt may add at most 4 such rows (one per area), each with a pack entry.
+4. Only the Runner runs the headless Power BI answer tools, one at a time, and writes every question and answer to briefs/UX16_pbi_answers.md first; coders read that file.
+5. UX16.2 starts with a read-only full replay of the saved answers (the ledger refresh) and fixes the ALLSELECTED-in-SUMMARIZE cause (61 of 70) first. OI-031 is FIXED only when all its values match; otherwise its text is cut to what is left and the number fixed is printed.
+6. UX16.2 also takes the large-table engine value rows (OI-264, OI-192, OI-290) because 3 DAX rows cannot meet the net rule of 6; the rule is not loosened.
+7. Tasks 3 and 4 get their must rows from the hunt by module: Power Query, import, save, refresh -> UX16.3; charts, report canvas, typing, ribbons, tests -> UX16.4. A must list longer than 12 keeps the 12 worst; the rest is "then". If the hunt gives a task fewer than 6 rows, the old rows of briefs/UX16_groups.md fill it.
+8. OI-138 (sync groups, mostly not built) stays OPEN and is not planned (no new feature); it counts in the 12. OI-208 and OI-231 (order rows not reproduced in UX15) are touched only if a UX16 log shows them red with worker lines.
+9. UX16.6: a red gate gets ONE fixer round on the failing tests (an app fix unless the test pins a defect UX16 removed) and ONE second full gate. The chapter closes PASSED only on a passing gate.
+
+### 27.4 Risks
+- TARGET A WILL PROBABLY BE MISSED, and that is the price of looking (guess): with S0 about 22, a hunt that opens about 15 rows and fixes at UX15's rate (about 9 per fix task, 3 opened), the close lands near 15 to 20. It is reported as missed; no status moves to reach it. The plan prefers an honest bigger list over a small one nobody tested.
+- A hunt Thinker may call Power BI behaviour from memory. The rule (no source -> NEEDS-PBI-CHECK) and the confirm pass guard this; the UX16.6 Thinker re-reads 10 hunt rows against their sources.
+- ALLSELECTED inside SUMMARIZE is deep engine work in shared evaluator code; it can break locked answers. The sampled replay plus a full replay of the hunt batteries guards each merge; a fix that changes a locked answer is reverted.
+- Four app processes plus four Thinker sessions at once may run out of memory (guess: about 1 GB per app). If one app dies, that area runs again alone after the others.
+- The headless check needs Power BI Desktop open in the guest. If it is not, the hunt has fewer sources and more NEEDS rows.
+
+- Journey numbers: large-11 (D83-D93), targets T/11, new-12 (D71-D82), user-12 (D59-D70), core-58 (D01-D58), core-N (D01-D94), D94 apart, F01-F06. Store sweep SAME / REFUSED / DIFFERS / CRASH. First free open item: read the highest OI id (OI-299 on 2a0afea6).
+- New files UX16 creates in the repo: tests/test_ux16_typing.py, test_ux16_dax.py, test_ux16_data.py, test_ux16_canvas.py. Outside: /Users/armaan/pbi_scratch/ux16_shots, ux16_data (hunt data), briefs/UX16_groups.md, briefs/UX16_1_hunt_*.md, briefs/UX16_1_findings.md, briefs/UX16_pbi_answers.md, briefs/UX16_baselines.md, briefs/UX16_5_compare.md, UX16_USER_CHECKLIST.md.
