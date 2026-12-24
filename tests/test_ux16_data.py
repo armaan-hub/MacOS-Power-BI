@@ -219,3 +219,34 @@ def test_oi308_refresh_after_rename_says_the_pbi_text_and_keeps_old_data(tmp_pat
     assert shown and PBI_MISSING in shown[-1], shown
     assert controller._loaded_candidates[sales_id].headers == ["Product", "Region", "Amount"]
     assert [dict(r) for r in controller._loaded_candidates[sales_id].rows] == before
+
+
+# OI-309: the Navigator box text says what Transform does. With the box ticked the editor starts from the raw rows
+# (Column1, Column2, ...) and the first two steps are Promoted Headers and Changed Type (UX2.3, UX16_1_findings F-pq-5:
+# Power BI's Navigator Transform also promotes headers, so the text was the defect). Unticked is not touched.
+def test_oi309_navigator_box_text_matches_the_steps_transform_starts_with(tmp_path):
+    import time
+
+    from PySide6.QtWidgets import QApplication
+
+    from analytics_studio.controller import StudioController
+    from analytics_studio.file_import import parse_file
+    from analytics_studio.import_preview_dialog import FileImportPreviewDialog
+    from PySide6.QtCore import QSettings
+
+    path = tmp_path / "source.xlsx"
+    _write_book(path, "Product")
+    app = QApplication.instance() or QApplication(["ux16 data"])
+    dialog = FileImportPreviewDialog(path, replacing=False, initial_options={"sheet_name": "Sales", "header_row": None})
+    deadline = time.monotonic() + 5
+    while not dialog.import_button.isEnabled() and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.005)
+    assert dialog.transform_raw_rows_checkbox.isChecked()
+    controller = StudioController(app, QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat))
+    raw = parse_file(path, options={"sheet_name": "Sales", "raw_rows": True, "header_row": None})
+    steps = controller._stage_transform_import(path, raw)[1]["transform_steps"]
+    assert [s["op"] for s in steps] == ["promote_headers", "transform_column_types"]
+    texts = (dialog.transform_raw_rows_checkbox.text() + " " + dialog.transform_start_note.text())
+    assert "no headers" not in texts and "without promoting headers" not in texts
+    assert "Promoted Headers" in texts and "Changed Type" in texts

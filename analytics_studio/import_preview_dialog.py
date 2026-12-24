@@ -842,7 +842,7 @@ class FileImportPreviewDialog(QDialog):
         self.header_row_spin.valueChanged.connect(self._refresh_preview)
 
         self.transform_raw_rows_checkbox = QCheckBox(
-            "Start Transform from raw worksheet rows (no headers)",
+            "Start Transform from raw worksheet rows (Promoted Headers and Changed Type steps added)",
             self.advanced_options_container,
         )
         self.transform_raw_rows_checkbox.setObjectName("navigatorTransformRawRowsCheckbox")
@@ -854,7 +854,7 @@ class FileImportPreviewDialog(QDialog):
         adv_layout.addWidget(self.transform_start_label)
         adv_layout.addWidget(self.transform_raw_rows_checkbox)
         self.transform_start_note = QLabel(
-            "When selected, Transform re-reads the worksheet without promoting headers and keeps the worksheet's declared row and column extent under Column1, Column2, … names. The grid above remains the Load preview; Load keeps its current column-name setting.",
+            "When selected, Transform re-reads the worksheet's declared row and column extent as raw rows (Column1, Column2, …) and starts with a Promoted Headers step, which makes the first row the column names, and a Changed Type step; delete a step in the editor to change that. The grid above remains the Load preview; Load keeps its current column-name setting.",
             self.advanced_options_container,
         )
         self.transform_start_note.setWordWrap(True)
