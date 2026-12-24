@@ -27576,7 +27576,7 @@ class StudioController(QObject):
             table = [own[0]] + [[value if isinstance(value, str) else number(value) for value in row] for row in series]
         for row in series if own is None else []:
             if not segments:
-                table.append([str(row.get("label", "")), number(row.get("value"))])
+                table.append([str(row.get("label", "")), number(None if row.get("blank") else row.get("value"))])
                 continue
             values: dict[str, Any] = {}
             for segment in row.get("segments") or []:
@@ -29740,7 +29740,8 @@ class StudioController(QObject):
                 value = totals[column].get(key, Decimal(0))
                 if aggregations[column] == "average":
                     value = value / counts[column][key] if counts[column].get(key) else Decimal(0)
-                segments.append({"label": column, "value": float(value)})
+                segments.append({"label": column, "value": float(value),
+                                 **({"blank": True} if self._mark_blanks and not counts[column].get(key) else {})})  # OI-268
             series.append({
                 "label": _chart_category_text(category_values[key]) or BLANK_MEMBER_LABEL,
                 "value": float(sum((Decimal(str(s["value"])) for s in segments), Decimal(0))),
@@ -29779,7 +29780,8 @@ class StudioController(QObject):
                 if not count:
                     continue
                 total = total / count
-            series.append({"label": column, "value": float(total)})
+            series.append({"label": column, "value": float(total),
+                           **({"blank": True} if self._mark_blanks and not count else {})})  # OI-268
         if visual.get("type") in _STACKED_VALUE_TYPES and series:
             return [{
                 "label": "(Blank)",  # UX4.3: Power BI labels the one stack with the blank category (from docs, not measured)

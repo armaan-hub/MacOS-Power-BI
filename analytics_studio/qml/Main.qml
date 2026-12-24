@@ -2776,6 +2776,8 @@ ApplicationWindow {
                                             function cell(row, segmentLabel) {
                                                 const delegateItem = mainWindow.reportVisualItem(mainWindow.headerVisualId)
                                                 if (segmentLabel === "") {
+                                                    if (row.blank)
+                                                        return ""  // OI-268
                                                     return delegateItem ? String(delegateItem.labelFor(Number(row.value), row)) : String(row.value)
                                                 }
                                                 const segments = row.segments || []

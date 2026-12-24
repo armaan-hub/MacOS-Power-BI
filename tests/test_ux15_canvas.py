@@ -64,3 +64,46 @@ def test_a_click_on_a_measure_mark_filters_nothing(tmp_path, vtype):
         win.shots(f"oi267_{vtype}")
     finally:
         win.close()
+
+
+# OI-268: several value columns: no data is an empty cell, a real 0 stays 0
+GAPPY = [("North", 10, 1), ("North", 0, ""), ("South", 5, ""), ("West", 0, 0)]  # South has no B value; West B is a real 0
+
+
+def _cells(win, controller, tmp_path):
+    target = tmp_path / "out.csv"
+    assert controller.export_visual_data_path("v", target), controller.statusMessage
+    exported = [line.split(",") for line in target.read_text(encoding="utf-8-sig").replace('"', "").splitlines()]
+    win.menu("v", "visualHeader_showAsTable")
+    return exported, win.table_cells()
+
+
+@pytest.mark.parametrize("vtype", ["column", "bar", "line", "area", "stackedColumn", "column100"])
+def test_a_category_with_no_data_is_an_empty_cell_with_several_columns(tmp_path, vtype):
+    controller = ux142._from_csv(tmp_path, "Region,A,B", GAPPY, "gaps")
+    _add(controller, vtype, "v", 40, 40, 600, 420, ("X-axis", "Region"), ("Y-axis", "A"), ("Y-axis", "B"))
+    win = _Win(controller)
+    try:
+        win.settle(1.2)
+        exported, shown = _cells(win, controller, tmp_path)
+        win.shots(f"oi268_{vtype}")
+        want = {"North": ["10", "1"], "South": ["5", ""], "West": ["0", "0"]}
+        assert {r[0]: r[1:] for r in exported[1:]} == want, exported
+        assert {r[0]: r[1:] for r in shown if r and r[0] in want} == want, shown
+    finally:
+        win.close()
+
+
+@pytest.mark.parametrize("vtype", ["column", "stackedColumn"])
+def test_a_column_with_no_data_and_no_axis_is_an_empty_cell(tmp_path, vtype):
+    controller = ux142._from_csv(tmp_path, "Region,A,B,C", [("North", 10, "", 0), ("South", 5, "", 0)], "gaps")
+    assert controller._model_column_type(controller._active_model_table_id(), "B") is not None
+    _add(controller, vtype, "v", 40, 40, 600, 420, ("Y-axis", "A"), ("Y-axis", "B"), ("Y-axis", "C"))
+    win = _Win(controller)
+    try:
+        win.settle(1.2)
+        exported, shown = _cells(win, controller, tmp_path)
+        flat = [c for row in exported[1:] for c in row]
+        assert "" in flat and "15" in flat and "0" in flat, (exported, shown)
+    finally:
+        win.close()
