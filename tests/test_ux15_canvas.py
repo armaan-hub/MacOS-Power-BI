@@ -142,3 +142,52 @@ def test_a_scatter_draws_one_gridline_per_tick_label(tmp_path):
     finally:
         win.app.setPalette(win.app.style().standardPalette())
         win.close()
+
+
+# OI-110: a visual pasted on a tooltip page, and the visuals of a page turned into one, lie inside the page
+def _boxes(controller):
+    page = controller._active_page()
+    return {v["title"]: (v["x"], v["y"], v["width"], v["height"]) for v in page["visuals"]}, controller._canvas_size(page)
+
+
+def _inside(controller) -> bool:
+    boxes, (w, h) = _boxes(controller)
+    return all(x >= 0 and y >= 0 and x + bw <= w and y + bh <= h for x, y, bw, bh in boxes.values())
+
+
+def test_a_pasted_visual_lies_inside_a_tooltip_page(tmp_path):
+    controller = ux85._controller(tmp_path)
+    controller.add_visual("card", "a", 660, 400, 200, 120)
+    controller.selectVisual("a")
+    controller.copy_selected_visual()
+    controller.add_page()
+    controller.setPageTooltip(True)
+    win = _Win(controller)
+    try:
+        win.settle(1.0)
+        controller.paste_visual()
+        win.settle(0.8)
+        assert _inside(controller), _boxes(controller)
+        win.shots("oi110_paste")
+    finally:
+        win.close()
+
+
+def test_turning_a_page_into_a_tooltip_page_moves_its_visuals_inside_in_one_undo_step(tmp_path):
+    controller = ux85._controller(tmp_path)
+    controller.add_visual("card", "a", 660, 400, 200, 120)
+    controller.add_visual("column", "b", 40, 40, 560, 380)
+    before = _boxes(controller)[0]
+    win = _Win(controller)
+    try:
+        win.settle(1.0)
+        controller.setPageTooltip(True)
+        win.settle(1.0)
+        assert _inside(controller), _boxes(controller)
+        win.shots("oi110_turn")
+        assert controller.undo()
+        win.settle(0.8)
+        assert not controller.activePageTooltip["enabled"]
+        assert _boxes(controller)[0] == before
+    finally:
+        win.close()

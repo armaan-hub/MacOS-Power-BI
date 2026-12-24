@@ -12441,6 +12441,8 @@ class StudioController(QObject):
             return
         if enabled:
             page["tooltipPage"] = {"width": tooltip_pages.DEFAULT_WIDTH, "height": tooltip_pages.DEFAULT_HEIGHT}
+            for visual in page.get("visuals", []):
+                self._fit_inside_canvas(visual, page)  # OI-110: one Undo brings the page setup and the places back
             self._set_status(f"{page.get('name', 'This page')} is a tooltip page now")
         else:
             page.pop("tooltipPage", None)
@@ -25974,6 +25976,17 @@ class StudioController(QObject):
         page = page if page is not None else self._active_page()
         return tooltip_pages.size_of(page) if tooltip_pages.is_tooltip_page(page) else (1280, 720)
 
+    def _fit_inside_canvas(self, visual: dict[str, Any], page: dict[str, Any] | None) -> None:
+        """OI-110: move a visual inside its page, and shrink it first when it is larger than the page."""
+        page_w, page_h = self._canvas_size(page)
+        for position, size, limit, fallback in (("x", "width", page_w, 300), ("y", "height", page_h, 200)):
+            extent = min(float(limit), float(visual.get(size, fallback)))
+            if extent != float(visual.get(size, fallback)):
+                visual[size] = int(extent)
+            start = max(0.0, min(float(visual.get(position, 0)), limit - extent))
+            if start != float(visual.get(position, 0)):
+                visual[position] = int(start)
+
     @Slot(str, int, int)
     def move_visual(self, visual_id: str, x: int, y: int) -> None:
         page = self._active_page()
@@ -31201,6 +31214,7 @@ class StudioController(QObject):
             title = f"{base_title} ({num})"
         new_visual["title"] = title
         
+        self._fit_inside_canvas(new_visual, page)  # OI-110
         visuals.append(new_visual)
         self._dirty = True
         self._selected_visual = title
