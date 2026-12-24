@@ -554,6 +554,41 @@ def _drawn(d, card: str) -> str:
     return next(line for line in common.text_of(d).splitlines() if f"#chartCanvas_{card} " in line)
 
 
+# Literal colours, not read from the app's own recording: the default data colour, the combo's line, the trend line.
+BAR_COLOUR, COMBO_LINE_COLOUR, TREND_COLOUR = "#0078D4", "#C65911", "#197278"
+
+
+def _canvas_picture(d, ctx, name: str, card: str):
+    """(has(x, y, colour), share(rect, colour), bars by label) of one chart canvas picture, in window coordinates."""
+    from daily import pixels
+    shot = ctx.out / f"{ctx.jid}_{name}.png"
+    d.shot(shot, target=f"name=chartCanvas_{card}")
+    ctx.pngs.append(str(shot))
+    img = pixels.load(shot)
+    text = common.text_of(d)
+    left, top, width, _ = rect_in(text, f"chartCanvas_{card}")
+    scale = img.width / width
+
+    def at(x, y, colour, tolerance=60):
+        px, py = int((x - left) * scale), int((y - top) * scale)
+        return 0 <= px < img.width and 0 <= py < img.height and pixels.near(img.getpixel((px, py)), pixels.hex_rgb(colour), tolerance)
+
+    def has(x, y, colour, reach=3):
+        return any(at(x + dx, y + dy, colour) for dx in range(-reach, reach + 1) for dy in range(-reach, reach + 1))
+
+    def share(rect, colour):
+        bx, by, bw, bh = rect[0] + 3, rect[1] + 3, rect[2] - 6, rect[3] - 6  # inside a hovered bar's outline
+        spots = [at(bx + bw * (i + 0.5) / 9, by + bh * (j + 0.5) / 9, colour, 40) for i in range(9) for j in range(9)]
+        return sum(spots) / len(spots)
+
+    return has, share, chart_geometry(text, card)[1]
+
+
+def _check_bars_painted(ctx, share, bars) -> None:
+    thin = {label: round(share(rect, BAR_COLOUR), 2) for label, rect in bars.items() if rect[3] >= 10 and share(rect, BAR_COLOUR) < 0.7}
+    ctx.check(not thin, f"bar colour {BAR_COLOUR} fills too little of the recorded bar rectangles: {thin}")
+
+
 @journey("D48", "Trend line on a column chart: least-squares slope and intercept", "report")
 def d48(d, ctx):
     import statistics
@@ -579,6 +614,7 @@ def d48(d, ctx):
         ctx.check(sorted(labels) == sorted(sums), f"categories {labels}, expected {sorted(sums)}")
         ctx.check([num(r[1]) for r in table] == [float(sums[k]) for k in labels], f"plotted values {table}, plain sums {sums}")
         ctx.state["ys"] = [float(sums[k]) for k in labels]
+        ctx.state["labels"] = labels
     with ctx.step("slope_and_intercept"):
         # the numbers of the line as drawn: from x0, y0 to x1, y1 in category positions and values
         found = re.search(r" trend=([^,]+),([^,]+),([^,]+),(\S+)", _drawn(d, "Column chart"))
@@ -591,6 +627,21 @@ def d48(d, ctx):
         ctx.check((got["x0"], got["x1"]) == (0, len(ys) - 1), f"trend line {got}")
         ctx.check(abs(got["slope"] - fit.slope) < 1e-6 and abs(got["intercept"] - fit.intercept) < 1e-6,
                   f"trend slope {got['slope']}, intercept {got['intercept']}; least squares on {ys} gives {fit.slope}, {fit.intercept}")
+    with ctx.step("trend_line_and_bars_in_the_picture"):
+        has, share, bars = _canvas_picture(d, ctx, "trend_pixels", "Column chart")
+        _check_bars_painted(ctx, share, bars)
+        rects = [bars[label] for label in ctx.state["labels"]]
+        tallest = max(range(len(ys)), key=lambda i: ys[i])
+        base, per_unit = rects[tallest][1] + rects[tallest][3], rects[tallest][3] / ys[tallest]  # value -> pixel row
+        xs = [x + w / 2 for x, _, w, _ in rects]
+        missing = []
+        for i in range(len(ys) - 1):
+            for part in (0.0, 0.25, 0.5, 0.75, 1.0):
+                t = i + part
+                spot = (xs[i] + (xs[i + 1] - xs[i]) * part, base - (fit.intercept + fit.slope * t) * per_unit)
+                if not has(*spot, TREND_COLOUR):
+                    missing.append((t, round(spot[0]), round(spot[1])))
+        ctx.check(not missing, f"no trend line colour {TREND_COLOUR} at (category position, x, y): {missing}")
 
 
 COMBO_ROWS = [("North", 10, 100), ("South", 20, 250), ("East", 30, 400), ("West", 40, 200), ("North", 5, 50), ("East", 5, 0)]
@@ -619,12 +670,14 @@ def d49(d, ctx):
         d.wait("idle")
         ctx.check("visualPropertyToggle_show_secondary_axis unchecked" in common.text_of(d), "the Show secondary toggle is not off by default")
         off = _drawn(d, card)
+        off_picture = _canvas_picture(d, ctx, "single_axis_pixels", card)
         ctx.shot()
     with ctx.step("secondary_axis_on"):
         d.click("name=visualPropertyToggle_show_secondary_axis")
         d.wait("idle")
         ctx.check("visualPropertyToggle_show_secondary_axis checked" in common.text_of(d), "the Show secondary toggle did not switch on")
         on = _drawn(d, card)
+        on_picture = _canvas_picture(d, ctx, "secondary_axis_pixels", card)
         ctx.shot()
 
     def marks(line):
@@ -635,6 +688,15 @@ def d49(d, ctx):
         ctx.check(points and bars, f"cannot read the drawn numbers: {line[-300:]}")
         return max(points)[1], min(y for y, _ in bars), max(y + h for y, h in bars), min(ticks, default=None)
 
+    with ctx.step("line_and_bars_in_the_picture"):
+        for state, line, (has, share, bars) in (("single axis", off, off_picture), ("secondary axis", on, on_picture)):
+            _check_bars_painted(ctx, share, bars)
+            points = [(bars[label][0] + bars[label][2] / 2, int(y))  # the line's x is its column's centre
+                      for label, y in re.findall(r" point\[([^\]]*)\]=[^@ ]+@(-?\d+)", line)]
+            ctx.check(len(points) == len(sales), f"{state}: {len(points)} line points, expected {len(sales)}")
+            halves = [((a + c) / 2, (b + e) / 2) for (a, b), (c, e) in zip(points, points[1:])]  # a marker alone is no line
+            missing = [(round(x), round(y)) for x, y in points + halves if not has(x, y, COMBO_LINE_COLOUR)]
+            ctx.check(not missing, f"{state}: no line colour {COMBO_LINE_COLOUR} at {missing}")
     with ctx.step("line_max_on_the_right_top_tick"):
         l_top, b_top, base, top_tick = marks(on)
         ctx.check(top_tick is not None and abs(l_top - top_tick) <= 4,
