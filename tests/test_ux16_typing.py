@@ -241,3 +241,109 @@ def test_a_text_box_saved_by_the_fix37_code_opens_with_the_same_text() -> None:
             assert [v["text"] for v in controller.activeVisualObjects if v["type"] == "text_box"] == [TYPED]
         finally:
             win.close()
+
+
+# ---- UX16.1 round 2: every path that ends the editing without a focus-out commits first -------------------------------
+
+def _type_in_box(win, box, text: str) -> None:
+    _click_into(win, box)
+    QTest.keyClick(win.window, Qt.Key.Key_A, CMD)
+    for char in text:
+        QTest.keyClick(win.window, char)
+    win.settle(0.2)
+    live = _live_box(win)
+    assert live.property("activeFocus") and live.property("text") == text
+
+
+def _box_text_in_model(controller, page_index: int = 0) -> str:
+    page = controller._project["report"]["pages"][page_index]
+    return next(v.get("text") for v in page["visuals"] if v.get("type") == "text_box")
+
+
+def test_a_page_tab_click_while_typing_keeps_the_text(tmp_path: Path) -> None:
+    controller, win, box = _setup(tmp_path)
+    try:
+        controller.add_page()
+        controller.setActivePage(0)
+        win.settle(0.4)
+        box = _live_box(win)
+        _type_in_box(win, box, TYPED)
+        tab = win.find("reportPageTab_Page 2")
+        assert tab is not None, "no second page tab"
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, NONE, win.point(tab))
+        win.settle(0.5)
+        assert controller._active_page_id == controller._project["report"]["pages"][1]["id"]
+        tab1 = win.find("reportPageTab_Overview")
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, NONE, win.point(tab1))
+        win.settle(0.5)
+        assert _box_text_in_model(controller) == TYPED
+        assert _live_box(win).property("text") == TYPED
+        _shot(win, "typed_then_page_tab")
+    finally:
+        win.close()
+
+
+@pytest.mark.parametrize("path", ["add_page", "duplicate_page", "delete_page", "save_as_save", "confirm_close"])
+def test_page_and_history_commands_commit_the_box_first(tmp_path: Path, path: str) -> None:
+    controller, win, box = _setup(tmp_path)
+    try:
+        if path in ("delete_page", "duplicate_page"):
+            controller.add_page()
+            controller.setActivePage(0)
+            win.settle(0.4)
+            box = _live_box(win)
+        _type_in_box(win, box, TYPED)
+        first_id = controller._project["report"]["pages"][0]["id"]
+        with mock.patch.object(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Discard):
+            if path == "add_page":
+                controller.add_page()
+            elif path == "duplicate_page":
+                controller.duplicate_page(first_id)
+            elif path == "delete_page":
+                controller.delete_page(controller._project["report"]["pages"][1]["id"])
+            elif path == "save_as_save":
+                assert controller._save_to(tmp_path / "x.npa")
+            else:
+                controller.confirmClose()
+        win.settle(0.3)
+        first = next(p for p in controller._project["report"]["pages"] if p["id"] == first_id)
+        assert next(v.get("text") for v in first["visuals"] if v.get("type") == "text_box") == TYPED
+    finally:
+        win.close()
+
+
+@pytest.mark.parametrize("how", ["cmd_q", "window_close"])
+def test_quit_and_window_close_commit_the_box_before_the_unsaved_check(tmp_path: Path, how: str) -> None:
+    controller, win, box = _setup(tmp_path)
+    target = tmp_path / f"{how}.npa"
+    asked: list[str] = []
+    try:
+        assert controller._save_to(target), controller.statusMessage
+        controller._project_path = target
+        controller._dirty = False  # nothing changed yet: the typing alone must make the app ask
+        _type_in_box(win, box, TYPED)
+
+        def _question(*args, **kwargs):
+            asked.append(_box_text_in_model(controller))  # what the model holds at the moment the app asks
+            return QMessageBox.StandardButton.Save
+
+        quit_calls: list[int] = []
+        with mock.patch.object(QMessageBox, "question", _question), mock.patch(
+            "analytics_studio.controller.QApplication.quit", lambda *a, **k: quit_calls.append(1)
+        ):
+            if how == "cmd_q":
+                # the offscreen platform has no key bound to StandardKey.Quit (macOS: Cmd+Q): bind the app's own quit shortcut
+                # to the Qt Cmd/Ctrl+Q key here, then press the key; the handler that runs is the app's own
+                shortcut = win.popup("quitShortcut")
+                assert shortcut is not None
+                shortcut.setProperty("sequences", ["Ctrl+Q"])
+                QTest.keyClick(win.window, Qt.Key.Key_Q, CMD)
+                win.settle(0.5)
+            else:
+                win.window.close()
+                win.settle(0.5)
+        assert asked == [TYPED], f"the app did not ask, or asked before the text was written: {asked}"
+        report = json.loads(target.read_text(encoding="utf-8"))["report"]
+        assert next(v.get("text") for p in report["pages"] for v in p["visuals"] if v.get("type") == "text_box") == TYPED
+    finally:
+        win.close()

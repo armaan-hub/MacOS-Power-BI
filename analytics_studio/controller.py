@@ -2771,6 +2771,7 @@ class StudioController(QObject):
     """Owns application state and exposes deliberate, synchronous QML APIs."""
 
     stateChanged = Signal()
+    commitTextEditsRequested = Signal()  # UX16.1: the window writes the text a canvas text box still holds (it has the focus)
     statusChanged = Signal(str)
     fieldQueryChanged = Signal(str)
     activeSourceReady = Signal()
@@ -10230,6 +10231,7 @@ class StudioController(QObject):
         return self._apply_history_step(redo=True)
 
     def _apply_history_step(self, redo: bool) -> bool:
+        self._flush_text_edits()
         self._record_report_step()  # a change still waiting for the timer is a step of its own
         step = self._history.step(redo)
         if step is None:
@@ -10298,6 +10300,7 @@ class StudioController(QObject):
 
     @Slot(str)
     def executeCommand(self, command_id: str) -> None:  # noqa: N802
+        self._flush_text_edits()
         commands = {
             "newProject": self.new_project_dialog,
             "openProject": self.open_project_dialog,
@@ -11702,8 +11705,25 @@ class StudioController(QObject):
         self._set_status(f"{view_name} view")
         self.stateChanged.emit()
 
+    def _flush_text_edits(self) -> None:
+        """UX16.1 (OI-288): ask the window to write what the focused canvas text box holds, BEFORE the report changes under it.
+
+        Every path that ends the editing without a focus-out calls this first (page switch, page commands, undo/redo, save,
+        the unsaved-changes question of New / Open / Quit / window close). The signal is direct, so the write is done on return.
+        """
+        if self._flushing_text_edits:
+            return
+        self._flushing_text_edits = True
+        try:
+            self.commitTextEditsRequested.emit()
+        finally:
+            self._flushing_text_edits = False
+
+    _flushing_text_edits = False
+
     @Slot(int)
     def setActivePage(self, index: int) -> None:  # noqa: N802
+        self._flush_text_edits()
         pages = self._project["report"]["pages"]
         if index < 0 or index >= len(pages):
             return
@@ -25852,6 +25872,7 @@ class StudioController(QObject):
 
     @Slot()
     def add_page(self) -> None:
+        self._flush_text_edits()
         pages = self._project["report"]["pages"]
         page = {
             "id": str(uuid4()),
@@ -25889,6 +25910,7 @@ class StudioController(QObject):
 
     @Slot(str)
     def delete_page(self, page_id: str) -> None:
+        self._flush_text_edits()
         pages = self._project["report"]["pages"]
         if len(pages) <= 1:
             return # Must preserve at least one page
@@ -27026,6 +27048,7 @@ class StudioController(QObject):
         self.stateChanged.emit()
 
     def duplicate_page(self, page_id: str) -> None:
+        self._flush_text_edits()
         pages = self._project["report"]["pages"]
         source_page = next((p for p in pages if p["id"] == page_id), None)
         if not source_page:
@@ -27057,6 +27080,7 @@ class StudioController(QObject):
 
     @Slot(str, bool)
     def hide_page(self, page_id: str, hidden: bool) -> None:
+        self._flush_text_edits()
         pages = self._project["report"]["pages"]
         for page in pages:
             if page["id"] == page_id:
@@ -27069,6 +27093,7 @@ class StudioController(QObject):
 
     @Slot(str, int)
     def reorder_page(self, page_id: str, new_index: int) -> None:
+        self._flush_text_edits()
         pages = self._project["report"]["pages"]
         current_index = -1
         for i, page in enumerate(pages):
@@ -27584,6 +27609,7 @@ class StudioController(QObject):
         return True
 
     def _save_to(self, path: Path) -> bool:
+        self._flush_text_edits()
         try:
             return self._save_to_inner(path)
         finally:
@@ -27909,6 +27935,7 @@ class StudioController(QObject):
         return stored_path
 
     def _confirm_replace_project(self) -> bool:
+        self._flush_text_edits()
         if not self._formula_bar.confirmDiscardDraft():
             return False
         if not self._dirty:

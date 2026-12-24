@@ -1438,6 +1438,13 @@ ApplicationWindow {
             focused.commitText()
     }
 
+    // The controller asks for the write before it changes the report under the box (page switch, page commands, undo/redo,
+    // save, the unsaved-changes question of New / Open / Quit / window close).
+    Connections {
+        target: mainWindow.studioController
+        function onCommitTextEditsRequested() { mainWindow.commitTextEdits() }
+    }
+
     function runCommand(commandId) {
         commitTextEdits()
         switch (commandId) {
