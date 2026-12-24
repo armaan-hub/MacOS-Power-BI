@@ -31,6 +31,20 @@ def _no_dialogs(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *args, **kwargs: QMessageBox.StandardButton.Yes))
 
 
+_SCENES: list["_Scene"] = []
+
+
+@pytest.fixture(autouse=True)
+def _close_scenes() -> Iterator[None]:
+    """OI-097: every scene shows the real window; one still shown after its test sat above the windows of later tests."""
+    yield
+    while _SCENES:
+        scene = _SCENES.pop()
+        scene.window.close()
+        scene.window.deleteLater()
+        scene.app.processEvents()
+
+
 def _items(item: QQuickItem) -> Iterator[QQuickItem]:
     yield item
     for child in item.childItems():
@@ -57,6 +71,7 @@ class _Scene:
         self.window = self.component.createWithInitialProperties({"studioController": self.controller})
         assert self.window is not None
         self.window.show()
+        _SCENES.append(self)
         self.controller.setCurrentView("Report")
         self.pump()
 
