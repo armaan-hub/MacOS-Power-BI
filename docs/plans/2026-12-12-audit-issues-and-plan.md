@@ -1398,3 +1398,55 @@ Total 9 h in 6 tasks. Every task stops at 3 h. Never cut UX14.5 or UX14.6. UX14.
 
 - Journey numbers: large-11 (D83-D93), targets T/11, new-12 (D71-D82), user-12 (D59-D70), core-58 (D01-D58), core-N (D01-D94), D94 apart, F01-F06. Store sweep SAME / REFUSED / DIFFERS / CRASH. First free open item: read the highest OI id (OI-253 on fa49c4ca).
 - New files UX14 creates in the repo: tests/test_ux14_large.py, test_ux14_charts.py, test_ux14_panes.py, test_ux14_editor.py. Outside: /Users/armaan/pbi_scratch/ux14_shots, ux14_data, briefs/UX14_groups.md, briefs/UX14_baselines.md, briefs/UX14_5_compare.md, UX14_USER_CHECKLIST.md.
+
+## 26. Stage UX15: chapter "Open list under 20, and prove the accepted pictures": finish the defect list, audit what the team accepted on its own (plan 13.307, Team-Planner, 2026-12-24)
+Input: briefs/PLAN_UX15_planner_brief.md; user decisions that stand (one full gate per chapter, the Sonnet fixer codes round 1 until 2027-01-02, fewer and fuller tasks, 1.5 h budget and 3 h stop, no guest screen, no real-screen runs, NEEDS-PBI-CHECK rows are not work). Read on fix37 6869b02b (after UX14.4). UX14.5 (sweeps) and UX14.6 (close-out) were still running; UX15.1 counts again. No app, test or sweep was run for this plan; the planner compared the re-accepted PNGs pixel by pixel.
+
+Start: 45 OPEN rows on 6869b02b, counted with
+`git -C /Users/armaan/pbi_scratch/merge_s0 show fix37:OPEN_ITEMS.md | grep -E '^\| *[A-Z]+-' | grep -cE '\| *OPEN[^|]*\| *$'`. S0 = the same command when UX15.1 starts.
+
+Facts this plan starts from (read: queue_run_ux13.log and queue_run_ux14.log RESULT lines, OPEN_ITEMS.md, HANDOFF.md, the UX14 review and coder logs, UX12_5_timing.log, UX14_1_timing.log):
+- THREE RE-ACCEPTED PICTURES WERE ACCEPTED IN DARK ONLY. j06 chart_scatter_drawn, j06 chart_table_drawn and j07 report_page_unchanged: the light baselines still hold the old pictures (5.96 %, 1.12 %, 0.52 % of pixels against the new dark ones; the limit is 0.5 %). The full gate compares light for j06 and j07 (GATE_LIGHT). The UX14 task checks ran dark only, so the UX14.6 gate will probably fail on them (not run). j04 and j05 were accepted in both.
+- ONE STATED REASON IS INCOMPLETE. j07 report_page_unchanged was accepted for "menu bar text 11 px" ("absorbs older drift"). The new picture also shows three columns of one Region with a dark outline, two header icons where "Selected" stood, and no Drill through section. The code hides that section while a visual is selected (UX7.7), so it may all be right; nobody wrote it down. UX15.1 settles it.
+- THE LOAD TIME: PROBABLY THE TIMER, NOT THE APP. UX12.5's own log prints `load wall` 6.0, 6.0, 6.1 s for 1,000,000 rows; UX14.1's prints 6.1 s. The 1.77 s was `app` (busy_s), which left out the polled wait until c2be5a35 (UX13.5). UX15.1 proves it with 4 runs. The load is over its 5 s target either way (OI-216).
+- ONLY 3 OF THE 4 CHART GAPS CAN BE FIXED (correction to the planner brief). ui_resize of card_S01, slicer_S01 and table_S01 is OI-142. slicer_S03 `values` is CG-012, NEEDS-PBI-CHECK: which style a new date slicer has in Power BI is not measured. It stays parked and stays a GAP.
+- WHY THE ORDER ROWS WERE NEVER SOLVED. UX13.5 and UX14.4 re-ran short file lists that stayed green; the 559-file run that failed kept no worker lines, so nobody knew which tests ran before the failure. From UX15 on every task check runs with `-v` and keeps its log; UX15.4 replays the failing worker's own list. UX14.4 saw two failures in that run: the click_offset / hover test (OI-097) and test_ux9_buttons (OI-274).
+- THE FIX RATE. UX14.1 to UX14.4 fixed 4, 10, 7 and 8 rows and opened 6, 3, 0 and 2. UX14.1 lost most of its gain because lifted refusals left smaller refusals behind; UX15.2 must lift them whole.
+
+### 26.1 Tasks, budgets, deadlines (if the queue starts 2026-12-24 12:00 +04 after UX14.6; another start shifts every row)
+| Task | What the user will see | Rows (must; the rest is in briefs/UX15_groups.md) | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|---|
+| UX15.1 AUDIT: accepted pictures, 25 expectation changes, load timer; ten checks that do not check | a list of every accepted picture with what changed and whether it is right | OI-026, OI-089, OI-130, OI-153, OI-165, OI-214, OI-230, OI-232, OI-239, OI-234 | 1.5 h | Dec 24 12:00 | 13:30 | OI-239, OI-232 |
+| UX15.2 Large tables: the 5 refusals outside the sweep, Top N speed, wrong words, load seconds | large tables answer where they refused; no frozen window | OI-180, OI-202, OI-262, OI-266, OI-192, OI-221, OI-264, OI-265, OI-216, OI-217 | 1.5 h | 13:30 | 15:00 | "then" list, OI-217, OI-216 (not if the audit finds a slowdown) |
+| UX15.3 Report canvas: picks, exports, sort, small window, tooltip pages, drill | clicks that do not empty the page, honest exports, one undo per sort | OI-267, OI-268, OI-255, OI-110, OI-142, OI-144, OI-068, OI-269, OI-028, OI-092 | 1.5 h | 15:00 | 16:30 | OI-092, OI-028 |
+| UX15.4 Tests that fail beside others, Model view, column ribbon, in-memory distinct count | a gate without "passed alone"; whole words in the ribbon | OI-097, OI-208, OI-231, OI-274, OI-157, OI-257, OI-275, OI-256, OI-254, OI-261, OI-220 | 1.5 h | 16:30 | 18:00 | OI-220, OI-157 |
+| UX15.5 Every sweep, all journeys, timing, honest counts | the real numbers | none promised; one fixer round for regressions | 1.5 h | 18:00 | 19:30 | UI part of the chart sweep |
+| UX15.6 CHAPTER CLOSE: full gate first, .dmg, frozen journeys, check list (RESULT: REPLAN) | fresh .dmg, UX15_USER_CHECKLIST.md with every accepted picture explained | none | 1.5 h | 19:30 | 21:00 | j01-j08 light; frozen D92, D93 |
+Total 9 h in 6 tasks. Every task stops at 3 h. UX15.1 (audit before the coder) and UX15.5 will probably pass 1.5 h (guess: about 2 h each); a failed chapter gate adds about 1 h to UX15.6. Never cut the audit, UX15.5 or UX15.6.
+
+### 26.2 What counts as progress
+- Target A: OPEN at the close <= 20 (COUNT COMMAND). Target B, the honest form: S0 - (FIXED - OPENED over UX15) <= 20. Both are printed.
+- Target C: the 5 refusals outside the store sweep (OI-180, OI-192, OI-202, OI-221, OI-262) answered and added to the sweep as cases; REFUSED 0, DIFFERS 0, CRASH 0. Chart GAPs: only slicer_S03 `values` (parked) left.
+- Target D: every picture baseline accepted in UX13, UX14 and UX15 has a line that names all that changed and why it is right; every expectation change of UX13 and UX14 is judged.
+- Per task 1 to 4: FIXED minus OPENED at least 6; rows the audit opens count as opened. A row is FIXED only with a journey, sweep case or test that failed before and passes after; for a row that says "no test looks at this" the failing run is a PLANTED BREAK (the old tests miss it, the new one catches it), and the row is reported as a test-tool fix.
+- Moves, app fixes, expectation changes and test-tool fixes are separate numbers in every RESULT line. A time limit is never raised, a timer never starts later.
+
+### 26.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+1. PICTURE RULE (run block): no re-accept without a Thinker line that names everything that changed, why it is right, and the pixel share; dark and light in the same commit; the RESULT line carries the reason.
+2. The audit runs before the coder of UX15.1, so a proven wrong thing is fixed in the same task or goes to the task that owns the module.
+3. UX15.1 takes the test and tool rows: they need no app knowledge and fit beside the audit. About 14 of the 41 must rows of the chapter are of this kind; the close-out prints how many closed rows a user can see.
+4. The PLANTED BREAK counts as "failed before" for missing-test rows. Stricter reading possible: count only app fixes; the close-out prints that number too.
+5. "Jan" or "January" (OI-028) becomes one NEEDS-PBI-CHECK row, named as a move; the row's three defects are fixed.
+6. OI-256 gets an honest sentence at once; inactive relationships beside a large table are a feature and are not built.
+7. OI-031 (70 wrong DAX values) and OI-138 (sync groups, mostly not built) stay OPEN and are not planned; both count in the 20.
+8. An order row without a red run stays OPEN: it did fail, so it is not closed by re-check.
+
+### 26.4 Risks
+- Target A / B will probably be missed: at UX14's rate the chapter ends near 25 OPEN (guess: about 28 fixed, 8 opened). It is reported as missed; no status moves to reach it.
+- The audit may open rows (flagged expectations, a wrong picture). That is its purpose; it costs the target.
+- UX15.2 is the engine that opened 6 rows in UX14.1. Its review attacks the limits, not the happy path.
+- OI-261 changes DISTINCTCOUNT in memory: saved Power BI answers win; the sampled replay must pass.
+- If UX14.6 changed baselines after its gate, UX15.1 audits those too.
+
+- Journey numbers: large-11 (D83-D93), targets T/11, new-12 (D71-D82), user-12 (D59-D70), core-58 (D01-D58), core-N (D01-D94), D94 apart, F01-F06. Store sweep SAME / REFUSED / DIFFERS / CRASH. First free open item: read the highest OI id (OI-276 on 6869b02b).
+- New files UX15 creates in the repo: tests/test_ux15_checks.py, test_ux15_large.py, test_ux15_canvas.py, test_ux15_model.py. Outside: /Users/armaan/pbi_scratch/ux15_shots, ux15_data, briefs/UX15_groups.md, briefs/UX15_1_audit.md, briefs/UX15_1_expectations.md, briefs/UX15_baselines.md, briefs/UX15_5_compare.md, UX15_USER_CHECKLIST.md.
