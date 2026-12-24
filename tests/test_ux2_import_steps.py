@@ -360,7 +360,8 @@ class ImportStepsTests(unittest.TestCase):
         self.assertEqual([step["op"] for step in editor._steps], ["transform_column_types"])
         self.assertIsNotNone(editor._step_error)
         self.assertIn("Changed Type", editor.error_label.text())
-        self.assertIn("does not exist", editor.error_label.text())
+        # UX16.3 OI-308 (expectation change, listed apart): Power BI's text for a Changed Type naming a missing column
+        self.assertIn("wasn't found", editor.error_label.text())
         # deleting the errored step makes every step work again
         editor._select_step_row(0)
         editor.remove_button.click()

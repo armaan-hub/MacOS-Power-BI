@@ -330,7 +330,7 @@ class TransferTests(unittest.TestCase):
                 self.assertEqual(seen["ops"], ["transform_column_types"])  # the delete was not refused
                 self.assertEqual(seen["error"][0], 0)
                 self.assertIn("Region", seen["error"][1])
-                self.assertIn("does not exist", seen["label"])
+                self.assertIn("wasn't found", seen["label"])  # UX16.3 OI-308 (expectation change, listed apart)
                 self.assertTrue(seen["label_visible"])
                 self.assertEqual(seen["preview_headers"], ["Error"])  # the error text, not rows
                 self.assertIn("Region", seen["preview_text"])

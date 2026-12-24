@@ -146,3 +146,76 @@ def test_oi307_add_refuses_non_unique_one_side_and_valid_one_still_saves(tmp_pat
         assert controller.manage_relationships(), controller.statusMessage
     saved = controller._project["model"]["relationships"]
     assert len(saved) == 1 and saved[0]["from_column"] == "Product" and saved[0]["to_column"] == "Product"
+
+
+# OI-308: a refresh after a source column was renamed names the column (Power BI answers row 7).
+PBI_MISSING = "The column 'Product' of the table wasn't found."
+
+
+def test_oi308_changed_type_step_names_the_missing_column():
+    from analytics_studio.transformations import TransformationError
+
+    steps = [{"op": "transform_column_types", "columns": [["Product", "text"]]}]
+    cand = ImportCandidate(kind="csv", headers=["Item"], rows=[{"Item": "x"}], options={}, notices=[])
+    with pytest.raises(TransformationError) as info:
+        apply_transformations(cand, steps, initial_types={"Item": "text"})
+    assert str(info.value) == PBI_MISSING
+
+
+def _write_book(path, product_header):
+    import openpyxl
+
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = "Sales"
+    sheet.append(["Sales report"])
+    sheet.append([product_header, "Region", "Amount"])
+    for i in range(4):
+        sheet.append([f"P{i % 2}", "East" if i < 2 else "West", i + 1])
+    other = book.create_sheet("Products")
+    other.append(["Product", "Group"])
+    other.append(["P0", "x"])
+    other.append(["P1", "y"])
+    book.save(path)
+
+
+@pytest.mark.parametrize("with_type_step", [True, False])
+def test_oi308_refresh_after_rename_says_the_pbi_text_and_keeps_old_data(tmp_path, with_type_step):
+    from unittest.mock import patch
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from analytics_studio.controller import StudioController
+    from analytics_studio.file_import import parse_file
+
+    app = QApplication.instance() or QApplication(["ux16 data"])
+    path = tmp_path / "source.xlsx"
+    _write_book(path, "Product")
+    controller = StudioController(app, QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat))
+    for sheet in ("Sales", "Products"):
+        raw = parse_file(path, options={"sheet_name": sheet, "raw_rows": True, "header_row": None})
+        assert controller._commit_import(path, controller._stage_transform_import(path, raw)[0])
+    by_sheet = {s["parser_options"]["sheet_name"]: s for s in controller._project["data_sources"]}
+    steps = [{"op": "remove_top_rows", "count": 1}, {"op": "promote_headers"}]
+    if with_type_step:
+        steps.append({"op": "transform_column_types", "columns": [["Product", "text"], ["Region", "text"], ["Amount", "whole_number"]]})
+    by_sheet["Sales"]["transform_steps"] = steps
+    by_sheet["Products"]["transform_steps"] = [{"op": "promote_headers"}]
+    sales_id, products_id = str(by_sheet["Sales"]["id"]), str(by_sheet["Products"]["id"])
+    controller._refresh_sources([sales_id, products_id], refresh_all=True)
+    assert controller._loaded_candidates[sales_id].headers == ["Product", "Region", "Amount"]
+    rel = {
+        "relationship_version": 1, "id": "r1", "from": "x", "to": "y", "from_table_id": sales_id, "from_column": "Product",
+        "to_table_id": products_id, "to_column": "Product", "cardinality": "many_to_one",
+        "cross_filter_direction": "single", "is_active": True,
+    }
+    controller._project["model"]["relationships"] = controller._validate_relationship_candidate([rel])
+    before = [dict(r) for r in controller._loaded_candidates[sales_id].rows]
+    _write_book(path, "Item")
+    shown = []
+    with patch.object(QMessageBox, "critical", side_effect=lambda *a, **k: shown.append(a[2])):
+        controller._refresh_sources([sales_id, products_id], refresh_all=True)
+    assert shown and PBI_MISSING in shown[-1], shown
+    assert controller._loaded_candidates[sales_id].headers == ["Product", "Region", "Amount"]
+    assert [dict(r) for r in controller._loaded_candidates[sales_id].rows] == before

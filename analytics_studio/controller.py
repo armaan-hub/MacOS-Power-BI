@@ -25895,6 +25895,16 @@ class StudioController(QObject):
                 next_project, {sid: list(candidate.headers) for sid, candidate in refreshed.items()}
             )
             next_project = validate_project(next_project)
+            # UX16.3 OI-308: a refreshed table that lost a column an active relationship uses fails with the Power BI
+            # text that names the column (UX16_pbi_answers.md row 7); the old data stays.
+            for relationship in next_project.get("model", {}).get("relationships", []):
+                if not relationship.get("is_active", True):
+                    continue
+                for table_key, column_key in (("from_table_id", "from_column"), ("to_table_id", "to_column")):
+                    table_refreshed = refreshed.get(str(relationship.get(table_key, "")))
+                    column_name = str(relationship.get(column_key, ""))
+                    if table_refreshed is not None and column_name not in table_refreshed.headers:
+                        raise ValueError(f"The column '{column_name}' of the table wasn't found.")
             self._validate_loaded_relationship_candidates(next_project, refreshed)
         except (KeyError, OSError, ProjectFileError, TypeError, ValueError) as exc:
             failed_source = sources_by_id.get(refreshing_source_id or "", active_source or {})

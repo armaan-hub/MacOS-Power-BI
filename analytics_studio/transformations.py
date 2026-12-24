@@ -1843,6 +1843,9 @@ def _apply_transformations(
 
         if op == "transform_column_types":
             for type_column, type_name in step["columns"]:
+                if type_column not in result.headers:
+                    # UX16.3 OI-308: Power BI's text for a Changed Type that names a column the table no longer has
+                    raise TransformationError(f"The column '{type_column}' of the table wasn't found.")
                 _column_index(result.headers, type_column)
                 # UX2.4: a Changed Type that Load generated (``retag``) only labels the column types; the cells stay
                 # as the import parsed them, as before the import steps were stored.
