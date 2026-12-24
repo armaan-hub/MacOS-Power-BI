@@ -152,7 +152,8 @@ TEXT_BOX_BUG = pytest.mark.xfail(strict=True, reason="OI-288 (app defect, OPEN):
 
 
 @pytest.mark.parametrize("box", [pytest.param("reportTextInput_", marks=TEXT_BOX_BUG), "slicerSearch_", "slicerFrom_", "visualProperty_title", "filterValueSearch",
-                                 "bookmarkRenameField_"])
+                                 "bookmarkRenameField_", "fieldRenameInput", "dataPaneSearchFields", "secondFilterValue",
+                                 "topNCountSpin", "pageRename", "slicerTo_"])
 def test_delete_and_backspace_with_the_focus_in_a_text_box_leave_every_visual(tmp_path: Path, box: str) -> None:
     import test_ux8_tooltip_pages as ux85
     from PySide6.QtCore import QObject
@@ -174,7 +175,30 @@ def test_delete_and_backspace_with_the_focus_in_a_text_box_leave_every_visual(tm
         controller.selectVisual("by region")
     win = ux85._Win(controller)
     try:
-        if box == "visualProperty_title":
+        if box in ("secondFilterValue", "topNCountSpin"):
+            combo = win.window.findChild(QObject, "pageFilterOperatorCombo")
+            options = combo.property("model")
+            options = options.toVariant() if hasattr(options, "toVariant") else options
+            wanted = "top_n" if box == "topNCountSpin" else "equals"
+            if box == "topNCountSpin":  # Top N is offered for the selected visual only
+                win.window.findChild(QObject, "filterScopeCombo").setProperty("currentIndex", 2)
+                win.settle(0.3)
+                options = combo.property("model")
+                options = options.toVariant() if hasattr(options, "toVariant") else options
+                assert any(o["value"] == "top_n" for o in options), options
+            combo.setProperty("currentIndex", next((i for i, o in enumerate(options) if o["value"] == wanted), 0))
+            if box == "secondFilterValue":
+                win.window.findChild(QObject, "pageFilterSecondConditionCheck").setProperty("checked", True)
+        elif box == "dataPaneSearchFields":
+            controller.setCurrentView("Data")
+        elif box == "fieldRenameInput":
+            from PySide6.QtQml import QQmlExpression, qmlContext
+
+            popup = win.window.findChild(QObject, "fieldRenamePopup")
+            expression = QQmlExpression(qmlContext(popup), popup, "begin('t', 'b', 'Region')")
+            expression.evaluate()
+            assert not expression.hasError(), expression.error().toString()
+        elif box == "visualProperty_title":
             win.window.setProperty("activeVisualTab", "format")
             win.window.setProperty("activeFormatSubTab", "General")
         elif box == "filterValueSearch":
@@ -190,13 +214,21 @@ def test_delete_and_backspace_with_the_focus_in_a_text_box_leave_every_visual(tm
             win.settle(0.6)
             win.click("bookmarkRename_" + first)
         win.settle(0.6)
-        item = _by_prefix(win, ux85, box)
+        if box == "pageRename":
+            tab = _by_prefix(win, ux85, "reportPageTab_")
+            item = next(i for i in ux85._items(tab) if i.metaObject().indexOfProperty("cursorPosition") >= 0)
+            item.setProperty("visible", True)
+        else:
+            item = _by_prefix(win, ux85, box)
+        if box == "topNCountSpin" and item is not None:
+            item = item.property("contentItem")
         assert item is not None, f"no visible {box}"
         visuals = [v["title"] for v in controller.activeVisualObjects]
         item.forceActiveFocus()
         win.settle(0.3)
         focused = win.window.activeFocusItem()
         assert focused.metaObject().indexOfProperty("cursorPosition") >= 0, f"{box}: the focus is not in a text box"
+        assert controller.selectedVisual, f"{box}: no visual is selected, so Delete could not remove one"
         for key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
             QTest.keyClick(win.window, key)
             win.settle(0.3)
