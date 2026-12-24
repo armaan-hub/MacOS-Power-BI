@@ -1641,6 +1641,7 @@ def resolve_pending(
             out.append(item)
             continue
         try:
+            opened = project_store.store.open_id  # OI-266: a copy of the project has the same names and versions
             if reader is not None:
                 stamp = (reader.table_version(physical), bool(getattr(reader, "writing", lambda _p: False)(physical)))
             else:
@@ -1650,7 +1651,7 @@ def resolve_pending(
             return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
         except StoreError as exc:
             return RouteRefusal("The large table is closed.", str(exc), CODE_CLOSED)
-        key = (physical, stamp, str(item))
+        key = (opened, physical, stamp, str(item))
         with _TOP_N_LOCK:
             hit = _TOP_N_CACHE.get(key)
         if hit is None:

@@ -444,6 +444,7 @@ class DuckStore:
 
         real_target = os.path.realpath(path)
         self.path = real_target
+        self.open_id = uuid.uuid4().hex  # new on every open: table versions start at 0 again, so caches need this too
         self.lock_path = real_target + ".lock"
         self._lock_fd: Optional[int] = None
         self._lock = threading.RLock()

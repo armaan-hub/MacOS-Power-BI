@@ -410,3 +410,47 @@ def test_the_wide_copy_needs_one_point_one_times_the_store_file_of_free_disk(tmp
     assert bool(said) is refused, (delta, said)
     if refused:
         assert "Not enough free disk space" in said
+
+
+# ---- UX15.2 r2: the ranking belongs to one open store, one filter and one version of the table ----------------------
+def test_top_n_of_one_open_store_is_not_served_for_another(tmp_path, monkeypatch):
+    from analytics_studio.store import dax_route
+    from analytics_studio.store.session import ProjectStore
+
+    monkeypatch.setattr(dax_route, "_model", lambda project: {"tables": [{"name": "t", "source_id": "s"}]})
+    monkeypatch.setattr(dax_route, "_store_info_by_source", lambda project, candidates: {"s": ("t_phys", "csv")})
+    stores = [ProjectStore.open(str(tmp_path / f"{name}.npa.data")) for name in "ab"]
+    monkeypatch.setattr(dax_route, "route_top_n", lambda *a, project_store, **k: f"ranked for {stores.index(project_store)}")
+    pending = (dax_route.TopNPending("c", "o", False, 2, ("same filter",)),)
+    try:
+        got = [dax_route.resolve_pending({}, pending, project_store=store) for store in stores]
+    finally:
+        for store in stores:
+            store.close()
+    assert got == [("ranked for 0",), ("ranked for 1",)]
+
+
+def test_top_n_is_ranked_again_after_a_filter_change_and_a_table_change(tmp_path_factory):
+    rows = [[f"C{i % 6}", str(10 + i % 6), str(i % 2)] for i in range(600)]
+    both = pair(tmp_path_factory, ["Region", "Amount", "Qty"], rows)
+    app, _memory, store = both
+    sweep.reset(store)
+    sweep.add(store, "column", [("X-axis", "Region"), ("Y-axis", "Amount")])
+    assert store.addVisualTopNFilter("v", store._active_model_table_id(), "Region", "top", 2, "Amount")
+
+    def top(source):
+        totals: dict[str, float] = {}
+        for row in source:
+            totals[row[0]] = totals.get(row[0], 0.0) + float(row[1])
+        return sorted(sorted(totals.items(), key=lambda p: (-p[1], p[0]))[:2])
+
+    def drawn_now():
+        return sorted((p["label"], p["value"]) for p in sweep.settle(app, store, sweep.series()))
+
+    assert drawn_now() == top(rows)
+    sweep.page_rule("Region", "not_equals", "C5")(store)
+    assert drawn_now() == top([r for r in rows if r[0] != "C5"])
+    inner = store._project_store.store
+    name = next(c.store_table for c in store._loaded_candidates.values() if getattr(c, "is_store_backed", False))
+    inner.append_rows(name, [["C0", "100000", "0"]])
+    assert drawn_now() == top([r for r in rows + [["C0", "100000", "0"]] if r[0] != "C5"])
