@@ -36,6 +36,18 @@ SUMS = {"A": -20, "B": 0, "C": 30, "D": 80}  # plain Python on the rows above
 ORDER = ["A", "B", "C", "D"]
 
 
+def _linked_here(fixture, folder, csv_text: str):
+    """A copy of an old project whose linked CSV is written into `folder`: the saved temp path does not outlive a temp clean-up."""
+    document = json.loads(fixture.read_text(encoding="utf-8"))
+    source = document["data_sources"][0]
+    linked = Path(folder) / source["name"]
+    linked.write_text(csv_text, encoding="utf-8")
+    source["path"] = str(linked)
+    project = Path(folder) / fixture.name
+    project.write_text(json.dumps(document), encoding="utf-8")
+    return project
+
+
 def _app() -> QApplication:
     return QApplication.instance() or QApplication(["ux7.5 report format tests"])
 
@@ -257,7 +269,7 @@ class ControllerTest(unittest.TestCase):
         self.assertNotIn("style", saved["background"])
         controller = StudioController(_app(), QSettings(str(self.root / "s.ini"), QSettings.Format.IniFormat))
         with patch.object(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)):
-            self.assertTrue(controller.open_project_path(FIXTURE), controller.statusMessage)
+            self.assertTrue(controller.open_project_path(_linked_here(FIXTURE, self.root, CSV)), controller.statusMessage)
         rows = controller.visualTableData("Grid")["rows"]
         self.assertEqual([row["values"][0] for row in rows], ORDER)
         self.assertEqual([row["formats"][1]["background"] for row in rows], [f"#{v:02x}{v:02x}{v:02x}" for v in (round(200 * (SUMS[c] + 20) / 100) for c in ORDER)])
@@ -270,7 +282,7 @@ class ControllerTest(unittest.TestCase):
         # #344251) and "bar_color" is the saved colour as written: #D64550 below zero, #118DFF at or above zero.
         controller = StudioController(_app(), QSettings(str(self.root / "s.ini"), QSettings.Format.IniFormat))
         with patch.object(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)):
-            self.assertTrue(controller.open_project_path(FIXTURE), controller.statusMessage)
+            self.assertTrue(controller.open_project_path(_linked_here(FIXTURE, self.root, CSV)), controller.statusMessage)
         rows = controller.visualTableData("Grid")["rows"]
         formats = [row["formats"][1] for row in rows]
         fix37_bar = {"A": "#D64550", "B": "#118DFF", "C": "#118DFF", "D": "#118DFF"}

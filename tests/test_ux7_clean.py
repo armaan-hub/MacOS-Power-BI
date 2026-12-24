@@ -7,6 +7,7 @@ NEEDS-PBI-CHECK labels, the values are measured.
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import tempfile
@@ -1090,11 +1091,24 @@ def test_fixed_decimal_and_percentage_through_editor_apply_data_view_save_and_re
     view2.deleteLater()
 
 
+def _linked_here(fixture, folder, csv_text: str):
+    """A copy of an old project whose linked CSV is written into `folder`: the saved temp path does not outlive a temp clean-up."""
+    document = json.loads(fixture.read_text(encoding="utf-8"))
+    source = document["data_sources"][0]
+    linked = Path(folder) / source["name"]
+    linked.write_text(csv_text, encoding="utf-8")
+    source["path"] = str(linked)
+    project = Path(folder) / fixture.name
+    project.write_text(json.dumps(document), encoding="utf-8")
+    return project
+
+
 def test_a_project_written_by_the_old_code_opens_with_the_same_values_and_types(app, tmp_path) -> None:
     # tests/fixtures/ux73_old_project.npa was written by the fix37 code (before the two new types): a Quantity column converted from text to
     # whole number by a Power Query step and a decimal Price column with 5 and 6 decimals
     controller = _controller(app, tmp_path)
-    assert controller.open_project_path(FIXTURES / "ux73_old_project.npa")
+    csv_text = "Item,Qty,Price\na,7,12.34567\nb,12,1000.123456\nc,-3,0.5\nd,40,-2.25\n"
+    assert controller.open_project_path(_linked_here(FIXTURES / "ux73_old_project.npa", tmp_path, csv_text))
     assert _model_rows(controller) == [["a", "7", "12.34567"], ["b", "12", "1000.123456"], ["c", "-3", "0.5"], ["d", "40", "-2.25"]]
     assert [(i["column"], i["type"]) for i in controller.columnTypes] == [("Item", "text"), ("Qty", "whole_number"), ("Price", "decimal_number")]
     engine, component, view = _load_data_view(app, controller)
