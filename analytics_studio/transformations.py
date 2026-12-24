@@ -5153,6 +5153,23 @@ def _convert_with_engine(value: Any, source: str, target_type: str, row_index: i
     return cell
 
 
+_DEFAULT_DATE_SLASH_RE = re.compile(r"([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", re.ASCII)
+_DEFAULT_DATE_MON_RE = re.compile(r"([A-Za-z]{3}) ([0-9]{1,2}) ([0-9]{4})", re.ASCII)
+_DEFAULT_DATE_MONTHS = {name.casefold(): number for number, name in enumerate(_EN_MONTH_ABBREVIATIONS, 1)}
+
+
+def _default_culture_text_date(text: str) -> date:
+    """Change type to Date without a culture argument: the two text shapes measured in Power BI beyond ISO.
+    Raises ValueError for any other text and for an impossible date."""
+    match = _DEFAULT_DATE_SLASH_RE.fullmatch(text)
+    if match:
+        return _checked_date(int(match[3]), int(match[1]), int(match[2]))
+    match = _DEFAULT_DATE_MON_RE.fullmatch(text)
+    if match and match[1].casefold() in _DEFAULT_DATE_MONTHS:
+        return _checked_date(int(match[3]), _DEFAULT_DATE_MONTHS[match[1].casefold()], int(match[2]))
+    raise ValueError
+
+
 def _convert_value(value: Any, target_type: str, row_index: int, column: str) -> Any:
     if is_cell_error(value) or value is None:
         return value
@@ -5181,7 +5198,9 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
             stripped = source.strip()
             # Power BI (TASK 69): a date is YYYY-MM-DD or YYYYMMDD only; text with a time part is an error.
             if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8}", stripped):
-                raise ValueError
+                # UX16.3 OI-305 (Power BI answers, UX16_pbi_answers.md rows 1-4, default en-US): month/day/year with
+                # slashes and "Mon d yyyy" read as dates; day over 12 in the first place ("28/01/2026") stays an error.
+                return _default_culture_text_date(stripped)
             return date.fromisoformat(stripped)
         if target_type == "datetime":
             return datetime.fromisoformat(source.strip().replace("Z", "+00:00"))
