@@ -12391,6 +12391,17 @@ class StudioController(QObject):
             properties.append({"key": "tooltip_page", "label": "Page", "type": "choice", "value": chosen, "options": names})
         return {"tab": "Visual", "name": "Tooltips", "toggleKey": None, "toggleValue": False, "properties": properties}
 
+    def _bookmark_labels(self) -> list[str]:
+        """OI-136: the bookmark choices of a button; a name used twice gets its number, so each one can be chosen."""
+        labels: list[str] = []
+        for item in self._project["report"].get("bookmarks", []):
+            label, number = str(item["name"]), 1
+            while label in labels:
+                number += 1
+                label = f"{item['name']} ({number})"
+            labels.append(label)
+        return labels
+
     def _button_action_group(self, visual: dict[str, Any]) -> dict[str, object]:
         """UX9.5: the Action card of a button: Type (None / Back / Bookmark / Page navigation / Web URL), its target, and the Text."""
         action = report_buttons.action_type(visual)
@@ -12401,10 +12412,11 @@ class StudioController(QObject):
         target_id, saved_name = str(visual.get("actionTargetId", "")), str(visual.get("actionTargetName", ""))
         if action == "bookmark":
             items = self._project["report"].get("bookmarks", [])
-            current = next((str(item["name"]) for item in items if item["id"] == target_id), "")
+            labels = self._bookmark_labels()
+            current = next((label for item, label in zip(items, labels) if item["id"] == target_id), "")
             properties.append({"key": "actionTarget", "label": "Bookmark", "type": "choice",
                                "value": current or (f"{saved_name} (deleted)" if target_id and saved_name else ""),
-                               "options": [str(item["name"]) for item in items]})
+                               "options": labels})
         elif action == "page":
             pages = self._project["report"]["pages"]
             current = next((str(page["name"]) for page in pages if page["id"] == target_id), "")
@@ -26825,7 +26837,8 @@ class StudioController(QObject):
         else:
             action = report_buttons.action_type(visual)
             if action == "bookmark":
-                chosen = next((item for item in self._project["report"].get("bookmarks", []) if item["name"] == value), None)
+                items = self._project["report"].get("bookmarks", [])
+                chosen = next((item for item, label in zip(items, self._bookmark_labels()) if label == value), None)
             elif action == "page":
                 chosen = next((page for page in self._project["report"]["pages"] if page["name"] == value), None)
             else:
