@@ -1678,3 +1678,7 @@ Left: OI-068 (large-table sort list, table More menu), OI-144; OI-273 must be fi
 ## 13.304 UX14.4 tests, sweep exit, Power Query editor, Model view (2026-12-24, iteration 612)
 Merged ux14-4-tests-editor into fix37, task check: fast + sample; FIXED 8, CLOSED by re-check 1, OPEN 52 -> 45.
 Still open: the order-dependent tests (OI-097, OI-208, OI-231, OI-274).
+
+## 13.305 UX14.5 sweeps, journeys and timing on the UX14 code (2026-12-24, iteration 613)
+Records only: store 96/0/0/0, clean 667/0/0, charts 3253/19/0, journeys 94/94; chapter FIXED 28, OPEN 45.
+Next: UX14.6; OI-273 first, before the chapter gate.
