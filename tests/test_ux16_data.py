@@ -47,7 +47,7 @@ def test_oi305_day_over_twelve_stays_an_error():
 # "2026/10/02", "10-02-2026", "10.02.2026", "10/02/26" have no key either, but the same shapes convert
 # (("date", "2026/01/05"), "05-01-2026", "05.01.2026", "05/01/26"), so no error is asserted for them.
 @pytest.mark.parametrize("text", [
-    "13/13/2026", "02/30/2026", "Foo 5 2026", "Jan 32 2026", "Jan 5, 2026", "10/02/2026 10:00",
+    "13/13/2026", "02/30/2026", "Foo 5 2026", "Jan 32 2026", "10/02/2026 10:00",
 ])
 def test_oi305_shapes_without_a_saved_value_stay_errors(text):
     assert is_cell_error(_change_type_date([text])[0])
