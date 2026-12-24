@@ -440,7 +440,7 @@ Item {
         var splitHubRows = hubTableId && !verticalHubStack && hubLeafCount > columns
         var hubLayoutRowCount = verticalHubStack ? hubLeafCount
                 : (splitHubRows ? 3 : 2)
-        var cardWidth = Math.max(hubTableId ? 180 : 220, Math.min(tables.length === 1 ? 360 : 320, // 320: same cards when the inspector narrows the canvas, so they are not rebuilt under the focus
+        var cardWidth = Math.max(hubTableId ? 180 : 220, Math.min(tables.length === 1 ? 360 : 320, // 320: the widest card of a model with several tables
             (availableWidth - horizontalGap * (columns - 1)) / columns))
         var rowHeights = []
         var nodes = []
@@ -1564,14 +1564,19 @@ Item {
                                     }
 
                                     Repeater {
-                                        model: root.diagramNodes
+                                        // OI-251: the tables are the model, not the laid-out nodes: a width change moves and sizes
+                                        // the cards without rebuilding them, so the focused field keeps the keyboard focus.
+                                        model: root.diagramTables
                                         delegate: Rectangle {
                                             required property var modelData
-                                            property var tableRecord: modelData.table
-                                            x: Number(modelData.x)
-                                            y: Number(modelData.y)
-                                            width: Number(modelData.width)
-                                            height: Number(modelData.height)
+                                            required property int index
+                                            property var tableRecord: modelData
+                                            readonly property var node: root.diagramNodes[index]
+                                                                        || ({ "x": 0, "y": 0, "width": 220, "height": 236 })
+                                            x: Number(node.x)
+                                            y: Number(node.y)
+                                            width: Number(node.width)
+                                            height: Number(node.height)
                                             z: 1
                                             radius: 6
                                             color: "#ffffff"

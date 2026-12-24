@@ -13,6 +13,7 @@ import pytest
 from PySide6.QtCore import QMetaObject, QObject, QSettings, Qt, QUrl
 from PySide6.QtGui import QKeySequence
 from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQuick import QQuickWindow  # noqa: F401  (gives createWithInitialProperties its QQuickWindow type)
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QTabBar
 
@@ -256,3 +257,53 @@ def test_xml_root_attributes_are_columns_of_each_row_for_a_new_import(app, tmp_p
     assert "root_attributes" not in parse_file(plain, options={"root_attributes": True}).options
     dialog.close()
     dialog.deleteLater()
+
+
+# ----------------------------------------------------------------------------------------------------------- OI-251
+
+def items(window, prefix: str) -> list:
+    found = []
+
+    def walk(parent) -> None:
+        for child in parent.childItems():
+            if child.objectName().startswith(prefix):
+                found.append(child)
+            walk(child)
+
+    walk(window.contentItem())
+    return found
+
+
+@pytest.mark.parametrize("width", [1500, 1250, 1100])
+def test_a_focused_model_card_field_keeps_focus_when_the_column_inspector_opens(app, tmp_path, width) -> None:
+    from analytics_studio import file_import
+
+    window, controller, close = open_window(app, tmp_path, width=width)
+    try:
+        for name in ("orders", "regions"):
+            path = tmp_path / f"{name}.csv"
+            path.write_text("Region,Amount\nA,1\nB,2\n", encoding="utf-8")
+            assert controller._commit_import(path, file_import.parse_file(path))
+        controller.setCurrentView("Model")
+        pause(app, 200)
+        fields = items(window, "modelDiagramFieldSelect_")
+        assert len(fields) == 4, [f.objectName() for f in fields]
+        field = fields[0]
+        name = field.objectName()
+        before = field.mapToScene(field.boundingRect().center()).toPoint()
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, pos=before)
+        field.forceActiveFocus()
+        pause(app, 200)
+        QTest.keyClick(window, Qt.Key.Key_Space)
+        pause(app, 300)
+        focused = window.activeFocusItem()
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        window.grabWindow().save(str(SHOTS / f"model_focus_{width}.png"))
+        assert focused is not None and focused.objectName() == name, (name, focused and focused.objectName())
+        # a narrower window changes the card width, and the focus stays on the same field
+        window.resize(width - 260, 900)
+        pause(app, 300)
+        focused = window.activeFocusItem()
+        assert focused is not None and focused.objectName() == name, (name, focused and focused.objectName())
+    finally:
+        close()
