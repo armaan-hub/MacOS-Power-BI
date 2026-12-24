@@ -307,3 +307,62 @@ def test_a_focused_model_card_field_keeps_focus_when_the_column_inspector_opens(
         assert focused is not None and focused.objectName() == name, (name, focused and focused.objectName())
     finally:
         close()
+
+
+# ----------------------------------------------------------------------------------------------------------- J-D06b
+
+def test_a_right_click_through_the_driver_opens_the_column_header_menu(app, tmp_path) -> None:
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QMenu
+
+    from analytics_studio.drive import actions
+
+    editor = editor_of(tmp_path, "Region,Amount\nA,1\nB,2\n")
+    editor.setObjectName("ux14Editor")
+    editor.resize(1500, 800)
+    editor.show()
+    pause(app)
+    opened: list[list[str]] = []
+
+    def watch() -> None:
+        menu = app.activePopupWidget()
+        if isinstance(menu, QMenu) and menu.objectName() == "powerQueryHeaderContextMenu":
+            opened.append([a.text() for a in menu.actions() if a.text() and a.isEnabled()])
+            SHOTS.mkdir(parents=True, exist_ok=True)
+            menu.grab().save(str(SHOTS / "header_menu_by_right_click.png"))
+            menu.close()
+
+    watcher = QTimer()
+    watcher.timeout.connect(watch)
+    watcher.start(30)
+
+    class Context:
+        def __init__(self) -> None:
+            self.app = app
+
+        def window_ids(self, popups: bool = True) -> dict:
+            return {}
+
+        def touch(self) -> None:
+            pass
+
+        def is_idle(self, quiet_ms: int) -> bool:
+            return True
+
+        def quick_windows(self) -> list:
+            return []
+
+    results: list = []
+    try:
+        actions.cmd_click(Context(), {"locator": "class=_PowerQueryProfileHeader", "button": "right", "offset": [100, 20]},
+                          lambda result=None, error=None, ok=None, candidates=None: results.append(error))
+        for _ in range(100):
+            pause(app)
+            if results and opened:
+                break
+        assert results == [None]
+        assert opened and {"Change Type", "Unpivot Columns", "Unpivot Other Columns"} <= set(opened[0]), opened
+    finally:
+        watcher.stop()
+        editor.close()
+        editor.deleteLater()

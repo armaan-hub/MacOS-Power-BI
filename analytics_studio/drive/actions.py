@@ -212,8 +212,22 @@ def cmd_click(ctx, args: dict, finish: Callable) -> None:
             QTest.mouseDClick(target.send_to, button, modifiers, point)
         else:
             QTest.mouseClick(target.send_to, button, modifiers, point)
+        if target.kind == "widget" and args.get("button") == "right":
+            _post_context_menu(target.send_to, point)
 
     perform(ctx, finish, inject, "click", extra)
+
+
+def _post_context_menu(widget, point) -> None:
+    """The window system sends a context menu event after a right click; a test click does not (J-D06b: a column header's
+    menu waits for that event). Posted, so a menu's own loop does not run inside the injection."""
+    from PySide6.QtGui import QContextMenuEvent
+    from PySide6.QtWidgets import QAbstractScrollArea, QApplication
+
+    if isinstance(widget, QAbstractScrollArea):  # a header or grid takes the event on its viewport, as a real click delivers it
+        point = widget.viewport().mapFrom(widget, point)
+        widget = widget.viewport()
+    QApplication.postEvent(widget, QContextMenuEvent(QContextMenuEvent.Reason.Mouse, point, widget.mapToGlobal(point)))
 
 
 def _offset_point(target, offset):
