@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,6 +18,9 @@ from PySide6.QtWidgets import QApplication, QComboBox, QWidget  # noqa: E402
 
 from analytics_studio.drive import actions, server  # noqa: E402
 from tests.test_ux12_marks import FLAT, QML  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 SHOTS = Path(os.environ.get("UX15_SHOT_DIR") or Path(__file__).resolve().parents[2] / "ux15_shots" / "ux15_1_png")
 
@@ -254,5 +258,103 @@ def test_a_visual_is_still_dragged_after_a_text_field_had_the_focus(tmp_path: Pa
         QTest.keyClick(win.window, Qt.Key.Key_Delete)  # the dragged visual has the focus now, not the search box
         win.settle(0.4)
         assert controller.activeVisualObjects == []
+    finally:
+        win.close()
+
+
+# ---- OI-230: large-table visuals the UX12.4 tests did not reach, against plain Python over the same rows -------------------
+@pytest.fixture(scope="module")
+def pair(tmp_path_factory):
+    import store_sweep as sweep
+
+    qt, memory, store = sweep.build_controllers(tmp_path_factory.mktemp("ux15_large"), sweep.rows())
+    yield qt, store
+    store._close_project_store()
+
+
+def _sums(key, value: str) -> dict:
+    import store_sweep as sweep
+
+    column = {name: i for i, name in enumerate(sweep.HEADERS)}
+    out: dict = {}
+    for row in sweep.rows():
+        cell = key(lambda name: row[column[name]])
+        out[cell] = out.get(cell, 0.0) + float(row[column[value]] or 0)
+    return out
+
+
+def _large(pair, vtype: str, wells, read):
+    import store_sweep as sweep
+
+    qt, store = pair
+    sweep.reset(store)
+    sweep.add(store, vtype, wells)
+    sweep.settle(qt, store, sweep.getter(vtype))
+    return sweep.settle(qt, store, read)
+
+
+def test_large_scatter_with_size_and_legend(pair):
+    wells = [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Product"), ("Size", "Price"), ("Legend", "Channel")]
+    points = _large(pair, "scatter", wells, lambda c: c.visualScatterData("v"))
+    key = lambda get: (get("Product"), get("Channel"))  # noqa: E731
+    for field, column in (("x", "Qty"), ("y", "Amount"), ("size", "Price")):
+        assert {(p["label"], p["group"]): p[field] for p in points} == pytest.approx(_sums(key, column)), field
+
+
+def test_large_map_with_a_legend(pair):
+    wells = [("Location", "City"), ("Latitude", "Lat"), ("Longitude", "Long"), ("Size", "Amount"), ("Legend", "Channel")]
+    points = _large(pair, "map", wells, lambda c: c.visualMapData("v"))
+    assert {(p["label"], p["group"]): p["size"] for p in points} == pytest.approx(_sums(lambda get: (get("City"), get("Channel")), "Amount"))
+
+
+def test_large_scatter_in_small_multiples(pair):
+    wells = [("X-axis", "Qty"), ("Y-axis", "Amount"), ("Details", "Product"), ("Small multiples", "Channel")]
+    drawn = _large(pair, "scatter", wells, lambda c: c.visualPanels("v"))
+    key = lambda get: (get("Channel"), get("Product"))  # noqa: E731
+    shown = {(panel["label"], p["label"]): (p["x"], p["y"]) for panel in drawn["panels"] for p in panel["scatterPoints"]}
+    x, y = _sums(key, "Qty"), _sums(key, "Amount")
+    assert shown.keys() == x.keys() and all(shown[k] == pytest.approx((x[k], y[k])) for k in x)
+
+
+def test_large_values_of_a_number_group(pair):
+    import store_sweep as sweep
+
+    got = _large(pair, "table", [("Fields", "Qty"), ("Fields", sweep.MEASURE)], lambda c: c.visualTableData("v"))
+    shown = {str(row["values"][0]).replace("(Blank)", ""): float(row["values"][1].replace(",", "")) for row in got["rows"]}
+    want = _sums(lambda get: get("Qty"), "Amount")
+    assert shown == pytest.approx(want, abs=0.005)
+
+
+def test_large_table_pictures_show_as_table_and_clicked_matrix(pair):
+    import store_sweep as sweep
+    import test_ux8_tooltip_pages as ux85
+    from PySide6.QtTest import QTest
+
+    qt, store = pair
+    _large(pair, "column", [("X-axis", "Region"), ("Y-axis", "Amount"), ("Small multiples", "Channel")], lambda c: c.visualTableColumns("v"))
+    store.setCurrentView("Report")
+    win = ux85._Win(store)
+    try:
+        win.click("visualHeader_more")
+        item = next(i for i in win.popup_items("visualHeader_menu") if i.objectName() == "visualHeader_showAsTable")
+        assert item.property("enabled")
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, win.point(item))
+        win.settle(1.5)
+        assert win.window.property("activeHeaderMode") != ""
+        win.window.grabWindow().save(str(SHOTS / "large_show_as_table.png"))
+    finally:
+        win.close()
+    sweep.reset(store)
+    sweep.add(store, "matrix", [("Rows", "Region"), ("Values", "Amount")], title="source")
+    sweep.settle(qt, store, sweep.getter("matrix", "source"))
+    store.toggle_cross_filter("source", "East")
+    sweep.add(store, "card", [("Fields", "Amount")])
+    store.move_visual(next(str(v["id"]) for v in store.activeVisualObjects if v.get("title") == "v"), 640, 20)  # beside the matrix
+    card = sweep.settle(qt, store, sweep.getter("card"))
+    assert float(str(card["value"]).replace(",", "")) == pytest.approx(_sums(lambda get: get("Region"), "Amount")["East"], abs=0.005)
+    win = ux85._Win(store)
+    try:
+        win.settle(1.5)
+        win.window.grabWindow().save(str(SHOTS / "large_clicked_matrix.png"))
     finally:
         win.close()
