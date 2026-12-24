@@ -1717,3 +1717,7 @@ OPEN 28 -> 33. Power Query and typing hunt areas only partly driven.
 ## 13.316 UX16.2 wrong DAX values and large-table engine values (2026-12-25, iteration 622)
 OI-296, OI-297, OI-290 fixed (33a1d887), known wrong values 70 -> 41, task check: fast + sample (full replay, 0 DIFF, 0 CRASH).
 OPEN 33 -> 31; OI-316 opened; OI-031, OI-192, OI-264 stay open with shorter text.
+
+## 13.317 UX16.3 data side: dates, Trim M, relationship Add, refresh message (2026-12-25, iteration 623)
+OI-305..309 fixed, merged 963d58d8, task check: fast + sample.
+OPEN 31 -> 27; OI-318 opened; OI-216, OI-217 not attempted; OI-317 NEEDS-PBI-CHECK.
