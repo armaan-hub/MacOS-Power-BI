@@ -280,3 +280,64 @@ def test_a_number_on_the_x_axis_draws_as_in_memory_and_leaves_no_blank_bar(tmp_p
     assert memory == store, (both[2].statusMessage, both[2].visualErrorMessage("v"), memory, store)
     assert sorted((p["label"], p["value"]) for p in store) == sorted(
         (str(float(k)).rstrip("0").rstrip(".") if "." in k else k, v) for k, v in want.items())
+
+
+# ---- OI-221 rest: a Duration column with many different fractional-second cells ------------------------------------
+def _fraction_cells(n):
+    return [f"{i % 86400 // 3600:02d}:{i // 60 % 60:02d}:{i % 60:02d}.{i // 86400 + 1}5" for i in range(n)]
+
+
+def _convert_wait(app, controller):
+    sweep.reset(controller)
+    assert controller.setColumnType("Wait", "duration"), controller.statusMessage
+    deadline = time.monotonic() + 600
+    while controller._large_import_job is not None and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert controller._large_import_job is None, "the convert did not end"
+
+
+def _wait_cells(app, controller, rows):
+    """The Duration texts of the given rows as the Data view shows them: the stored days, read at those rows."""
+    from datetime import timedelta
+
+    from analytics_studio.power_query_values import duration_cell_text
+
+    app.processEvents()
+    project_store = controller._project_store
+    if project_store is None:  # in memory: the cells themselves
+        found = [r["Wait"] for r in controller._query_candidates[controller._active_source_id].rows]
+        return [duration_cell_text(found[row]) if found[row] is not None else None for row in rows]
+    store = project_store.store
+    table = sorted(store.table_names(), key=len)[-1]  # the newest derived table
+    out = []
+    for row in rows:
+        (value,), = store.execute(f'SELECT "Wait" FROM "{table}" WHERE "__rn" = {row}')
+        out.append(None if value is None else duration_cell_text(timedelta(microseconds=round(float(value) * 864e9) / 10)))
+    return out
+
+
+def _memory_text(cell):
+    from analytics_studio import transformations as engine
+    from analytics_studio.power_query_values import duration_cell_text
+
+    return duration_cell_text(engine._convert_value(cell, "duration", 1, "Wait"))
+
+
+@pytest.mark.parametrize("count", [12_000, 150_000])
+def test_a_duration_column_with_many_fractional_second_cells_converts_as_in_memory(tmp_path_factory, count):
+    cells = _fraction_cells(count)
+    rows = [[cell, str(i % 7 + 1), "1"] for i, cell in enumerate(cells)]
+    saved = sweep.HEADERS
+    sweep.HEADERS = ["Wait", "Amount", "Qty"]
+    try:
+        app, memory, store = sweep.build_controllers(tmp_path_factory.mktemp("ux15"), rows, with_memory=count <= 90_000)
+    finally:
+        sweep.HEADERS = saved
+    sample = sorted({0, 1, 59, 3599, 3600, count // 2, count - 2, count - 1} | set(range(100, count, max(1, count // 40))))
+    _convert_wait(app, store)
+    got = _wait_cells(app, store, sample)
+    assert got == [_memory_text(cells[i]) for i in sample], store.statusMessage
+    if memory is not None:
+        _convert_wait(app, memory)
+        assert got == _wait_cells(app, memory, sample)

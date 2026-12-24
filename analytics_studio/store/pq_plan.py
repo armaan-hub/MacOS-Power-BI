@@ -292,6 +292,10 @@ def _engine_validate(step: dict[str, Any]) -> tuple[dict[str, Any] | None, PlanR
     return validated[0], None
 
 
+CONVERT_JOIN_ABOVE = 1_000  # more engine answers than this are joined from one text (OI-221)
+CONVERT_CELL_SEPARATOR = "\x1f"
+
+
 def _text_literal(value: str) -> str | None:
     """A SQL string literal for ``value``, or None when it cannot be written (NUL, lone surrogate)."""
     if "\x00" in value:
@@ -915,20 +919,36 @@ def _plan_convert_type(
     # Option B (plan 13.11): the store never writes error text. Blank and null cells are NULL, and so is every cell
     # that cannot be converted (Power BI's model and the small table show those cells as blank).
     column_q = quote_identifier(column)
-    odd = "".join(  # microseconds / 86400000000 is the in-memory days (total_seconds() / 86400)
-        f"WHEN {column_q} = {_text_literal(cell)} THEN "
-        f"CAST(CAST(CAST('{micro}' AS DOUBLE) / CAST('1000000' AS DOUBLE) / CAST('86400' AS DOUBLE) AS VARCHAR) AS VARCHAR) "
-        for cell, micro in answers
-    )
     if any(_text_literal(cell) is None for cell, _ in answers):
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
+    join = ""
+    if len(answers) > CONVERT_JOIN_ABOVE:
+        # OI-221: the engine's answers go in as ONE text each (cells, microseconds) and are joined: no line per cell
+        if any(CONVERT_CELL_SEPARATOR in cell for cell, _ in answers):
+            return PlanRefusal(CONVERT_UNUSUAL_TEXT)
+        cells = _text_literal(CONVERT_CELL_SEPARATOR.join(cell for cell, _ in answers))
+        micros = _text_literal(",".join(str(micro) for _, micro in answers))
+        join = (
+            f' LEFT JOIN (SELECT unnest(string_split({cells}, chr({ord(CONVERT_CELL_SEPARATOR)}))) AS "__odd_cell", '
+            f'unnest(string_split({micros}, \',\')) AS "__odd_us") AS "__odd" ON {column_q} = "__odd"."__odd_cell"'
+        )
+        odd = (
+            f'WHEN "__odd"."__odd_cell" IS NOT NULL THEN '
+            f'CAST(CAST(CAST("__odd"."__odd_us" AS DOUBLE) / CAST(\'1000000\' AS DOUBLE) / CAST(\'86400\' AS DOUBLE) AS VARCHAR) AS VARCHAR) '
+        )
+    else:
+        odd = "".join(  # microseconds / 86400000000 is the in-memory days (total_seconds() / 86400)
+            f"WHEN {column_q} = {_text_literal(cell)} THEN "
+            f"CAST(CAST(CAST('{micro}' AS DOUBLE) / CAST('1000000' AS DOUBLE) / CAST('86400' AS DOUBLE) AS VARCHAR) AS VARCHAR) "
+            for cell, micro in answers
+        )
     converted = (
         f"CASE WHEN {column_q} IS NULL OR {convert_null_sql(target, column_q)} THEN NULL "
         f"{odd}WHEN {convert_safe_sql(target, column_q)} THEN {_convert_value_sql(target, column_q)} "
         f"ELSE NULL END AS {column_q}"
     )
     items = [converted if h == column else quote_identifier(h) for h in hdrs]
-    sql = f'SELECT {", ".join(items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
+    sql = f'SELECT {", ".join(items)}, "__rn" FROM {q_table}{join} ORDER BY "__rn"'
     return PlanSql(select_sql=sql, out_headers=hdrs, facts=facts)
 
 

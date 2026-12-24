@@ -344,8 +344,9 @@ class ConvertFacts:
     answers: tuple[tuple[str, int], ...] = ()  # OI-221, duration only: (odd cell, the engine's microseconds)
 
 
-# The most odd Duration cells the plan writes out one by one; beyond it the plan refuses by name.
-CONVERT_ANSWER_CAP = 10_000
+# The most odd Duration cells the facts keep an answer for (OI-221: as many as the scan reads; the plan joins them as ONE
+# text above CONVERT_JOIN_ABOVE, it does not write a line for each).
+CONVERT_ANSWER_CAP = CONVERT_RUN_CAP
 
 
 @dataclass(frozen=True)

@@ -16420,7 +16420,7 @@ class StudioController(QObject):
                 plan = plan_step(previous_table, headers, step, facts=facts)
                 if not isinstance(plan, PlanRefusal) and step["op"] == "convert_type":
                     values_count = facts.non_empty
-                    if facts.non_empty > 0 and facts.safe_ok == 0:
+                    if facts.non_empty > 0 and facts.safe_ok == 0 and not getattr(facts, "answers", ()):
                         # P1 item 2: every non-blank value would become NULL: refused before anything is written
                         raise StoreError(
                             StudioController._none_converts_text(facts.non_empty, step["type"])
@@ -16438,6 +16438,12 @@ class StudioController(QObject):
                 physical_types = [stored for _, stored in store.columns(new_table)]
                 model_types = self._store_step_model_types(step, previous_types, list(plan.out_headers))
                 row_count = store.row_count(new_table)
+                if step["op"] == "convert_type" and getattr(getattr(plan, "facts", None), "answers", ()):
+                    # OI-221: odd cells the engine converts are not lost: count what really became NULL
+                    from analytics_studio.store.pq_plan import quote_identifier
+
+                    kept = store.execute(f'SELECT COUNT({quote_identifier(step["column"])}) FROM {quote_identifier(new_table)}')
+                    lost_cells = max(0, values_count - int(kept[0][0]))
                 stats = store_stats.compute_table_stats(
                     store,
                     new_table,
