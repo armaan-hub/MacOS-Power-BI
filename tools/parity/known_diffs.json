@@ -72,12 +72,6 @@
   "cause_group": "ALLSELECTED inside the added column of SUMMARIZE (outer filters and the group column)"
  },
  {
-  "id": "dax_battery_hunt_review246:5|CALCULATE(AVERAGEX(SUMMARIZE(Facts,Facts[Region],\"s\",SUMX(VALUES(Facts[Note]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Region])))),[s]),ALL(Facts[Quantity]))",
-  "powerbi": "3.66666666666667",
-  "app": "2",
-  "cause_group": "ALLSELECTED inside the added column of SUMMARIZE (outer filters and the group column)"
- },
- {
   "id": "dax_battery_hunt_review246:5|CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Sales],\"s\",CALCULATE(COUNTROWS(ALLSELECTED(Facts[Region])),ALLSELECTED(Facts[Region]))),IF(ISBLANK([s]),\"b\",[s]),\"|\",[s],ASC,Facts[Sales],ASC),KEEPFILTERS(Facts[Note]<>\"North\"))",
   "powerbi": "1|1|1|1|1|1",
   "app": "3|3|3|3|3|3",
@@ -159,12 +153,6 @@
   "id": "dax_battery_hunt_review246:6|CALCULATE(AVERAGEX(SUMMARIZE(Facts,Facts[Region],\"s\",CALCULATE(COUNTROWS(ALLSELECTED(Facts[Note])),FILTER(ALL(Facts[Sales]),Facts[Sales]>1))),[s]),Facts[Sales]>1)",
   "powerbi": "1.33333333333333",
   "app": "1.666666666666666666666666667",
-  "cause_group": "ALLSELECTED inside the added column of SUMMARIZE (outer filters and the group column)"
- },
- {
-  "id": "dax_battery_hunt_review246:6|CALCULATE(AVERAGEX(SUMMARIZE(Facts,Facts[Region],\"s\",SUMX(VALUES(Facts[Note]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Region])))),[s]),ALL(Facts[Quantity]))",
-  "powerbi": "3.66666666666667",
-  "app": "2",
   "cause_group": "ALLSELECTED inside the added column of SUMMARIZE (outer filters and the group column)"
  },
  {
