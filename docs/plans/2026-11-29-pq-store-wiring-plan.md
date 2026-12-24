@@ -1670,3 +1670,7 @@ Store sweep 96 SAME, 0 REFUSED, 0 DIFFERS, 0 CRASH; task check fast + sample. OP
 ## 13.302 UX14.2 charts on the canvas: picks, legends, empty cells, Show as table, marks and lines (2026-12-24, iteration 610)
 
 Chart slice 318 PASS 0 GAP 0 CRASH, store sweep 96 SAME, task check fast. OPEN 67 -> 60 (7 app fixes, 3 test-tool fixes, 3 opened); OI-110 and OI-028 stay open.
+
+## 13.303 UX14.3 tables, cards, slicers, buttons and panes (2026-12-24, iteration 611)
+Merged, task check: fast. FIXED 7 (OI-241, OI-240, OI-066, OI-040, OI-164, UI-024, OI-136), OPEN 60 -> 52.
+Left: OI-068 (large-table sort list, table More menu), OI-144; OI-273 must be fixed before the UX14.6 gate.

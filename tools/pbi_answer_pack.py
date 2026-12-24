@@ -350,6 +350,9 @@ in
     "OI-260": _ui("sales.csv", [_load("sales.csv"), "Scatter chart: X Sum of Qty, Y Sum of Amount, Values Region. Drag Product (text) into Size.",
                               "Map: Location Region. Drag Product into Bubble size."],
                   "What Size becomes (Count, Count (Distinct), or refused, with the wording).", "analytics_studio/controller.py _store_points_spec, visualScatterData."),
+    "OI-272": _ui("sales.csv", [_load("sales.csv"), "Table: OrderID, Date (year only), Region, Qty and a measure Total = SUM(Amount). Add a calculated column Amount x 100.",
+                              "Multi-row card: Region and the measure, then add Product.", "Make two bookmarks both named View and open a button's Action list."],
+                  "Separators in the source and calculated number columns; the card rows; the two bookmark labels.", "analytics_studio/controller.py visualTableData; tests/test_ux14_panes.py."),
     # ---- OPEN rows that carry the tag
     "OI-046": _ui("text_types.csv", [PQ.format("text_types.csv"), "Select When (type Date): Add Column > Date > Age."], "Cells, type, column name, step name and formula (note today's date).",
                   "Transform > Date: Age (not built)."),
