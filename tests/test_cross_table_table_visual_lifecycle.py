@@ -363,7 +363,8 @@ class CrossTableTableVisualLifecycleTests(unittest.TestCase):
                 to_column="RegionID",
             )
 
-        self.assertFalse(saved)
+        # UX16.3 OI-307 (expectation change, listed apart): the refusal now comes at Add, so the dialog saves an empty
+        # list (True) instead of Save refusing; the project still holds no relationship and the same text is shown.
         self.assertEqual(controller._project["model"]["relationships"], [])
         self.assertTrue(warning.called)
         self.assertRegex(str(warning.call_args.args[2]).casefold(), r"unique|duplicate")

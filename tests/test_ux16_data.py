@@ -85,3 +85,64 @@ def test_oi306_trim_after_reshaping_has_m_and_reads_back(reshape):
     assert got == want
     # plain Python on the same rows: the column holds no leading / trailing blanks
     assert all(r[col] == r[col].strip() for r in want[1] if isinstance(r[col], str))
+
+
+# OI-307: Manage relationships Add refuses a non-unique one-side column with the app's own text (controller.py _require_unique...)
+def _model_with_three_csv(tmp_path):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from analytics_studio.controller import StudioController
+    from analytics_studio.file_import import parse_file
+
+    app = QApplication.instance() or QApplication(["ux16 data"])
+    controller = StudioController(app, QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat))
+    ids = {}
+    files = {
+        "Products": "Product,Group\nA,x\nB,y\nC,x\n",
+        "Targets": "Region,Target\n" + "".join(f"{r},{i}\n" for r in ("East", "West") for i in range(3)),
+        "Sales": "Product,Region,Amount\nA,East,1\nB,West,2\nC,East,3\n",
+    }
+    for name, text in files.items():
+        path = tmp_path / f"{name}.csv"
+        path.write_text(text, encoding="utf-8")
+        assert controller._commit_import(path, parse_file(path))
+        ids[name] = str(controller.activeTableId)
+    return controller, ids
+
+
+def _fill_form(dialog, from_id, from_col, to_id, to_col, cardinality="many_to_one"):
+    dialog.from_table.setCurrentIndex(dialog.from_table.findData(from_id))
+    dialog.from_column.setCurrentIndex(dialog.from_column.findData(from_col))
+    dialog.to_table.setCurrentIndex(dialog.to_table.findData(to_id))
+    dialog.to_column.setCurrentIndex(dialog.to_column.findData(to_col))
+    dialog.cardinality.setCurrentIndex(dialog.cardinality.findData(cardinality))
+
+
+def test_oi307_add_refuses_non_unique_one_side_and_valid_one_still_saves(tmp_path):
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QDialog, QMessageBox
+
+    from analytics_studio.relationship_dialog import RelationshipDialog
+
+    controller, ids = _model_with_three_csv(tmp_path)
+    dialog = RelationshipDialog(
+        controller._table_catalog, controller._project["model"].get("relationships", []),
+        lambda items: controller._validate_relationship_candidate(items),
+    )
+    shown = []
+    with patch.object(QMessageBox, "warning", side_effect=lambda *a, **k: shown.append(a[2])):
+        _fill_form(dialog, ids["Sales"], "Region", ids["Targets"], "Region")  # Targets[Region]: East x3, West x3
+        dialog._apply_form()
+        assert dialog._relationships == []
+        assert shown and "Targets[Region] must contain unique values, including blanks" in shown[-1]
+        assert "Targets[Region]" in dialog.status_label.text() or "unique" in dialog.status_label.text()
+        _fill_form(dialog, ids["Sales"], "Product", ids["Products"], "Product")
+        dialog._apply_form()
+    assert len(dialog._relationships) == 1
+    with patch.object(dialog, "exec", side_effect=lambda: (dialog._save(), dialog.result())[1]), \
+            patch("analytics_studio.controller.RelationshipDialog", return_value=dialog):
+        assert controller.manage_relationships(), controller.statusMessage
+    saved = controller._project["model"]["relationships"]
+    assert len(saved) == 1 and saved[0]["from_column"] == "Product" and saved[0]["to_column"] == "Product"

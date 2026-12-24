@@ -748,6 +748,14 @@ class RelationshipDialog(QDialog):
             "cross_filter_direction": str(self.cross_filter.currentData()),
             "is_active": self.active_check.isChecked(),
         }
+        try:
+            # UX16.3 OI-307: the Save check, run on this one relationship at Add, so a non-unique one-side column is
+            # refused here with the app's own text and the valid rows beside it still save.
+            self._validate_candidate([dict(relationship)])
+        except RelationshipError as exc:
+            self.status_label.setText(f"Not added: {exc}")
+            QMessageBox.warning(self, "Relationship not added", str(exc))
+            return
         other = self._other_active(relationship)
         if self._inactive_refusal and (other is not None or not relationship["is_active"]):
             self.status_label.setText(self._inactive_refusal)
