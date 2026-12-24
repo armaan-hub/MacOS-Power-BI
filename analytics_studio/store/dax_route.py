@@ -1443,8 +1443,9 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
                 literal = f"DATE '{date.fromisoformat(text).isoformat()}'"
             except ValueError:
                 literal = None
-        elif column_type == "boolean":
-            # OI-264: a yes/no pick is true / false whatever the cell's case or spaces ("TRUE", " true")
+        elif column_type == "boolean" and clause.get("fold"):
+            # OI-264: a yes/no PICK is true / false whatever the cell's case or spaces ("TRUE", " true"); a report filter
+            # on the same column compares the cell text exactly, as in memory
             literal = {"true": "'TRUE'", "false": "'FALSE'"}.get(text.strip().casefold())
         else:
             literal = pq_plan._text_literal(text)
@@ -1471,7 +1472,7 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
                  f"ELSE -{top} END) ELSE TRY_CAST(trim({cell}) AS DECIMAL(38,18)) END")
     elif column_type == "date":
         typed = f"TRY_CAST({cell} AS DATE)"
-    elif column_type == "boolean":
+    elif column_type == "boolean" and clause.get("fold"):
         typed = f"(CASE WHEN {blank} THEN NULL WHEN UPPER(TRIM({cell})) = 'TRUE' THEN 'TRUE' ELSE 'FALSE' END)"
     else:
         typed = cell

@@ -3562,9 +3562,12 @@ class StudioController(QObject):
             if binding is None:
                 return [], f"A selection in {source_title} cannot be used on a large table yet."
             column, values = self._store_selection_values(source, binding, [str(value) for value in selected])
+            clause = {"operator": "is_any_of", "values": values}
+            if (self._store_table() or {}).get("column_types", {}).get(column) == "boolean":
+                clause["fold"] = True  # OI-264: a pick on a yes/no label (true) matches TRUE, True and true cells
             filters.append({
                 "table_id": binding[0], "column": column, "logic": "and",
-                "clauses": [{"operator": "is_any_of", "values": values}],
+                "clauses": [clause],
             })
         filters = [self._store_relative_date(item) for item in filters]
         unlinked = self._unlinked_table_ids()

@@ -1372,9 +1372,12 @@ def test_whole_number_group_by_two_fields_and_too_many_groups_are_refused(
     try:
         visual["fields"]["X-axis"] = ["qty"]
         visual_store._reset_silent_refusal_notice()
-        assert _read(visual_store, "G whole") == []
-        assert visual_store.statusMessage == "Large tables can only group by text, date or yes/no columns for now."
-        assert "whole" not in visual_store.statusMessage and "decimal" not in visual_store.statusMessage
+        got = _read(visual_store, "G whole")
+        with _quiet(visual_twin):  # UX15.2 (OI-265, expectation change): a number axis groups by its cells, as in memory (was [])
+            _build_visual(visual_twin, "bar", "G qty", "qty", "Sum Amount")
+            want = _read(visual_twin, "G qty")
+            visual_twin.remove_visual(_visual_of(visual_twin, "G qty")["id"])
+        assert want and got == want, (got[:2], want[:2])
         visual["fields"]["X-axis"] = ["region", "is_paid"]  # an 8-key by 2-key visual
         visual_store._reset_silent_refusal_notice()
         with _quiet(visual_twin):
@@ -1495,9 +1498,9 @@ def test_add_field_to_well_rules_for_a_large_table(
     visual_store.add_visual("bar", "W bar", 0, 0, 300, 200)
     visual = _visual_of(visual_store, "W bar")
     try:
-        visual_store.add_field_to_well("X-axis", "qty")
-        assert visual_store.statusMessage == "Large tables can only group by text, date or yes/no columns for now."
-        assert not visual.get("fields", {}).get("X-axis")
+        visual_store.add_field_to_well("X-axis", "qty")  # UX15.2 (OI-265, expectation change): a number axis is taken (was refused)
+        assert visual["fields"]["X-axis"] == ["qty"], visual_store.statusMessage
+        visual["fields"]["X-axis"] = []
         # UX11.2 refusals removed: a column is a value, and a Legend groups with the axis
         visual_store.add_field_to_well("Y-axis", "amount")
         visual_store.add_field_to_well("Legend", "is_paid")
