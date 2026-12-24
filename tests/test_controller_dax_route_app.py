@@ -13,6 +13,7 @@ import datetime
 import os
 import random
 import time
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -1825,8 +1826,52 @@ def test_region_filter_and_visual_filter_match_the_in_memory_twin(
     assert _read(visual_store, title) == base
 
 
+def _plain_top_n(path: Path, field: str, count: int, group: str) -> dict[str, float]:
+    """Plain Python: keep the `count` values of `field` with the largest Sum of qty, then Sum of amount per `group`."""
+    with open(path, newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    qty: dict[str, int] = {}
+    for row in rows:
+        qty[row[field]] = qty.get(row[field], 0) + int(row["qty"] or 0)
+    order = sorted(qty, key=lambda key: -qty[key])
+    assert qty[order[count - 1]] > qty[order[count]], "a tie at the Top N limit: choose other fixture data"
+    totals: dict[str, Decimal] = {}
+    for row in rows:
+        if row[field] in order[:count]:
+            totals[row[group]] = totals.get(row[group], Decimal(0)) + Decimal(row["amount"] or 0)
+    return {key.lower(): float(value) for key, value in totals.items()}
+
+
+def _ranked(controller: StudioController, title: str) -> dict[str, float]:
+    """The visual's series once the worker has answered, as {label: value}."""
+    _read(controller, title)
+    deadline = time.monotonic() + 60
+    while controller.storeCalculating:
+        assert time.monotonic() < deadline
+        QApplication.processEvents()
+        time.sleep(0.01)
+    series = _read(controller, title)
+    shown = {str(item["label"]).lower(): item["value"] for item in series}
+    assert len(shown) == len(series)
+    return shown
+
+
+def test_a_top_n_visual_filter_is_created_and_keeps_exactly_the_top_items(
+    visual_pages: dict[str, Any], visual_store: StudioController, visual_csv: Path
+) -> None:
+    title = "V1 amount by region"
+    visual_store._selected_visual = title
+    assert visual_store._add_report_filter(
+        table_id=visual_store._active_model_table_id(), column="region", operator="top_n", value="", visual_name=title,
+        top_n_rule={"direction": "top", "count": 3, "order_by_column": "qty"},
+    ) is True, visual_store.statusMessage
+    expected = _plain_top_n(visual_csv, "region", 3, "region")
+    assert len(expected) == 3
+    assert _ranked(visual_store, title) == pytest.approx(expected, abs=0.005)
+
+
 def test_interactions_none_and_highlight_and_top_n_on_a_large_table(
-    visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController
+    visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController, visual_csv: Path
 ) -> None:
     title = "V4 amount by paid"
     base = _read(visual_store, title)
@@ -1859,15 +1904,9 @@ def test_interactions_none_and_highlight_and_top_n_on_a_large_table(
                      "order_by": {"table_id": visual_store._active_model_table_id(), "column": "qty"}}],
     })
     try:
-        ranked = _read(visual_store, title)  # UX14.1: was refused; the answer comes from the worker
-        deadline = time.monotonic() + 60
-        while visual_store.storeCalculating:
-            assert time.monotonic() < deadline
-            QApplication.processEvents()
-            time.sleep(0.01)
-        ranked = _read(visual_store, title)
-        assert ranked and visual_store.statusMessage != "A Top N filter cannot be used on a large table yet."
-        assert sum(item["value"] for item in ranked) < sum(item["value"] for item in base)
+        ranked = _ranked(visual_store, title)  # UX14.1: was refused; the answer comes from the worker
+        assert visual_store.statusMessage != "A Top N filter cannot be used on a large table yet."
+        assert ranked == pytest.approx(_plain_top_n(visual_csv, "product", 3, "is_paid"), abs=0.005)
     finally:
         page["visual_filters"].clear()
 
