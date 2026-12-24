@@ -14,7 +14,8 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QPointF  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -236,4 +237,50 @@ def test_every_slicer_box_is_drawn_whole(tmp_path):
         assert total >= 10 and not broken, (total, broken)
     finally:
         win.app.setPalette(win.app.style().standardPalette())
+        win.close()
+
+
+# OI-068: a table's More menu sorts by the header sort column and marks the direction
+def _menu_items(win, title: str) -> dict:
+    win.controller.selectVisual("")
+    win.controller.selectVisual(title)
+    QTest.mouseMove(win.window, QPoint(5, 890), delay=20)
+    win.settle(0.4)
+    win.click("visualHeader_more")
+    win.settle(0.3)
+    return {i.objectName(): i for i in win.popup_items("visualHeader_menu") if i.objectName().startswith("visualHeader_sort")}
+
+
+def _state(item):
+    return (bool(item.property("enabled")), bool(item.property("checked")), str(item.property("text")))
+
+
+def _table_rows(controller, title):
+    return [r["values"][0] for r in controller.visualTableData(title)["rows"]]
+
+
+def test_a_table_more_menu_sorts_by_its_sort_column(tmp_path):
+    controller = ux142._from_csv(tmp_path, "Region,Sales", [("North", 40), ("South", 20), ("West", 80)], "t")
+    _add(controller, "table", "v", 40, 40, 500, 360, ("Fields", "Region"), ("Fields", "Sales"))
+    win = _Win(controller)
+    try:
+        win.settle(1.2)
+        items = _menu_items(win, "v")
+        assert _state(items["visualHeader_sortAsc"]) == (False, False, "Sort ascending (click a column header first)")
+        assert _state(items["visualHeader_sortByValue"]) == (False, False, "Sort by value (charts only)")
+        win.shots("oi068_menu_unsorted")
+        assert not [i.objectName() for i in items.values() if i.property("contentItem").property("truncated")]
+        QTest.keyClick(win.window, Qt.Key.Key_Escape)
+        controller.toggleVisualTableSort("v", "Sales")
+        win.settle(0.8)
+        items = _menu_items(win, "v")
+        assert _state(items["visualHeader_sortAsc"])[:2] == (True, True)
+        assert _state(items["visualHeader_sortDesc"])[:2] == (True, False)
+        win.shots("oi068_menu")
+        desc = items["visualHeader_sortDesc"]
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, win.point(desc))
+        win.settle(1.0)
+        assert _table_rows(controller, "v") == ["West", "North", "South"]
+        assert _state(_menu_items(win, "v")["visualHeader_sortDesc"])[:2] == (True, True)
+    finally:
         win.close()

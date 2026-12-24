@@ -8678,6 +8678,18 @@ class StudioController(QObject):
         self._refresh_report()
         self.stateChanged.emit()
 
+    @Slot(str, result="QStringList")
+    def visualTableSort(self, visual_name: str) -> list[str]:  # noqa: N802
+        """OI-068: [column, direction] of a table's header sort, or []: the More options menu marks it."""
+        return list(self._table_sort_of(visual_name) or ())
+
+    @Slot(str, str)
+    def setVisualTableSort(self, visual_name: str, direction: str) -> None:  # noqa: N802
+        """OI-068: Sort ascending / descending of a table's More options menu: the same column, the chosen direction."""
+        current = self._table_sort_of(visual_name)
+        if current and direction in _SORT_ORDER_CHOICES and direction != current[1]:
+            self.toggleVisualTableSort(visual_name, current[0])
+
     def _visual_table_data_core(self, visual_name: str) -> dict[str, object]:
         if self._store_rows is None and self._store_tables_loaded():
             if self._store_s1():

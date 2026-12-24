@@ -2638,8 +2638,14 @@ ApplicationWindow {
                                                 id: visualMoreMenu
                                                 objectName: "visualHeader_menu"
                                                 delegate: SortMenuItem {}  // the submenu entry is themed like the others
-                                                background: Rectangle { implicitWidth: 210; color: "#ffffff"; border.color: "#c8d1d7"; radius: 4 }
+                                                background: Rectangle { implicitWidth: visualMoreMenu.isTable ? 290 : 210; color: "#ffffff"; border.color: "#c8d1d7"; radius: 4 }
                                                 readonly property var target: visualHeaderBar.target
+                                                // OI-068: a table sorts by its header sort column; read when the menu opens
+                                                readonly property bool isTable: Boolean(target) && String(target.type) === "table"
+                                                property var tableSort: []
+                                                onAboutToShow: tableSort = isTable ? mainWindow.studioController.visualTableSort(String(target.title)) : []
+                                                readonly property string tableSortReason: isTable && !tableSort.length ? " (click a column header first)" : ""
+                                                readonly property string chartOnlyReason: isTable ? " (charts only)" : ""
                                                 SortMenuItem {
                                                     objectName: "visualHeader_showAsTable"
                                                     text: "Show as table"
@@ -2655,24 +2661,32 @@ ApplicationWindow {
                                                 MenuSeparator {}
                                                 SortMenuItem {
                                                     objectName: "visualHeader_sortDesc"
-                                                    text: "Sort descending"
-                                                    enabled: mainWindow.visualSupportsSort(visualMoreMenu.target)
+                                                    text: "Sort descending" + visualMoreMenu.tableSortReason
+                                                    enabled: visualMoreMenu.isTable ? visualMoreMenu.tableSort.length > 0
+                                                             : mainWindow.visualSupportsSort(visualMoreMenu.target)
                                                     checkable: true
-                                                    checked: Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_order === "desc"
-                                                    onTriggered: mainWindow.applyVisualSort("", "desc")
+                                                    checked: visualMoreMenu.isTable ? visualMoreMenu.tableSort[1] === "desc"
+                                                             : Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_order === "desc"
+                                                    onTriggered: visualMoreMenu.isTable
+                                                                 ? mainWindow.studioController.setVisualTableSort(String(visualMoreMenu.target.title), "desc")
+                                                                 : mainWindow.applyVisualSort("", "desc")
                                                 }
                                                 SortMenuItem {
                                                     objectName: "visualHeader_sortAsc"
-                                                    text: "Sort ascending"
-                                                    enabled: mainWindow.visualSupportsSort(visualMoreMenu.target)
+                                                    text: "Sort ascending" + visualMoreMenu.tableSortReason
+                                                    enabled: visualMoreMenu.isTable ? visualMoreMenu.tableSort.length > 0
+                                                             : mainWindow.visualSupportsSort(visualMoreMenu.target)
                                                     checkable: true
-                                                    checked: Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_order === "asc"
-                                                    onTriggered: mainWindow.applyVisualSort("", "asc")
+                                                    checked: visualMoreMenu.isTable ? visualMoreMenu.tableSort[1] === "asc"
+                                                             : Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_order === "asc"
+                                                    onTriggered: visualMoreMenu.isTable
+                                                                 ? mainWindow.studioController.setVisualTableSort(String(visualMoreMenu.target.title), "asc")
+                                                                 : mainWindow.applyVisualSort("", "asc")
                                                 }
                                                 MenuSeparator {}
                                                 SortMenuItem {
                                                     objectName: "visualHeader_sortByValue"
-                                                    text: "Sort by value"
+                                                    text: "Sort by value" + visualMoreMenu.chartOnlyReason
                                                     enabled: mainWindow.visualSupportsSort(visualMoreMenu.target)
                                                     checkable: true
                                                     checked: Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_by === "value"
@@ -2681,7 +2695,7 @@ ApplicationWindow {
                                                 Menu {
                                                     id: sortFieldMenu
                                                     objectName: "visualHeader_sortFieldMenu"
-                                                    title: "Sort by another field"
+                                                    title: "Sort by another field" + visualMoreMenu.chartOnlyReason
                                                     enabled: sortFieldRepeater.count > 0
                                                     Repeater {
                                                         id: sortFieldRepeater
@@ -2699,7 +2713,7 @@ ApplicationWindow {
                                                 }
                                                 SortMenuItem {
                                                     objectName: "visualHeader_sortByCategory"
-                                                    text: "Sort by category"
+                                                    text: "Sort by category" + visualMoreMenu.chartOnlyReason
                                                     enabled: mainWindow.visualSupportsSort(visualMoreMenu.target)
                                                     checkable: true
                                                     checked: Boolean(visualMoreMenu.target) && visualMoreMenu.target.sort_by === "category"
