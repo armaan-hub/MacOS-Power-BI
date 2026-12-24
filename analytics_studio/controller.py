@@ -8293,7 +8293,7 @@ class StudioController(QObject):
                     values.append("" if value is None else self._table_number_text(visual, binding, column, value))
                     raw_numbers.append(_conditional_format_number(value))
                 else:
-                    values.append(self._visual_column_text(visual, binding, column, grouped_rows[key].get(column)))
+                    values.append(self._table_column_text(visual, binding, column, grouped_rows[key].get(column)))
                     raw_numbers.append(_conditional_format_number(grouped_rows[key].get(column)))
             rows.append({
                 "values": values,
@@ -8844,7 +8844,7 @@ class StudioController(QObject):
                 measure_name = measure_names[binding]
                 if measure_name is None:
                     raw_value = grouped_rows[key].get(binding)
-                    row_values.append(self._visual_column_text(visual, binding_of_column[binding], binding, raw_value))
+                    row_values.append(self._table_column_text(visual, binding_of_column[binding], binding, raw_value))
                     row_raw.append(_conditional_format_number(raw_value))
                     continue
                 try:
@@ -20494,6 +20494,18 @@ class StudioController(QObject):
         if table and _numeric_column_formats(table).get(column):
             return text
         return _format_report_number(value)
+
+    def _table_column_text(self, visual: dict[str, Any], binding: Any, column: str, raw: Any) -> str:
+        """OI-240: a number column listed beside a measure reads with the same separators as the measure."""
+        table_id = str(binding.get("table_id") or "") if isinstance(binding, dict) else ""
+        table_id = table_id or str(visual.get("table_id") or self._active_model_table_id())
+        table = next((item for item in self._project.get("model", {}).get("tables", []) if item.get("id") == table_id), None)
+        types = table.get("column_types") if table else None
+        if isinstance(types, dict) and types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES:
+            number = _report_number(raw)
+            if number is not None:
+                return self._table_number_text(visual, binding, column, number)
+        return self._visual_column_text(visual, binding, column, raw)
 
     def _active_model_table_id(self) -> str:
         table = next(

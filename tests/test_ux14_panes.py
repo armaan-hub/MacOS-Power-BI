@@ -97,6 +97,19 @@ def test_table_numbers_read_like_the_matrix(tmp_path):
         win.close()
 
 
+def test_a_table_with_a_measure_keeps_the_separators_beside_it(tmp_path):
+    from analytics_studio.controller import _visual_measure_binding
+
+    controller = _controller(tmp_path)
+    assert controller.create_measure("Total Sales", "SUM(sales[Sales])")
+    t14._add(controller, "table", "t", 20, 20, 420, 260, ("Fields", "Region"), ("Fields", "Sales"),
+             ("Fields", _visual_measure_binding("Total Sales")))
+    got = [r["values"] for r in controller.visualTableData("t")["rows"]]
+    pairs = [(r[0], r[2]) for r in ROWS]  # one row per region and amount; no pair repeats in ROWS
+    want = [[g, f"{v:,}", f"{v:,}"] for g, v in pairs]
+    assert got == want, controller.statusMessage
+
+
 # ---- OI-068 ----
 def test_header_sort_is_saved_and_the_old_project_opens_unsorted(tmp_path):
     copy = tmp_path / "old.npa"
