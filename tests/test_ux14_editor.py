@@ -14,7 +14,7 @@ from PySide6.QtCore import QMetaObject, QObject, QSettings, Qt, QUrl
 from PySide6.QtGui import QKeySequence
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QTabBar
+from PySide6.QtWidgets import QAbstractButton, QApplication, QTabBar
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -187,3 +187,72 @@ def test_no_two_power_query_commands_share_a_glyph(app, tmp_path, monkeypatch) -
     app.styleHints().unsetColorScheme()
     editor.close()
     editor.deleteLater()
+
+
+# ----------------------------------------------------------------------------------------------------------- OI-024
+
+RECORDS = '[{"name":"a","address":{"city":"x"}},{"name":"b","address":{"city":"y"}}]'
+WHY = "holds records. Expand it, then sort or filter the new columns."
+
+
+def menu_states(editor, column: int) -> dict:
+    info = editor._build_preview_column_menu(column)
+    states = {a.text(): (a.isEnabled(), a.toolTip()) for a in info.menu.actions() if a.text()}
+    states["panel"] = (info.panel.value_list.isEnabled(), info.panel.error_label.text())
+    return states
+
+
+def click_cell(app, editor, column: int) -> None:
+    index = editor.preview.model().index(0, column)
+    QTest.mouseClick(editor.preview.viewport(), Qt.MouseButton.LeftButton, pos=editor.preview.visualRect(index).center())
+    pause(app)
+
+
+def test_sort_and_filter_are_greyed_with_the_reason_on_a_record_column(app, tmp_path) -> None:
+    editor = editor_of(tmp_path, RECORDS, "r.json")
+    editor.resize(1500, 800)
+    editor.show()
+    pause(app)
+    record, text = menu_states(editor, 1), menu_states(editor, 0)
+    for name in ("Sort Ascending", "Sort Descending", "Remove Empty", "Text Filters", "panel"):
+        assert record[name][0] is False and WHY in record[name][1], (name, record[name])
+        assert text[name][0] is True, (name, text[name])
+    buttons = [editor.findChild(QAbstractButton, f"powerQuerySort{word}Button") for word in ("Ascending", "Descending")]
+    click_cell(app, editor, 1)
+    assert [b.isEnabled() for b in buttons] == [False, False]
+    assert all(WHY in b.toolTip() for b in buttons), [b.toolTip() for b in buttons]
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    editor.grab().save(str(SHOTS / "record_column_sort_greyed.png"))
+    click_cell(app, editor, 0)
+    assert [b.isEnabled() for b in buttons] == [True, True]
+    assert not any(WHY in b.toolTip() for b in buttons)
+    editor.close()
+    editor.deleteLater()
+
+
+XML = '<orders source="web" id="7">\n  <o><id>1</id></o><o><id>2</id></o>\n</orders>\n'
+
+
+def test_xml_root_attributes_are_columns_of_each_row_for_a_new_import(app, tmp_path) -> None:
+    from analytics_studio.file_import import parse_file
+    from analytics_studio.import_preview_dialog import FileImportPreviewDialog
+
+    path = tmp_path / "o.xml"
+    path.write_text(XML, encoding="utf-8")
+    old = parse_file(path)  # a saved project has no option: it reads as before
+    assert old.headers == ["id"]
+    dialog = FileImportPreviewDialog(path, replacing=False)
+    deadline = 200
+    while dialog._preview_candidate is None and deadline:
+        pause(app)
+        deadline -= 1
+    new = dialog._preview_candidate
+    assert new.headers == ["id", "Attribute:source", "Attribute:id"]
+    assert [(r["id"], r["Attribute:source"], r["Attribute:id"]) for r in new.rows] == [("1", "web", "7"), ("2", "web", "7")]
+    again = parse_file(path, options=new.options)  # Refresh reads the saved options
+    assert again.headers == new.headers
+    plain = tmp_path / "p.xml"
+    plain.write_text("<r>\n<o><a>1</a></o>\n</r>\n", encoding="utf-8")
+    assert "root_attributes" not in parse_file(plain, options={"root_attributes": True}).options
+    dialog.close()
+    dialog.deleteLater()

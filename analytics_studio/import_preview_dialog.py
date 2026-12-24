@@ -702,6 +702,8 @@ class FileImportPreviewDialog(QDialog):
             if self._kind == "csv" and "delimiter" not in self.initial_options:
                 # UX3.1: a new CSV import starts with the delimiter its first lines use (a semicolon file was one column).
                 options["delimiter"] = detect_csv_delimiter(self.path, str(options.get("encoding", "utf-8-sig")))
+            if self._kind == "xml" and not self.source_editing and not self.replacing and not self.initial_options:
+                options["root_attributes"] = True  # OI-024: new imports only
             self._base_options = normalize_options(self._kind, options)
         except Exception as exc:
             self._show_error(str(exc) or "This file cannot be imported.")

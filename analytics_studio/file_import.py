@@ -363,6 +363,8 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
     allowed = set(defaults)
     if kind == "excel":
         allowed.update({"raw_rows", "range_ref", "range_name", "range_kind"})
+    if kind == "xml":
+        allowed.add("root_attributes")  # set by a new import only, so a saved project reads as before
     unknown = sorted(map(str, set(supplied) - allowed))
     if unknown:
         raise FileImportError(f"Unsupported {kind.upper()} import option(s): {', '.join(map(str, unknown))}.")
@@ -2039,7 +2041,7 @@ def _parse_xml(
             if event == "start":
                 parent = stack[-1] if stack else None
                 if parent is None:
-                    root = element  # UX6.3: attributes of the root element are not part of the record table
+                    root = element
                 elif parent is root:
                     if record_tag is None:
                         record_tag = element.tag
@@ -2094,7 +2096,23 @@ def _parse_xml(
                 new: row[old] for old, new in zip(headers, normalized_headers)
             })
         rows = normalized_rows
-    return ImportCandidate("xml", normalized_headers, rows, options, [])
+    saved = dict(options)
+    root_cells = [] if not saved.pop("root_attributes", False) or root is None else [
+        (f"Attribute:{_local_name(name)}", value) for name, value in root.attrib.items() if name != xsi_nil
+    ]
+    for name, value in root_cells:  # OI-024: the root row's attributes, repeated on every record row
+        column, suffix = name, 0
+        while column in normalized_headers:
+            suffix += 1
+            column = f"{name}.{suffix}"
+        normalized_headers.append(column)
+        for row in rows:
+            row[column] = value
+    if root_cells:
+        saved["root_attributes"] = True
+        _check_column_limit(len(normalized_headers))
+        _check_cell_limit(len(rows), len(normalized_headers))
+    return ImportCandidate("xml", normalized_headers, rows, saved, [])
 
 
 def _xml_instance_cells(

@@ -49,6 +49,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QAbstractItemView,
     QAbstractSpinBox,
     QApplication,
@@ -6653,6 +6654,7 @@ class TransformDataDialog(QDialog):
         self.cell_preview.setVisible(False)
         editor.addWidget(self.cell_preview)
         self.preview.selectionModel().currentChanged.connect(self._refresh_cell_preview)
+        self.preview.selectionModel().selectionChanged.connect(lambda *_: self._sync_sort_buttons())
 
         self.settings_steps_splitter = QSplitter(Qt.Orientation.Vertical, self)
         self.settings_steps_splitter.setObjectName("powerQuerySettingsStepsSplitter")
@@ -11868,6 +11870,25 @@ class TransformDataDialog(QDialog):
                 indexes.append(index)
         return indexes
 
+    def _record_column_reason(self, column: str) -> str:
+        """OI-024: why a Record column cannot be sorted or filtered, "" for any other column."""
+        headers = self._selected_preview_candidate().headers
+        index = headers.index(column) if column in headers else -1
+        profiles = self.preview_header._profiles
+        if 0 <= index < len(profiles) and profiles[index].get("nested") == "Record":
+            return f"{column!r} holds records. Expand it, then sort or filter the new columns."
+        return ""
+
+    def _sync_sort_buttons(self) -> None:
+        selected = self._selected_preview_columns()
+        reason = self._record_column_reason(selected[0]) if selected else ""
+        for name, tip in (("powerQuerySortAscendingButton", "Sort rows in ascending order."),
+                          ("powerQuerySortDescendingButton", "Sort rows in descending order.")):
+            button = self.findChild(QAbstractButton, name)
+            if button is not None:
+                button.setEnabled(not reason)
+                button.setToolTip(reason or tip)
+
     def _build_preview_column_menu(self, logical_index: int) -> _PreviewColumnMenu:
         """Build the Power BI style dropdown for one preview column."""
         candidate = self._selected_preview_candidate()
@@ -11898,8 +11919,9 @@ class TransformDataDialog(QDialog):
             info.register(path, action, handler if enabled else None)
             return action
 
-        add("Sort Ascending", lambda: self._sort_preview_column(column, "asc"))
-        add("Sort Descending", lambda: self._sort_preview_column(column, "desc"))
+        reason = self._record_column_reason(column)
+        add("Sort Ascending", lambda: self._sort_preview_column(column, "asc"), enabled=not reason, tooltip=reason)
+        add("Sort Descending", lambda: self._sort_preview_column(column, "desc"), enabled=not reason, tooltip=reason)
         add(
             "Clear Sort",
             lambda: self._clear_column_steps(column, self._column_sort_step_indexes(column)),
@@ -11912,9 +11934,11 @@ class TransformDataDialog(QDialog):
             enabled=bool(self._column_filter_step_indexes(column)),
             tooltip="" if self._column_filter_step_indexes(column) else "No filter on this column.",
         )
-        add("Remove Empty", lambda: self._remove_empty_column_values(column))
+        add("Remove Empty", lambda: self._remove_empty_column_values(column), enabled=not reason, tooltip=reason)
 
-        if type_name in _NUMBER_COLUMN_TYPES:
+        if reason:
+            add("Text Filters", None, enabled=False, tooltip=reason)
+        elif type_name in _NUMBER_COLUMN_TYPES:
             self._add_number_filter_menu(info, add, column)
         elif type_name in _DATE_COLUMN_TYPES:
             self._add_date_filter_menu(info, add, column)
@@ -11932,7 +11956,7 @@ class TransformDataDialog(QDialog):
             else ""
         )
         panel = _PowerQueryColumnFilterPanel(
-            column, values, has_blank, truncated, error_message=error
+            column, values, has_blank, truncated, error_message=reason or error
         )
         info.panel = panel
         widget_action = QWidgetAction(menu)
