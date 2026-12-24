@@ -246,6 +246,7 @@ class ItemCheckClickTest(unittest.TestCase):
             def __init__(self) -> None:
                 self.app = app
                 self.last = 0.0
+                self._last_busy = 0.0  # the click reports busy_s from it (OI-214)
 
             def window_ids(self, popups: bool = True) -> dict:
                 return {}
@@ -443,6 +444,7 @@ class InProcessContext:
 
         self.app = app
         self.logs = LogBuffer()
+        self._last_busy = 0.0  # a click reports busy_s from it (OI-214)
 
     def window_ids(self, popups: bool = True) -> dict:
         return {}
