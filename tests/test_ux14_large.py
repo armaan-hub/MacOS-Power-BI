@@ -100,7 +100,7 @@ def test_distinct_count_of_a_number_column(both):
             sweep.add(c, "card", [("Fields", "__dax_measure__:Scores")])), sweep.getter("card"))
     plain = len({float(v) if v else None for v in NUMBERS})  # 1 and 1.0 one, -0.0 and 0 one, the blank one
     assert store["value"] == str(plain), store
-    assert memory["value"] == str(len(set(NUMBERS))), memory  # OI-261: in memory the cell texts are counted
+    assert memory["value"] == str(plain), memory  # OI-261: numbers in memory too
 
 
 RULE = {"direction": "last", "count": 2, "unit": "hours"}

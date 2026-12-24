@@ -141,6 +141,7 @@ from analytics_studio.calculated_column_dialog import CalculatedColumnDialog
 from analytics_studio.formula_bar import FormulaBarController
 from analytics_studio import dax_dates, dax_format
 from analytics_studio.measures import (
+    distinct_value_key,
     MAX_MEASURES,
     MeasureError,
     MeasureEvaluationCancelled,
@@ -9178,6 +9179,10 @@ class StudioController(QObject):
             grouped: defaultdict[tuple[tuple[Any, ...], tuple[Any, ...]], Decimal | None] = defaultdict(Decimal)
             extremes: dict[tuple[tuple[Any, ...], tuple[Any, ...]], Decimal] = {}  # UX9.2 B2: Min / Max over the rows of each cell and total
             distinct_members: defaultdict[tuple[tuple[Any, ...], tuple[Any, ...]], set[Any]] = defaultdict(set)
+            value_type = next((
+                item.get("column_types", {}).get(value_field, "text")
+                for item in self._project.get("model", {}).get("tables", []) if item.get("id") == bound_table_id
+            ), "text")
             counts: defaultdict[tuple[tuple[Any, ...], tuple[Any, ...]], int] = defaultdict(int)
             errors: dict[tuple[tuple[Any, ...], tuple[Any, ...]], str] = {}
             raw_values_by_cell: dict[
@@ -9203,7 +9208,7 @@ class StudioController(QObject):
                         if raw_value is None or raw_value == "":
                             continue
                         for key in keys:
-                            distinct_members[key].add(cell_key(raw_value))
+                            distinct_members[key].add(distinct_value_key(raw_value, value_type))
                         continue
                     if aggregation in {"min", "max"}:
                         amount = _report_number(raw_value)

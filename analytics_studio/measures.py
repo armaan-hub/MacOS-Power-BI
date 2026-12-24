@@ -459,6 +459,20 @@ def _consume_infinity(thunk: Any) -> Any:
 
 
 _CURRENCY_LIMIT = Decimal("922337203685477.5807")  # the Currency type's range
+def distinct_value_key(value: Any, column_type: Any) -> tuple[Any, ...]:
+    """What a distinct count counts: a number column its numbers (OI-261: 1 and 1.0, -0 and 0 are one), else the text."""
+    if not isinstance(value, str):
+        return cell_key(value)
+    if value and str(column_type).casefold() in {
+        "whole_number", "decimal_number", "decimal", "fixed_decimal", "currency", "number", "int64", "double",
+    }:
+        try:
+            return cell_key(dax_typed.text_to_number(value))
+        except MeasureError:  # not a number: the text stands for itself
+            pass
+    return cell_key(ascii_fold(value))
+
+
 _DBL_MIN = dax_typed.DBL_MIN  # smallest positive normal IEEE double; 0 < |x| < _DBL_MIN is subnormal
 _DBL_MIN_FLOAT = dax_typed.DBL_MIN_FLOAT
 _SUBTYPE_TYPE_TESTS = frozenset({"ISINTEGER", "ISINT64", "ISDOUBLE", "ISDECIMAL", "ISCURRENCY", "ISDATETIME"})  # Task 242: the tests whose answer is the static number type
@@ -26605,7 +26619,7 @@ def _evaluate_measures_once(
             for row_index, row in enumerate(rows, 1):
                 value = row.get(actual)
                 _reject_power_query_error(value, actual, row_index)
-                values.add(cell_key(ascii_fold(value) if isinstance(value, str) else value))
+                values.add(distinct_value_key(value, context.get("column_types", {}).get(actual, "text")))
             if function == "DISTINCTCOUNTNOBLANK":
                 values.discard(cell_key(None))
             return Decimal(len(values)) if values or function == "DISTINCTCOUNT" else None
