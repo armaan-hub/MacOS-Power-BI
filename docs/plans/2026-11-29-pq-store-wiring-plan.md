@@ -1682,3 +1682,7 @@ Still open: the order-dependent tests (OI-097, OI-208, OI-231, OI-274).
 ## 13.305 UX14.5 sweeps, journeys and timing on the UX14 code (2026-12-24, iteration 613)
 Records only: store 96/0/0/0, clean 667/0/0, charts 3253/19/0, journeys 94/94; chapter FIXED 28, OPEN 45.
 Next: UX14.6; OI-273 first, before the chapter gate.
+
+## 13.306 UX14.6 chapter close of UX14 (2026-12-24, iteration 614)
+Full gate FAILED on 3 light journey pictures (OI-277..279); frozen app journeys 94/94; .dmg built.
+OPEN 66 -> 51, target 30 missed (by fixes alone 55); FIXED 28; next: Team-Planner.

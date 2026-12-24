@@ -3629,3 +3629,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 
 - 2026-12-24 (UX14.4): every Power Query ribbon command has its own icon; Record columns grey out sort and filter with the reason; XML root attributes are read on a new import; the Model view keeps keyboard focus when the inspector opens. Task check: fast + sample.
 - 2026-12-24 (UX14.5): all automatic checks and journeys run again on the latest app: no crashes and nothing that worked before stopped working; loading a million rows still takes about 6.6 seconds against a goal of 5.
+- 2026-12-24 (UX14.6, stage close): new installer built and every journey passes on it. The full check did not pass: three saved screenshots (light theme) were never updated after approved display changes. The list of open items went from 66 to 51; the goal of 30 was not reached.
