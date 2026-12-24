@@ -705,34 +705,6 @@ def d89(d, ctx):
 
 
 # ------------------------------------------------------------------ D90
-def matrix_wrong(d, view: dict) -> str:
-    """"" when the matrix shows every cell, the row and column subtotals and the grand total of `view` (cents)."""
-    headers = matrix_headers(d)
-    grid = matrix_grid(d)
-    columns = {c: h for c, h in headers.items() if c > 0}
-    rows_name, cols_name = ("segments", "channels") if "segments" in view else ("regions", "channels")
-    got = {}
-    for cells in grid.values():
-        label = cells.get(0, "")
-        for c, head in columns.items():
-            if label and c in cells:
-                got[(label, head)] = cells[c]
-    want = dict(view["cells"])
-    want.update({(k, "Total"): v for k, v in view[rows_name].items()})
-    want.update({("Total", k): v for k, v in view[cols_name].items()})
-    want[("Total", "Total")] = view["total"]
-    return diff(got, want)
-
-
-def build_matrix(d, rows_field: tuple[str, str], column: tuple[str, str], value: tuple[str, str]) -> None:
-    """A matrix with both subtotals."""
-    drag_field(d, *rows_field, "Rows")
-    drag_field(d, *column, "Columns")
-    drag_field(d, *value, "Values")
-    toggle(d, "matrix_row_subtotals")
-    toggle(d, "matrix_column_subtotals")
-
-
 @large("D90", "Large relationship (load 60 s, change 10 s): customers then sales, Segment chart and matrix, slicer Country")
 def d90(d, ctx):
     path, rows = sales_file(ctx)
@@ -798,8 +770,35 @@ def matrix_wrong(d, view: dict) -> str:
     return diff(got, want)
 
 
+class _NoSecondWait:
+    """OI-234: the driver answers a click, drag or key only when the app is idle again (its reply says so), so a `wait idle` straight after one
+    only adds the driver's own quiet tail to the step's wall time. Every other call, and a wait after a reply that was not idle, goes through."""
+
+    def __init__(self, driver) -> None:
+        self._driver, self._idle = driver, False
+
+    def __getattr__(self, name):
+        value = getattr(self._driver, name)
+        if name not in ("click", "drag", "key"):
+            return value
+
+        def act(*args, **kwargs):
+            reply = value(*args, **kwargs)
+            self._idle = bool(reply.get("idle"))
+            return reply
+
+        return act
+
+    def wait(self, what, *args, **kwargs):
+        if what == "idle" and self._idle and not args and not kwargs:
+            self._idle = False
+            return {}
+        return self._driver.wait(what, *args, **kwargs)
+
+
 def build_matrix(d, rows_field: tuple[str, str], column: tuple[str, str], value: tuple[str, str]) -> None:
     """A matrix with both subtotals."""
+    d = _NoSecondWait(d)
     drag_field(d, *rows_field, "Rows")
     drag_field(d, *column, "Columns")
     drag_field(d, *value, "Values")
