@@ -15,7 +15,6 @@ from PySide6.QtWidgets import QApplication, QDialog
 
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
-from analytics_studio.local_table_dialogs import CalculatedTableDialog
 
 
 class CalculatedTableLifecycleTests(unittest.TestCase):
@@ -42,29 +41,7 @@ class CalculatedTableLifecycleTests(unittest.TestCase):
         return StudioController(self.app, settings)
 
     def create_distinct_table(self, controller: StudioController) -> bool:
-        tables = [
-            dict(table) for table in controller._table_catalog
-            if table.get("loaded") and table.get("loadEnabled")
-        ]
-        candidates = {
-            str(table["sourceId"]): controller._loaded_candidates[str(table["sourceId"])]
-            for table in tables
-        }
-        dialog = CalculatedTableDialog(tables, candidates)
-        dialog.table_name_edit.setText("Sales regions")
-        dialog.column_combo.setCurrentText("Region")
-
-        def accept_dialog() -> QDialog.DialogCode:
-            dialog._accept_table()
-            return dialog.result()
-
-        with (
-            patch("analytics_studio.controller.CalculatedTableDialog", return_value=dialog),
-            patch.object(dialog, "exec", side_effect=accept_dialog),
-        ):
-            result = controller.calculated_table_dialog()
-        dialog.deleteLater()
-        return result
+        return controller.save_calculated_table_formula("Sales regions", "DISTINCT('Sales'[Region])") == ""
 
     def test_create_reopen_and_refresh_calculated_table(self) -> None:
         controller = self.controller("settings.ini")
@@ -72,17 +49,7 @@ class CalculatedTableLifecycleTests(unittest.TestCase):
             self.source_path, parse_file(self.source_path)
         ))
 
-        dialog = CalculatedTableDialog(
-            controller._table_catalog,
-            controller._loaded_candidates,
-        )
-        self.assertTrue(dialog.create_button.isEnabled())
-        self.assertEqual(dialog.expression_edit.text(), "DISTINCT('Sales'[Region])")
-        self.assertEqual(dialog.preview.model().rowCount(), 3)
-        self.assertEqual(dialog.preview.model().columnCount(), 1)
-        self.assertEqual(dialog.preview.model().data(dialog.preview.model().index(0, 0)), "West")
-        self.assertEqual(dialog.preview.model().data(dialog.preview.model().index(1, 0)), "East")
-        dialog.deleteLater()
+        self.assertEqual(controller.validate_calculated_table_formula("Sales regions", "DISTINCT('Sales'[Region])"), "")
 
         self.assertTrue(
             self.create_distinct_table(controller), controller.statusMessage

@@ -583,7 +583,7 @@ def _build_factory() -> dict:
     from analytics_studio.store.summary_dialog import LargeTableSummaryDialog
     from analytics_studio.web_import_dialog import WebImportDialog
     from analytics_studio.local_table_dialogs import (
-        AddIndexColumnDialog, AppendQueriesDialog, CalculatedTableDialog, ChooseColumnsDialog, CustomColumnDialog,
+        AddIndexColumnDialog, AppendQueriesDialog, ChooseColumnsDialog, CustomColumnDialog,
         EnterDataDialog, ExpandNestedColumnDialog, GroupByDialog, InvokeCustomFunctionDialog, ManageQueryFunctionsDialog, ManageQueryParametersDialog,
         MergeQueriesDialog, PivotColumnDialog, QueryFunctionDefinitionDialog, QueryParameterDefinitionDialog,
         ReplaceErrorsDialog, ReplaceValuesDialog, SplitColumnByDelimiterDialog, _PowerQueryConditionDialog,
@@ -596,7 +596,6 @@ def _build_factory() -> dict:
         "InvokeCustomFunctionDialog": simple(lambda ws: InvokeCustomFunctionDialog(ws.headers, [{
             "name": "DoublePlusOne", "parameter": "x", "parameter_type": "decimal_number", "return_type": "decimal_number", "expression": "x * 2 + 1"}])),
         "CalculatedColumnDialog": simple(lambda ws: CalculatedColumnDialog([])),
-        "CalculatedTableDialog": simple(lambda ws: CalculatedTableDialog(ws.table_list, ws.candidates)),
         "CalendarTableDialog": simple(lambda ws: CalendarTableDialog(ws.table_list, ws.candidates)),
         "ChooseColumnsDialog": simple(lambda ws: ChooseColumnsDialog(ws.headers, checked={"Region", "Amount"})),
         "ConditionalColumnDialog": simple(lambda ws: ConditionalColumnDialog(ws.headers)),

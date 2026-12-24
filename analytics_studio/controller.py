@@ -121,7 +121,6 @@ from analytics_studio.calendar_tables import (
 )
 from analytics_studio.local_table_dialogs import (
     AppendQueriesDialog,
-    CalculatedTableDialog,
     EnterDataDialog,
     MergeQueriesDialog,
     TransformDataDialog,
@@ -10371,7 +10370,7 @@ class StudioController(QObject):
             "powerQueryM": self.power_query_m_editor_dialog,
             "appendQueries": self.append_queries_dialog,
             "mergeQueries": self.merge_queries_dialog,
-            "newCalculatedTable": lambda: self._formula_bar.beginNewTable(),  # UX9.2: a formula bar draft; calculated_table_dialog stays for DISTINCT
+            "newCalculatedTable": lambda: self._formula_bar.beginNewTable(),  # UX9.2: a formula bar draft
             "newCalendarTable": self.calendar_table_dialog,
             "markDateTable": self.mark_date_table_dialog,
             "newMeasure": lambda: self._formula_bar.beginNewMeasure(),
@@ -18783,36 +18782,6 @@ class StudioController(QObject):
             previewed_source=raw_candidate,
             m_script=dialog.script,
             step_metadata=carried_metadata,
-        )
-
-    @Slot(result=bool)
-    def calculated_table_dialog(self) -> bool:
-        """Create a saved DISTINCT calculated table from one loaded model column."""
-        if self._store_tables_loaded():
-            self._set_status(self._large_data_refusal("DAX calculated tables"))
-            return False
-        self._cancel_and_wait_worker()
-        tables = [
-            dict(table) for table in self._table_catalog
-            if table.get("loaded") and table.get("loadEnabled")
-            and str(table.get("sourceId", "")) in self._loaded_candidates
-        ]
-        if not tables:
-            self._set_status("Load a model table before creating a calculated table.")
-            return False
-        candidates = {
-            str(table["sourceId"]): self._loaded_candidates[str(table["sourceId"])]
-            for table in tables
-        }
-        dialog = CalculatedTableDialog(tables, candidates)
-        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
-            return False
-        return self._create_saved_query(
-            dialog.query_name,
-            dialog.source_ids,
-            dialog.candidate,
-            dialog.query_definition,
-            dialog.output_types,
         )
 
     def _calculated_table_from_formula(self, expression: str) -> tuple[ImportCandidate, dict[str, Any], dict[str, str], list[str]]:

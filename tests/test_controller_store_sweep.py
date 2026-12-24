@@ -43,7 +43,6 @@ SKIPPED_SLOTS_REASONS: dict[str, str] = {
     "confirmClose": "Quits or prompts user to save unsaved project",
     "openRecentSource": "Opens file / prompts to load a recent external source",
     "power_query_m_editor_dialog": "Opens modal Power Query M editor dialog",
-    "calculated_table_dialog": "Opens modal calculated table dialog",
     "calendar_table_dialog": "Opens modal calendar table dialog",
     "mark_date_table_dialog": "Opens modal mark date table dialog",
     "calculated_column_dialog": "Opens modal calculated column dialog",

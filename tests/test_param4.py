@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QApplication, QDialog
 
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
-from analytics_studio.local_table_dialogs import CalculatedTableDialog, TransformDataDialog
+from analytics_studio.local_table_dialogs import TransformDataDialog
 from analytics_studio.query_engine import append_candidates, merge_candidates
 from analytics_studio.transformations import apply_transformations
 
@@ -170,30 +170,8 @@ class Param4Tests(unittest.TestCase):
         return self.source_id(controller, name)
 
     def create_calculated_table(self, controller: StudioController, source_id: str, column: str, name: str) -> bool:
-        tables = [
-            dict(table) for table in controller._table_catalog
-            if table.get("loaded") and table.get("loadEnabled")
-        ]
-        candidates = {
-            str(table["sourceId"]): controller._loaded_candidates[str(table["sourceId"])]
-            for table in tables
-        }
-        dialog = CalculatedTableDialog(tables, candidates)
-        dialog.table_name_edit.setText(name)
-        dialog.source_combo.setCurrentIndex(dialog.source_combo.findData(source_id))
-        dialog.column_combo.setCurrentText(column)
-
-        def accept_dialog() -> QDialog.DialogCode:
-            dialog._accept_table()
-            return dialog.result()
-
-        with (
-            patch("analytics_studio.controller.CalculatedTableDialog", return_value=dialog),
-            patch.object(dialog, "exec", side_effect=accept_dialog),
-        ):
-            result = controller.calculated_table_dialog()
-        dialog.deleteLater()
-        return result
+        table = next(item["name"] for item in controller._table_catalog if str(item["sourceId"]) == source_id)
+        return controller.save_calculated_table_formula(name, f"DISTINCT('{table}'[{column}])") == ""
 
     def change_a_to_8(self, controller: StudioController, a_id: str) -> None:
         self.write_csv("a.csv", "A\n8\n")

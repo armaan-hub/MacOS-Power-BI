@@ -174,7 +174,6 @@ _R2_SLOTS_AND_CALLS = [
     ("save_calculated_column", lambda c: c.save_calculated_column("NewCol", "[cat]"), str, "DAX calculated columns", "DAX calculated columns"),
     ("append_queries_dialog", lambda c: c.append_queries_dialog(), bool, False, "Append queries"),
     ("merge_queries_dialog", lambda c: c.merge_queries_dialog(), bool, False, "Merge queries"),
-    ("calculated_table_dialog", lambda c: c.calculated_table_dialog(), bool, False, "DAX calculated tables"),
     ("calendar_table_dialog", lambda c: c.calendar_table_dialog(), bool, False, "DAX calendar tables"),
     ("mark_date_table_dialog", lambda c: c.mark_date_table_dialog(), bool, False, "Date table"),
     ("set_model_key_column", lambda c: c.set_model_key_column("tbl_store", "cat"), bool, False, "Key column"),
