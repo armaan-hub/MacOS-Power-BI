@@ -2246,10 +2246,6 @@ def _rect_of_item(text: str, name: str) -> tuple[int, int, int, int] | None:
     return None
 
 
-# the click spots tried on a chart canvas, as fractions of its width and height (a bar, a point, a slice, a step or a tile lies under one of them)
-CLICK_SPOTS = [(fx, fy) for fy in (0.55, 0.4, 0.7) for fx in (0.2, 0.35, 0.5, 0.65, 0.8)]
-
-
 def ui_click_in_own_session(case: Case, r: Report, common, j06, session: tuple, palette: str) -> None:
     """The click test adds a helper table to the page and the app is not relied on to delete it again, so it runs on the same chart built in an app
     session of its own; the sweep's page (read by the ui_resize row and every later case) is never touched."""
@@ -2286,13 +2282,16 @@ def mark_spot(text: str, canvas_name: str, regions: dict[str, Any]) -> tuple[int
             x, y, width, height = (int(found.group(i)) for i in range(2, 6))
             if found.group(1) in regions and width > 0 and height > 0:
                 return x + width // 2, y + height // 2
+        marks = [(m.group(1), int(m.group(2)), int(m.group(3))) for m in re.finditer(r"mark\[(.*?)\]@(-?\d+),(-?\d+)", line)]
+        for label, x, y in [m for m in marks if m[0] in regions] or marks:  # a map's marks are countries
+            return x, y
     return None
 
 
 def ui_click_selects(d, case: Case, r: Report, card: str, common) -> None:
     """UX9.4 B3 (OI-114): the real click by offset (the driver click with an offset, since UX8.2). A table of Region and Sales is added next to the
     chart; one click on a data point of the chart must leave exactly one Region in the table with its plain-Python Sales sum, a second click on the same
-    spot clears it. The spots come from the chart canvas rectangle the snapshot reports; the first spot that hits a data point is the one used.
+    spot clears it. The spot is inside a mark the snapshot reports (OI-130); a chart that reports none is UNCHECKED, no spot is guessed.
     These rows are newly measured (they were N/A before UX9.4). The table stays on the page: call it only in a session of its own."""
     rows = file_rows(case.file_id)
     sums = group_totals(rows, "Region", "Sales")
@@ -2314,8 +2313,9 @@ def ui_click_selects(d, case: Case, r: Report, card: str, common) -> None:
         return r.add("ui_click_selects", "GAP", f"the snapshot has no rectangle for {card} / {canvas_name}", f"the chart can be clicked ({DOCS})")
     done = ""
     mark = mark_spot(text, canvas_name, sums)
-    # OI-130: the mark's own rectangle; the fixed fractions only for a canvas that reports none (pie, line)
-    for point in [mark] if mark else [(int(canvas[0] + canvas[2] * fx), int(canvas[1] + canvas[3] * fy)) for fx, fy in CLICK_SPOTS]:
+    if mark is None:
+        return r.add("ui_click_selects", "UNCHECKED", f"the snapshot reports no mark centre for a {case.type_id}, so no spot is clicked", f"a click on a data point filters the other visuals of the page to it ({DOCS})")
+    for point in [mark]:
         d.click(f"name={card}", offset=(point[0] - card_rect[0], point[1] - card_rect[1]))
         d.wait("idle")
         shown = [region for region in sums if region in _table_cell_texts(common.text_of(d))]
@@ -2332,7 +2332,7 @@ def ui_click_selects(d, case: Case, r: Report, card: str, common) -> None:
         if len(shown) > 1 and shown != list(sums) and len(shown) < len(sums):
             done = f"click at {point}: the table lists {shown}"  # several regions: not a single point
     else:
-        r.add("ui_click_selects", "GAP", f"none of {1 if mark else len(CLICK_SPOTS)} clicks inside the chart canvas {canvas} left the table on one Region (it kept listing {shown})"
+        r.add("ui_click_selects", "GAP", f"the click at {mark} inside the chart canvas {canvas} did not leave the table on one Region (it kept listing {shown})"
               + (f"; last: {done}" if done else ""), f"a click on a data point filters the other visuals of the page to it ({DOCS})")
 
 

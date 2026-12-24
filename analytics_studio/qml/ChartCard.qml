@@ -122,6 +122,7 @@ Rectangle {
     property bool showSecondaryAxis: false
     property var lastSecondaryTicks: []   // [{text, y}] of the right axis as drawn (tests read it)
     property var lastComboLinePoints: []  // [{label, value, x, y}] of the combo line as drawn
+    property var clickMarks: []           // OI-130: [{label, x, y}] a spot inside each mark of the last paint, canvas px
     property var lastPieLabels: []        // UX8.4 (CG-015): the percent text drawn on each labelled pie / donut slice
     property var lastTreemapLabels: []    // UX8.4: the label text drawn in each treemap tile (after eliding) and that tile's width
     property var lastTreemapGroups: []    // UX7.4: the category group rectangles drawn on a treemap with a Legend field
@@ -181,13 +182,16 @@ Rectangle {
         root.lastPickMarks = root.lastPickMarks.concat([String(label || "")])
     }
     function markPickedRect(ctx, label, x, y, w, h) {
+        if (w && h) root.noteClickMark(label, x + w / 2, y + h / 2)
         if (!root.isPicked(label))
             return
         root.beginPickStroke(ctx, label)
         ctx.strokeRect(Math.min(x, x + w), Math.min(y, y + h), Math.abs(w), Math.abs(h))
         ctx.restore()
     }
+    function noteClickMark(label, x, y) { root.clickMarks.push({ label: String(label), x: x, y: y }) }  // OI-130: read by the driver
     function markPickedPoint(ctx, label, x, y) {
+        root.noteClickMark(label, x, y)
         if (!root.isPicked(label))
             return
         root.beginPickStroke(ctx, label)
@@ -628,16 +632,16 @@ Rectangle {
     property var lastLineMarkerCount: -1  // UX5.6: markers drawn in the last line paint (read by tests)
     property int lastMarkCount: 0  // UX12.1: data marks (bar, band, slice, tile, point, line piece) of the last paint (tests)
     function noteMark(w, h) { if (Math.abs(w) > 0 && Math.abs(h) > 0) root.lastMarkCount += 1 }
-    function noteBand(top, bottom, baseY) {  // an area: one mark when it has width and some height
-        let height = 0
-        for (let i = 0; i < top.length; ++i)
-            height = Math.max(height, Math.abs(top[i].y - (bottom ? bottom[i].y : baseY)))
     // OI-214: a marker or a line piece is a mark at the size it is drawn; nothing is drawn at a point that is not a number
     function noteDot(x, y, radius) { if (isFinite(x) && isFinite(y)) root.noteMark(2 * radius, 2 * radius) }
     function noteLine(x0, y0, x1, y1, width) {
         const dx = x1 - x0, dy = y1 - y0
         if (isFinite(dx) && isFinite(dy) && (dx !== 0 || dy !== 0)) root.noteMark(Math.max(Math.abs(dx), width), Math.max(Math.abs(dy), width))
     }
+    function noteBand(top, bottom, baseY) {  // an area: one mark when it has width and some height
+        let height = 0
+        for (let i = 0; i < top.length; ++i)
+            height = Math.max(height, Math.abs(top[i].y - (bottom ? bottom[i].y : baseY)))
         if (top.length)
             root.noteMark(top[top.length - 1].x - top[0].x, height)
     }
@@ -2652,6 +2656,7 @@ Rectangle {
                 root.lastPieLabels = []
                 root.lastWaterfallPieces = []
                 root.lastComboLinePoints = []
+                root.clickMarks = []
                 root.lastPieLegendRects = []
                 root.valueTickTexts = []  // UX3.3: value-axis tick texts drawn (left or bottom)
                 root.legendEntries = []  // UX3.4: legend items drawn in this paint
@@ -3127,6 +3132,7 @@ Rectangle {
                         ctx.fillStyle = selected ? "#C65911" : markerColor
                         ctx.beginPath(); ctx.arc(point.x, point.y, point.radius, 0, Math.PI * 2); ctx.fill()
                         root.noteMark(point.radius, point.radius)
+                        root.noteClickMark(point.label, point.x, point.y)
                         ctx.globalAlpha = 1
                         if (selected) {
                             ctx.strokeStyle = "#8f3f0b"
@@ -3342,6 +3348,9 @@ Rectangle {
                         const endAngle = startAngle + fraction * Math.PI * 2
                         if (root.isPicked(slices[i].label))
                             picked.push({ label: slices[i].label, from: startAngle, to: endAngle })
+                        const markRadius = geometry.radius * (root.chartType === "donut" ? 0.74 : 0.65)
+                        root.noteClickMark(slices[i].label, geometry.centerX + Math.cos((startAngle + endAngle) / 2) * markRadius,
+                                           geometry.centerY + Math.sin((startAngle + endAngle) / 2) * markRadius)
                         const highlighted = root.highlightedValue(slices[i].label) !== null
                         ctx.beginPath()
                         ctx.moveTo(geometry.centerX, geometry.centerY)

@@ -319,6 +319,9 @@ class _Builder:
         drawn += [f"rtick[{tick['text']}]@{window_y(tick['y'])}" for tick in plain(card.property("lastSecondaryTicks")) or []]
         drawn += [f"point[{str(p['label']).replace(']', ')')}]={float(p['value'])!r}@{window_y(p['y'])}"
                   for p in plain(card.property("lastComboLinePoints")) or []]
+        for mark in plain(card.property("clickMarks")) or []:  # OI-130: a spot inside each drawn mark
+            spot = item.mapToScene(QPointF(float(mark["x"]), float(mark["y"])))
+            drawn.append(f"mark[{str(mark['label']).replace(']', ')')}]@{round(spot.x())},{round(spot.y())}")
         if drawn:
             node["drawn"] = drawn
 
