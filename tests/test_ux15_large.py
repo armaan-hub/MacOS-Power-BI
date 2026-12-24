@@ -154,3 +154,48 @@ def test_top_n_on_100000_values_is_ranked_once_off_the_window_thread(tmp_path_fa
     before = len(calls)
     sweep.settle(app, store, sweep.series())
     assert len(calls) == before
+
+
+# ---- OI-202 rest: a date/time or time filter that keeps and drops more than 100,000 different cells ------------------
+def _stamp_rows(n):
+    from datetime import datetime, timedelta
+
+    base = datetime(2026, 1, 1)
+    return [[(base + timedelta(seconds=7 * i)).strftime("%Y-%m-%dT%H:%M:%S"), str(i % 9 + 1), "1"] for i in range(n)]
+
+
+@pytest.mark.parametrize("operator", ["greater_than_or_equal", "less_than"])
+def test_a_date_time_filter_over_250000_different_cells_half_kept(tmp_path_factory, operator):
+    rows = _stamp_rows(250_000)
+    saved = sweep.HEADERS
+    sweep.HEADERS = ["When", "Amount", "Qty"]
+    try:
+        app, _memory, store = sweep.build_controllers(tmp_path_factory.mktemp("ux15"), rows, with_memory=False)
+    finally:
+        sweep.HEADERS = saved
+    cut = rows[125_000][0]
+    sweep.reset(store)
+    sweep.add(store, "card", [("Fields", "__dax_measure__:Total")])
+    sweep.page_rule("When", operator, cut)(store)
+    answer = sweep.settle(app, store, sweep.getter("card"))
+    keep = (lambda r: r[0] >= cut) if operator == "greater_than_or_equal" else (lambda r: r[0] < cut)
+    want = sum(float(r[1]) for r in rows if keep(r))
+    assert answer["value"].replace(",", "") == f"{want:.0f}", (answer, store.statusMessage, want)
+
+
+def test_a_date_time_filter_with_a_cell_that_holds_the_separator_is_refused_in_words(monkeypatch):
+    from analytics_studio.store import dax_route
+
+    class Reader:
+        def __init__(self):
+            self.cells = [f"a{i}" for i in range(5)] + ["b\x1fc"]
+
+    monkeypatch.setattr(dax_route, "_CELL_FILTER_LITERALS", 1)
+    monkeypatch.setattr(dax_route, "_resolve_inputs", lambda project, candidates: (project, candidates))
+    monkeypatch.setattr(dax_route, "_model", lambda project: {"tables": [{"name": "t", "source_id": "s"}]})
+    monkeypatch.setattr(dax_route, "_store_info_by_source", lambda project, candidates: {"s": ("t_phys", "csv")})
+    monkeypatch.setattr(dax_route, "route_column_cells", lambda *a, **k: Reader().cells)
+    answer = dax_route.route_cell_filter({}, "When", lambda text: True, project_store=None, candidates=None)
+    assert isinstance(answer, dax_route.RowCondition)  # all cells kept: nothing is named
+    answer = dax_route.route_cell_filter({}, "When", lambda text: text.startswith(("b", "a0")), project_store=None, candidates=None)
+    assert isinstance(answer, dax_route.RouteRefusal) and "cannot be named" in answer.message

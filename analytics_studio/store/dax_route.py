@@ -1679,7 +1679,8 @@ def route_top_n(
     return RowCondition(table, column, f"{cell} IN ({', '.join(literals)})" if literals else "FALSE")
 
 
-_CELL_FILTER_LITERALS = 100_000
+_CELL_FILTER_LITERALS = 1_000  # more cells than this are sent as one text (OI-202)
+_CELL_SEPARATOR = "\x1f"
 
 
 def route_column_cells(
@@ -1726,10 +1727,18 @@ def route_cell_filter(
     if not named:
         sql = "TRUE" if negate else "FALSE"
     else:
-        literals = [pq_plan._text_literal(text) for text in named]
-        if len(literals) > _CELL_FILTER_LITERALS or any(literal is None for literal in literals):
-            return _filter_refusal(column, "filter", "it keeps too many different values")
-        sql = f"{cell} {'NOT ' if negate else ''}IN ({', '.join(literals)})"
+        word = "NOT IN" if negate else "IN"
+        if len(named) > _CELL_FILTER_LITERALS:
+            # OI-202: no list of 100,000 literals: the cells are ONE text, split by the store when it runs the query
+            joined = pq_plan._text_literal(_CELL_SEPARATOR.join(named))
+            if joined is None or any(_CELL_SEPARATOR in text for text in named):
+                return _filter_refusal(column, "filter", "one of its values cannot be named")
+            sql = f"{cell} {word} (SELECT unnest(string_split({joined}, chr({ord(_CELL_SEPARATOR)}))))"
+        else:
+            literals = [pq_plan._text_literal(text) for text in named]
+            if any(literal is None for literal in literals):
+                return _filter_refusal(column, "filter", "one of its values cannot be named")
+            sql = f"{cell} {word} ({', '.join(literals)})"
     return RowCondition(str(model_table.get("name", "")), column, sql)
 
 
