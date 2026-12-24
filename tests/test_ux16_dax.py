@@ -58,3 +58,29 @@ def run_raw(values, expression):
 ])
 def test_empty_cell_of_a_number_column_is_the_blank(expression, want):  # OI-297: UX16_pbi_answers.md DISTINCTCOUNT counts the blank, DISTINCTCOUNTNOBLANK does not
     assert run_raw(SCORES, expression) == Decimal(want)  # the cells come as text, the blank as ""
+
+
+FLAGS = ["true", "false", "", "", "false"]  # UX16_pbi_answers.md GROUPBY: T=1, F=2, blank=2 (3 groups) for TRUE, FALSE, BLANK, BLANK, FALSE
+
+
+def run_flags(values, expression):
+    cells = [{"Group": "g", "Score": "1", "Flag": v, "Qty": 1} for v in values]
+    table = {"id": "s", "name": "sales", "headers": HEADERS, "rows": cells,
+             "column_types": dict(zip(HEADERS, ("text", "decimal_number", "boolean", "whole_number")))}
+    return evaluate_measures([{"name": "P", "expression": expression}], cells, HEADERS, "sales", measure_names=["P"],
+                             table_context=[table], active_table_id="s")["P"]
+
+
+@pytest.mark.parametrize("expression", [
+    "COUNTROWS(SUMMARIZE(sales,sales[Flag]))",
+    "COUNTROWS(DISTINCT(sales[Flag]))",
+    "COUNTROWS(GROUPBY(sales,sales[Flag]))",
+    "COUNTROWS(SUMMARIZECOLUMNS(sales[Flag]))",
+])
+def test_blank_of_a_true_false_column_is_its_own_group(expression):  # OI-264
+    assert run_flags(FLAGS, expression) == Decimal(3)
+
+
+def test_blank_group_counts_are_one_two_two():  # OI-264: GROUPBY with COUNTX(CURRENTGROUP(), 1)
+    text = run_flags(FLAGS, 'CONCATENATEX(GROUPBY(sales,sales[Flag],"n",COUNTX(CURRENTGROUP(),1)),IF(ISBLANK(sales[Flag]),"b",IF(sales[Flag],"T","F"))&"="&[n],"|",[n],ASC,IF(ISBLANK(sales[Flag]),"b",IF(sales[Flag],"T","F")),DESC)')
+    assert text == "T=1|F=2|b=2"

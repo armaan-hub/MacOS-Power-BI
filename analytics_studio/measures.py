@@ -12256,6 +12256,23 @@ def _evaluate_measures_once(
             return dict(row)
         return {header: typed_cell(context, header, row.get(header)) for header in context["headers"]}
 
+    def group_typed_cell(context: dict[str, Any], column: str, raw: Any) -> Any:
+        """typed_cell for a group-by column: an empty cell of a true/false column is the blank (see group_typed_row)."""
+        if isinstance(raw, str) and not raw.strip() and str(context.get("column_types", {}).get(column, "text")).casefold() == "boolean":
+            return None
+        return typed_cell(context, column, raw)
+
+    def group_typed_row(context: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
+        """typed_row for a group-by: an empty cell of a true/false column is the blank, its own group (saved Power BI answer, UX16_pbi_answers.md UX16.2:
+        SUMMARIZE, DISTINCT and GROUPBY of {TRUE, FALSE, BLANK} give 3 groups). Comparisons such as [b] = FALSE() keep typed_cell's reading."""
+        typed = typed_row(context, row)
+        if not context.get("derived"):
+            for header in context["headers"]:
+                raw = row.get(header)
+                if isinstance(raw, str) and not raw.strip() and str(context.get("column_types", {}).get(header, "text")).casefold() == "boolean":
+                    typed[header] = None
+        return typed
+
     def base_lineage(context: dict[str, Any]) -> dict[str, tuple[dict[str, Any], str]]:
         existing = context.get("lineage")
         if existing is not None:
@@ -13346,7 +13363,7 @@ def _evaluate_measures_once(
             detail_members: dict[tuple[Any, ...], list[int]] = {}
             typed_rows: list[dict[str, Any]] = []
             for row in rows:
-                typed = typed_row(context, row)
+                typed = group_typed_row(context, row)
                 if related_groups:
                     typed = {**typed, **{c: group[2](typed) for c, group in related_groups.items()}}
                 typed_rows.append(typed)
@@ -14243,7 +14260,7 @@ def _evaluate_measures_once(
                 for table_id, (context, columns) in by_table.items():
                     seen: dict[tuple[Any, ...], dict[str, Any]] = {}
                     for raw in group_source_rows(table_id):
-                        values = {column: typed_cell(context, column, raw.get(column)) for column in columns}
+                        values = {column: group_typed_cell(context, column, raw.get(column)) for column in columns}
                         seen.setdefault(row_key(values[column] for column in columns), values)
                     if (  # the blank member is a group of its own while it is visible
                         table_id in unknown_member_ids and not unknown_member_hidden(table_id)
@@ -14302,7 +14319,7 @@ def _evaluate_measures_once(
                 for table_id, (context, columns) in by_table_h.items():
                     seen_h: dict[tuple[Any, ...], dict[str, Any]] = {}
                     for raw in rows_by_table_id[table_id]:
-                        values = {column: typed_cell(context, column, raw.get(column)) for column in columns}
+                        values = {column: group_typed_cell(context, column, raw.get(column)) for column in columns}
                         seen_h.setdefault(row_key(values[column] for column in columns), values)
                     if (
                         table_id in unknown_member_ids and not unknown_member_hidden(table_id)
@@ -14460,7 +14477,7 @@ def _evaluate_measures_once(
         for row_idx, row in enumerate(rows):
             if cancel_check is not None and (row_idx & 0x3FF == 0) and cancel_check():
                 raise MeasureEvaluationCancelled("Evaluation cancelled.")
-            typed = typed_row(context, row)
+            typed = group_typed_row(context, row)
             values = {column: (readers[column](typed) if column in readers else typed[column]) for column in columns}
             key = row_key(values[column] for column in columns)
             groups.setdefault(key, (values, []))[1].append(row)
