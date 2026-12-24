@@ -463,9 +463,12 @@ def distinct_value_key(value: Any, column_type: Any) -> tuple[Any, ...]:
     """What a distinct count counts: a number column its numbers (OI-261: 1 and 1.0, -0 and 0 are one), else the text."""
     if not isinstance(value, str):
         return cell_key(value)
-    if value and str(column_type).casefold() in {
+    numeric = str(column_type).casefold() in {
         "whole_number", "decimal_number", "decimal", "fixed_decimal", "currency", "number", "int64", "double",
-    }:
+    }
+    if numeric and not value:
+        return cell_key(None)  # OI-297: an empty cell of a number column is the blank, which DISTINCTCOUNTNOBLANK leaves out
+    if value and numeric:
         try:
             return cell_key(dax_typed.text_to_number(value))
         except MeasureError:  # not a number: the text stands for itself
@@ -11993,8 +11996,17 @@ def _evaluate_measures_once(
                 ):
                     source_rows.append({header: None for header in source_context["headers"]})
 
+            number_columns = {
+                column for column in output_headers
+                if str(source_context.get("column_types", {}).get(column, "text")).casefold() in {
+                    "whole_number", "decimal_number", "decimal", "fixed_decimal", "currency", "number", "int64", "double",
+                }
+            }
+
             def value_key(value: Any, column: str) -> tuple[str, Any]:
                 _reject_power_query_error(value, column, None)
+                if column in number_columns:
+                    return distinct_value_key(value, "decimal_number")  # OI-296: 1 and 1.0, -0.0 and 0 are one value, an empty cell is the blank
                 return cell_key(value)
 
             output_rows = []
@@ -16691,10 +16703,12 @@ def _evaluate_measures_once(
                 raise MeasureError("VALUES of a table narrowed through the orphan row of its one-to-one partner is not supported in the local engine.")
             seen: set[tuple[Any, ...]] = set()
             value_rows: list[dict[str, Any]] = []
+            number_column = str(context.get("column_types", {}).get(actual, "text")).casefold() in _COLUMN_NUMBER_TYPES
             for row_index, source_row in enumerate(rows_by_table_id[context["id"]], 1):
                 value = source_row.get(actual)
                 _reject_power_query_error(value, actual, row_index)
-                key = cell_key(ascii_fold(value) if isinstance(value, str) else value)
+                # OI-296: in a number column 1 and 1.0, -0.0 and 0 are one value and an empty cell is the blank (as DISTINCTCOUNT counts them)
+                key = distinct_value_key(value, "decimal_number") if number_column else cell_key(ascii_fold(value) if isinstance(value, str) else value)
                 if key not in seen:
                     seen.add(key)
                     value_rows.append({actual: value})
