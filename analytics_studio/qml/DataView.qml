@@ -908,9 +908,11 @@ Item {
                 Layout.fillWidth: true
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0  // OI-304: the source line gives way (elides) so the buttons beside it are not pushed under the Data fields pane
                     spacing: 2
                     Text { text: "Data"; color: "#263645"; font.pixelSize: 20; font.weight: Font.DemiBold }
                     Text {
+                        Layout.fillWidth: true
                         text: root.appController.sourceLoaded
                               ? root.appController.sourceName + " · " + Number(root.appController.rowCount).toLocaleString(Qt.locale(), 'f', 0) + " rows · " + root.appController.columnCount + " columns"
                               : "Preview a local data source linked to this project"

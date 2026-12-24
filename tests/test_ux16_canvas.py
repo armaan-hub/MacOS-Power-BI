@@ -157,3 +157,22 @@ def test_oi298_at_1100_px_the_column_tools_ribbon_reaches_new_column_and_manage_
         assert not case.child("ribbonOverflowButton").isVisible()
     finally:
         case.tearDown()
+
+
+def test_oi304_at_1100_px_the_data_view_toolbar_ends_before_the_data_fields_pane() -> None:
+    from PySide6.QtCore import QPointF
+
+    case = _column_tools_case()
+    try:
+        case.window.resize(1100, 900)
+        case.process()
+        pane_left = case.child("fieldTable_Orders").mapToScene(QPointF(0, 0)).x()
+        for name in ("activeTableComboBox", "dataRemoveTableButton", "dataRefreshButton", "dataRefreshAllButton", "dataGroupQueryButton"):
+            item = case.child(name)
+            assert item is not None and item.isVisible(), name
+            right = item.mapToScene(QPointF(item.width(), 0)).x()
+            assert right <= pane_left, (name, right, pane_left)
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+        assert case.window.grabWindow().save(str(PNG_DIR / "oi304_data_toolbar_1100.png"))
+    finally:
+        case.tearDown()
