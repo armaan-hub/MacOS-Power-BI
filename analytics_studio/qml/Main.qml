@@ -1959,7 +1959,7 @@ ApplicationWindow {
             padding: 0
             leftPadding: 10
             rightPadding: 10
-            font.pixelSize: ThemeTokens.bodySize
+            font.pixelSize: ThemeTokens.smallSize
         }
         Menu {
             title: "View"
