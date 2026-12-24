@@ -330,3 +330,23 @@ def test_a_header_click_is_one_undo_step(tmp_path):
         assert len(controller._history.undo_steps) == steps
     finally:
         win.close()
+
+
+# OI-282: the grouping field of a Multi-row card shows no aggregation; a counted or summed field still does
+def _aggregation_buttons(win) -> list[str]:
+    return sorted(str(i.property("text")) for i in ux85._items(win.window.contentItem())
+                  if i.isVisible() and i.objectName() == "visualFieldAggregation")
+
+
+def test_the_group_field_of_a_multi_row_card_has_no_count_label(tmp_path):
+    controller = ux142._from_csv(tmp_path, "Region,City,Sales", [("North", "a", 40), ("South", "b", 20)], "m")
+    _add(controller, "multiRowCard", "v", 40, 40, 300, 260, ("Fields", "Region"), ("Fields", "Sales"), ("Fields", "City"))
+    win = _Win(controller)
+    try:
+        controller.selectVisual("v")
+        win.settle(1.5)
+        win.shots("oi282_wells")
+        assert controller.visualCardData("v")["category"] == "Region"
+        assert _aggregation_buttons(win) == ["Count", "Sum"]  # City is counted, Sales is summed, Region groups
+    finally:
+        win.close()

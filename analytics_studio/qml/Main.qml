@@ -6271,6 +6271,14 @@ ApplicationWindow {
                                             id: visualWellDelegate
                                             required property var modelData
                                             property string wellName: String(modelData.name)
+                                            // OI-282: the field a Multi-row card groups its rows by counts nothing
+                                            readonly property string groupField: {
+                                                const controller = mainWindow.studioController
+                                                if (wellName !== "Fields" || controller.selectedChartType !== "multiRowCard")
+                                                    return ""
+                                                const data = controller.visualCardData(controller.selectedVisual)
+                                                return String((data && data.category) || "")
+                                            }
                                             // UX4.3: an empty Small multiples well shows its name inside the box (no separate label row), so the pane keeps its height
                                             property bool compactEmpty: wellName === "Small multiples" && modelData.fields.length === 0
                                             Layout.fillWidth: true
@@ -6358,7 +6366,8 @@ ApplicationWindow {
                                                                 ToolButton {
                                                                     id: visualAggregationButton
                                                                     objectName: "visualFieldAggregation"
-                                                                    visible: !mainWindow.studioController.visualFieldIsMeasure(fieldBinding) && (((visualWellDelegate.wellName === "Y-axis"
+                                                                    visible: !mainWindow.studioController.visualFieldIsMeasure(fieldBinding)
+                                                                             && fieldName !== visualWellDelegate.groupField && (((visualWellDelegate.wellName === "Y-axis"
                                                                                 && mainWindow.studioController.selectedChartType !== "scatter")
                                                                             || ((visualWellDelegate.wellName === "Column Y-axis"
                                                                                  || visualWellDelegate.wellName === "Line Y-axis")
