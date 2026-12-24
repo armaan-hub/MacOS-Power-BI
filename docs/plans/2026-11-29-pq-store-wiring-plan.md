@@ -1706,3 +1706,6 @@ Left: OI-097, OI-208, OI-231, OI-274 (order), OI-296, OI-297, OI-298.
 Records only, no code change: store 104/0/0/0, clean 667/0/0, charts 3252 PASS / 19 GAP / 0 CRASH, journeys all PASS (100 of 100), 1m load 6.3 s (A/B: same as UX14.4 code). OPEN 22 -> 25 (OI-234 put back; OI-300, OI-301 opened, OI-302 LATER); chapter FIXED 34, opened 12, net 22.
 Left: OI-216 load target, OI-300, OI-301; UX15.6 runs the full gate.
 
+## 13.313 UX15.6 chapter close-out (2026-12-24, iteration 620)
+Full gate PASSED (118,822 passed, 831,798 answers, 0 DIFF); source and packaged journeys core-N 94/94, F01-F06 6/6; .dmg built.
+OPEN 51 -> 28 over UX15 (target 20 missed; 34 fixed, 4 closed by re-check, 15 opened). Back to Team-Planner.
