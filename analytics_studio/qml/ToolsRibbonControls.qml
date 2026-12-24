@@ -634,7 +634,7 @@ Item {
         ComboBox {
             id: columnSummarizationBox
             objectName: "columnToolsSummarization"
-            Layout.preferredWidth: 130
+            Layout.preferredWidth: 150  // OI-257: the longest value shows whole beside the arrows
             Layout.preferredHeight: 24
             font.pixelSize: 11
             model: [
@@ -666,7 +666,7 @@ Item {
             id: columnDataCategoryBox
             objectName: "columnToolsDataCategory"
             property string disabledReason: "Data categories are not supported yet."
-            Layout.preferredWidth: 130
+            Layout.preferredWidth: 150
             Layout.preferredHeight: 24
             enabled: false
             model: []
@@ -688,7 +688,7 @@ Item {
         ComboBox {
             id: columnSortByBox
             objectName: "columnToolsSortBy"
-            Layout.preferredWidth: 140
+            Layout.preferredWidth: 160
             Layout.preferredHeight: 24
             font.pixelSize: 11
             model: root.columnSortOptions
@@ -731,7 +731,7 @@ Item {
             id: columnGroupsBox
             objectName: "columnToolsDataGroups"
             property string disabledReason: "Data groups are not supported yet."
-            Layout.preferredWidth: 120
+            Layout.preferredWidth: 80
             Layout.preferredHeight: 24
             enabled: false
             model: []

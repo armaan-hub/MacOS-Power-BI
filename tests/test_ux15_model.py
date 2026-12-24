@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -9,6 +10,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import store_sweep as sweep  # noqa: E402
+
+SHOTS = Path(os.environ.get("UX15_4_SHOTS", "/tmp/ux15_4_png"))
+SHOTS.mkdir(parents=True, exist_ok=True)
 
 DC_HEADERS = ["Group", "Score", "Code", "Qty", "Amount"]  # the sweep measures read Qty and Amount
 SCORES = ["1", "1.0", "2.5", "-0.0", "0", "", "3"]
@@ -58,3 +62,40 @@ def test_no_refusal_says_store_tables():
     texts = {name: value for name, value in vars(pq_plan).items() if name.endswith("_TEXT") and isinstance(value, str)}
     assert "large tables" in texts["NUMERIC_FILTER_CONVERTED_TEXT"]
     assert not [name for name, value in texts.items() if "store table" in value.lower()]
+
+
+# OI-257: the Data view column ribbon shows "Don't summarize" and "No sort by column" whole, at three window widths
+def test_column_ribbon_values_are_whole(tmp_path):
+    import test_ux192_column_tools as tools
+    from PySide6.QtCore import QPointF
+
+    case = tools.ColumnToolsRibbonTests("test_no_column_selected_has_no_column_tools_tab")
+    case.setUpClass()
+    case.setUp()
+    try:
+        case.select_column_header(2)
+
+        def visible(name, item=None):
+            for child in (item or case.window.contentItem()).childItems():
+                if child.objectName() == name and child.isVisible():
+                    return child
+                found = visible(name, child)
+                if found is not None:
+                    return found
+
+        for width in (1100, 1366, 1600):
+            case.window.resize(width, 900)
+            case.process()
+            assert case.window.grabWindow().save(str(SHOTS / f"column_ribbon_{width}.png"))
+            for name, value in (("columnToolsSummarization", "Don't summarize"), ("columnToolsSortBy", "No sort by column")):
+                box = visible(name)
+                if name == "columnToolsSortBy":  # -1 is shown blank until the list is used; put the first entry in
+                    box.setProperty("currentIndex", 0)
+                    case.process()
+                text = box.property("contentItem")
+                assert text.property("text") == value
+                room = text.width() - text.property("leftPadding") - text.property("rightPadding")
+                assert text.property("contentWidth") <= room, (width, name, text.property("contentWidth"), room)
+                assert box.mapToScene(QPointF(box.width(), 0)).x() <= width, (width, name)
+    finally:
+        case.tearDown()
