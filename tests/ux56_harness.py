@@ -48,12 +48,12 @@ class Studio:
 
 
 @contextlib.contextmanager
-def open_studio(csv_text: str, name: str = "ux56"):
+def open_studio(csv_text: str, name: str = "ux56", file_name: str = "Orders.csv"):
     QQuickStyle.setStyle("Basic")
     app = QApplication.instance() or QApplication([name])
     with tempfile.TemporaryDirectory(prefix="ux56_") as tmp:
         tmp_path = Path(tmp)
-        source = tmp_path / "Orders.csv"
+        source = tmp_path / file_name
         source.write_text(csv_text, encoding="utf-8", newline="")
         controller = StudioController(app, QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat))
         assert controller._commit_import(source, parse_file(source))

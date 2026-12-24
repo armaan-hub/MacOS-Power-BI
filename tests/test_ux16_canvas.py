@@ -342,3 +342,30 @@ def test_oi302_a_pie_legend_that_drops_slices_shows_the_more_marker(tmp_path: Pa
 
             ink = [(x, y) for y in range(first, last) for x in range(int(width * 0.55), width - 20) if pixel(x, y).lightness() < 245]
             assert ink, f"card height {height}: {drawn} legend entries for {len(names)} slices and no '…' marker under them"
+
+
+def test_oi304_the_data_view_source_line_is_whole_in_a_wide_window_and_the_buttons_still_end_before_the_pane() -> None:
+    """NEW-UX16-4-1: at 1740 px "hunt_wide.csv · 2,000 rows · 10 columns" was cut to "10 colum…" (its box was a fraction of a pixel
+    narrower than the text); at 1100 px the buttons still end before the Data fields pane."""
+    from PySide6.QtCore import QPointF
+    from tools.ui_charts import _items, _settle
+
+    from ux56_harness import open_studio
+
+    header = ",".join(f"C{k}" for k in range(10))
+    rows = [",".join(str(i * (k + 1)) for k in range(10)) for i in range(2000)]
+    with open_studio(header + "\n" + "\n".join(rows) + "\n", file_name="hunt_wide.csv") as studio:
+        studio.controller.setCurrentView("Data")
+        for width in (1740, 1100):
+            studio.window.resize(width, 900)
+            _settle(studio.app, 0.6)
+            items = [i for i in _items(studio.window.contentItem()) if i.isVisible()]
+            line = next(i for i in items if str(i.property("text") or "").endswith(" columns"))
+            assert line.property("text") == "hunt_wide.csv · 2,000 rows · 10 columns"
+            if width == 1740:
+                assert not line.property("truncated"), (width, line.width(), line.property("implicitWidth"))
+            pane = next(i for i in items if str(i.objectName()).startswith("fieldTable_"))
+            pane_left = pane.mapToScene(QPointF(0, 0)).x()
+            for name in ("dataRefreshAllButton", "dataGroupQueryButton"):
+                button = next(i for i in items if i.objectName() == name)
+                assert button.mapToScene(QPointF(button.width(), 0)).x() <= pane_left, (width, name)
