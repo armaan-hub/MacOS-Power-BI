@@ -271,3 +271,35 @@ def test_oi309_navigator_box_text_matches_the_steps_transform_starts_with(tmp_pa
     texts = (dialog.transform_raw_rows_checkbox.text() + " " + dialog.transform_start_note.text())
     assert "no headers" not in texts and "without promoting headers" not in texts
     assert "Promoted Headers" in texts and "Changed Type" in texts
+
+
+# UX16.3 round 2: a project written by the fix37 code (tests/fixtures/ux163_dates_project.npa + ux163_dates.csv), one
+# Change type to Date step and nothing after it. The values fix37 loaded were read from that run: rows 1-2 are dates,
+# rows 3-8 are error cells (blank once loaded), row 9 is empty. The new dates are plain month/day/year and "Mon d yyyy"
+# readings of the source text (Power BI's reading, keys ("date", "01/13/2026") and ("date", "Jan 5 2026")).
+def test_oi305_old_project_opens_with_the_same_values_except_old_errors(tmp_path):
+    import shutil
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from analytics_studio.controller import StudioController
+
+    fixtures = Path(__file__).with_name("fixtures")
+    for name in ("ux163_dates_project.npa", "ux163_dates.csv"):
+        shutil.copy(fixtures / name, tmp_path / name)
+    app = QApplication.instance() or QApplication(["ux16 data"])
+    controller = StudioController(app, QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat))
+    assert controller.open_project_path(tmp_path / "ux163_dates_project.npa"), controller.statusMessage
+
+    (candidate,) = controller._loaded_candidates.values()
+    assert candidate.headers == ["Id", "When"]
+    got = {row["Id"]: row["When"] for row in candidate.rows}
+    fix37 = {str(i): None for i in range(1, 10)}
+    fix37.update({"1": date(2026, 3, 4), "2": date(2026, 12, 31)})
+    assert len(candidate.rows) == len(fix37)
+    changed = {
+        "3": date(2026, 10, 2), "4": date(2024, 1, 2), "5": date(2026, 1, 28),  # 10/02/2026, 1/2/2024, 01/28/2026
+        "7": date(2026, 1, 5), "8": date(2026, 12, 15),  # Jan 5 2026, Dec 15 2026
+    }
+    assert got == {**fix37, **changed}  # row 6 (28/01/2026) stays blank, row 9 stays empty
