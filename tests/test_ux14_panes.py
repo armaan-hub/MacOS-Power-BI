@@ -127,19 +127,19 @@ def test_header_sort_is_saved_and_the_old_project_opens_unsorted(tmp_path):
     assert (data["sort_column"], data["sort_direction"]) == ("Amount", "desc")
 
 
-def test_a_header_sort_is_no_undo_step_and_survives_undo(tmp_path):
+def test_a_header_sort_is_one_undo_step(tmp_path):  # OI-269 (was: no step)
     controller = _controller(tmp_path)
     t14._add(controller, "table", "t", 20, 20, 360, 240, ("Fields", "Region"), ("Fields", "Sales"))
     controller._record_report_step()
     steps = len(controller._history.undo_steps)
     controller.toggleVisualTableSort("t", "Region")
     controller._record_report_step()
-    assert len(controller._history.undo_steps) == steps
+    assert len(controller._history.undo_steps) == steps + 1
     controller.selectVisual("t")
     controller.set_visual_property("title", "renamed")
     controller._record_report_step()
     assert controller.undo()
-    assert [r["values"][0] for r in controller.visualTableData("t")["rows"]] == REGIONS
+    assert [r["values"][0] for r in controller.visualTableData("t")["rows"]] == sorted(REGIONS, key=str.casefold)  # the rename is undone, the sort stays
 
 
 def test_a_chart_offers_value_fields_only_and_a_table_header_sorts_text_by_text(tmp_path):

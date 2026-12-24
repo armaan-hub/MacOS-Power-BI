@@ -12,7 +12,6 @@ from typing import Any
 
 MAX_STEPS = 50
 _PICK_KEYS = ("slicerPicked", "slicerRange")  # what a slicer has picked, saved on the visual
-_VIEW_VISUAL_KEYS = ("table_sort",)  # OI-068: a header sort is saved but is not a step
 _VIEW_KEYS = ("active_page_id", "chart_types", "pages")  # chart_types is only written by a save
 
 
@@ -31,7 +30,7 @@ def _empty(value: Any) -> bool:
 def _clean_page(page: dict[str, Any]) -> dict[str, Any]:
     out = {key: value for key, value in page.items() if key != "visuals" and not _empty(value)}
     out["visuals"] = [
-        {key: value for key, value in visual.items() if key not in (*_PICK_KEYS, *_VIEW_VISUAL_KEYS) and not _empty(value)}
+        {key: value for key, value in visual.items() if key not in _PICK_KEYS and not _empty(value)}
         for visual in page.get("visuals", [])
     ]
     return out
@@ -142,16 +141,6 @@ def restored_report(step: Step, current: dict[str, Any]) -> dict[str, Any]:
     """A fresh copy of the step's report with the slicer picks as they are now (a pick is not a step); a visual that the
     step brings back keeps the pick it had when it was removed."""
     report = deepcopy(step.report)
-    views = {
-        visual.get("id"): {key: visual[key] for key in _VIEW_VISUAL_KEYS if key in visual}
-        for page in current.get("pages", []) for visual in page.get("visuals", [])
-    }
-    for page in report.get("pages", []):
-        for visual in page.get("visuals", []):
-            if visual.get("id") in views:  # the header sort stays as it is now
-                for key in _VIEW_VISUAL_KEYS:
-                    visual.pop(key, None)
-                visual.update(deepcopy(views[visual.get("id")]))
     picks = {
         visual.get("id"): slicer_pick(visual)
         for page in current.get("pages", [])

@@ -8670,6 +8670,7 @@ class StudioController(QObject):
                        if isinstance(v, dict) and v.get("title") == visual_name), None)
         if visual is None:
             return
+        self._record_report_step()  # OI-269: a change still waiting for the timer is a step of its own
         current = self._table_sort_of(visual_name)
         direction = "desc" if current and current[0] == column and current[1] == "asc" else "asc"
         visual["table_sort"] = [column, direction]

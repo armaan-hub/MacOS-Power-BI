@@ -284,3 +284,49 @@ def test_a_table_more_menu_sorts_by_its_sort_column(tmp_path):
         assert _state(_menu_items(win, "v")["visualHeader_sortDesc"])[:2] == (True, True)
     finally:
         win.close()
+
+
+# OI-269: a header click that sorts makes one undo step; Undo and Redo bring sort and arrow back
+def test_a_header_click_is_one_undo_step(tmp_path):
+    controller = ux142._from_csv(tmp_path, "Region,Sales", [("North", 40), ("South", 20), ("West", 80)], "t")
+    _add(controller, "table", "v", 40, 40, 500, 360, ("Fields", "Region"), ("Fields", "Sales"))
+    win = _Win(controller)
+    try:
+        win.settle(1.2)
+        controller.selectVisual("")
+        win.settle(0.6)
+
+        def arrow() -> list[str]:
+            return controller.visualTableSort("v")
+
+        def header():
+            return next(i for i in ux85._items(win.window.contentItem())
+                        if i.isVisible() and i.property("text") is not None and str(i.property("text")).startswith("Sales")
+                        and i.mapToScene(QPointF(0, 0)).x() < 500)
+
+        def shown() -> list[str]:
+            return [str(i.property("text")) for i in ux85._items(win.window.contentItem())
+                    if i.isVisible() and str(i.property("text")) in ("North", "South", "West")
+                    and i.mapToScene(QPointF(0, 0)).x() < 500]
+
+        controller._record_report_step()
+        steps = len(controller._history.undo_steps)
+        item = header()
+        win.tap(item, 5, item.height() / 2)
+        assert arrow() == ["Sales", "asc"], controller.statusMessage
+        assert shown() == ["South", "North", "West"]
+        assert len(controller._history.undo_steps) == steps + 1
+        assert "▲" in str(header().property("text")), header().property("text")
+        win.shots("oi269_sorted")
+        assert controller.undo()
+        win.settle(0.8)
+        assert arrow() == [] and shown() == ["North", "South", "West"] and str(header().property("text")) == "Sales"
+        assert controller.redo()
+        win.settle(0.8)
+        assert arrow() == ["Sales", "asc"] and shown() == ["South", "North", "West"] and "▲" in str(header().property("text"))
+        steps = len(controller._history.undo_steps)
+        controller.setVisualTableSort("v", "asc")  # changes nothing
+        win.settle(0.5)
+        assert len(controller._history.undo_steps) == steps
+    finally:
+        win.close()
