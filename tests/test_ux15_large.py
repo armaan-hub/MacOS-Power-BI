@@ -110,3 +110,47 @@ def test_top_n_on_a_date_time_and_a_time_column(tmp_path_factory, column, cells,
     assert store, both[2].statusMessage
     assert memory == store, (both[2].statusMessage, both[2].visualErrorMessage("v"))
     assert sorted((p["label"], p["value"]) for p in store) == sorted(want.items())
+
+
+# ---- OI-266: Top N on a column with very many different values ---------------------------------------------------
+def _many(tmp_path_factory, n):
+    rows = [[f"C{i:07d}", str((i * 7919) % 1000 + 1), "1"] for i in range(n)]
+    return rows, pair(tmp_path_factory, ["Region", "Amount", "Qty"], rows)
+
+
+def test_top_n_on_100000_values_is_ranked_once_off_the_window_thread(tmp_path_factory, monkeypatch):
+    import threading
+
+    from analytics_studio.store import dax_route
+
+    rows, both = _many(tmp_path_factory, 100_000)
+    app, memory, store = both
+    calls: list[str] = []
+    real = dax_route.route_top_n
+
+    def spy(*args, **kwargs):
+        calls.append(threading.current_thread().name)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(dax_route, "route_top_n", spy)
+    for controller in (memory, store):
+        sweep.reset(controller)
+        sweep.add(controller, "column", [("X-axis", "Region"), ("Y-axis", "Amount")])
+    main = threading.current_thread().name
+    started = time.monotonic()
+    answers = []
+    for controller in (memory, store):
+        assert controller.addVisualTopNFilter("v", controller._active_model_table_id(), "Region", "top", 3, "Amount")
+        answers.append(sweep.settle(app, controller, sweep.series()))
+    took = time.monotonic() - started
+    totals = {r[0]: float(r[1]) for r in rows}
+    chosen = sorted(totals, key=lambda name: (-totals[name], name.casefold(), name))[:3]
+    assert answers[0] == answers[1], store.statusMessage
+    assert sorted((p["label"], p["value"]) for p in answers[1]) == sorted((c, totals[c]) for c in chosen)
+    assert main not in calls[: len(calls)] or calls.count(main) == 0, calls  # no ranking on the window thread
+    assert len(calls) == 1, calls  # one ranking for the whole draw (9 before)
+    assert took < 4.0, took
+    # the same table and filter again: nothing is ranked again; a changed filter ranks again
+    before = len(calls)
+    sweep.settle(app, store, sweep.series())
+    assert len(calls) == before

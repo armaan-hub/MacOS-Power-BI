@@ -60,7 +60,7 @@ def rows() -> list[list[str]]:
 
 
 # ------------------------------------------------------------------ the two controllers
-def build_controllers(work: Path, data: list[list[str]]):
+def build_controllers(work: Path, data: list[list[str]], with_memory: bool = True):
     from unittest.mock import patch
 
     from PySide6.QtWidgets import QApplication, QMessageBox
@@ -82,10 +82,11 @@ def build_controllers(work: Path, data: list[list[str]]):
         controller._effective_app_data_dir = lambda: str(folder)  # type: ignore[method-assign]
         return controller
 
-    memory = fresh("memory")
+    memory = fresh("memory") if with_memory else None  # UX15.2: a table over the import limit has no in-memory twin
     errors: list[str] = []
-    with patch.object(QMessageBox, "critical", lambda *args: errors.append(str(args[2]))):
-        assert memory._commit_import(path, file_import.parse_file(path)), errors
+    if memory is not None:
+        with patch.object(QMessageBox, "critical", lambda *args: errors.append(str(args[2]))):
+            assert memory._commit_import(path, file_import.parse_file(path)), errors
 
     class LargeDialog:  # the Load button of the large-file preview
         def __init__(self, source, **_kwargs: Any) -> None:
@@ -108,8 +109,8 @@ def build_controllers(work: Path, data: list[list[str]]):
             assert time.monotonic() < deadline, "the large import did not end"
             app.processEvents()
             time.sleep(0.01)
-    assert store._store_tables_loaded() and not memory._store_tables_loaded()
-    for controller in (memory, store):
+    assert store._store_tables_loaded() and not (memory is not None and memory._store_tables_loaded())
+    for controller in (c for c in (memory, store) if c is not None):
         controller.setActivePage(0)
         controller.create_measure("Total", "SUM(sales[Amount])")
         controller.create_measure("Quantities", "DISTINCTCOUNT(sales[Qty])")

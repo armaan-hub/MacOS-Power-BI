@@ -3764,17 +3764,9 @@ class StudioController(QObject):
                     or column not in headers or order_column not in headers or order_column == column):
                 continue
             route = self._dax_route()
-            try:
-                condition = route.route_top_n(
-                    self._project, column, order_column, clause.get("direction") == "bottom",
-                    int(clause.get("count", 0)), project_store=self._project_store, filter_context=context,
-                    candidates=self._loaded_candidates,
-                )
-            except Exception as exc:
-                return (), f"The Top N filter could not be read ({type(exc).__name__})."
-            if isinstance(condition, route.RouteRefusal):
-                return (), condition.message
-            return (*context, condition), ""
+            # OI-266: not ranked here (that reads the whole column): the store worker ranks it when the visual's request runs
+            return (*context, route.TopNPending(
+                column, order_column, clause.get("direction") == "bottom", int(clause.get("count", 0)), context)), ""
         return context, ""
 
     def _nan_visual_refusal(self, title: str) -> str:
@@ -13020,9 +13012,8 @@ class StudioController(QObject):
             rest, temporal = self._store_temporal_filters([self._store_relative_date(report_filter)])
             checked = (temporal if isinstance(temporal, route.RouteRefusal) else route.route_filter_context(
                 self._project, rest, candidates=self._loaded_candidates)
-            ) if top is None else route.route_top_n(  # OI-202: tried once, so a filter the table cannot rank is not saved
-                self._project, column, str(top["order_by"]["column"]), top.get("direction") == "bottom",
-                int(top.get("count", 0)), project_store=self._project_store, candidates=self._loaded_candidates)
+            ) if top is None else route.route_top_n_check(  # OI-266: no ranking on the window thread
+                self._project, column, str(top["order_by"]["column"]), candidates=self._loaded_candidates)
             if isinstance(checked, route.RouteRefusal):
                 self._set_status(checked.message)
                 return False

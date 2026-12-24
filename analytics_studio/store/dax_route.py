@@ -826,6 +826,12 @@ def route_measure(
     if not shape.ok:
         return RouteRefusal(f"{name}: {shape.reason}" if name != "This measure" else shape.reason, shape.reason, CODE_SHAPE)
 
+    filter_context = resolve_pending(
+        project, filter_context, project_store=project_store, reader=reader, cancel=cancel, deadline=deadline,
+        candidates=candidates)
+    if isinstance(filter_context, RouteRefusal):
+        return filter_context
+
     started = time.monotonic()
     effective = float(budget_s)
     if deadline is not None:
@@ -1106,6 +1112,11 @@ def route_rows(
     shape = store_shape(project, candidates)
     if not shape.ok:
         return RouteRefusal(shape.reason, shape.reason, CODE_SHAPE)
+    filter_context = resolve_pending(
+        project, filter_context, project_store=project_store, reader=reader, cancel=cancel, deadline=deadline,
+        candidates=candidates)
+    if isinstance(filter_context, RouteRefusal):
+        return filter_context
     model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
     info = _store_info_by_source(project, candidates)
     physical = info[str(model_table.get("source_id") or model_table.get("id") or "")][0]
@@ -1531,6 +1542,93 @@ def route_filter_context(
     return tuple(out)
 
 
+class TopNPending(str):
+    """OI-266: a Top N filter not ranked yet. It stands in a filter context (as text, so keys compare and hash) until the
+    route entry point that has the store's reader turns it into a RowCondition, on the store worker."""
+
+    column: str
+    order_column: str
+    bottom: bool
+    count: int
+    base: tuple[str, ...]
+
+    def __new__(cls, column: str, order_column: str, bottom: bool, count: int, base: tuple[str, ...]) -> "TopNPending":
+        made = super().__new__(cls, f"top n pending: {column!r} by {order_column!r} bottom={bottom} count={count} after {base!r}")
+        made.column, made.order_column, made.bottom, made.count, made.base = column, order_column, bottom, count, base
+        return made
+
+    def __getnewargs__(self) -> tuple[Any, ...]:
+        return (self.column, self.order_column, self.bottom, self.count, self.base)
+
+
+def route_top_n_check(
+    project: Mapping[str, Any] | RouteSnapshot, column: str, order_column: str, *, candidates: Mapping[str, Any] | None = None,
+) -> RouteRefusal | None:
+    """OI-266: what can be said about a Top N filter without reading the table (it ranks later, on the store worker):
+    both columns exist and the ranking column is a number column. None when nothing is wrong."""
+    project, candidates = _resolve_inputs(project, candidates)
+    model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
+    types = {str(c): str(t) for c, t in dict(model_table.get("column_types", {})).items()}
+    for name in (column, order_column):
+        if name not in types:
+            return RouteRefusal(
+                f"Column '{name}' was not found in table {model_table.get('name', '')}.", f"unknown column '{name}'", CODE_FILTER)
+    if types[order_column] not in ("whole_number", "decimal_number"):
+        return _filter_refusal(column, "Top N", f"{order_column} is not a number column, so it cannot be added up to rank")
+    return None
+
+
+_TOP_N_CACHE: dict[tuple[Any, ...], RowCondition] = {}
+_TOP_N_CACHE_SIZE = 16
+_TOP_N_LOCK = threading.Lock()
+
+
+def resolve_pending(
+    project: Mapping[str, Any], filter_context: tuple[str, ...], *, project_store: Any, reader: Any = None,
+    cancel: threading.Event | None = None, deadline: float | None = None, candidates: Mapping[str, Any] | None = None,
+) -> tuple[str, ...] | RouteRefusal:
+    """The filter context with each `TopNPending` ranked (a RowCondition). The answer is kept until the table's version
+    or the filter changes, so a page that asks for the same visual several times ranks once."""
+    if not any(isinstance(item, TopNPending) for item in filter_context):
+        return filter_context
+    model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
+    physical = _store_info_by_source(project, candidates)[
+        str(model_table.get("source_id") or model_table.get("id") or "")][0]
+    out: list[str] = []
+    for item in filter_context:
+        if not isinstance(item, TopNPending):
+            out.append(item)
+            continue
+        try:
+            if reader is not None:
+                stamp = (reader.table_version(physical), bool(getattr(reader, "writing", lambda _p: False)(physical)))
+            else:
+                with project_store.read_lease() as leased:
+                    stamp = (leased.table_version(physical), bool(getattr(leased, "writing", lambda _p: False)(physical)))
+        except StoreBusyError:
+            return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
+        except StoreError as exc:
+            return RouteRefusal("The large table is closed.", str(exc), CODE_CLOSED)
+        key = (physical, stamp, str(item))
+        with _TOP_N_LOCK:
+            hit = _TOP_N_CACHE.get(key)
+        if hit is None:
+            ranked = route_top_n(
+                project, item.column, item.order_column, item.bottom, item.count, project_store=project_store,
+                filter_context=item.base, candidates=candidates, reader=reader, cancel=cancel, deadline=deadline,
+            )
+            if isinstance(ranked, RouteRefusal):
+                return ranked
+            if not stamp[1]:  # a table that is being written is not kept
+                with _TOP_N_LOCK:
+                    while len(_TOP_N_CACHE) >= _TOP_N_CACHE_SIZE:
+                        _TOP_N_CACHE.pop(next(iter(_TOP_N_CACHE)))
+                    _TOP_N_CACHE[key] = ranked
+            hit = ranked
+        out.append(hit)
+    return tuple(out)
+
+
 def _with_column_type(project: Mapping[str, Any], column: str, column_type: str) -> dict[str, Any]:
     """A copy of the project in which one column of the model table has another type (for one grouped query)."""
     copy = dict(project)
@@ -1546,6 +1644,7 @@ def _with_column_type(project: Mapping[str, Any], column: str, column_type: str)
 def route_top_n(
     project: Mapping[str, Any] | RouteSnapshot, column: str, order_column: str, bottom: bool, count: int, *,
     project_store: Any, filter_context: tuple[str, ...] = (), candidates: Mapping[str, Any] | None = None,
+    reader: Any = None, cancel: threading.Event | None = None, deadline: float | None = None,
 ) -> RowCondition | RouteRefusal:
     """OI-202: a Top N filter as a row condition. The store adds up `order_column` for each cell of `column` (after the
     other filters); the labels are then merged and ranked as the in-memory filter does (blank cells are "Unknown",
@@ -1560,6 +1659,7 @@ def route_top_n(
     answer = route_rows(
         project, ((table, column, "raw"),), (("total", f"SUM({_dax_column(table, order_column)})"),),
         project_store=project_store, filter_context=filter_context, candidates=candidates, limit=sys.maxsize,
+        reader=reader, cancel=cancel, deadline=deadline,
     )
     if isinstance(answer, RouteRefusal):
         return answer
