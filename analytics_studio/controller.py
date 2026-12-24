@@ -20499,9 +20499,8 @@ class StudioController(QObject):
         """OI-240: a number column listed beside a measure reads with the same separators as the measure."""
         table_id = str(binding.get("table_id") or "") if isinstance(binding, dict) else ""
         table_id = table_id or str(visual.get("table_id") or self._active_model_table_id())
-        table = next((item for item in self._project.get("model", {}).get("tables", []) if item.get("id") == table_id), None)
-        types = table.get("column_types") if table else None
-        if isinstance(types, dict) and types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES:
+        # source columns only: a calculated column such as a year number stays as it was (how Power BI shows one is not measured)
+        if self._loaded_numeric_model_column(table_id, column) is not None:
             number = _report_number(raw)
             if number is not None:
                 return self._table_number_text(visual, binding, column, number)
