@@ -1689,3 +1689,7 @@ OPEN 66 -> 51, target 30 missed (by fixes alone 55); FIXED 28; next: Team-Planne
 
 ## 13.308 UX15.1 audit and checks that did not check (2026-12-24, iteration 615)
 Merged, task check fast: OPEN 51 -> 40 (FIXED 15, test/tool; opened 4; app fixes 0). Audit in briefs/UX15_1_audit.md; load-time change was the timer; app defect OI-288 open.
+
+## 13.309 UX15.2 large tables: refusals, Top N, yes/no words (2026-12-24, iteration 616)
+Merged, task check fast + sample: OPEN 40 -> 35 (FIXED 4, re-check 2, opened 1; net 3, target missed). Store sweep 104/0/0/0.
+Left: OI-192, OI-266 (SQL ranking), OI-264 (blank yes/no), OI-216/217 and 1,000,000-row seconds not measured (foreign job).
