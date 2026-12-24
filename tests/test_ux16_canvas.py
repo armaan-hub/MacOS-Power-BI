@@ -176,3 +176,75 @@ def test_oi304_at_1100_px_the_data_view_toolbar_ends_before_the_data_fields_pane
         assert case.window.grabWindow().save(str(PNG_DIR / "oi304_data_toolbar_1100.png"))
     finally:
         case.tearDown()
+
+
+# ---- OI-301: pictures of the large-table refusals that UX15.1 to UX15.4 lifted ----------------------------------
+def _large_picture(tmp_path_factory, name, headers, rows, build, read, expected, planted=False):
+    import test_ux15_large as large
+    import store_sweep as sweep
+
+    both = large.pair(tmp_path_factory, headers, rows)
+    store = both[2]
+    sweep.reset(store)
+    build(store)
+    assert store._store_tables_loaded(), "the table is not on the large-table path"
+    shown = sweep.settle(both[0], store, read)
+    win = ux85._Win(store)
+    try:
+        win.settle(1.0)
+        sweep.settle(both[0], store, read)
+        win.settle(0.6)
+        _shot(win, name)
+        assert not store.visualErrorMessage("v"), store.visualErrorMessage("v")
+    finally:
+        win.close()
+    if planted:  # the planted break: a wrong expectation must fail this very assertion
+        expected = {key: value + 1 for key, value in expected.items()}
+    assert sorted((p["label"], p["value"]) for p in shown) == sorted(expected.items())
+
+
+@pytest.mark.parametrize("planted", [False, pytest.param(True, marks=pytest.mark.xfail(strict=True, reason="planted break: the expected values are wrong on purpose"))])
+def test_oi301_picture_a_number_on_the_x_axis_of_a_large_table(tmp_path_factory, planted) -> None:
+    import store_sweep as sweep
+
+    rows = [[f"C{i % 3}", str(i + 1), str(i % 4 - 1)] for i in range(70)]
+    want: dict[str, float] = {}
+    for row in rows:
+        want[row[2]] = want.get(row[2], 0.0) + float(row[1])
+    _large_picture(tmp_path_factory, "oi301_number_on_x_axis", ["Region", "Amount", "Qty"], rows,
+                   lambda c: sweep.add(c, "column", [("X-axis", "Qty"), ("Y-axis", "Amount")]), sweep.series(), want, planted)
+
+
+@pytest.mark.parametrize("planted", [False, pytest.param(True, marks=pytest.mark.xfail(strict=True, reason="planted break: the expected values are wrong on purpose"))])
+def test_oi301_picture_a_yes_no_axis_of_a_large_table(tmp_path_factory, planted) -> None:
+    import store_sweep as sweep
+    import test_ux15_large as large
+
+    rows = large._flag_rows()
+    want: dict[str, float] = {}
+    for row in rows:
+        want[row[0].lower()] = want.get(row[0].lower(), 0.0) + float(row[2])
+    _large_picture(tmp_path_factory, "oi301_yes_no_axis", ["Flag", "Region", "Amount", "Qty"], rows,
+                   lambda c: sweep.add(c, "column", [("X-axis", "Flag"), ("Y-axis", "Amount")]), sweep.series(), want, planted)
+
+
+@pytest.mark.parametrize("planted", [False, pytest.param(True, marks=pytest.mark.xfail(strict=True, reason="planted break: the expected values are wrong on purpose"))])
+def test_oi301_picture_top_n_on_a_date_time_column_of_a_large_table(tmp_path_factory, planted) -> None:
+    import store_sweep as sweep
+    import test_ux15_large as large
+
+    rows = large._top_n_rows()
+    totals: dict[str, float] = {}
+    for row in rows:
+        if row[3]:
+            totals[row[0].strip() or "Unknown"] = totals.get(row[0].strip() or "Unknown", 0.0) + float(row[3])
+    chosen = sorted(totals, key=lambda name: (-totals[name], name.casefold(), name))[:2]
+    want: dict[str, float] = {}
+    for row in rows:
+        if (row[0].strip() or "Unknown") in chosen and row[3]:
+            want[row[2]] = want.get(row[2], 0.0) + float(row[3])
+    _large_picture(
+        tmp_path_factory, "oi301_top_n_date_time", ["When", "Clock", "Region", "Amount", "Qty"], rows,
+        lambda c: (sweep.add(c, "column", [("X-axis", "Region"), ("Y-axis", "Amount")]),
+                   c.addVisualTopNFilter("v", c._active_model_table_id(), "When", "top", 2, "Amount")),
+        sweep.series(), want, planted)
