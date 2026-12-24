@@ -5989,7 +5989,9 @@ class StudioController(QObject):
     def activeVisualObjects(self) -> list[dict[str, object]]:  # noqa: N802
         pages = self._project["report"]["pages"]
         index = self.activePageIndex
-        return list(pages[index].get("visuals", [])) if pages else []
+        visuals = pages[index].get("visuals", []) if pages else []
+        # OI-068: the header sort is not part of what the canvas is built from, or a header click would rebuild the card under the mouse
+        return [{k: v for k, v in item.items() if k != "table_sort"} if "table_sort" in item else item for item in visuals]
 
     def _active_page(self) -> dict[str, Any] | None:
         return next(

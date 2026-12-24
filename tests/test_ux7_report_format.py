@@ -385,7 +385,8 @@ class SortByAnotherFieldTest(unittest.TestCase):
         return [str(row["label"]) for row in self.controller.visualSeries("Chart")]
 
     def test_the_menu_offers_the_value_fields_of_the_wells(self) -> None:
-        self.assertEqual(list(self.controller.visualSortFields("Chart")), ["Amount", "Qty"])
+        # UX14.3 (OI-068): the value fields first, then every other column of the table
+        self.assertEqual(list(self.controller.visualSortFields("Chart")), ["Amount", "Qty", "Category"])
 
     def test_sort_by_the_second_field_both_directions(self) -> None:
         self.controller.set_visual_property("sort_field", "Qty")
@@ -419,9 +420,9 @@ class SortByAnotherFieldTest(unittest.TestCase):
             self.assertTrue(reopened.open_project_path(out))
         self.assertEqual([str(r["label"]) for r in reopened.visualSeries("Chart")], ["B", "C", "A"])
 
-    def test_one_value_field_has_nothing_to_choose(self) -> None:
+    def test_one_value_field_still_offers_the_columns_of_the_table(self) -> None:  # UX14.3 (OI-068)
         self.controller.remove_field_from_well("Y-axis", "Qty")
-        self.assertEqual(list(self.controller.visualSortFields("Chart")), [])
+        self.assertEqual(list(self.controller.visualSortFields("Chart")), ["Category", "Amount", "Qty"])
 
 
 class TableSortTest(unittest.TestCase):

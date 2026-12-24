@@ -452,7 +452,6 @@ def test_a_a_measure_alone_gives_one_row_with_the_measure_total(tmp_path: Path) 
     assert _rows(controller, "mrc") == [("", [("Total Sales", _text(_sum(3)))])]
 
 
-@pytest.mark.xfail(strict=True, reason="OI-241: the Fields well of a Multi-row card takes a DAX measure only alone, so no measure can be shown per Region row")
 def test_a_a_dax_measure_gives_one_value_per_row(tmp_path: Path) -> None:
     from analytics_studio.controller import _visual_measure_binding
 

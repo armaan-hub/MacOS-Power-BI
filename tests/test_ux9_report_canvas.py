@@ -504,7 +504,10 @@ def test_old_fix37_project_opens_with_the_same_values_and_visuals(tmp_path: Path
     matrix = controller.visualMatrixData("Old matrix")
     assert matrix["columns"] == want["matrix_columns"], "a matrix with Sum is unchanged, no Total column"
     assert [r["values"] for r in matrix["rows"]] == want["matrix_rows"], "no Total row: the Total switches are still off"
-    assert [r["values"] for r in controller.visualTableData("Orders table")["rows"]] == want["table_rows"]
+    # UX14.3 (OI-240): a table's sums read like the matrix's, so a whole sum saved by fix37 as "45.00" now reads "45"
+    assert [r["values"] for r in controller.visualTableData("Orders table")["rows"]] == [
+        [cell.removesuffix(".00") for cell in row] for row in want["table_rows"]
+    ]
     assert controller.visualCardData("Total")["value"] == want["card"]
     assert sorted(v["title"] for v in controller._active_page()["visuals"]) == ["Old matrix", "Orders table", "Product slicer", "Total"]
     assert controller._cross_filters == {}
