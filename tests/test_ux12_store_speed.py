@@ -310,3 +310,36 @@ def test_a_relationship_change_draws_the_new_number(tmp_path: Path):
         assert star.series(app, store, "s") == by_segment
     finally:
         store._close_project_store()
+
+
+# ---- UX15.4 (OI-220) ----------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("stop", [
+    lambda store: store.cancelStoreCalculations(),            # the Cancel button: the answer has not arrived yet
+    lambda store: store._store_requests._cancel_all_hook(),  # what a store write does to the running readers
+], ids=["cancel", "store_write"])
+def test_a_refresh_before_the_canceled_answer_asks_once(two, stop):
+    data, app, _memory, store, asked = two
+    chart(app, store)  # the request manager is there
+    store._store_answers.clear()
+    store._store_state.clear()
+    asked.clear()
+    assert store.visualSeries("v") == []  # pending
+    stop(store)
+    for _ in range(2):  # both before the event loop delivers anything
+        store._refresh_report()
+        store.visualSeries("v")
+    assert len([slot for slot in asked if slot[0] == "visual"]) == 2, asked  # the first, then once more
+    assert values(chart(app, store)) == totals(data)
+
+
+def test_a_date_axis_on_a_large_table_is_grouped_by_year(two):
+    data, app, _memory, store, _asked = two
+    sweep.add(store, "column", [("X-axis", "Date"), ("Y-axis", "__dax_measure__:Total")], title="by date")
+    store._store_answers.clear()
+    store._store_state.clear()
+    series = chart(app, store, "by date")
+    date, amount = sweep.HEADERS.index("Date"), sweep.HEADERS.index("Amount")
+    years = {str(row[date])[:4] for row in data if row[date]}
+    assert len(series) == (len(years) if len(years) > 1 else len({str(row[date])[5:7] for row in data if row[date]}))
+    assert sum(point["value"] for point in series) == pytest.approx(
+        float(sum(Decimal(row[amount]) for row in data if row[date])))

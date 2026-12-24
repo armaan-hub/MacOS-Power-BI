@@ -237,3 +237,79 @@ def test_model_view_border_and_inspector_name_the_same_table(tmp_path):
             assert cards and set(cards) == {tables[table]}, (table, cards, tables)
     finally:
         case.tearDown()
+
+
+# OI-220: a drag and Focus mode on a large table keep the numbers and ask the store nothing
+def test_drag_and_focus_mode_on_a_large_table(tmp_path):
+    from PySide6.QtCore import QPoint, QPointF, Qt, QUrl
+    from PySide6.QtQml import QQmlComponent, QQmlEngine
+    from PySide6.QtQuickControls2 import QQuickStyle
+    from PySide6.QtTest import QTest
+
+    data = sweep.rows()
+    app, _memory, store = sweep.build_controllers(tmp_path, data, with_memory=False)
+    QQuickStyle.setStyle("Basic")
+    sweep.reset(store)
+    sweep.add(store, "column", [("X-axis", "Region"), ("Y-axis", "Amount")])
+    engine = QQmlEngine()
+    component = QQmlComponent(engine, QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "Main.qml")))
+    window = component.createWithInitialProperties({"studioController": store})
+    assert window is not None, component.errorString()
+    try:
+        window.resize(1500, 900)
+        window.show()
+        window.requestActivate()
+        QTest.qWaitForWindowExposed(window)
+        store.setCurrentView("Report")
+
+        def settle():
+            found = sweep.settle(app, store, lambda c: c.visualSeries("v"))
+            QTest.qWait(100)
+            return found
+
+        def shown(name, item=None):
+            for child in (item or window.contentItem()).childItems():
+                if child.isVisible():
+                    if child.objectName() == name:
+                        return child
+                    found = shown(name, child)
+                    if found is not None:
+                        return found
+
+        before = settle()
+        assert sum(point["value"] for point in before) == pytest.approx(
+            sum(float(row[sweep.HEADERS.index("Amount")]) for row in data if row[sweep.HEADERS.index("Amount")]))
+        asked, real = [], store._store_submit
+        store._store_submit = lambda slot, key, work: asked.append(slot) or real(slot, key, work)
+        visual = store._active_page()["visuals"][-1]
+        where = (visual["x"], visual["y"])
+        card = shown("reportVisual_" + str(visual["id"]))
+        start = card.mapToScene(QPointF(card.width() / 2, 14)).toPoint()
+        QTest.mousePress(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, start)
+        for step in range(1, 11):
+            QTest.mouseMove(window, start + QPoint(12 * step, 6 * step), 10)
+        QTest.mouseRelease(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, start + QPoint(120, 60))
+        assert settle() == before
+        moved = store._active_page()["visuals"][-1]
+        assert (moved["x"], moved["y"]) != where, where
+        store.selectVisual("v")
+        app.processEvents()
+        button = shown("visualHeader_focus")
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint())
+        QTest.qWait(200)
+        assert window.property("activeHeaderMode") == "focus"
+        assert settle() == before
+        assert window.grabWindow().save(str(SHOTS / "large_focus_mode.png"))
+        QTest.keyClick(window, Qt.Key.Key_Escape)
+        QTest.qWait(100)
+        assert window.property("activeHeaderMode") == ""
+        assert settle() == before
+        assert not [slot for slot in asked if slot[0] == "visual"], asked
+    finally:
+        store._dirty = False  # closing the window must not ask to save
+        window.close()
+        window.deleteLater()
+        component.deleteLater()
+        engine.deleteLater()
+        store._close_project_store()
