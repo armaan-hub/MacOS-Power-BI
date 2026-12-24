@@ -366,3 +366,15 @@ def test_menu_bar_text_is_the_body_size(tmp_path):
         win.shots("024_menu_bar")
     finally:
         win.close()
+
+
+# ---- OI-240: the profile line of a large Duration column ----
+def test_a_large_duration_profile_reads_as_durations(tmp_path):
+    import test_ux12_duration as duration  # type: ignore
+
+    app = t14.ux85.ux6._app()
+    controller = duration.large(app, tmp_path, ["0.06:00:00", "1.12:00:00", "1.12:00:00"])
+    assert duration.convert(app, controller, "Amount"), controller.statusMessage
+    top = controller.profileColumn("Amount")["topValues"]
+    assert [(t["value"], t["count"]) for t in top if t["value"] in ("06:00:00", "1.12:00:00")] == [
+        ("1.12:00:00", 120), ("06:00:00", 60)], top  # 3 values, written 60 times
