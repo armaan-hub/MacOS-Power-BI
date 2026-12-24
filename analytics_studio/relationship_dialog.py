@@ -812,6 +812,7 @@ class RelationshipDialog(QDialog):
         column_combo: QComboBox,
         selected_column: Any = None,
     ) -> None:
+        explicit = selected_column is not None  # OI-318: only a column named by the caller (a saved relationship) may show "(missing)"
         if selected_column is None:
             selected_column = column_combo.currentData()
         table = self._table_by_id.get(str(table_combo.currentData()))
@@ -820,7 +821,7 @@ class RelationshipDialog(QDialog):
         column_combo.clear()
         for column in columns:
             column_combo.addItem(column, column)
-        if selected_column and column_combo.findData(selected_column) < 0:
+        if selected_column and column_combo.findData(selected_column) < 0 and explicit:
             column_combo.addItem(f"{selected_column} (missing)", str(selected_column))
         self._set_combo_data(column_combo, selected_column)
         column_combo.blockSignals(False)

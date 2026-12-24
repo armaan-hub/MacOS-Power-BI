@@ -61,3 +61,36 @@ def test_oi314_a_switch_to_data_view_writes_the_text(tmp_path: Path) -> None:
         assert typing_._notes(controller).get("text") == typing_.TYPED
     finally:
         win.close()
+
+
+def test_oi318_changing_the_to_table_drops_the_old_to_column(tmp_path: Path) -> None:
+    from PySide6.QtWidgets import QApplication
+
+    import test_ux13_data_model as dm
+    from analytics_studio.relationship_dialog import RelationshipDialog
+
+    controller = dm.controller_for(
+        tmp_path,
+        sales="Region,Amount\nN,1\nS,2\n",
+        targets="Region,Goal\nN,5\nS,6\n",
+        products="Sku,Name\na,x\nb,y\n",
+    )
+    dialog = RelationshipDialog(controller._table_catalog, [], lambda candidate: controller._validate_relationship_candidate(candidate))
+    dialog.show()
+    try:
+        by_name = {str(t.get("displayName") or t.get("name")): str(t["id"]) for t in controller._table_catalog}
+        dm.QTest.mouseClick(dialog.new_button, Qt.MouseButton.LeftButton)
+        dialog.from_table.setCurrentIndex(dialog.from_table.findData(by_name["sales"]))
+        dialog.to_table.setCurrentIndex(dialog.to_table.findData(by_name["targets"]))
+        dialog.from_column.setCurrentIndex(dialog.from_column.findData("Region"))
+        dialog.to_column.setCurrentIndex(dialog.to_column.findData("Region"))
+        assert dialog.to_column.currentData() == "Region"
+        dialog.to_table.setCurrentIndex(dialog.to_table.findData(by_name["products"]))
+        QApplication.processEvents()
+        items = [dialog.to_column.itemText(i) for i in range(dialog.to_column.count())]
+        assert items == ["Sku", "Name"], items
+        assert "missing" not in dialog.to_column.currentText()
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+        assert dialog.grab().save(str(PNG_DIR / "oi318_to_table_changed.png"))
+    finally:
+        dialog.close()
