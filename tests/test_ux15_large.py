@@ -388,3 +388,25 @@ def test_a_measure_on_a_table_beside_the_large_table_is_refused_in_words(tmp_pat
     assert "Created measure" not in store.statusMessage
     assert "cust" in store.statusMessage and "beside the large table" in store.statusMessage, store.statusMessage
     assert "was not found" not in store.statusMessage
+
+
+# ---- OI-225: the disk-space limit before the wide copy: 1.1 x the store file, just under and just over ---------------
+@pytest.mark.parametrize("delta,refused", [(-1, True), (0, False), (1, False), (-1000, True)])
+def test_the_wide_copy_needs_one_point_one_times_the_store_file_of_free_disk(tmp_path, monkeypatch, delta, refused):
+    import math
+    import shutil
+    from collections import namedtuple
+    from types import SimpleNamespace
+
+    from analytics_studio.controller import StudioController
+
+    path = tmp_path / "store.duckdb"
+    path.write_bytes(b"x" * 1_000_003)
+    need = math.ceil(path.stat().st_size * 1.1)  # 1,100,004 (the limit is 1.1 x the file; free below it is refused)
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(shutil, "disk_usage", lambda p: usage(10 * need, 0, need + delta))
+    fake = SimpleNamespace(_project_store=SimpleNamespace(path=str(path)))
+    said = StudioController._wide_disk_refusal(fake)
+    assert bool(said) is refused, (delta, said)
+    if refused:
+        assert "Not enough free disk space" in said
