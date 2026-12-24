@@ -26695,13 +26695,13 @@ class StudioController(QObject):
             if normalized not in (_SORT_BY_CHOICES if property_key == "sort_by" else _SORT_ORDER_CHOICES):
                 self._set_status("Choose how to sort this visual.")
                 return
-            if normalized == "field" and visual.get("sort_field") not in self._visual_sort_fields(visual):
+            if normalized == "field" and visual.get("sort_field") not in self._visual_sort_choices(visual):
                 self._set_status("Choose a field of this visual to sort by.")
                 return
         elif property_key == "sort_field":  # UX7.5: Sort by another field (a value field in the visual's wells)
             normalized = str(value)
-            if normalized not in self._visual_sort_fields(visual):
-                self._set_status("Choose one of the value fields of this visual.")
+            if normalized not in self._visual_sort_choices(visual):
+                self._set_status("Choose one of the fields of this visual's table.")
                 return
         elif property_key == "background_transparency":
             if isinstance(value, bool):
@@ -29086,7 +29086,40 @@ class StudioController(QObject):
         """UX7.5: the fields the More options menu offers under "Sort by another field" (empty when the visual has none)."""
         page = self._active_page()
         visual = next((v for v in (page or {}).get("visuals", []) if isinstance(v, dict) and v.get("title") == visual_name), None)
-        return self._visual_sort_fields(visual) if visual else []
+        return self._visual_sort_choices(visual) if visual else []
+
+    def _visual_sort_choices(self, visual: dict[str, Any]) -> list[str]:
+        """OI-068: the value fields, then every other column of the visual's table (the large-data store reads only the
+        columns in the wells, so there the value fields stay the only choice)."""
+        values = self._visual_sort_fields(visual)
+        fields = visual.get("fields", {}) if isinstance(visual.get("fields"), dict) else {}
+        if (visual.get("type") not in _USER_SORTABLE_TYPES or not fields.get("Y-axis")
+                or not (fields.get("X-axis") or fields.get("Legend")) or self._store_tables_loaded() or self._store_rows is not None):
+            return values
+        table_id = str(visual.get("table_id") or self._active_model_table_id())
+        headers = next((t.get("headers", []) for t in self._table_catalog if str(t.get("id", "")) == table_id), [])
+        return values + [str(header) for header in headers if str(header) not in values]
+
+    def _sorted_by_column(
+        self, visual_name: str, visual: dict[str, Any], series: list[dict[str, object]], column: str, descending: bool,
+    ) -> list[dict[str, object]]:
+        """The categories ordered by another column's total per category: the same series engine with that column as the value."""
+        kept = dict(visual)
+        fields = dict(visual.get("fields", {}))
+        fields["Y-axis"] = [column]
+        if visual.get("type") not in {"pie", "donut"} or fields.get("X-axis"):
+            fields.pop("Legend", None)
+        aggregation = visual.get("field_aggregations", {}).get(column) or ("sum" if self._field_has_numbers(column) else "count")
+        visual.pop("sort_by", None)
+        visual["fields"] = fields
+        visual["field_aggregations"] = {**visual.get("field_aggregations", {}), column: aggregation}
+        try:
+            other = self._generate_dynamic_visual_series_unsorted(visual_name)
+        finally:
+            visual.clear()
+            visual.update(kept)
+        totals = {str(point.get("label", "")): float(point.get("value") or 0) for point in other}
+        return sorted(series, key=lambda row: totals.get(str(row.get("label", "")), 0.0), reverse=descending)
 
     def _sort_series_by_user_choice(
         self,
@@ -29115,6 +29148,8 @@ class StudioController(QObject):
         if sort_by == "field":  # UX7.5: order the categories by another value field (its segment of each row)
             names = self._visual_sort_fields(visual)
             sort_field = visual.get("sort_field")
+            if sort_field not in names and sort_field in self._visual_sort_choices(visual):
+                return self._sorted_by_column(visual_name, visual, series, sort_field, descending)
             if sort_field not in names or not all(
                 isinstance(row.get("segments"), list) and len(row["segments"]) == len(names) for row in series
             ):
