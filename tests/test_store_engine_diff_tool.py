@@ -38,7 +38,7 @@ from tools.store_engine_diff import (
     to_exact_decimal,
 )
 
-CLASSES = ["distinct_numeric_text_variants", "parquet_source_precision", "parquet_counta_refusal"]
+CLASSES = ["parquet_source_precision", "parquet_counta_refusal"]
 BASELINE_FILE = Path(store_engine_diff.__file__).parent / "store_engine_diff_baseline.json"
 
 
@@ -423,11 +423,10 @@ def test_distinct_predicate_class_membership(tmp_path: Path) -> None:
 
 
 def test_class_member_and_non_member_exit_codes() -> None:
-    """A real class member exits 0; the same formula with a wrong mapped value and a non-member difference exit 1."""
+    """OI-261: the two engines count the same numbers (no difference left); a wrong mapped value and another difference exit 1."""
     member = _run({}, ["DISTINCTCOUNT_w", "DISTINCTCOUNT_num_dups"], rows=800)
     for r in member["results"]:
-        assert r["mapped_status"] == "differs"
-        assert r["mapped_diff_class"] == "distinct_numeric_text_variants"
+        assert r["mapped_status"] == "same", r
     assert _policy(member)[0] == 0
 
     # wrong value: M14 (no +1 for blanks) makes engine - mapped = surplus + 1, so the class does not hold
@@ -446,12 +445,11 @@ def test_class_member_and_non_member_exit_codes() -> None:
 
 
 def test_filtered_distinct_class_uses_real_filter_scale() -> None:
-    """Seed 11 at 2000 rows: DISTINCTCOUNT_w_d_neq (d has scale 9) is a class member (rows kept use the real filter)."""
+    """Seed 11 at 2000 rows: DISTINCTCOUNT_w_d_neq (d has scale 9) is the same on both engines (OI-261)."""
     res = _run({}, ["DISTINCTCOUNT_w_d_neq", "DISTINCTCOUNT_w_blank"], rows=2000, seed=11)
     by_id = {r["id"]: r for r in res["results"]}
     assert res["decimal_scales"]["d"] == 9
-    assert by_id["DISTINCTCOUNT_w_d_neq"]["mapped_status"] == "differs"
-    assert by_id["DISTINCTCOUNT_w_d_neq"]["mapped_diff_class"] == "distinct_numeric_text_variants"
+    assert by_id["DISTINCTCOUNT_w_d_neq"]["mapped_status"] == "same"
     # the all-blank column w_blank is not column w
     assert by_id["DISTINCTCOUNT_w_blank"]["mapped_diff_class"] is None
     assert _policy(res)[0] == 0
@@ -607,12 +605,12 @@ def test_policy_refused_set_checked_even_when_empty(run50: dict[str, Any]) -> No
 
 def test_policy_unknown_class_exits_one(run50: dict[str, Any]) -> None:
     """With no classes in the baseline, a classified difference is still not allowed."""
-    assert any(r["mapped_status"] == "differs" for r in run50["results"])
+    assert any(r["pq_vs_csv_diff"] for r in run50["results"])  # OI-261: no CSV difference is left at this size
     code, messages = evaluate_exit_policy(run50, {"classes": []})
-    assert code == 1 and "un-baselined" in messages[0]
+    assert code == 1 and "unclassified Parquet" in messages[0]
     code, messages = evaluate_exit_policy(run50, {})
     assert code == 1
-    code, messages = evaluate_exit_policy(run50, {"classes": ["distinct_numeric_text_variants"]})
+    code, messages = evaluate_exit_policy(run50, {"classes": ["parquet_counta_refusal"]})
     assert code == 1 and "Parquet" in messages[0]
 
 
@@ -679,7 +677,7 @@ def test_exit_policy_subprocess(run50: dict[str, Any]) -> None:
 
     p2 = _cli({"classes": [], "refused": refs_50})
     assert p2.returncode == 1, f"Expected exit 1, got {p2.returncode}: {p2.stderr}"
-    assert "un-baselined" in p2.stderr
+    assert "unclassified Parquet" in p2.stderr
 
     p3 = _cli({"classes": CLASSES, "refused": refs_50[:-1]})
     assert p3.returncode == 1, f"Expected exit 1 on refusal change, got {p3.returncode}"

@@ -1444,10 +1444,7 @@ def run_comparison(
             }
             for r in results:
                 f_item = item_by_id[r["id"]]
-                if r["mapped_status"] == "differs" and eval_distinct_numeric_predicate(r, f_item, store, store_meta, overrides):
-                    r["mapped_diff_class"] = "distinct_numeric_text_variants"
-                else:
-                    r["mapped_diff_class"] = None
+                r["mapped_diff_class"] = None  # OI-261: no known class is left; a mapped difference is unexplained
 
                 if r["pq_vs_csv_diff"]:
                     r["pq_diff_class"] = classify_parquet_diff(r, f_item, pq_ctx)
