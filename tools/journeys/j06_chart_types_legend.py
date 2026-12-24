@@ -175,6 +175,11 @@ def run_type(d, ctx, visual: str) -> None:
         ctx.check(not clipped, f"{visual}: {len(clipped)} clipped text item(s) at the card edge")
 
 
+SHORT_PLOT = 40  # OI-142: the least plot height the two bands may leave
+SHORT_TITLE = 24
+SHORT_HANDLE = 20
+
+
 def _measure(path, card_text: str, legend: bool) -> dict:
     """Ink, series colours of the plot, and (legend types) the plot colours without a legend swatch on the whole card.
 
@@ -188,6 +193,10 @@ def _measure(path, card_text: str, legend: bool) -> dict:
     rgb = pixels.to_rgb(QImage(str(path)))
     height, width = rgb.shape[:2]
     plot = rgb[TITLE_BAND:height - LEGEND_BAND, 6:width - 6]
+    if not legend and height < TITLE_BAND + LEGEND_BAND + SHORT_PLOT:
+        # OI-142: a visual this short (108 x 65 at 1100x700) has no room for the two bands: the slice above is empty or a
+        # sliver. Measure below the title and header buttons, and left of the resize handle, so chrome is never ink.
+        plot = rgb[SHORT_TITLE:height - 6, 6:width - SHORT_HANDLE]
     result = {"ink": pixels.ink_fraction(plot), "colours": len(pixels.series_colours(plot)), "legend_missing": []}
     if legend:
         result["legend_missing"] = pixels.legend_missing(rgb, plot)
