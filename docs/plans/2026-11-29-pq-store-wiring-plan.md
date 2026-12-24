@@ -1693,3 +1693,7 @@ Merged, task check fast: OPEN 51 -> 40 (FIXED 15, test/tool; opened 4; app fixes
 ## 13.309 UX15.2 large tables: refusals, Top N, yes/no words (2026-12-24, iteration 616)
 Merged, task check fast + sample: OPEN 40 -> 35 (FIXED 4, re-check 2, opened 1; net 3, target missed). Store sweep 104/0/0/0.
 Left: OI-192, OI-266 (SQL ranking), OI-264 (blank yes/no), OI-216/217 and 1,000,000-row seconds not measured (foreign job).
+
+## 13.310 UX15.3 report canvas: picks, exports, sort, tooltip pages (2026-12-24, iteration 617)
+Merged, task check fast: OPEN 35 -> 27 (FIXED 9, of which 1 test tool; re-check 1; opened 2; net 7). Store sweep 104/0/0/0.
+Left: OI-280 (small multiples labels), OI-092 (related-axis drill and date grouping), OI-293, OI-294.
