@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from decimal import Decimal
@@ -212,3 +213,20 @@ def test_a_number_x_axis_with_120000_values_draws_every_point(tmp_path_factory):
     points = sweep.settle(app, store, sweep.series())
     assert len(points) == len(rows), store.statusMessage
     assert sum(p["value"] for p in points) == pytest.approx(sum(float(r[2]) for r in rows))
+
+
+# ---- OI-031: ALLSELECTED as a CALCULATE modifier inside the added column of SUMMARIZE ---------------------------------------
+# UX16_pbi_answers.md, last table (reviewer's 5 expressions, Facts = facts_tables['5'] of dax_battery_hunt_review246.json)
+@pytest.mark.parametrize("expression,want", [
+    pytest.param('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],"s",CALCULATE(COUNTROWS(ALLSELECTED(Facts[Note])),REMOVEFILTERS(Facts[Region]))),[s]),ALL(Facts[Sales]))', "5",
+                 marks=pytest.mark.xfail(strict=True, reason="OI-031 still open: ALLSELECTED as a table function under REMOVEFILTERS answers 9, Power BI 5")),
+    ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],"s",CALCULATE(SUM(Facts[Quantity]),ALLSELECTED(Facts[Note]))),[s]),Facts[Quantity]>1)', "42"),
+    ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],"s",SUMX(VALUES(Facts[Note]),CALCULATE(MAX(Facts[Sales]),ALLSELECTED(Facts[Region])))),[s]),Facts[Quantity]>0)', "53.5"),
+    ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],"s",CALCULATE(DISTINCTCOUNT(Facts[Quantity]),ALLSELECTED(Facts[Region]))),[s]),Facts[Sales]>0)', "4"),
+    ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Quantity],"s",CALCULATE(MIN(Facts[Sales]),ALLSELECTED(Facts))),[s]),Facts[Region]<>"North")', "-7.5"),
+])
+def test_allselected_inside_a_summarize_column(expression, want):
+    import parity_check
+
+    battery = json.loads((parity_check.PARITY / "dax_battery_hunt_review246.json").read_text())
+    assert parity_check.dax.local(expression, battery["facts_tables"]["5"]) == want
