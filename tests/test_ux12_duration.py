@@ -15,6 +15,8 @@ from analytics_studio.controller import StudioController
 
 WAITS = ["0.06:00:00", "1.12:00:00", "00:00:01", "abc", "12.00:00:00", "", "999.23:59:59",
          "23:59:59", "25:61:00", "3.00:00:00"]
+# the cells a Duration column shows for WAITS, written out by hand (d.hh:mm:ss, no "0." day part; text that is no duration is blank)
+CELLS = ["06:00:00", "1.12:00:00", "00:00:01", "", "12.00:00:00", "", "999.23:59:59", "23:59:59", "", "3.00:00:00"]
 
 
 @pytest.fixture(scope="module")
@@ -76,6 +78,7 @@ def test_large_duration_matches_memory_and_python(app, tmp_path):
         "" if r["Amount"] is None or is_cell_error(r["Amount"]) else duration_cell_text(r["Amount"]) for r in query
     ]
     assert shown == want, controller.statusMessage
+    assert shown == CELLS, controller.statusMessage
     assert {"column": "Amount", "type": "duration"} in controller.columnTypes
     controller.create_measure("Days", "SUM(sales[Amount])")
     total = sum(float(v) for v in model_days if v is not None) * 60
