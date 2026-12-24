@@ -11915,6 +11915,7 @@ class StudioController(QObject):
     @Slot(str, str, str, result=bool)
     def drillThrough(self, visual_title: str, label: str, page_id: str) -> bool:  # noqa: N802
         """Open a drill-through page filtered to the data point's value (Keep all filters: with the source's filters too)."""
+        self._flush_text_edits()
         pages = self._project["report"]["pages"]
         target = next((page for page in pages if page.get("id") == page_id), None)
         point = self._drill_point(visual_title, label)
@@ -11970,6 +11971,7 @@ class StudioController(QObject):
     @Slot(result=bool)
     def drillThroughBack(self) -> bool:  # noqa: N802
         """Back to the source page with its slicer selections and filters as they were."""
+        self._flush_text_edits()
         state = self._drill_state()
         if state is None:
             return False
@@ -25961,6 +25963,7 @@ class StudioController(QObject):
 
     @Slot(str, int, int)
     def move_visual(self, visual_id: str, x: int, y: int) -> None:
+        self._flush_text_edits()
         page = self._active_page()
         if page is None:
             return
@@ -26522,6 +26525,7 @@ class StudioController(QObject):
             self.set_visual_property("text", text)
         finally:
             self._selected_visual = selected
+        self._record_report_step()  # a step of its own: the change that asked for the write is not merged into it
 
     @Slot(str, "QVariant")
     def set_visual_property(self, property_key: str, value: object) -> None:
@@ -26912,6 +26916,7 @@ class StudioController(QObject):
 
     @Slot(str, int, int)
     def resize_visual(self, visual_id: str, width: int, height: int) -> None:
+        self._flush_text_edits()
         page = self._active_page()
         if page is None:
             return
@@ -26984,6 +26989,7 @@ class StudioController(QObject):
 
     @Slot(str, str, int, int, int, int)
     def add_visual(self, v_type: str, title: str, x: int, y: int, width: int, height: int) -> str:
+        self._flush_text_edits()
         from uuid import uuid4
         page = self._project["report"]["pages"][self.activePageIndex]
         visuals = page.setdefault("visuals", [])

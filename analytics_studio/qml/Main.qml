@@ -1434,10 +1434,44 @@ ApplicationWindow {
     // the report first asks the box that still has the focus to write what it holds.
     property string pendingTextBoxFocusId: ""
     property int pendingTextBoxCursor: 0
+    // The edit is held here (box id -> live text), not read from the focused item: the box may have lost the focus,
+    // or be about to be rebuilt or destroyed, before the write. A box that was not changed holds no entry.
+    property var pendingTextEdits: ({})
+    function noteTextEdit(id, text, committed) {
+        if (text === committed)
+            delete pendingTextEdits[id]
+        else
+            pendingTextEdits[id] = text
+    }
     function commitTextEdits() {
+        const edits = pendingTextEdits
+        const ids = Object.keys(edits)
+        if (ids.length === 0)
+            return
+        pendingTextEdits = ({})
+        // Writing rebuilds the boxes. When another text box has the focus (the click that ended the editing was on it),
+        // it is remembered and takes the focus, and its caret, when it is built again.
         const focused = mainWindow.activeFocusItem
-        if (focused && focused.commitText)
-            focused.commitText()
+        if (focused && String(focused.objectName).indexOf("reportTextInput_") === 0) {
+            const focusedId = String(focused.objectName).substring(16)
+            if (ids.indexOf(focusedId) === -1) {
+                mainWindow.pendingTextBoxFocusId = focusedId
+                mainWindow.pendingTextBoxCursor = focused.cursorPosition
+            }
+        }
+        for (const id of ids)
+            mainWindow.studioController.set_text_box_text(id, edits[id])
+    }
+
+    // An editing that ended by itself (focus out) is written when no press on the canvas is in progress: the write
+    // rebuilds the visuals, and a rebuild under the pointer ends the drag that the press started.
+    property bool canvasPressed: false
+    function commitEndedTextEdits() {
+        const focused = mainWindow.activeFocusItem
+        if (canvasPressed || (focused && String(focused.objectName).indexOf("reportTextInput_") === 0
+                              && pendingTextEdits[String(focused.objectName).substring(16)] !== undefined))
+            return
+        commitTextEdits()
     }
 
     // The controller asks for the write before it changes the report under the box (page switch, page commands, undo/redo,
@@ -2454,6 +2488,9 @@ ApplicationWindow {
                         z: 1
                         PointHandler {
                             onActiveChanged: {
+                                mainWindow.canvasPressed = active
+                                if (!active)
+                                    Qt.callLater(mainWindow.commitEndedTextEdits)
                                 const box = mainWindow.activeFocusItem
                                 if (!active || !(box instanceof TextInput || box instanceof TextEdit))
                                     return
@@ -3291,23 +3328,15 @@ ApplicationWindow {
                                                         // OI-288: the text goes to the model when the editing ends (focus out, or a command that
                                                         // saves or undoes), never per key: a write rebuilds the visual and the box loses the focus.
                                                         property string committedText: String(modelData.text || "Type here...")
+                                                        function noteText() { mainWindow.noteTextEdit(String(modelData.id), text, committedText) }
                                                         function commitText() {
-                                                            if (text === committedText)
-                                                                return
-                                                            committedText = text
-                                                            // Writing the text rebuilds the boxes. When the click that ended this editing was on another
-                                                            // text box, that box (already focused by then) is rebuilt too: it is remembered and takes the
-                                                            // focus, and its caret, when it is built again.
-                                                            const other = mainWindow.activeFocusItem
-                                                            if (other && other !== textBox && String(other.objectName).indexOf("reportTextInput_") === 0) {
-                                                                mainWindow.pendingTextBoxFocusId = String(other.objectName).substring(16)
-                                                                mainWindow.pendingTextBoxCursor = other.cursorPosition
-                                                            }
-                                                            mainWindow.studioController.set_text_box_text(String(modelData.id), text)
+                                                            noteText()
+                                                            mainWindow.commitTextEdits()
                                                         }
+                                                        onTextChanged: if (activeFocus) noteText()
                                                         // The press that moves the focus away must reach the box that was clicked, so the write waits
-                                                        // until the press is done (a write inside the focus change rebuilds the boxes under the click).
-                                                        onActiveFocusChanged: if (!activeFocus) Qt.callLater(textBox.commitText)
+                                                        // until the press is over (a write inside the focus change rebuilds the boxes under the click).
+                                                        onActiveFocusChanged: if (!activeFocus) Qt.callLater(mainWindow.commitEndedTextEdits)
                                                         Component.onCompleted: if (mainWindow.pendingTextBoxFocusId === String(modelData.id)) {
                                                             mainWindow.pendingTextBoxFocusId = ""
                                                             forceActiveFocus()

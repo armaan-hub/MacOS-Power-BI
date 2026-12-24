@@ -18,7 +18,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QPoint, QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox
 
@@ -368,5 +368,104 @@ def test_two_text_boxes_the_first_keeps_its_text_when_the_second_is_clicked(tmp_
         live_second = next(i for i in ux85._items(win.window.contentItem()) if i.objectName() == second_name and i.isVisible())
         assert focus_after_first_click, "the first click on the second box only selected it (no focus)"
         assert "D" in live_second.property("text"), live_second.property("text")
+    finally:
+        win.close()
+
+
+def _drag(win, start, dx: int, dy: int) -> None:
+    QTest.mousePress(win.window, Qt.MouseButton.LeftButton, NONE, start)
+    for step in range(1, 9):
+        QTest.mouseMove(win.window, start + QPoint(dx * step // 8, dy * step // 8), 20)
+        win.settle(0.05)
+    QTest.mouseRelease(win.window, Qt.MouseButton.LeftButton, NONE, start + QPoint(dx, dy))
+    win.settle(0.6)
+
+
+def _notes(controller) -> dict:
+    return next(v for v in controller._active_page()["visuals"] if v.get("title") == "Notes")
+
+
+@pytest.mark.parametrize("how", ["resize", "move"])
+def test_resizing_or_dragging_the_box_while_typing_keeps_the_text(tmp_path: Path, how: str) -> None:
+    controller, win, box = _setup(tmp_path)
+    try:
+        _type_in_box(win, box, TYPED)
+        visual_id = str(_notes(controller)["id"])
+        before = {key: _notes(controller)[key] for key in ("x", "y", "width", "height")}
+        if how == "resize":
+            handle = win.find(f"visualResizeHandle_{visual_id}")
+            assert handle is not None and handle.isVisible()
+            _drag(win, win.point(handle, 0.5, 0.5), 60, 40)
+        else:
+            outline = win.find(f"reportTextBox_{visual_id}")
+            _drag(win, win.point(outline, 0.5, 0.0) + QPoint(0, 2), 60, 80)  # the 4 px margin around the text
+        after = {key: _notes(controller)[key] for key in before}
+        assert after != before, f"the {how} did not happen"
+        assert _box_text_in_model(controller) == TYPED
+        assert _live_box(win).property("text") == TYPED
+        _shot(win, f"typed_then_{how}")
+    finally:
+        win.close()
+
+
+def test_the_ribbon_text_box_button_while_typing_keeps_the_text(tmp_path: Path, capfd, caplog) -> None:
+    from PySide6.QtCore import qInstallMessageHandler
+
+    messages: list[str] = []
+    controller, win, box = _setup(tmp_path)
+    previous = qInstallMessageHandler(lambda kind, context, message: messages.append(message))
+    try:
+        _type_in_box(win, box, TYPED)
+        button = next((i for i in ux85._items(win.window.contentItem())
+                       if i.isVisible() and i.property("commandId") == "insert.textBox"), None)
+        assert button is not None, "no visible ribbon Text box button"
+        QTest.mouseClick(win.window, Qt.MouseButton.LeftButton, NONE, win.point(button, 0.5, 0.5))
+        win.settle(0.8)
+        assert len([v for v in controller._active_page()["visuals"] if v.get("type") == "text_box"]) == 2
+        assert _notes(controller).get("text") == TYPED
+        assert not [m for m in messages if "ReferenceError" in m], messages
+        assert "ReferenceError" not in capfd.readouterr().err + caplog.text
+        controller.undo()  # the new box is a step of its own: the text stays
+        win.settle(0.5)
+        assert [v.get("text") for v in controller._active_page()["visuals"] if v.get("type") == "text_box"] == [TYPED]
+    finally:
+        qInstallMessageHandler(previous)
+        win.close()
+
+
+@pytest.mark.parametrize("path", ["add_visual", "resize", "move", "bookmark", "drill_back"])
+def test_a_model_change_from_code_commits_the_box_first(tmp_path: Path, path: str) -> None:
+    controller, win, box = _setup(tmp_path)
+    try:
+        bookmark = controller.addBookmark() if path == "bookmark" else None
+        _type_in_box(win, box, TYPED)
+        visual_id = str(_notes(controller)["id"])
+        asked: list[int] = []
+        controller.commitTextEditsRequested.connect(lambda: asked.append(1))
+        if path == "add_visual":
+            controller.add_visual("shape", "rectangle", 10, 10, 100, 100)
+        elif path == "resize":
+            controller.resize_visual(visual_id, 320, 160)
+        elif path == "move":
+            controller.move_visual(visual_id, 420, 60)
+        elif path == "bookmark":
+            controller.applyBookmark(str(controller._project["report"]["bookmarks"][0]["id"]))
+        else:
+            controller.drillThroughBack()
+        win.settle(0.5)
+        assert asked, "the box was not asked to write its text"
+        assert _notes(controller).get("text") == TYPED
+    finally:
+        win.close()
+
+
+def test_an_untouched_box_adds_no_undo_step(tmp_path: Path) -> None:
+    controller, win, box = _setup(tmp_path)
+    try:
+        controller.clearHistory() if hasattr(controller, "clearHistory") else controller._reset_report_history()
+        _click_into(win, box)
+        controller._flush_text_edits()
+        win.settle(0.6)
+        assert not controller.canUndo
     finally:
         win.close()
