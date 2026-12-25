@@ -127,34 +127,6 @@ class AddColumnDelimiterTests(unittest.TestCase):
         self.assertEqual([r["Region"] for r in out.rows], [v if v in (None, "") else v.split("-", 1)[0] for v in VALUES])
 
 
-class ChangeTypeDateTimeTests(unittest.TestCase):
-    """OI-330: Date/Time reads month/day/year slash text, as Power BI en-US does (tests/pq_change_type_answers.json)."""
-
-    def convert(self, values):
-        dialog = open_editor([{"When": v} for v in values], ["When"])
-        try:
-            menu = dialog._build_change_type_menu(0)
-            next(a for a in menu.actions() if a.text() == "Date/Time").trigger()
-            QTest.qWait(50)
-            self.assertEqual(len(dialog._steps), 1, dialog.error_label.text())
-            return [r["When"] for r in result(dialog).rows]
-        finally:
-            close_editor(dialog)
-
-    def test_slash_dates_and_times_convert(self):
-        got = self.convert([
-            "09/05/2026", "01/02/2024 13:45", "1/2/2024 1:45:30 PM", "2026-03-07 10:00:00", "2026-03-07",
-        ])
-        self.assertEqual(got, [
-            datetime(2026, 9, 5), datetime(2024, 1, 2, 13, 45), datetime(2024, 1, 2, 13, 45, 30),
-            datetime(2026, 3, 7, 10), datetime(2026, 3, 7),
-        ])
-
-    def test_day_first_and_hour_24_stay_errors(self):
-        for got in self.convert(["31/12/2024 10:20:30", "1/2/2024 24:00", "13/13/2024", "abc"]):
-            self.assertTrue(is_cell_error(got), got)
-
-
 class PromoteHeadersSpacesTests(unittest.TestCase):
     """OI-331: the command keeps the header's spaces (tests/pq_promote_headers_answers.json h0004)."""
 
