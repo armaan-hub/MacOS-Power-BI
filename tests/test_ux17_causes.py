@@ -309,7 +309,7 @@ def test_a_click_on_the_blank_row_cross_filters(tmp_path, vtype, wells):
 
 
 @pytest.mark.parametrize("vtype,wells,offered", [
-    ("slicer", [("Field", "Region")], False), ("table", [("Fields", "Region")], False),
+    ("slicer", [("Fields", "Region")], False), ("table", [("Fields", "Region")], False),
     ("matrix", [("Rows", "Region"), ("Values", "A")], False), ("column", [("X-axis", "Region"), ("Y-axis", "A")], True),
 ])
 def test_data_label_and_legend_switches_only_where_they_draw(tmp_path, vtype, wells, offered):
