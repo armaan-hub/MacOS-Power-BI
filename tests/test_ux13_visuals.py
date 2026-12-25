@@ -4,6 +4,7 @@ The real app, offscreen. Expected values are plain Python over the same rows. PN
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
@@ -47,6 +48,11 @@ def old_project(tmp_path):
     """Written by the fix37 code: a column chart with two measures (fix37 drew the first only)."""
     for name in ("ux133_two_measures_project.npa", "ux133_two_measures_source.csv"):
         shutil.copy(FIXTURES / name, tmp_path / name)
+    # The fixture stores the absolute temp path it was written with: link the copy to the CSV beside it, nothing else.
+    project = tmp_path / "ux133_two_measures_project.npa"
+    document = json.loads(project.read_text(encoding="utf-8"))
+    document["data_sources"][0]["path"] = str(tmp_path / "ux133_two_measures_source.csv")
+    project.write_text(json.dumps(document), encoding="utf-8")
     controller = ux85.StudioController(ux85.ux6._app(), QSettings(str(tmp_path / "o.ini"), QSettings.Format.IniFormat))
     assert controller.open_project_path(tmp_path / "ux133_two_measures_project.npa"), controller.statusMessage
     return controller
