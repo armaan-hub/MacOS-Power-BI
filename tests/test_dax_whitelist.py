@@ -720,8 +720,6 @@ def test_rule_a_allowed_means_mapped_status_same(dataset_and_catalog, rules_runs
     # Formulas the store can do but the whitelist refuses (Rule B). Numeric DISTINCTCOUNT is
     # refused on purpose (it differs in some seeds); (C4b) arithmetic over totals is allowed, the SUMX iterators are not.
     # (OI-316) the 18 non-DISTINCTCOUNT filtered gaps are numeric IN (17) and filter_two_cols (&&).
-    # KNOWN WRONG, older than OI-316 and open: COUNTA of a number column counts its blank cells (COUNTA_d,
-    # and so COUNTA_d_w_in); "same" here means store = engine only.
     expected_gaps = {
         "DISTINCTCOUNT": 3, "DISTINCTCOUNT_filtered": 61, "arithmetic": 1,  # only SUMX(t, t[w] / 0)
         "SUM_filtered": 2, "AVERAGE_filtered": 2, "MIN_filtered": 2, "MAX_filtered": 2,

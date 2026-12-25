@@ -158,8 +158,7 @@ def test_mutants_fail_when_mapped_rule_broken(run50: dict[str, Any]) -> None:
         ("M2 drop COALESCE in w=0", {"drop_w_zero_coalesce": True}, "COUNTROWS_t_w_zero"),
         ("M3 drop rtrim in fold", {"drop_rtrim": True}, "COUNTROWS_t_text_eq_space"),
         ("M4 SUM whole HUGEINT->DOUBLE", {"m4_whole_double": True}, "SUM_w"),
-        ("M5 COUNTA counts non-blank only", {"m5_counta_nonblank": True}, "COUNTA_w"),
-        ("M5 prime COUNTA nonblank CSV", {"m5_prime_counta_nonblank": True}, "COUNTA_w"),
+        ("M5 COUNTA counts the blank cells", {"m5_counta_all_rows": True}, "COUNTA_w"),
         ("M6 date serial epoch off by one", {"m6_date_epoch_off": True}, "MIN_dt"),
         ("M8 SUM decimal DECIMAL->DOUBLE", {"m8_decimal_double": True}, "SUM_d"),
         ("M8 prime SUM decimal CSV", {"m8_prime_decimal_double": True}, "SUM_d"),
@@ -478,7 +477,7 @@ def test_parquet_clean_run_classes_are_by_data() -> None:
         ("N04 Parquet whole SUM(col+1)", "pq_sum_plus_one", ["SUM_w"]),
         ("N07 Parquet AVERAGE cast at scale 0", "pq_avg_scale0", ["AVERAGE_d"]),
         ("S09 Parquet DECIMAL by direct CAST", "pq_decimal_direct_cast", ["SUM_d"]),
-        ("S10 Parquet COUNTA refusal removed", "pq_counta_no_refusal", ["COUNTA_d", "COUNTA_w"]),
+        ("S10 Parquet COUNTA refusal removed", "pq_counta_no_refusal", ["COUNTA_t"]),
         ("S08 Parquet DISTINCTCOUNT without +1", "pq_distinct_no_blank_add", ["DISTINCTCOUNT_d"]),
     ],
 )
