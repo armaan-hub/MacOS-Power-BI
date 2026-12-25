@@ -167,3 +167,14 @@ def test_boundary_button_text_is_whole(app, type_id: str) -> None:
     label = next(n for n in _nodes(session) if n.get("objectName") == "shapeMapChooseBoundaryLabel")
     _, _, w, h = label["geometry"]
     assert _width(str(label["text"]), 10) <= w + 4 or h >= 26, (label["geometry"], label["text"])  # one whole line, or two
+
+
+@pytest.mark.parametrize("type_id", ["stackedArea", "area100", "ribbon", "waterfall"])
+def test_one_gridline_per_value_tick(app, type_id: str) -> None:
+    """OI-348: no gridlines at thirds beside the ones at the ticks."""
+    session, out = app
+    _build(session, type_id)
+    session.driver.shot(out / f"oi348_{type_id}.png")
+    readout = _readout(session)
+    assert readout["value_ticks"], readout
+    assert readout["grid_lines"] == len(readout["value_ticks"]), (readout["grid_lines"], readout["value_ticks"])

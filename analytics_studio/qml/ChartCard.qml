@@ -1540,6 +1540,7 @@ Rectangle {
     }
     // OI-325: the boxes of the value ticks and value labels already on this canvas; a label without room is left out
     property var labelBoxes: []
+    property int lastGridLines: 0  // OI-348: value gridlines of the last paint
     property var lastMapLabels: []  // OI-345: [{text, left, right}] of the last paint
     property real lastPlotTop: -1  // OI-326: read by the drive snapshot
     property real lastLegendBottom: -1
@@ -1871,6 +1872,7 @@ Rectangle {
                 if (horizontal) { ctx.moveTo(at, geom.padTop); ctx.lineTo(at, geom.padTop + geom.plotH) }
                 else { ctx.moveTo(geom.padLeft, at); ctx.lineTo(geom.padLeft + geom.plotW, at) }
                 ctx.stroke()
+                root.lastGridLines += 1
             }
         }
         if (horizontal ? !root.showXAxis : !root.showYAxis)
@@ -2769,6 +2771,7 @@ Rectangle {
                 root.paintCount += 1  // FLAKY1
                 root.lastDrawnValueLabels = []  // FMT2: before every early return below
                 root.labelBoxes = []  // OI-325
+                root.lastGridLines = 0
                 root.lastMapLabels = []
                 root.lastLegendBottom = -1
                 root.lastPickMarks = []  // UX10.2
@@ -2865,7 +2868,8 @@ Rectangle {
                         && root.chartType !== "map"
                         && root.chartType !== "funnel" && root.chartType !== "treemap"
                         && root.chartType !== "scatter"  // OI-255: a scatter draws its gridlines at its own ticks
-                        && !root.stackedAxisType()) {  // UX3.3: stacked column and bar draw their gridlines at the ticks
+                        && !root.stackedAxisType()  // UX3.3: stacked column and bar draw their gridlines at the ticks
+                        && ["stackedArea", "area100", "ribbon", "waterfall"].indexOf(root.chartType) < 0) {  // OI-348: and these too
                     ctx.strokeStyle = "#e7ebef"
                     ctx.lineWidth = 1
                     if (isValueAxisFamily && valueTicks.length > 0) {
@@ -2888,6 +2892,7 @@ Rectangle {
                         for (let g = 0; g < 4; ++g) {
                             const y = padTop + plotH * g / 3
                             ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(width - padRight, y); ctx.stroke()
+                            root.lastGridLines += 1
                         }
                     }
                 }
