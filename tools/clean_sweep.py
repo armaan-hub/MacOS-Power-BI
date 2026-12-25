@@ -957,17 +957,17 @@ def _type_cases() -> None:
          lambda: Expect(cells={"Amount": amount_cells()}, types={"Amount": "decimal_number"}, rows=12), op="convert_type", rule="types")
     case("y03", "types", "Change Type: Date (ISO text)", "dates as text: yyyy-mm-dd", "messy", lambda e: (e.select("Date ISO"), e.datatype("date")),
          lambda: Expect(cells={"Date ISO": [D(2024, 3, d) for d in days]}, types={"Date ISO": "date"}, rows=12), op="convert_type", rule="types")
-    # measured TASK 69 R2 (docs/plans/2026-11-29-pq-store-wiring-plan.md 13.8): Change Type to Date accepts only yyyy-mm-dd or yyyymmdd; every other text is an error
-    r2 = "Change Type to Date takes only yyyy-mm-dd or yyyymmdd, anything else is an error: measured TASK 69 R2 (docs/plans/2026-11-29-pq-store-wiring-plan.md 13.8)"
     # UX16.3 OI-305 (expectation change, listed apart): Power BI answers briefs/UX16_pbi_answers.md rows 1-4 (en-US default): m/d/yyyy text reads as a date
-    # (month first), a first number over 12 stays an error, "Mon d yyyy" reads as a date, d-Mon-yyyy is still an error
+    # (month first), a first number over 12 stays an error, "Mon d yyyy" reads as a date
+    # UX18.1 OI-322: d-Mon-yyyy reads as a date too (saved answer ("date", "5-Jan-2026") in tests/pq_convert_answers.json)
     r16 = "Change Type to Date reads m/d/yyyy (month first) and Mon d yyyy, first number over 12 is an error: Power BI answers UX16_pbi_answers.md rows 1-4 (UX16.1)"
     case("y04", "types", "Change Type: Date (dd/mm/yyyy text)", "dates as text: dd/mm/yyyy", "messy", lambda e: (e.select("Date DMY"), e.datatype("date")),
          lambda: Expect(cells={"Date DMY": [D(2024, d, 3) if d <= 12 else "#ERROR" for d in days]}, types={"Date DMY": "date"}, rows=12), op="convert_type", rule=r16)
     case("y05", "types", "Change Type: Date (m/d/yyyy text)", "dates as text: m/d/yyyy", "messy", lambda e: (e.select("Date MDY"), e.datatype("date")),
          lambda: Expect(cells={"Date MDY": [D(2024, 3, d) for d in days]}, types={"Date MDY": "date"}, rows=12), op="convert_type", rule=r16)
     case("y06", "types", "Change Type: Date (d-Mon-yyyy text)", "dates as text: d-Mon-yyyy", "messy", lambda e: (e.select("Date Mon"), e.datatype("date")),
-         lambda: Expect(cells={"Date Mon": ["#ERROR"] * 12}, types={"Date Mon": "date"}, rows=12), op="convert_type", rule=r2)
+         lambda: Expect(cells={"Date Mon": [D(2024, 3, d) for d in days]}, types={"Date Mon": "date"}, rows=12), op="convert_type",
+         rule="d-Mon-yyyy reads as a date: tests/pq_convert_answers.json 5-Jan-2026")
     case("y07", "types", "Change Type: Date/Time (text)", "date-time text", "messy", lambda e: (e.select("Stamp"), e.datatype("datetime")),
          lambda: Expect(cells={"Stamp": [DT(2024, 3, d, 14, 30, i) for i, d in enumerate(days)]}, types={"Stamp": "datetime"}, rows=12), op="convert_type", rule="types")
     case("y08", "types", "Change Type Using Locale (en-GB, Date)", "dates as text: dd/mm/yyyy", "messy",
