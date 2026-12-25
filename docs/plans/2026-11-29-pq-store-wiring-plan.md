@@ -1729,3 +1729,6 @@ Left: OI-293 (Legend / large tables), OI-274, OI-320.
 ## 13.319 UX16.5 all sweeps (2026-12-25, iteration 625)
 No app change, task check: fast. No regression, CRASH 0, store 104 SAME, chart rows unchanged. OPEN 18 -> 20 (OI-322, OI-323); chapter FIXED 17, OPENED 11.
 
+
+## 13.320 UX16.6 chapter close-out (2026-12-25, iteration 626)
+Full gate run 1 FAILED on one test (a home path in a docstring), fixed bfeb1631, run 2 PASSED; source and frozen journeys all pass, .dmg built. OPEN 20 -> 25 (S0 28, target 12 missed), chapter FIXED 17, opened 16, net 1.
