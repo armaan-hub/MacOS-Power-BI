@@ -7257,7 +7257,7 @@ class StudioController(QObject):
             existing = points_by_id.get(point_id)
             if existing is not None:
                 if size is not None:
-                    sizes[point_id] = sizes.get(point_id, Decimal(0)) + max(Decimal(0), size)
+                    sizes[point_id] = sizes.get(point_id, Decimal(0)) + size
                     existing["size"] = float(sizes[point_id])
                 continue
             point = {
@@ -7265,11 +7265,11 @@ class StudioController(QObject):
                 "label": label,
                 "latitude": float(latitude),
                 "longitude": float(longitude),
-                "size": max(0.0, float(size)) if size is not None else 1.0,
+                "size": float(size) if size is not None else 1.0,  # the true value; the paint clamps the radius
                 "group": group,
             }
             if size is not None:
-                sizes[point_id] = max(Decimal(0), size)
+                sizes[point_id] = size
             points_by_id[point_id] = point
             points.append(point)
         return points
