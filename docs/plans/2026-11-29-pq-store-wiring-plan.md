@@ -1721,3 +1721,7 @@ OPEN 33 -> 31; OI-316 opened; OI-031, OI-192, OI-264 stay open with shorter text
 ## 13.317 UX16.3 data side: dates, Trim M, relationship Add, refresh message (2026-12-25, iteration 623)
 OI-305..309 fixed, merged 963d58d8, task check: fast + sample.
 OPEN 31 -> 27; OI-318 opened; OI-216, OI-217 not attempted; OI-317 NEEDS-PBI-CHECK.
+
+## 13.318 UX16.4 canvas and UI (2026-12-25, iteration 624)
+Merged 92dcfbfd, task check: fast. OPEN 27 -> 18 (FIXED 8, OPENED 1); OI-097 leak found by halving.
+Left: OI-293 (Legend / large tables), OI-274, OI-320.
