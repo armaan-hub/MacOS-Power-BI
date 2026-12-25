@@ -471,6 +471,18 @@ in
     "OI-338": _ui("sales.csv", [PQ.format("sales.csv"), "View > Schema View. Click Schema View again, then click another Applied step, then click Data Preview."],
                   "After each click: a screenshot of the editor.",
                   "leaving Schema View; OPEN_ITEMS OI-338; briefs/UX17_1_findings.md."),
+    "OI-353": _ui("sales.csv", [_load("sales.csv"), 'Add a slicer on a text column with default settings. Click one value, then click a second value without Ctrl.'],
+                  'Which values are selected after each click (screenshot).',
+                  'slicer plain click; OPEN_ITEMS OI-353; briefs/UX17_2_findings.md.'),
+    "OI-354": _ui("sales.csv", [_load("sales.csv"), 'Home > Enter Data: a second unrelated table. Select it in the Data pane, add an empty Clustered bar chart, then tick or drag a text column of sales.'],
+                  'Whether the field is added, and any message.',
+                  'adding a field of another table; OPEN_ITEMS OI-354; briefs/UX17_2_findings.md.'),
+    "OI-355": _ui("sales.csv", [_load("sales.csv"), 'Build a stacked area, 100% stacked area, ribbon, line and clustered column, waterfall and funnel chart from one text and one number column, and hover a mark on each.'],
+                  'Screenshot of each hover.',
+                  'hover tooltips; OPEN_ITEMS OI-355; briefs/UX17_2_findings.md.'),
+    "OI-356": _ui("sales.csv", [_load("sales.csv"), 'Add a scatter chart whose points sit close together, turn Category labels on.'],
+                  'Screenshot: which labels are drawn.',
+                  'colliding scatter labels; OPEN_ITEMS OI-356; briefs/UX17_2_findings.md.'),
 }
 
 
