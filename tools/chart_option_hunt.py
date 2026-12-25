@@ -269,6 +269,130 @@ def compare_number(shown_text: str, ref_value: float, *, exact_expected: bool = 
     return False, f"shown {shown_text!r} ({val:g}) != ref {ref_value:g}", ""
 
 
+def zero_compare_gate(status: str, reason: str, compared: int) -> tuple[str, str]:
+    """A number check that compared no value at all is NOT-DRIVEN, never PASS (shared by every read path)."""
+    if status == "PASS" and compared <= 0:
+        return "NOT-DRIVEN", "nothing compared"
+    return status, reason
+
+
+def tooltip_value(tooltip: dict[str, str], col: str) -> str:
+    """Tooltip value of a field; stacked and 100% types name the row `Value1 (Value1)`."""
+    for key in (col, f"{col} ({col})"):
+        if tooltip.get(key):
+            return tooltip[key]
+    return ""
+
+
+MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+               "November", "December")
+
+
+def drill_mark_refs(levels: dict[str, dict[str, float]]) -> dict[str, dict[str, float]]:
+    """Reference values keyed like the drill marks: `drill next level` sums `Qtr 1` / `January` over all years."""
+    quarters: dict[str, float] = defaultdict(float)
+    months: dict[str, float] = defaultdict(float)
+    for key, val in levels["quarter"].items():
+        quarters[f"Qtr {key[-1]}"] += val
+    for key, val in levels["month"].items():
+        months[MONTH_NAMES[int(key[-2:]) - 1]] += val
+    return {"year": dict(levels["year"]), "quarter": dict(quarters), "month": dict(months)}
+
+
+def check_data_labels(type_id: str, labels: list[str], py_map: dict[str, float], py_map2: dict[str, float] | None,
+                      total: float, single_total: float) -> dict[str, Any]:
+    """Compare drawn data labels with plain-Python sums.
+
+    `compared` counts data labels checked; `unmatched` are wrong numbers; `not_compared` are percent labels that
+    match no percent-of-total, or labels whose series cannot be told apart.
+    """
+    out: dict[str, Any] = {"compared": 0, "unmatched": [], "not_compared": [], "notes": []}
+
+    def match(label: str, targets: list[float]) -> bool:
+        for tgt in targets:
+            ok, _, note = compare_number(label, tgt)
+            if ok:
+                if note:
+                    out["notes"].append(note)
+                return True
+        return False
+
+    def plain(subset: list[str], targets: list[float]) -> None:
+        for label in subset:
+            if parse_display_number(label) is not None:
+                out["compared"] += 1
+            if not match(label, targets):
+                out["unmatched"].append(label)
+
+    if type_id in {"gauge", "kpi"}:
+        plain(labels[:1], [single_total])  # the rest are min / max / target labels, not the value
+    elif type_id in {"lineStackedColumn", "lineClusteredColumn"} and py_map2 is not None:
+        n = len(py_map)
+        if len(labels) != n + len(py_map2):
+            out["not_compared"] = list(labels)  # column labels are drawn first, then line labels
+        else:
+            plain(labels[:n], list(py_map.values()))
+            plain(labels[n:], list(py_map2.values()))
+    elif type_id in PERCENT_TYPES:
+        # one series: each 100% bar is 100 % of its category; pie / donut slices are shares of the grand total
+        shares = [100.0 * v / total for v in py_map.values()] if type_id in {"pie", "donut"} else [100.0]
+        for label in labels:
+            parsed = parse_display_number(label)
+            if parsed is not None and parsed["kind"] == "percent":
+                if match(label, shares):
+                    out["compared"] += 1
+                else:
+                    out["not_compared"].append(label)
+            elif type_id in {"pie", "donut"} and match(label, [total]):
+                continue  # the donut centre total is not a slice data label
+            else:
+                plain([label], list(py_map.values()))
+    else:
+        plain(labels, list(py_map.values()))
+    return out
+
+
+def _cut_label_matches(label: str, category: str) -> bool:
+    if label.endswith("\u2026"):
+        return category.startswith(label[:-1])
+    return normalize_cat(label) == category
+
+
+def check_axis(readout: dict[str, Any], py_map: dict[str, float], cat_col: str, val_col: str) -> tuple[int, list[str]]:
+    """Axis titles are on and name the two fields; tick texts fit the category names and the value range."""
+    diffs: list[str] = []
+    compared = 0
+    titles = []
+    for axis in ("x", "y"):
+        if readout.get(f"show_{axis}_title"):
+            titles.append(str(readout.get(f"{axis}_title") or ""))
+    if not titles:
+        diffs.append("axis titles not on after the toggle")
+    for title in titles:
+        if cat_col not in title and val_col not in title:
+            diffs.append(f"axis title {title!r} names neither {cat_col} nor {val_col}")
+    if len(titles) == 2 and not (any(cat_col in t for t in titles) and any(val_col in t for t in titles)):
+        diffs.append(f"axis titles {titles} do not name both {cat_col} and {val_col}")
+
+    ticks = [p["value"] for p in map(parse_display_number, readout.get("value_ticks") or []) if p]
+    if ticks and py_map:
+        lo, hi = min(0.0, min(py_map.values())), max(py_map.values())
+        compared += len(ticks)
+        if min(ticks) > lo or not hi <= max(ticks) <= 2 * hi:
+            diffs.append(f"value ticks {min(ticks):g}..{max(ticks):g} do not fit values {lo:g}..{hi:g}")
+
+    labels = [str(x) for x in (readout.get("axis_labels") or []) if x != ""]
+    if labels:
+        for label in labels:
+            compared += 1
+            if not any(_cut_label_matches(label, c) for c in py_map):
+                diffs.append(f"axis label {label!r} is no category")
+        absent = [c for c in py_map if c and not any(_cut_label_matches(x, c) for x in labels)]
+        if absent:
+            diffs.append(f"categories without an axis label: {absent}")
+    return compared, diffs
+
+
 def normalize_cat(label: Any) -> str:
     text = str(label or "")
     return "" if text in ("", "(Blank)") else text
@@ -576,6 +700,7 @@ def card_visual_texts(card_node: dict[str, Any]) -> list[dict[str, str]]:
     """Read tile or multi-row values & labels from a CardVisual node."""
     items: list[dict[str, str]] = []
     by_tile: dict[str, dict[str, str]] = defaultdict(dict)
+    titles: dict[str, str] = {}
     for node in walk_tree([card_node]):
         name = node.get("objectName") or ""
         txt = node.get("text", "")
@@ -587,7 +712,7 @@ def card_visual_texts(card_node: dict[str, Any]) -> list[dict[str, str]]:
             by_tile[idx]["label"] = txt
         elif name.startswith("multiRowTitle_"):
             idx = name.rsplit("_", 1)[-1]
-            by_tile[f"row_{idx}"]["title"] = txt
+            titles[idx] = txt
         elif name.startswith("multiRowValue_"):
             parts = name.rsplit("_", 2)
             by_tile[f"row_{parts[-2]}_{parts[-1]}"]["value"] = txt
@@ -595,7 +720,10 @@ def card_visual_texts(card_node: dict[str, Any]) -> list[dict[str, str]]:
             parts = name.rsplit("_", 2)
             by_tile[f"row_{parts[-2]}_{parts[-1]}"]["label"] = txt
     for k in sorted(by_tile):
-        items.append(by_tile[k])
+        item = by_tile[k]
+        if k.startswith("row_") and k.split("_")[1] in titles:
+            item["title"] = titles[k.split("_")[1]]
+        items.append(item)
     return items
 
 
@@ -657,6 +785,7 @@ class ChartHunt:
         self.enabled_types: set[str] = set()
         self.ref_cache: dict[str, RefModel] = {}
         self.page_counter = 1
+        self.compared = 0  # numbers compared in the current cell
 
     def get_ref(self, csv_name: str) -> RefModel:
         if csv_name not in self.ref_cache:
@@ -789,6 +918,8 @@ class ChartHunt:
             diffs.append(f"category {label!r} not in plain Python reference")
             return
         ref_val = py_map[key]
+        if parse_display_number(shown_text) is not None:
+            self.compared += 1
         if is_percent and total:
             ref_val = 100.0 * ref_val / total
         ok, err, rnote = compare_number(shown_text, ref_val, exact_expected=exact)
@@ -804,6 +935,37 @@ class ChartHunt:
                 ok_d, err_d, _ = compare_number(shown_text, d_val, exact_expected=exact)
                 if not ok_d:
                     diffs.append(f"dax[{label!r}]: {err_d}")
+
+    def _check_total(self, shown_text: str, ref_value: float, **kwargs: Any) -> tuple[bool, str, str]:
+        if parse_display_number(shown_text) is not None:
+            self.compared += 1
+        return compare_number(shown_text, ref_value, **kwargs)
+
+    def _compare_export(self, exported: list[list[str]], cat_col: str, ref: RefModel, diffs: list[str],
+                        rounding_notes: list[str]) -> None:
+        """Compare every exported Value1 / Value2 cell, found by header name, with the sums per category or year."""
+        header = exported[0]
+        for col in ("Value1", "Value2"):
+            if col not in header:
+                continue
+            v_idx = header.index(col)
+            if cat_col not in header:  # a single-value visual: one row, the grand total
+                if len(exported) == 2:
+                    ok, err, _ = self._check_total(exported[1][v_idx], ref.py_total(col), exact_expected=True)
+                    if not ok:
+                        diffs.append(f"export {col}: {err}")
+                continue
+            c_idx = header.index(cat_col)
+            if cat_col == "Date":
+                dax_all = ref.dax_date_levels(col)
+                py_map, dax_map = ref.py_date_levels(col)["year"], dax_all["year"] if dax_all else None
+            else:
+                py_map, dax_map = ref.py_grouped(cat_col, col), ref.dax_grouped(cat_col, col)
+            diffs.extend(ref.compare_refs(py_map, dax_map))
+            for row in exported[1:30]:
+                if len(row) > max(c_idx, v_idx) and row[v_idx] != "":
+                    self._compare_cat_value(row[c_idx], row[v_idx], py_map, dax_map, diffs, rounding_notes,
+                                            exact=True)
 
     def _read_and_check_default(self, cell: dict[str, Any], card_node: dict[str, Any], ref: RefModel,
                                 clicks: list[str], numbers_shown: dict[str, Any],
@@ -842,7 +1004,7 @@ class ChartHunt:
                 if len(row) >= 2:
                     self._compare_cat_value(row[0], row[1], py_map, dax_map, diffs, rounding_notes, exact=True)
             if tdata["totals"] and len(tdata["totals"]) >= 2:
-                ok_t, err_t, rnote_t = compare_number(tdata["totals"][-1], py_total, exact_expected=True)
+                ok_t, err_t, rnote_t = self._check_total(tdata["totals"][-1], py_total, exact_expected=True)
                 if rnote_t:
                     rounding_notes.append(rnote_t)
                 if not ok_t:
@@ -856,7 +1018,7 @@ class ChartHunt:
                 return False, f"{type_id} shows no tile/row values in snapshot"
             if type_id == "card":
                 shown_val = citems[0].get("value", "")
-                ok, err, rnote = compare_number(shown_val, py_total)
+                ok, err, rnote = self._check_total(shown_val, py_total)
                 if rnote:
                     rounding_notes.append(rnote)
                 if not ok:
@@ -873,7 +1035,7 @@ class ChartHunt:
                            else ref.dax_grouped(cat_col, val_col))
                 diffs.extend(ref.compare_refs(py_map, dax_map))
                 for item in citems:
-                    if "title" in item and "value" in item:
+                    if "title" in item and "value" in item and val_col in item.get("label", val_col):
                         self._compare_cat_value(item["title"], item["value"], py_map, dax_map, diffs, rounding_notes)
             return True, ""
 
@@ -906,7 +1068,7 @@ class ChartHunt:
                 references["py_kpi_latest"] = {latest_y: kpi_py}
             else:
                 kpi_py, kpi_dax = py_total, dax_total
-            ok, err, rnote = compare_number(vlabels[0], kpi_py)
+            ok, err, rnote = self._check_total(vlabels[0], kpi_py)
             if rnote:
                 rounding_notes.append(rnote)
             if not ok:
@@ -930,7 +1092,7 @@ class ChartHunt:
                     clicks.append(f"hover {mark[0]}")
                     tooltips.append(tt)
                     cat_shown = tt.get(cat_col, mark[0])
-                    val_shown = tt.get(val_col, "")
+                    val_shown = tooltip_value(tt, val_col)
                     if val_shown:
                         self._compare_cat_value(cat_shown, val_shown, py_map, dax_map, diffs, rounding_notes, exact=True)
             numbers_shown["tooltips"] = tooltips
@@ -942,14 +1104,12 @@ class ChartHunt:
             exported = self._try_export(cell["id"], clicks)
             if exported is not None:
                 numbers_shown["export_rows"] = len(exported) - 1
-                if type_id != "scatter":
-                    py_map = ref.py_date_levels(val_col)["year"] if cat_col == "Date" else ref.py_grouped(cat_col, val_col)
-                    dax_map = (ref.dax_date_levels(val_col)["year"] if cat_col == "Date" and ref.dax_date_levels(val_col)
-                               else ref.dax_grouped(cat_col, val_col))
-                    diffs.extend(ref.compare_refs(py_map, dax_map))
-                    for r in exported[1:20]:
-                        if len(r) >= 2 and r[1] != "":
-                            self._compare_cat_value(r[0], r[1], py_map, dax_map, diffs, rounding_notes, exact=True)
+                if exported:
+                    if type_id == "scatter":
+                        header = exported[0]  # Value1 and Value2 are both plotted: compare both per category
+                        if "Value1" not in header or "Value2" not in header:
+                            diffs.append(f"scatter export lacks Value1/Value2: {header}")
+                    self._compare_export(exported, cat_col, ref, diffs, rounding_notes)
                 return True, ""
 
         # If data labels were drawn (e.g. pie/donut/etc.), check them
@@ -1042,7 +1202,16 @@ class ChartHunt:
             numbers_shown["tick_labels"] = tick_labels
             if not (ticks or ax_labels or tick_labels):
                 return "NOT-DRIVEN", "axis titles toggled on, but no tick texts or axis labels readable", save_snap("no_ticks")
-            return "PASS", f"x_title={ro.get('show_x_title')} y_title={ro.get('show_y_title')}; ticks={ticks[:5]}", None
+            py_map = ref.py_grouped("Category", "Value1")
+            numbers_shown["titles"] = [ro.get("x_title"), ro.get("y_title")]
+            axis_compared, axis_diffs = check_axis(ro, py_map, "Category", "Value1")
+            self.compared += axis_compared
+            diffs.extend(axis_diffs)
+            if diffs:
+                return "FINDING", "; ".join(diffs[:3]), save_snap("axis")
+            if not axis_compared:
+                return "NOT-DRIVEN", "nothing compared: no tick or category text readable", save_snap("no_ticks")
+            return "PASS", f"titles {numbers_shown['titles']}; {axis_compared} tick/category texts fit the data", None
 
         if option == "legend":
             fsnap = open_format_subtab("Visual")
@@ -1066,16 +1235,27 @@ class ChartHunt:
                     pos_note = "position 'Right' not offered in formatProp_legend_position"
                     d.key("Escape")
                     d.wait("idle")
-            tree = d.snapshot(json=True)["tree"]
-            cnode = find_card_node(tree)
-            ro = (cnode or {}).get("chart_readout") or {}
-            numbers_shown["legend_entries"] = ro.get("legend_entries") or []
+            def legend_drawn() -> list[str]:
+                cnode = find_card_node(d.snapshot(json=True)["tree"])
+                ro = (cnode or {}).get("chart_readout") or {}
+                shown = [str(e.get("text", "")) for e in ro.get("legend_entries") or []] if ro.get("show_legend") else []
+                shown += [n["objectName"] for n in walk_tree([cnode] if cnode else [])
+                          if (n.get("objectName") or "").startswith(("chartLegendTop", "chartLegendBottom"))
+                          and n.get("visible", True)]
+                return shown
+
+            numbers_shown["legend_on"] = legend_drawn()
             d.click("name=visualPropertyToggle_show_legend")
             d.wait("idle")
             clicks.append("toggle show_legend off")
+            numbers_shown["legend_off"] = legend_drawn()
+            if not numbers_shown["legend_on"]:
+                return "NOT-DRIVEN", f"legend toggled on, but no legend readable {pos_note}".strip(), save_snap("legend")
+            if numbers_shown["legend_off"]:
+                return "FINDING", f"legend still drawn after toggle off: {numbers_shown['legend_off'][:3]}", None
             if pos_note:
                 return "FINDING", f"Legend toggled on/off; {pos_note}", None
-            return "PASS", "Legend on, position Right, then off", None
+            return "PASS", "Legend appeared, position Right, then hid", None
 
         if option == "data labels":
             fsnap = open_format_subtab("Visual")
@@ -1101,31 +1281,28 @@ class ChartHunt:
             py_total = ref.py_total("Value1")
             references["py_total"] = py_total
             diffs.extend(ref.compare_refs(py_map, dax_map))
-            # Verify each drawn label matches some category sum (or percent of total for 100%/pie/donut, or total for gauge/kpi)
+            cat_col = "Country" if type_id in {"map", "filledMap", "shapeMap"} else "Category"
+            py_map2 = None
+            if type_id in {"lineStackedColumn", "lineClusteredColumn"}:
+                py_map2 = ref.py_grouped(cat_col, "Value2")
+                diffs.extend(ref.compare_refs(py_map2, ref.dax_grouped(cat_col, "Value2")))
+            single_total = py_total
             if type_id == "kpi" and "Date" in ref.headers:
                 py_years = ref.py_date_levels("Value1")["year"]
-                targets = [py_years[max(py_years)]]
-            else:
-                targets = [py_total] if type_id == "gauge" else (
-                    [100.0 * v / py_total for v in py_map.values()] if type_id in PERCENT_TYPES else list(py_map.values())
-                )
-            unmatched = []
-            for lbl in vlabels:
-                matched = False
-                for tgt in targets:
-                    ok, _, rnote = compare_number(lbl, tgt)
-                    if ok:
-                        if rnote:
-                            rounding_notes.append(rnote)
-                        matched = True
-                        break
-                if not matched and type_id not in PERCENT_TYPES:
-                    unmatched.append(lbl)
-            if unmatched:
-                diffs.append(f"unmatched data labels: {unmatched[:4]}")
+                single_total = py_years[max(py_years)]
+            checked = check_data_labels(type_id, vlabels, py_map, py_map2, py_total, single_total)
+            self.compared += checked["compared"]
+            rounding_notes.extend(checked["notes"])
+            if checked["unmatched"]:
+                diffs.append(f"unmatched data labels: {checked['unmatched'][:4]}")
             if diffs:
                 return "FINDING", "; ".join(diffs[:3]), None
-            return "PASS", f"read {len(vlabels)} data labels" + (f" ({rounding_notes[0]})" if rounding_notes else ""), None
+            if checked["not_compared"]:
+                return ("NOT-DRIVEN", f"{len(checked['not_compared'])} of {len(vlabels)} data labels not compared: "
+                        f"{checked['not_compared'][:4]}", None)
+            how = " against percent-of-total (within half a shown step)" if type_id in PERCENT_TYPES else ""
+            return ("PASS", f"compared {checked['compared']} data labels{how}"
+                    + (f" ({rounding_notes[0]})" if rounding_notes else ""), None)
 
         if option == "title":
             fsnap = open_format_subtab("General")
@@ -1287,25 +1464,34 @@ class ChartHunt:
             clicks.append("drill mode on")
             # Year -> Quarter -> Month via drillNext, then back up via drillUp
             level_reads: dict[str, Any] = {}
+            level_compared: dict[str, int] = {}
+            refs = drill_mark_refs(levels)
+            if dax_levels is not None:
+                dax_refs = drill_mark_refs(dax_levels)
+                for lvl in ("year", "quarter", "month"):
+                    diffs.extend(ref.compare_refs(refs[lvl], dax_refs[lvl]))
             for lvl in ("year", "quarter", "month"):
                 tree = d.snapshot(json=True)["tree"]
                 cnode = find_card_node(tree)
-                marks = parse_canvas_marks(find_canvas_node(cnode))
                 canvas = find_canvas_node(cnode)
+                marks = parse_canvas_marks(canvas)
                 level_reads[lvl] = [m[0] for m in marks]
-                if canvas and marks:
-                    tt = self.read_hover_tooltip(canvas, marks[0])
-                    if tt:
-                        val_str = tt.get("Value1", "")
-                        k = marks[0][0]
-                        if k in levels[lvl] and val_str:
-                            ok, err, rnote = compare_number(val_str, levels[lvl][k], exact_expected=True)
-                            if not ok:
-                                diffs.append(f"drill {lvl} {k}: {err}")
+                level_compared[lvl] = 0
+                for mark in marks[:12] if canvas else []:
+                    tt = self.read_hover_tooltip(canvas, mark)
+                    val_str = tooltip_value(tt or {}, "Value1")
+                    k = mark[0]
+                    if k in refs[lvl] and val_str and parse_display_number(val_str) is not None:
+                        level_compared[lvl] += 1
+                        self.compared += 1
+                        ok, err, _ = compare_number(val_str, refs[lvl][k], exact_expected=True)
+                        if not ok:
+                            diffs.append(f"drill {lvl} {k}: {err}")
                 if lvl != "month":
                     d.click("name=visualHeader_drillNext")
                     d.wait("idle")
                     clicks.append("drill next level")
+            numbers_shown["drill_compared"] = level_compared
             for _ in range(2):
                 d.click("name=visualHeader_drillUp")
                 d.wait("idle")
@@ -1314,8 +1500,10 @@ class ChartHunt:
             if not any(level_reads.values()):
                 return "NOT-DRIVEN", "drill buttons clicked, but marks not readable per level", save_snap("drill_unreadable")
             if diffs:
-                return "FINDING", "; ".join(diffs), None
-            return "PASS", f"drilled year->quarter->month and back up", None
+                return "FINDING", "; ".join(diffs[:3]), None
+            if not all(level_compared.values()):
+                return "NOT-DRIVEN", f"nothing compared at a drill level: {level_compared}", save_snap("drill_uncompared")
+            return "PASS", f"drilled year->quarter->month and back up; values compared {level_compared}", None
 
         if option == "cross-filter click":
             # Add a Table visual with Category and Value1 on the same page
@@ -1384,20 +1572,12 @@ class ChartHunt:
             if len(exported) < 2:
                 return "FINDING", "exported CSV has no data rows", None
             cat_col = "Country" if type_id in {"map", "filledMap", "shapeMap"} else "Category"
-            py_map = ref.py_grouped(cat_col, "Value1")
-            dax_map = ref.dax_grouped(cat_col, "Value1")
-            diffs.extend(ref.compare_refs(py_map, dax_map))
             if type_id in {"gauge", "kpi"}:
-                ok_g, err_g, _ = compare_number(exported[1][0], ref.py_total("Value1"), exact_expected=True)
-                if not ok_g:
-                    diffs.append(err_g)
-            else:
-                for row in exported[1:30]:
-                    if len(row) >= 2 and row[1] != "":
-                        self._compare_cat_value(row[0], row[1], py_map, dax_map, diffs, rounding_notes, exact=True)
+                cat_col = "Date"  # kpi exports one row per date level; gauge has no Date column, so one total row
+            self._compare_export(exported, cat_col, ref, diffs, rounding_notes)
             if diffs:
                 return "FINDING", "; ".join(diffs[:3]), None
-            return "PASS", f"exported {len(exported) - 1} rows matching Python & DAX", None
+            return "PASS", f"exported {len(exported) - 1} rows, {self.compared} values matching Python & DAX", None
 
         return "NOT-DRIVEN", f"unknown option {option!r}", None
 
@@ -1421,6 +1601,7 @@ class ChartHunt:
             "rounding": [],
             "seconds": 0.0,
             "warnings": [],
+            "shots_only": self.shots_only,
             "png_light": str(self.out_dir / "png" / f"{cell['id']}.png") if self.palette == "light" else None,
             "png_dark": str(self.out_dir / "png" / f"{cell['id']}.png") if self.palette == "dark" else None,
             "pixel_checks": {},
@@ -1430,6 +1611,7 @@ class ChartHunt:
             "reason": "",
         }
         ref = self.get_ref(csv_name)
+        self.compared = 0
         t_start = time.monotonic()
         stamp = time.time()
         try:
@@ -1472,6 +1654,8 @@ class ChartHunt:
                 res["status"] = st
                 res["reason"] = reason
                 res["snapshot_path"] = spath
+                if cell["option_or_shape"] in ("data labels", "export data", "drill"):
+                    res["status"], res["reason"] = zero_compare_gate(st, reason, self.compared)
                 # Refresh card name in case Title renamed it
                 card_node = find_card_node(self.driver.snapshot(json=True)["tree"]) or card_node
                 card_name = card_node["objectName"]
@@ -1507,11 +1691,13 @@ class ChartHunt:
                     else:
                         res["status"] = "PASS"
                         rnote = f" ({res['rounding'][0]})" if res["rounding"] else ""
-                        res["reason"] = f"all shown numbers match Python & DAX{rnote}"
+                        res["reason"] = f"{self.compared} shown numbers match Python & DAX{rnote}"
+                    res["status"], res["reason"] = zero_compare_gate(res["status"], res["reason"], self.compared)
                 else:
                     res["status"] = "PASS"
                     res["reason"] = "shots-only pixel pass"
 
+            res["compared"] = self.compared
             # Pixel checks on every shot
             png_dir = self.out_dir / "png"
             png_dir.mkdir(parents=True, exist_ok=True)
@@ -1555,7 +1741,14 @@ class ChartHunt:
 # ----------------------------------------------------------------------------------------------------------- reporting
 
 
+def is_dark_shot(row: dict[str, Any]) -> bool:
+    """A shots-only row performs no number check (rows written before the flag: every dark row was shots-only)."""
+    return bool(row.get("shots_only", row.get("palette") == "dark"))
+
+
 def count_line(results: list[dict[str, Any]], n: int) -> str:
+    dark_shots = sum(1 for r in results if is_dark_shot(r))
+    results = [r for r in results if not is_dark_shot(r)]
     driven = sum(1 for r in results if r["status"] in ("PASS", "FINDING"))
     counts: dict[str, int] = {}
     for r in results:
@@ -1563,6 +1756,8 @@ def count_line(results: list[dict[str, Any]], n: int) -> str:
     dax_ref_cnt = sum(1 for r in results if r.get("dax_ref_mismatch"))
     parts = [f"driven {driven} of {n}"]
     parts.append(", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "empty 0")
+    if dark_shots:
+        parts.append(f"dark shots {dark_shots}")
     if dax_ref_cnt:
         parts.append(f"dax-ref {dax_ref_cnt}")
     return "; ".join(parts)
@@ -1578,7 +1773,7 @@ def write_report(out_dir: Path, results: list[dict[str, Any]], n: int) -> None:
     (out_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (out_dir / "report.json").write_text(json.dumps({
         "count": cline,
-        "driven": sum(1 for r in results if r["status"] in ("PASS", "FINDING")),
+        "driven": sum(1 for r in results if r["status"] in ("PASS", "FINDING") and not is_dark_shot(r)),
         "total": n,
         "results": results,
     }, indent=1, default=str), encoding="utf-8")
@@ -1600,6 +1795,7 @@ def merge_results(result_dirs: list[Path], out_dir: Path, n: int | None = None) 
     for cid, group in grouped.items():
         best_worst = min(group, key=lambda r: RANK.get(r["status"], 9))
         entry = dict(best_worst)
+        entry["shots_only"] = all(is_dark_shot(g) for g in group)
         for g in group:
             if g.get("png_light"):
                 entry["png_light"] = g["png_light"]

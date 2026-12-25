@@ -78,6 +78,29 @@ class NumberComparisonTests(unittest.TestCase):
         self.assertIn("0.1%", note)
 
 
+class ComparedGateTests(unittest.TestCase):
+    def test_pass_with_zero_compared_values_is_not_driven(self) -> None:
+        self.assertEqual(hunt.zero_compare_gate("PASS", "ok", 0), ("NOT-DRIVEN", "nothing compared"))
+        self.assertEqual(hunt.zero_compare_gate("PASS", "ok", 3), ("PASS", "ok"))
+        self.assertEqual(hunt.zero_compare_gate("FINDING", "bad", 0), ("FINDING", "bad"))
+
+    def test_stacked_tooltip_key_and_multi_row_card_pairing(self) -> None:
+        self.assertEqual(hunt.tooltip_value({"Value1 (Value1)": "5"}, "Value1"), "5")
+        card = {"children": [
+            {"objectName": "multiRowTitle_v_0", "text": "Bikes"},
+            {"objectName": "multiRowValue_v_0_0", "text": "300.75"},
+            {"objectName": "multiRowLabel_v_0_0", "text": "Value1"},
+        ]}
+        self.assertEqual(hunt.card_visual_texts(card), [{"title": "Bikes", "value": "300.75", "label": "Value1"}])
+
+    def test_unmatched_percent_labels_are_not_counted_and_min_max_are_skipped(self) -> None:
+        py = {"a": 25.0, "b": 75.0}
+        got = hunt.check_data_labels("pie", ["25%", "60%", "100"], py, None, 100.0, 100.0)
+        self.assertEqual((got["compared"], got["not_compared"], got["unmatched"]), (1, ["60%"], []))
+        got = hunt.check_data_labels("gauge", ["100", "0", "200"], py, None, 100.0, 100.0)
+        self.assertEqual((got["compared"], got["unmatched"]), (1, []))
+
+
 class ReportMergeTests(unittest.TestCase):
     def test_merge_results_combines_light_and_dark_keeping_worst_status(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
