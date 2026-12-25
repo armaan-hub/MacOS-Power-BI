@@ -5262,6 +5262,28 @@ _DEFAULT_DATE_YM_RE = re.compile(r"([0-9]{4})-([0-9]{2})", re.ASCII)
 _DEFAULT_DATE_SHORT_RE = re.compile(r"([0-9]{1,2})([.,])([0-9]{1,2})\2([0-9])", re.ASCII)
 
 
+# OI-375: Date/Time text the saved answers settle beyond ISO: AM/PM and one-digit time parts after a date and one space
+_DEFAULT_CLOCK_RE = re.compile(
+    r"([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}) ([0-9]{1,2})"
+    r"(?::([0-9]{1,2})(?::([0-9]{1,2})(?:\.([0-9]{1,6}))?)?)? ?([AaPp][Mm])?", re.ASCII)
+def _default_culture_clock(text: str) -> datetime | None:
+    """The Date/Time of "date h:m[:s] [AM|PM]" text, or None when the text is not in that shape."""
+    match = _DEFAULT_CLOCK_RE.fullmatch(text)
+    if not match or (match[3] is None and match[6] is None):  # an hour alone needs AM or PM
+        return None
+    day = date.fromisoformat(match[1]) if "-" in match[1] else _default_culture_text_date(match[1], date_only=False)
+    hour, period = int(match[2]), (match[6] or "").upper()
+    if hour == 24 and not period:
+        return None  # hour 24 keeps the old reading (the next day); Power BI's error is what is left of OI-375
+    if period == "AM" and hour <= 12:
+        hour %= 12
+    elif period == "PM" and 1 <= hour <= 12:
+        hour = hour % 12 + 12
+    elif period and not (period == "PM" and 13 <= hour <= 23):
+        raise ValueError
+    return datetime.combine(day, time(hour, int(match[3] or 0), int(match[4] or 0), int((match[5] or "").ljust(6, "0"))))
+
+
 def date_text_read_before_oi322(text: str, target_type: str) -> bool:
     """True for the date text shapes that were read before OI-322. The large-table planner keeps its refusal for those
     it cannot convert itself; for the newer shapes it writes the engine's own answers."""
@@ -5346,6 +5368,10 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
             return date.fromisoformat(stripped)
         if target_type == "datetime":
             stripped = source.strip()
+            if isinstance(value, str):
+                clock = _default_culture_clock(stripped)
+                if clock is not None:
+                    return clock
             try:
                 return datetime.fromisoformat(stripped.replace("Z", "+00:00"))
             except ValueError:

@@ -85,3 +85,28 @@ def converted(app, controller):
     table = sorted(project_store.store.table_names(), key=len)[-1]  # the newest derived table
     found = project_store.store.execute(f'SELECT "When" FROM "{table}" ORDER BY "__rn"')
     return [v.isoformat() if hasattr(v, "isoformat") else (v or None) for (v,) in found]
+
+
+# ---- OI-375 (part): AM/PM and one-digit time parts (tests/pq_convert_answers.json) ------------
+CLOCKS = [("2026-01-05 10:00:00 PM", "2026-01-05T22:00:00"), ("1/5/2026 1:02:03 pm", "2026-01-05T13:02:03"),
+          ("2026-01-05 10 AM", "2026-01-05T10:00:00"), ("2026-01-05 10:0:0", "2026-01-05T10:00:00"),
+          ("2026-01-05 0:30 AM", "2026-01-05T00:30:00"), ("1/5/2026 10:00 AM", "2026-01-05T10:00:00"),
+          ("2026-01-05 13:00 PM", "2026-01-05T13:00:00"), ("2026-01-05 12:00:00 AM", "2026-01-05T00:00:00")]
+
+
+def test_clock_text_to_date_time_on_a_large_table_as_in_memory(tmp_path_factory):
+    rows = [[CLOCKS[i % len(CLOCKS)][0], "1", str(i)] for i in range(640)]
+    app, memory, store = controllers(tmp_path_factory, ["When", "Amount", "Qty"], rows)
+    try:
+        want = [CLOCKS[i % len(CLOCKS)][1] for i in range(640)]
+        for controller in (memory, store):
+            sweep.reset(controller)
+            assert controller.setColumnType("When", "datetime"), controller.statusMessage
+            deadline = time.monotonic() + 120
+            while controller._large_import_job is not None and time.monotonic() < deadline:
+                app.processEvents()
+                time.sleep(0.01)
+            found = converted(app, controller)
+            assert found == want, (found[:8], controller.statusMessage)
+    finally:
+        store._close_project_store()
