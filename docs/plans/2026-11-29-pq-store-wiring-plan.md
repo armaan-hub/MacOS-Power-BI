@@ -1732,3 +1732,6 @@ No app change, task check: fast. No regression, CRASH 0, store 104 SAME, chart r
 
 ## 13.320 UX16.6 chapter close-out (2026-12-25, iteration 626)
 Full gate run 1 FAILED on one test (a home path in a docstring), fixed bfeb1631, run 2 PASSED; source and frozen journeys all pass, .dmg built. OPEN 20 -> 25 (S0 28, target 12 missed), chapter FIXED 17, opened 16, net 1.
+
+## 13.322 UX17.1 Power Query hunt (2026-12-25, iteration 627)
+Driven 272 of 293; no app code merged, OI-329 to OI-338 opened (OPEN 25 -> 32). Tool left on ux17-1-pq (review NOT PASS, 3 h stop); no Power BI answers (VM suspended). Task check: fast.
