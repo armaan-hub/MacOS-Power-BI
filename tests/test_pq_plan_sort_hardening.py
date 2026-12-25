@@ -25,9 +25,10 @@ SETTINGS = [("default_collation", "nocase"), ("default_collation", "noaccent"), 
             ("default_order", "DESC")]
 
 
-def _engine_ids(rows: list[dict[str, Any]], step: dict[str, Any]) -> list[str]:
+def _engine_ids(rows: list[dict[str, Any]], step: dict[str, Any], column_type: str) -> list[str]:
     cand = ImportCandidate("csv", list(HEADERS), [dict(r) for r in rows], {}, [])
-    return [r["id"] for r in apply_transformations(cand, [copy.deepcopy(step)]).rows]
+    return [r["id"] for r in apply_transformations(
+        cand, [copy.deepcopy(step)], initial_types={"id": "text", "v": column_type}).rows]
 
 
 def _plan_sql(store, headers, step) -> PlanSql:
@@ -37,19 +38,26 @@ def _plan_sql(store, headers, step) -> PlanSql:
 
 
 @pytest.mark.parametrize("direction", ["asc", "desc"])
-@pytest.mark.parametrize("cells", [TEXT, NUMBERS], ids=["text", "numbers"])
+@pytest.mark.parametrize("cells,column_type", [(TEXT, "text"), (NUMBERS, "decimal_number"), (NUMBERS, "text")],
+                         ids=["text", "numbers", "digits-as-text"])
 @pytest.mark.parametrize("setting,value", [("", "")] + SETTINGS)
 def test_the_select_gives_the_engines_order_whatever_the_connection_is_set_to(
-    tmp_path, setting: str, value: str, cells: list[Any], direction: str
+    tmp_path, setting: str, value: str, cells: list[Any], column_type: str, direction: str
 ) -> None:
     store, headers, rows = make_store(tmp_path, cells)
     step = sort(direction)
-    plan = _plan_sql(store, headers, step)  # the facts are read on the default connection
+    if column_type == "text":
+        plan = plan_step("t", headers, copy.deepcopy(step), text_sort=True)
+    else:
+        plan = _plan_sql(store, headers, step)  # the facts are read on the default connection
     if setting:
         store._conn.execute(f"SET {setting}='{value}'")
         assert store._conn.execute(f"SELECT current_setting('{setting}')").fetchone()[0].lower() == value.lower()
     got = store.execute(plan.select_sql)
-    assert [r[0] for r in got] == _engine_ids(rows, step), f"{setting}={value} {direction}"
+    assert [r[0] for r in got] == _engine_ids(rows, step, column_type), f"{setting}={value} {direction}"
+    if column_type == "text":  # empties first ascending, last descending; equal texts keep their order
+        want = sorted(rows, key=lambda r: r["v"] or "", reverse=direction == "desc")
+        assert [r[0] for r in got] == [r["id"] for r in want]
     assert [r[-1] for r in got] == list(range(len(rows))), "the new row numbers are dense and in order"
 
 
@@ -76,11 +84,11 @@ def test_the_unhardened_select_would_differ_so_the_tests_above_are_not_vacuous(t
     plan = _plan_sql(store, headers, step)
     store._conn.execute("SET default_collation='nocase'")
     plain = plan.select_sql.replace(' COLLATE "BINARY"', "")
-    assert [r[0] for r in store.execute(plain)] != _engine_ids(rows, step)
+    assert [r[0] for r in store.execute(plain)] != _engine_ids(rows, step, "text")
     store._conn.execute("RESET default_collation")
     store._conn.execute("SET default_order='desc'")
     plain_asc = plan.select_sql.replace(") ASC, CASE", "), CASE").replace(', "__rn" ASC)', ', "__rn")')
-    assert [r[0] for r in store.execute(plain_asc)] != _engine_ids(rows, step)
+    assert [r[0] for r in store.execute(plain_asc)] != _engine_ids(rows, step, "text")
 
 
 def test_the_plan_is_unchanged_in_what_it_refuses(tmp_path) -> None:

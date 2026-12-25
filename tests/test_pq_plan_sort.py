@@ -43,16 +43,21 @@ def read_facts(store: DuckStore, table: str = "t", column: str = "v", run_cap: i
     return query.read(store.execute(query.counts_sql), lambda: store.execute(query.odd_sql), run_cap=run_cap)
 
 
-def run_flow(store, headers, rows, step, *, table="t", target="out", run_cap=pq_facts.RUN_CAP) -> dict[str, Any]:
+def run_flow(store, headers, rows, step, *, table="t", target="out", run_cap=pq_facts.RUN_CAP,
+             column_type=None) -> dict[str, Any]:
     """The engine and the plan as the controller runs it: pre-check, facts, plan again, build the table."""
     out: dict[str, Any] = {}
     cand = ImportCandidate("csv", list(headers), [dict(r) for r in rows], {}, [])
     try:
-        res = apply_transformations(cand, [copy.deepcopy(step)])
+        types = None if column_type is None else {"id": "text", "v": column_type}
+        res = apply_transformations(cand, [copy.deepcopy(step)], initial_types=types)
         out["engine"] = ("ok", [r["id"] for r in res.rows], [[("" if r.get(h) is None else str(r.get(h))) for h in res.headers] for r in res.rows])
     except Exception as exc:
         out["engine"] = ("err", str(exc))
-    plan = plan_step(table, headers, copy.deepcopy(step))
+    if column_type == "text":  # what the controller passes for a Text column
+        plan = plan_step(table, headers, copy.deepcopy(step), text_sort=True)
+    else:
+        plan = plan_step(table, headers, copy.deepcopy(step))
     out["pre"] = plan
     if isinstance(plan, PlanNeedsFacts):
         plan = plan_step(table, headers, copy.deepcopy(step), facts=read_facts(store, plan.table, plan.column, run_cap))
@@ -67,10 +72,11 @@ def run_flow(store, headers, rows, step, *, table="t", target="out", run_cap=pq_
     return out
 
 
-def assert_order(tmp_path, cells, step, want_ids: list[int], name: str = "t") -> dict[str, Any]:
+def assert_order(tmp_path, cells, step, want_ids: list[int], name: str = "t",
+                 column_type=None) -> dict[str, Any]:
     """The engine, the store and the hand-checked order (row numbers) all agree; ``__rn`` is dense from 0."""
     store, headers, rows = make_store(tmp_path, cells, name)
-    r = run_flow(store, headers, rows, step, table=name)
+    r = run_flow(store, headers, rows, step, table=name, column_type=column_type)
     want = [f"r{i}" for i in want_ids]
     assert r["engine"][0] == "ok" and r["engine"][1] == want, f"engine order {r['engine'][1:2]} != hand-checked {want} for {step!r}"
     assert isinstance(r["plan"], PlanSql), f"plan did not produce SQL for {step!r}: {r['plan']}"
@@ -168,11 +174,20 @@ def test_numbers_sort_by_value_not_by_text_in_both_directions(tmp_path):
     assert_order(tmp_path / "d", cells, sort("desc"), [2, 0, 1, 3, 5, 6, 4, 7])
 
 
+def text_order(cells, direction):
+    """Row numbers in plain text order; equal texts keep their original order."""
+    return sorted(range(len(cells)), key=lambda i: cells[i], reverse=direction == "desc")
+
+
 def test_equal_numbers_in_different_forms_keep_their_original_order_in_both_directions(tmp_path):
     cells = ["5", "5.0", "05", "+5", "-0", "0", "0.0", ".5", "5."]
     # value 0: r4 r5 r6; value .5: r7; value 5: r0 r1 r2 r3 r8
-    assert_order(tmp_path / "a", cells, sort("asc"), [4, 5, 6, 7, 0, 1, 2, 3, 8])
-    assert_order(tmp_path / "d", cells, sort("desc"), [0, 1, 2, 3, 8, 7, 4, 5, 6])
+    number = "decimal_number"  # untyped, "05" makes the guessed type text
+    assert_order(tmp_path / "a", cells, sort("asc"), [4, 5, 6, 7, 0, 1, 2, 3, 8], column_type=number)
+    assert_order(tmp_path / "d", cells, sort("desc"), [0, 1, 2, 3, 8, 7, 4, 5, 6], column_type=number)
+    for direction in ("asc", "desc"):
+        assert_order(tmp_path / f"t{direction}", cells, sort(direction), text_order(cells, direction),
+                     column_type="text")
 
 
 def test_many_equal_numbers_keep_their_original_order_in_both_directions(tmp_path):
@@ -181,8 +196,12 @@ def test_many_equal_numbers_keep_their_original_order_in_both_directions(tmp_pat
     fours = [i for i in ids if i % 5 == 4]
     fives = [i for i in ids if i % 5 in (0, 1, 2)]
     sixes = [i for i in ids if i % 5 == 3]
-    assert_order(tmp_path / "a", cells, sort("asc"), fours + fives + sixes)
-    assert_order(tmp_path / "d", cells, sort("desc"), sixes + fives + fours)
+    number = "decimal_number"
+    assert_order(tmp_path / "a", cells, sort("asc"), fours + fives + sixes, column_type=number)
+    assert_order(tmp_path / "d", cells, sort("desc"), sixes + fives + fours, column_type=number)
+    for direction in ("asc", "desc"):
+        assert_order(tmp_path / f"t{direction}", cells, sort(direction), text_order(cells, direction),
+                     column_type="text")
 
 
 def test_empty_cells_go_first_ascending_and_last_descending_in_their_original_order(tmp_path):
