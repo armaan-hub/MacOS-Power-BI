@@ -12880,7 +12880,7 @@ def _evaluate_measures_once(
             key_rows = {column.casefold(): rows for column, rows in own[source["id"]][1].items()}
             outer_state = evaluation_contexts_by_id.get(source["id"], {})
             meta = {
-                "source": source, "keys": key_rows, "objects": whole, "key_count": len(key_rows),
+                "source": source, "keys": key_rows, "objects": whole,
                 "outer": {header.casefold(): current_filter(source["id"], header.casefold()) for header in headers},  # the filters outside the group, which ALLSELECTED sees again
                 "outer_plain": not (_context_shapes(outer_state) or "filter_table_rows" in outer_state or eff_sc_args),
                 "layers": eff_layers, "suppressed": dict(eff_suppressed), "transition": dict(eff_transition),  # the shadow of SUMMARIZE's input table, which ALLSELECTED puts back
@@ -19401,7 +19401,7 @@ def _evaluate_measures_once(
 
     def group_loop_values(argument: tuple[Any, ...], body: tuple[Any, ...]) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
         """OI-031 (briefs/UX18_OI031_design.md, rule B1): inside a column added by SUMMARIZE, a loop over VALUES(column) whose body is a CALCULATE that clears or replaces
-        a group-by column (not the looped one, which is no group-by column itself) walks the column's values without the group's filter on those columns.
+        group-by columns and no other column (the looped one is no group-by column itself) walks the column's values without the group's filter on those columns.
         None where the rule does not apply."""
         if (argument[0] != "table_call" or argument[1] != "VALUES" or argument[2][0] != "reference" or body[0] != "call" or body[1] != "CALCULATE"
                 or len(body[2]) < 2 or not eff_group_meta or eff_sc_args or eff_rank_table):
@@ -19424,7 +19424,7 @@ def _evaluate_measures_once(
             if any(context["id"] != table_id for context, _column in targets):
                 return None
             cleared |= {column.casefold() for _context, column in targets}
-        if looped.casefold() in cleared or looped.casefold() in meta["keys"] or not cleared & set(meta["keys"]):
+        if looped.casefold() in cleared or looped.casefold() in meta["keys"] or not cleared or not cleared <= set(meta["keys"]):
             return None
         found: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
 

@@ -152,3 +152,21 @@ STILL_RIGHT = {
 @pytest.mark.parametrize("case", [case for cases in STILL_RIGHT.values() for case in cases])
 def test_saved_answers_that_already_matched(case):
     check(case)
+
+
+# Rule B1 needs every cleared or compared column to be a group key. Power BI answers: briefs/UX18_pbi_answers.md, section UX18.B4 (P1 to P7), built-in Facts table
+NOT_ONLY_KEYS = [
+    pytest.param('CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Note],"s",SUMX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),REMOVEFILTERS(Facts[Note],Facts[Sales])))),[s],"|",Facts[Region],ASC,Facts[Note],ASC)', '1|2|1|1|1', id="P1"),
+    pytest.param('CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Note],"s",SUMX(VALUES(Facts[Quantity]),CALCULATE(SUM(Facts[Quantity]),ALL(Facts[Sales],Facts[Note])))),[s],"|",Facts[Region],ASC,Facts[Note],ASC),Facts[Quantity]>1)', '5|2|4|3', id="P2"),
+    pytest.param('CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Note],"s",SUMX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Note]),Facts[Sales]>1))),[s],"|",Facts[Region],ASC,Facts[Note],ASC)', '1|1||1|', id="P3"),
+    pytest.param('CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Note],"s",SUMX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Note]),ALL(Facts[Sales])))),[s],"|",Facts[Region],ASC,Facts[Note],ASC)', '1|2|1|1|1', id="P4"),
+    pytest.param('CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Note],"s",AVERAGEX(VALUES(Facts[Quantity]),CALCULATE(SUM(Facts[Sales]),ALL(Facts[Sales],Facts[Region])))),[s],"|",Facts[Region],ASC,Facts[Note],ASC)', '2.5|4.5||20|0', id="P5"),
+    pytest.param('CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Note],"s",MAXX(VALUES(Facts[Quantity]),CALCULATE(SUM(Facts[Sales]),REMOVEFILTERS(Facts[Note]),Facts[Sales]>0))),[s],"|",Facts[Region],ASC,Facts[Note],ASC)', '2.5|10.5||20|', id="P6"),
+    pytest.param('CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Note],"s",COUNTX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Note])))),[s],"|",Facts[Region],ASC,Facts[Note],ASC)', '1|2|1|1|1', id="P7"),
+]
+
+
+@pytest.mark.parametrize("expression, powerbi", NOT_ONLY_KEYS)
+def test_loop_beside_a_cleared_column_that_is_no_group_key(expression, powerbi):
+    answer = parity_check.dax.local(expression)
+    assert parity_check.dax.same(powerbi, answer), (powerbi, answer)
