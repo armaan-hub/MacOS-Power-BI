@@ -4114,8 +4114,7 @@ class StudioController(QObject):
             "measure_name": None, "include_highlights": include_highlights,
             "column_type": str(types.get(x_col, "text")) if x_col else "text",
             "groups": groups, "values": tuple(values), "measure_aliases": tuple(measure_aliases.items()),
-            # OI-290: memory draws a number axis point by point however many values it has; a text axis keeps the 10,000-group cap
-            **({"limit": 1 << 40} if x_col and types.get(x_col) in _NUMERIC_MODEL_COLUMN_TYPES else {}),
+            "limit": 1 << 40,  # OI-290, OI-323: memory draws every group of a chart, on a number or a text axis
         }, ""
 
     def _store_grid_spec(
