@@ -27683,8 +27683,8 @@ class StudioController(QObject):
 
     _ONE_VALUE_DRAWN_TYPES = frozenset({"ribbon", "waterfall", "funnel", "treemap"})
 
-    def _every_value_column_rows(self, visual: dict[str, Any]) -> tuple[list[str], dict[str, dict[str, Any]]] | None:
-        """OI-293: (value column names, {category key: {column: value}}) of a ribbon, waterfall, funnel or treemap that holds a category
+    def _every_value_column_rows(self, visual: dict[str, Any]) -> tuple[list[str], dict[str, dict[str, Any]], dict[str, str]] | None:
+        """OI-293: (value column names, {category key: {column: value}}, {category key: label}) of a ribbon, waterfall, funnel or treemap that holds a category
         and two or more value columns but draws only the first: the columns are read as a stacked chart reads them, in the order of
         the Y-axis well, per category (a Legend / Breakdown is left out, a second X-axis field is below the drawn level). None for
         every other visual."""
@@ -27708,7 +27708,8 @@ class StudioController(QObject):
         if len(names) < 2:
             return None
         return names, {str(row.get("key", "")): {str(seg.get("label", "")): None if seg.get("blank") else seg.get("value")
-                                                  for seg in (row.get("segments") or [])} for row in rows}
+                                                  for seg in (row.get("segments") or [])} for row in rows}, {
+            str(row.get("key", "")): str(row.get("label", "")) for row in rows}
 
     def export_visual_data_path(self, visual_name: str, path: Path) -> bool:
         """UX10.2: write a chart's data as UTF-8 CSV: the headers and rows of Show as table (cross filters, slicers and the
@@ -27749,7 +27750,11 @@ class StudioController(QObject):
             finally:
                 self._mark_keys = False
             if every is not None:
-                names, by_key = every
+                names, by_key, labels = every
+                # OI-380: a category whose first value is blank is not drawn, but its other values are still exported
+                drawn_keys = {str(row.get("key", "")) for row in series}
+                series = [*series, *({"key": key, "label": label, "segments": []}
+                                     for key, label in labels.items() if key not in drawn_keys)]
                 # With a Legend / Breakdown the drawn columns stay and each further value column follows them.
                 added = names[1:] if split_by and segments else names
                 drawn = segments if split_by and segments else []
