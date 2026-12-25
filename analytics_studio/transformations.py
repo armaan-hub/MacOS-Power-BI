@@ -2738,18 +2738,16 @@ def _extract_text_between_delimiters(
             value, start_delimiter, start_occurrence
         )
         if start_index < 0:
-            # Text.BetweenDelimiters gives "" when a delimiter is missing (measured, tests/pq_text2_answers.json tx2_365,
-            # tests/pq_text_answers.json tx1_273, tx1_472).
+            # Text.BetweenDelimiters gives "" when the start delimiter is missing (measured, tests/pq_text2_answers.json
+            # tx2_365, tests/pq_text_answers.json tx1_273, tx1_472).
             row[column] = ""
             continue
         content_start = start_index + len(start_delimiter)
         end_index = _find_delimiter_occurrence(
             value, end_delimiter, end_occurrence, content_start
         )
-        if end_index < 0:
-            row[column] = ""
-            continue
-        row[column] = value[content_start:end_index]
+        # A missing end delimiter gives the rest of the text (measured, tests/pq_ux18_answers.json ux18_1, ux18_2).
+        row[column] = value[content_start:] if end_index < 0 else value[content_start:end_index]
 
 
 def _split_column_by_each_delimiter(

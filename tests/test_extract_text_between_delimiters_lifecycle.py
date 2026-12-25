@@ -86,10 +86,10 @@ class ExtractTextBetweenDelimitersLifecycleTests(unittest.TestCase):
         reopened.refresh_source()
         self.assertEqual(reopened._rows, [{"Value": "first>n<last", "Id": "5"}])
 
-    def test_between_gives_empty_text_for_missing_start_and_end_occurrences(self) -> None:
-        # Power BI: Text.BetweenDelimiters gives "" when a delimiter is missing (measured, tests/pq_text2_answers.json tx2_365;
-        # tests/pq_text_answers.json tx1_273, tx1_472)
-        for value in ("no start", "start<no end"):
+    def test_between_with_a_missing_start_or_end_delimiter(self) -> None:
+        # Power BI: "" when the start delimiter is missing (measured, tests/pq_text2_answers.json tx2_365; tests/pq_text_answers.json
+        # tx1_273, tx1_472), the rest of the text when the end delimiter is missing (tests/pq_ux18_answers.json ux18_1)
+        for value, kept in (("no start", ""), ("start<no end", "no end")):
             with self.subTest(value=value):
                 raw = ImportCandidate("csv", ["Value"], [{"Value": value}], {}, [])
                 dialog = TransformDataDialog(raw)
@@ -98,7 +98,7 @@ class ExtractTextBetweenDelimitersLifecycleTests(unittest.TestCase):
                 dialog._add_step()
 
                 self.assertEqual([step["op"] for step in dialog._steps], ["extract_text_between_delimiters"])
-                self.assertEqual([row["Value"] for row in dialog._preview_candidate.rows], [""])
+                self.assertEqual([row["Value"] for row in dialog._preview_candidate.rows], [kept])
                 dialog.deleteLater()
 
 

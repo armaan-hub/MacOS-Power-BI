@@ -2810,16 +2810,15 @@ def _map_extract_text_between_delimiters(
     prefix_len = f"length(list_aggregate(list_slice(string_split({c}, {start_sql}), 1, {s_occ + 1}), 'string_agg', {start_sql}))"
     start_len = f"length({start_sql})"
     rem_expr = f"substr({c}, {prefix_len} + {start_len} + 1)"
-    # A missing start or end delimiter gives "" (measured, tests/pq_text2_answers.json tx2_365; tests/pq_text_answers.json tx1_273, tx1_472).
-    missing_cond = (
-        f"len(string_split({c}, {start_sql})) <= {s_occ + 1} "
-        f"OR len(string_split({rem_expr}, {end_sql})) <= {e_occ + 1}"
-    )
+    # A missing start delimiter gives "" (measured, tests/pq_text2_answers.json tx2_365; tests/pq_text_answers.json tx1_273,
+    # tx1_472); a missing end delimiter gives the rest of the text (measured, tests/pq_ux18_answers.json ux18_1, ux18_2).
+    missing_cond = f"len(string_split({c}, {start_sql})) <= {s_occ + 1}"
+    end_missing = f"len(string_split({rem_expr}, {end_sql})) <= {e_occ + 1}"
     if overrides.get("mutant_between_delimiters_inclusive"):
         between_expr = f"({start_sql} || list_aggregate(list_slice(string_split({rem_expr}, {end_sql}), 1, {e_occ + 1}), 'string_agg', {end_sql}) || {end_sql})"
     else:
         between_expr = f"list_aggregate(list_slice(string_split({rem_expr}, {end_sql}), 1, {e_occ + 1}), 'string_agg', {end_sql})"
-    final_expr = f"CASE WHEN {c} IS NULL THEN NULL WHEN {c} = '' THEN '' WHEN {missing_cond} THEN '' ELSE {between_expr} END"
+    final_expr = f"CASE WHEN {c} IS NULL THEN NULL WHEN {c} = '' THEN '' WHEN {missing_cond} THEN '' WHEN {end_missing} THEN {rem_expr} ELSE {between_expr} END"
     select_items = [f'{final_expr} AS "{h}"' if h == column else f'"{h}"' for h in headers]
     col_list = ", ".join(select_items)
     order_clause = f"ORDER BY {_RN} DESC" if overrides.get("mutant_reverse_order") else f"ORDER BY {_RN}"

@@ -347,11 +347,11 @@ def test_between_end_occurrence_is_used() -> None:
     _assert_hand_rows(t, item, expected)
 
 
-def test_between_gives_empty_text_for_a_missing_end_delimiter() -> None:
-    # measured: tests/pq_text_answers.json tx1_273, tx1_472; tests/pq_text2_answers.json tx2_365 (a missing delimiter gives "")
+def test_between_gives_the_rest_for_a_missing_end_delimiter() -> None:
+    # measured: tests/pq_ux18_answers.json ux18_1, ux18_2 (a missing end delimiter gives the rest of the text)
     t = _tab(["v"], [["(x"]])
     item = {"id": "bme", "step": {"op": "extract_text_between_delimiters", "column": "v", "start_delimiter": "(", "end_delimiter": ")", "start_occurrence": 0, "end_occurrence": 0}}
-    expected = [[""]]
+    expected = [["x"]]
     assert _engine_rows(t, item) == expected
     _assert_hand_rows(t, item, expected)
 

@@ -1,0 +1,22 @@
+[
+ {
+  "id": "ux18_1",
+  "expr": "Text.BetweenDelimiters(\"say hi\", \"a\", \"a\")",
+  "pbi": "V:text:\"y hi\""
+ },
+ {
+  "id": "ux18_2",
+  "expr": "Text.BetweenDelimiters(\"say hi\", \"a\", \"z\", 0, 0)",
+  "pbi": "V:text:\"y hi\""
+ },
+ {
+  "id": "ux18_3",
+  "expr": "Text.BetweenDelimiters(\"say hi\", \"q\", \"a\")",
+  "pbi": "V:text:\"\""
+ },
+ {
+  "id": "ux18_4",
+  "expr": "Table.Sort(#table(type table [Id = text], {{\"1\"},{\"10\"},{\"3\"},{\"0042\"}}), {{\"Id\", Order.Ascending}})",
+  "pbi": "V:table:cols=[\"Id\":\"text\"];rows=[list:[text:\"0042\"],list:[text:\"1\"],list:[text:\"10\"],list:[text:\"3\"]]"
+ }
+]

@@ -91,3 +91,18 @@ def test_oi327_refresh_status_does_not_deny_headers_the_steps_promote(tmp_path, 
     controller._project["data_sources"][0]["transform_steps"] = []
     controller.refresh_source()
     assert "headers are not promoted" in controller.statusMessage
+
+
+_UX18 = {e["id"]: e["pbi"] for e in json.loads(Path(__file__).with_name("pq_ux18_answers.json").read_text(encoding="utf-8"))}
+
+
+def _saved_text(key):
+    return _UX18[key].removeprefix('V:text:"')[:-1]
+
+
+@pytest.mark.parametrize("key, start, end", [("ux18_1", "a", "a"), ("ux18_2", "a", "z"), ("ux18_3", "q", "a")])
+def test_ux18_text_between_delimiters_equals_the_saved_answer(key, start, end):
+    source = ImportCandidate("inline", ["Value"], [{"Value": "say hi"}], {}, [])
+    step = {"op": "extract_text_between_delimiters", "column": "Value", "start_delimiter": start,
+            "end_delimiter": end, "start_occurrence": 0, "end_occurrence": 0}
+    assert apply_transformations(source, [step]).rows[0]["Value"] == _saved_text(key)
