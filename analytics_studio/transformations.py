@@ -5266,6 +5266,14 @@ _DEFAULT_DATE_SHORT_RE = re.compile(r"([0-9]{1,2})([.,])([0-9]{1,2})\2([0-9])", 
 _DEFAULT_CLOCK_RE = re.compile(
     r"([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}) ([0-9]{1,2})"
     r"(?::([0-9]{1,2})(?::([0-9]{1,2})(?:\.([0-9]{1,6}))?)?)? ?([AaPp][Mm])?", re.ASCII)
+# OI-375: saved answers where Python's ISO reader differs: these texts are errors in Power BI ...
+_DEFAULT_CLOCK_ERROR_RE = re.compile(
+    r"[0-9]{8}|[0-9]{4}-W[0-9]{2}-[0-9]|[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}(?::[0-9]{2}:[0-9]{2},[0-9]+)?", re.ASCII)
+# ... and these are values: two spaces before the time, or one dot after the seconds (both dropped before reading)
+_DEFAULT_CLOCK_LOOSE_RE = re.compile(
+    r"([0-9]{4}-[0-9]{2}-[0-9]{2}) (?: ([0-9]{2}:[0-9]{2}:[0-9]{2})|([0-9]{2}:[0-9]{2}:[0-9]{2})\.)", re.ASCII)
+
+
 def _default_culture_clock(text: str) -> datetime | None:
     """The Date/Time of "date h:m[:s] [AM|PM]" text, or None when the text is not in that shape."""
     match = _DEFAULT_CLOCK_RE.fullmatch(text)
@@ -5371,6 +5379,11 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
         if target_type == "datetime":
             stripped = source.strip()
             if isinstance(value, str):
+                if _DEFAULT_CLOCK_ERROR_RE.fullmatch(stripped):
+                    raise ValueError
+                loose = _DEFAULT_CLOCK_LOOSE_RE.fullmatch(stripped)
+                if loose:
+                    stripped = f"{loose[1]} {loose[2] or loose[3]}"
                 clock = _default_culture_clock(stripped)
                 if clock is not None:
                     return clock
