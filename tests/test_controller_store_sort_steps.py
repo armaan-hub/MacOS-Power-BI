@@ -27,7 +27,6 @@ from tests.store_sort_step_support import (
     export_rows,
     make_controller,
     no_blocking_dialogs,
-    py_numeric_order,
     qapp,
     raw_name,
     record,
@@ -97,20 +96,17 @@ def test_a_sort_gives_the_engines_order_for_every_kind_of_column(tmp_path: Path,
 
 
 @pytest.mark.parametrize("direction", ["asc", "desc"])
-def test_a_number_column_sorts_numerically_with_ties_and_empties_in_the_documented_places(tmp_path: Path, direction: str) -> None:
+def test_a_text_column_of_numbers_sorts_as_text_with_empties_in_the_documented_places(tmp_path: Path, direction: str) -> None:
+    """EXPECTATION CHANGE (UX18.2 OI-371): a Text column sorts as text, also when every cell reads as a number."""
     controller, sid = _make(tmp_path)
     try:
         assert _sorted(controller, sid, "amount", direction) is True, controller.statusMessage
         amount = HEADERS_S.index("amount")
         empty_rows = [r for r in ROWS_S if str(r[amount]) == ""]
-        numbers = [r for r in py_numeric_order(ROWS_S, "amount", direction) if str(r[amount]) != ""]
+        texts = sorted((r for r in ROWS_S if str(r[amount]) != ""), key=lambda r: str(r[amount]), reverse=direction == "desc")
         # Power BI (TASK 80): empty cells first when ascending, last when descending
-        expected = empty_rows + numbers if direction == "asc" else numbers + empty_rows
+        expected = empty_rows + texts if direction == "asc" else texts + empty_rows
         assert store_cells(controller) == cells_of(expected)
-        # the ties 5, 5.0, 05, +5, 5. keep their file order in BOTH directions
-        ids = [r[0] for r in store_cells(controller)]
-        assert [i for i in ids if i in ("r02", "r03", "r04", "r05", "r11")] == ["r02", "r03", "r04", "r05", "r11"]
-        assert ids[0 if direction == "asc" else -1] == "r08"
     finally:
         controller._close_project_store()
 
