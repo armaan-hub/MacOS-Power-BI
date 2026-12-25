@@ -8,6 +8,9 @@ QTimers that no living object will delete (no parent, or the application itself)
 settings.  Tests of one file may share a window, so those are leaks only at the file's end.  What exists before a
 worker's first test is not a leak.
 
+After each test only the windows and Python threads are noted: finding timers and QThreads means a scan of every object,
+too slow to do per test.  They are found by the one scan at the file's end, so their "first seen" is the file's last test.
+
 record: one JSON line per leak into LEAK_REPORT, never fails a test.  The stored settings are one store for every
 process, so their writer cannot be named: they are recorded and never fail a test.  strict: the test that is being torn down gets an
 error that names the thing and the test that was running when it first appeared.  Both clean up (hide, stop, restore);
@@ -242,15 +245,18 @@ class _Watch:
         return leaks
 
     def note(self, item) -> None:
-        for key in _things():
+        for key in _things(timers=False):
             if key not in self.allowed:
                 self.first_seen.setdefault(key, item.nodeid)
 
     def after_file(self, item) -> list[tuple]:
         _run_events()
-        gc.collect()  # a running timer that nothing refers to is deleted here and was not a leak
         leaks = []
         things = _things()
+        if set(things) - self.allowed:
+            things = None  # it holds the objects
+            gc.collect()  # a running timer that nothing refers to is deleted here and was not a leak
+            things = _things()
         for key, (kind, name, made_by, thing) in things.items():
             if key in self.allowed:
                 continue

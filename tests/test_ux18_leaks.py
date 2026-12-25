@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -158,7 +159,8 @@ def _child(tmp_path, mode: str, files: dict[str, str]):
 
 WANT = {
     ("window", "planted window", "test_leaves_a_window"),
-    ("timer", "planted timer", "test_leaves_a_timer"),
+    # timers are only looked for when the file ends, so the line names its last test
+    ("timer", "planted timer", "test_last"),
     ("thread", "planted thread", "test_leaves_a_thread"),
     ("cursor", "WaitCursor", "test_leaves_a_cursor"),
     ("environ", "PLANTED_VARIABLE", "test_leaves_the_environment_and_folder"),
@@ -187,9 +189,9 @@ def test_strict_gives_the_leaving_test_an_error_with_the_name(tmp_path):
     assert run.returncode == 1, run.stdout[-3000:]
     assert "ERROR test_a_planted.py::test_leaves_a_cursor" in run.stdout, run.stdout[-3000:]
     assert "ERROR test_a_planted.py::test_leaves_the_environment_and_folder" in run.stdout
-    # window, timer and thread are looked for when the file ends, so its last test carries the error and names the maker
+    # window, timer and thread are reported when the file ends, so its last test carries the error
     assert "ERROR test_a_planted.py::test_last" in run.stdout
-    for name in ("planted window", "planted timer", "planted thread", "test_a_planted.py::test_leaves_a_timer"):
+    for name in ("planted window", "planted timer", "planted thread", "test_a_planted.py::test_leaves_a_thread"):
         assert name in run.stdout
     assert "test_b_next.py::test_the_next_file_starts_clean PASSED" in run.stdout
 
@@ -205,3 +207,15 @@ def test_off_is_the_default_and_looks_at_nothing(tmp_path, mode):
     run, lines = _child(tmp_path, mode, {"test_a_planted.py": PLANTED})
     assert run.returncode == 0, run.stdout[-3000:]
     assert lines == []
+
+
+def test_the_look_after_each_test_does_not_scan_every_object(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    from tests import leak_check
+
+    app = QApplication.instance() or QApplication(["note"])  # without one there is no scan to skip
+    scans = []
+    monkeypatch.setattr(leak_check.gc, "get_objects", lambda: scans.append(1) or [])
+    leak_check._Watch().note(SimpleNamespace(nodeid="test_x.py::test_y"))
+    assert app is not None and scans == []
