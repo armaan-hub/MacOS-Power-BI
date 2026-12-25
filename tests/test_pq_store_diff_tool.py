@@ -1174,7 +1174,10 @@ def test_generated_data_has_clean_numeric_and_date_columns_and_they_are_compared
 
 
 def test_numeric_sort_uses_exact_decimals_padding_underscore_and_big_numbers() -> None:
-    """Padded ' 5 ', '1_000', 1e3, -0 versus 0, 9007199254740993 versus ...92 and 17-digit decimals sort like the engine."""
+    """Padded ' 5 ', '1_000', 1e3, -0 versus 0, 9007199254740993 versus ...92 and 17-digit decimals sort like the engine.
+
+    With integer keys past the float range the column's type is text, so it sorts as text (UX18.2 OI-371); without them it is a
+    decimal number column and sorts by exact value."""
     values = ["10", " 5 ", "1_000", "9007199254740993", "9007199254740992", "0.1000000000000001", "0.1", "-0", "0", "1e3"]
     dataset = _tab(["id", "v"], [[str(i), v] for i, v in enumerate(values, 1)])
     items = [_sort_item("v", "asc") | {"id": "asc"}, _sort_item("v", "desc") | {"id": "desc"}]
@@ -1183,8 +1186,14 @@ def test_numeric_sort_uses_exact_decimals_padding_underscore_and_big_numbers() -
     assert not any(r["refusal"] for r in data["results"])
     asc_ids = [r[0] for r in _engine_rows(dataset, items[0])]
     desc_ids = [r[0] for r in _engine_rows(dataset, items[1])]
-    assert asc_ids == ["8", "9", "7", "6", "2", "1", "3", "10", "5", "4"]
-    assert desc_ids == ["4", "5", "3", "10", "1", "2", "6", "7", "8", "9"]
+    text_order = [str(i) for _, i in sorted((v, i) for i, v in enumerate(values, 1))]  # no value repeats
+    assert asc_ids == text_order
+    assert desc_ids == text_order[::-1]
+    numbers = ["10", " 5 ", "0.1000000000000001", "0.1", "-0", "0", "1e3"]
+    typed = _tab(["id", "v"], [[str(i), v] for i, v in enumerate(numbers, 1)])
+    assert _statuses(_run_items(typed, items)) == {"asc": "same", "desc": "same"}
+    assert [r[0] for r in _engine_rows(typed, items[0])] == ["5", "6", "4", "3", "2", "1", "7"]
+    assert [r[0] for r in _engine_rows(typed, items[1])] == ["7", "1", "2", "3", "4", "5", "6"]
 
 
 def test_numeric_filters_on_padded_and_big_numbers_are_compared() -> None:
