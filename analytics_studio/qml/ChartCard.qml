@@ -2089,22 +2089,16 @@ Rectangle {
                                 const maxWidth = Math.abs(rc.w) - 4
                                 if (root.shareLabelFits(ctx, rc.value, Math.abs(rc.w)))  // SHARE1: none when wider than the bar
                                     ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, rc.value, maxWidth)), cx, cy, maxWidth)
-                            } else if (root.isFormattedItem(rc.item)) {
-                                if (root.wholeLabelFits(ctx, text, cx, Math.abs(rc.w) - 4, width))
-                                    ctx.fillText(root.noteLabel(text), cx, cy)
-                            } else {
-                                ctx.fillText(root.noteLabel(text), cx, cy, Math.abs(rc.w) - 4)
+                            } else if (root.wholeLabelFits(ctx, text, cx, Math.abs(rc.w) - 4, width)) {
+                                ctx.fillText(root.noteLabel(text), cx, cy)
                             }
                         }
                     } else if (Math.abs(rc.h) >= 18) {
                         if (hundred) {  // SHARE1: the most decimals that fit the column, else squeezed as 875e91c
                             if (root.shareLabelFits(ctx, rc.value, Math.abs(rc.w)))  // SHARE1: none when wider than the column
                                 ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, rc.value, rc.w - 3)), cx, cy, rc.w - 3)
-                        } else if (root.isFormattedItem(rc.item)) {
-                            if (root.wholeLabelFits(ctx, text, cx, rc.w - 3, width))
-                                ctx.fillText(root.noteLabel(text), cx, cy)
-                        } else {
-                            ctx.fillText(root.noteLabel(text), cx, cy, rc.w - 3)
+                        } else if (root.wholeLabelFits(ctx, text, cx, rc.w - 3, width)) {
+                            ctx.fillText(root.noteLabel(text), cx, cy)
                         }
                     }
                 }
@@ -3625,8 +3619,11 @@ Rectangle {
                             ctx.textBaseline = "middle"
                             for (let i = 0; i < labelBySegment[j].length; ++i) {
                                 const labelPoint = labelBySegment[j][i]
-                                if (labelPoint && labelPoint.height >= 18)
-                                    ctx.fillText(root.noteLabel(root.labelFor(labelPoint.value, labelPoint.item)), labelPoint.x, labelPoint.y)
+                                if (!labelPoint || labelPoint.height < 18)
+                                    continue
+                                const labelText = root.labelFor(labelPoint.value, labelPoint.item)
+                                if (root.wholeLabelFits(ctx, labelText, labelPoint.x, columnW - 3, width))
+                                    ctx.fillText(root.noteLabel(labelText), labelPoint.x, labelPoint.y)
                             }
                         }
                     }
@@ -3890,12 +3887,9 @@ Rectangle {
                                     if (hundredPercent) {  // SHARE1: the most decimals that fit the segment, else squeezed as 875e91c
                                         if (root.shareLabelFits(ctx, value, barW))  // SHARE1: none when wider than the segment
                                             ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, barW - 4)), segmentX, y + barH / 2, barW - 4)
-                                    } else if (root.isFormattedItem(segments[j])) {
+                                    } else if (root.wholeLabelFits(ctx, segmentText, segmentX, barW - 4, width)) {
                                         // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
-                                        if (root.wholeLabelFits(ctx, segmentText, segmentX, barW - 4, width))
-                                            ctx.fillText(root.noteLabel(segmentText), segmentX, y + barH / 2)
-                                    } else {
-                                        ctx.fillText(root.noteLabel(segmentText), segmentX, y + barH / 2, barW - 4)
+                                        ctx.fillText(root.noteLabel(segmentText), segmentX, y + barH / 2)
                                     }
                                     ctx.textAlign = "right"
                                 }
@@ -3952,12 +3946,9 @@ Rectangle {
                                     if (hundredPercent) {  // SHARE1: the most decimals that fit the segment, else squeezed as 875e91c
                                         if (root.shareLabelFits(ctx, value, barW))  // SHARE1: none when wider than the segment
                                             ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, barW - 3)), x + barW / 2, y + segmentHeight / 2, barW - 3)
-                                    } else if (root.isFormattedItem(segments[j])) {
+                                    } else if (root.wholeLabelFits(ctx, segmentText, x + barW / 2, barW - 3, width)) {
                                         // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
-                                        if (root.wholeLabelFits(ctx, segmentText, x + barW / 2, barW - 3, width))
-                                            ctx.fillText(root.noteLabel(segmentText), x + barW / 2, y + segmentHeight / 2)
-                                    } else {
-                                        ctx.fillText(root.noteLabel(segmentText), x + barW / 2, y + segmentHeight / 2, barW - 3)
+                                        ctx.fillText(root.noteLabel(segmentText), x + barW / 2, y + segmentHeight / 2)
                                     }
                                 }
                                 cumulative += hundredPercent ? value : rawValue
