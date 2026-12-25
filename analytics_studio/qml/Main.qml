@@ -3600,7 +3600,7 @@ ApplicationWindow {
                                                     anchors.fill: parent
                                                     color: "#ffffff"
                                                     border.color: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1 ? "#0078D4" : "#e1e5e8"
-                                                    border.width: 1
+                                                    border.width: Math.max(1, Math.ceil(1 / Math.max(0.15, mainWindow.reportZoom)))  // OI-303: a 1 px side is lost on a scaled page
                                                     
                                                     ColumnLayout {
                                                         id: slicerBody

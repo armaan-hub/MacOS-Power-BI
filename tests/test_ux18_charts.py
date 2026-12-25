@@ -210,3 +210,34 @@ def test_multi_row_card_values_have_enough_contrast(app) -> None:
     ratios = [n.get("contrast") for n in nodes
               if (n.get("objectName") or "").startswith("multiRowValue_") and n.get("contrast")]
     assert ratios and min(ratios) >= 4.5, ratios[:4]
+
+
+def _sides_missing(path: Path, rect: list[int]) -> list[str]:
+    """The sides of a frame at rect (window px) with no frame pixel near the middle of the side."""
+    from PySide6.QtGui import QColor, QImage
+
+    image = QImage(str(path))
+    x, y, w, h = rect
+    probes = {"left": [(x + d, y + h // 2) for d in range(-2, 3)], "right": [(x + w + d, y + h // 2) for d in range(-3, 2)],
+              "top": [(x + w // 2, y + d) for d in range(-2, 3)], "bottom": [(x + w // 2, y + h + d) for d in range(-3, 2)]}
+    return [side for side, points in probes.items()
+            if all(QColor(image.pixel(px, py)).lightness() > 250 for px, py in points)]
+
+
+def test_visual_frame_has_four_sides_at_three_page_scales(app) -> None:
+    """OI-303: a slicer's frame, selected, on a page scaled to fit."""
+    session, out = app
+    _drop(session, "slicer", ("Category", "Fields"))
+    d = session.driver
+    missing = {}
+    for step in range(3):
+        body = next(n["geometry"] for n in _nodes(session)
+                    if (n.get("objectName") or "").startswith("slicerBody_") and n.get("visible", True))
+        zoom = next(int(str(n["text"])[:-1]) / 100 for n in _nodes(session)
+                    if str(n.get("text", "")).endswith("%") and str(n["text"])[:-1].isdigit() and n.get("visible", True))
+        frame = [body[0] - round(6 * zoom), body[1] - round(6 * zoom), body[2] + round(12 * zoom), body[3] + round(12 * zoom)]
+        d.shot(out / f"oi303_{step}.png")
+        missing[step] = _sides_missing(out / f"oi303_{step}.png", frame)
+        d.click("name=zoomOutButton")
+        d.wait("idle")
+    assert not any(missing.values()), missing
