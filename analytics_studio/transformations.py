@@ -3199,6 +3199,8 @@ def _pivot_column(
 
     if key_headers:
         result_rows = _sort_rows(result_rows, key_headers[0], "asc")
+        # an empty TEXT key goes first (measured, UX18.1 typed_3); a null key is not measured and stays last
+        result_rows.sort(key=lambda row: not (isinstance(row[key_headers[0]], str) and row[key_headers[0]] == ""))
     return ImportCandidate(
         kind=candidate.kind,
         headers=result_headers,
