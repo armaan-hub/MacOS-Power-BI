@@ -3428,11 +3428,13 @@ Rectangle {
                             const y = 9 + i * rowHeight
                             ctx.fillStyle = root.pieColor(slices[i].colour)
                             ctx.fillRect(geometry.legendX, y + 2, 8, 8)
-                            root.noteLegend(slices[i].label, root.pieColor(slices[i].colour))
+                            // OI-346: the blank category is named, as on the multi-row card
+                            const sliceName = String(slices[i].label).trim() === "" ? "(Blank)" : slices[i].label
+                            root.noteLegend(sliceName, root.pieColor(slices[i].colour))
                             ctx.fillStyle = "#647382"
                             // UX5.6: this Qt build ignores fillText maxWidth, so a long name is cut with an ellipsis to the room left
                             const legendMeasure = function(text) { return ctx.measureText(text).width }
-                            const legendText = root.fitText(slices[i].label, Math.max(1, width - geometry.legendX - 15), legendMeasure)
+                            const legendText = root.fitText(sliceName, Math.max(1, width - geometry.legendX - 15), legendMeasure)
                             ctx.fillText(legendText, geometry.legendX + 13, y + 6)
                             root.lastPieLegendRects = root.lastPieLegendRects.concat([{ text: legendText, right: geometry.legendX + 13 + legendMeasure(legendText), canvas: width }])
                         }

@@ -291,5 +291,20 @@ def test_data_label_and_legend_switches_only_where_they_draw(tmp_path, vtype, we
         assert (key in names or card in names or key in switches) is offered, (key, sorted(map(str, names)))
 
 
+@pytest.mark.parametrize("vtype", ["pie", "donut"])
+def test_the_blank_slice_is_named_in_the_legend(tmp_path, vtype):
+    """OI-346."""
+    controller = charts._from_csv(tmp_path, "Region,A", BLANKS, "gaps")
+    charts._add(controller, vtype, "v", 40, 40, 500, 400, ("Legend", "Region"), ("Y-axis", "A"))
+    win = charts._Win(controller)
+    try:
+        win.settle(1.2)
+        entries = win.card("v").property("legendEntries")
+        entries = entries.toVariant() if hasattr(entries, "toVariant") else entries
+        assert sorted(e["text"] for e in entries) == ["(Blank)", "North", "West"], entries
+    finally:
+        win.close()
+
+
 if __name__ == "__main__":
     unittest.main()
