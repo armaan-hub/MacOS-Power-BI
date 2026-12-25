@@ -1,4 +1,4 @@
-"""UX16.2: wrong DAX values. Expected answers are cited from /Users/armaan/pbi_scratch/briefs/UX16_pbi_answers.md (section UX16.2, saved Power BI answers) or computed in plain Python."""
+"""UX16.2: wrong DAX values. Expected answers are cited from briefs/UX16_pbi_answers.md (section UX16.2, saved Power BI answers) or computed in plain Python."""
 
 from __future__ import annotations
 
