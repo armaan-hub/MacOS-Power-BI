@@ -5258,6 +5258,8 @@ _DEFAULT_DATE_MONTHS = {name.casefold(): number for number, name in enumerate(_E
 _DEFAULT_DATE_YMD_RE = re.compile(r"([0-9]{4})([-/. ])([0-9]{1,2})\2([0-9]{1,2})", re.ASCII)
 _DEFAULT_DATE_MDY_RE = re.compile(r"([0-9]{1,2})([-/.])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})", re.ASCII)
 _DEFAULT_DATE_YM_RE = re.compile(r"([0-9]{4})-([0-9]{2})", re.ASCII)
+# OI-374: "1,2,3" and "5.5.5" are month, day and a one-digit year (the only year length measured with . or , repeated)
+_DEFAULT_DATE_SHORT_RE = re.compile(r"([0-9]{1,2})([.,])([0-9]{1,2})\2([0-9])", re.ASCII)
 
 
 def date_text_read_before_oi322(text: str, target_type: str) -> bool:
@@ -5296,6 +5298,9 @@ def _default_culture_text_date(text: str, *, date_only: bool = True) -> date:
     match = _DEFAULT_DATE_YM_RE.fullmatch(text)
     if match:
         return _checked_date(int(match[1]), int(match[2]), 1)
+    match = _DEFAULT_DATE_SHORT_RE.fullmatch(text)
+    if match:
+        return _checked_date(2000 + int(match[4]), int(match[1]), int(match[3]))
     if date_only and re.fullmatch(r"[0-9]{4}", text):
         return _checked_date(int(text), 1, 1)
     english = _TEXT_CULTURES["en_US"]
