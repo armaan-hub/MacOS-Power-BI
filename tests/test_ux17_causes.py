@@ -18,13 +18,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_ux14_charts as charts
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QTabBar, QToolButton
 
 from analytics_studio.power_query_values import is_cell_error
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.local_table_dialogs import TransformDataDialog
+from analytics_studio.power_query_m import PowerQueryMEditorDialog, m_compatibility_issues
 from analytics_studio.transformations import apply_transformations, validate_steps
 
 VALUES = [" east - one", "west-two", "plain", "", None, "a-b-c"]
@@ -164,6 +165,38 @@ class PromoteHeadersSpacesTests(unittest.TestCase):
         try:
             ribbon_click(dialog, "Home", "powerQueryCommand_promote_headers")
             self.assertEqual(result(dialog).headers, [" east", "n "], dialog.error_label.text())
+        finally:
+            close_editor(dialog)
+
+    def test_formula_bar_and_advanced_editor_keep_spaces(self):
+        """The step translates to M both ways: shown in the formula bar, editable in the Advanced Editor."""
+        dialog = open_editor(self.ROWS, ["Column1", "Column2"])
+        try:
+            ribbon_click(dialog, "Home", "powerQueryCommand_promote_headers")
+            self.assertIn("Table.PromoteHeaders(", dialog.formula_bar.text(), dialog.error_label.text())
+            self.assertEqual(m_compatibility_issues(dialog._steps), [])
+            seen = {}
+
+            def apply_unchanged():
+                editor = next(
+                    (w for w in QApplication.allWidgets() if isinstance(w, PowerQueryMEditorDialog) and w.isVisible()), None
+                )
+                if editor is None:
+                    QTimer.singleShot(20, apply_unchanged)
+                    return
+                seen["read_only"] = editor.editor.isReadOnly()
+                text = editor.editor.toPlainText()
+                editor.editor.setPlainText(text + "\n// unchanged steps")
+                QTest.mouseClick(editor.done_button, Qt.MouseButton.LeftButton)
+                if editor.isVisible():
+                    seen["refused"] = True
+                    editor.reject()
+
+            QTimer.singleShot(20, apply_unchanged)
+            dialog._open_advanced_editor()
+            self.assertEqual(seen, {"read_only": False})
+            self.assertEqual([step.get("keep_spaces") for step in dialog._steps], [True])
+            self.assertEqual(result(dialog).headers, [" east", "n "])
         finally:
             close_editor(dialog)
 

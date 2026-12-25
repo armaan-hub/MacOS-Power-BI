@@ -1207,6 +1207,7 @@ def _canonical_m_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
             step.setdefault("replacer", "value")
         elif step["op"] == "promote_headers":
             step.setdefault("promote_all_scalars", True)
+            step.pop("keep_spaces", None)  # OI-331: M has no word for it (carry_keep_spaces)
         elif step["op"] == "add_custom_column":
             step["expression"] = _unwrap_text_from(step["expression"])
         elif step["op"] == "filter_rows_advanced" and len(step["clauses"]) == 1:
@@ -1223,6 +1224,17 @@ def _canonical_m_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
             step = simple_filter
         canonical.append(step)
     return canonical
+
+
+def carry_keep_spaces(old_steps: list[dict[str, Any]], new_steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Steps read back from M, with keep_spaces (OI-331) taken from the steps the text was written from.
+
+    Both texts are ``Table.PromoteHeaders``, so the k-th promote step read keeps what the k-th one before it had."""
+    kept = iter([step.get("keep_spaces") for step in old_steps if step.get("op") == "promote_headers"])
+    return [
+        {**step, "keep_spaces": True} if step.get("op") == "promote_headers" and next(kept, None) else step
+        for step in new_steps
+    ]
 
 
 def _probe_canonical_m_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -5570,6 +5582,10 @@ class PowerQueryMEditorDialog(QDialog):
         self._preview_query()
 
     def _parse_current(self) -> tuple[list[str] | None, list[dict[str, Any]]] | None:
+        parsed = self._parse_text()
+        return None if parsed is None else (parsed[0], carry_keep_spaces(self._applied_steps, parsed[1]))
+
+    def _parse_text(self) -> tuple[list[str] | None, list[dict[str, Any]]] | None:
         """Syntax-check the text; show the error with its line and column."""
         if self._read_only_issues is not None:
             return None

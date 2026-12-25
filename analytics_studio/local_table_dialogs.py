@@ -117,6 +117,7 @@ from analytics_studio.power_query_m import (
     parse_m_script,
     replace_step_expression_in_m,
     rewrite_m_append_source_names,
+    carry_keep_spaces,
     carry_metadata_after_edit,
     infer_custom_column_output_type,
     script_only_query,
@@ -15300,11 +15301,7 @@ class TransformDataDialog(QDialog):
                 edited_steps = parsed_prefix[
                     parsed_table_positions[selected_table_index]:
                 ]
-                # OI-331: M has no word for keep_spaces, so a re-read promote step keeps what the step before it had.
-                kept = [step.get("keep_spaces") for step in self._steps[index:] if step["op"] == "promote_headers"]
-                for step, keep in zip((s for s in edited_steps if s["op"] == "promote_headers"), kept):
-                    if keep:
-                        step["keep_spaces"] = True
+                edited_steps = carry_keep_spaces(self._steps[index:], edited_steps)
             next_steps = [
                 *self._steps[:index], *edited_steps, *self._steps[index + 1:]
             ]
