@@ -84,6 +84,14 @@ def _app_data_in_test_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(StudioController, "_effective_app_data_dir", effective_app_data_dir)
 
 
+def pytest_configure(config) -> None:
+    """Name what a test leaves behind (LEAK_CHECK=record|strict; off by default). See tests/leak_check.py."""
+    from tests import leak_check
+
+    if not config.pluginmanager.is_registered(leak_check):
+        config.pluginmanager.register(leak_check, "tests.leak_check")
+
+
 def pytest_sessionfinish(session, exitstatus) -> None:
     _status["code"] = int(exitstatus)
 
