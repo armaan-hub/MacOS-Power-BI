@@ -35,3 +35,39 @@ def test_export_keeps_a_category_with_a_blank_first_value(tmp_path, vtype) -> No
         found = [[r[i] for r in TREE if r[0] == region and r[i] != ""] for i in (1, 2)]
         want[region] = [str(sum(v)) if v else "" for v in found]
     assert got == want, rows
+
+
+# ------------------------------------------------------------------------------------------------ real app, both palettes
+
+from test_ux17_charts import ROWS, _build, _labels_on, _nodes, app  # noqa: E402, F401
+
+
+def _readout(session) -> dict:
+    return next(n["chart_readout"] for n in _nodes(session) if n.get("chart_readout"))
+
+
+def _canvas(session) -> list:
+    return next(n["geometry"] for n in _nodes(session)
+                if (n.get("objectName") or "").startswith("chartCanvas_") and n.get("visible", True))
+
+
+def _width(text: str, px: int = 10) -> int:
+    from PySide6.QtGui import QFont, QFontMetrics
+    from PySide6.QtWidgets import QApplication
+    _width.app = QApplication.instance() or QApplication([])
+    font = QFont("sans-serif")
+    font.setPixelSize(px)
+    return QFontMetrics(font).horizontalAdvance(text)
+
+
+@pytest.mark.parametrize("type_id", ["column", "line", "area", "lineClusteredColumn"])  # waterfall labels step up the bars
+def test_value_labels_fit_side_by_side(app, type_id: str) -> None:
+    """OI-325: labels that would lie on each other are left out, so what is drawn fits across the chart."""
+    session, out = app
+    _build(session, type_id, option="data labels")
+    _labels_on(session)
+    session.driver.shot(out / f"oi325_{type_id}.png")
+    labels = _readout(session).get("value_labels") or []
+    assert labels, "no label at all"
+    rows = 2 if type_id == "lineClusteredColumn" else 1  # a column row and a line row
+    assert sum(_width(t) for t in labels) <= rows * _canvas(session)[2], labels

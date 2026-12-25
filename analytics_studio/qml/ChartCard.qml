@@ -1087,7 +1087,7 @@ Rectangle {
                     if (root.showDataLabels && !segments[j].empty) {
                         ctx.fillStyle = root.dataLabelColor
                         ctx.textBaseline = "bottom"
-                        ctx.fillText(root.noteLabel(root.labelFor(v, segments[j])), x + barW / 2, Math.max(10, top - 3))
+                        root.drawValueLabel(ctx, root.labelFor(v, segments[j]), x + barW / 2, Math.max(10, top - 3))
                         ctx.textBaseline = "top"
                     }
                 }
@@ -1182,7 +1182,7 @@ Rectangle {
                     if (root.showDataLabels) {
                         ctx.fillStyle = root.dataLabelColor
                         ctx.textBaseline = "bottom"
-                        ctx.fillText(root.noteLabel(root.labelFor(v, segment)), xs[i], Math.max(10, y - 5))
+                        root.drawValueLabel(ctx, root.labelFor(v, segment), xs[i], Math.max(10, y - 5))
                         ctx.textBaseline = "top"
                     }
                 }
@@ -1536,6 +1536,30 @@ Rectangle {
     function noteLabel(text) {
         root.lastDrawnValueLabels.push(text)
         return text
+    }
+    // OI-325: the boxes of the value ticks and value labels already on this canvas; a label without room is left out
+    property var labelBoxes: []
+    function claimText(ctx, text, x, y, fontPx) {
+        const w = ctx.measureText(text).width
+        const h = fontPx || 10
+        const left = ctx.textAlign === "center" ? x - w / 2 : ctx.textAlign === "right" ? x - w : x
+        const top = ctx.textBaseline === "bottom" ? y - h : ctx.textBaseline === "top" ? y : y - h / 2
+        const box = { left: left, right: left + w, top: top, bottom: top + h }
+        if (box.left < 0 || (ctx.canvas && box.right > ctx.canvas.width))
+            return false
+        for (let i = 0; i < root.labelBoxes.length; ++i) {
+            const other = root.labelBoxes[i]
+            if (box.left < other.right + 2 && other.left < box.right + 2 && box.top < other.bottom && other.top < box.bottom)
+                return false
+        }
+        root.labelBoxes.push(box)
+        return true
+    }
+    function drawValueLabel(ctx, text, x, y, fontPx) {
+        if (!root.claimText(ctx, text, x, y, fontPx))
+            return false
+        ctx.fillText(root.noteLabel(text), x, y)
+        return true
     }
     // FMT2 clip fix: bar data labels are measured with the paint font; one padding function serves paint and click tests.
     TextMetrics { id: barLabelMetrics; font.family: "sans-serif"; font.pixelSize: 10 }
@@ -2121,7 +2145,7 @@ Rectangle {
                 const cx = slot.start + lay.thick / 2
                 ctx.font = "10px sans-serif"
                 ctx.textAlign = "center"
-                const text = root.noteLabel(root.labelFor(values[i].value, values[i]))
+                const text = root.labelFor(values[i].value, values[i])
                 // CLICK2 fix: a negative bar ending near the plot bottom would overprint the category name, so its
                 // label moves inside the bar end
                 const inside = v < 0 && end + 13 > plotBottom
@@ -2135,9 +2159,9 @@ Rectangle {
                         > root.contrastRatio(root.dataLabelColor, root.seriesColor)
                 const labelColor = white ? "#ffffff" : String(root.dataLabelColor)
                 ctx.fillStyle = labelColor
-                ctx.fillText(text, cx, labelY)
-                root.lastDrawnPlainLabels.push(
-                    { text: text, x: cx, y: labelY, baseline: ctx.textBaseline, color: labelColor })
+                if (root.drawValueLabel(ctx, text, cx, labelY))
+                    root.lastDrawnPlainLabels.push(
+                        { text: text, x: cx, y: labelY, baseline: ctx.textBaseline, color: labelColor })
             }
             if (!horizontal && showLabel[i] && (!plain || root.showXAxis)) {
                 ctx.fillStyle = "#647382"
@@ -2207,7 +2231,7 @@ Rectangle {
                     ctx.font = "10px sans-serif"
                     ctx.textAlign = "center"
                     ctx.textBaseline = "bottom"
-                    ctx.fillText(root.noteLabel(root.labelFor(point.value, point)), point.x, Math.max(10, y - 5))
+                    root.drawValueLabel(ctx, root.labelFor(point.value, point), point.x, Math.max(10, y - 5))
                 }
             }
         }
@@ -2652,6 +2676,7 @@ Rectangle {
                 ctx.clearRect(0, 0, width, height)
                 root.paintCount += 1  // FLAKY1
                 root.lastDrawnValueLabels = []  // FMT2: before every early return below
+                root.labelBoxes = []  // OI-325
                 root.lastPickMarks = []  // UX10.2
                 root.lastShareSegments = []  // SHARE1: before every early return below
                 root.lastDrawnAxisLabels = []  // AXIS2: side labels record what they draw below
@@ -2782,6 +2807,7 @@ Rectangle {
                         const frac = (valueTicks[g] - tickMin) / tickSpan
                         const gy = padTop + plotH - plotH * frac
                         const lbl = root.axisValueLabel(valueTicks[g], valueAxisUnit, valueAxisStep)
+                        root.claimText(ctx, lbl, padLeft - 6, gy)
                         ctx.fillText(lbl, padLeft - 6, gy)
                         root.valueTickTexts = root.valueTickTexts.concat([lbl])
                     }
@@ -3275,7 +3301,8 @@ Rectangle {
                             ctx.font = "9px sans-serif"
                             ctx.textAlign = "left"
                             ctx.textBaseline = "bottom"
-                            ctx.fillText(point.label, point.x + 5, point.y - 4, 68)
+                            if (root.claimText(ctx, point.label, point.x + 5, point.y - 4, 9))
+                                ctx.fillText(point.label, point.x + 5, point.y - 4, 68)
                         }
                     }
                 } else if (root.chartType === "treemap") {
@@ -3636,7 +3663,7 @@ Rectangle {
                                     continue
                                 const labelText = root.labelFor(labelPoint.value, labelPoint.item)
                                 if (root.wholeLabelFits(ctx, labelText, labelPoint.x, columnW, width))
-                                    ctx.fillText(root.noteLabel(labelText), labelPoint.x, labelPoint.y)
+                                    root.drawValueLabel(ctx, labelText, labelPoint.x, labelPoint.y)
                             }
                         }
                     }
@@ -3722,7 +3749,7 @@ Rectangle {
                             ctx.font = "10px sans-serif"
                             ctx.textAlign = "center"
                             ctx.textBaseline = delta >= 0 ? "bottom" : "top"
-                            ctx.fillText(root.noteLabel(root.labelFor(delta, values[i])),
+                            root.drawValueLabel(ctx, root.labelFor(delta, values[i]),
                                 x + barW / 2, delta >= 0 ? Math.max(10, top - 3) : bottom + 3)
                         }
                     }
@@ -3832,8 +3859,7 @@ Rectangle {
                                 const labelText = hundredPercent
                                         ? root.shareLabel(labelValue)  // SHARE1
                                         : root.labelFor(labelValue, (values[i].segments || [])[j])
-                                ctx.fillText(root.noteLabel(labelText),
-                                    labelPoints[i].x, labelPoints[i].y)
+                                root.drawValueLabel(ctx, labelText, labelPoints[i].x, labelPoints[i].y)
                             }
                         }
                     }
@@ -4020,7 +4046,7 @@ Rectangle {
                                     ctx.font = "10px sans-serif"
                                     ctx.textAlign = "center"
                                     ctx.textBaseline = "bottom"
-                                    ctx.fillText(root.noteLabel(root.labelFor(point.value, point)), point.x, Math.max(10, y - 5))
+                                    root.drawValueLabel(ctx, root.labelFor(point.value, point), point.x, Math.max(10, y - 5))
                                 }
                             }
                         }
@@ -4053,7 +4079,7 @@ Rectangle {
                             ctx.font = "10px sans-serif"
                             ctx.textAlign = "center"
                             ctx.textBaseline = "bottom"
-                            ctx.fillText(root.noteLabel(root.labelFor(values[i].value, values[i])), x, Math.max(10, y - 5))
+                            root.drawValueLabel(ctx, root.labelFor(values[i].value, values[i]), x, Math.max(10, y - 5))
                             ctx.fillStyle = hasHighlights ? "#b8c2cc" : color
                         }
                     }
@@ -4177,7 +4203,7 @@ Rectangle {
                             ctx.font = "10px sans-serif"
                             ctx.textAlign = "center"
                             ctx.textBaseline = "bottom"
-                            ctx.fillText(root.noteLabel(root.labelFor(values[i].value, values[i])), points[i].x, Math.max(10, points[i].y - 5))
+                            root.drawValueLabel(ctx, root.labelFor(values[i].value, values[i]), points[i].x, Math.max(10, points[i].y - 5))
                         }
                     }
                     if (root.showXAxis) {
@@ -4229,7 +4255,7 @@ Rectangle {
                                         ctx.fillStyle = root.dataLabelColor
                                         ctx.textAlign = "center"
                                         ctx.textBaseline = "bottom"
-                                        ctx.fillText(root.noteLabel(root.labelFor(segmentValue, segments[j])), segmentX + subBarW / 2,
+                                        root.drawValueLabel(ctx, root.labelFor(segmentValue, segments[j]), segmentX + subBarW / 2,
                                             Math.max(10, segmentTop - 3))
                                     }
                                 }
@@ -4269,7 +4295,7 @@ Rectangle {
                             ctx.fillStyle = root.dataLabelColor
                             ctx.textAlign = "center"
                             ctx.textBaseline = "bottom"
-                            ctx.fillText(root.noteLabel(root.labelFor(values[i].value, values[i])), x + barW / 2, Math.max(10, Math.min(barBaseY, barBaseY - barH) - 3))
+                            root.drawValueLabel(ctx, root.labelFor(values[i].value, values[i]), x + barW / 2, Math.max(10, Math.min(barBaseY, barBaseY - barH) - 3))
                         }
                     }
                     chart.barRects = barRects
@@ -4309,6 +4335,7 @@ Rectangle {
                             for (let g = 0; g < secondary.ticks.length; ++g) {
                                 const gy = lineY(secondary.ticks[g])
                                 const lbl = root.axisValueLabel(secondary.ticks[g], secUnit, secStep)
+                                root.claimText(ctx, lbl, padLeft + plotW + 6, gy)
                                 ctx.fillText(lbl, padLeft + plotW + 6, gy)
                                 drawnTicks.push({ text: lbl, value: secondary.ticks[g], y: gy })
                             }
@@ -4343,7 +4370,7 @@ Rectangle {
                                 ctx.font = "10px sans-serif"
                                 ctx.textAlign = "center"
                                 ctx.textBaseline = "bottom"
-                                ctx.fillText(root.noteLabel(root.labelFor(point.value, point)), point.x, Math.max(10, y - 5))
+                                root.drawValueLabel(ctx, root.labelFor(point.value, point), point.x, Math.max(10, y - 5))
                             }
                         }
                         root.lastComboLinePoints = drawnPoints
