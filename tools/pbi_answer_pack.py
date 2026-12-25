@@ -489,6 +489,9 @@ in
     "OI-379": _ui("sales.csv", [_load("sales.csv"), 'Add a funnel with a category and two Values, then add a second category field; More options > Export data.'],
                   'The exported file: which columns it has.',
                   'export of a value the chart does not draw; OPEN_ITEMS OI-379.'),
+    "OI-392": _ui("sales.csv", [PQ.format("sales.csv"), "Enter a text column with one blank cell, then Data Type > Time on it."],
+                  "Screenshot: what the blank cell shows after the change.",
+                  "Change Type to Time on blank text; OPEN_ITEMS OI-392; briefs/UX17_5_compare.md."),
 }
 
 

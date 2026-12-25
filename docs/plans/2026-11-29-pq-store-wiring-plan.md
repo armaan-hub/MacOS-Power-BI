@@ -1757,3 +1757,7 @@ FIXED 8, OPEN 48 -> 46 after sync with track B at c6edee4e; OI-330 taken out (st
 
 ## 13.326b UX18.B3 DAX engine and large-table rows (2026-12-25, track B)
 Fixed OI-316, OI-264, OI-320, OI-323; OI-031 open (60 new Power BI answers saved, no derived rule); new OI-390. Task check: fast + full replay. OPEN 46 -> 43.
+
+## 13.326 UX17.5 sweeps and hunt slices (2026-12-25, iteration 631)
+All sweeps and both hunts run on UX17 code; hunt slice tests merged; CRASH 0; OI-391 and OI-392 opened.
+Compare and review: briefs/UX17_5_compare.md, briefs/UX17_5_review.log.
