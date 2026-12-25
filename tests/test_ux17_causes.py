@@ -249,5 +249,31 @@ def test_export_keeps_every_value_column(tmp_path, vtype, second):
         assert got[region] == want, rows
 
 
+BLANKS = [("North", 10), ("", 5), ("", 1), ("West", 7)]
+
+
+@pytest.mark.parametrize("vtype,wells", [
+    ("table", [("Fields", "Region"), ("Fields", "A")]), ("matrix", [("Rows", "Region"), ("Values", "A")]),
+])
+def test_a_click_on_the_blank_row_cross_filters(tmp_path, vtype, wells):
+    """OI-342: the blank-category row filters the other visuals, as every other row does."""
+    controller = charts._from_csv(tmp_path, "Region,A", BLANKS, "gaps")
+    charts._add(controller, vtype, "v", 40, 40, 500, 400, *wells)
+    charts._add(controller, "card", "k", 640, 40, 250, 150, ("Fields", "A"))
+    win = charts._Win(controller)
+    try:
+        win.settle(1.2)
+        rows = controller.visualTableData("v")["rows"] if vtype == "table" else controller.visualMatrixData("v")["rows"]
+        index = next(i for i, row in enumerate(rows) if row["values"][0] == "")
+        row = win.find(f"tableRow_v_{index}")
+        assert row is not None, "the blank row is not on screen"
+        win.tap(row, 30, row.height() / 2)
+        assert controller.selectedCrossFiltersForVisual("v") == [""], (index, controller.selectedCrossFiltersForVisual("v"))
+        win.settle(0.4)
+        assert charts._value(controller, "k") == str(sum(a for region, a in BLANKS if region == ""))
+    finally:
+        win.close()
+
+
 if __name__ == "__main__":
     unittest.main()

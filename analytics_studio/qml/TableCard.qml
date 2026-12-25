@@ -324,12 +324,12 @@ Rectangle {
                             onClicked: function(mouse) {
                                 if (!root.requestSelection(mouse.modifiers))
                                     return
-                                if (root.filterOnCategory && String(tableRow.rowData.category || "")) {
+                                if (root.filterOnCategory && (String(tableRow.rowData.category || "") || tableRow.rowData.blank === true)) {
                                     if (mouse.button === Qt.RightButton) {  // UX7.7
                                         const scene = mapToItem(null, mouse.x, mouse.y)
-                                        root.contextRequested(String(tableRow.rowData.category), scene.x, scene.y)
+                                        root.contextRequested(String(tableRow.rowData.category || ""), scene.x, scene.y)
                                     } else {
-                                        root.categoryRequested(String(tableRow.rowData.category))
+                                        root.categoryRequested(String(tableRow.rowData.category || ""))
                                     }
                                 }
                             }
