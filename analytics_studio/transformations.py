@@ -5182,8 +5182,9 @@ def _default_culture_text_date(text: str, *, date_only: bool = True) -> date:
         return _checked_date(int(match[1]), int(match[3]), int(match[4]))
     match = _DEFAULT_DATE_MDY_RE.fullmatch(text)
     if match:
-        # "26" is measured only without a culture argument ("05/01/26"), so it is not in the cultures' table.
-        year = 2026 if match[4] == "26" else _text_year(match[4], text)
+        if len(match[4]) == 2 and match[4] != "26":  # without a culture argument only "26" is measured
+            raise ValueError
+        year = 2026 if match[4] == "26" else int(match[4])
         return _checked_date(year, int(match[1]), int(match[3]))
     match = _DEFAULT_DATE_YM_RE.fullmatch(text)
     if match:
@@ -5199,7 +5200,7 @@ def _default_culture_text_date(text: str, *, date_only: bool = True) -> date:
         month = dict(english.month_words).get((match[1] or match[4]).casefold())
         if month is not None:
             return _checked_date(date.today().year, month, int(match[2] or match[3]))
-    if re.search(r"[A-Za-z]", text):  # month names, with or without a weekday
+    if re.search(r"[A-Za-z]", text) and re.search(r"[0-9]{4}", text):  # month names, with or without a weekday
         return _text_date_parts(text, english, text, timed=False, year_only=date_only)
     raise ValueError
 

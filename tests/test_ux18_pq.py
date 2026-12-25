@@ -53,7 +53,7 @@ def test_oi322_year_alone_is_a_date_but_not_a_date_time():
 
 
 @pytest.mark.parametrize("type_name", ["date", "datetime"])
-@pytest.mark.parametrize("value", [2026, "sept 5 2026", "31-12-2024", "13/01/26", "05/01/27", "2026-005", "45296"])
+@pytest.mark.parametrize("value", [2026, "sept 5 2026", "31-12-2024", "13/01/26", "05/01/27", "1/1/50", "5-Jan-24", "2026-005", "45296"])
 def test_oi322_what_stays_an_error(type_name, value):
     # a number is no text date; a two-digit year that was never measured (27) is not guessed
     assert isinstance(_convert(value, type_name), PowerQueryCellError)

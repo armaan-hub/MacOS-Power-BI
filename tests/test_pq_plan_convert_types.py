@@ -248,7 +248,7 @@ def test_a_cell_outside_the_safe_form_that_the_engine_converts_is_an_unusual_for
 @pytest.mark.parametrize("type_name,bad", [
     ("date", ["x", "2026-02-30", "0000-01-01", "2026-13-01", "31/12/2026", "2026-01-05 25:00", "N/A", "5",
               "2026-01-05t10:00:00"]),
-    ("datetime", ["x", "2026-02-30 10:00", "2026-01-05 10:60", "2026-1-5", "TRUE", "-"]),
+    ("datetime", ["x", "2026-02-30 10:00", "2026-01-05 10:60", "sept 5 2026", "TRUE", "-"]),
     ("whole_number", ["9223372036854775808", "-9223372036854775809", "1 2", "1.000,50", "NaN", "Infinity", "--5", "+"]),
     ("decimal_number", ["1.000,50", "1.2.3", "NaN", "Infinity", "12abc", "--1", "1e", "$5", ".", "+"]),
     ("boolean", ["yes", "1", "0", "T", "tru", "truee", "no", "TRUE1", "N/A"]),
