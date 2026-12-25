@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ for extra in (ROOT, ROOT / "tools", ROOT / "tests"):
     if str(extra) not in sys.path:
         sys.path.insert(0, str(extra))
 
+import chart_option_hunt as hunt  # noqa: E402
 import test_ux14_charts as charts  # noqa: E402
 
 # OI-380: South has a blank first value (A) and B = 5, so no treemap tile is drawn for it
@@ -109,3 +111,34 @@ def test_small_panels_can_be_told_apart(app, type_id: str) -> None:
     assert key.startswith("1 Cat0") and "2 Cat0" in key, key  # the snapshot cuts a text at 60 characters
     marks = [n for n in nodes if (n.get("objectName") or "").startswith("smallMultipleMark_") and n.get("visible", True)]
     assert marks and {str(n["text"]) for n in marks} <= {str(i) for i in range(1, 9)}
+
+
+@pytest.fixture(scope="module", params=["light", "dark"])
+def dated(request, tmp_path_factory):
+    data = tmp_path_factory.mktemp(f"ux18_dates_{request.param}")
+    with (data / "dates.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["Date", "Value1", "Value2"])
+        writer.writerows([f"{2025 + n % 2}-{n % 12 + 1:02d}-{n % 27 + 1:02d}", 100 + n, 7 + n] for n in range(48))
+    out = Path(os.environ.get("UX17_SHOTS") or tempfile.mkdtemp(prefix="ux18_dates_")) / request.param
+    out.mkdir(parents=True, exist_ok=True)
+    session = hunt.ChartHunt(data, out, request.param, shots_only=True)
+    session.start_session("dates.csv")
+    yield session, out
+    session.stop_session()
+
+
+@pytest.mark.parametrize("type_id", ["lineStackedColumn", "lineClusteredColumn"])
+def test_title_stays_clear_of_the_drill_buttons(dated, type_id: str) -> None:
+    """OI-349: with a date on the X axis the header (drill buttons) does not lie on the title text."""
+    session, out = dated
+    column = "Column_Y_axis"
+    _drop(session, type_id, ("Date", "X_axis"), ("Value1", column))
+    session.driver.shot(out / f"oi349_{type_id}.png")
+    nodes = _nodes(session)
+    header = next(n["geometry"] for n in nodes if n.get("objectName") == "visualHeader" and n.get("visible", True))
+    title = next(n for n in nodes if n.get("objectName") == "chartTitleText" and n.get("visible", True))
+    x, y, w, h = title["geometry"]
+    hx, hy, hw, hh = header
+    assert x + w <= hx or y >= hy + hh, (title["geometry"], header)
+    assert "\u2026" not in str(title["text"]) and not title.get("truncated"), title

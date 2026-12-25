@@ -3031,6 +3031,8 @@ ApplicationWindow {
                                                 ChartCard {
                                                     id: reportChartCard
                                                     objectName: "chartCard_" + String(modelData.title)
+                                                    headerInset: visualHeaderBar.visible && visualHeaderBar.target && String(visualHeaderBar.target.id) === String(modelData.id)
+                                                                 ? visualHeaderBar.width * visualHeaderBar.scale + 6 : 0
                                                     visible: modelData.type !== "button" && modelData.type !== "navigator" && modelData.type !== "text_box" && modelData.type !== "image" && modelData.type !== "table" && modelData.type !== "matrix" && modelData.type !== "card" && modelData.type !== "multiRowCard" && String(modelData.type).indexOf("shape:") !== 0 && modelData.type !== "shape"
                                                     anchors.fill: parent
                                                     title: String(modelData.title)

@@ -2482,6 +2482,10 @@ Rectangle {
     activeFocusOnTab: true
 
     property int contentMargin: 14  // UX9.2 B5: the Report page tooltip popup draws its charts with a smaller margin
+    // OI-349: how far the visual header (Focus mode, More options, drill buttons) reaches in from the card's right edge
+    property real headerInset: 0
+    readonly property bool titleCovered: headerInset > 0 && showTitle
+            && contentMargin + chartTitleText.implicitWidth > width - headerInset
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: root.contentMargin
@@ -2493,6 +2497,7 @@ Rectangle {
             visible: root.showTitle
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? implicitHeight : 0
+            Layout.rightMargin: root.titleCovered ? Math.max(0, root.headerInset - root.contentMargin) : 0
             Text {
                 id: chartTitleText
                 objectName: "chartTitleText"
@@ -2504,8 +2509,11 @@ Rectangle {
                 font.weight: Font.DemiBold
                 horizontalAlignment: root.titleAlign === "center" ? Text.AlignHCenter : (root.titleAlign === "right" ? Text.AlignRight : Text.AlignLeft)
                 elide: Text.ElideRight
+                wrapMode: root.titleCovered ? Text.WordWrap : Text.NoWrap
+                maximumLineCount: root.titleCovered ? 2 : 1
             }
             Text {
+                visible: !root.titleCovered
                 text: root.selected ? "Selected" : ""
                 color: "#33536b"
                 font.pixelSize: 10
