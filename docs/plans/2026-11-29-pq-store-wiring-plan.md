@@ -1742,3 +1742,7 @@ Driven 285 of 435; tools/chart_option_hunt.py merged; OI-339 to OI-341 fixed, OI
 ## 13.324 UX17.3 wrong DAX values and large-table engine, not merged (2026-12-25, iteration 629)
 OI-323 and OI-320 are on branch ux17-3-dax (review PASS, replay 0 DIFF / 0 CRASH; task check incomplete at the 3 h stop); OI-316 / OI-264 reverted.
 OPEN 43 -> 46 (OI-360, 361, 362 opened); FIXED 0; new ALLSELECTED battery not answered (VM suspended).
+
+## 13.324b UX18.1 Power BI answers for Power Query (2026-12-25, track B)
+
+148 commands: 133 same, 3 differ, 12 not asked. Fixed OI-327, OI-370; OI-322 partly. OPEN 51 after sync with track A at 8f26ff80; task check: fast + sample.
