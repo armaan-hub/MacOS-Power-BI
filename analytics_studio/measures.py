@@ -11111,6 +11111,9 @@ def _evaluate_measures_once(
     iterated_key_unfiltered = False  # Task 245: second reading of a column that iterates VALUES(group-by column) (see summarize_group_value)
     eff_group_meta: dict[str, dict[str, Any]] = {}  # Task 244: table -> the group of a SUMMARIZE column over that table as a set of whole rows (see summarize_group_value)
     eff_touched: frozenset[tuple[str, str]] = frozenset()  # (table, column) a CALCULATE modifier has cleared or filtered
+    eff_derived_meta: dict[str, dict[str, Any]] = {}  # OI-031: as eff_group_meta for SUMMARIZE over a table value of one loaded table; only ALLSELECTED reads it
+    eff_log: tuple[tuple[str, str, tuple[str, ...], Any], ...] = ()  # OI-031: in order, what CALCULATE sets / keeps / clears: (table, kind, columns, rows)
+    eff_loops: tuple[dict[str, Any], ...] = ()  # OI-031: the open iterators, outermost first: {"context", "rows", "row", "install"}
     eff_sc_args: dict[str, dict[str, tuple[Any, Any]]] = {}  # SUMMARIZECOLUMNS TREATAS filter arguments: table -> casefolded column -> (filter object it set, outer filter it replaced)
     eff_blocked = False
     eff_rank_table = False  # evaluating the table argument of RANKX: ALLSELECTED(col) still sees a SUMMARIZE key on its own column
@@ -11329,6 +11332,12 @@ def _evaluate_measures_once(
         replace. Filters on other columns and the context transition do not count. None when the filter context cannot say."""
         table_id = source_context["id"]
         wanted = {column.casefold() for column in columns}
+        held = eff_group_meta.get(table_id) or eff_derived_meta.get(table_id)
+        if held is not None:  # OI-031: the group of a SUMMARIZE column over one table is rebuilt (rule A2)
+            filters = allselected_group_filters(held, wanted, True)
+            if filters is not None:
+                visible = rows_of_filters(source_context, filters)
+                return [row for position, row in enumerate(source_context["rows"]) if position in visible]
         group_columns = {  # Task 244: the columns the group of a SUMMARIZE column over this table (a set of whole rows) still filters
             column.casefold() for shape in _context_shapes(evaluation_contexts_by_id.get(table_id, {})) if shape.get("group_whole") for column in shape["active"]
         } if table_id in eff_group_meta else frozenset()
@@ -11346,13 +11355,6 @@ def _evaluate_measures_once(
                     cleared.discard(folded)  # a key outside them narrows the answer to its group
         if table_id in eff_group_meta and "filter_table_rows" in evaluation_contexts_by_id[table_id]:
             raise MeasureError("ALLSELECTED of columns inside a column added by SUMMARIZE beside a table filter on the same table is not modelled by the local engine.")  # Task 244
-        if group_columns and eff_group_meta[table_id]["key_count"] >= 2 and any(held_table == table_id for held_table, _column in eff_touched):
-            raise MeasureError("ALLSELECTED of columns inside a column added by SUMMARIZE after a filter on another group-by column of the same table is not modelled by the local engine.")  # Task 244
-        if group_columns and any(
-            str(column).casefold() in eff_group_keys.get(table_id, {}) and str(column).casefold() not in wanted
-            for column in evaluation_contexts_by_id[table_id].get("filter_column_extra", {})
-        ):
-            raise MeasureError("ALLSELECTED of columns inside a column added by SUMMARIZE beside a KEEPFILTERS filter on a group-by column is not modelled by the local engine.")  # Task 244
         for folded in group_columns:  # Task 244: the rest of the group's whole rows is not seen by ALLSELECTED, whatever column it asks for
             if folded not in eff_group_keys.get(table_id, {}):
                 cleared.add(folded)
@@ -11423,14 +11425,8 @@ def _evaluate_measures_once(
                 if layer.table == table_id and wanted & {column.casefold() for column in layer.columns}
             ]
             keep_layers: Any = None
-            touched_here = {column for held_table, column in eff_touched if held_table == table_id}
-            if layer_sets and not touched_here:
+            if layer_sets and not any(held_table == table_id for held_table, _column in eff_touched):
                 keep_layers = set.intersection(*(set(layer_rows) for layer_rows in layer_sets))
-            elif layer_sets and not touched_here & wanted:  # a CALCULATE inside the column filtered other columns than those ALLSELECTED asks for: the outer filters on the untouched ones stay, over a plain input table
-                outer_all = [outer_rows for outer_rows in group_meta["outer"].values() if outer_rows is not None]
-                outer_kept = [outer_rows for column, outer_rows in group_meta["outer"].items() if outer_rows is not None and column not in touched_here and column not in wanted]
-                if outer_all and outer_kept and set.intersection(*(set(layer_rows) for layer_rows in layer_sets)) == set.intersection(*(set(outer_rows) for outer_rows in outer_all)):
-                    keep_layers = set.intersection(*(set(outer_rows) for outer_rows in outer_kept))
             if keep_layers is not None:
                 visible_layers = {id(row) for row in rows}
                 rows = [row for position, row in enumerate(full) if position in keep_layers and id(row) in visible_layers]
@@ -12177,8 +12173,12 @@ def _evaluate_measures_once(
 
         shadow="install": an iterator over a table value filters ALLSELECTED to that table's rows for the loop;
         shadow="clear": CONCATENATEX only removes the outer filters on the columns it iterates."""
-        nonlocal selected_iteration_depth
+        nonlocal selected_iteration_depth, eff_loops
         saved_state = push_shadow(context, rows, shadow)
+        saved_loops = eff_loops
+        loop: dict[str, Any] = {"context": context, "rows": rows, "row": None, "install": shadow == "install"}
+        if shadow and not context.get("boolean_filter") and not context.get("no_shadow"):
+            eff_loops = (*eff_loops, loop)
         if shadow == "install":
             install_states.append((context.get("id"), saved_state))  # Task 143: the filter state outside this iterator
         selected = bool(context.get("selected_columns"))
@@ -12188,6 +12188,7 @@ def _evaluate_measures_once(
                 if cancel_check is not None and (row_index & 0x3FF == 0) and cancel_check():
                     raise MeasureEvaluationCancelled("Evaluation cancelled.")
                 frame = (context, row, row_index)
+                loop["row"] = row
                 row_stack.append(frame)
                 try:
                     yield frame
@@ -12195,6 +12196,7 @@ def _evaluate_measures_once(
                     row_stack.pop()
         finally:
             selected_iteration_depth -= selected
+            eff_loops = saved_loops
             if shadow == "install":
                 install_states.pop()
             pop_shadow(saved_state)
@@ -12772,6 +12774,31 @@ def _evaluate_measures_once(
             found.setdefault(base_context["id"], (base_context, {}))[1][link[1]] = allowed
         return found or None
 
+    def derived_group_meta(context: dict[str, Any], group_columns: list[str], group_row: dict[str, Any]) -> dict[str, Any] | None:
+        """OI-031: the group of a SUMMARIZE over a table value whose columns come from one loaded table without relationships, as allselected_group_filters reads it."""
+        lineage = context.get("lineage") or {}
+        tables = {link[0]["id"] for link in lineage.values()}
+        if relationship_definitions or len(tables) != 1 or any(column not in lineage for column in group_columns):
+            return None
+        table_id = next(iter(tables))
+        if table_id in eff_group_meta or table_id in eff_derived_meta:
+            return None
+        source = contexts_by_id[table_id]
+        keys = {
+            lineage[column][1].casefold(): frozenset(
+                index for index, row in enumerate(source["rows"])
+                if row_key([typed_cell(source, lineage[column][1], row.get(lineage[column][1]))]) == row_key([group_row[column]])
+            )
+            for column in group_columns
+        }
+        outer_state = evaluation_contexts_by_id.get(table_id, {})
+        return {
+            "source": source, "keys": keys,
+            "outer": {header.casefold(): current_filter(table_id, header.casefold()) for header in source["headers"]},
+            "outer_plain": not (_context_shapes(outer_state) or "filter_table_rows" in outer_state or eff_sc_args),
+            "layers": eff_layers, "transition": dict(eff_transition), "log_base": len(eff_log), "loop_base": len(eff_loops),
+        }
+
     def summarize_group_value(
         expression: tuple[Any, ...], group_context: dict[str, Any], group_row: dict[str, Any], source: dict[str, Any], members: list[int],
         key_columns: dict[str, str], unknown_tables: frozenset[str] = frozenset(),
@@ -12857,6 +12884,7 @@ def _evaluate_measures_once(
                 "outer": {header.casefold(): current_filter(source["id"], header.casefold()) for header in headers},  # the filters outside the group, which ALLSELECTED sees again
                 "outer_plain": not (_context_shapes(outer_state) or "filter_table_rows" in outer_state or eff_sc_args),
                 "layers": eff_layers, "suppressed": dict(eff_suppressed), "transition": dict(eff_transition),  # the shadow of SUMMARIZE's input table, which ALLSELECTED puts back
+                "log_base": len(eff_log), "loop_base": len(eff_loops),  # OI-031: what is set and iterated inside the added column starts here
             }
 
             own_columns = own
@@ -13496,13 +13524,20 @@ def _evaluate_measures_once(
                                 if context.get("summarize_groups") is not None and context.get("lineage") and not has_rollup and _table_valued_allselected(expression):
                                     raise MeasureError("ALLSELECTED read as a table inside a column added by SUMMARIZE over a table value is not modelled by the local engine.")  # Task 245 (measured wrong on Power BI)
                                 extra_filters = derived_group_extra_filters(context, group_columns, group_row, typed_rows) if (context.get("summarize_groups") is not None and not has_rollup and _allselected_columns_outside(expression, context["headers"])) else None
-                                if extra_filters:
-                                    merged_filters = transition_filters(row_ctx, group_row)
-                                    for extra_id, (extra_context, extra_columns) in extra_filters.items():
-                                        merged_filters.setdefault(extra_id, (extra_context, {}))[1].update(extra_columns)
-                                    row[name] = with_column_filters(merged_filters, lambda: evaluate(expression), "keys")
-                                else:
-                                    row[name] = evaluate_with_context_transition(expression, row_ctx, group_row, keys=True)
+                                derived_meta = None if has_rollup or related_groups else derived_group_meta(context, group_columns, group_row)
+                                if derived_meta is not None:
+                                    eff_derived_meta[derived_meta["source"]["id"]] = derived_meta
+                                try:
+                                    if extra_filters:
+                                        merged_filters = transition_filters(row_ctx, group_row)
+                                        for extra_id, (extra_context, extra_columns) in extra_filters.items():
+                                            merged_filters.setdefault(extra_id, (extra_context, {}))[1].update(extra_columns)
+                                        row[name] = with_column_filters(merged_filters, lambda: evaluate(expression), "keys")
+                                    else:
+                                        row[name] = evaluate_with_context_transition(expression, row_ctx, group_row, keys=True)
+                                finally:
+                                    if derived_meta is not None:
+                                        del eff_derived_meta[derived_meta["source"]["id"]]
                     finally:
                         active_subtotal_stack.pop()
                     out_rows.append(row)
@@ -18511,7 +18546,7 @@ def _evaluate_measures_once(
         """shapes_ok: the filters sit beside an ALLSELECTED modifier, which no other path evaluates, so a context that holds
         sets of whole rows (a FILTER table, TREATAS) is handled here: a replacing filter drops its column from them."""
         nonlocal rows_by_table_id, context_sequence, current_context
-        nonlocal evaluation_contexts_by_id, evaluation_filter_ids, eff_layers, eff_touched
+        nonlocal evaluation_contexts_by_id, evaluation_filter_ids, eff_layers, eff_touched, eff_log
         filters_by_column: dict[
             tuple[str, str], list[tuple[frozenset[int], bool, bool]]
         ] = {}
@@ -18519,6 +18554,7 @@ def _evaluate_measures_once(
             tuple[str, str], tuple[dict[str, Any], str]
         ] = {}
         explicit_here: list[tuple[str, str, bool, Any, dict[str, Any], bool]] = []
+        logged: list[tuple[str, str, tuple[str, ...], Any]] = []  # OI-031: eff_log entries of this call, the filter alone (before KEEPFILTERS intersects it)
         for key, (target_context, target_column, allowed_rows) in (extra_date_filters or {}).items():
             filters_by_column.setdefault(key, []).append((allowed_rows, False, False))
             targets_by_key[key] = (target_context, target_column)
@@ -18662,6 +18698,7 @@ def _evaluate_measures_once(
                 updated.pop("filter_table_rows", None)
             column_filters[actual_column] = new_rows
             explicit_here.append((table_id, actual_column, keep, new_rows, target_context, new_blank_allowed))
+            logged.append((table_id, "keep" if keep else "set", (actual_column,), frozenset(pure_rows)))
 
             blank_column_filters = dict(
                 updated.get("filter_column_blank_allowed", {})
@@ -18713,8 +18750,9 @@ def _evaluate_measures_once(
         evaluation_contexts_by_id = updated_by_id
         evaluation_filter_ids = updated_filter_roots
         rows_by_table_id = filtered_rows_by_id
-        saved_layers, saved_touched = eff_layers, eff_touched
+        saved_layers, saved_touched, saved_log = eff_layers, eff_touched, eff_log
         eff_touched = eff_touched | {(table_id, column.casefold()) for table_id, column, _keep, _rows, _ctx, _blank in explicit_here}
+        eff_log = (*eff_log, *logged)
         for table_id, column, keep, rows_allowed, filter_context, blank_selected in explicit_here:  # an explicit filter replaces the shadow on its column
             if not keep:
                 eff_layers = project_layers(eff_layers, table_id, [column])
@@ -18725,7 +18763,7 @@ def _evaluate_measures_once(
         try:
             return evaluate(expression)
         finally:
-            eff_layers, eff_touched = saved_layers, saved_touched
+            eff_layers, eff_touched, eff_log = saved_layers, saved_touched, saved_log
             rows_by_table_id = previous_rows
             current_context = previous_context
             evaluation_contexts_by_id = previous_contexts
@@ -19266,163 +19304,147 @@ def _evaluate_measures_once(
             target["filter_context_complete"] = False
             updated_filter_roots.add(one_id)
 
-    def group_state_plain(meta: dict[str, Any]) -> bool:
-        """Task 244: the table holds only the group SUMMARIZE made (and the filters set on it since), no iterator beside it, no table filter, no KEEPFILTERS."""
-        table_id = meta["source"]["id"]
-        state = evaluation_contexts_by_id[table_id]
-        return not (
-            not meta["outer_plain"] or len(eff_layers) > len(meta["layers"]) or any(layer.table != table_id for layer in eff_layers if layer not in meta["layers"])
-            or eff_suppressed != meta["suppressed"] or eff_transition != meta["transition"]
-            or "filter_table_rows" in state or any(not shape.get("group_whole") for shape in _context_shapes(state)) or state.get("filter_column_extra")
-        )
+    def rows_of_filters(source: dict[str, Any], filters: list[tuple[tuple[str, ...], frozenset[int]]]) -> set[int]:
+        """The rows of a loaded table that pass every one of these filters."""
+        visible = set(range(len(source["rows"])))
+        for _columns, rows in filters:
+            visible &= rows
+        return visible
 
-    def group_allselected_state(meta: dict[str, Any], wanted: Any, keep_wanted_keys: bool = False) -> tuple[Any, dict[str, Any], list[str], dict[str, Any]]:
-        """Task 244 (measured): what ALLSELECTED(X) sees inside a column added by SUMMARIZE over one table: the rows of that table (in the filters outside the group) that agree
-        with the group on the group-by columns that are not in X, narrowed by the rows SUMMARIZE iterates and by what a CALCULATE around has filtered since.
-        Returns (those rows, the filters set on the table since, the columns cleared since, the group-by columns kept)."""
+    def drop_filter_columns(
+        source: dict[str, Any], filters: list[tuple[tuple[str, ...], frozenset[int]]], dropped: set[str],
+    ) -> list[tuple[tuple[str, ...], frozenset[int]]]:
+        """Remove columns (casefolded) from filters; what is left of a filter keeps constraining by its rows' values there."""
+        left = []
+        for columns, rows in filters:
+            kept = tuple(column for column in columns if column.casefold() not in dropped)
+            if len(kept) == len(columns):
+                left.append((columns, rows))
+            elif kept:
+                left.append((kept, shape_projection_rows(source, rows, kept)))
+        return left
+
+    def allselected_group_filters(meta: dict[str, Any], wanted: Any, as_table: bool) -> list[tuple[tuple[str, ...], frozenset[int]]] | None:
+        """OI-031 (briefs/UX18_OI031_design.md, rules A1 and A2): the filters ALLSELECTED(X) gives inside a column added by SUMMARIZE over one table, built again from
+        the filters outside SUMMARIZE, the group keys X does not name, the iterators inside the column and (A1) what CALCULATE set or cleared inside it, in order.
+        Returns (columns, rows) filters, or None where the rule is not measured (the older code then answers)."""
         source = meta["source"]
         table_id = source["id"]
         headers = tuple(source["headers"])
-        if not group_state_plain(meta):
-            raise MeasureError("ALLSELECTED inside a column added by SUMMARIZE after a filter of another kind on the same table is not modelled by the local engine.")
-        explicit = {column for held_table, column in eff_touched if held_table == table_id}
-        explicit_rows = {column: current_filter(table_id, column) for column in explicit}
-        cleared_here = [header for header in headers if header.casefold() in explicit and explicit_rows[header.casefold()] is None]
-        explicit_rows = {column: rows for column, rows in explicit_rows.items() if rows is not None and rows is not meta["objects"]}
-        kept_keys = {folded: rows for folded, rows in meta["keys"].items() if wanted is not None and (keep_wanted_keys or folded not in wanted)}
-        held_rows = [*kept_keys.values()]
-        layer_rows = []
-        for layer in meta["layers"]:  # the rows SUMMARIZE iterates (its input table) are put back whole when ALLSELECTED touches their columns; the outer filters its input already carries (not those of an ALL(table) input)
-            if layer.table == table_id and (wanted is None or wanted & {column.casefold() for column in layer.columns}):
-                layer_rows.append(frozenset(
-                    index for index, base_row in enumerate(source["rows"])
-                    if row_key(typed_cell(source, column, base_row.get(column)) for column in layer.columns) in layer.tuples
-                ))
-        outer_held = [rows for rows in meta["outer"].values() if rows is not None]
-        if (explicit_rows or cleared_here) and layer_rows and outer_held and any(
-            not all(index in rows for index in layer) for layer in layer_rows for rows in outer_held
-        ):
-            raise MeasureError("ALLSELECTED inside a column added by SUMMARIZE after a filter on the same table, over a table that ignores the filters outside, is not modelled by the local engine.")  # Task 244
-        held_rows += layer_rows if layer_rows else outer_held
-        allowed: Any = None
-        for rows in held_rows:
-            allowed = rows if allowed is None else meet_rows(allowed, rows)
-        if allowed is None:
-            allowed = frozenset(range(len(source["rows"])))
-        return allowed, explicit_rows, cleared_here, kept_keys
+        if (not meta["outer_plain"] or eff_sc_args or eff_rank_table or meta["loop_base"] or any(meta["transition"].values())
+                or len(meta["layers"]) != 1 or meta["layers"][0].table != table_id):
+            return None
+        named = {header.casefold() for header in headers} if wanted is None else set(wanted)
+        log = [entry[1:] for entry in eff_log[meta["log_base"]:] if entry[0] == table_id]
+        if as_table and log and named >= {header.casefold() for header in headers}:
+            return None  # ALLSELECTED(Facts) as a table after a filter inside the column: not covered by the rule
 
-    def allselected_in_group(expression: tuple[Any, ...], dropped: dict[str, frozenset[str] | None], meta: dict[str, Any]) -> Any:
-        """Task 244 (measured): CALCULATE(e, ALLSELECTED(X)) inside a column added by SUMMARIZE over one table puts the group back as the rows group_allselected_state names;
-        the filters a CALCULATE around set on the table are applied again on it (they replace its columns like a filter beside ALLSELECTED does)."""
-        nonlocal eff_touched
-        source = meta["source"]
-        table_id = source["id"]
-        headers = tuple(source["headers"])
-        wanted = dropped[table_id]
-        allowed, explicit_rows, cleared_here, kept_keys = group_allselected_state(meta, wanted)
-        new_meta = {**meta, "keys": kept_keys, "objects": allowed}
-        entry = (source, {header: allowed for header in headers}, [{"columns": headers, "rows": allowed, "active": headers, "dirty": False, "whole_row": True, "group_whole": True}], {}, {}, frozenset(kept_keys), True)
-        held_meta = eff_group_meta[table_id]
-        eff_group_meta[table_id] = new_meta
-        saved_touched = eff_touched
-        eff_touched = eff_touched | {(table_id, header.casefold()) for header in headers if wanted is None or header.casefold() in wanted}
-        header_by_key = {header.casefold(): header for header in headers}
+        def key_of(context: dict[str, Any], row: dict[str, Any], names: Iterable[str]) -> tuple[Any, ...]:
+            return row_key(typed_cell(context, name, row.get(name)) for name in names)
 
-        def with_explicit_filters() -> Any:
-            def filtered() -> Any:
-                if not explicit_rows:
-                    return evaluate(expression)
-                return with_column_filters(
-                    {table_id: (source, {header_by_key[column]: rows for column, rows in explicit_rows.items()}, [], {}, {})}, lambda: evaluate(expression), False)
-            if not cleared_here:
-                return filtered()
-            return evaluate_with_filter_clear(("thunk", filtered), ("call", "REMOVEFILTERS", tuple(("reference", source["name"], header) for header in cleared_here)), "REMOVEFILTERS")
-
-        try:
-            return with_column_filters({table_id: entry}, with_explicit_filters, "keys")
-        finally:
-            eff_group_meta[table_id] = held_meta
-            eff_touched = saved_touched
-
-    def allselected_past_group_measured(table_id: str, wanted: Any, meta: dict[str, Any]) -> bool:
-        """UX16.2: where allselected_past_group agrees with the saved answers. Not over a SUMMARIZE input that ignores the outer filters (FILTER(ALL(T), ..), TOPN),
-        and not inside a loop over group columns that ALLSELECTED does not name."""
-        source = meta["source"]
-        outer_held = [rows for rows in meta["outer"].values() if rows is not None]
-        for layer in meta["layers"]:
-            if layer.table != table_id:
+        layer = meta["layers"][0]
+        inputs = layer.columns
+        outer = [((header,), meta["outer"][header.casefold()]) for header in headers if meta["outer"].get(header.casefold()) is not None]
+        filters = outer
+        if named & {column.casefold() for column in inputs}:
+            visible = rows_of_filters(source, outer)
+            if {key_of(source, source["rows"][index], inputs) for index in visible} != set(layer.tuples):  # the input ignores or narrows the filters outside
+                listed = frozenset(index for index, row in enumerate(source["rows"]) if key_of(source, row, inputs) in layer.tuples)
+                filters = [*drop_filter_columns(source, outer, {column.casefold() for column in inputs}), (inputs, listed)]
+        keys = [((header,), meta["keys"][header.casefold()]) for header in headers if header.casefold() in meta["keys"] and header.casefold() not in named]
+        visible = frozenset(rows_of_filters(source, filters + keys))
+        if len(inputs) == len(headers):
+            filters = [(headers, visible)]
+        else:
+            filters = [*filters, (inputs, shape_projection_rows(source, visible, inputs))]
+        for loop in eff_loops[meta["loop_base"]:]:
+            context = loop["context"]
+            lineage = base_lineage(context)
+            linked = [(header, lineage[header][1]) for header in context["headers"] if header in lineage]
+            if any(lineage[header][0]["id"] != table_id for header, _column in linked):
+                return None
+            if not linked:
                 continue
-            listed = [index for index, base_row in enumerate(source["rows"])
-                      if row_key(typed_cell(source, column, base_row.get(column)) for column in layer.columns) in layer.tuples]
-            if any(index not in rows for index in listed for rows in outer_held) or (not outer_held and len(listed) < len(source["rows"])):
-                return False
-            if any(other.table == table_id and other not in meta["layers"] for other in eff_layers) and any(
-                index not in listed and all(index in rows for rows in outer_held) for index in range(len(source["rows"]))
-            ):
-                return False  # a loop over a SUMMARIZE input narrower than the outer-filtered table (FILTER, TOPN)
-        inner_layers = [layer for layer in eff_layers if layer.table == table_id and layer not in meta["layers"]]
-        if len([layer for layer in inner_layers if layer.origin not in [held.origin for held in meta["layers"]]]) > 1:
-            return False  # not exactly one iterator inside the added column
-        if inner_layers and any(held == table_id and current_filter(table_id, column) not in (None, meta["objects"]) for held, column in eff_touched):
-            return False  # a loop beside a filter set inside the added column
-        if inner_layers and wanted is not None:
-            looped = {column.casefold() for column in inner_layers[-1].columns}
-            if looped <= set(meta["keys"]) and not looped & wanted:
-                return False
-            if looped <= wanted and not looped & set(meta["keys"]) and any(
-                layer.table == table_id and len(layer.tuples) < len({row_key(typed_cell(source, c, r.get(c)) for c in layer.columns) for r in source["rows"]})
-                for layer in meta["layers"]
-            ):
-                return False  # the looped column is not a group key and SUMMARIZE's input lists only part of the table
-        return True
+            if not as_table:
+                filters = drop_filter_columns(source, filters, {column.casefold() for _header, column in linked})
+            groups = [[link for link in linked if link[1].casefold() not in named], [link for link in linked if link[1].casefold() in named]]
+            for current, group in zip((True, False), groups):
+                if current and iterated_key_unfiltered:  # Task 245, the second reading: the row's value of a group-by column does not filter
+                    group = [link for link in group if link[1].casefold() not in meta["keys"]]
+                if not group or (current and as_table) or (not current and not loop["install"]):
+                    continue
+                columns = tuple(column for _header, column in group)
+                walked = [loop["row"]] if current else loop["rows"]
+                wanted_keys = set()
+                for row in walked:
+                    typed = typed_row(context, row)
+                    wanted_keys.add(row_key(typed[header] for header, _column in group))
+                filters.append((columns, frozenset(index for index, row in enumerate(source["rows"]) if key_of(source, row, columns) in wanted_keys)))
+        if not as_table:
+            for kind, columns, rows in log:
+                if kind != "keep":
+                    filters = drop_filter_columns(source, filters, {column.casefold() for column in columns})
+                if rows is not None:
+                    filters.append((columns, rows))
+            return filters
+        own = [entry for entry in log if named & {column.casefold() for column in entry[1]}]
+        if own:
+            kind, columns, rows = own[-1]
+            if kind == "keep":
+                return [*filters, (columns, rows)]
+            return [] if rows is None else [(columns, rows)]
+        if not named & {column.casefold() for column in inputs}:
+            return [entry for entry in outer if entry[0][0].casefold() in named]
+        return filters
 
-    def allselected_past_group(expression: tuple[Any, ...], table_id: str, wanted: Any, meta: dict[str, Any]) -> Any:
-        """UX16.2 (saved answers): ALLSELECTED(X) as a CALCULATE modifier inside a column added by SUMMARIZE drops the group's whole-row restriction. It clears only X;
-        the other group keys, the outer filters and the innermost iterator's values stay."""
-        nonlocal eff_layers, eff_touched
-        source = meta["source"]
-        headers = tuple(source["headers"])
-        inner_layers = [layer for layer in eff_layers if layer.table == table_id and layer not in meta["layers"]]
-        looped: dict[str, frozenset[int]] = {}
-        if inner_layers:
-            layer = inner_layers[-1]
-            listed = frozenset(
-                index for index, base_row in enumerate(source["rows"])
-                if row_key(typed_cell(source, column, base_row.get(column)) for column in layer.columns) in layer.tuples
-            )
-            looped = {column.casefold(): listed for column in layer.columns}
-        filters: dict[str, Any] = {}
-        for header in headers:
-            folded = header.casefold()
-            named = wanted is None or folded in wanted
-            now = current_filter(table_id, folded)
-            tagged = eff_transition.get(table_id, {}).get(folded)
-            rows = meta["outer"].get(folded)
-            if (table_id, folded) in eff_touched and not (now is not None and now is meta["objects"]):
-                rows = now  # a filter or clear set inside the added column
-            else:
-                if not named and folded in meta["keys"]:
-                    rows = meta["keys"][folded] if rows is None else meet_rows(rows, meta["keys"][folded])
-                if not named and tagged is not None and now is tagged[0]:
-                    rows = now if rows is None else meet_rows(rows, now)  # the current row of an iterator stays on a column X does not name
-                elif named and folded in looped:
-                    rows = looped[folded] if rows is None else meet_rows(rows, looped[folded])
-            if rows is not None:
-                filters[header] = rows
-        held_meta = eff_group_meta.pop(table_id)
-        saved = (eff_layers, eff_touched)
-        eff_layers = project_layers(eff_layers, table_id, frozenset(header.casefold() for header in headers))
-        eff_touched = eff_touched | {(table_id, header.casefold()) for header in headers}
-        references = tuple(("reference", source["name"], header) for header in headers)
-        def applied() -> Any:
-            if not filters:
-                return evaluate(expression)
-            return with_column_filters({table_id: (source, filters, [], {}, {})}, lambda: evaluate(expression), False)
+    def evaluate_under_filters(
+        expression: tuple[Any, ...], source: dict[str, Any], filters: list[tuple[tuple[str, ...], frozenset[int]]], keys: dict[str, Any],
+    ) -> Any:
+        """Evaluate with exactly these filters on one loaded table, each a set of whole rows over its columns (a later filter on a column cuts only that column)."""
+        nonlocal rows_by_table_id, context_sequence, current_context
+        nonlocal evaluation_contexts_by_id, evaluation_filter_ids, eff_group_keys
+        table_id = source["id"]
+        updated_by_id = {key: dict(value) for key, value in evaluation_contexts_by_id.items()}
+        target = updated_by_id[table_id]
+        column_rows: dict[str, frozenset[int]] = {}
+        for columns, rows in filters:
+            for column in columns:
+                column_rows[column] = rows if column not in column_rows else column_rows[column] & rows
+        target.pop("filter_table_rows", None)
+        target["filter_shapes"] = tuple(
+            {"columns": columns, "rows": rows, "active": columns, "dirty": False, "whole_row": True, "group_whole": True} for columns, rows in filters
+        )
+        target["filter_column_extra"] = {}
+        target["filter_column_rows"] = column_rows
+        target["filter_column_blank_allowed"] = {column: False for column in column_rows}
+        target["filter_context_complete"] = True
+        target["filter_rows"] = rows_matching(target["rows"], column_rows)
+        roots = set(evaluation_filter_ids) | {table_id}
         try:
-            return evaluate_with_filter_clear_core(("thunk", applied), ("call", "REMOVEFILTERS", references), "REMOVEFILTERS")
+            filtered = propagate_relationship_filters(list(updated_by_id.values()), relationship_definitions, frozenset(roots))
+        except RelationshipError as exc:
+            raise MeasureError(str(exc)) from exc
+        previous = (rows_by_table_id, current_context, evaluation_contexts_by_id, evaluation_filter_ids, eff_group_keys)
+        context_sequence += 1
+        current_context = context_sequence
+        evaluation_contexts_by_id, evaluation_filter_ids, rows_by_table_id = updated_by_id, roots, filtered
+        eff_group_keys = {**eff_group_keys, table_id: keys}
+        try:
+            return evaluate(expression)
         finally:
-            eff_group_meta[table_id] = held_meta
-            eff_layers, eff_touched = saved
+            rows_by_table_id, current_context, evaluation_contexts_by_id, evaluation_filter_ids, eff_group_keys = previous
+
+    def allselected_in_group(expression: tuple[Any, ...], wanted: Any, meta: dict[str, Any], filters: list[tuple[tuple[str, ...], frozenset[int]]]) -> Any:
+        """OI-031: CALCULATE(e, ALLSELECTED(X)) inside a column added by SUMMARIZE runs e under allselected_group_filters; inside it the group keys X names are no longer keys."""
+        source = meta["source"]
+        table_id = source["id"]
+        kept_keys = {folded: rows for folded, rows in meta["keys"].items() if wanted is not None and folded not in wanted}
+        holder = eff_group_meta if eff_group_meta.get(table_id) is meta else eff_derived_meta
+        holder[table_id] = {**meta, "keys": kept_keys}
+        try:
+            return evaluate_under_filters(expression, source, filters, kept_keys)
+        finally:
+            holder[table_id] = meta
 
     def evaluate_with_filter_clear(
         expression: tuple[Any, ...],
@@ -19432,7 +19454,7 @@ def _evaluate_measures_once(
         **named: Any,
     ) -> Any:
         """ALL / REMOVEFILTERS / ALLEXCEPT also strip the cleared columns from the iterator shadows and the transition."""
-        nonlocal eff_layers, eff_suppressed, eff_transition, eff_touched
+        nonlocal eff_layers, eff_suppressed, eff_transition, eff_touched, eff_log
         arguments = modifier[2]
         dropped: dict[str, frozenset[str] | None] = {}  # table id -> casefolded columns, None = every column
         try:
@@ -19458,12 +19480,11 @@ def _evaluate_measures_once(
         if not dropped:
             return evaluate_with_filter_clear_core(expression, modifier, function, *rest, **named)
         group_meta = eff_group_meta.get(next(iter(dropped))) if function == "ALLSELECTED" and len(dropped) == 1 else None
-        if group_meta is not None and group_state_plain(group_meta):
-            return allselected_in_group(expression, dropped, group_meta)
-        if group_meta is not None and group_meta["outer_plain"] and not evaluation_contexts_by_id[group_meta["source"]["id"]].get("filter_column_extra") and not rest and not named \
-                and allselected_past_group_measured(group_meta["source"]["id"], dropped[group_meta["source"]["id"]], group_meta):
-            table_id = group_meta["source"]["id"]
-            return allselected_past_group(expression, table_id, dropped[table_id], group_meta)
+        rebuilt_meta = group_meta or (eff_derived_meta.get(next(iter(dropped))) if function == "ALLSELECTED" and len(dropped) == 1 else None)
+        if rebuilt_meta is not None and not rest and not named:
+            filters = allselected_group_filters(rebuilt_meta, dropped[rebuilt_meta["source"]["id"]], False)
+            if filters is not None:
+                return allselected_in_group(expression, dropped[rebuilt_meta["source"]["id"]], rebuilt_meta, filters)
         if group_meta is not None and evaluation_contexts_by_id[group_meta["source"]["id"]].get("filter_column_extra"):
             raise MeasureError("ALLSELECTED inside a column added by SUMMARIZE after a KEEPFILTERS filter on the same table is not modelled by the local engine.")  # Task 244
 
@@ -19531,7 +19552,7 @@ def _evaluate_measures_once(
                 return evaluate(expression)
             finally:
                 eff_touched = saved_touched_only
-        saved_eff = (eff_layers, eff_touched)
+        saved_eff = (eff_layers, eff_touched, eff_log)
         layers, touched = eff_layers, eff_touched
         for table_id, columns in dropped.items():
             every = columns is None
@@ -19539,11 +19560,13 @@ def _evaluate_measures_once(
             if function != "ALLSELECTED":  # ALLSELECTED as a filter argument is not a projection of the shadows
                 layers = project_layers(layers, table_id, names)
             touched = touched | {(table_id, name) for name in names}
+            if function != "ALLSELECTED":
+                eff_log = (*eff_log, (table_id, "clear", tuple(names), None))
         eff_layers, eff_touched = layers, touched
         try:
             return evaluate_with_filter_clear_core(expression, modifier, function, *rest, **named)
         finally:
-            eff_layers, eff_touched = saved_eff
+            eff_layers, eff_touched, eff_log = saved_eff
 
     def allexcept_clear_plan(arguments: tuple[Any, ...], include_inactive: bool = False) -> dict[str, set[str] | None]:
         """table id -> casefolded columns ALLEXCEPT clears: every column of the first table and of the tables on its one side
@@ -19821,7 +19844,7 @@ def _evaluate_measures_once(
         filter_node: tuple[Any, ...],
     ) -> Decimal | None:
         nonlocal rows_by_table_id, context_sequence, current_context
-        nonlocal evaluation_contexts_by_id, evaluation_filter_ids
+        nonlocal evaluation_contexts_by_id, evaluation_filter_ids, eff_log
         try:
             table_id, matching_indexes = table_filter_matching_indexes(filter_node)
         except MeasureError:  # a predicate the compiled form cannot express: test every row instead
@@ -19869,9 +19892,16 @@ def _evaluate_measures_once(
         evaluation_contexts_by_id = updated_by_id
         evaluation_filter_ids = updated_filter_roots
         rows_by_table_id = filtered_rows_by_id
+        saved_log = eff_log
+        source_node = filter_node[2][0]  # OI-031: the columns the FILTER table holds are the ones it sets
+        columns = tuple(updated["headers"])
+        if source_node[0] == "call" and source_node[1] in {"ALL", "VALUES", "DISTINCT"} and source_node[2] and all(item[0] == "reference" for item in source_node[2]):
+            columns = tuple(resolve_table(item[1], item[2])[1] for item in source_node[2])
+        eff_log = (*eff_log, (table_id, "set", columns, shape_projection_rows(updated, matching_indexes, columns)))
         try:
             return evaluate(expression)
         finally:
+            eff_log = saved_log
             rows_by_table_id = previous_rows
             current_context = previous_context
             evaluation_contexts_by_id = previous_contexts
@@ -19969,7 +19999,7 @@ def _evaluate_measures_once(
         FILTER(Facts, Quantity>2)) counts the East row that has Quantity>2, not every East row)."""
         nonlocal rows_by_table_id, context_sequence, current_context
         nonlocal evaluation_contexts_by_id, evaluation_filter_ids
-        nonlocal eff_layers, eff_suppressed, eff_transition, eff_group_keys, eff_touched
+        nonlocal eff_layers, eff_suppressed, eff_transition, eff_group_keys, eff_touched, eff_log
         if transition and transition != "activate" and not wiped:
             # live Power BI: a row of a table iterated over a date key (SUMX(ALL(Cal[Date]), ..)) first removes the other
             # outer filters of that table, like a CALCULATE filter on the key does
@@ -19989,6 +20019,7 @@ def _evaluate_measures_once(
         updated_by_id = {key: dict(value) for key, value in evaluation_contexts_by_id.items()}
         updated_filter_roots = set(evaluation_filter_ids)
         saved_eff = (eff_layers, eff_suppressed, eff_transition, eff_group_keys, eff_touched)
+        saved_log, new_log = eff_log, eff_log
         new_layers, new_suppressed, new_transition = eff_layers, dict(eff_suppressed), dict(eff_transition)
         new_keys, new_touched = dict(eff_group_keys), eff_touched
         for table_id, entry in filters_by_table.items():
@@ -20023,6 +20054,13 @@ def _evaluate_measures_once(
                     replaced |= frozenset(column.casefold() for column in shape["columns"])
                 new_layers = project_layers(new_layers, table_id, replaced)
                 new_touched = new_touched | {(table_id, column) for column in touched}
+                shaped: set[str] = set()
+                for shape in (entry[2] if len(entry) > 2 else []):
+                    shaped |= {column.casefold() for column in shape["active"]}
+                    new_log = (*new_log, (table_id, "set", tuple(shape["active"]), frozenset(shape["rows"])))
+                kept_here = entry[3] if len(entry) > 3 else {}
+                new_log = (*new_log, *((table_id, "keep" if column in kept_here else "set", (column,), frozenset(rows))
+                                       for column, rows in column_rows.items() if column.casefold() not in shaped))
                 for column, allowed in (entry[3] if len(entry) > 3 else {}).items():
                     # KEEPFILTERS intersects with the shadow instead of replacing it: it becomes one more constraint. The real
                     # filter on the column is now (transition or replaced outer filter) AND the kept one, so ALLSELECTED
@@ -20114,9 +20152,11 @@ def _evaluate_measures_once(
         evaluation_filter_ids = frozenset(updated_filter_roots) if isinstance(previous_filter_ids, frozenset) else updated_filter_roots
         rows_by_table_id = filtered_rows_by_id
         eff_layers, eff_suppressed, eff_transition, eff_group_keys, eff_touched = new_layers, new_suppressed, new_transition, new_keys, new_touched
+        eff_log = new_log
         try:
             return thunk()
         finally:
+            eff_log = saved_log
             rows_by_table_id = previous_rows
             current_context = previous_context
             evaluation_contexts_by_id = previous_contexts

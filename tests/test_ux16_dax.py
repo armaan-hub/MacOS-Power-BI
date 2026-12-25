@@ -218,8 +218,7 @@ def test_a_number_x_axis_with_120000_values_draws_every_point(tmp_path_factory):
 # ---- OI-031: ALLSELECTED as a CALCULATE modifier inside the added column of SUMMARIZE ---------------------------------------
 # UX16_pbi_answers.md, last table (reviewer's 5 expressions, Facts = facts_tables['5'] of dax_battery_hunt_review246.json)
 @pytest.mark.parametrize("expression,want", [
-    pytest.param('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],"s",CALCULATE(COUNTROWS(ALLSELECTED(Facts[Note])),REMOVEFILTERS(Facts[Region]))),[s]),ALL(Facts[Sales]))', "5",
-                 marks=pytest.mark.xfail(strict=True, reason="OI-031 still open: ALLSELECTED as a table function under REMOVEFILTERS answers 9, Power BI 5")),
+    ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],"s",CALCULATE(COUNTROWS(ALLSELECTED(Facts[Note])),REMOVEFILTERS(Facts[Region]))),[s]),ALL(Facts[Sales]))', "5"),
     ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],"s",CALCULATE(SUM(Facts[Quantity]),ALLSELECTED(Facts[Note]))),[s]),Facts[Quantity]>1)', "42"),
     ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],"s",SUMX(VALUES(Facts[Note]),CALCULATE(MAX(Facts[Sales]),ALLSELECTED(Facts[Region])))),[s]),Facts[Quantity]>0)', "53.5"),
     ('CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],"s",CALCULATE(DISTINCTCOUNT(Facts[Quantity]),ALLSELECTED(Facts[Region]))),[s]),Facts[Sales]>0)', "4"),
