@@ -6629,6 +6629,7 @@ class TransformDataDialog(QDialog):
             width: int | None = None,
             menu_items: list[tuple[Any, ...]] | None = None,
             menu_button_popup: bool = False,
+            adds_column: bool = False,
         ) -> dict[str, Any]:
             entry = {
                 "label": label,
@@ -6644,6 +6645,8 @@ class TransformDataDialog(QDialog):
                 entry["menu_items"] = menu_items
             if menu_button_popup:
                 entry["menu_button_popup"] = True
+            if adds_column:
+                entry["adds_column"] = True
             return entry
 
         def extra(entry: dict[str, Any], first: bool = False) -> dict[str, Any]:
@@ -7192,8 +7195,8 @@ class TransformDataDialog(QDialog):
             ], "office"),
             ("From Text", [
                 command("Merge Columns", "merge_columns", "Combine the selected columns in the order they were selected.", size="medium", slot=(0, 0, 3, 1)),
-                command("Text Before/After Delimiter", "extract_text_by_delimiter", "Extract text around a selected delimiter occurrence.", slot=(0, 1, 1, 1)),
-                command("Text Between Delimiters", "extract_text_between_delimiters", "Extract text between matching delimiters.", slot=(1, 1, 1, 1)),
+                command("Text Before/After Delimiter", "extract_text_by_delimiter", "Add a column with the text around a selected delimiter occurrence.", slot=(0, 1, 1, 1), adds_column=True),
+                command("Text Between Delimiters", "extract_text_between_delimiters", "Add a column with the text between matching delimiters.", slot=(1, 1, 1, 1), adds_column=True),
                 action(
                     "Extract",
                     "Add a column with the length, first or last characters, or a range of characters of the selected text column.",
@@ -7544,7 +7547,8 @@ class TransformDataDialog(QDialog):
                         operation = entry["operation"]
                         self.ribbon_command_buttons[operation] = button
                         button.clicked.connect(
-                            lambda _checked=False, op=operation: self._select_ribbon_operation(op)
+                            lambda _checked=False, op=operation, adds=bool(entry.get("adds_column")):
+                                self._select_ribbon_operation(op, adds_column=adds)
                         )
                     else:
                         button.setCheckable(bool(entry.get("checkable")))
@@ -8985,7 +8989,7 @@ class TransformDataDialog(QDialog):
         if added:
             self.step_settings_toggle.setChecked(False)
 
-    def _select_ribbon_operation(self, operation: str) -> None:
+    def _select_ribbon_operation(self, operation: str, *, adds_column: bool = False) -> None:
         if not self._confirm_insert_step():
             return
         operation_index = self.operation_combo.findData(operation)
@@ -9035,6 +9039,8 @@ class TransformDataDialog(QDialog):
             self._finish_insert(len(self._steps) > before, prior_row)
             return
         self._open_operation_dialog(operation, selected, prior_row=prior_row)
+        # OI-329: the Add Column tab's text commands keep the source column (reset when the dialog closes).
+        self._delimiter_adds_column = adds_column
 
     def _apply_direct_operation(self, operation: str, selected: list[str]) -> bool:
         """Apply a command that needs no further input. False means it needs a dialog."""
@@ -9174,6 +9180,7 @@ class TransformDataDialog(QDialog):
             self.operation_settings_panel.setVisible(False)
             if self._operation_dialog is sub:
                 self._operation_dialog = None
+            self._delimiter_adds_column = False
             self._insert_at = None
             if _result != QDialog.DialogCode.Accepted.value:
                 self._reselect_step(prior_row)
@@ -13160,7 +13167,44 @@ class TransformDataDialog(QDialog):
             return
         self._add_step()
 
+    def _added_delimiter_column(self, step: dict[str, Any]) -> dict[str, Any]:
+        """The Add Column form of an extract step: a custom column beside the untouched source."""
+        validate_steps([step])
+        column = step["column"]
+        if self._column_command_type(column) != "text":
+            raise TransformationError("Extract Text requires a text-typed column. Place it before a type conversion.")
+
+        def text(value: str) -> str:
+            escaped = value.replace("#(", "#(#)(").replace('"', '""')
+            return '"' + escaped.replace("\r", "#(cr)").replace("\n", "#(lf)").replace("\t", "#(tab)") + '"'
+
+        reference = pq_column_commands.column_reference(column)
+        if step["op"] == "extract_text_by_delimiter":
+            side = "Before" if step["side"] == "before" else "After"
+            base_name = f"Text {side} Delimiter"
+            expression = f"Text.{side}Delimiter({reference}, {text(step['delimiter'])}, {step['occurrence']})"
+        else:
+            base_name = "Text Between Delimiters"
+            expression = (
+                f"Text.BetweenDelimiters({reference}, {text(step['start_delimiter'])}, {text(step['end_delimiter'])}, "
+                f"{step['start_occurrence']}, {step['end_occurrence']})"
+            )
+        taken = set(self._editor_base_candidate().headers)
+        name, suffix = base_name, 0
+        while name in taken:
+            suffix += 1
+            name = f"{base_name} {suffix}"
+        return {"op": "add_custom_column", "name": name, "expression": expression}
+
     def _create_step(self) -> dict[str, Any]:
+        step = self._create_form_step()
+        if getattr(self, "_delimiter_adds_column", False) and step["op"] in {
+            "extract_text_by_delimiter", "extract_text_between_delimiters",
+        }:
+            return self._added_delimiter_column(step)
+        return step
+
+    def _create_form_step(self) -> dict[str, Any]:
         op = str(self.operation_combo.currentData())
         column = self.column_combo.currentText()
         if op in {
