@@ -913,7 +913,8 @@ def _plan_convert_type(
     if facts.capped:
         return PlanRefusal(CONVERT_RUN_CAP_TEXT)
     # OI-221: a Duration cell in another form that the engine converts is written out with the engine's own answer
-    answers = facts.answers if target == "duration" else ()
+    # OI-322: the same for a date text in a shape only the engine reads
+    answers = facts.answers if target in ("duration", "date", "datetime") else ()
     if facts.unusual > len(answers):
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
     # Option B (plan 13.11): the store never writes error text. Blank and null cells are NULL, and so is every cell
@@ -927,7 +928,7 @@ def _plan_convert_type(
         if any(CONVERT_CELL_SEPARATOR in cell for cell, _ in answers):
             return PlanRefusal(CONVERT_UNUSUAL_TEXT)
         cells = _text_literal(CONVERT_CELL_SEPARATOR.join(cell for cell, _ in answers))
-        micros = _text_literal(",".join(str(micro) for _, micro in answers))
+        micros = _text_literal(",".join(str(micro) for _, micro in answers))  # or date texts, which hold no comma
         join = (
             f' LEFT JOIN (SELECT unnest(string_split({cells}, chr({ord(CONVERT_CELL_SEPARATOR)}))) AS "__odd_cell", '
             f'unnest(string_split({micros}, \',\')) AS "__odd_us") AS "__odd" ON {column_q} = "__odd"."__odd_cell"'
@@ -936,6 +937,10 @@ def _plan_convert_type(
             f'WHEN "__odd"."__odd_cell" IS NOT NULL THEN '
             f'CAST(CAST(CAST("__odd"."__odd_us" AS DOUBLE) / CAST(\'1000000\' AS DOUBLE) / CAST(\'86400\' AS DOUBLE) AS VARCHAR) AS VARCHAR) '
         )
+        if target != "duration":
+            odd = 'WHEN "__odd"."__odd_cell" IS NOT NULL THEN "__odd"."__odd_us" '
+    elif target != "duration":
+        odd = "".join(f"WHEN {column_q} = {_text_literal(cell)} THEN {_text_literal(text)} " for cell, text in answers)
     else:
         odd = "".join(  # microseconds / 86400000000 is the in-memory days (total_seconds() / 86400)
             f"WHEN {column_q} = {_text_literal(cell)} THEN "

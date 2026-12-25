@@ -113,3 +113,31 @@ def test_ux18_text_between_delimiters_equals_the_saved_answer(key, start, end):
     step = {"op": "extract_text_between_delimiters", "column": "Value", "start_delimiter": start,
             "end_delimiter": end, "start_occurrence": 0, "end_occurrence": 0}
     assert apply_transformations(source, [step]).rows[0]["Value"] == _saved_text(key)
+
+
+def _large_table_matches_the_small_one(tmp_path, cells, type_name):
+    from tests.test_pq_plan_convert_types import convert, engine_cells, make_store, run
+
+    store, headers = make_store(tmp_path, cells)
+    try:
+        got = run(store, headers, convert("v", type_name))
+    finally:
+        store.close()
+    assert got == engine_cells(headers, cells, convert("v", type_name))
+    return got
+
+
+@pytest.mark.parametrize("type_name", ["date", "datetime"])
+@pytest.mark.parametrize("cells", [
+    ["2026-01-05", "2026/01/06", "2024"],
+    ["2026-01-05", "2026-1-5", "5 Jan 2026", "3/9", "x"],
+])
+def test_oi322_change_type_still_applies_on_a_large_table(tmp_path, type_name, cells):
+    got = _large_table_matches_the_small_one(tmp_path, cells, type_name)
+    assert got[1] is not None  # the text date is converted, not blanked
+
+
+def test_oi322_many_text_dates_on_a_large_table(tmp_path):
+    # more than CONVERT_JOIN_ABOVE distinct cells: the plan joins the answers
+    cells = [f"{year}/{month:02d}/{day:02d}" for year in range(2022, 2026) for month in range(1, 13) for day in range(1, 29)]
+    assert None not in _large_table_matches_the_small_one(tmp_path, cells, "date")

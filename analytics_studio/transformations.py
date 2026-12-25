@@ -5163,6 +5163,20 @@ _DEFAULT_DATE_MDY_RE = re.compile(r"([0-9]{1,2})([-/.])([0-9]{1,2})\2([0-9]{4}|[
 _DEFAULT_DATE_YM_RE = re.compile(r"([0-9]{4})-([0-9]{2})", re.ASCII)
 
 
+def date_text_read_before_oi322(text: str, target_type: str) -> bool:
+    """True for the date text shapes that were read before OI-322. The large-table planner keeps its refusal for those
+    it cannot convert itself; for the newer shapes it writes the engine's own answers."""
+    stripped = text.strip()
+    if target_type == "date" and not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8}", stripped):
+        match = _DEFAULT_DATE_MON_RE.fullmatch(stripped)
+        return bool(_DEFAULT_DATE_SLASH_RE.fullmatch(stripped) or (match and match[2] == " "))
+    try:
+        datetime.fromisoformat(stripped.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
 def _default_culture_text_date(text: str, *, date_only: bool = True) -> date:
     """A text date read without a culture argument, in the shapes measured in Power BI beyond ISO. ``date_only`` is
     False for a Date/Time target (a year alone is an error there). A date without a year is not read.
