@@ -178,3 +178,24 @@ def test_one_gridline_per_value_tick(app, type_id: str) -> None:
     readout = _readout(session)
     assert readout["value_ticks"], readout
     assert readout["grid_lines"] == len(readout["value_ticks"]), (readout["grid_lines"], readout["value_ticks"])
+
+
+def test_model_arrow_follows_the_engine_filter_direction() -> None:
+    """OI-350: the directions the Model view draws are the ones the engine filters by (relationships.py)."""
+    import re
+
+    from PySide6.QtQml import QJSEngine
+    from PySide6.QtWidgets import QApplication
+
+    from analytics_studio.relationships import relationship_filter_directions
+
+    _width.app = QApplication.instance() or QApplication([])
+    source = (ROOT / "analytics_studio" / "qml" / "ModelView.qml").read_text(encoding="utf-8")
+    function = re.search(r"^    function relationshipFilterDirections\(.*?^    \}", source, re.M | re.S).group(0)
+    engine = QJSEngine()
+    directions = engine.evaluate("(" + function + ")")
+    for cardinality in ("one_to_many", "many_to_one", "many_to_many", "one_to_one"):
+        for cross in ("single", "both"):
+            relationship = {"cardinality": cardinality, "cross_filter_direction": cross}
+            shown = directions.call([engine.toScriptValue(relationship)]).toVariant()
+            assert list(shown) == list(relationship_filter_directions(relationship)), relationship

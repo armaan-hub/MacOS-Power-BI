@@ -752,7 +752,8 @@ Item {
             return ["from_to", "to_from"]
         if (["from_to", "to_from"].indexOf(relationship.filter_direction_override) >= 0)
             return [String(relationship.filter_direction_override)]
-        return relationship.cardinality === "many_to_one" ? ["to_from"] : ["from_to"]
+        // OI-350: as relationships.py: a single many-to-many filters From by To, like many-to-one
+        return relationship.cardinality === "many_to_one" || relationship.cardinality === "many_to_many" ? ["to_from"] : ["from_to"]
     }
 
     function isRelationshipColumn(tableId, column) {
