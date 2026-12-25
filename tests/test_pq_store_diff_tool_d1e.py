@@ -147,6 +147,7 @@ def test_pivot_key_order_is_case_folded_with_empty_text_first() -> None:
 
 
 def test_pivot_key_order_is_numeric_when_every_key_parses() -> None:
+    # Empty key first for NUMERIC keys is not a measured Power BI answer; it follows the engine.
     _assert_hand_rows(SORT_NUM, _item("pv_sort_num", _pivot("a", "v", "count_all")), ["k", "x", "y"], [
         ["", None, "1"],
         ["-1", None, "1"],

@@ -1189,11 +1189,11 @@ def test_numeric_sort_uses_exact_decimals_padding_underscore_and_big_numbers() -
     text_order = [str(i) for _, i in sorted((v, i) for i, v in enumerate(values, 1))]  # no value repeats
     assert asc_ids == text_order
     assert desc_ids == text_order[::-1]
-    numbers = ["10", " 5 ", "0.1000000000000001", "0.1", "-0", "0", "1e3"]
+    numbers = ["10", " 5 ", "0.1000000000000001", "0.1", "-0", "0", "1_000", "1e3"]
     typed = _tab(["id", "v"], [[str(i), v] for i, v in enumerate(numbers, 1)])
     assert _statuses(_run_items(typed, items)) == {"asc": "same", "desc": "same"}
-    assert [r[0] for r in _engine_rows(typed, items[0])] == ["5", "6", "4", "3", "2", "1", "7"]
-    assert [r[0] for r in _engine_rows(typed, items[1])] == ["7", "1", "2", "3", "4", "5", "6"]
+    assert [r[0] for r in _engine_rows(typed, items[0])] == ["5", "6", "4", "3", "2", "1", "7", "8"]
+    assert [r[0] for r in _engine_rows(typed, items[1])] == ["7", "8", "1", "2", "3", "4", "5", "6"]
 
 
 def test_numeric_filters_on_padded_and_big_numbers_are_compared() -> None:
