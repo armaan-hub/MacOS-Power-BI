@@ -5157,6 +5157,7 @@ def _convert_with_engine(value: Any, source: str, target_type: str, row_index: i
 
 
 _DEFAULT_DATE_SLASH_RE = re.compile(r"([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", re.ASCII)
+_DEFAULT_SLASH_DATETIME_RE = re.compile(r"[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}(?:\s+[0-9].*)?", re.ASCII)
 _DEFAULT_DATE_MON_RE = re.compile(r"([A-Za-z]{3}) ([0-9]{1,2}) ([0-9]{4})", re.ASCII)
 _DEFAULT_DATE_MONTHS = {name.casefold(): number for number, name in enumerate(_EN_MONTH_ABBREVIATIONS, 1)}
 
@@ -5206,7 +5207,12 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
                 return _default_culture_text_date(stripped)
             return date.fromisoformat(stripped)
         if target_type == "datetime":
-            return datetime.fromisoformat(source.strip().replace("Z", "+00:00"))
+            stripped = source.strip()
+            if _DEFAULT_SLASH_DATETIME_RE.fullmatch(stripped):
+                # OI-330: month/day/year with slashes, with or without a time, read as the measured en-US answers
+                # (tests/pq_change_type_answers.json c0395, c0400, c0415, c0420, d0230, d0235).
+                return _text_temporal(stripped, _TEXT_CULTURES["en_US"], target_type)
+            return datetime.fromisoformat(stripped.replace("Z", "+00:00"))
         if target_type == "time":
             return time.fromisoformat(source.strip())
         raise ValueError
