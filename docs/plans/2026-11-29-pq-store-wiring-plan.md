@@ -1746,3 +1746,7 @@ OPEN 43 -> 46 (OI-360, 361, 362 opened); FIXED 0; new ALLSELECTED battery not an
 ## 13.324b UX18.1 Power BI answers for Power Query (2026-12-25, track B)
 
 148 commands: 133 same, 3 differ, 12 not asked. Fixed OI-327, OI-370; OI-322 partly. OPEN 51 after sync with track A at 8f26ff80; task check: fast + sample.
+
+## 13.325b UX18.2 Power Query fixes (2026-12-25, track B)
+
+FIXED OI-371, 372, 373, 334; OI-333 partly; OI-293 reverted; OPEN 51 -> 48. Task check: fast + sample. 50,000-row pass not measured, moved to UX18.5.
