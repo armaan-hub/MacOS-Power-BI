@@ -2089,7 +2089,7 @@ Rectangle {
                                 const maxWidth = Math.abs(rc.w) - 4
                                 if (root.shareLabelFits(ctx, rc.value, Math.abs(rc.w)))  // SHARE1: none when wider than the bar
                                     ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, rc.value, maxWidth)), cx, cy, maxWidth)
-                            } else if (root.wholeLabelFits(ctx, text, cx, Math.abs(rc.w) - 4, width)) {
+                            } else if (root.wholeLabelFits(ctx, text, cx, Math.abs(rc.w) - (root.isFormattedItem(rc.item) ? 4 : 0), width)) {
                                 ctx.fillText(root.noteLabel(text), cx, cy)
                             }
                         }
@@ -2097,7 +2097,7 @@ Rectangle {
                         if (hundred) {  // SHARE1: the most decimals that fit the column, else squeezed as 875e91c
                             if (root.shareLabelFits(ctx, rc.value, Math.abs(rc.w)))  // SHARE1: none when wider than the column
                                 ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, rc.value, rc.w - 3)), cx, cy, rc.w - 3)
-                        } else if (root.wholeLabelFits(ctx, text, cx, rc.w - 3, width)) {
+                        } else if (root.wholeLabelFits(ctx, text, cx, rc.w - (root.isFormattedItem(rc.item) ? 3 : 0), width)) {
                             ctx.fillText(root.noteLabel(text), cx, cy)
                         }
                     }
@@ -3633,7 +3633,7 @@ Rectangle {
                                 if (!labelPoint || labelPoint.height < 18)
                                     continue
                                 const labelText = root.labelFor(labelPoint.value, labelPoint.item)
-                                if (root.wholeLabelFits(ctx, labelText, labelPoint.x, columnW - 3, width))
+                                if (root.wholeLabelFits(ctx, labelText, labelPoint.x, columnW, width))
                                     ctx.fillText(root.noteLabel(labelText), labelPoint.x, labelPoint.y)
                             }
                         }
@@ -3898,7 +3898,7 @@ Rectangle {
                                     if (hundredPercent) {  // SHARE1: the most decimals that fit the segment, else squeezed as 875e91c
                                         if (root.shareLabelFits(ctx, value, barW))  // SHARE1: none when wider than the segment
                                             ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, barW - 4)), segmentX, y + barH / 2, barW - 4)
-                                    } else if (root.wholeLabelFits(ctx, segmentText, segmentX, barW - 4, width)) {
+                                    } else if (root.wholeLabelFits(ctx, segmentText, segmentX, barW - (root.isFormattedItem(segments[j]) ? 4 : 0), width)) {
                                         // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
                                         ctx.fillText(root.noteLabel(segmentText), segmentX, y + barH / 2)
                                     }
@@ -3957,7 +3957,7 @@ Rectangle {
                                     if (hundredPercent) {  // SHARE1: the most decimals that fit the segment, else squeezed as 875e91c
                                         if (root.shareLabelFits(ctx, value, barW))  // SHARE1: none when wider than the segment
                                             ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, barW - 3)), x + barW / 2, y + segmentHeight / 2, barW - 3)
-                                    } else if (root.wholeLabelFits(ctx, segmentText, x + barW / 2, barW - 3, width)) {
+                                    } else if (root.wholeLabelFits(ctx, segmentText, x + barW / 2, barW - (root.isFormattedItem(segments[j]) ? 3 : 0), width)) {
                                         // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
                                         ctx.fillText(root.noteLabel(segmentText), x + barW / 2, y + segmentHeight / 2)
                                     }
