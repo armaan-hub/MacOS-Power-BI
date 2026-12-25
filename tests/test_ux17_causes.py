@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import os
 import subprocess
 import sys
@@ -9,8 +10,14 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import test_ux14_charts as charts
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QTabBar, QToolButton
@@ -213,6 +220,33 @@ class EditSettingsThenInsertStepTests(unittest.TestCase):
         )
         self.assertEqual(done.returncode, 0, done.stderr[-1500:])
         self.assertIn("ALIVE", done.stdout)
+
+
+REGIONS = [("North", "x", "p", 10, 1), ("North", "y", "q", 20, 2), ("South", "x", "p", 5, ""), ("West", "y", "q", 7, 4)]
+
+
+def total(region: str, column: int, team: str | None = None):
+    found = [r[column] for r in REGIONS if r[0] == region and r[column] != "" and (team is None or r[1] == team)]
+    return str(sum(found)) if found else ""
+
+
+@pytest.mark.parametrize("vtype,second", [
+    ("ribbon", "Legend"), ("funnel", "Legend"), ("treemap", "Legend"), ("waterfall", "Breakdown"),
+    ("ribbon", "X-axis"), ("funnel", "X-axis"), ("treemap", "X-axis"), ("waterfall", "X-axis"),
+])
+def test_export_keeps_every_value_column(tmp_path, vtype, second):
+    """OI-293: the second value column is exported (per category) with a Legend / Breakdown or two X-axis fields."""
+    controller = charts._from_csv(tmp_path, "Region,Team,Sub,A,B", REGIONS, "gaps")
+    wells = [("X-axis", "Region"), (second, "Sub" if second == "X-axis" else "Team"), ("Y-axis", "A"), ("Y-axis", "B")]
+    charts._add(controller, vtype, "v", 40, 40, 600, 420, *wells)
+    target = tmp_path / "out.csv"
+    assert controller.export_visual_data_path("v", target), controller.statusMessage
+    rows = list(csv.reader(target.read_text(encoding="utf-8-sig").splitlines()))
+    got = {r[0]: dict(zip(rows[0][1:], r[1:])) for r in rows[1:]}
+    for region in ("North", "South", "West"):
+        want = {"A": total(region, 3), "B": total(region, 4)} if second == "X-axis" else {
+            "x": total(region, 3, "x"), "y": total(region, 3, "y"), "B": total(region, 4)}
+        assert got[region] == want, rows
 
 
 if __name__ == "__main__":

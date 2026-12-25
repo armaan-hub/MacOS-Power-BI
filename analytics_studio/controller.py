@@ -27660,15 +27660,17 @@ class StudioController(QObject):
     def _every_value_column_rows(self, visual: dict[str, Any]) -> tuple[list[str], dict[str, dict[str, Any]]] | None:
         """OI-293: (value column names, {category key: {column: value}}) of a ribbon, waterfall, funnel or treemap that holds a category
         and two or more value columns but draws only the first: the columns are read as a stacked chart reads them, in the order of
-        the Y-axis well. None for every other visual."""
+        the Y-axis well, per category (a Legend / Breakdown is left out, a second X-axis field is below the drawn level). None for
+        every other visual."""
         fields = visual.get("fields", {})
         y_axis = fields.get("Y-axis") or []
-        if (visual.get("type") not in self._ONE_VALUE_DRAWN_TYPES or len(fields.get("X-axis") or []) != 1 or len(y_axis) < 2
-                or fields.get("Legend") or fields.get("Breakdown")):
+        if visual.get("type") not in self._ONE_VALUE_DRAWN_TYPES or not fields.get("X-axis") or len(y_axis) < 2:
             return None
         page = self._active_page()
         probe = deepcopy(visual)
         probe["type"] = "stackedColumn"
+        probe["fields"].pop("Legend", None)
+        probe["fields"].pop("Breakdown", None)
         probe["title"] = "\x00export values"
         page.setdefault("visuals", []).append(probe)
         try:
@@ -27713,16 +27715,23 @@ class StudioController(QObject):
         segments = list(dict.fromkeys(
             str(segment.get("label", "")) for row in series if own is None for segment in (row.get("segments") or [])
         ))
-        if own is None and not large and len(segments) <= 1:  # OI-293: a chart that draws one value still exports every value column
+        split_by = fields.get("Legend") or fields.get("Breakdown")
+        if own is None and not large and (split_by or len(segments) <= 1):  # OI-293: every value column is exported
             self._mark_keys = True
             try:
                 every = self._every_value_column_rows(visual)
             finally:
                 self._mark_keys = False
             if every is not None:
-                segments, by_key = every
-                series = [{**row, "segments": [{"label": name, "value": by_key.get(str(row.get("key", "")), {}).get(name)}
-                                               for name in segments]} for row in series]
+                names, by_key = every
+                # With a Legend / Breakdown the drawn columns stay and each further value column follows them.
+                added = names[1:] if split_by and segments else names
+                drawn = segments if split_by and segments else []
+                series = [{**row, "segments": [
+                    *[seg for seg in (row.get("segments") or []) if drawn],
+                    *[{"label": name, "value": by_key.get(str(row.get("key", "")), {}).get(name)} for name in added],
+                ]} for row in series]
+                segments = [*drawn, *added]
         header = [self.visualFieldLabel(category_well[0]) if category_well else "Category"]
         header += segments or [self.visualFieldLabel(value_well[0]) if value_well else "Value"]
 
