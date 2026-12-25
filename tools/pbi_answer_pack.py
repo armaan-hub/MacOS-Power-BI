@@ -461,6 +461,16 @@ in
                   _load("blanks.xlsx") + " Press Transform Data. Delete the Changed Type step, so Number is type any and holds numbers; select Number and run Transform > Format > Trim."],
                   "For each command: whether it is offered, its M formula and the cells; for Trim on the any column: the cells or the exact error text.",
                   "M for text commands after a reshaping step (analytics_studio/power_query_m.py _validate_m_text_inputs), Trim of numbers in an any column; OPEN_ITEMS OI-317; tests/test_ux16_data.py."),
+    "OI-336": _ui("sales.csv", ["Home > Enter Data: a table with columns T (text 0.01:30:00, 1.03:00:00), N (1, 2, 3 left as type Any) and B (yes, no); load it and press Transform Data.",
+                  "Change Type T to Time; delete the step. Set N to type Any, then change it to Text and note the Applied steps. Change B to True/False. Then load blanks.xlsx-style data with real date cells under a header row, Use First Row as Headers, Data Type > Date. Run Detect Data Type on a text column."],
+                  "Cells or error text of each result, and the Applied steps with their M.",
+                  "text to time, Changed Type on an Any column, the text no to logical, dates after promote, Detect Data Type; OPEN_ITEMS OI-336; briefs/UX17_1_findings.md."),
+    "OI-337": _ui("numbers.csv", [PQ.format("numbers.csv"), "Add a row value 25 and 171 with Home > Enter Data if needed, then run Transform > Scientific > Factorial on them."],
+                  "The two cells exactly as shown and their M.",
+                  "display of large factorials; OPEN_ITEMS OI-337; briefs/UX17_1_findings.md."),
+    "OI-338": _ui("sales.csv", [PQ.format("sales.csv"), "View > Schema View. Click Schema View again, then click another Applied step, then click Data Preview."],
+                  "After each click: a screenshot of the editor.",
+                  "leaving Schema View; OPEN_ITEMS OI-338; briefs/UX17_1_findings.md."),
 }
 
 
