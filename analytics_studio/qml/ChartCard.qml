@@ -4414,7 +4414,12 @@ Rectangle {
                             ctx.fillStyle = root.dataLabelColor
                             ctx.textAlign = "center"
                             ctx.textBaseline = "bottom"
-                            root.drawValueLabel(ctx, root.labelFor(values[i].value, values[i]), x + barW / 2, Math.max(10, Math.min(barBaseY, barBaseY - barH) - 3))
+                            const labelText = root.labelFor(values[i].value, values[i])
+                            const labelY = Math.max(10, Math.min(barBaseY, barBaseY - barH) - 3)
+                            // negative columns all label on the zero line: one without room there steps up a row (two at most)
+                            for (let row = 0; row < (v < 0 ? 3 : 1); ++row)
+                                if (root.drawValueLabel(ctx, labelText, x + barW / 2, Math.max(10, labelY - 12 * row)))
+                                    break
                         }
                     }
                     chart.barRects = barRects

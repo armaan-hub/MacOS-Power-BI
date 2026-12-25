@@ -279,3 +279,21 @@ def test_horizontal_panel_numbers_stand_beside_the_plot(app) -> None:
     plots = [n["plot"][0] for n in nodes if n.get("plot")]
     assert marks and plots, (marks, plots)
     assert all(any(0 <= left - (x + w) <= 8 for left in plots) for x, y, w, h in marks), (marks, plots)
+
+
+def test_negative_columns_keep_the_label_of_the_largest(tmp_path) -> None:
+    """OI-325: negative columns all label on the zero line; the largest value keeps its label."""
+    values = {"Parts": "3105.50", "Services": "1500.25", "Accessories": "0", "Components": "-987.65",
+              "Clothing": "-2500.10", "Bikes": "-4123.55"}
+    (tmp_path / "neg.csv").write_text("Category,Value2\n" + "".join(f"{k},{v}\n" for k, v in values.items()))
+    session = hunt.ChartHunt(tmp_path, tmp_path, "light", shots_only=True)
+    session.start_session("neg.csv")
+    try:
+        _drop(session, "column", ("Category", "X_axis"), ("Value2", "Y_axis"))
+        _labels_on(session)
+        session.driver.shot(tmp_path / "oi325_negative.png")
+        labels = _readout(session)["value_labels"]
+    finally:
+        session.stop_session()
+        session.close_refs()
+    assert "-4,123.55" in labels, labels
