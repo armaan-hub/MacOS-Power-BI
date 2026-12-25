@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import re
 import unittest
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -45,63 +46,36 @@ KNOWN_DIFFERENT: frozenset[tuple[str, str]] = frozenset({
     ('boolean', 'falſe'),
     ('date', '\t1.5'),
     ('date', ' 1.5 '),
-    ('date', '05-01-2026'),
-    ('date', '05.01.2026'),
-    ('date', '05/01/26'),
     ('date', '1,2,3'),
     ('date', '1,5'),
     ('date', '1.2.3'),
     ('date', '1.4999'),
     ('date', '1.5'),
     ('date', '1.5\xa0'),
-    ('date', '1/2'),
-    ('date', '1/5/26'),
     ('date', '2.5'),
-    ('date', '2026'),
-    ('date', '2026 01 05'),
-    ('date', '2026-01'),
-    ('date', '2026-01-5'),
-    ('date', '2026-1-05'),
-    ('date', '2026-1-5'),
-    ('date', '2026.01.05'),
-    ('date', '2026/01/05'),
     ('date', '5 5'),
-    ('date', '5 Jan 2026'),
-    ('date', '5 January 2026'),
     ('date', '5,5,5'),
-    ('date', '5-Jan-2026'),
     ('date', '5.5.5'),
-    ('date', 'Jan 5'),
-    ('date', 'Jan-05-2026'),
-    ('date', 'January 5, 2026'),
-    ('date', 'Monday, January 5, 2026'),
     ('date', '\xa01.5'),
     ('datetime', '\t1.5'),
     ('datetime', ' 1.5 '),
     ('datetime', '01/05/2026'),
     ('datetime', '01/13/2026'),
-    ('datetime', '05-01-2026'),
-    ('datetime', '05.01.2026'),
-    ('datetime', '05/01/26'),
     ('datetime', '1,2,3'),
     ('datetime', '1,5'),
     ('datetime', '1.2.3'),
     ('datetime', '1.4999'),
     ('datetime', '1.5'),
     ('datetime', '1.5\xa0'),
-    ('datetime', '1/2'),
     ('datetime', '1/5/2026'),
     ('datetime', '1/5/2026 10:00 AM'),
     ('datetime', '1/5/2026 12:00:00 AM'),
     ('datetime', '1/5/2026 1:02:03 pm'),
-    ('datetime', '1/5/26'),
     ('datetime', '10:00'),
     ('datetime', '10:00:00'),
     ('datetime', '12/31/2026'),
     ('datetime', '1:2'),
     ('datetime', '2.5'),
-    ('datetime', '2026 01 05'),
-    ('datetime', '2026-01'),
     ('datetime', '2026-01-05  10:00:00'),
     ('datetime', '2026-01-05 0:30 AM'),
     ('datetime', '2026-01-05 10'),
@@ -135,27 +109,12 @@ KNOWN_DIFFERENT: frozenset[tuple[str, str]] = frozenset({
     ('datetime', '2026-01-05T23:00:00-05:00'),
     ('datetime', '2026-01-05T24:00:00'),
     ('datetime', '2026-01-05Z'),
-    ('datetime', '2026-01-5'),
-    ('datetime', '2026-1-05'),
-    ('datetime', '2026-1-5'),
     ('datetime', '2026-W02-1'),
-    ('datetime', '2026.01.05'),
-    ('datetime', '2026/01/05'),
     ('datetime', '20260105'),
     ('datetime', '5 5'),
-    ('datetime', '5 Jan 2026'),
-    ('datetime', '5 January 2026'),
     ('datetime', '5,5,5'),
-    ('datetime', '5-Jan-2026'),
     ('datetime', '5.5.5'),
     ('datetime', '5/1/2026'),
-    ('datetime', 'JAN 5 2026'),
-    ('datetime', 'Jan 5'),
-    ('datetime', 'Jan 5 2026'),
-    ('datetime', 'Jan-05-2026'),
-    ('datetime', 'January 5, 2026'),
-    ('datetime', 'Monday, January 5, 2026'),
-    ('datetime', 'Sep 5 2026'),
     ('datetime', '\xa01.5'),
     ('decimal_number', '$ 5'),
     ('decimal_number', '$-5'),
@@ -236,11 +195,17 @@ def engine_result(target: str, text: str) -> str | None:
     return canon(target, cell_to_text(value))
 
 
+# Texts without a year: the saved answer holds the year of the measurement, the app takes today's year.
+YEARLESS = frozenset({"Jan 5", "1/2", "5/6", "12-Mar", "Mar-12"})
+
+
 def power_bi_result(entry: dict) -> str | None:
     if entry["power_bi"] == "null":
         return None
     if entry["power_bi"] == "error":
         return "error"
+    if entry["text"] in YEARLESS and entry["target"] in ("date", "datetime"):
+        return str(date.today().year) + entry["value"][4:]
     return entry["value"]
 
 

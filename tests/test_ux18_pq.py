@@ -1,0 +1,59 @@
+"""UX18.1 (OI-322): Change type without a culture reads the text dates Power BI read.
+
+Expected values come from the saved answers in tests/pq_convert_answers.json (never from the code under test). A text
+without a year was answered with the year of the measurement; the app takes today's year.
+"""
+
+import json
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+
+from analytics_studio.file_import import ImportCandidate
+from analytics_studio.power_query_values import PowerQueryCellError
+from analytics_studio.transformations import apply_transformations
+
+ANSWERS = {
+    (e["target"], e["text"]): e
+    for e in json.loads(Path(__file__).with_name("pq_convert_answers.json").read_text(encoding="utf-8"))
+}
+NUMERIC = ["2026/01/05", "2026.01.05", "2026 01 05", "2026-1-5", "2026-01", "05-01-2026", "05.01.2026", "05/01/26",
+           "1/5/26"]
+NAMED = ["5 Jan 2026", "5 January 2026", "5-Jan-2026", "Jan-05-2026", "January 5, 2026", "Monday, January 5, 2026"]
+YEARLESS = ["Jan 5", "1/2"]
+
+
+def _convert(value, type_name):
+    source = ImportCandidate("inline", ["Value"], [{"Value": value}], {}, [])
+    return apply_transformations(source, [{"op": "convert_type", "column": "Value", "type": type_name}]).rows[0]["Value"]
+
+
+def _saved(type_name, text):
+    entry = ANSWERS[(type_name, text)]
+    assert entry["power_bi"] == "value"
+    parsed = (date if type_name == "date" else datetime).fromisoformat(entry["value"][:10 if type_name == "date" else 19])
+    return parsed.replace(year=date.today().year) if text in YEARLESS else parsed
+
+
+@pytest.mark.parametrize("type_name", ["date", "datetime"])
+@pytest.mark.parametrize("text", NUMERIC + NAMED + YEARLESS)
+def test_oi322_text_date_equals_the_saved_answer(type_name, text):
+    assert _convert(text, type_name) == _saved(type_name, text)
+
+
+@pytest.mark.parametrize("text", ["Jan 5 2026", "JAN 5 2026", "Sep 5 2026"])
+def test_oi322_month_name_first_reads_as_date_time_too(text):
+    assert _convert(text, "datetime") == _saved("datetime", text)
+
+
+def test_oi322_year_alone_is_a_date_but_not_a_date_time():
+    assert _convert("2026", "date") == _saved("date", "2026")
+    assert isinstance(_convert("2026", "datetime"), PowerQueryCellError)
+
+
+@pytest.mark.parametrize("type_name", ["date", "datetime"])
+@pytest.mark.parametrize("value", [2026, "sept 5 2026", "31-12-2024", "13/01/26", "05/01/27", "2026-005", "45296"])
+def test_oi322_what_stays_an_error(type_name, value):
+    # a number is no text date; a two-digit year that was never measured (27) is not guessed
+    assert isinstance(_convert(value, type_name), PowerQueryCellError)

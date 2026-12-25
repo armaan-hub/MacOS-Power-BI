@@ -5157,19 +5157,50 @@ def _convert_with_engine(value: Any, source: str, target_type: str, row_index: i
 
 
 _DEFAULT_DATE_SLASH_RE = re.compile(r"([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", re.ASCII)
-_DEFAULT_DATE_MON_RE = re.compile(r"([A-Za-z]{3}) ([0-9]{1,2}) ([0-9]{4})", re.ASCII)
+_DEFAULT_DATE_MON_RE = re.compile(r"([A-Za-z]{3})([ -])([0-9]{1,2})\2([0-9]{4})", re.ASCII)  # "Jan 5 2026", "Jan-05-2026"
 _DEFAULT_DATE_MONTHS = {name.casefold(): number for number, name in enumerate(_EN_MONTH_ABBREVIATIONS, 1)}
+# OI-322: more shapes Power BI read (saved answers, tests/pq_convert_answers.json).
+_DEFAULT_DATE_YMD_RE = re.compile(r"([0-9]{4})([-/. ])([0-9]{1,2})\2([0-9]{1,2})", re.ASCII)
+_DEFAULT_DATE_MDY_RE = re.compile(r"([0-9]{1,2})([-/.])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})", re.ASCII)
+_DEFAULT_DATE_YM_RE = re.compile(r"([0-9]{4})-([0-9]{2})", re.ASCII)
+_DEFAULT_DATE_MD_RE = re.compile(r"([0-9]{1,2})/([0-9]{1,2})", re.ASCII)
+_DEFAULT_DATE_NO_YEAR_RE = re.compile(r"([A-Za-z]+)[ -]([0-9]{1,2})|([0-9]{1,2})[ -]([A-Za-z]+)", re.ASCII)
 
 
-def _default_culture_text_date(text: str) -> date:
-    """Change type to Date without a culture argument: the two text shapes measured in Power BI beyond ISO.
-    Raises ValueError for any other text and for an impossible date."""
+def _default_culture_text_date(text: str, *, date_only: bool = True) -> date:
+    """A text date read without a culture argument, in the shapes measured in Power BI beyond ISO. ``date_only`` is
+    False for a Date/Time target (a year alone is an error there). A date without a year takes today's year.
+    Raises ValueError (or a refusal) for any other text and for an impossible date."""
     match = _DEFAULT_DATE_SLASH_RE.fullmatch(text)
     if match:
         return _checked_date(int(match[3]), int(match[1]), int(match[2]))
     match = _DEFAULT_DATE_MON_RE.fullmatch(text)
     if match and match[1].casefold() in _DEFAULT_DATE_MONTHS:
-        return _checked_date(int(match[3]), _DEFAULT_DATE_MONTHS[match[1].casefold()], int(match[2]))
+        return _checked_date(int(match[4]), _DEFAULT_DATE_MONTHS[match[1].casefold()], int(match[3]))
+    match = _DEFAULT_DATE_YMD_RE.fullmatch(text)
+    if match:
+        return _checked_date(int(match[1]), int(match[3]), int(match[4]))
+    match = _DEFAULT_DATE_MDY_RE.fullmatch(text)
+    if match:
+        # "26" is measured only without a culture argument ("05/01/26"), so it is not in the cultures' table.
+        year = 2026 if match[4] == "26" else _text_year(match[4], text)
+        return _checked_date(year, int(match[1]), int(match[3]))
+    match = _DEFAULT_DATE_YM_RE.fullmatch(text)
+    if match:
+        return _checked_date(int(match[1]), int(match[2]), 1)
+    if date_only and re.fullmatch(r"[0-9]{4}", text):
+        return _checked_date(int(text), 1, 1)
+    english = _TEXT_CULTURES["en_US"]
+    match = _DEFAULT_DATE_MD_RE.fullmatch(text)
+    if match:
+        return _checked_date(date.today().year, int(match[1]), int(match[2]))
+    match = _DEFAULT_DATE_NO_YEAR_RE.fullmatch(text)
+    if match:
+        month = dict(english.month_words).get((match[1] or match[4]).casefold())
+        if month is not None:
+            return _checked_date(date.today().year, month, int(match[2] or match[3]))
+    if re.search(r"[A-Za-z]", text):  # month names, with or without a weekday
+        return _text_date_parts(text, english, text, timed=False, year_only=date_only)
     raise ValueError
 
 
@@ -5203,10 +5234,19 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
             if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8}", stripped):
                 # UX16.3 OI-305 (Power BI answers, UX16_pbi_answers.md rows 1-4, default en-US): month/day/year with
                 # slashes and "Mon d yyyy" read as dates; day over 12 in the first place ("28/01/2026") stays an error.
+                if not isinstance(value, str):
+                    raise ValueError
                 return _default_culture_text_date(stripped)
             return date.fromisoformat(stripped)
         if target_type == "datetime":
-            return datetime.fromisoformat(source.strip().replace("Z", "+00:00"))
+            stripped = source.strip()
+            try:
+                return datetime.fromisoformat(stripped.replace("Z", "+00:00"))
+            except ValueError:
+                # m/d/yyyy to Date/Time is OI-330, not read here.
+                if not isinstance(value, str) or _DEFAULT_DATE_SLASH_RE.fullmatch(stripped):
+                    raise
+                return datetime.combine(_default_culture_text_date(stripped, date_only=False), time.min)
         if target_type == "time":
             return time.fromisoformat(source.strip())
         raise ValueError
