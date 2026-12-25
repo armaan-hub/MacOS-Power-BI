@@ -69,10 +69,11 @@ def _editable_widget_types():
 
 
 class _Builder:
-    def __init__(self, include_hidden: bool, findings: bool, contrast: bool = True) -> None:
+    def __init__(self, include_hidden: bool, findings: bool, contrast: bool = True, as_json: bool = False) -> None:
         self.contrast_on = contrast  # False: no window grab and no measured colours (UX12.1)
         self.include_hidden = include_hidden
         self.findings_on = findings
+        self.as_json = as_json
         self.findings: list[dict[str, Any]] = []
         self.unnamed_control = 0
         self.nodes = 0
@@ -325,6 +326,33 @@ class _Builder:
         if drawn:
             node["drawn"] = drawn
 
+    @staticmethod
+    def _chart_readout(item) -> dict[str, Any]:
+        """Read-only canvas readout from ChartCard properties (JSON snapshot only)."""
+        def plain(value):
+            return value.toVariant() if hasattr(value, "toVariant") else value
+
+        return {
+            "chart_type": str(qml_prop(item, "chartType", "") or ""),
+            "title": str(qml_prop(item, "title", "") or ""),
+            "show_title": bool(qml_prop(item, "showTitle", True)),
+            "show_x_axis": bool(qml_prop(item, "showXAxis", True)),
+            "show_y_axis": bool(qml_prop(item, "showYAxis", True)),
+            "show_x_title": bool(qml_prop(item, "showXTitle", False)),
+            "show_y_title": bool(qml_prop(item, "showYTitle", False)),
+            "x_title": str(qml_prop(item, "categoryLabel", "") or ""),
+            "y_title": str(qml_prop(item, "seriesLabel", "") or ""),
+            "show_legend": bool(qml_prop(item, "showLegend", False)),
+            "legend_position": str(qml_prop(item, "legendPosition", "top") or "top"),
+            "show_data_labels": bool(qml_prop(item, "showDataLabels", False)),
+            "value_labels": [str(x) for x in (plain(qml_prop(item, "lastDrawnValueLabels")) or [])],
+            "value_ticks": [str(x) for x in (plain(qml_prop(item, "valueTickTexts")) or [])],
+            "axis_labels": [str(x) for x in (plain(qml_prop(item, "lastDrawnAxisLabels")) or [])],
+            "tick_labels": [str(x) for x in (plain(qml_prop(item, "lastDrawnTickLabels")) or [])],
+            "legend_entries": [dict(x) for x in (plain(qml_prop(item, "legendEntries")) or []) if isinstance(x, dict)],
+            "click_marks": [dict(x) for x in (plain(qml_prop(item, "clickMarks")) or []) if isinstance(x, dict)],
+        }
+
     def qml_node(self, item, top, path: str) -> dict[str, Any]:
         self.nodes += 1
         class_name = item.metaObject().className()
@@ -373,6 +401,8 @@ class _Builder:
         node["clipped"] = clipped
         if class_name.startswith("ChartCard"):  # UX12.1: the data marks of the last paint (tools/chart_sweep.py)
             node["marks"] = qml_prop(item, "lastMarkCount", 0)
+            if self.as_json:
+                node["chart_readout"] = self._chart_readout(item)
         if item.objectName().startswith("chartCanvas_"):
             self._chart_geometry(item, node)
         colour = None
@@ -615,7 +645,7 @@ def snapshot(scope: str | None = None, findings: bool = True, all: bool = False,
              contrast: bool = True) -> dict:
     """Return {"text", "findings", "counts", "nodes", "tree"?} for every visible window, or for one scope."""
     target = locators.resolve(scope) if scope else None
-    builder = _Builder(include_hidden=all, findings=findings, contrast=contrast)
+    builder = _Builder(include_hidden=all, findings=findings, contrast=contrast, as_json=as_json)
     if target is not None:
         tops = [target.window]
         here = f"window[{locators.window_names(target.window)[0]}]"
