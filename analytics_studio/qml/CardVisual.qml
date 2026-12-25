@@ -230,7 +230,7 @@ Rectangle {
                         width: rowsColumn.width
                         height: rowContent.implicitHeight + 10
                         radius: 4
-                        color: "#f6f8fa"
+                        color: "#ffffff"  // OI-344: the value colour reads 4.53:1 on white (4.25:1 on the old grey)
                         border.width: 1
                         border.color: "#e3e8ec"
                         Column {

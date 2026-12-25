@@ -199,3 +199,14 @@ def test_model_arrow_follows_the_engine_filter_direction() -> None:
             relationship = {"cardinality": cardinality, "cross_filter_direction": cross}
             shown = directions.call([engine.toScriptValue(relationship)]).toVariant()
             assert list(shown) == list(relationship_filter_directions(relationship)), relationship
+
+
+def test_multi_row_card_values_have_enough_contrast(app) -> None:
+    """OI-344: WCAG 1.4.3, at least 4.5:1."""
+    session, out = app
+    _drop(session, "multiRowCard", ("Category", "Fields"), ("Value1", "Fields"))
+    session.driver.shot(out / "oi344.png")
+    nodes = list(hunt.walk_tree(session.driver.snapshot(json=True, contrast=True)["tree"]))
+    ratios = [n.get("contrast") for n in nodes
+              if (n.get("objectName") or "").startswith("multiRowValue_") and n.get("contrast")]
+    assert ratios and min(ratios) >= 4.5, ratios[:4]
