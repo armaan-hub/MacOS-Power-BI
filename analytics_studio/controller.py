@@ -25945,9 +25945,18 @@ class StudioController(QObject):
         self._refresh_model_view()
         self._refresh_report()
         self.stateChanged.emit()
+        # OI-327: the raw-worksheet notice ("headers are not promoted") is not true of a query whose steps promote them.
+        def status_notices(source_id: str, candidate: ImportCandidate) -> list[str]:
+            steps = sources_by_id.get(source_id, {}).get("transform_steps", [])
+            promoted = any(step.get("op") == "promote_headers" for step in steps)
+            return [
+                notice for notice in candidate.notices
+                if not (promoted and notice.startswith("Starting with raw worksheet rows"))
+            ]
+
         if refresh_all:
             notice = next(
-                (candidate.notices[0] for candidate in refreshed.values() if candidate.notices),
+                (kept[0] for sid, candidate in refreshed.items() if (kept := status_notices(sid, candidate))),
                 "",
             )
             suffix = f" · {notice}" if notice else ""
@@ -25966,7 +25975,7 @@ class StudioController(QObject):
             )
         else:
             refreshed_active = refreshed.get(self._active_source_id or "")
-            notices = refreshed_active.notices if refreshed_active else []
+            notices = status_notices(self._active_source_id or "", refreshed_active) if refreshed_active else []
             suffix = f" · {notices[0]}" if notices else ""
             self._set_status(
                 f"Refreshed {active_source.get('name', 'the active source')}{suffix}"

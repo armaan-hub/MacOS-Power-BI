@@ -57,3 +57,37 @@ def test_oi322_year_alone_is_a_date_but_not_a_date_time():
 def test_oi322_what_stays_an_error(type_name, value):
     # a number is no text date; a two-digit year that was never measured (27) is not guessed
     assert isinstance(_convert(value, type_name), PowerQueryCellError)
+
+
+def test_oi327_refresh_status_does_not_deny_headers_the_steps_promote(tmp_path, monkeypatch):
+    openpyxl = pytest.importorskip("openpyxl")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from analytics_studio.controller import StudioController
+    from analytics_studio.file_import import parse_file
+
+    app = QApplication.instance() or QApplication(["Analytics Studio tests"])
+    book = openpyxl.Workbook()
+    book.active.title = "Sales"
+    for row in (["Item", "Value"], ["a", 1], ["b", 2]):
+        book.active.append(row)
+    path = tmp_path / "source.xlsx"
+    book.save(path)
+
+    controller = StudioController(app, QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat))
+    raw = parse_file(path, options={"sheet_name": "Sales", "header_row": None, "raw_rows": True})
+    assert controller._commit_import(path, raw)
+    source = controller._project["data_sources"][0]
+    source["transform_steps"] = [{"op": "promote_headers"}]
+
+    controller.refresh_source()
+    assert controller.statusMessage == "Refreshed source.xlsx"
+    controller.refresh_all_sources()
+    assert "not promoted" not in controller.statusMessage
+
+    # a table that keeps its raw rows still says so
+    controller._project["data_sources"][0]["transform_steps"] = []
+    controller.refresh_source()
+    assert "headers are not promoted" in controller.statusMessage
