@@ -45,7 +45,7 @@ from analytics_studio.store.dax_whitelist import (
     classify_measure,
 )
 from analytics_studio.store.type_detect import detect_column_types
-from tools.store_engine_diff import build_formula_catalog, generate_dataset, generate_sql
+from tools.store_engine_diff import Refusal, build_formula_catalog, generate_dataset, generate_sql
 
 
 @pytest.fixture(scope="module")
@@ -127,7 +127,12 @@ def test_differential_catalog_rules(dataset_and_catalog, rules_runs):
 
     # Rule B counts: formulas the mapped store can do that whitelist refuses. The 61 DISTINCTCOUNT
     # ones are refused on purpose (numeric DISTINCTCOUNT differs from the engine); SUMX with / stays refused.
-    expected_rule_b = {"SUMX": 1, "DISTINCTCOUNT": 3, "DISTINCTCOUNT_filtered": 58}
+    # (OI-316) the store now answers numeric IN and && over blank cells; the whitelist still refuses them.
+    expected_rule_b = {
+        "SUMX": 1, "DISTINCTCOUNT": 3, "DISTINCTCOUNT_filtered": 61,
+        "SUM_filtered": 2, "AVERAGE_filtered": 2, "MIN_filtered": 2, "MAX_filtered": 2,
+        "COUNT_filtered": 2, "COUNTA_filtered": 3, "COUNTBLANK_filtered": 3, "COUNTROWS_filtered": 2,
+    }
     assert rule_b_by_shape == expected_rule_b
 
 
@@ -419,10 +424,11 @@ def test_positive_expressions(dax, home_table, expected_shape, expected_table):
 # ---------------------------------------------------------------------------
 
 def test_mutant_1_allow_logical_and(monkeypatch):
-    """Mutant 1: add '&&' to admitted predicate operators. Must allow && filter which Rule A refuses."""
+    """Mutant 1: admit '&&' without checking its sides. Must allow a && filter which Rule A refuses
+    (the store answers numeric && since OI-316; it still refuses a date IN inside it)."""
     from analytics_studio.store import dax_whitelist
-    tables = {"t": {"w": "whole_number", "cat": "text"}}
-    dax = 'CALCULATE(COUNTROWS(t), t[w] > 5 && t[cat] = "A")'
+    tables = {"t": {"w": "whole_number", "cat": "text", "dt": "date"}}
+    dax = 'CALCULATE(COUNTROWS(t), t[dt] IN {DATE(2026, 6, 1), DATE(2026, 7, 1)} && t[cat] = "A")'
 
     # Baseline check: normally refused
     assert not classify_measure(dax, home_table="t", tables=tables).allowed
@@ -431,8 +437,7 @@ def test_mutant_1_allow_logical_and(monkeypatch):
     orig_check_predicate = dax_whitelist._check_predicate
     def mutant_check_predicate(node, t_norm, t_orig, h_norm, m_norm, reasons, ref_tables):
         if node[0] == "logical" and node[1] == "&&":
-            mutant_check_predicate(node[2], t_norm, t_orig, h_norm, m_norm, reasons, ref_tables)
-            mutant_check_predicate(node[3], t_norm, t_orig, h_norm, m_norm, reasons, ref_tables)
+            ref_tables.add("t")
             return
         orig_check_predicate(node, t_norm, t_orig, h_norm, m_norm, reasons, ref_tables)
 
@@ -440,22 +445,23 @@ def test_mutant_1_allow_logical_and(monkeypatch):
     decision = classify_measure(dax, home_table="t", tables=tables)
     assert decision.allowed, "Mutant 1 should have caused && to be allowed"
 
-    # Confirm Rule A failure: mapped generate_sql refuses this formula
-    f = {"agg": "COUNTROWS", "col": None, "filter_type": "filter_two_cols"}
-    sql = generate_sql(f, "t_csv", {"w": "whole_number", "cat": "text"}, mode="mapped")
-    assert not isinstance(sql, str), "generate_sql must refuse filter_two_cols (Rule A fails under mutant 1)"
+    # Confirm Rule A failure: mapped generate_sql refuses the date IN this filter carries
+    f = {"agg": "COUNTROWS", "col": None, "filter_type": "dt_in"}
+    sql = generate_sql(f, "t_csv", tables["t"], mode="mapped")
+    assert isinstance(sql, Refusal), "generate_sql must refuse dt_in (Rule A fails under mutant 1)"
 
 
 def test_mutant_2_allow_numeric_in(monkeypatch):
-    """Mutant 2: allow IN on numeric columns. Must allow numeric IN which Rule A refuses."""
+    """Mutant 2: allow IN on non-text columns. Must allow a date IN which Rule A refuses
+    (the store answers numeric IN since OI-316)."""
     from analytics_studio.store import dax_whitelist
-    tables = {"t": {"w": "whole_number"}}
-    dax = "CALCULATE(SUM(t[w]), t[w] IN {1, 2})"
+    tables = {"t": {"w": "whole_number", "dt": "date"}}
+    dax = "CALCULATE(SUM(t[w]), t[dt] IN {DATE(2026, 6, 1), DATE(2026, 7, 1)})"
 
     # Baseline check: normally refused
     assert not classify_measure(dax, home_table="t", tables=tables).allowed
 
-    # Apply mutant: monkeypatch to accept numeric IN
+    # Apply mutant: monkeypatch to accept any IN
     orig_check_predicate = dax_whitelist._check_predicate
     def mutant_check_predicate(node, t_norm, t_orig, h_norm, m_norm, reasons, ref_tables):
         if node[0] == "in":
@@ -465,12 +471,12 @@ def test_mutant_2_allow_numeric_in(monkeypatch):
 
     monkeypatch.setattr(dax_whitelist, "_check_predicate", mutant_check_predicate)
     decision = classify_measure(dax, home_table="t", tables=tables)
-    assert decision.allowed, "Mutant 2 should have caused numeric IN to be allowed"
+    assert decision.allowed, "Mutant 2 should have caused date IN to be allowed"
 
-    # Confirm Rule A failure: mapped generate_sql refuses numeric IN
-    f = {"agg": "SUM", "col": "w", "filter_type": "w_in"}
-    sql = generate_sql(f, "t_csv", {"w": "whole_number"}, mode="mapped")
-    assert not isinstance(sql, str), "generate_sql must refuse w_in (Rule A fails under mutant 2)"
+    # Confirm Rule A failure: mapped generate_sql refuses date IN
+    f = {"agg": "SUM", "col": "w", "filter_type": "dt_in"}
+    sql = generate_sql(f, "t_csv", tables["t"], mode="mapped")
+    assert isinstance(sql, Refusal), "generate_sql must refuse dt_in (Rule A fails under mutant 2)"
 
 
 def test_mutant_3_allow_sum_on_text(monkeypatch):
@@ -713,7 +719,14 @@ def test_rule_a_allowed_means_mapped_status_same(dataset_and_catalog, rules_runs
     tables = {"t": col_types}
     # Formulas the store can do but the whitelist refuses (Rule B). Numeric DISTINCTCOUNT is
     # refused on purpose (it differs in some seeds); (C4b) arithmetic over totals is allowed, the SUMX iterators are not.
-    expected_gap_shapes = {"DISTINCTCOUNT", "DISTINCTCOUNT_filtered"}
+    # (OI-316) the 18 non-DISTINCTCOUNT filtered gaps are numeric IN (17) and filter_two_cols (&&).
+    # KNOWN WRONG, older than OI-316 and open: COUNTA of a number column counts its blank cells (COUNTA_d,
+    # and so COUNTA_d_w_in); "same" here means store = engine only.
+    expected_gaps = {
+        "DISTINCTCOUNT": 3, "DISTINCTCOUNT_filtered": 61, "arithmetic": 1,  # only SUMX(t, t[w] / 0)
+        "SUM_filtered": 2, "AVERAGE_filtered": 2, "MIN_filtered": 2, "MAX_filtered": 2,
+        "COUNT_filtered": 2, "COUNTA_filtered": 3, "COUNTBLANK_filtered": 3, "COUNTROWS_filtered": 2,
+    }
     for key, by_id in rules_runs.items():
         allowed = refused = skipped = 0
         violations: list[Any] = []
@@ -736,8 +749,7 @@ def test_rule_a_allowed_means_mapped_status_same(dataset_and_catalog, rules_runs
                     gaps[f["shape"] if f["category"] != "arithmetic" else "arithmetic"] += 1
         assert violations == [], f"Rule A violated at {key}: {violations}"
         assert (allowed, refused, skipped, len(catalog)) == (576, 238, 29, 843), key
-        assert set(gaps) <= expected_gap_shapes | {"arithmetic"}, f"unexpected Rule B gaps at {key}: {gaps}"
-        assert gaps["arithmetic"] == 1, key  # (S3.2 T2) only SUMX(t, t[w] / 0) remains (2 before)
+        assert dict(gaps) == expected_gaps, f"unexpected Rule B gaps at {key}: {gaps}"
 
 
 def test_rule_a_source_parquet_counta(dataset_and_catalog):
