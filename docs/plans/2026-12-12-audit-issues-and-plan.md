@@ -1558,3 +1558,58 @@ Total 9 h in 6 tasks; the honest guess is about 15 h (the two hunts are tool-bui
 
 - Journey numbers: large-11 (D83-D93), targets T/11, new-12 (D71-D82), user-12 (D59-D70), core-58 (D01-D58), core-N (D01-D94), D94 apart, F01-F06. Store sweep SAME / REFUSED / DIFFERS / CRASH. Hunt sweeps PASS / FINDING / NOT-DRIVEN / PBI-ERR / CRASH. First free open item: read the highest OI id (OI-321 on 2f832a50).
 - New files UX17 creates in the repo: tools/pq_ribbon_hunt.py, tools/chart_option_hunt.py, tests/test_pq_ribbon_hunt_tool.py, test_chart_option_hunt_tool.py, tests/pq_ribbon_hunt_answers.json, tools/parity/dax_battery_ux17_allselected.json, tests/test_ux17_pq.py, test_ux17_charts.py, test_ux17_dax.py, test_ux17_causes.py, test_ux17_hunt_slices.py. Outside: /Users/armaan/pbi_scratch/ux17_shots, ux17_data (hunt data, worktrees wt_pq / wt_charts / wt_rt, Power BI answers), briefs/UX17_groups.md, UX17_1_pq_checklist.txt, UX17_2_chart_checklist.txt, UX17_pq_inventory.py, UX17_1_findings.md, UX17_2_findings.md, UX17_pbi_answers.md, UX17_4_bisect.md, UX17_baselines.md, UX17_5_compare.md, UX17_USER_CHECKLIST.md.
+
+## 29. Stage UX18: chapter "Fix what the hunts found, check the unchecked Power Query commands against Power BI, open list under 15": no new hunt; fix, check, stop tests from disturbing each other (plan 13.328, Team-Planner, 2026-12-25)
+Input: briefs/PLAN_UX18_planner_brief.md; user decisions that stand (briefs/PLAN_UX14_planner_brief.md: one full gate per chapter, the Sonnet fixer codes round 1 until 2027-01-02, 1.5 h budget and 3 h stop, no guest screen, no real-screen runs). The HEADLESS Power BI answer check stays approved (2026-12-24); driving the Power BI window, and starting the VM, are not. Rules: briefs/UX18_RUNBLOCK.md. Rows: briefs/UX18_groups.md.
+
+Start: 43 OPEN rows on fix37 27220200 (after UX17.2), counted with
+`git -C /Users/armaan/pbi_scratch/merge_s0 show fix37:OPEN_ITEMS.md | grep -E '^\| *[A-Z]+-' | grep -cE '\| *OPEN[^|]*\| *$'`. S0 = the same command when UX18.1 starts (after UX17.6). UX17.3 was running when this was written; UX17.4 to UX17.6 had not started.
+Assumed fixed by UX17.3 and UX17.4 (guess, UX18.1 corrects it): OI-316, 264, 320, 192, 323 and OI-335, 329, 330, 331, 332, 333, 342 plus one look row. S0 about 35 (guess).
+
+Facts this plan starts from (read: queue_run_ux17.log, OPEN_ITEMS.md on 27220200, the UX17.1 and UX17.2 briefs, logs, out files and reports, tools/m_oracle_diff.py, tools/pq_ribbon_hunt.py on ce1163e7):
+- WHY POWER BI ANSWERED 3 OF 221: found, in two parts. (1) The first batches carried the 500-row messy table, and tools/m_oracle_diff.py refuses any expression over 4,000 characters (briefs/UX17_1_pbi_1..4.log). (2) The small-file batches were ready at 10:56, but the Windows VM was SUSPENDED by then: "could not find the Power BI engine process in the guest" (briefs/UX17_1_pbi_ask_1..4.log, UX17_pbi_answers.md). It had answered at 07:16. Who or what suspended it is not known. It was still suspended at 13:58 on Dec 25.
+- THE QUESTIONS ARE READY. The 4 saved batches (218 expressions) pass today's guard: longest 1,945 characters, none flagged. 141 of the 148 unchecked commands are in them. The other 7 have no M result to ask about: R033, R039, R227, R239, C01, S01, S10.
+- A NAMING FAULT WOULD HAVE LOST THE ANSWERS: UX17's ask script wrote ux17_1_a_<k>.json, while `--compare` finds the ids only through `<batch>.index.json`; answers would have been skipped without a message. briefs/UX18_pbi_ask.sh writes the right name.
+- 148 UNCHECKED = 63 Transform, 31 Add Column, 28 column menu, 22 Home, 2 step menu, 2 View. Every M function they use appears in some saved Power BI answer file of the repo (a name match only, not a check of these inputs).
+- CHART CELLS NOT READ (47): in 10 stacked area cells the judges found the export equal to plain Python, so the tool did not read what the app offers. 12 map cells had no boundary file. Table, matrix, slicer and card cells asked for data labels those visuals do not have (OI-343) or were read by the wrong route. The "negative values" shape was mostly not tested: every category total in the data is positive.
+- SINE, COSINE, TANGENT, ARCTANGENT, measured against tests/pq_math1_answers.json with Python's math module: for inputs up to 1,000,000 the largest difference is 7, 7, 11 and 1 units in the last place (about 326 inputs each; 67 to 95 % are equal). At 2^30 they are equal. At 3.3e14 and 7e14 sine, cosine and tangent are completely different.
+- TESTS BESIDE OTHERS: tests/conftest.py hides only modal windows after each test. OI-097's cause was an ordinary window left open. Nothing reports what a test leaves behind, so each case was hunted by halving (19 steps for one).
+- Two hunts: 21 rows opened, 3 fixed. UX17.1 took 4 h 6 min against 1.5 h and merged nothing.
+
+### 29.1 Tasks, budgets, deadlines (if the queue starts 2026-12-25 23:30 +04 after UX17.6, guess; another start shifts every row)
+| Task | What the user will see | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|
+| UX18.1 POWER BI ANSWERS FOR POWER QUERY + the worst Power Query rows | each of the 148 commands marked same, different or could not ask; no data loss in Add Column; date texts convert as in Power BI | 1.5 h | Dec 25 23:30 | Dec 26 01:00 | plain Python checks of the column menu copies; never the VM look, a rank 1 or 2 row |
+| UX18.2 POWER QUERY FIXES, 50,000 rows, large tables, export | Scientific and Trigonometry commands answer; 20 common commands timed on 50,000 rows | 1.5 h | 01:00 | 02:30 | OI-217, OI-216, OI-266, OI-182 |
+| UX18.3 CHART NUMBERS AND LOOK, both palettes | every chart type's shown numbers totalled against two references; labels, legends and titles readable | 1.5 h | 02:30 | 04:00 | OI-092, then OI-324, OI-303; never the totals |
+| UX18.4 TESTS THAT DISTURB OTHERS, as a class; DAX values left | nothing on the screen; a gate that can be trusted | 1.5 h (about 2 h 30 min, guess: one 40 to 50 min suite run) | 04:00 | 05:30 | the DAX part; never the recording run |
+| UX18.5 SWEEPS, journeys, timings; the new checks join the sweeps | the real numbers | 1.5 h (about 2 h 15 min, guess) | 05:30 | 07:00 | dark chart pass, UI part of the chart sweep |
+| UX18.6 CHAPTER CLOSE: full gate alone; if red ONE fix round and ONE second gate; .dmg, check list (RESULT: REPLAN) | fresh .dmg and UX18_USER_CHECKLIST.md | 1.5 h (+1 h if the gate is red) | 07:00 | 08:30 (09:30) | j01-j08 light; frozen D92, D93; never the second gate |
+Total 9 h in 6 tasks; the honest guess is about 12 h. CUT LINE at 75 % of each budget (1 h 07 min): nothing new starts after it.
+
+### 29.2 What counts as progress
+- Target A: OPEN at the close <= 15 (COUNT COMMAND). Target B, the honest form: S0 + OPENED - FIXED <= 15, moved rows left out. Both are printed.
+- Net rule: FIXED minus OPENED at least 6 in each of UX18.1 to UX18.4. No task is exempt.
+- Target C: 148 of 148 commands with a status and a source: SAME / DIFFERS (Power BI answer), SAME-PYTHON / DIFFERS-PYTHON, or CANNOT-ASK with the reason. The three groups are never added up.
+- Target D: 47 of 47 chart cells settled, and for every active chart type three numbers: shown values checked, equal to plain Python, equal to the DAX query.
+- Target E: the leak check is in tests/conftest.py and the close-out gate's "passed alone" list is empty.
+- A row is FIXED only with a journey, sweep case or test that failed before and passes after. No re-labelling, no new feature, no time limit raised.
+
+### 29.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+1. NOTHING WAITS FOR THE VM. UX18.1 looks whether it runs. If yes, it asks the 4 ready batches first. If not, it takes the offline route (saved answers of the same function and kind of input, then plain Python where no Power BI habit is involved) and marks the rest CANNOT-ASK. Every later task looks again and asks what is open.
+2. The cause search for "3 of 221" is done (above), so UX18.1 spends 5 minutes confirming it, not 45.
+3. ONE fix round for the hunt tool. If its review fails again it stays on its branch and the app fixes merge without it.
+4. OI-334: the four Trigonometry ribbon commands (Transform and Add Column) give the number for inputs up to 2^30 in size (Arctangent: every finite input) and keep the refusal in words above that. The typed M functions in a custom column keep today's refusal, so the exact comparison with saved answers does not change. The difference to Power BI (measured: at most 11 units in the last place, about the 15th digit) is written in the row. Why: refusing a whole column of ordinary numbers is worse for a user than a difference no display shows. Reversible.
+5. OI-333: Power BI keeps the rows and shows NaN or Infinity (tests/pq_math1_answers.json); the commands of that row do the same, the way Square Root already does (OI-051).
+6. The leak check looks when a worker moves from one test FILE to the next, because tests in one file share a window on purpose. For override cursor, popup, mouse grab, font, environment and working folder it looks after every test. It becomes strict only for files the recording run showed clean or that were fixed; the others are named in a list that may only get shorter, with one OPEN row.
+7. The chart data gets one small file with truly negative totals, because the cells called "negative values" did not test them. That is finishing a check, not a new hunt.
+8. OI-138 (sync groups) stays OPEN and is not planned; it counts in the 15.
+
+### 29.4 Risks
+- TARGET A IS TIGHT AND MAY BE MISSED. From about 35 it needs about 20 rows net in four tasks, 5 each, with every task near the net rule; UX16's fix tasks reached 2, 4 and 9 (guess for the close: 14 to 22). It is reported as it lands.
+- UX18.1's NET RULE DEPENDS ON UX17.4. If UX17.4 fixes the hunt's Power Query rows, few old rows are left there, and rows that UX18.1 opens and fixes itself count zero. The PULL RULE brings rows from other groups; a miss is printed as a miss.
+- If the VM stays suspended, "checked against Power BI" is only reached for commands with a fitting saved answer. The title of the chapter is then only partly true, and the close-out says so.
+- The leak check may show many offenders at once (unknown; no run exists). The list in decision 6 keeps the suite usable; it is a debt, not a fix.
+- The recording run is the only whole-suite run before the gate, so an offender that shows only in another order can turn the gate red. The gate has one fix round for that.
+
+- New files UX18 creates in the repo: tests/test_ux18_pq.py, test_ux18_data.py, test_ux18_charts.py, test_ux18_leaks.py, tests/leak_check.py, tests/leak_known.txt, and tests/pq_ribbon_hunt_answers.json when Power BI answered. Outside: /Users/armaan/pbi_scratch/ux18_shots, ux18_data, briefs/UX18_*.
