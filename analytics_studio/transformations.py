@@ -5115,8 +5115,8 @@ def _measured_non_text_to_type(value: Any, target_type: str) -> Any:
         if target_type == "whole_number":
             return int(_int64_number_text(number))
         return Decimal(_decimal_number_text(number))
-    if target_type == "date" and isinstance(value, date) and not isinstance(value, datetime):
-        return value
+    if target_type == "date" and isinstance(value, date):  # OI-398: a date/time value gives its date (c0599)
+        return value.date() if isinstance(value, datetime) else value
     if target_type == "datetime" and isinstance(value, datetime):
         return value
     if target_type == "time" and isinstance(value, time):
@@ -5357,6 +5357,8 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
                 raise ValueError
             return lowered == "true"
         if target_type == "date":
+            if isinstance(value, datetime):  # OI-398: a date/time value gives its date (c0599); text does not
+                return value.date()
             stripped = source.strip()
             # Power BI (TASK 69): a date is YYYY-MM-DD or YYYYMMDD only; text with a time part is an error.
             if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8}", stripped):
