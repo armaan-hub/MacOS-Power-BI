@@ -1738,3 +1738,7 @@ Driven 272 of 293; no app code merged, OI-329 to OI-338 opened (OPEN 25 -> 32). 
 
 ## 13.323 UX17.2 chart and report hunt (2026-12-25, iteration 628)
 Driven 285 of 435; tools/chart_option_hunt.py merged; OI-339 to OI-341 fixed, OI-342 to OI-359 opened (OPEN 32 -> 43). Task check: fast.
+
+## 13.324 UX17.3 wrong DAX values and large-table engine, not merged (2026-12-25, iteration 629)
+OI-323 and OI-320 are on branch ux17-3-dax (review PASS, replay 0 DIFF / 0 CRASH; task check incomplete at the 3 h stop); OI-316 / OI-264 reverted.
+OPEN 43 -> 46 (OI-360, 361, 362 opened); FIXED 0; new ALLSELECTED battery not answered (VM suspended).
