@@ -5161,13 +5161,11 @@ _DEFAULT_DATE_MONTHS = {name.casefold(): number for number, name in enumerate(_E
 _DEFAULT_DATE_YMD_RE = re.compile(r"([0-9]{4})([-/. ])([0-9]{1,2})\2([0-9]{1,2})", re.ASCII)
 _DEFAULT_DATE_MDY_RE = re.compile(r"([0-9]{1,2})([-/.])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})", re.ASCII)
 _DEFAULT_DATE_YM_RE = re.compile(r"([0-9]{4})-([0-9]{2})", re.ASCII)
-_DEFAULT_DATE_MD_RE = re.compile(r"([0-9]{1,2})/([0-9]{1,2})", re.ASCII)
-_DEFAULT_DATE_NO_YEAR_RE = re.compile(r"([A-Za-z]+)[ -]([0-9]{1,2})|([0-9]{1,2})[ -]([A-Za-z]+)", re.ASCII)
 
 
 def _default_culture_text_date(text: str, *, date_only: bool = True) -> date:
     """A text date read without a culture argument, in the shapes measured in Power BI beyond ISO. ``date_only`` is
-    False for a Date/Time target (a year alone is an error there). A date without a year takes today's year.
+    False for a Date/Time target (a year alone is an error there). A date without a year is not read.
     Raises ValueError (or a refusal) for any other text and for an impossible date."""
     match = _DEFAULT_DATE_SLASH_RE.fullmatch(text)
     if match:
@@ -5190,14 +5188,7 @@ def _default_culture_text_date(text: str, *, date_only: bool = True) -> date:
     if date_only and re.fullmatch(r"[0-9]{4}", text):
         return _checked_date(int(text), 1, 1)
     english = _TEXT_CULTURES["en_US"]
-    match = _DEFAULT_DATE_MD_RE.fullmatch(text)
-    if match:
-        return _checked_date(date.today().year, int(match[1]), int(match[2]))
-    match = _DEFAULT_DATE_NO_YEAR_RE.fullmatch(text)
-    if match:
-        month = dict(english.month_words).get((match[1] or match[4]).casefold())
-        if month is not None:
-            return _checked_date(date.today().year, month, int(match[2] or match[3]))
+    # NEEDS-PBI-CHECK: does a date text without a year take the current year, or a fixed one? Until then it is an error.
     if re.search(r"[A-Za-z]", text) and re.search(r"[0-9]{4}", text):  # month names, with or without a weekday
         return _text_date_parts(text, english, text, timed=False, year_only=date_only)
     raise ValueError

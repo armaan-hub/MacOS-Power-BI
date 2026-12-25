@@ -22,7 +22,6 @@ from __future__ import annotations
 import json
 import re
 import unittest
-from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -52,6 +51,8 @@ KNOWN_DIFFERENT: frozenset[tuple[str, str]] = frozenset({
     ('date', '1.4999'),
     ('date', '1.5'),
     ('date', '1.5\xa0'),
+    ('date', '1/2'),
+    ('date', 'Jan 5'),
     ('date', '2.5'),
     ('date', '5 5'),
     ('date', '5,5,5'),
@@ -67,6 +68,8 @@ KNOWN_DIFFERENT: frozenset[tuple[str, str]] = frozenset({
     ('datetime', '1.4999'),
     ('datetime', '1.5'),
     ('datetime', '1.5\xa0'),
+    ('datetime', '1/2'),
+    ('datetime', 'Jan 5'),
     ('datetime', '1/5/2026'),
     ('datetime', '1/5/2026 10:00 AM'),
     ('datetime', '1/5/2026 12:00:00 AM'),
@@ -195,17 +198,11 @@ def engine_result(target: str, text: str) -> str | None:
     return canon(target, cell_to_text(value))
 
 
-# Texts without a year: the saved answer holds the year of the measurement, the app takes today's year.
-YEARLESS = frozenset({"Jan 5", "1/2", "5/6", "12-Mar", "Mar-12"})
-
-
 def power_bi_result(entry: dict) -> str | None:
     if entry["power_bi"] == "null":
         return None
     if entry["power_bi"] == "error":
         return "error"
-    if entry["text"] in YEARLESS and entry["target"] in ("date", "datetime"):
-        return str(date.today().year) + entry["value"][4:]
     return entry["value"]
 
 
