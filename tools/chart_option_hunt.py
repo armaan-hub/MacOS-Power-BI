@@ -749,6 +749,31 @@ def slicer_items_from_tree(card_node: dict[str, Any]) -> list[str]:
     return out
 
 
+def check_slicer_items(tree: list[dict[str, Any]], values: list[str]) -> tuple[list[str], list[str]]:
+    """The item texts of the slicer list against the distinct values of its column; (items shown, differences).
+
+    The list is not inside the chart card, so it is looked up in the whole tree. A blank value is "" or "(Blank)".
+    Rows scrolled out of the list are not required."""
+    want = {v.strip() for v in values}
+    box = next((n for n in walk_tree(tree) if str(n.get("objectName") or "").startswith("slicerList_")
+                and n.get("visible", True)), None)
+    rows = [n for n in walk_tree([box] if box else []) if str(n.get("class", "")).startswith("QQuickText")
+            and n.get("visible", True) and n.get("text") != "Select all"]
+    rows.sort(key=lambda n: n["geometry"][1])
+    items = [str(n.get("text") or "") for n in rows]
+    got = ["" if i.strip() == "(Blank)" else i.strip() for i in items]
+    if not got:
+        return items, [f"slicer lists no items, the column has {len(want)}"]
+    diffs = [f"slicer item {g!r} is no value of the column" for g in got if g not in want]
+    if len(set(got)) != len(got):
+        diffs.append(f"slicer lists an item twice: {items}")
+    pitch = rows[1]["geometry"][1] - rows[0]["geometry"][1] if len(rows) > 1 else 22
+    room = rows[-1]["geometry"][1] + 2 * pitch <= box["geometry"][1] + box["geometry"][3]
+    if len(set(got) & want) < len(want) and room:
+        diffs.append(f"slicer misses {sorted(want - set(got))}")
+    return items, diffs
+
+
 # ----------------------------------------------------------------------------------------------------------- pixel checks
 
 
@@ -1080,20 +1105,12 @@ class ChartHunt:
             return True, ""
 
         if type_id == "slicer":
-            s_items = slicer_items_from_tree(card_node)
+            s_items, found = check_slicer_items(self.driver.snapshot(json=True)["tree"],
+                                                [str(r.get(cat_col) or "") for r in ref.rows])
             numbers_shown["slicer_items"] = s_items
-            if len(s_items) <= 1:  # title only
-                return False, "slicer lists no visible items in snapshot"
-            present = {float(r[val_col]) for r in ref.rows if r.get(val_col, "").strip()} if ref.rows else set()
-            for item in s_items[1:21]:
-                parsed = parse_display_number(item)
-                if parsed is None or not present:
-                    continue
-                self.compared += 1
-                if any(compare_number(item, v, exact_expected=True)[0] for v in present):
-                    self.eq_py += 1
-                else:
-                    diffs.append(f"slicer item {item!r} is no value of {val_col}")
+            self.compared += len(s_items)
+            self.eq_py += len(s_items) - sum(1 for d in found if d.startswith("slicer item "))
+            diffs.extend(found)
             return True, ""
 
         readout = card_node.get("chart_readout") or {}

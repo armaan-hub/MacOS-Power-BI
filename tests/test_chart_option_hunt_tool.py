@@ -199,3 +199,20 @@ class RealAppEndToEndTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_slicer_items_are_read_and_compared() -> None:
+    def text(t, y):
+        return {"class": "QQuickText", "text": t, "geometry": [118, y, 40, 12]}
+
+    def tree(*texts):
+        box = {"objectName": "slicerList_x", "class": "QQuickListView", "geometry": [100, 211, 225, 238],
+               "children": [text(t, 215 + 20 * i) for i, t in enumerate(texts)]}
+        return [{"objectName": "slicerBody_x", "children": [box]}]
+
+    values = ["A", "B", "", "A"]
+    assert hunt.check_slicer_items(tree("", "A", "B"), values) == (["", "A", "B"], [])
+    assert hunt.check_slicer_items(tree("(Blank)", "A", "B"), values)[1] == []
+    assert hunt.check_slicer_items(tree(), values)[1] == ["slicer lists no items, the column has 3"]
+    assert hunt.check_slicer_items(tree("A", "B"), values)[1] == ["slicer misses ['']"]
+    assert hunt.check_slicer_items(tree("", "A", "Z"), values)[1][0] == "slicer item 'Z' is no value of the column"
