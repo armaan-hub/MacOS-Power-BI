@@ -324,7 +324,9 @@ Rectangle {
                             onClicked: function(mouse) {
                                 if (!root.requestSelection(mouse.modifiers))
                                     return
-                                if (root.filterOnCategory && (String(tableRow.rowData.category || "") || tableRow.rowData.blank === true)) {
+                                if (root.filterOnCategory && (String(tableRow.rowData.category || "")
+                                        // OI-342: the blank member: an empty category beside an empty cell ("no category" rows show a value)
+                                        || tableRow.rowData.category === "" && tableRow.rowData.values.indexOf("") >= 0)) {
                                     if (mouse.button === Qt.RightButton) {  // UX7.7
                                         const scene = mapToItem(null, mouse.x, mouse.y)
                                         root.contextRequested(String(tableRow.rowData.category || ""), scene.x, scene.y)

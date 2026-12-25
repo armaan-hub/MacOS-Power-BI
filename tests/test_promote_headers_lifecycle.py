@@ -52,16 +52,17 @@ class PromoteHeadersLifecycleTests(unittest.TestCase):
         self.assertTrue(controller._commit_import(self.source_path, raw))
         source_id = controller.activeTableId
 
+        # OI-331: the command keeps the space of " Name" (tests/pq_promote_headers_answers.json h0004).
         dialog = TransformDataDialog(raw)
         dialog.operation_combo.setCurrentIndex(
             dialog.operation_combo.findData("promote_headers")
         )
         dialog._add_step()
         self.assertEqual(dialog._preview_candidate.headers, [
-            "Name", "Column2", "Name.1",
+            " Name", "Column2", "Name",
         ])
         self.assertEqual(dialog._preview_candidate.rows[0], {
-            "Name": "Amount", "Column2": "01", "Name.1": "Region",
+            " Name": "Amount", "Column2": "01", "Name": "Region",
         })
 
         # The promoted names are available to later steps in the same query.
@@ -94,8 +95,8 @@ class PromoteHeadersLifecycleTests(unittest.TestCase):
         reopened = self.controller("reopened-settings.ini")
         self.assertTrue(reopened.open_project_path(project_path))
         self.assertEqual(reopened._rows, [
-            {"Name": "Count", "Column2": 4, "Name.1": "Zone"},
-            {"Name": "Cara", "Column2": 8, "Name.1": "South"},
+            {" Name": "Count", "Column2": 4, "Name": "Zone"},
+            {" Name": "Cara", "Column2": 8, "Name": "South"},
         ])
         self.assertEqual(
             self.table_for(reopened, source_id)["column_types"]["Column2"],
@@ -108,8 +109,8 @@ class PromoteHeadersLifecycleTests(unittest.TestCase):
         )
         reopened.refresh_source()
         self.assertEqual(reopened._rows, [
-            {"Name": "Count", "Column2": 7, "Name.1": "Zone"},
-            {"Name": "Dana", "Column2": 9, "Name.1": "North"},
+            {" Name": "Count", "Column2": 7, "Name": "Zone"},
+            {" Name": "Dana", "Column2": 9, "Name": "North"},
         ])
 
     def test_promote_headers_reports_an_empty_table(self) -> None:

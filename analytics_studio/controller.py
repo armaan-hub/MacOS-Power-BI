@@ -8821,8 +8821,6 @@ class StudioController(QObject):
                         for field_binding, column in zip(field_bindings, bindings)
                     ],
                     "category": _report_cell_text(shown.get(category_column, "")),
-                    # OI-342: an empty category that is a real member (not "no category") cross-filters like any other
-                    "blank": category_column in shown and _report_cell_text(shown[category_column]) == "",
                     "highlighted": cell_key(shown.get(category_column)) in highlighted_categories,
                     "raw": [_conditional_format_number(shown[column]) for column in bindings],
                 })
@@ -8886,7 +8884,6 @@ class StudioController(QObject):
             rows.append({
                 "values": row_values,
                 "category": category,
-                "blank": bool(key) and category == "",
                 "highlighted": (
                     cell_key(group_values[key][0]) in highlighted_categories
                     if key else False
@@ -9337,7 +9334,6 @@ class StudioController(QObject):
             matrix_row: dict[str, object] = {
                 "values": values,
                 "category": row_displays[row_key],
-                "blank": row_key != _MATRIX_TOTAL_KEY and row_displays[row_key] == "",
                 "highlighted": row_key in highlighted_categories,
                 "raw": raw_cells,
             }
