@@ -475,4 +475,7 @@ def test_transform_json_in_the_editor_header_menu_with_a_real_click(app) -> None
         item = next(a for a in next(a for a in menu2.actions() if a.text() == "Transform").menu().actions() if a.text() == "JSON")
         assert item.isEnabled()  # Id is text here, so it is on; the greyed case is the unit test above
     finally:
+        # OI-274: a popped-up menu keeps the mouse grab, and the next test's clicks go to it.
+        while app.activePopupWidget() is not None:
+            app.activePopupWidget().close()
         dialog.reject()

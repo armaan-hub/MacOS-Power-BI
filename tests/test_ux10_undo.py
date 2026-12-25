@@ -325,6 +325,9 @@ def _chord(win, standard=None, key=None, modifiers=None) -> None:
         combo = QKeySequence.keyBindings(standard)[0][0]
         key, modifiers = combo.key(), combo.keyboardModifiers()
     QTest.keyClick(win.window, key, modifiers)
+    # OI-208: the test key events leave Qt believing Ctrl / Shift is still held, and a later test's click then adds to the
+    # selection instead of replacing it. A key release with no modifier puts that right.
+    QTest.keyRelease(win.window, Qt.Key.Key_Control, Qt.KeyboardModifier.NoModifier)
     win.settle(0.4)
 
 
