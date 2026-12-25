@@ -1754,14 +1754,14 @@ Rectangle {
     }
     // VALUE1 fix: paintPadLeft from a right pad the paint already computed (barPadRight runs once per paint).
     function paintPadLeftWith(canvasWidth, barRight) {
-        if (root.isSideLabelType())
-            return root.sideBarPadLeftWith(canvasWidth, barRight)  // AXIS2: bar and stacked bars share the click test's left
+        if (root.isSideLabelType())  // OI-280: a keyed panel keeps a column left of the plot for its mark numbers
+            return Math.max(root.panelKeys.length ? 14 + root.axisTitleLeftPad : 0, root.sideBarPadLeftWith(canvasWidth, barRight))  // AXIS2: bar and stacked bars share the click test's left
         return (root.chartType === "bar" ? (root.showYAxis ? 38 : 8)
             : (root.isValueAxisFamily() ? (root.hasLeftValueAxis ? 38 : 8) : 38)) + root.axisTitleLeftPad
     }
     // OI-280: a small-multiples panel too small for axis labels numbers its marks; the card writes the key under the panels
     property var panelKeys: []  // category labels in key order; [] on every other card
-    property var panelKeyMarks: []  // [{number, x, y, inside}] of the last paint
+    property var panelKeyMarks: []  // [{number, x, y}] of the last paint
     function keyMarksOfPaint(plot) {
         const horizontal = ["bar", "stackedBar", "bar100"].indexOf(root.chartType) >= 0
         const found = []
@@ -1772,8 +1772,8 @@ Rectangle {
             if (at < 0 || seen[at])
                 continue
             seen[at] = true
-            found.push({ number: at + 1, x: horizontal ? plot.x + 6 : mark.x,
-                         y: horizontal ? mark.y : plot.y + plot.h + 6, inside: horizontal })
+            found.push({ number: at + 1, x: horizontal ? plot.x - 7 : mark.x,
+                         y: horizontal ? mark.y : plot.y + plot.h + 6 })
         }
         return found
     }
@@ -2733,7 +2733,7 @@ Rectangle {
                     text: String(modelData.number)
                     x: modelData.x - width / 2
                     y: modelData.y - height / 2
-                    color: modelData.inside ? "#ffffff" : "#46515b"
+                    color: "#46515b"  // beside the bar or under the column, never on the mark colour
                     font.pixelSize: 9
                 }
             }

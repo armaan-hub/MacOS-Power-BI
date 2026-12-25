@@ -267,3 +267,15 @@ def test_small_panel_key_names_the_blank_category(blanks, type_id: str) -> None:
     session.driver.shot(out / f"oi280_blank_{type_id}.png")
     key = next(str(n["text"]) for n in _nodes(session) if n.get("objectName") == "smallMultiplesKey" and n.get("visible", True))
     assert "(Blank)" in key, key
+
+
+def test_horizontal_panel_numbers_stand_beside_the_plot(app) -> None:
+    """OI-280: on horizontal bars the number is left of its panel's plot, so it shows for any bar length or sign."""
+    session, out = app
+    _build(session, "bar", option="small multiples")
+    session.driver.shot(out / "oi280_bar_beside.png")
+    nodes = _nodes(session)
+    marks = [n["geometry"] for n in nodes if (n.get("objectName") or "").startswith("smallMultipleMark_") and n.get("visible", True)]
+    plots = [n["plot"][0] for n in nodes if n.get("plot")]
+    assert marks and plots, (marks, plots)
+    assert all(any(0 <= left - (x + w) <= 8 for left in plots) for x, y, w, h in marks), (marks, plots)
