@@ -5901,6 +5901,8 @@ class StudioController(QObject):
                 visual_tab_groups = [g for g in visual_tab_groups if g["name"] != "Y-axis"]
             if v_type in NO_GRIDLINES_CARD_TYPES:
                 visual_tab_groups = [g for g in visual_tab_groups if g["name"] != "Gridlines"]
+            if v_type == "slicer":  # OI-343: a slicer draws neither, so no switch is offered
+                visual_tab_groups = [g for g in visual_tab_groups if g["name"] not in {"Data labels", "Legend"}]
             return slicer_groups + visual_tab_groups + general_tab_groups
 
         # Non-chart visuals: put under General, keep type-specific group and existing properties
@@ -5931,6 +5933,10 @@ class StudioController(QObject):
             },
             self._button_action_group(visual) if visual.get("type") == "button" else None
         ]
+        if v_type in {"table", "matrix"}:  # OI-343: neither draws data labels or a legend
+            for group in groups:
+                if group and group["name"] == "Data Colors":
+                    group["properties"] = [p for p in group["properties"] if p["key"] not in {"show_data_labels", "show_legend"}]
         card_fields = visual.get("fields", {}).get("Fields", []) if isinstance(visual.get("fields"), dict) else []
         if v_type == "multiRowCard" or (v_type == "card" and len(card_fields) > 1):
             groups.insert(1, {  # UX7.6: the callout of a card with several values (the defaults are the ones drawn when nothing is saved)

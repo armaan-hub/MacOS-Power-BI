@@ -275,5 +275,21 @@ def test_a_click_on_the_blank_row_cross_filters(tmp_path, vtype, wells):
         win.close()
 
 
+@pytest.mark.parametrize("vtype,wells,offered", [
+    ("slicer", [("Field", "Region")], False), ("table", [("Fields", "Region")], False),
+    ("matrix", [("Rows", "Region"), ("Values", "A")], False), ("column", [("X-axis", "Region"), ("Y-axis", "A")], True),
+])
+def test_data_label_and_legend_switches_only_where_they_draw(tmp_path, vtype, wells, offered):
+    """OI-343: no switch that changes nothing."""
+    controller = charts._from_csv(tmp_path, "Region,A", BLANKS, "gaps")
+    charts._add(controller, vtype, "v", 40, 40, 500, 400, *wells)
+    controller.selectVisual("v")
+    groups = controller.activeVisualPropertyGroups
+    names = {g["name"] for g in groups} | {p["key"] for g in groups for p in g["properties"]}
+    switches = {g.get("toggleKey") for g in groups}
+    for key, card in (("show_data_labels", "Data labels"), ("show_legend", "Legend")):
+        assert (key in names or card in names or key in switches) is offered, (key, sorted(map(str, names)))
+
+
 if __name__ == "__main__":
     unittest.main()
