@@ -60,12 +60,18 @@ def _saved_date(text):
     return date.fromisoformat(entry["value"])
 
 
-# Power BI converts these (saved key ("date", text)); the app still gives an error. Known difference, not widened here.
-@pytest.mark.xfail(strict=True, reason="Power BI converts this shape, the app does not yet")
+# Power BI converts these (saved key ("date", text)); the app reads them since UX18.1 (OI-322).
 @pytest.mark.parametrize("text", [
-    "2026/01/05", "05-01-2026", "05.01.2026", "05/01/26", "5 Jan 2026", "Jan 5",
+    "2026/01/05", "05-01-2026", "05.01.2026", "05/01/26", "5 Jan 2026",
 ])
-def test_oi305_shapes_power_bi_converts_that_the_app_does_not(text):
+def test_oi305_more_shapes_power_bi_converts(text):
+    assert _change_type_date([text]) == [_saved_date(text)]
+
+
+# NEEDS-PBI-CHECK: does a date text without a year take the current year, or a fixed one?
+@pytest.mark.xfail(strict=True, reason="a date text without a year is not read until Power BI's year rule is measured")
+@pytest.mark.parametrize("text", ["Jan 5"])
+def test_oi305_date_without_a_year(text):
     assert _change_type_date([text]) == [_saved_date(text)]
 
 

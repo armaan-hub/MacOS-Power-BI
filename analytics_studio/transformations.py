@@ -186,6 +186,7 @@ from babel.core import UnknownLocaleError
 from babel.dates import parse_date, parse_time
 from babel.numbers import parse_decimal
 
+from analytics_studio import m_custom_column
 from analytics_studio.file_import import (
     MAX_CELLS,
     MAX_COLUMNS,
@@ -215,6 +216,7 @@ from analytics_studio.m_custom_column import (
 )
 from analytics_studio.power_query_values import (
     NAN_CELL,
+    is_nonfinite_cell,
     PowerQueryCellError,
     cell_key,
     cell_to_text,
@@ -487,9 +489,9 @@ def validate_steps(
                     f"Transformation step {index} has missing or unsupported fields."
                 )
         elif op == "add_custom_column":
-            if set(step) not in (
+            if set(step) - {"command"} not in (
                 _STEP_FIELDS[op], _STEP_FIELDS[op] | {"output_type"}
-            ):
+            ) or step.get("command", "number_sin") not in set(_RIBBON_TRIG) | _NONFINITE_COMMANDS:
                 raise TransformationError(f"Transformation step {index} has missing or unsupported fields.")
         elif op == "promote_headers":
             if not (_STEP_FIELDS[op] <= set(step) <= _STEP_FIELDS[op] | {"promote_all_scalars", "keep_spaces"}) or (
@@ -1787,6 +1789,7 @@ def _apply_transformations(
                 step["attribute_column"],
                 step["value_column"],
                 step["aggregation"],
+                value_is_text=column_types_before(step_index).get(step["value_column"]) == "text",
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
@@ -1800,6 +1803,39 @@ def _apply_transformations(
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
+        if op == "add_custom_column" and step.get("command") in _NONFINITE_COMMANDS:
+            from analytics_studio import pq_column_commands as pcc
+
+            key = step["command"]
+            written = {pcc.expression(key, pcc.column_reference(h), []) for h in result.headers}
+            token = m_custom_column.KEEP_NONFINITE.set(step["expression"] in written)
+            try:
+                result = _add_custom_column(
+                    result, step["name"], step["expression"], parameter_values,
+                    output_type=step.get("output_type", "text"), column_types=column_types_before(step_index),
+                )
+            finally:
+                m_custom_column.KEEP_NONFINITE.reset(token)
+            _check_candidate_limits(result.headers, result.rows)
+            continue
+        if op == "add_custom_column" and step.get("command") in _RIBBON_TRIG:
+            from analytics_studio import pq_column_commands as pcc
+
+            key = step["command"]
+            types_now = column_types_before(step_index)
+            source = next((h for h in result.headers
+                           if step["expression"] == pcc.expression(key, pcc.column_reference(h), [])), None)
+            values = None if source is None else _ribbon_trig_column(result, key, source, types_now)
+            if values is not None:
+                # the column is added by the usual path (name and limit checks), then holds the command's numbers
+                result = _add_custom_column(
+                    result, step["name"], pcc.column_reference(source), parameter_values,
+                    output_type="decimal_number", column_types=types_now,
+                )
+                for row, value in zip(result.rows, values):
+                    row[step["name"]] = value
+                _check_candidate_limits(result.headers, result.rows)
+                continue
         if op == "add_custom_column":
             result = _add_custom_column(
                 result,
@@ -1830,7 +1866,7 @@ def _apply_transformations(
             continue
         if op == "sort_rows_by_columns":
             result.rows = _sort_rows_by_columns(
-                result.rows, result.headers, step["sorts"]
+                result.rows, result.headers, step["sorts"], column_types_before(step_index)
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
@@ -1886,6 +1922,7 @@ def _apply_transformations(
                 step["direction"],
                 case_sensitive=True,
                 empties_first_ascending=True,
+                as_text=column_types_before(step_index).get(column) == "text",
             )
         elif op == "convert_type":
             _convert_column(result.rows, column, step["type"])
@@ -2738,18 +2775,16 @@ def _extract_text_between_delimiters(
             value, start_delimiter, start_occurrence
         )
         if start_index < 0:
-            # Text.BetweenDelimiters gives "" when a delimiter is missing (measured, tests/pq_text2_answers.json tx2_365,
-            # tests/pq_text_answers.json tx1_273, tx1_472).
+            # Text.BetweenDelimiters gives "" when the start delimiter is missing (measured, tests/pq_text2_answers.json
+            # tx2_365, tests/pq_text_answers.json tx1_273, tx1_472).
             row[column] = ""
             continue
         content_start = start_index + len(start_delimiter)
         end_index = _find_delimiter_occurrence(
             value, end_delimiter, end_occurrence, content_start
         )
-        if end_index < 0:
-            row[column] = ""
-            continue
-        row[column] = value[content_start:end_index]
+        # A missing end delimiter gives the rest of the text (measured, tests/pq_ux18_answers.json ux18_1, ux18_2).
+        row[column] = value[content_start:] if end_index < 0 else value[content_start:end_index]
 
 
 def _split_column_by_each_delimiter(
@@ -3085,8 +3120,12 @@ def _pivot_column(
     attribute_column: str,
     value_column: str,
     aggregation: str,
+    *,
+    value_is_text: bool = False,
 ) -> ImportCandidate:
-    """Pivot an attribute column into first-seen scalar columns."""
+    """Pivot an attribute column into first-seen scalar columns.
+
+    ``value_is_text``: the value column's type is text, so Sum gives an error cell (measured, UX18.1 typed_3)."""
     _column_index(candidate.headers, attribute_column)
     _column_index(candidate.headers, value_column)
     key_headers = [
@@ -3187,6 +3226,17 @@ def _pivot_column(
                     row[value_column] is not None and row[value_column] != ""
                     for _, row in members
                 )
+            elif aggregation == "sum" and value_is_text and any(
+                isinstance(row[value_column], str) for _, row in members
+            ):
+                origin = lineaged_row({}, *(row for _, row in members))
+                result[pivot_value] = PowerQueryCellError(
+                    reason="Expression.Error",
+                    message="Text values cannot be added.",
+                    row=None,
+                    source_rows=tuple(origin.source_rows),
+                    source_rows_truncated=bool(origin.source_rows_truncated),
+                )
             else:
                 result[pivot_value] = _aggregate_group(
                     {"operation": aggregation, "column": value_column},
@@ -3200,6 +3250,8 @@ def _pivot_column(
 
     if key_headers:
         result_rows = _sort_rows(result_rows, key_headers[0], "asc")
+        # an empty TEXT key goes first (measured, UX18.1 typed_3); a null key is not measured and stays last
+        result_rows.sort(key=lambda row: not (isinstance(row[key_headers[0]], str) and row[key_headers[0]] == ""))
     return ImportCandidate(
         kind=candidate.kind,
         headers=result_headers,
@@ -3474,6 +3526,9 @@ def _add_custom_column(
                 )
             row[name] = value
             continue
+        if is_nonfinite_cell(value):
+            row[name] = value  # UX18.2 OI-333: already checked above; it has no number text of the range-checked kind
+            continue
         try:
             result_text = expression_value_to_text(value)
         except PowerQueryExpressionError as exc:
@@ -3578,6 +3633,37 @@ def _column_statistic(
     )
 
 
+# UX18.2 OI-334, DECIDED (plan 29.3 point 4): the ribbon trigonometry commands give Python's math result for inputs up
+# to this size (Arctangent: every finite input). A typed formula and m_engine/number.py are not changed.
+_RIBBON_TRIG = {"number_sin": math.sin, "number_cos": math.cos, "number_tan": math.tan, "number_atan": math.atan}
+_RIBBON_TRIG_LIMIT = 2 ** 30
+# UX18.2 OI-333: these commands keep every row and show NaN / Infinity where the result is one (Power BI).
+_NONFINITE_COMMANDS = {
+    "number_exp", "number_factorial", "number_log10", "number_ln", "number_sqrt", "number_acos", "number_asin",
+}
+
+
+def _ribbon_trig_column(
+    candidate: ImportCandidate, key: str, column: str, column_types: dict[str, str]
+) -> list[Any] | None:
+    """The command's cells for ``column``, or None: not a case the rule covers, so the M engine answers as before."""
+    if column_types.get(column) not in {"whole_number", "decimal_number"}:
+        return None
+    values: list[Any] = []
+    for row in _typed_rows_for_formula(candidate.rows, column_types):
+        value = row.get(column)
+        if value is None or value == "" or is_cell_error(value):
+            values.append(value if is_cell_error(value) else None)
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+            return None
+        number = float(value)
+        if not math.isfinite(number) or (key != "number_atan" and abs(number) > _RIBBON_TRIG_LIMIT):
+            return None
+        values.append(Decimal(repr(_RIBBON_TRIG[key](number))))
+    return values
+
+
 def _transform_column_function(
     candidate: ImportCandidate,
     step: dict[str, Any],
@@ -3600,23 +3686,25 @@ def _transform_column_function(
     formula = pcc.expression(step["function"], pcc.column_reference(column), step["args"])
     if step["function"] == "json_parse":
         return _parse_json_column(candidate, column, formula)
-    negative: list[int] = []
-    if step["function"] == "number_sqrt":
-        # OI-051, measured in Power BI: Number.Sqrt of a negative number is NaN and every row is kept. The M engine
-        # computes the other rows; only this function may store a non-finite number.
-        for index, row in enumerate(_typed_rows_for_formula(candidate.rows, column_types)):
-            value = row.get(column)
-            if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool) and value < 0:
-                negative.append(index)
-        if negative:
-            formula = pcc.expression(step["function"], f"Number.Abs({pcc.column_reference(column)})", step["args"])
-    widened = _add_custom_column(
-        candidate, temp, formula, parameters, output_type=out_type, column_types=column_types,
-    )
+    if step["function"] in _RIBBON_TRIG:
+        values = _ribbon_trig_column(candidate, step["function"], column, column_types)
+        if values is not None:
+            rows = deepcopy(candidate.rows)
+            for row, value in zip(rows, values):
+                row[column] = value
+            return ImportCandidate(
+                kind=candidate.kind, headers=list(candidate.headers), rows=rows, options=candidate.options,
+                notices=candidate.notices, source_id=candidate.source_id,
+            )
+    token = m_custom_column.KEEP_NONFINITE.set(step["function"] in _NONFINITE_COMMANDS)
+    try:
+        widened = _add_custom_column(
+            candidate, temp, formula, parameters, output_type=out_type, column_types=column_types,
+        )
+    finally:
+        m_custom_column.KEEP_NONFINITE.reset(token)
     for row in widened.rows:
         row[column] = row.pop(temp)
-    for index in negative:
-        widened.rows[index][column] = NAN_CELL
     return ImportCandidate(
         kind=candidate.kind, headers=list(candidate.headers), rows=widened.rows, options=candidate.options,
         notices=candidate.notices, source_id=candidate.source_id,
@@ -4447,8 +4535,12 @@ def _sort_rows(
     *,
     case_sensitive: bool = False,
     empties_first_ascending: bool = False,
+    as_text: bool = False,
 ) -> list[dict[str, Any]]:
     """Sort rows by one column; error cells always go last.
+
+    ``as_text`` (the column's type is text): text cells are compared as text even when they all look like numbers
+    (measured, tests/pq_ux18_answers.json ux18_4). Cells that are not text are ordered as before.
 
     Empty cells (None or "") keep their original order. Power BI's Sort Rows step puts
     them FIRST when ascending and LAST when descending (measured, TASK 80). The pivot keeps
@@ -4462,8 +4554,8 @@ def _sort_rows(
     empty = [row for row in rows if row[column] is None or row[column] == ""]
     errors = [row for row in rows if is_cell_error(row[column])]
     values = [row[column] for row in non_empty]
-    numeric = True
-    for value in values:
+    numeric = not (as_text and all(isinstance(value, str) for value in values))
+    for value in values if numeric else ():
         try:
             _parse_number(value)
         except TransformationError:
@@ -4494,6 +4586,7 @@ def _sort_rows_by_columns(
     rows: list[dict[str, str]],
     headers: list[str],
     sorts: list[dict[str, str]],
+    types: dict[str, str],
 ) -> list[dict[str, str]]:
     """Apply stable sorts from the lowest-priority key up to the primary key."""
     ordered = rows
@@ -4506,6 +4599,7 @@ def _sort_rows_by_columns(
             sort["direction"],
             case_sensitive=True,
             empties_first_ascending=True,
+            as_text=types.get(column) == "text",
         )
     return ordered
 
@@ -4547,12 +4641,12 @@ def _convert_column(rows: list[dict[str, Any]], column: str, target_type: str) -
     converted_values: list[Any] = []
     for row_index, row in enumerate(rows, 1):
         value = row[column]
-        if value is NAN_CELL and target_type == "decimal_number":
+        if is_nonfinite_cell(value) and target_type == "decimal_number":
             converted_values.append(value)  # OI-051: stays the NaN cell
             continue
-        if value is NAN_CELL and target_type != "any":
+        if is_nonfinite_cell(value) and target_type != "any":
             raise UnsupportedTextConversion(
-                f"Column {column} holds NaN (Square Root of a negative number). Changing NaN to another "
+                f"Column {column} holds NaN or Infinity. Changing it to another "
                 "type is not measured yet, so this step is not applied.")
         if isinstance(value, str) and _convert_null_cell(value, target_type):
             converted_values.append(None)
@@ -5159,19 +5253,56 @@ def _convert_with_engine(value: Any, source: str, target_type: str, row_index: i
 
 _DEFAULT_DATE_SLASH_RE = re.compile(r"([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", re.ASCII)
 _DEFAULT_SLASH_DATETIME_RE = re.compile(r"[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}(?:\s+[0-9].*)?", re.ASCII)
-_DEFAULT_DATE_MON_RE = re.compile(r"([A-Za-z]{3}) ([0-9]{1,2}) ([0-9]{4})", re.ASCII)
+_DEFAULT_DATE_MON_RE = re.compile(r"([A-Za-z]{3})([ -])([0-9]{1,2})\2([0-9]{4})", re.ASCII)  # "Jan 5 2026", "Jan-05-2026"
 _DEFAULT_DATE_MONTHS = {name.casefold(): number for number, name in enumerate(_EN_MONTH_ABBREVIATIONS, 1)}
+# OI-322: more shapes Power BI read (saved answers, tests/pq_convert_answers.json).
+_DEFAULT_DATE_YMD_RE = re.compile(r"([0-9]{4})([-/. ])([0-9]{1,2})\2([0-9]{1,2})", re.ASCII)
+_DEFAULT_DATE_MDY_RE = re.compile(r"([0-9]{1,2})([-/.])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})", re.ASCII)
+_DEFAULT_DATE_YM_RE = re.compile(r"([0-9]{4})-([0-9]{2})", re.ASCII)
 
 
-def _default_culture_text_date(text: str) -> date:
-    """Change type to Date without a culture argument: the two text shapes measured in Power BI beyond ISO.
-    Raises ValueError for any other text and for an impossible date."""
+def date_text_read_before_oi322(text: str, target_type: str) -> bool:
+    """True for the date text shapes that were read before OI-322. The large-table planner keeps its refusal for those
+    it cannot convert itself; for the newer shapes it writes the engine's own answers."""
+    stripped = text.strip()
+    if target_type == "date" and not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8}", stripped):
+        match = _DEFAULT_DATE_MON_RE.fullmatch(stripped)
+        return bool(_DEFAULT_DATE_SLASH_RE.fullmatch(stripped) or (match and match[2] == " "))
+    try:
+        datetime.fromisoformat(stripped.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
+def _default_culture_text_date(text: str, *, date_only: bool = True) -> date:
+    """A text date read without a culture argument, in the shapes measured in Power BI beyond ISO. ``date_only`` is
+    False for a Date/Time target (a year alone is an error there). A date without a year is not read.
+    Raises ValueError (or a refusal) for any other text and for an impossible date."""
     match = _DEFAULT_DATE_SLASH_RE.fullmatch(text)
     if match:
         return _checked_date(int(match[3]), int(match[1]), int(match[2]))
     match = _DEFAULT_DATE_MON_RE.fullmatch(text)
     if match and match[1].casefold() in _DEFAULT_DATE_MONTHS:
-        return _checked_date(int(match[3]), _DEFAULT_DATE_MONTHS[match[1].casefold()], int(match[2]))
+        return _checked_date(int(match[4]), _DEFAULT_DATE_MONTHS[match[1].casefold()], int(match[3]))
+    match = _DEFAULT_DATE_YMD_RE.fullmatch(text)
+    if match:
+        return _checked_date(int(match[1]), int(match[3]), int(match[4]))
+    match = _DEFAULT_DATE_MDY_RE.fullmatch(text)
+    if match:
+        if len(match[4]) == 2 and match[4] != "26":  # without a culture argument only "26" is measured
+            raise ValueError
+        year = 2026 if match[4] == "26" else int(match[4])
+        return _checked_date(year, int(match[1]), int(match[3]))
+    match = _DEFAULT_DATE_YM_RE.fullmatch(text)
+    if match:
+        return _checked_date(int(match[1]), int(match[2]), 1)
+    if date_only and re.fullmatch(r"[0-9]{4}", text):
+        return _checked_date(int(text), 1, 1)
+    english = _TEXT_CULTURES["en_US"]
+    # NEEDS-PBI-CHECK: does a date text without a year take the current year, or a fixed one? Until then it is an error.
+    if re.search(r"[A-Za-z]", text) and re.search(r"[0-9]{4}", text):  # month names, with or without a weekday
+        return _text_date_parts(text, english, text, timed=False, year_only=date_only)
     raise ValueError
 
 
@@ -5205,6 +5336,8 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
             if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8}", stripped):
                 # UX16.3 OI-305 (Power BI answers, UX16_pbi_answers.md rows 1-4, default en-US): month/day/year with
                 # slashes and "Mon d yyyy" read as dates; day over 12 in the first place ("28/01/2026") stays an error.
+                if not isinstance(value, str):
+                    raise ValueError
                 return _default_culture_text_date(stripped)
             return date.fromisoformat(stripped)
         if target_type == "datetime":
@@ -5213,7 +5346,12 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
                 # OI-330: month/day/year with slashes, with or without a time, read as the measured en-US answers
                 # (tests/pq_change_type_answers.json c0395, c0400, c0415, c0420, d0230, d0235).
                 return _text_temporal(stripped, _TEXT_CULTURES["en_US"], target_type)
-            return datetime.fromisoformat(stripped.replace("Z", "+00:00"))
+            try:
+                return datetime.fromisoformat(stripped.replace("Z", "+00:00"))
+            except ValueError:
+                if not isinstance(value, str):
+                    raise
+                return datetime.combine(_default_culture_text_date(stripped, date_only=False), time.min)
         if target_type == "time":
             return time.fromisoformat(source.strip())
         raise ValueError

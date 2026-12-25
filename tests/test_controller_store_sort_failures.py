@@ -254,7 +254,7 @@ def test_the_facts_are_read_again_after_an_earlier_step_removed_the_only_word(tm
         assert run(controller, "filterStoreRows", sid, "w", "not_equals", "oops") is True
         assert run(controller, "sortStoreRows", sid, "w", "asc") is True, controller.statusMessage
         steps = [{"op": "filter_rows", "column": "w", "operator": "not_equals", "value": "oops"}, sort("w", "asc")]
-        assert [r[1] for r in store_cells(controller)] == ["2", "9", "10", "100"], "numeric order, not text order"
+        assert [r[1] for r in store_cells(controller)] == ["10", "100", "2", "9"], "w is Text: text order"
         assert store_cells(controller) == engine_cells(rows, steps, ["id", "w"])
     finally:
         controller._close_project_store()
@@ -269,12 +269,28 @@ def test_the_facts_are_read_again_after_an_earlier_step_made_a_cell_a_word(tmp_p
         replace = {"op": "replace_value", "column": "w", "value": "9", "replacement": "nine"}
         assert run(controller, "filterStoreRows", sid, "w", "not_equals", "oops") is True
         assert run(controller, "sortStoreRows", sid, "w", "asc") is True
-        assert [r[1] for r in table_rows(controller)] == ["2", "9", "10", "100"]
+        assert [r[1] for r in table_rows(controller)] == ["10", "100", "2", "9"]
         assert run(controller, "replaceStoreValue", sid, "w", "9", "nine") is True, controller.statusMessage
         assert run(controller, "sortStoreRows", sid, "w", "asc") is True, controller.statusMessage
         steps = [drop, sort("w", "asc"), replace, sort("w", "asc")]
         assert store_cells(controller) == engine_cells(rows, steps, ["id", "w"])
         assert [r[1] for r in store_cells(controller)] == ["10", "100", "2", "nine"], "now a text order"
+    finally:
+        controller._close_project_store()
+
+
+def test_a_text_column_changed_to_a_number_type_sorts_as_numbers(tmp_path: Path) -> None:
+    rows = [["r0", "oops"], ["r1", "10"], ["r2", "9"], ["r3", "100"], ["r4", "2"]]
+    controller, sid = _make(tmp_path, rows, ["id", "w"])
+    try:
+        assert controller._active_store_candidate.model_types["w"] == "text"
+        assert run(controller, "filterStoreRows", sid, "w", "not_equals", "oops") is True
+        assert run(controller, "convertStoreColumnType", sid, "w", "whole_number") is True, controller.statusMessage
+        assert run(controller, "sortStoreRows", sid, "w", "asc") is True, controller.statusMessage
+        assert [r[1] for r in table_rows(controller)] == ["2", "9", "10", "100"]
+        steps = [{"op": "filter_rows", "column": "w", "operator": "not_equals", "value": "oops"},
+                 {"op": "convert_type", "column": "w", "type": "whole_number"}, sort("w", "asc")]
+        assert store_cells(controller) == engine_cells(rows, steps, ["id", "w"])
     finally:
         controller._close_project_store()
 

@@ -12,6 +12,9 @@ A refusal aborts the whole custom-column step; no guessed value is ever stored.
 
 from __future__ import annotations
 
+import contextvars
+from analytics_studio.power_query_values import INF_CELL, NAN_CELL, NEG_INF_CELL
+
 import datetime as _dt
 import math
 import re
@@ -208,6 +211,9 @@ def cell_to_m(value: Any) -> Any:
     raise MFormulaRefused("A cell of this type is not supported by custom columns.")
 
 
+KEEP_NONFINITE: contextvars.ContextVar[bool] = contextvars.ContextVar("keep_nonfinite", default=False)
+
+
 def m_to_nested(value: Any, depth: int = 0) -> Any:
     """UX8.3 C: ``m_to_cell`` that also keeps a Record as a NestedRecord and a List as a NestedList (a Transform > JSON result)."""
     from analytics_studio.power_query_values import MAX_NESTED_DEPTH, NestedList, NestedRecord
@@ -230,6 +236,10 @@ def m_to_cell(value: Any) -> Any:
         return value.value
     if isinstance(value, V.Number):
         if not math.isfinite(value.value):
+            if KEEP_NONFINITE.get():  # UX18.2: only the Scientific commands set this
+                if math.isnan(value.value):
+                    return NAN_CELL
+                return INF_CELL if value.value > 0 else NEG_INF_CELL
             raise MStorageRefused("A non-finite number cannot be stored in a custom column.")
         return Decimal(number_text_of(value))
     if isinstance(value, V.Text):

@@ -35,12 +35,6 @@ KNOWN_DIFFERENT: dict[tuple[str, str], str] = {
         "open limit: Power BI ascending puts a null cell before an empty text cell; the engine keeps the file order"
         " of the two (both are empty for the engine)"
     ),
-    ("text_allnumeric", "asc"): (
-        "open limit: the engine sorts an all-numeric text column by its number value; Power BI sorts the text"
-    ),
-    ("text_allnumeric", "desc"): (
-        "open limit: the engine sorts an all-numeric text column by its number value; Power BI sorts the text"
-    ),
     ("text_null_and_empty", "asc"): (
         "open limit: Power BI ascending puts null before an empty text cell; the engine keeps the file order of the two"
     ),
@@ -117,4 +111,4 @@ def test_the_counts_of_the_battery() -> None:
     total = len(results)
     equal = sum(results.values())
     known = sum(1 for k in KNOWN_DIFFERENT if not results[k])
-    assert (total, equal, known) == (28, 23, 5), (total, equal, known)
+    assert (total, equal, known) == (28, 25, 3), (total, equal, known)

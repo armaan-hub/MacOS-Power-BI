@@ -113,8 +113,8 @@ def test_the_empty_cells_keep_their_original_order_among_themselves(tmp_path) ->
     assert desc == ["r4", "r1"] + empties, desc  # descending: empties last, in their file order
 
 
-def test_the_pivot_keeps_the_old_order_with_empty_keys_last(tmp_path) -> None:
-    """The pivot calls the sort with the default (empties last in both directions): its order is not changed."""
+def test_the_pivot_puts_an_empty_text_key_first_and_a_null_key_last(tmp_path) -> None:
+    """An empty TEXT key goes first (UX18.1 typed_3, Power BI); a null key is not measured and stays last."""
     keys = ["b", "", None, "a", "c"]
     rows = [{"Key": k, "Attribute": "x", "Value": i} for i, k in enumerate(keys)]
     src = ImportCandidate("inline", ["Key", "Attribute", "Value"], rows, {}, [])
@@ -122,7 +122,7 @@ def test_the_pivot_keeps_the_old_order_with_empty_keys_last(tmp_path) -> None:
         "op": "pivot_column", "attribute_column": "Attribute", "value_column": "Value", "aggregation": "none",
     }])
     got = [r["Key"] for r in out.rows]
-    assert got == ["a", "b", "c", "", None], got  # the keys sort ascending; the empty keys stay last, in their order
+    assert got == ["", "a", "b", "c", None], got
 
 
 def test_error_cells_stay_last_in_both_directions_after_the_empty_cells(tmp_path) -> None:

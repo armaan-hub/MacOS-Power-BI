@@ -500,6 +500,7 @@ def check_step(
     big: bool = False,
     facts_run_cap: int | None = None,
     none_aware: bool = False,
+    types: dict[str, str] | None = None,
 ) -> tuple[str, str, Any]:
     """Run one step on the engine and on the store. Returns (status, detail, derived) where derived is
     (headers, rows) of the engine result when status is 'same' and keep is True (the derived table then
@@ -512,11 +513,17 @@ def check_step(
     eng_rows: list[dict[str, Any]] = []
     try:
         cand = ImportCandidate("csv", list(cand_headers), [dict(r) for r in cand_rows], {}, [])
+        text_sort = False
+        if isinstance(step, dict) and step.get("op") == "sort_rows":
+            # UX18.1 OI-371: as in the app, a column whose type is text sorts as text (both sides get the same type)
+            if types is None:
+                types = transformations.source_column_types(cand)
+            text_sort = types.get(step.get("column")) == "text"
         if big:  # reference run with the engine's table-size limits raised to the store's
             with raised_engine_limits():
-                res = apply_transformations(cand, [copy.deepcopy(step)])
+                res = apply_transformations(cand, [copy.deepcopy(step)], initial_types=types)
         else:
-            res = apply_transformations(cand, [copy.deepcopy(step)])
+            res = apply_transformations(cand, [copy.deepcopy(step)], initial_types=types)
         eng_headers = list(res.headers)
         eng_rows = [dict(r) for r in res.rows]
     except Exception as exc:  # the engine's own refusal is the reference
@@ -538,6 +545,8 @@ def check_step(
             kwargs.update(max_count=pq_plan.STORE_MAX_ROWS, row_count=len(cand_rows))
         if facts is not None:
             kwargs["facts"] = facts
+        if text_sort:
+            kwargs["text_sort"] = True
         return pq_plan.plan_step(source_table, store_headers, copy.deepcopy(step), **kwargs)
 
     # Exactly as the controller will: the pre-check without facts; a numeric filter answers "needs facts"; the facts
@@ -1417,11 +1426,12 @@ def _unproven_sort_refusal(
 def _sort_case(
     store: DuckStore, tally: Tally, headers: list[str], rows: list[dict[str, Any]], src: str, step: Any,
     kind: str, label: str, *, keep: bool = False, facts_run_cap: int | None = None,
+    types: dict[str, str] | None = None,
 ) -> Any:
     target = f"sortt_{next(_TARGETS)}"
     try:
         status, detail, derived = check_step(
-            headers, rows, store, src, step, target, keep=keep, facts_run_cap=facts_run_cap
+            headers, rows, store, src, step, target, keep=keep, facts_run_cap=facts_run_cap, types=types
         )
     except CollationError:
         raise
@@ -1480,6 +1490,9 @@ def _run_sort_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int
             for direction in SORT_DIRECTIONS:
                 step = _sort_step(rnd, "s_" + kind, direction)
                 _sort_case(store, tally, headers, cand_rows, src, step, kind, f"rows={nrows} seed={seed}")
+                # the same column untyped (an M query's "any"): the cells decide, so the numeric path stays swept
+                _sort_case(store, tally, headers, cand_rows, src, step, kind, f"untyped rows={nrows} seed={seed}",
+                           types={h: "any" for h in headers})
         # 2. random kinds and directions: after an earlier row step (so __rn is no longer the file order), before a
         #    later step (a second sort is stable on the first one's order), and invalid sorts
         for _ in range(max(10, _iters_for(si, iters) // 6)):
@@ -2322,7 +2335,13 @@ def _convert_chain(
     except Exception as exc:
         engine_err = str(exc)
     try:
-        status, detail, kept = check_step(d_headers, d_rows, store, derived_table, later, target, keep=True)
+        # the derived table keeps the types in effect after the convert (the controller's previous_types)
+        after_convert = transformations.column_types_after_steps(
+            headers, [convert],
+            initial_types=transformations.source_column_types(ImportCandidate("csv", list(headers), rows, {}, [])),
+        )
+        status, detail, kept = check_step(d_headers, d_rows, store, derived_table, later, target, keep=True,
+                                          types=after_convert)
     except Exception as exc:
         status, detail, kept = "crash", f"unexpected {exc!r}", None
     outcome = status
@@ -3407,7 +3426,7 @@ CONV_POOLS: dict[str, dict[str, list[str]]] = {
         "odd": ["\t2026-01-05", "20260105", "\n2026-01-05", "2026-01-05\t", "2026-01-05\xa0", "12/31/2026", "Jan 5 2026"],
         # F2-3: blank, spaces-only and null text give null for a convert to date (the same in the engine and the store)
         "null": ["", " ", "  ", "null", "NULL", " Null ", " NULL  "],
-        "fail": ["x", "N/A", "-", "2026-02-30", "0000-01-01", "2026-13-01", "2026-13-45", "31/12/2026", "2026-1-5",
+        "fail": ["x", "N/A", "-", "2026-02-30", "0000-01-01", "2026-13-01", "2026-13-45", "31/12/2026", "sept 5 2026",
                  "2026-01-05 25:00", "not a date", "2026-01-05 10:00:00.", "TRUE", "5", "2026-01-05 10:60",
                  "2026-01-05 23:59:60", "2026-01-05T23:59:60",
                  # F2-3: text with a time of day (error cells)
@@ -3436,7 +3455,7 @@ CONV_POOLS: dict[str, dict[str, list[str]]] = {
         # padded null is an error cell
         "null": ["", " ", "  ", "null", " NULL ", " Null "],
         "fail": ["x", "N/A", "2026-02-30 10:00", "2026-01-05 25:00", "0000-01-01 00:00:00", "2026-01-05 10:60",
-                 "2026-01-05 10:00:00.", "2026-1-5", "TRUE", "5", "-", "\t", " null\t", "\u00a0",
+                 "2026-01-05 10:00:00.", "sept 5 2026", "TRUE", "5", "-", "\t", " null\t", "\u00a0",
                  "2026-01-05 23:59:60", "2026-01-05T23:59:60"],
         "complex": ["naïve", "it's", "a\\b", "x" * 121, "日本", "2026-01-05 10:00é", "tab\there"],
     },

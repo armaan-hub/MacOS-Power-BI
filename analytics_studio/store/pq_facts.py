@@ -341,7 +341,8 @@ class ConvertFacts:
     inexact: int
     capped: bool
     unusual_samples: tuple[str, ...] = ()
-    answers: tuple[tuple[str, int], ...] = ()  # OI-221, duration only: (odd cell, the engine's microseconds)
+    # (odd cell, the engine's answer): Duration microseconds (OI-221), or a date's cell text (OI-322)
+    answers: tuple[tuple[str, int | str], ...] = ()
 
 
 # The most odd Duration cells the facts keep an answer for (OI-221: as many as the scan reads; the plan joins them as ONE
@@ -381,6 +382,7 @@ class ConvertFactsQuery:
         """
         from analytics_studio import transformations as engine
         from analytics_studio.file_import import ImportCancelledError
+        from analytics_studio.power_query_values import cell_to_text
 
         check = getattr(cancel, "is_set", None)
         if cancel is not None and not callable(check) and not callable(cancel):
@@ -443,6 +445,12 @@ class ConvertFactsQuery:
                             samples.append(cell)
                         if self.target == "duration" and isinstance(value, timedelta) and len(answers) < CONVERT_ANSWER_CAP:
                             answers.append((cell, value // timedelta(microseconds=1)))
+                        elif (
+                            self.target in ("date", "datetime")
+                            and len(answers) < CONVERT_ANSWER_CAP
+                            and not engine.date_text_read_before_oi322(cell, self.target)
+                        ):
+                            answers.append((cell, cell_to_text(value)))  # OI-322
             finally:
                 close = getattr(rows, "close", None)
                 if callable(close):

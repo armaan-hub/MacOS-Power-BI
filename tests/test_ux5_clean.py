@@ -86,11 +86,11 @@ def test_text_after_delimiter_gives_empty_text_when_delimiter_is_missing() -> No
     assert _run(rows, [step1]) == ["", "", "Z"]
 
 
-def test_text_between_delimiters_gives_empty_text_when_a_delimiter_is_missing() -> None:
-    """CL-001 (Text Between Delimiters). Measured: tests/pq_text2_answers.json tx2_365 (start missing = ""), tests/pq_text_answers.json tx1_273, tx1_472."""
+def test_text_between_delimiters_when_a_delimiter_is_missing() -> None:
+    """CL-001 (Text Between Delimiters). Measured: tests/pq_text2_answers.json tx2_365 (start missing = ""), tests/pq_text_answers.json tx1_273, tx1_472; end missing = the rest, tests/pq_ux18_answers.json ux18_1."""
     rows = ["a(1)b", "no brackets", "open (only", "(x)"]
     step = {"op": "extract_text_between_delimiters", "column": "Code", "start_delimiter": "(", "end_delimiter": ")", "start_occurrence": 0, "end_occurrence": 0}
-    assert _run(rows, [step]) == ["1", "", "", "x"]
+    assert _run(rows, [step]) == ["1", "", "only", "x"]
 
 
 def test_missing_delimiter_in_the_editor_adds_the_step(app) -> None:

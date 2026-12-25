@@ -331,10 +331,11 @@ def test_trigonometry_gives_the_answer_where_the_engine_can_prove_it(key, cell, 
     assert _num(got) == [want, want, want, None, want, want]
 
 
-@pytest.mark.parametrize("key", ["number_sin", "number_cos", "number_tan", "number_atan"])
-def test_trigonometry_refuses_in_words_where_it_cannot_prove_the_answer(key) -> None:
-    with pytest.raises(TransformationError, match="cannot be reproduced exactly"):
-        _cells([TYPED, {"op": "transform_column_function", "column": "N", "function": key, "args": []}], "N", _candidate(["4"] * 6, ["2"] * 6))
+@pytest.mark.parametrize("key,fn", [("number_sin", math.sin), ("number_cos", math.cos), ("number_tan", math.tan), ("number_atan", math.atan)])
+def test_ux18_trigonometry_commands_give_pythons_result(key, fn) -> None:
+    """UX18.2 OI-334 (plan 29.3 point 4): the ribbon commands compute what the engine could not prove."""
+    got = _cells([TYPED, {"op": "transform_column_function", "column": "N", "function": key, "args": []}], "N", _candidate(["4"] * 6, ["2"] * 6))
+    assert _num(got) == [fn(4)] * 6
 
 
 # ---- UX7.3 B: Standard (Add Column), Statistics, Trigonometry menus
