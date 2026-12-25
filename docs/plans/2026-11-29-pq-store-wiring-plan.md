@@ -1770,3 +1770,6 @@ ALLSELECTED is rebuilt from outer filters, group keys, loops and the CALCULATE l
 
 ## 13.327 UX17.6 chapter close-out (2026-12-26, iteration 632)
 Gate 1 FAILED (29 test/tool failures), one fix round, gate 2 PASSED; .dmg and packaged-app journeys green; OPEN 37 after sync with track B, target 10 missed. Task check: full gate (second run).
+
+## 13.329b UX18.B5 rank 2 rows (2026-12-26, track B)
+FIXED OI-390 (COUNTA), OI-330 (slash dates); OI-374 / OI-375 narrowed; new OI-400. Task check: fast + full replay (DIFF 0), store sweep 0 differs, clean sweep 667/0/0, daily 21/21, j01-j08 246/246.
