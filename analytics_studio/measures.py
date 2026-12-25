@@ -26792,7 +26792,7 @@ def _evaluate_measures_once(
             for row_index, row in enumerate(visible_rows, 1):
                 value = row.get(actual)
                 _reject_power_query_error(value, actual, row_index)
-                if value is not None:
+                if value is not None and value != "":  # an empty cell is the blank, as for COUNTBLANK (OI-390)
                     count += 1
             return Decimal(count) if count else None  # Power BI returns blank for zero
         if function == "COUNTBLANK":
