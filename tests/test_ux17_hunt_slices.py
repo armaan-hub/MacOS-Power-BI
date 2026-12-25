@@ -195,10 +195,10 @@ H1, H2, H4 = "H1 negative values (Value2)", "H2 blank categories and blank value
 CHART_CASES = [
     ("O007", "bar", "small multiples", "PASS", ""),                        # OI-340
     ("O157", "scatter", "small multiples", "FINDING", "0 values drawn"),   # OI-340, see _check_panels
-    ("O033", "stackedColumn", "data labels", "NOT-DRIVEN", "0 value_labels"),
-    ("O123", "ribbon", "data labels", "NOT-DRIVEN", "0 value_labels"),
-    ("O163", "pie", "data labels", "NOT-DRIVEN", ""),
-    ("O173", "donut", "data labels", "NOT-DRIVEN", ""),
+    ("O033", "stackedColumn", "data labels", "NO VALUE SHOWN", "0 value_labels"),
+    ("O123", "ribbon", "data labels", "NO VALUE SHOWN", "0 value_labels"),
+    ("O163", "pie", "data labels", "NO VALUE SHOWN", ""),
+    ("O173", "donut", "data labels", "NO VALUE SHOWN", ""),
     ("S081", "pie", H1, "PASS", ""),                                       # OI-346
     ("S086", "donut", H1, "PASS", ""),                                     # OI-346
     ("S096", "map", H1, "PASS", ""),                                       # OI-339

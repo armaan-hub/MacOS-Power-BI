@@ -1560,11 +1560,22 @@ Rectangle {
         root.labelBoxes.push(box)
         return true
     }
+    // a centred label near a side of the canvas is moved inward, not dropped
+    function insideX(ctx, text, x) {
+        const half = ctx.measureText(text).width / 2
+        return ctx.textAlign === "center" && ctx.canvas ? Math.max(half, Math.min(x, ctx.canvas.width - half)) : x
+    }
     function drawValueLabel(ctx, text, x, y, fontPx) {
-        if (!root.claimText(ctx, text, x, y, fontPx))
+        const at = root.insideX(ctx, text, x)
+        if (!root.claimText(ctx, text, at, y, fontPx))
             return false
-        ctx.fillText(root.noteLabel(text), x, y)
+        ctx.fillText(root.noteLabel(text), at, y)
         return true
+    }
+    // a combo's line label goes under its point when a column label holds the place above it
+    function drawPointLabel(ctx, text, x, y) {
+        if (!root.drawValueLabel(ctx, text, x, Math.max(10, y - 5)) && ctx.canvas && y + 15 < ctx.canvas.height - 20)
+            root.drawValueLabel(ctx, text, x, y + 15)
     }
     // FMT2 clip fix: bar data labels are measured with the paint font; one padding function serves paint and click tests.
     TextMetrics { id: barLabelMetrics; font.family: "sans-serif"; font.pixelSize: 10 }
@@ -2185,7 +2196,7 @@ Rectangle {
                 ctx.fillStyle = labelColor
                 if (root.drawValueLabel(ctx, text, cx, labelY))
                     root.lastDrawnPlainLabels.push(
-                        { text: text, x: cx, y: labelY, baseline: ctx.textBaseline, color: labelColor })
+                        { text: text, x: root.insideX(ctx, text, cx), y: labelY, baseline: ctx.textBaseline, color: labelColor })
             }
             if (!horizontal && showLabel[i] && (!plain || root.showXAxis)) {
                 ctx.fillStyle = "#647382"
@@ -2255,7 +2266,7 @@ Rectangle {
                     ctx.font = "10px sans-serif"
                     ctx.textAlign = "center"
                     ctx.textBaseline = "bottom"
-                    root.drawValueLabel(ctx, root.labelFor(point.value, point), point.x, Math.max(10, y - 5))
+                    root.drawPointLabel(ctx, root.labelFor(point.value, point), point.x, y)
                 }
             }
         }
@@ -2691,7 +2702,7 @@ Rectangle {
                 wrapMode: Text.Wrap
                 maximumLineCount: 3
                 elide: Text.ElideRight
-                color: "#647382"
+                color: "#46515b"  // 4.5:1 and above
                 font.pixelSize: 9
             }
             Text {
@@ -2722,7 +2733,7 @@ Rectangle {
                     text: String(modelData.number)
                     x: modelData.x - width / 2
                     y: modelData.y - height / 2
-                    color: modelData.inside ? "#ffffff" : "#647382"
+                    color: modelData.inside ? "#ffffff" : "#46515b"
                     font.pixelSize: 9
                 }
             }
@@ -4154,7 +4165,7 @@ Rectangle {
                                     ctx.font = "10px sans-serif"
                                     ctx.textAlign = "center"
                                     ctx.textBaseline = "bottom"
-                                    root.drawValueLabel(ctx, root.labelFor(point.value, point), point.x, Math.max(10, y - 5))
+                                    root.drawPointLabel(ctx, root.labelFor(point.value, point), point.x, y)
                                 }
                             }
                         }
@@ -4478,7 +4489,7 @@ Rectangle {
                                 ctx.font = "10px sans-serif"
                                 ctx.textAlign = "center"
                                 ctx.textBaseline = "bottom"
-                                root.drawValueLabel(ctx, root.labelFor(point.value, point), point.x, Math.max(10, y - 5))
+                                root.drawPointLabel(ctx, root.labelFor(point.value, point), point.x, y)
                             }
                         }
                         root.lastComboLinePoints = drawnPoints
