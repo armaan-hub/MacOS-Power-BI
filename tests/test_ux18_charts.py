@@ -241,3 +241,29 @@ def test_visual_frame_has_four_sides_at_three_page_scales(app) -> None:
         d.click("name=zoomOutButton")
         d.wait("idle")
     assert not any(missing.values()), missing
+
+
+@pytest.fixture(scope="module", params=["light", "dark"])
+def blanks(request, tmp_path_factory):
+    data = tmp_path_factory.mktemp(f"ux18_blank_{request.param}")
+    with (data / "charts.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(ROWS[0]))
+        writer.writeheader()
+        writer.writerows({**r, "Category": "" if r["Category"] == "Cat01" else r["Category"]} for r in ROWS)
+    out = Path(os.environ.get("UX17_SHOTS") or tempfile.mkdtemp(prefix="ux18_blank_")) / request.param
+    out.mkdir(parents=True, exist_ok=True)
+    session = hunt.ChartHunt(data, out, request.param, shots_only=True)
+    session.start_session("charts.csv")
+    yield session, out
+    session.stop_session()
+    session.close_refs()
+
+
+@pytest.mark.parametrize("type_id", ["column", "line", "area", "bar"])
+def test_small_panel_key_names_the_blank_category(blanks, type_id: str) -> None:
+    """OI-280: the blank category of the data has a name in the key."""
+    session, out = blanks
+    _build(session, type_id, option="small multiples")
+    session.driver.shot(out / f"oi280_blank_{type_id}.png")
+    key = next(str(n["text"]) for n in _nodes(session) if n.get("objectName") == "smallMultiplesKey" and n.get("visible", True))
+    assert "(Blank)" in key, key

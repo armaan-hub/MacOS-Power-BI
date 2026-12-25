@@ -2698,7 +2698,7 @@ Rectangle {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: panelArea.noteHeight
-                text: panelArea.wantsKey ? panelArea.keyLabels.map(function(label, i) { return (i + 1) + " " + label }).join("   ") : ""
+                text: panelArea.wantsKey ? panelArea.keyLabels.map(function(label, i) { return (i + 1) + " " + (label.trim() === "" ? "(Blank)" : label) }).join("   ") : ""
                 wrapMode: Text.Wrap
                 maximumLineCount: 3
                 elide: Text.ElideRight
