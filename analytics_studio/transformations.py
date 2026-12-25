@@ -186,6 +186,7 @@ from babel.core import UnknownLocaleError
 from babel.dates import parse_date, parse_time
 from babel.numbers import parse_decimal
 
+from analytics_studio import m_custom_column
 from analytics_studio.file_import import (
     MAX_CELLS,
     MAX_COLUMNS,
@@ -215,6 +216,7 @@ from analytics_studio.m_custom_column import (
 )
 from analytics_studio.power_query_values import (
     NAN_CELL,
+    is_nonfinite_cell,
     PowerQueryCellError,
     cell_key,
     cell_to_text,
@@ -489,7 +491,7 @@ def validate_steps(
         elif op == "add_custom_column":
             if set(step) - {"command"} not in (
                 _STEP_FIELDS[op], _STEP_FIELDS[op] | {"output_type"}
-            ) or step.get("command", "number_sin") not in _RIBBON_TRIG:
+            ) or step.get("command", "number_sin") not in set(_RIBBON_TRIG) | _NONFINITE_COMMANDS:
                 raise TransformationError(f"Transformation step {index} has missing or unsupported fields.")
         elif op == "promote_headers":
             if set(step) not in (
@@ -1801,7 +1803,22 @@ def _apply_transformations(
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
-        if op == "add_custom_column" and "command" in step:
+        if op == "add_custom_column" and step.get("command") in _NONFINITE_COMMANDS:
+            from analytics_studio import pq_column_commands as pcc
+
+            key = step["command"]
+            written = {pcc.expression(key, pcc.column_reference(h), []) for h in result.headers}
+            token = m_custom_column.KEEP_NONFINITE.set(step["expression"] in written)
+            try:
+                result = _add_custom_column(
+                    result, step["name"], step["expression"], parameter_values,
+                    output_type=step.get("output_type", "text"), column_types=column_types_before(step_index),
+                )
+            finally:
+                m_custom_column.KEEP_NONFINITE.reset(token)
+            _check_candidate_limits(result.headers, result.rows)
+            continue
+        if op == "add_custom_column" and step.get("command") in _RIBBON_TRIG:
             from analytics_studio import pq_column_commands as pcc
 
             key = step["command"]
@@ -3509,6 +3526,9 @@ def _add_custom_column(
                 )
             row[name] = value
             continue
+        if is_nonfinite_cell(value):
+            row[name] = value  # UX18.2 OI-333: already checked above; it has no number text of the range-checked kind
+            continue
         try:
             result_text = expression_value_to_text(value)
         except PowerQueryExpressionError as exc:
@@ -3617,6 +3637,10 @@ def _column_statistic(
 # to this size (Arctangent: every finite input). A typed formula and m_engine/number.py are not changed.
 _RIBBON_TRIG = {"number_sin": math.sin, "number_cos": math.cos, "number_tan": math.tan, "number_atan": math.atan}
 _RIBBON_TRIG_LIMIT = 2 ** 30
+# UX18.2 OI-333: these commands keep every row and show NaN / Infinity where the result is one (Power BI).
+_NONFINITE_COMMANDS = {
+    "number_exp", "number_factorial", "number_log10", "number_ln", "number_sqrt", "number_acos", "number_asin",
+}
 
 
 def _ribbon_trig_column(
@@ -3672,23 +3696,15 @@ def _transform_column_function(
                 kind=candidate.kind, headers=list(candidate.headers), rows=rows, options=candidate.options,
                 notices=candidate.notices, source_id=candidate.source_id,
             )
-    negative: list[int] = []
-    if step["function"] == "number_sqrt":
-        # OI-051, measured in Power BI: Number.Sqrt of a negative number is NaN and every row is kept. The M engine
-        # computes the other rows; only this function may store a non-finite number.
-        for index, row in enumerate(_typed_rows_for_formula(candidate.rows, column_types)):
-            value = row.get(column)
-            if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool) and value < 0:
-                negative.append(index)
-        if negative:
-            formula = pcc.expression(step["function"], f"Number.Abs({pcc.column_reference(column)})", step["args"])
-    widened = _add_custom_column(
-        candidate, temp, formula, parameters, output_type=out_type, column_types=column_types,
-    )
+    token = m_custom_column.KEEP_NONFINITE.set(step["function"] in _NONFINITE_COMMANDS)
+    try:
+        widened = _add_custom_column(
+            candidate, temp, formula, parameters, output_type=out_type, column_types=column_types,
+        )
+    finally:
+        m_custom_column.KEEP_NONFINITE.reset(token)
     for row in widened.rows:
         row[column] = row.pop(temp)
-    for index in negative:
-        widened.rows[index][column] = NAN_CELL
     return ImportCandidate(
         kind=candidate.kind, headers=list(candidate.headers), rows=widened.rows, options=candidate.options,
         notices=candidate.notices, source_id=candidate.source_id,
@@ -4624,12 +4640,12 @@ def _convert_column(rows: list[dict[str, Any]], column: str, target_type: str) -
     converted_values: list[Any] = []
     for row_index, row in enumerate(rows, 1):
         value = row[column]
-        if value is NAN_CELL and target_type == "decimal_number":
+        if is_nonfinite_cell(value) and target_type == "decimal_number":
             converted_values.append(value)  # OI-051: stays the NaN cell
             continue
-        if value is NAN_CELL and target_type != "any":
+        if is_nonfinite_cell(value) and target_type != "any":
             raise UnsupportedTextConversion(
-                f"Column {column} holds NaN (Square Root of a negative number). Changing NaN to another "
+                f"Column {column} holds NaN or Infinity. Changing it to another "
                 "type is not measured yet, so this step is not applied.")
         if isinstance(value, str) and _convert_null_cell(value, target_type):
             converted_values.append(None)

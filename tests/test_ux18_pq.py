@@ -233,3 +233,25 @@ def test_ux18_trig_command_still_refuses_above_two_to_the_thirty(key):
     step = {"op": "transform_column_function", "column": "N", "function": key, "args": []}
     with pytest.raises(TransformationError, match="cannot be reproduced exactly"):
         apply_transformations(source, [{"op": "transform_column_types", "columns": [["N", "decimal_number"]]}, step])
+
+
+_NONFINITE = [("exp", "Number.Exp", 710, "Infinity"), ("ln", "Number.Ln", 0, "-Infinity"), ("ln", "Number.Ln", -1, "NaN"),
+              ("log10", "Number.Log10", 0, "-Infinity"), ("sqrt", "Number.Sqrt", -1, "NaN"),
+              ("factorial", "Number.Factorial", 171, "Infinity"), ("acos", "Number.Acos", 2, "NaN"),
+              ("asin", "Number.Asin", -2, "NaN")]
+
+
+@pytest.mark.parametrize("name,m,cell,want", _NONFINITE)
+@pytest.mark.parametrize("add", [False, True])
+def test_ux18_scientific_command_keeps_all_rows_and_shows_nan_or_infinity(name, m, cell, want, add):
+    """tests/pq_math1_answers.json: Power BI shows the value, the other rows are computed."""
+    good = 0 if name == "asin" else 1  # asin and acos still refuse most ordinary inputs (not this row)
+    source = ImportCandidate("inline", ["N"], [{"N": good}, {"N": cell}, {"N": None}], {}, [])
+    key = "number_" + name
+    typed = {"op": "transform_column_types", "columns": [["N", "decimal_number"]]}
+    step = ({"op": "add_custom_column", "name": "R", "expression": f"{m}([N])", "command": key,
+             "output_type": "decimal_number"} if add
+            else {"op": "transform_column_function", "column": "N", "function": key, "args": []})
+    rows = apply_transformations(source, [typed, step]).rows
+    got = [r["R" if add else "N"] for r in rows]
+    assert str(got[1]) == want and got[2] is None and got[0].is_finite()

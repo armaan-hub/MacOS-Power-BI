@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from analytics_studio.power_query_values import is_nonfinite_cell
+
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 import re
@@ -317,6 +319,8 @@ def validate_function_result(type_name: str, value: Any) -> Any:
     if value is None:
         return None
     valid = False
+    if type_name == "decimal_number" and is_nonfinite_cell(value):
+        return value  # UX18.2 OI-333: only the M result of a Scientific command can be one of these cells
     if type_name == "text":
         valid = isinstance(value, str)
     elif type_name in {"whole_number", "decimal_number"}:

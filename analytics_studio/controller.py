@@ -14,7 +14,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, DecimalException
 import itertools
 import functools
-from analytics_studio.power_query_values import NAN_CELL
+from analytics_studio.power_query_values import is_nonfinite_cell
 import json
 import logging
 import math
@@ -3832,7 +3832,8 @@ class StudioController(QObject):
     def _nan_visual_refusal(self, title: str) -> str:
         """The sentence when a column this visual, its filters or its measures read holds a NaN cell, else empty."""
         if self._store_tables_loaded() or not any(
-            step.get("function") == "number_sqrt"
+            (step.get("function") or step.get("command")) in (
+                "number_sqrt", "number_ln", "number_log10", "number_exp", "number_factorial", "number_acos", "number_asin")
             for source in self._project.get("data_sources", []) for step in source.get("transform_steps", [])
         ):
             return ""
@@ -3850,9 +3851,17 @@ class StudioController(QObject):
             used += " ".join(self._store_closure(name, measures))  # through [M1] inside M2, all the way down
         for table in self._measure_table_context():
             for column in table["headers"]:
-                if (f'"{column}"' in used or f"[{column}]" in used) and any(row.get(column) is NAN_CELL for row in table["rows"]):
-                    return (f"{title}: column {column} holds NaN (Square Root of a negative number). "
-                            "How NaN is added up, filtered or drawn is not measured yet, so no number is shown.")
+                if (f'"{column}"' in used or f"[{column}]" in used) and any(is_nonfinite_cell(row.get(column)) for row in table["rows"]):
+                    kinds = {
+                        step.get("function") or step.get("command")
+                        for source in self._project.get("data_sources", []) for step in source.get("transform_steps", [])
+                    }
+                    held = ("NaN (Square Root of a negative number)" if not kinds & {
+                        "number_ln", "number_log10", "number_exp", "number_factorial", "number_acos", "number_asin",
+                    } else "NaN or Infinity")
+                    return (f"{title}: column {column} holds {held}. "
+                            f"How {'NaN' if held.startswith('NaN (') else 'it'} is added up, filtered or drawn is not "
+                            "measured yet, so no number is shown.")
         return ""
 
     def _store_visual_deadline(self) -> float:

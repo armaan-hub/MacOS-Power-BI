@@ -12,6 +12,14 @@ from typing import Any
 MAX_SOURCE_LINEAGE_ROWS = 128
 # OI-051: the NaN cell of Square Root on a negative number (measured). One object, so two equal results compare equal.
 NAN_CELL = Decimal("NaN")
+# UX18.2 OI-333: the Infinity cells the Scientific commands give (measured, tests/pq_math1_answers.json). One object each.
+INF_CELL = Decimal("Infinity")
+NEG_INF_CELL = Decimal("-Infinity")
+NONFINITE_CELLS = (NAN_CELL, INF_CELL, NEG_INF_CELL)
+
+
+def is_nonfinite_cell(value: Any) -> bool:
+    return value is NAN_CELL or value is INF_CELL or value is NEG_INF_CELL
 
 
 @dataclass(frozen=True)
@@ -148,7 +156,7 @@ def is_supported_cell_value(value: Any) -> bool:
     if value is None or isinstance(value, (str, bool, int, date, datetime, time, timedelta)):
         return True
     if isinstance(value, Decimal):
-        return value.is_finite() or value is NAN_CELL
+        return value.is_finite() or is_nonfinite_cell(value)
     if isinstance(value, float):
         return value == value and value not in {float("inf"), float("-inf")}
     if isinstance(value, PowerQueryCellError):

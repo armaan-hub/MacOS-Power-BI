@@ -8800,7 +8800,9 @@ class TransformDataDialog(QDialog):
                     "op": "add_custom_column", "name": name,
                     "expression": pq_column_commands.expression(key, pq_column_commands.column_reference(column), args),
                     # UX18.2 OI-334: the step remembers it came from the command, so it computes as the command does
-                    **({"command": key} if key in ("number_sin", "number_cos", "number_tan", "number_atan") else {}),
+                    **({"command": key} if key in (
+                        "number_sin", "number_cos", "number_tan", "number_atan", "number_exp", "number_factorial",
+                        "number_log10", "number_ln", "number_sqrt", "number_acos", "number_asin") else {}),
                     **({} if pq_column_commands.resolved_output_type(key, args, in_type) == "text"
                        else {"output_type": pq_column_commands.resolved_output_type(key, args, in_type)}),
                 },
