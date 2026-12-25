@@ -141,7 +141,7 @@ def check_aggregates(env: Env) -> None:
     _is(env.value("MAX(s[d])"), Decimal("10.125"))
     _is(env.value("COUNT(s[x])"), Decimal(4))
     _is(env.value("COUNT(s[dt])"), Decimal(4))
-    _is(env.value("COUNTA(s[x])"), Decimal(5))
+    _is(env.value("COUNTA(s[x])"), Decimal(4))  # OI-390: Power BI skips blank number cells (UX18_pbi_answers.md, UX18.B5)
     _is(env.value("COUNTBLANK(s[x])"), Decimal(1))
     _is(env.value("COUNTBLANK(s[c])"), Decimal(1))
     _is(env.value("COUNTROWS(s)"), Decimal(5))
