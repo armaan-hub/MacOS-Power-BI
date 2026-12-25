@@ -1735,3 +1735,6 @@ Full gate run 1 FAILED on one test (a home path in a docstring), fixed bfeb1631,
 
 ## 13.322 UX17.1 Power Query hunt (2026-12-25, iteration 627)
 Driven 272 of 293; no app code merged, OI-329 to OI-338 opened (OPEN 25 -> 32). Tool left on ux17-1-pq (review NOT PASS, 3 h stop); no Power BI answers (VM suspended). Task check: fast.
+
+## 13.323 UX17.2 chart and report hunt (2026-12-25, iteration 628)
+Driven 285 of 435; tools/chart_option_hunt.py merged; OI-339 to OI-341 fixed, OI-342 to OI-359 opened (OPEN 32 -> 43). Task check: fast.
