@@ -142,3 +142,28 @@ def test_title_stays_clear_of_the_drill_buttons(dated, type_id: str) -> None:
     hx, hy, hw, hh = header
     assert x + w <= hx or y >= hy + hh, (title["geometry"], header)
     assert "\u2026" not in str(title["text"]) and not title.get("truncated"), title
+
+
+def test_map_labels_stay_inside_the_card(app) -> None:
+    """OI-345: the label of the rightmost point is not cut at the card edge."""
+    session, out = app
+    _build(session, "map")
+    _labels_on(session)
+    session.driver.shot(out / "oi345_map.png")
+    labels = _readout(session)["map_labels"]
+    width = labels[0]["canvas"]  # canvas px (the page is zoomed on screen)
+    assert {row["text"] for row in labels} == {r["Country"] for r in ROWS}, labels
+    assert all(row["left"] >= 0 and row["right"] <= width for row in labels), (labels, width)
+
+
+@pytest.mark.parametrize("type_id", ["filledMap", "shapeMap"])
+def test_boundary_button_text_is_whole(app, type_id: str) -> None:
+    """OI-347: the button shows its whole text."""
+    session, out = app
+    _build(session, type_id)
+    session.driver.click("name=visualTab_build")
+    session.driver.wait("idle")
+    session.driver.shot(out / f"oi347_{type_id}.png")
+    label = next(n for n in _nodes(session) if n.get("objectName") == "shapeMapChooseBoundaryLabel")
+    _, _, w, h = label["geometry"]
+    assert _width(str(label["text"]), 10) <= w + 4 or h >= 26, (label["geometry"], label["text"])  # one whole line, or two

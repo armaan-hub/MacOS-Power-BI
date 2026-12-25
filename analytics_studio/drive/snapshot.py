@@ -345,6 +345,7 @@ class _Builder:
             "show_legend": bool(qml_prop(item, "showLegend", False)),
             "legend_position": str(qml_prop(item, "legendPosition", "top") or "top"),
             "show_data_labels": bool(qml_prop(item, "showDataLabels", False)),
+            "map_labels": [dict(x) for x in (plain(qml_prop(item, "lastMapLabels")) or []) if isinstance(x, dict)],
             "plot_top": float(qml_prop(item, "lastPlotTop", -1)),
             "legend_bottom": float(qml_prop(item, "lastLegendBottom", -1)),
             "value_labels": [str(x) for x in (plain(qml_prop(item, "lastDrawnValueLabels")) or [])],

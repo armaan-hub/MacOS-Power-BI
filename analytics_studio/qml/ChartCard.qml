@@ -1540,6 +1540,7 @@ Rectangle {
     }
     // OI-325: the boxes of the value ticks and value labels already on this canvas; a label without room is left out
     property var labelBoxes: []
+    property var lastMapLabels: []  // OI-345: [{text, left, right}] of the last paint
     property real lastPlotTop: -1  // OI-326: read by the drive snapshot
     property real lastLegendBottom: -1
     function claimText(ctx, text, x, y, fontPx) {
@@ -2768,6 +2769,7 @@ Rectangle {
                 root.paintCount += 1  // FLAKY1
                 root.lastDrawnValueLabels = []  // FMT2: before every early return below
                 root.labelBoxes = []  // OI-325
+                root.lastMapLabels = []
                 root.lastLegendBottom = -1
                 root.lastPickMarks = []  // UX10.2
                 root.lastShareSegments = []  // SHARE1: before every early return below
@@ -3276,7 +3278,15 @@ Rectangle {
                             ctx.font = "9px sans-serif"
                             ctx.textAlign = "left"
                             ctx.textBaseline = "middle"
-                            ctx.fillText(point.label, point.x + point.radius + 2, point.y, Math.max(20, width - point.x - point.radius - 4))
+                            const nameWidth = ctx.measureText(point.label).width
+                            let nameLeft = point.x + point.radius + 2
+                            // OI-345: a name without room on the right is written left of its point; without room on either side it is left out
+                            if (nameLeft + nameWidth > width - 2)
+                                nameLeft = point.x - point.radius - 2 - nameWidth
+                            if (nameLeft >= 0) {
+                                ctx.fillText(point.label, nameLeft, point.y)
+                                root.lastMapLabels.push({ text: String(point.label), left: nameLeft, right: nameLeft + nameWidth, canvas: width })
+                            }
                         }
                     }
                     if (root.showLegend && groupNames.length) {
