@@ -1,0 +1,539 @@
+{
+ "powerbi_version": "not recorded in the answers file (live Power BI Desktop, 2026-12-25)",
+ "frozen": "2026-12-25",
+ "facts_note": "columns Sales, Quantity, Region, Note; empty string = blank; items without facts are self-contained (DATATABLE)",
+ "facts_tables": {
+  "21": [
+   [
+    "4",
+    "1",
+    "East",
+    "Paid"
+   ],
+   [
+    "7.5",
+    "2",
+    "West",
+    "Late"
+   ],
+   [
+    "4",
+    "3",
+    "East",
+    ""
+   ],
+   [
+    "12",
+    "4",
+    "North",
+    "Paid"
+   ],
+   [
+    "-3",
+    "5",
+    "West",
+    "Free"
+   ],
+   [
+    "",
+    "6",
+    "North",
+    "Late"
+   ],
+   [
+    "7.5",
+    "2",
+    "East",
+    "Free"
+   ],
+   [
+    "1",
+    "1",
+    "West",
+    "Paid"
+   ]
+  ],
+  "22": [
+   [
+    "2",
+    "5",
+    "South",
+    "A"
+   ],
+   [
+    "2",
+    "5",
+    "South",
+    "B"
+   ],
+   [
+    "9",
+    "1",
+    "East",
+    "A"
+   ],
+   [
+    "6",
+    "5",
+    "West",
+    ""
+   ],
+   [
+    "6",
+    "2",
+    "East",
+    "B"
+   ],
+   [
+    "9",
+    "2",
+    "South",
+    "A"
+   ],
+   [
+    "0",
+    "7",
+    "West",
+    "C"
+   ],
+   [
+    "15",
+    "1",
+    "East",
+    "C"
+   ],
+   [
+    "",
+    "3",
+    "South",
+    "B"
+   ],
+   [
+    "2",
+    "7",
+    "West",
+    "A"
+   ]
+  ],
+  "23": [
+   [
+    "3",
+    "2",
+    "East",
+    "x"
+   ],
+   [
+    "3",
+    "2",
+    "West",
+    "y"
+   ],
+   [
+    "5",
+    "2",
+    "East",
+    "y"
+   ],
+   [
+    "5",
+    "4",
+    "West",
+    "x"
+   ],
+   [
+    "8",
+    "4",
+    "North",
+    "x"
+   ],
+   [
+    "8",
+    "4",
+    "North",
+    "z"
+   ],
+   [
+    "3",
+    "6",
+    "East",
+    "z"
+   ]
+  ],
+  "24": [
+   [
+    "0.150601",
+    "1",
+    "East",
+    "a"
+   ],
+   [
+    "0.150602",
+    "2",
+    "East",
+    "a"
+   ],
+   [
+    "0.150603",
+    "3",
+    "West",
+    "b"
+   ],
+   [
+    "0.150604",
+    "4",
+    "West",
+    "b"
+   ],
+   [
+    "2.01",
+    "5",
+    "North",
+    "c"
+   ],
+   [
+    "2.02",
+    "6",
+    "North",
+    "c"
+   ]
+  ],
+  "25": [
+   [
+    "1",
+    "1",
+    "East",
+    "a"
+   ],
+   [
+    "",
+    "2",
+    "East",
+    "a"
+   ],
+   [
+    "0",
+    "3",
+    "West",
+    "b"
+   ],
+   [
+    "1",
+    "4",
+    "West",
+    ""
+   ],
+   [
+    "",
+    "5",
+    "North",
+    "b"
+   ],
+   [
+    "4",
+    "6",
+    "North",
+    "a"
+   ]
+  ]
+ },
+ "items": [
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],\"s\",SUMX(VALUES(Facts[Note]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Note])))),[s]),Facts[Quantity]>1)",
+   "powerbi": "12",
+   "facts": "21"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],\"s\",SUMX(VALUES(Facts[Region]),CALCULATE(SUM(Facts[Sales]),ALLSELECTED(Facts[Sales])))),[s]),Facts[Sales]>1)",
+   "powerbi": "35",
+   "facts": "21"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],\"s\",SUMX(FILTER(VALUES(Facts[Note]),TRUE()),SUMX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Quantity]))))),[s]),Facts[Sales]>1)",
+   "powerbi": "11",
+   "facts": "21"
+  },
+  {
+   "expr": "SUMX(SUMMARIZE(Facts,Facts[Note],\"s\",SUMX(FILTER(VALUES(Facts[Region]),TRUE()),SUMX(VALUES(Facts[Region]),CALCULATE(AVERAGE(Facts[Sales]),ALLSELECTED(Facts[Region]))))),[s])",
+   "powerbi": "94",
+   "facts": "21"
+  },
+  {
+   "expr": "SUMX(CALCULATETABLE(SUMMARIZE(Facts,Facts[Region],\"s\",CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Note]))),Facts[Quantity]>2),[s])",
+   "powerbi": "4",
+   "facts": "21"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],\"s\",CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Note]))),[s]),REMOVEFILTERS(Facts[Quantity]),Facts[Quantity]>3)",
+   "powerbi": "3",
+   "facts": "21"
+  },
+  {
+   "expr": "CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Note],\"s\",SUMX(VALUES(Facts[Region]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Region]),REMOVEFILTERS(Facts[Note])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Note],ASC),KEEPFILTERS(Facts[Region]<>\"North\"),ALL(Facts[Sales]))",
+   "powerbi": "1|6|1|4",
+   "facts": "21"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],\"s\",COUNTROWS(ALLSELECTED(Facts[Note]))),[s]),Facts[Quantity]>2)",
+   "powerbi": "4",
+   "facts": "21"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],\"s\",COUNTROWS(FILTER(ALLSELECTED(Facts),Facts[Sales]>3))),[s]),Facts[Region]<>\"West\")",
+   "powerbi": "16",
+   "facts": "21"
+  },
+  {
+   "expr": "CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Region],\"s\",CALCULATE(AVERAGE(Facts[Sales]),ALLSELECTED(Facts[Region]))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Region],ASC),Facts[Sales]>1)",
+   "powerbi": "7|7|7",
+   "facts": "21"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Sales],\"s\",CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts),VALUES(Facts[Region]))),[s]),Facts[Quantity]>1,Facts[Note]<>\"Late\")",
+   "powerbi": "6",
+   "facts": "21"
+  },
+  {
+   "expr": "CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Note],\"s\",SUMX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Note])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Region],ASC,Facts[Note],ASC)",
+   "powerbi": "2|1|2|1|1|1|1|1",
+   "facts": "21"
+  },
+  {
+   "expr": "CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Note],\"s\",SUMX(VALUES(Facts[Region]),CALCULATE(MAX(Facts[Quantity]),ALL(Facts[Region])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Note],ASC),Facts[Quantity]>1)",
+   "powerbi": "3|10|12|4",
+   "facts": "21"
+  },
+  {
+   "expr": "CONCATENATEX(VALUES(Facts[Sales]),Facts[Sales]&\"\",\",\",COUNTROWS(Facts),DESC)",
+   "powerbi": ",-3,1,4,7.5,12",
+   "facts": "21"
+  },
+  {
+   "expr": "CONCATENATEX(SUMMARIZE(Facts,Facts[Region],\"s\",CALCULATE(CONCATENATEX(Facts,Facts[Note],\",\",Facts[Sales],ASC))),[s],\";\",CALCULATE(COUNTROWS(Facts)),DESC)",
+   "powerbi": "Paid,,Free;Free,Paid,Late;Late,Paid",
+   "facts": "21"
+  },
+  {
+   "expr": "CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Region],\"s\",SUMX(VALUES(Facts[Note]),CALCULATE(AVERAGE(Facts[Sales]),ALLSELECTED(Facts[Note])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Region],ASC),Facts[Quantity]<7)",
+   "powerbi": "30|8.66666666666667|6",
+   "facts": "22"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],\"s\",SUMX(VALUES(Facts[Quantity]),CALCULATE(MAX(Facts[Quantity]),ALLSELECTED(Facts[Quantity])))),[s]),Facts[Region]<>\"East\")",
+   "powerbi": "43",
+   "facts": "22"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],\"s\",SUMX(FILTER(VALUES(Facts[Region]),Facts[Region]<>\"West\"),SUMX(VALUES(Facts[Quantity]),CALCULATE(SUM(Facts[Sales]),ALLSELECTED(Facts[Region]))))),[s]),Facts[Quantity]>1)",
+   "powerbi": "27",
+   "facts": "22"
+  },
+  {
+   "expr": "CALCULATE(MAXX(SUMMARIZE(Facts,Facts[Region],\"s\",SUMX(FILTER(VALUES(Facts[Quantity]),Facts[Quantity]>1),SUMX(VALUES(Facts[Note]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Note],Facts[Quantity]))))),[s]),Facts[Sales]>0)",
+   "powerbi": "12",
+   "facts": "22"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],Facts[Quantity],\"s\",SUMX(FILTER(VALUES(Facts[Note]),TRUE()),SUMX(VALUES(Facts[Note]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts))))),[s]),Facts[Note]<>\"C\")",
+   "powerbi": "47",
+   "facts": "22"
+  },
+  {
+   "expr": "CONCATENATEX(CALCULATETABLE(SUMMARIZE(Facts,Facts[Note],\"s\",CALCULATE(SUM(Facts[Sales]),ALLSELECTED(Facts[Note]))),Facts[Region]=\"South\"),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Note],ASC)",
+   "powerbi": "13|13",
+   "facts": "22"
+  },
+  {
+   "expr": "SUMX(CALCULATETABLE(SUMMARIZE(Facts,Facts[Region],\"s\",SUMX(VALUES(Facts[Note]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Region])))),KEEPFILTERS(Facts[Note]<>\"B\")),[s])",
+   "powerbi": "17",
+   "facts": "22"
+  },
+  {
+   "expr": "CALCULATE(CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],\"s\",CALCULATE(SUM(Facts[Sales]),ALLSELECTED(Facts[Region]))),[s]),REMOVEFILTERS(Facts[Region])),Facts[Region]=\"West\")",
+   "powerbi": "51",
+   "facts": "22"
+  },
+  {
+   "expr": "CALCULATE(CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],\"s\",SUMX(VALUES(Facts[Note]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Note])))),[s]),ALL(Facts[Sales])),Facts[Sales]>5)",
+   "powerbi": "26",
+   "facts": "22"
+  },
+  {
+   "expr": "CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Note],\"s\",SUMX(ALLSELECTED(Facts[Quantity]),Facts[Quantity])),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Note],ASC),Facts[Sales]>2)",
+   "powerbi": "5|3|2|1",
+   "facts": "22"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],Facts[Note],\"s\",COUNTROWS(ALLSELECTED(Facts[Sales]))),[s]),KEEPFILTERS(Facts[Quantity]<5))",
+   "powerbi": "5",
+   "facts": "22"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Quantity],\"s\",CALCULATE(DISTINCTCOUNT(Facts[Note]),ALLSELECTED(Facts[Quantity]))),[s]),Facts[Region]<>\"West\")",
+   "powerbi": "12",
+   "facts": "22"
+  },
+  {
+   "expr": "CALCULATE(MAXX(SUMMARIZE(Facts,Facts[Region],Facts[Note],\"s\",CALCULATE(MAX(Facts[Quantity]),ALLSELECTED(Facts[Note]))),[s]),Facts[Sales]<9)",
+   "powerbi": "7",
+   "facts": "22"
+  },
+  {
+   "expr": "CONCATENATEX(SUMMARIZE(Facts,Facts[Note],\"s\",CALCULATE(COUNTROWS(Facts),ALL(Facts[Region]))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Note],ASC)",
+   "powerbi": "1|4|3|2",
+   "facts": "22"
+  },
+  {
+   "expr": "CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Sales],\"s\",SUMX(VALUES(Facts[Note]),CALCULATE(SUM(Facts[Sales]),ALL(Facts[Sales])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Region],ASC,Facts[Sales],ASC)",
+   "powerbi": "6|24|24|b|4|9|2|2|6",
+   "facts": "22"
+  },
+  {
+   "expr": "CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Quantity],\"s\",SUMX(VALUES(Facts[Sales]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Quantity])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Quantity],ASC),KEEPFILTERS(Facts[Region]<>\"East\"))",
+   "powerbi": "2|2|5|2",
+   "facts": "22"
+  },
+  {
+   "expr": "CONCATENATEX(SUMMARIZE(Facts,Facts[Region],\"s\",CONCATENATEX(VALUES(Facts[Sales]),Facts[Sales],\",\")),[s],\";\")",
+   "powerbi": "0,2,6;,2,9;6,9,15",
+   "facts": "22"
+  },
+  {
+   "expr": "CONCATENATEX(SUMMARIZE(Facts,Facts[Note],\"s\",CONCATENATEX(FILTER(Facts,Facts[Quantity]>1),Facts[Region],\",\",Facts[Quantity],ASC)),IF(ISBLANK([s]),\"b\",[s]),\";\",Facts[Note],ASC)",
+   "powerbi": "West;South,South,West;East,South,South;West",
+   "facts": "22"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Sales],\"s\",SUMX(VALUES(Facts[Region]),CALCULATE(DISTINCTCOUNT(Facts[Note]),ALLSELECTED(Facts[Region])))),[s]),Facts[Quantity]>2)",
+   "powerbi": "4",
+   "facts": "23"
+  },
+  {
+   "expr": "CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Note],\"s\",SUMX(VALUES(Facts[Sales]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Sales],Facts[Quantity])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Region],ASC,Facts[Note],ASC),Facts[Sales]<8)",
+   "powerbi": "1|1|1|1|1",
+   "facts": "23"
+  },
+  {
+   "expr": "CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Note],\"s\",SUMX(FILTER(VALUES(Facts[Region]),TRUE()),SUMX(VALUES(Facts[Sales]),CALCULATE(MAX(Facts[Quantity]),ALLSELECTED(Facts[Sales]))))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Note],ASC),Facts[Region]<>\"North\")",
+   "powerbi": "12|8|6",
+   "facts": "23"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Sales],Facts[Region],\"s\",SUMX(FILTER(VALUES(Facts[Note]),TRUE()),SUMX(VALUES(Facts[Quantity]),CALCULATE(DISTINCTCOUNT(Facts[Note]),ALLSELECTED(Facts[Note]))))),[s]),Facts[Quantity]<6)",
+   "powerbi": "8",
+   "facts": "23"
+  },
+  {
+   "expr": "MAXX(CALCULATETABLE(SUMMARIZE(Facts,Facts[Sales],\"s\",CALCULATE(DISTINCTCOUNT(Facts[Region]),ALLSELECTED(Facts[Sales]))),Facts[Quantity]>2,Facts[Region]<>\"East\"),[s])",
+   "powerbi": "2",
+   "facts": "23"
+  },
+  {
+   "expr": "CALCULATE(SUMX(CALCULATETABLE(SUMMARIZE(Facts,Facts[Note],\"s\",SUMX(FILTER(VALUES(Facts[Region]),TRUE()),SUMX(VALUES(Facts[Sales]),CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Region]))))),Facts[Sales]>3),[s]),Facts[Quantity]>1)",
+   "powerbi": "6",
+   "facts": "23"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],\"s\",CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Sales]),REMOVEFILTERS(Facts[Note]))),[s]),Facts[Sales]>3,Facts[Note]<>\"z\")",
+   "powerbi": "4",
+   "facts": "23"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Region],\"s\",CALCULATE(SUM(Facts[Sales]),ALL(Facts[Quantity]),ALLSELECTED(Facts[Region]))),[s]),Facts[Quantity]=2)",
+   "powerbi": "22",
+   "facts": "23"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Sales],\"s\",SUMX(VALUES(Facts[Note]),COUNTROWS(ALLSELECTED(Facts[Region])))),[s]),Facts[Quantity]>2)",
+   "powerbi": "4",
+   "facts": "23"
+  },
+  {
+   "expr": "CALCULATE(MAXX(SUMMARIZE(Facts,Facts[Note],\"s\",CALCULATE(COUNTROWS(ALLSELECTED(Facts[Sales],Facts[Region])))),[s]),Facts[Sales]<8)",
+   "powerbi": "2",
+   "facts": "23"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Note],\"s\",CALCULATE(CALCULATE(COUNTROWS(Facts),ALLSELECTED(Facts[Sales])),Facts[Region]=\"East\")),[s]),Facts[Quantity]>1)",
+   "powerbi": "3",
+   "facts": "23"
+  },
+  {
+   "expr": "SUMX(SUMMARIZE(Facts,Facts[Region],Facts[Quantity],\"s\",CALCULATE(SUM(Facts[Sales]),ALLSELECTED(Facts[Region],Facts[Quantity]))),[s])",
+   "powerbi": "175",
+   "facts": "23"
+  },
+  {
+   "expr": "CONCATENATEX(SUMMARIZE(Facts,Facts[Note],Facts[Sales],\"s\",SUMX(VALUES(Facts[Region]),CALCULATE(DISTINCTCOUNT(Facts[Region]),ALL(Facts[Sales])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Note],ASC,Facts[Sales],ASC)",
+   "powerbi": "1|2|2|2|2|1|1",
+   "facts": "23"
+  },
+  {
+   "expr": "SUMX(SUMMARIZE(Facts,Facts[Region],Facts[Quantity],\"s\",CALCULATE(AVERAGE(Facts[Sales]),ALL(Facts[Quantity]))),[s])",
+   "powerbi": "23",
+   "facts": "23"
+  },
+  {
+   "expr": "CALCULATE(SUMX(SUMMARIZE(Facts,Facts[Sales],Facts[Note],\"s\",SUMX(FILTER(VALUES(Facts[Region]),TRUE()),SUMX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Note]))))),[s]),Facts[Sales]>3)",
+   "powerbi": "6",
+   "facts": "23"
+  },
+  {
+   "expr": "CONCATENATEX(Facts,Facts[Note]&Facts[Quantity],\";\")",
+   "powerbi": "x2;x4;x4;y2;y2;z4;z6",
+   "facts": "23"
+  },
+  {
+   "expr": "CONCATENATEX(Facts,Facts[Region],\",\",Facts[Sales],DESC)",
+   "powerbi": "North,North,East,West,East,East,West",
+   "facts": "23"
+  },
+  {
+   "expr": "CONCATENATEX(SUMMARIZE(Facts,Facts[Quantity],\"s\",CONCATENATEX(VALUES(Facts[Note]),Facts[Note],\"\")),Facts[Quantity]&\":\"&[s],\";\")",
+   "powerbi": "2:xy;4:xz;6:z",
+   "facts": "23"
+  },
+  {
+   "expr": "CONCATENATEX(SUMMARIZE(Facts,Facts[Quantity],\"s\",CONCATENATEX(Facts,Facts[Region],\"\",Facts[Sales],ASC)),[s],\";\",Facts[Quantity],ASC)",
+   "powerbi": "EastWestEast;WestNorthNorth;East",
+   "facts": "23"
+  },
+  {
+   "expr": "FORMAT(CALCULATE(AVERAGE(Facts[Sales]),Facts[Quantity]<5),\"0.000000\")",
+   "powerbi": "0.150603",
+   "facts": "24"
+  },
+  {
+   "expr": "FORMAT(CALCULATE(AVERAGE(Facts[Sales]),Facts[Region]=\"North\"),\"0.00\")",
+   "powerbi": "2.02",
+   "facts": "24"
+  },
+  {
+   "expr": "FORMAT(CALCULATE(AVERAGE(Facts[Sales]),Facts[Quantity]<4),\"0.000000\")",
+   "powerbi": "0.150602",
+   "facts": "24"
+  },
+  {
+   "expr": "FORMAT(AVERAGE(Facts[Sales]),\"0.000\")",
+   "powerbi": "0.772",
+   "facts": "24"
+  },
+  {
+   "expr": "CONCATENATEX(SUMMARIZE(Facts,Facts[Sales],\"n\",CALCULATE(COUNTROWS(Facts))),IF(ISBLANK(Facts[Sales]),\"b\",FORMAT(Facts[Sales],\"0\"))&\"=\"&[n],\"|\",Facts[Sales],ASC)",
+   "powerbi": "b=2|0=1|1=2|4=1",
+   "facts": "25"
+  },
+  {
+   "expr": "CONCATENATEX(GROUPBY(Facts,Facts[Sales],\"n\",SUMX(CURRENTGROUP(),Facts[Quantity])),IF(ISBLANK(Facts[Sales]),\"b\",FORMAT(Facts[Sales],\"0\"))&\"=\"&[n],\"|\",Facts[Sales],ASC)",
+   "powerbi": "b=7|0=3|1=5|4=6",
+   "facts": "25"
+  },
+  {
+   "expr": "CONCATENATEX(SUMMARIZE(DATATABLE(\"b\",BOOLEAN,\"q\",INTEGER,{{TRUE,1},{BLANK(),2},{FALSE,4},{BLANK(),8},{TRUE,16}}),[b]),IF(ISBLANK([b]),\"blank\",IF([b],\"T\",\"F\")),\"|\",IF(ISBLANK([b]),2,IF([b],1,0)),ASC)",
+   "powerbi": "F|T|blank"
+  },
+  {
+   "expr": "CONCATENATEX(GROUPBY(DATATABLE(\"b\",BOOLEAN,\"q\",INTEGER,{{TRUE,1},{BLANK(),2},{FALSE,4},{BLANK(),8},{TRUE,16}}),[b],\"n\",SUMX(CURRENTGROUP(),[q])),IF(ISBLANK([b]),\"blank\",IF([b],\"T\",\"F\"))&\"=\"&[n],\"|\",[n],ASC)",
+   "powerbi": "F=4|blank=10|T=17"
+  }
+ ]
+}

@@ -238,5 +238,29 @@
   "powerbi": "3,2,1",
   "app": "2,3,1",
   "cause_group": "CONCATENATEX over an inner table: row order or value"
+ },
+ {
+  "id": "dax_battery_hunt_ux173:21|CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Note],\"s\",SUMX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Note])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Region],ASC,Facts[Note],ASC)",
+  "powerbi": "2|1|2|1|1|1|1|1",
+  "app": "1|1|1|1|1|1|1|1",
+  "cause_group": "ALL of a column inside the added column of SUMMARIZE"
+ },
+ {
+  "id": "dax_battery_hunt_ux173:22|CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Sales],\"s\",SUMX(VALUES(Facts[Note]),CALCULATE(SUM(Facts[Sales]),ALL(Facts[Sales])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Region],ASC,Facts[Sales],ASC)",
+  "powerbi": "6|24|24|b|4|9|2|2|6",
+  "app": "6|9|15|b|4|9|0|2|6",
+  "cause_group": "ALL of a column inside the added column of SUMMARIZE"
+ },
+ {
+  "id": "dax_battery_hunt_ux173:22|CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Quantity],\"s\",SUMX(VALUES(Facts[Sales]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Quantity])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Quantity],ASC),KEEPFILTERS(Facts[Region]<>\"East\"))",
+  "powerbi": "2|2|5|2",
+  "app": "1|1|3|2",
+  "cause_group": "ALL of a column inside the added column of SUMMARIZE"
+ },
+ {
+  "id": "dax_battery_hunt_ux173:23|CONCATENATEX(SUMMARIZE(Facts,Facts[Note],Facts[Sales],\"s\",SUMX(VALUES(Facts[Region]),CALCULATE(DISTINCTCOUNT(Facts[Region]),ALL(Facts[Sales])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Note],ASC,Facts[Sales],ASC)",
+  "powerbi": "1|2|2|2|2|1|1",
+  "app": "1|1|1|1|1|1|1",
+  "cause_group": "ALL of a column inside the added column of SUMMARIZE"
  }
 ]
