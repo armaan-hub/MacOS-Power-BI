@@ -87,17 +87,24 @@ def _check_unpivot(res):
 
 
 def _check_fill(res):
+    raw = [r[5] for r in PQ_ROWS]  # the second Amount, shown as Amount_1
+    assert None in raw
     want, last = [], None
-    for raw in _text("Region"):
-        last = raw or last
-        want.append(raw if raw else last)
-    got = _col(res, "Region")
-    # a CSV's empty field is an empty text, which Fill Down leaves as it is: either that or the filled list, nothing else
-    assert [v or "" for v in got] in (_text("Region"), want), got
+    for value in raw:
+        last = last if value is None else value
+        want.append(last)
+    got = _col(res, "Amount_1")
+    assert [None if v in (None, "") else int(v) for v in got] == want, got
+
+
+def _after_e(value: str) -> str:
+    return value.split("e", 1)[1] if "e" in value else ""
 
 
 # the split dialog opens on the first column unless a column is kept selected
 pq.RECIPES.setdefault("C31", {"cols": ["Product"]})
+pq.RECIPES["R097"] = {"cols": ["Amount_1"]}  # Region's blanks are empty text, which Fill Down leaves alone
+pq.RECIPES["R216-after"] = {"cols": ["Region"], "fields": {"splitColumnDelimiterEdit": "e"}}
 
 PQ_CASES = [  # (id, place, command, expected status, extra check)  -- one per family, then every line of a row FIXED in UX17
     ("R047", "Home", "Remove Rows > Remove Top Rows", "PASS", None),
@@ -119,14 +126,17 @@ PQ_CASES = [  # (id, place, command, expected status, extra check)  -- one per f
     # OI-329 (the source column is kept: the tool's untouched-column invariant) and the new column's values
     ("R216", "Add Column", "Text Before/After Delimiter", "DRIVEN-UNCHECKED",
      lambda res: _equal(_new_col(res), [_before_e(v) for v in _text("Region")])),
+    ("R216-after", "Add Column", "Text Before/After Delimiter", "DRIVEN-UNCHECKED",
+     lambda res: _equal(_new_col(res), [_after_e(v) for v in _text("Region")])),
     ("R217", "Add Column", "Text Between Delimiters", "DRIVEN-UNCHECKED",
      lambda res: _equal(_new_col(res), [_between_a(v) for v in _text("Notes")])),
     # OI-331 (the new names keep their spaces: the tool's promote rule)
-    ("R059", "Home", "Use First Row as Headers", "PASS", None),
-    # OI-332: Edit Settings, then Insert Step After in the SAME session (the order matters; it used to abort the app)
-    ("S01", "step right-click", "Edit Settings…", "DRIVEN-UNCHECKED", None),  # the tool reads nothing here; S05 catches the crash
-    ("S05", "step right-click", "Insert Step After", "PASS", None),
+    ("R059", "Home", "Use First Row as Headers", "PASS", lambda res: _has(res["columns_after"], " east")),
 ]
+
+
+def _has(names: list, name: str) -> None:
+    assert name in names, names
 
 
 def _equal(got: list, want: list) -> None:
@@ -145,14 +155,33 @@ def pq_app(tmp_path_factory):
 
 
 @pytest.mark.parametrize("case", PQ_CASES, ids=[c[0] for c in PQ_CASES])
-def test_power_query_slice(pq_app, case) -> None:
+def test_power_query_slice(pq_app, case, monkeypatch) -> None:
     app, shots = pq_app
     line_id, place, command, status, check = case
+    if line_id == "R216-after":  # the tool types into line edits only: the test picks the dialog's second side
+        finish = app.finish_dialog
+
+        def pick_after(*args, **kwargs):
+            app.d.key("Down", on="name=powerQueryStep_option_combo")
+            return finish(*args, **kwargs)
+
+        monkeypatch.setattr(app, "finish_dialog", pick_after)
     res = app.run_line({"id": line_id, "place": place, "command": command}, shots)
     pq.honest_status(res)
     assert res["status"] == status, f"{line_id} {res['status']}: {res.get('reason')}"
     if check:
         check(res)
+
+
+def test_power_query_edit_settings_then_insert_step(pq_app) -> None:
+    """OI-332: Edit Settings, then Insert Step After in the SAME app session (it used to abort the app). One test, so that
+    pytest-xdist cannot put the two on different workers."""
+    app, shots = pq_app
+    for line_id, command, status in (("S01", "Edit Settings…", "DRIVEN-UNCHECKED"),  # the tool reads nothing here
+                                     ("S05", "Insert Step After", "PASS")):          # this line catches the crash
+        res = app.run_line({"id": line_id, "place": "step right-click", "command": command}, shots)
+        pq.honest_status(res)
+        assert res["status"] == status, f"{line_id} {res['status']}: {res.get('reason')}"
 
 
 # ----------------------------------------------------------------------------------------------------------- charts
@@ -173,12 +202,14 @@ CHART_CASES = [
     ("S081", "pie", H1, "PASS", ""),                                       # OI-346
     ("S086", "donut", H1, "PASS", ""),                                     # OI-346
     ("S096", "map", H1, "PASS", ""),                                       # OI-339
-    ("O252", "slicer", "legend", "NOT-OFFERED", ""),                       # OI-343
-    ("O253", "slicer", "data labels", "NOT-OFFERED", ""),
-    ("O262", "table", "legend", "NOT-OFFERED", ""),
-    ("O263", "table", "data labels", "NOT-OFFERED", ""),
-    ("O272", "matrix", "legend", "NOT-OFFERED", ""),
-    ("O273", "matrix", "data labels", "NOT-OFFERED", ""),
+    ("O252", "slicer", "legend", "NOT-OFFERED", "no Legend format card"),                       # OI-343
+    ("O253", "slicer", "data labels", "NOT-OFFERED", "no Data labels toggle"),
+    ("O262", "table", "legend", "NOT-OFFERED", "no Legend format card"),
+    ("O263", "table", "data labels", "NOT-OFFERED", "no Data labels toggle"),
+    ("O272", "matrix", "legend", "NOT-OFFERED", "no Legend format card"),
+    ("O273", "matrix", "data labels", "NOT-OFFERED", "no Data labels toggle"),
+    ("O003", "bar", "data labels", "PASS", "compared 7 data labels"),     # labels drawn and their numbers compared
+    ("O004", "bar", "title", "PASS", "title updated"),
     ("sort", "column", "sort", "PASS", ""),
     ("topn", "bar", "Top N", "PASS", ""),
     ("drill", "line", "drill", "PASS", ""),

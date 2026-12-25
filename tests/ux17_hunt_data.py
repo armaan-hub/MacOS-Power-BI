@@ -38,6 +38,8 @@ def pq_rows(n: int = 40, seed: int = 1717) -> list[list[object]]:
             f"0.{rng.randint(0, 9):02d}:{rng.randint(0, 59):02d}:00",
             None,
         ])
+    for i in (3, 4, 9):  # blank whole numbers in the second Amount: Changed Type makes them null, so Fill Down has work to do
+        rows[i][5] = None
     return rows
 
 
