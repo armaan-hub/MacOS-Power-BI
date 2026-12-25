@@ -6608,6 +6608,16 @@ ApplicationWindow {
                                             return visual && visual.shape_map_file ? "Change boundary file…" : "Choose boundary file…"
                                         }
                                         Accessible.name: text
+                                        // OI-347: the pane is narrow, so the text wraps instead of being cut
+                                        contentItem: Text {
+                                            objectName: "shapeMapChooseBoundaryLabel"
+                                            text: parent.text
+                                            color: parent.palette.buttonText
+                                            font.pixelSize: 11
+                                            wrapMode: Text.WordWrap
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
                                         onClicked: mainWindow.studioController.choose_shape_map_file()
                                     }
 
