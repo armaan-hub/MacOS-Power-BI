@@ -144,5 +144,24 @@ class ChangeTypeDateTimeTests(unittest.TestCase):
             self.assertTrue(is_cell_error(got), got)
 
 
+class PromoteHeadersSpacesTests(unittest.TestCase):
+    """OI-331: the command keeps the header's spaces (tests/pq_promote_headers_answers.json h0004)."""
+
+    ROWS = [{"Column1": " east", "Column2": "n "}, {"Column1": "1", "Column2": "2"}]
+
+    def test_command_keeps_spaces(self):
+        dialog = open_editor(self.ROWS, ["Column1", "Column2"])
+        try:
+            ribbon_click(dialog, "Home", "powerQueryCommand_promote_headers")
+            self.assertEqual(result(dialog).headers, [" east", "n "], dialog.error_label.text())
+        finally:
+            close_editor(dialog)
+
+    def test_a_saved_step_without_the_key_still_trims(self):
+        source = ImportCandidate("inline", ["Column1", "Column2"], [dict(r) for r in self.ROWS], {}, [])
+        out = apply_transformations(source, validate_steps([{"op": "promote_headers"}]))
+        self.assertEqual(out.headers, ["east", "n"])
+
+
 if __name__ == "__main__":
     unittest.main()

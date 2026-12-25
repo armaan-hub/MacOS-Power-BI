@@ -9050,7 +9050,7 @@ class TransformDataDialog(QDialog):
                 if selected else [{"op": operation}]
             )
         elif operation in self._STEP_OPERATIONS_WITHOUT_SETTINGS | self._PARAMETERLESS_OPERATIONS:
-            steps = [{"op": operation}]
+            steps = [self._promote_step() if operation == "promote_headers" else {"op": operation}]
         elif operation in self._SELECTION_OPERATIONS_PER_COLUMN:
             if not selected:
                 self._show_error("Select a column in the preview first.")
@@ -13204,8 +13204,18 @@ class TransformDataDialog(QDialog):
             return self._added_delimiter_column(step)
         return step
 
+    def _promote_step(self) -> dict[str, Any]:
+        """Use First Row as Headers; ``keep_spaces`` only when a name has spaces at an end, so other steps stay as before."""
+        candidate = self._editor_base_candidate()
+        first = candidate.rows[0].values() if candidate.rows else ()
+        if any(isinstance(v, str) and v.strip() and v != v.strip() for v in first):
+            return {"op": "promote_headers", "keep_spaces": True}
+        return {"op": "promote_headers"}
+
     def _create_form_step(self) -> dict[str, Any]:
         op = str(self.operation_combo.currentData())
+        if op == "promote_headers":
+            return self._promote_step()
         column = self.column_combo.currentText()
         if op in {
             "count_rows", "promote_headers", "demote_headers", "transpose_table", "reverse_rows",
@@ -15283,6 +15293,11 @@ class TransformDataDialog(QDialog):
                 edited_steps = parsed_prefix[
                     parsed_table_positions[selected_table_index]:
                 ]
+                # OI-331: M has no word for keep_spaces, so a re-read promote step keeps what the step before it had.
+                kept = [step.get("keep_spaces") for step in self._steps[index:] if step["op"] == "promote_headers"]
+                for step, keep in zip((s for s in edited_steps if s["op"] == "promote_headers"), kept):
+                    if keep:
+                        step["keep_spaces"] = True
             next_steps = [
                 *self._steps[:index], *edited_steps, *self._steps[index + 1:]
             ]

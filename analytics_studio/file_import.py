@@ -2984,7 +2984,9 @@ def _normalize_headers(
     return headers
 
 
-def normalize_promoted_headers(raw_headers: list[str], width: int, rules: int | None = None) -> list[str]:
+def normalize_promoted_headers(
+    raw_headers: list[str], width: int, rules: int | None = None, *, keep_spaces: bool = False,
+) -> list[str]:
     """Normalize names promoted from the first data row.
 
     Rules 1 (``rules``, else the import in progress): Power Query disambiguates duplicate promoted names with a dot and
@@ -3000,7 +3002,8 @@ def normalize_promoted_headers(raw_headers: list[str], width: int, rules: int | 
     used: set[str] = set()
     for index in range(width):
         value = raw_headers[index] if index < len(raw_headers) else ""
-        base = value.strip() or f"Column{index + 1}"
+        # OI-331: a promoted name keeps its spaces (h0004); only steps that ask for it, so saved steps keep their names.
+        base = (value if keep_spaces and value.strip() else value.strip()) or f"Column{index + 1}"
         name = base
         suffix = 1
         while name in used:

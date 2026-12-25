@@ -492,8 +492,8 @@ def validate_steps(
             ):
                 raise TransformationError(f"Transformation step {index} has missing or unsupported fields.")
         elif op == "promote_headers":
-            if set(step) not in (
-                _STEP_FIELDS[op], _STEP_FIELDS[op] | {"promote_all_scalars"}
+            if not (_STEP_FIELDS[op] <= set(step) <= _STEP_FIELDS[op] | {"promote_all_scalars", "keep_spaces"}) or (
+                step.get("keep_spaces", True) is not True
             ):
                 raise TransformationError(f"Transformation step {index} has missing or unsupported fields.")
         elif op == "replace_value":
@@ -1610,7 +1610,7 @@ def _apply_transformations(
         if op in {"promote_headers", "demote_headers", "transpose_table"}:
             if op == "promote_headers":
                 result = _promote_headers(
-                    result, step.get("promote_all_scalars", True)
+                    result, step.get("promote_all_scalars", True), step.get("keep_spaces", False)
                 )
             elif op == "demote_headers":
                 result = _demote_headers(result)
@@ -3871,6 +3871,7 @@ def _is_sparse_boundary_row(row: dict[str, Any], headers: list[str]) -> bool:
 def _promote_headers(
     candidate: ImportCandidate,
     promote_all_scalars: bool = True,
+    keep_spaces: bool = False,
 ) -> ImportCandidate:
     """Use the first data row's values as unique column names."""
     if not candidate.rows:
@@ -3899,7 +3900,7 @@ def _promote_headers(
         else f"Column{index + 1}"
         for index, value in enumerate(first_row_values)
     ]
-    promoted = normalize_promoted_headers(header_values, len(candidate.headers))
+    promoted = normalize_promoted_headers(header_values, len(candidate.headers), keep_spaces=keep_spaces)
     rows = [
         lineaged_row({
             new_header: row[old_header]
