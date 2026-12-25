@@ -3677,7 +3677,7 @@ def generate_markdown_report(data: dict[str, Any]) -> str:
         "MIN": "Returns minimum numeric value or date formatted as m/d/yyyy; refuses text columns.",
         "MAX": "Returns maximum numeric value or date formatted as m/d/yyyy; refuses text columns.",
         "COUNT": "Counts non-blank numeric and date cells; refuses boolean and text columns on store.",
-        "COUNTA": "Counts the non-blank cells on CSV (the empty string is the blank); refused on Parquet.",
+        "COUNTA": "Counts non-blank cells on CSV (empty text in a text column counts; an empty number, date or True/False cell does not); refused on Parquet.",
         "COUNTROWS": "Counts rows matching filter context; returns BLANK when filter context matches 0 rows.",
         "COUNTBLANK": "Counts cells where value is blank or empty string; returns BLANK when count is 0.",
         "DISTINCTCOUNT": (

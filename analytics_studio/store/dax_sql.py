@@ -429,11 +429,12 @@ def aggregate_sql(
         return f"SELECT {empty_guard}NULLIF({inner}, 0){empty_end} FROM {t_q} {where_clause}"
 
     if agg == "COUNTA":
-        # an empty cell is the blank and is not counted (OI-390); m5_counta_all_rows is the rules tool's mutant
-        if is_parquet or overrides.get("m5_counta_all_rows"):
+        # empty text is a value; an empty number, date or True/False cell is the blank (OI-390)
+        # m5_counta_all_rows is the rules tool's mutant
+        if is_parquet or c_type == "text" or overrides.get("m5_counta_all_rows"):
             cnt_col = f"COUNT({col})"
-        else:  # text: the cells COUNTBLANK counts (the in-memory import loads a space-only cell as "")
-            cnt_col = f"COUNT(NULLIF({trim_sql(col) if c_type == 'text' else col}, ''))"
+        else:
+            cnt_col = f"COUNT(NULLIF({col}, ''))"
         return f"SELECT {empty_guard}NULLIF({cnt_col}, 0){empty_end} FROM {t_q} {where_clause}"
 
     if agg == "COUNTBLANK":

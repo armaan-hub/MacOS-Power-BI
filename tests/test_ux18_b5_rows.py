@@ -7,12 +7,13 @@ import pytest
 
 from test_ux16_dax import sweep
 
-# ---- OI-390: COUNTA skips empty cells (briefs/UX18_pbi_answers.md UX18.B5: 5 rows, 2 blanks -> 3) -------------------
+# ---- OI-390: COUNTA skips empty number cells (briefs/UX18_pbi_answers.md UX18.B5: 5 rows, 2 blanks -> 3) ------------
+# Note is a text column: its 2 empty cells are empty text, which is a value (test_iteration88_fixtures.py chunk9)
 HEADERS = ["Sales", "Qty", "Note", "Amount"]  # Power BI's Facts(Sales, Quantity, Note); Amount only feeds the sweep's measure
 # Qty holds Quantity + 0.5: a large table refuses IN on a whole number column (older, not this row)
 FACTS = [["1", "1.5", "Paid", "1"], ["", "2.5", "", "1"], ["2", "3.5", "Paid", "1"], ["", "4.5", "", "1"], ["3", "5.5", "Late", "1"]]
 COUNTS = [
-    ("COUNTA(sales[Sales])", 3), ("COUNT(sales[Sales])", 3), ("COUNTBLANK(sales[Sales])", 2), ("COUNTA(sales[Note])", 3),
+    ("COUNTA(sales[Sales])", 3), ("COUNT(sales[Sales])", 3), ("COUNTBLANK(sales[Sales])", 2), ("COUNTA(sales[Note])", 5),
     ("CALCULATE(COUNTA(sales[Sales]),sales[Qty] IN {1.5,2.5,3.5})", 2), ("CALCULATE(COUNTA(sales[Sales]),sales[Qty] IN {2.5,4.5})", None),
     ("CALCULATE(COUNTA(sales[Sales]),sales[Qty] < 4)", 2),  # plain Python: of rows 1 to 3 two have a Sales value
 ]
@@ -51,6 +52,17 @@ def test_counta_skips_empty_cells_in_memory_and_on_a_large_table(facts, expressi
     print(shown)
     for found in shown:
         assert found.get("value") == ("—" if want is None else str(want)), shown
+
+
+def test_counta_of_a_calculated_number_column_skips_its_blanks(tmp_path_factory):
+    # a large table refuses DAX calculated columns, and a calculated column cannot return text: memory only
+    app, memory, store = controllers(tmp_path_factory, HEADERS, FACTS)
+    try:
+        assert memory.save_calculated_column("Low", "IF(sales[Qty] < 4, 1, BLANK())") == ""
+        found = card(app, memory, "COUNTA(sales[Low])")
+        assert found.get("value") == "3", found  # plain Python: Qty is below 4 in rows 1 to 3
+    finally:
+        store._close_project_store()
 
 
 # ---- OI-330: Change Type to Date/Time reads month/day/year slash text (pq_change_type_answers.json c0420) ------------

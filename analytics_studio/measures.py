@@ -26788,11 +26788,12 @@ def _evaluate_measures_once(
             visible_rows = rows_by_table_id[context["id"]]
             if not visible_rows:
                 return None
+            text_column = str(context.get("column_types", {}).get(actual, "text")).casefold() == "text"
             count = 0
             for row_index, row in enumerate(visible_rows, 1):
                 value = row.get(actual)
                 _reject_power_query_error(value, actual, row_index)
-                if value is not None and value != "":  # an empty cell is the blank, as for COUNTBLANK (OI-390)
+                if value is not None and (text_column or value != ""):  # empty text is a value; an empty number, date or True/False cell is the blank (OI-390)
                     count += 1
             return Decimal(count) if count else None  # Power BI returns blank for zero
         if function == "COUNTBLANK":
