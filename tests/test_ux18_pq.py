@@ -13,7 +13,7 @@ import pytest
 
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.power_query_values import PowerQueryCellError
-from analytics_studio.transformations import apply_transformations, is_cell_error
+from analytics_studio.transformations import TransformationError, apply_transformations, is_cell_error
 
 ANSWERS = {
     (e["target"], e["text"]): e
@@ -188,3 +188,48 @@ def test_ux18_pivot_puts_the_empty_text_key_first_and_sum_over_text_is_an_error(
     assert [r["Date"] for r in out] == ["", "07/03/2026", "2026-03-07"]
     assert is_cell_error(out[0]["RedWidget42"]) and is_cell_error(out[2]["P-01"])
     assert out[0]["P-01"] is None
+
+
+def _trig_saved(name):
+    """(input, Power BI's value) for every finite saved input of a function in pq_math1_answers.json."""
+    import math
+    import re
+
+    pairs = []
+    for entry in json.loads(Path(__file__).with_name("pq_math1_answers.json").read_text(encoding="utf-8")):
+        if not entry["id"].startswith(name + "_"):
+            continue
+        for x, y in re.findall(r'list:\[text:"(-?[\d.E+-]+)",text:"(-?[\d.E+-]+)"\]', entry["answer"]):
+            x, y = float(x), float(y)
+            if math.isfinite(x) and (name == "atan" or abs(x) <= 2 ** 30):
+                pairs.append((x, y))
+    return pairs
+
+
+@pytest.mark.parametrize("name", ["sin", "cos", "tan", "atan"])
+@pytest.mark.parametrize("add", [False, True])
+def test_ux18_trig_command_is_within_16_ulp_of_every_saved_answer(name, add):
+    import math
+    from decimal import Decimal
+
+    pairs = _trig_saved(name)
+    assert len(pairs) > 20
+    source = ImportCandidate("inline", ["N"], [{"N": Decimal(repr(x))} for x, _ in pairs] + [{"N": None}], {}, [])
+    key = "number_" + name
+    step = ({"op": "add_custom_column", "name": "R", "expression": f"Number.{name.title()}([N])", "command": key,
+             "output_type": "decimal_number"} if add
+            else {"op": "transform_column_function", "column": "N", "function": key, "args": []})
+    typed = {"op": "transform_column_types", "columns": [["N", "decimal_number"]]}
+    rows = apply_transformations(source, [typed, step]).rows
+    out = [r["R" if add else "N"] for r in rows]
+    assert out[-1] is None
+    for (x, want), got in zip(pairs, out):
+        assert abs(float(got) - want) <= 16 * math.ulp(want), (x, got, want)
+
+
+@pytest.mark.parametrize("key", ["number_sin", "number_cos", "number_tan"])
+def test_ux18_trig_command_still_refuses_above_two_to_the_thirty(key):
+    source = ImportCandidate("inline", ["N"], [{"N": 1}, {"N": 3.3e14}], {}, [])
+    step = {"op": "transform_column_function", "column": "N", "function": key, "args": []}
+    with pytest.raises(TransformationError, match="cannot be reproduced exactly"):
+        apply_transformations(source, [{"op": "transform_column_types", "columns": [["N", "decimal_number"]]}, step])

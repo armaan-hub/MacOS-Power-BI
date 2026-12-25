@@ -487,9 +487,9 @@ def validate_steps(
                     f"Transformation step {index} has missing or unsupported fields."
                 )
         elif op == "add_custom_column":
-            if set(step) not in (
+            if set(step) - {"command"} not in (
                 _STEP_FIELDS[op], _STEP_FIELDS[op] | {"output_type"}
-            ):
+            ) or step.get("command", "number_sin") not in _RIBBON_TRIG:
                 raise TransformationError(f"Transformation step {index} has missing or unsupported fields.")
         elif op == "promote_headers":
             if set(step) not in (
@@ -1801,6 +1801,24 @@ def _apply_transformations(
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
+        if op == "add_custom_column" and "command" in step:
+            from analytics_studio import pq_column_commands as pcc
+
+            key = step["command"]
+            types_now = column_types_before(step_index)
+            source = next((h for h in result.headers
+                           if step["expression"] == pcc.expression(key, pcc.column_reference(h), [])), None)
+            values = None if source is None else _ribbon_trig_column(result, key, source, types_now)
+            if values is not None:
+                # the column is added by the usual path (name and limit checks), then holds the command's numbers
+                result = _add_custom_column(
+                    result, step["name"], pcc.column_reference(source), parameter_values,
+                    output_type="decimal_number", column_types=types_now,
+                )
+                for row, value in zip(result.rows, values):
+                    row[step["name"]] = value
+                _check_candidate_limits(result.headers, result.rows)
+                continue
         if op == "add_custom_column":
             result = _add_custom_column(
                 result,
@@ -3595,6 +3613,33 @@ def _column_statistic(
     )
 
 
+# UX18.2 OI-334, DECIDED (plan 29.3 point 4): the ribbon trigonometry commands give Python's math result for inputs up
+# to this size (Arctangent: every finite input). A typed formula and m_engine/number.py are not changed.
+_RIBBON_TRIG = {"number_sin": math.sin, "number_cos": math.cos, "number_tan": math.tan, "number_atan": math.atan}
+_RIBBON_TRIG_LIMIT = 2 ** 30
+
+
+def _ribbon_trig_column(
+    candidate: ImportCandidate, key: str, column: str, column_types: dict[str, str]
+) -> list[Any] | None:
+    """The command's cells for ``column``, or None: not a case the rule covers, so the M engine answers as before."""
+    if column_types.get(column) not in {"whole_number", "decimal_number"}:
+        return None
+    values: list[Any] = []
+    for row in _typed_rows_for_formula(candidate.rows, column_types):
+        value = row.get(column)
+        if value is None or value == "" or is_cell_error(value):
+            values.append(value if is_cell_error(value) else None)
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+            return None
+        number = float(value)
+        if not math.isfinite(number) or (key != "number_atan" and abs(number) > _RIBBON_TRIG_LIMIT):
+            return None
+        values.append(Decimal(repr(_RIBBON_TRIG[key](number))))
+    return values
+
+
 def _transform_column_function(
     candidate: ImportCandidate,
     step: dict[str, Any],
@@ -3617,6 +3662,16 @@ def _transform_column_function(
     formula = pcc.expression(step["function"], pcc.column_reference(column), step["args"])
     if step["function"] == "json_parse":
         return _parse_json_column(candidate, column, formula)
+    if step["function"] in _RIBBON_TRIG:
+        values = _ribbon_trig_column(candidate, step["function"], column, column_types)
+        if values is not None:
+            rows = deepcopy(candidate.rows)
+            for row, value in zip(rows, values):
+                row[column] = value
+            return ImportCandidate(
+                kind=candidate.kind, headers=list(candidate.headers), rows=rows, options=candidate.options,
+                notices=candidate.notices, source_id=candidate.source_id,
+            )
     negative: list[int] = []
     if step["function"] == "number_sqrt":
         # OI-051, measured in Power BI: Number.Sqrt of a negative number is NaN and every row is kept. The M engine
