@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 import unittest
 from datetime import datetime
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -161,6 +164,55 @@ class PromoteHeadersSpacesTests(unittest.TestCase):
         source = ImportCandidate("inline", ["Column1", "Column2"], [dict(r) for r in self.ROWS], {}, [])
         out = apply_transformations(source, validate_steps([{"op": "promote_headers"}]))
         self.assertEqual(out.headers, ["east", "n"])
+
+
+CRASH_SCRIPT = """
+import sys
+from PySide6.QtCore import QTimer
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QDialog
+sys.path.insert(0, "tests")
+from test_ux17_causes import close_editor, open_editor
+
+dialog = open_editor([{"Region": "East", "Qty": str(i)} for i in range(50)], ["Region", "Qty"])
+assert dialog._add_step({"op": "keep_top_rows", "count": 20}), dialog.error_label.text()
+assert dialog._add_step({"op": "sort_rows", "column": "Region", "direction": "asc"}), dialog.error_label.text()
+
+def save():
+    for w in QApplication.topLevelWidgets():
+        for child in [w, *w.findChildren(QDialog)]:
+            if child.objectName() == "powerQueryStepSettingsDialog" and child.isVisible():
+                from PySide6.QtWidgets import QDialogButtonBox
+                child.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Save).click()
+                if child.isVisible():
+                    child.reject()  # Save refused: the round still ends
+                return
+    QTimer.singleShot(20, save)
+
+for size in ((1500, 850), (1100, 700)):
+    dialog._select_step(0)
+    QTimer.singleShot(50, save)
+    dialog._edit_selected_step_settings()
+    QTest.qWait(50)
+    assert dialog._insert_step_after(0), dialog.error_label.text()
+    dialog.resize(*size)
+    QTest.qWait(100)
+close_editor(dialog)
+print("ALIVE")
+"""
+
+
+class EditSettingsThenInsertStepTests(unittest.TestCase):
+    """OI-332: Edit Settings then Insert Step After must not abort the app (run in a subprocess: the failure is a crash)."""
+
+    def test_no_crash(self):
+        root = Path(__file__).resolve().parents[1]
+        env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": str(root), "PYTHONDONTWRITEBYTECODE": "1"}
+        done = subprocess.run(
+            [sys.executable, "-c", CRASH_SCRIPT], cwd=root, env=env, capture_output=True, text=True, timeout=120,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr[-1500:])
+        self.assertIn("ALIVE", done.stdout)
 
 
 if __name__ == "__main__":

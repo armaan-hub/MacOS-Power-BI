@@ -14501,6 +14501,9 @@ class TransformDataDialog(QDialog):
         try:
             result = settings_dialog.exec()
         finally:
+            # OI-332: release the panel first, or the old scroll area keeps resizing it (a resize loop that kills the app).
+            scroll.takeWidget()
+            settings_dialog.deleteLater()
             self.operation_settings_panel.setParent(self.editor_panel)
             editor_layout.insertWidget(0, self.operation_settings_panel)
             self.operation_settings_panel.setVisible(settings_was_visible)
