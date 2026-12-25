@@ -2423,7 +2423,7 @@ Rectangle {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: root.contentMargin
-        spacing: 8
+        spacing: root.contentMargin < 6 ? 2 : 8
 
         RowLayout {
             id: chartTitleRow
@@ -2520,8 +2520,18 @@ Rectangle {
             readonly property int panelColumns: Math.max(1, Math.min(
                 panelCount <= 1 ? 1 : (panelCount <= 4 ? 2 : 3),
                 Math.floor((width + panelGrid.spacing) / (minPanelWidth + panelGrid.spacing))))
-            readonly property int panelRows: Math.max(1, Math.ceil(panelCount / panelColumns))
-            readonly property real noteHeight: root.panelsMore > 0 ? 16 : 0
+            // a panel lower than this has no plot left under its title, so fewer panels are drawn and "+N more" counts the rest
+            readonly property real minPanelHeight: root.chartType === "scatter" ? 100 : 80
+            function panelsFitting(room) {
+                const rows = Math.max(1, Math.floor((room + panelGrid.spacing) / (minPanelHeight + panelGrid.spacing)))
+                return Math.min(panelCount, rows * panelColumns)
+            }
+            readonly property bool allFit: root.panelsMore === 0 && panelsFitting(height) === panelCount
+            readonly property int shownCount: allFit ? panelCount : panelsFitting(height - 16)
+            readonly property var shownPanels: (root.panels || []).slice(0, shownCount)
+            readonly property int hiddenCount: root.panelsMore + panelCount - shownCount
+            readonly property int panelRows: Math.max(1, Math.ceil(shownCount / panelColumns))
+            readonly property real noteHeight: allFit ? 0 : 16
             Grid {
                 id: panelGrid
                 anchors.left: parent.left
@@ -2532,7 +2542,7 @@ Rectangle {
                 spacing: 8
                 Repeater {
                     id: panelRepeater
-                    model: root.panels || []
+                    model: panelArea.shownPanels
                     delegate: Loader {
                         id: panelLoader
                         objectName: "smallMultiplePanel_" + root.visualName + "_" + index
@@ -2563,6 +2573,7 @@ Rectangle {
                         Binding { target: panelLoader.item; property: "titleFontSize"; value: 11; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "showBackground"; value: false; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "showBorder"; value: false; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "contentMargin"; value: panelLoader.compact ? 4 : 14; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "enabled"; value: false; when: panelLoader.item !== null }
                         // OI-247: the card's click is handed to the panel under it (panelHit); the panel's pick is the card's pick
                         Binding { target: panelLoader.item; property: "filterOnCategory"; value: root.filterOnCategory; when: panelLoader.item !== null }
@@ -2582,10 +2593,10 @@ Rectangle {
             }
             Text {
                 objectName: "smallMultiplesMore"
-                visible: root.panelsMore > 0
+                visible: panelArea.hiddenCount > 0
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
-                text: "+" + root.panelsMore + " more"
+                text: "+" + panelArea.hiddenCount + " more"
                 color: "#647382"
                 font.pixelSize: 11
             }
