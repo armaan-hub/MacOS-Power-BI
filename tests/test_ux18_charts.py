@@ -96,3 +96,16 @@ def test_wrapped_legend_stays_above_the_plot(app, type_id: str) -> None:
     readout = _readout(session)
     assert readout["legend_bottom"] > 20, readout["legend_bottom"]  # the legend did wrap
     assert readout["plot_top"] - 5 >= readout["legend_bottom"], (readout["plot_top"], readout["legend_bottom"])
+
+
+@pytest.mark.parametrize("type_id", ["column", "stackedColumn", "line", "bar"])
+def test_small_panels_can_be_told_apart(app, type_id: str) -> None:
+    """OI-280: a panel too small for axis labels numbers its marks, and one key on the card names every number."""
+    session, out = app
+    _build(session, type_id, option="small multiples")
+    session.driver.shot(out / f"oi280_{type_id}.png")
+    nodes = _nodes(session)
+    key = next(str(n["text"]) for n in nodes if n.get("objectName") == "smallMultiplesKey" and n.get("visible", True))
+    assert key.startswith("1 Cat0") and "2 Cat0" in key, key  # the snapshot cuts a text at 60 characters
+    marks = [n for n in nodes if (n.get("objectName") or "").startswith("smallMultipleMark_") and n.get("visible", True)]
+    assert marks and {str(n["text"]) for n in marks} <= {str(i) for i in range(1, 9)}

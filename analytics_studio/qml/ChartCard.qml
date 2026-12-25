@@ -1746,8 +1746,26 @@ Rectangle {
         return (root.chartType === "bar" ? (root.showYAxis ? 38 : 8)
             : (root.isValueAxisFamily() ? (root.hasLeftValueAxis ? 38 : 8) : 38)) + root.axisTitleLeftPad
     }
+    // OI-280: a small-multiples panel too small for axis labels numbers its marks; the card writes the key under the panels
+    property var panelKeys: []  // category labels in key order; [] on every other card
+    property var panelKeyMarks: []  // [{number, x, y, inside}] of the last paint
+    function keyMarksOfPaint(plot) {
+        const horizontal = ["bar", "stackedBar", "bar100"].indexOf(root.chartType) >= 0
+        const found = []
+        const seen = {}
+        for (let i = 0; plot && i < root.clickMarks.length; ++i) {
+            const mark = root.clickMarks[i]
+            const at = root.panelKeys.indexOf(mark.label)
+            if (at < 0 || seen[at])
+                continue
+            seen[at] = true
+            found.push({ number: at + 1, x: horizontal ? plot.x + 6 : mark.x,
+                         y: horizontal ? mark.y : plot.y + plot.h + 6, inside: horizontal })
+        }
+        return found
+    }
     function paintPadBottom() {
-        return (root.isValueAxisFamily() && !root.showXAxis ? 8 : 25) + root.axisTitleBottomPad
+        return (root.isValueAxisFamily() && !root.showXAxis ? (root.panelKeys.length ? 13 : 8) : 25) + root.axisTitleBottomPad
     }
     // CLICK1: zero fraction and span of the value scale from its ticks; the bar paint and the bar click test share it.
     function zeroAndSpan(ticks) {
@@ -2565,13 +2583,27 @@ Rectangle {
                 panelCount <= 1 ? 1 : (panelCount <= 4 ? 2 : 3),
                 Math.floor((width + panelGrid.spacing) / (minPanelWidth + panelGrid.spacing))))
             // a panel lower than this has no plot left under its title, so fewer panels are drawn and "+N more" counts the rest
-            readonly property real minPanelHeight: root.chartType === "scatter" ? 100 : 80
+            readonly property real minPanelHeight: root.chartType === "scatter" ? 100 : keyed ? 70 : 80  // OI-280: the key must not cost a row
             function panelsFitting(room) {
                 const rows = Math.max(1, Math.floor((room + panelGrid.spacing) / (minPanelHeight + panelGrid.spacing)))
                 return Math.min(panelCount, rows * panelColumns)
             }
-            readonly property bool allFit: root.panelsMore === 0 && panelsFitting(height) === panelCount
-            readonly property int shownCount: allFit ? panelCount : panelsFitting(height - 16)
+            // OI-280: the categories in order, and whether the panels are too small to write them under their marks
+            readonly property var keyLabels: {
+                const seen = []
+                for (const panel of (root.panels || []))
+                    for (const row of (panel.series || []))
+                        if (seen.indexOf(String(row.label)) < 0)
+                            seen.push(String(row.label))
+                return seen
+            }
+            readonly property bool wantsKey: root.chartType !== "scatter" && keyLabels.length > 1 && keyLabels.length <= 12
+                && (width / Math.max(1, panelColumns) < compactPanelWidth
+                    || height / Math.max(1, Math.ceil(panelCount / panelColumns)) < compactPanelHeight)
+            readonly property bool keyed: wantsKey && !keyText.truncated
+            readonly property real keyHeight: keyed ? keyText.implicitHeight + 2 : 0
+            readonly property bool allFit: root.panelsMore === 0 && panelsFitting(height - keyHeight) === panelCount
+            readonly property int shownCount: allFit ? panelCount : panelsFitting(height - keyHeight - 16)
             readonly property var shownPanels: (root.panels || []).slice(0, shownCount)
             readonly property int hiddenCount: root.panelsMore + panelCount - shownCount
             readonly property int panelRows: Math.max(1, Math.ceil(shownCount / panelColumns))
@@ -2581,7 +2613,7 @@ Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                height: parent.height - panelArea.noteHeight
+                height: parent.height - panelArea.noteHeight - panelArea.keyHeight
                 columns: panelArea.panelColumns
                 spacing: 8
                 Repeater {
@@ -2612,6 +2644,7 @@ Rectangle {
                         Binding { target: panelLoader.item; property: "showXAxis"; value: root.showXAxis && !panelLoader.compact; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "showYAxis"; value: root.showYAxis && !panelLoader.compact; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "showGridlines"; value: root.showGridlines; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "panelKeys"; value: panelArea.keyed && panelLoader.compact ? panelArea.keyLabels : []; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "titleColor"; value: root.titleColor; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "dataLabelColor"; value: root.dataLabelColor; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "titleFontSize"; value: 11; when: panelLoader.item !== null }
@@ -2636,6 +2669,21 @@ Rectangle {
                 }
             }
             Text {
+                id: keyText
+                objectName: "smallMultiplesKey"
+                visible: panelArea.keyed && panelArea.shownCount > 0
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: panelArea.noteHeight
+                text: panelArea.wantsKey ? panelArea.keyLabels.map(function(label, i) { return (i + 1) + " " + label }).join("   ") : ""
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                color: "#647382"
+                font.pixelSize: 9
+            }
+            Text {
                 objectName: "smallMultiplesMore"
                 visible: panelArea.hiddenCount > 0
                 anchors.left: parent.left
@@ -2652,6 +2700,21 @@ Rectangle {
             // UX8.2 r2: the plot rectangle and the bars of the last paint, in canvas px, from the paint's own numbers (the driver snapshot reports them)
             property var plotRect: null  // {x, y, w, h}
             property var barRects: []  // [{label, x, y, w, h}] of a plain column chart
+            onPainted: {
+                if (root.panelKeys.length || root.panelKeyMarks.length)
+                    root.panelKeyMarks = root.keyMarksOfPaint(chart.plotRect)
+            }
+            Repeater {
+                model: root.panelKeyMarks
+                delegate: Text {
+                    objectName: "smallMultipleMark_" + root.visualName + "_" + modelData.number
+                    text: String(modelData.number)
+                    x: modelData.x - width / 2
+                    y: modelData.y - height / 2
+                    color: modelData.inside ? "#ffffff" : "#647382"
+                    font.pixelSize: 9
+                }
+            }
             visible: !root.hasPanels
             Layout.fillWidth: true
             Layout.fillHeight: true
