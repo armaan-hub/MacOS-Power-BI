@@ -136,22 +136,23 @@ SORT_TEXT = _tab(["k", "a", "v"], [["b", "x", "1"], ["a", "x", "2"], ["A", "y", 
 SORT_NUM = _tab(["k", "a", "v"], [["10", "x", "1"], ["9", "x", "2"], ["-1", "y", "3"], ["", "y", "4"]])
 
 
-def test_pivot_key_order_is_case_folded_with_blank_last() -> None:
-    # Text keys: 'a' before 'A' (first-seen tie), 'b', and the blank key last.
+def test_pivot_key_order_is_case_folded_with_empty_text_first() -> None:
+    # The empty text key first (UX18.2 OI-372), then 'a' before 'A' (first-seen tie) and 'b'.
     _assert_hand_rows(SORT_TEXT, _item("pv_sort_text", _pivot("a", "v", "count_all")), ["k", "x", "y"], [
+        ["", "1", None],
         ["a", "1", None],
         ["A", None, "1"],
         ["b", "1", None],
-        ["", "1", None],
     ])
 
 
 def test_pivot_key_order_is_numeric_when_every_key_parses() -> None:
+    # Empty key first for NUMERIC keys is not a measured Power BI answer; it follows the engine.
     _assert_hand_rows(SORT_NUM, _item("pv_sort_num", _pivot("a", "v", "count_all")), ["k", "x", "y"], [
+        ["", None, "1"],
         ["-1", None, "1"],
         ["9", "1", None],
         ["10", "1", None],
-        ["", None, "1"],
     ])
 
 
@@ -323,7 +324,7 @@ PIVOT_MUTANTS = [
      _tab(["k", "a", "v"], [["1", "k", "5"], ["2", "z", "6"]])),
     ("mutant_pivot_order_first_seen", _pivot("a", "v", "count_all"), SORT_TEXT),
     ("mutant_pivot_sort_case_sensitive", _pivot("a", "v", "count_all"), SORT_TEXT),
-    ("mutant_pivot_blank_key_first", _pivot("a", "v", "count_all"), SORT_TEXT),
+    ("mutant_pivot_blank_key_last", _pivot("a", "v", "count_all"), SORT_TEXT),
     ("mutant_pivot_none_first_member", _pivot("a", "v", "none"), PIV),
     ("mutant_pivot_count_non_blank_counts_blank", _pivot("a", "v", "count_non_blank"), PIV),
     ("mutant_pivot_missing_is_zero", _pivot("a", "v", "count_all"), PIV),

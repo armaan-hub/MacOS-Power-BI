@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import tempfile
 from pathlib import Path
 
@@ -56,6 +55,16 @@ def _reopen(tmp_path, path):
     controller = t14.ux85.StudioController(t14.ux85.ux6._app(), QSettings(str(tmp_path / "re.ini"), QSettings.Format.IniFormat))
     assert controller.open_project_path(path)
     return controller
+
+
+def _old_project(tmp_path):
+    """The fix37 project as written, its CSV linked into tmp_path: the saved temp path does not outlive a temp clean-up."""
+    csv_path = tmp_path / "sales.csv"
+    # The CSV the fixture was written from was never kept: its columns are Region, Amount, with North, South, East in file order.
+    csv_path.write_text("Region,Amount\nNorth,20\nSouth,30\nEast,10\n", encoding="utf-8")
+    project = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    project["data_sources"][0]["path"] = str(csv_path)
+    return project
 
 
 # ---- OI-241 ----
@@ -114,7 +123,7 @@ def test_a_table_with_a_measure_keeps_the_separators_beside_it(tmp_path):
 # ---- OI-068 ----
 def test_header_sort_is_saved_and_the_old_project_opens_unsorted(tmp_path):
     copy = tmp_path / "old.npa"
-    shutil.copy(FIXTURE, copy)
+    copy.write_text(json.dumps(_old_project(tmp_path)), encoding="utf-8")
     old = _reopen(tmp_path, copy)
     assert [r["values"][0] for r in old.visualTableData("bars")["rows"]] == ["North", "South", "East"]
     old.toggleVisualTableSort("bars", "Amount")
@@ -220,7 +229,7 @@ def test_an_old_default_bar_colour_off_white_still_darkens(tmp_path):
         high, low = sorted((light(first), light(second)), reverse=True)
         return (high + 0.05) / (low + 0.05)
 
-    project = json.loads(FIXTURE.read_text())  # fix37's project: #118DFF saved with no "chosen" mark
+    project = _old_project(tmp_path)  # fix37's project: #118DFF saved with no "chosen" mark
     rules = project["report"]["pages"][0]["visuals"][0]["conditional_formats"]["Amount"]
     rules["background"] = {"min_color": "#888888", "max_color": "#888888"}
     copy = tmp_path / "old.npa"

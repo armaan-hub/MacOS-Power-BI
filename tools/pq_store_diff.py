@@ -49,6 +49,8 @@ from analytics_studio.transformations import (
     TransformationError,
     apply_transformations,
     canonical_column_type,
+    column_types_after_steps,
+    source_column_types,
     normalize_promoted_headers,
 )
 
@@ -772,7 +774,7 @@ def _map_pivot_column(
       cells       none: no member -> null, one member -> its value, more -> the engine's Expression.Error text;
                   count_all: members (null when none); count_non_blank: members whose value is neither null nor ''.
       order       key columns: the first key column decides: numeric (every non-blank value parses) ascending, else text
-                  case-folded ascending; blanks last; ties in first-seen order.
+                  case-folded ascending; an empty text key first, a null key last; ties in first-seen order.
       refused     sum, average, median, min, max (named: the Decimal rules are not mirrored here); text that looks like an
                   error cell in an attribute or key column when the step does not come straight after convert_type.
       typed       the types set by convert_type steps before this one (`key_col_types`, followed through row steps) and the
@@ -908,10 +910,11 @@ def _map_pivot_column(
             if not meta0.get("ascii_only", False):
                 return Refusal(f"Key column {k0!r} holds non-ASCII text; the engine case-folds with Python rules.")
             val_expr = f'"{k0}"' if overrides.get("mutant_pivot_sort_case_sensitive") else f'lower("{k0}")'
-        blank_expr = f'CASE WHEN "{k0}" IS NULL OR "{k0}" = \'\' THEN 1 ELSE 0 END'
+        # UX18.2 OI-372: an empty TEXT key goes first; a null key stays last.
+        blank_expr = f'CASE WHEN "{k0}" IS NULL THEN 2 WHEN "{k0}" = \'\' THEN 0 ELSE 1 END'
         blank_order = f'CASE WHEN "{k0}" IS NULL OR "{k0}" = \'\' THEN MIN({_RN}) ELSE 0 END ASC'
-        if overrides.get("mutant_pivot_blank_key_first"):
-            blank_expr = f'CASE WHEN "{k0}" IS NULL OR "{k0}" = \'\' THEN 0 ELSE 1 END'
+        if overrides.get("mutant_pivot_blank_key_last"):
+            blank_expr = f'CASE WHEN "{k0}" IS NULL OR "{k0}" = \'\' THEN 1 ELSE 0 END'
         order_terms = [f"{blank_expr} ASC", blank_order, f"{val_expr} ASC", *order_terms]
 
     val_q = f'"{value}"'
@@ -3667,6 +3670,12 @@ def _static_text_refusal(steps: list[dict[str, Any]], types: dict[str, str]) -> 
     return None
 
 
+def _set_column_types(meta: dict[str, dict[str, Any]], types: dict[str, str]) -> None:
+    """Note each column's model type, as the step engine has it at this step, beside the facts read from the store."""
+    for name, facts in meta.items():
+        facts["column_type"] = types.get(name, "text")
+
+
 def generate_sequence_sql(
     item: dict[str, Any],
     headers: list[str],
@@ -3751,6 +3760,12 @@ def generate_sequence_sql(
         current_headers = list(out_headers)
         current_total = store.execute(f'SELECT COUNT(*) FROM "{derived}"')[0][0]
         current_meta = inspect_store_columns(store, derived, current_headers)
+        try:
+            _set_column_types(current_meta, column_types_after_steps(
+                headers, steps[: index + 1], initial_types={h: (col_meta or {}).get(h, {}).get("column_type", "text") for h in headers}
+            ))
+        except TransformationError:
+            _set_column_types(current_meta, {})  # the engine refuses this sequence: its error text is what gets compared
         seq_col_types, last_unpivot = _follow_column_types(step, seq_col_types, last_unpivot, headers_before, current_headers)
     return result
 
@@ -4016,7 +4031,11 @@ def _mapped_sql(
     # Helper for sorting a single column
     def _build_sort_expr(col: str, direction: str) -> str | Refusal:
         m = (col_meta or {}).get(col, {})
-        is_num = bool(m.get("is_num", False)) and not overrides.get("mutant_sort_numeric_as_text")
+        # The engine sorts a column whose type is text as text, whatever its cells look like (UX18.2 OI-371).
+        all_numbers = bool(m.get("is_num", False))
+        is_num = all_numbers and m.get("column_type") != "text"
+        if overrides.get("mutant_sort_numeric_as_text"):
+            is_num = all_numbers and not is_num  # the wrong key kind, both ways: a number column as text, a text column as numbers
         if is_num and not m.get("num_sql_exact", True):
             return Refusal(
                 f"Column '{col}' holds numeric text that SQL_DECIMAL does not represent exactly "
@@ -4592,6 +4611,7 @@ def run_pq_step_diff_many(
 
         total_store_rows = store.execute('SELECT COUNT(*) FROM "t_csv"')[0][0]
         col_meta = inspect_store_columns(store, "t_csv", headers)
+        _set_column_types(col_meta, source_column_types(cand))
         # Per item: (engine candidate, second candidate, headers, store table, row count, column meta).
         # "main" is the generated table; the "d1a" table follows `rows`, the other D1a tables are small fixed tables (see `generate_d1a_csv`).
         table_ctx: dict[str, tuple[Any, Any, list[str], str, int, dict[str, dict[str, bool]]]] = {
@@ -4617,10 +4637,9 @@ def run_pq_step_diff_many(
                 d1a_cand = parse_file(d1a_path)
             d1a_headers = list(d1a_cand.headers)
             d1a_rows = store.execute(f'SELECT COUNT(*) FROM "t_{shape}"')[0][0]
-            table_ctx[shape] = (
-                d1a_cand, None, d1a_headers, f"t_{shape}", d1a_rows,
-                inspect_store_columns(store, f"t_{shape}", d1a_headers),
-            )
+            d1a_meta = inspect_store_columns(store, f"t_{shape}", d1a_headers)
+            _set_column_types(d1a_meta, source_column_types(d1a_cand))
+            table_ctx[shape] = (d1a_cand, None, d1a_headers, f"t_{shape}", d1a_rows, d1a_meta)
 
         results_sets: list[list[dict[str, Any]]] = [[] for _ in override_sets]
 
