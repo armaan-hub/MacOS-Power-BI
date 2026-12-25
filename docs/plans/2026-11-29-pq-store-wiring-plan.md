@@ -1725,3 +1725,7 @@ OPEN 31 -> 27; OI-318 opened; OI-216, OI-217 not attempted; OI-317 NEEDS-PBI-CHE
 ## 13.318 UX16.4 canvas and UI (2026-12-25, iteration 624)
 Merged 92dcfbfd, task check: fast. OPEN 27 -> 18 (FIXED 8, OPENED 1); OI-097 leak found by halving.
 Left: OI-293 (Legend / large tables), OI-274, OI-320.
+
+## 13.319 UX16.5 all sweeps (2026-12-25, iteration 625)
+No app change, task check: fast. No regression, CRASH 0, store 104 SAME, chart rows unchanged. OPEN 18 -> 20 (OI-322, OI-323); chapter FIXED 17, OPENED 11.
+
