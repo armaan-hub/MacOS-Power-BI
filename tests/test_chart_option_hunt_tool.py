@@ -134,6 +134,24 @@ class ReportMergeTests(unittest.TestCase):
             self.assertEqual(report["driven"], 2)
 
 
+class UX183ReadingTests(unittest.TestCase):
+    def test_h1_uses_neg_csv_when_data_has_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(hunt.csv_for_cell({"shape": "H1"}, Path(tmp)), "charts.csv")
+            (Path(tmp) / "neg.csv").write_text("Category,Value1\n", encoding="utf-8")
+            self.assertEqual(hunt.csv_for_cell({"shape": "H1"}, Path(tmp)), "neg.csv")
+
+    def test_dax_date_key_is_the_csv_date_key(self) -> None:
+        self.assertEqual(hunt.normalize_cat("1/10/2025"), "2025-01-10")
+        self.assertEqual(hunt.iso_date_key("1/1/2025"), "2025-01-01")
+        self.assertEqual(hunt.normalize_cat("Qtr 1"), "Qtr 1")
+
+    def test_report_prints_per_type_counts_and_skips_cells_that_compared_nothing(self) -> None:
+        rows = [{"type": "card", "compared": 2, "equal_python": 2, "equal_dax": 1, "status": "PASS"},
+                {"type": "card", "compared": 0, "equal_python": 0, "equal_dax": 0, "status": "NO VALUE SHOWN"}]
+        self.assertIn("card | 2 | 2 | 1", hunt.type_lines(rows))
+
+
 class RealAppEndToEndTests(unittest.TestCase):
     def test_clustered_column_data_labels_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory(prefix="chart_hunt_e2e_") as tmp:

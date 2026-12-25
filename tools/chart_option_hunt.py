@@ -43,7 +43,7 @@ THIN_TYPES = {"line"}
 TEXT_TYPES = {"card", "multiRowCard", "kpi", "gauge", "slicer", "map", "filledMap", "shapeMap"}
 NO_CANVAS_TYPES = {"card", "multiRowCard", "slicer", "table", "matrix", "map", "filledMap", "shapeMap"}
 CARD_PREFIXES = ("chartCard_", "tableCard_", "matrixCard_", "cardVisual_", "slicerBody_")
-RANK = {"CRASH": 0, "FINDING": 1, "NOT-DRIVEN": 2, "NOT-OFFERED": 3, "PASS": 4}
+RANK = {"CRASH": 0, "FINDING": 1, "NOT-DRIVEN": 2, "NO VALUE SHOWN": 3, "NOT-OFFERED": 4, "PASS": 5}
 PERCENT_TYPES = {"pie", "donut", "bar100", "column100", "area100"}
 EMPTY_MESSAGES = ("No data is available yet", "Add fields to display rows", "The visual data could not be read.")
 WINDOW_SIZE = (1800, 900)
@@ -107,8 +107,10 @@ def shard_of(items: list[dict[str, Any]], spec: str | None) -> list[dict[str, An
     return [item for pos, item in enumerate(items) if pos % n == i - 1]
 
 
-def csv_for_cell(cell: dict[str, Any]) -> str:
+def csv_for_cell(cell: dict[str, Any], data_dir: Path | None = None) -> str:
     shape = cell.get("shape")
+    if shape == "H1" and data_dir is not None and (Path(data_dir) / "neg.csv").exists():
+        return "neg.csv"
     if shape == "H3":
         return "one_cat.csv"
     if shape == "H4":
@@ -393,9 +395,15 @@ def check_axis(readout: dict[str, Any], py_map: dict[str, float], cat_col: str, 
     return compared, diffs
 
 
+def iso_date_key(text: str) -> str:
+    """The DAX query writes a date key as m/d/yyyy, the CSV as yyyy-mm-dd: the same day is the same key."""
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})(?: 12:00:00 AM)?", text)
+    return f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}" if m else text
+
+
 def normalize_cat(label: Any) -> str:
     text = str(label or "")
-    return "" if text in ("", "(Blank)") else text
+    return iso_date_key("" if text in ("", "(Blank)") else text)
 
 
 # ----------------------------------------------------------------------------------------------------------- references (Python + DAX)
@@ -515,7 +523,7 @@ class RefModel:
             for r in rows[1:]:
                 if len(r) < 2 or r[1] == "":
                     continue
-                out[r[0]] = float(r[1])
+                out[iso_date_key(r[0])] = float(r[1])
             self.dax_cache[key] = out
             return out
         except Exception as exc:  # noqa: BLE001
@@ -727,6 +735,12 @@ def card_visual_texts(card_node: dict[str, Any]) -> list[dict[str, str]]:
     return items
 
 
+def shown_texts(card_node: dict[str, Any]) -> list[str]:
+    """Every text on screen inside the card, in tree order."""
+    return [str(n["text"]) for n in walk_tree([card_node])
+            if str(n.get("class", "")).startswith("QQuickText") and n.get("text") and n.get("visible", True)]
+
+
 def slicer_items_from_tree(card_node: dict[str, Any]) -> list[str]:
     out: list[str] = []
     for node in walk_tree([card_node]):
@@ -885,6 +899,25 @@ class ChartHunt:
             elapsed = max(elapsed, float(wres["seconds"]))
         return None if missing_wells else "ok", missing_wells, elapsed
 
+    def choose_boundary(self, clicks: list[str]) -> None:
+        """regions.geojson from --data through the real button and dialogs, location key `name`."""
+        d = self.driver
+        assert d is not None
+        self.regions = None
+        path = self.data_dir / "regions.geojson"
+        if not path.exists():
+            return
+        d.click("name=visualTab_build")
+        d.wait("idle")
+        d.files(path)
+        d.click("name=shapeMapChooseBoundary")
+        d.wait("idle")
+        d.key("Return")  # the location key question offers `name` first
+        d.wait("idle")
+        loaded = re.search(r"Loaded (\d+) map boundary region", d.snapshot()["text"])
+        self.regions = int(loaded.group(1)) if loaded else None  # None: the app did not say it loaded them
+        clicks.append("choose boundary file regions.geojson, key name")
+
     def read_hover_tooltip(self, canvas_node: dict[str, Any], mark: tuple[str, int, int]) -> dict[str, str] | None:
         """Hover over a mark `(label, x, y)` and read `defaultTooltipName_*` / `defaultTooltipValue_*`."""
         d = self.driver
@@ -923,6 +956,7 @@ class ChartHunt:
         if is_percent and total:
             ref_val = 100.0 * ref_val / total
         ok, err, rnote = compare_number(shown_text, ref_val, exact_expected=exact)
+        self.eq_py += int(ok and parse_display_number(shown_text) is not None)
         if rnote:
             rounding_notes.append(rnote)
         if not ok:
@@ -933,13 +967,16 @@ class ChartHunt:
             else:
                 d_val = (100.0 * dax_map[key] / total) if (is_percent and total) else dax_map[key]
                 ok_d, err_d, _ = compare_number(shown_text, d_val, exact_expected=exact)
+                self.eq_dax += int(ok_d and parse_display_number(shown_text) is not None)
                 if not ok_d:
                     diffs.append(f"dax[{label!r}]: {err_d}")
 
     def _check_total(self, shown_text: str, ref_value: float, **kwargs: Any) -> tuple[bool, str, str]:
         if parse_display_number(shown_text) is not None:
             self.compared += 1
-        return compare_number(shown_text, ref_value, **kwargs)
+        result = compare_number(shown_text, ref_value, **kwargs)
+        self.eq_py += int(result[0] and parse_display_number(shown_text) is not None)
+        return result
 
     def _compare_export(self, exported: list[list[str]], cat_col: str, ref: RefModel, diffs: list[str],
                         rounding_notes: list[str]) -> None:
@@ -1013,6 +1050,8 @@ class ChartHunt:
 
         if type_id in {"card", "multiRowCard"}:
             citems = card_visual_texts(card_node)
+            if not citems and type_id == "card":  # no named tile: the first number written on the card
+                citems = [{"value": t} for t in shown_texts(card_node) if parse_display_number(t) is not None][:1]
             numbers_shown["card"] = citems
             if not citems:
                 return False, f"{type_id} shows no tile/row values in snapshot"
@@ -1025,6 +1064,7 @@ class ChartHunt:
                     diffs.append(f"card py: {err}")
                 if dax_total is not None:
                     ok_d, err_d, _ = compare_number(shown_val, dax_total)
+                    self.eq_dax += int(ok_d)
                     if not ok_d:
                         diffs.append(f"card dax: {err_d}")
                     elif abs(py_total - dax_total) > 1e-9 * max(1.0, abs(py_total)):
@@ -1044,6 +1084,16 @@ class ChartHunt:
             numbers_shown["slicer_items"] = s_items
             if len(s_items) <= 1:  # title only
                 return False, "slicer lists no visible items in snapshot"
+            present = {float(r[val_col]) for r in ref.rows if r.get(val_col, "").strip()} if ref.rows else set()
+            for item in s_items[1:21]:
+                parsed = parse_display_number(item)
+                if parsed is None or not present:
+                    continue
+                self.compared += 1
+                if any(compare_number(item, v, exact_expected=True)[0] for v in present):
+                    self.eq_py += 1
+                else:
+                    diffs.append(f"slicer item {item!r} is no value of {val_col}")
             return True, ""
 
         readout = card_node.get("chart_readout") or {}
@@ -1075,6 +1125,7 @@ class ChartHunt:
                 diffs.append(f"{type_id} py: {err}")
             if kpi_dax is not None:
                 ok_d, err_d, _ = compare_number(vlabels[0], kpi_dax)
+                self.eq_dax += int(ok_d)
                 if not ok_d:
                     diffs.append(f"{type_id} dax: {err_d}")
             return True, ""
@@ -1100,7 +1151,8 @@ class ChartHunt:
                 return True, ""
 
         # Fallback: Export data if supported when hover tooltip is not offered (e.g., combo, ribbon, waterfall, funnel, treemap, scatter, map)
-        if type_id in {"lineStackedColumn", "lineClusteredColumn", "ribbon", "waterfall", "funnel", "treemap", "scatter", "map"}:
+        if type_id in {"lineStackedColumn", "lineClusteredColumn", "ribbon", "waterfall", "funnel", "treemap", "scatter", "map",
+                       "stackedArea", "area100"}:
             exported = self._try_export(cell["id"], clicks)
             if exported is not None:
                 numbers_shown["export_rows"] = len(exported) - 1
@@ -1109,6 +1161,7 @@ class ChartHunt:
                         header = exported[0]  # Value1 and Value2 are both plotted: compare both per category
                         if "Value1" not in header or "Value2" not in header:
                             diffs.append(f"scatter export lacks Value1/Value2: {header}")
+                    # a 100 % chart exports the underlying sums, not the shares
                     self._compare_export(exported, cat_col, ref, diffs, rounding_notes)
                 return True, ""
 
@@ -1292,6 +1345,10 @@ class ChartHunt:
                 single_total = py_years[max(py_years)]
             checked = check_data_labels(type_id, vlabels, py_map, py_map2, py_total, single_total)
             self.compared += checked["compared"]
+            equal = max(0, checked["compared"] - len(checked["unmatched"]))
+            self.eq_py += equal
+            if dax_map is not None and not ref.compare_refs(py_map, dax_map):
+                self.eq_dax += equal
             rounding_notes.extend(checked["notes"])
             if checked["unmatched"]:
                 diffs.append(f"unmatched data labels: {checked['unmatched'][:4]}")
@@ -1485,8 +1542,25 @@ class ChartHunt:
                         level_compared[lvl] += 1
                         self.compared += 1
                         ok, err, _ = compare_number(val_str, refs[lvl][k], exact_expected=True)
+                        self.eq_py += int(ok)
+                        if dax_levels is not None and k in dax_refs[lvl]:
+                            self.eq_dax += int(compare_number(val_str, dax_refs[lvl][k], exact_expected=True)[0])
                         if not ok:
                             diffs.append(f"drill {lvl} {k}: {err}")
+                if not level_compared[lvl]:  # no popup on this chart: More options > Export data at this level
+                    exported = self._try_export(f"{cell['id']}_{lvl}", clicks)
+                    header = exported[0] if exported else []
+                    if "Value1" in header:
+                        v_idx = header.index("Value1")
+                        for row in exported[1:]:
+                            k = next((c for i, c in enumerate(row) if i != v_idx and c in refs[lvl]), None)
+                            if k is None or row[v_idx] == "":
+                                continue
+                            level_compared[lvl] += 1
+                            self._compare_cat_value(k, row[v_idx], refs[lvl],
+                                                    dax_refs[lvl] if dax_levels is not None else None,
+                                                    diffs, rounding_notes, exact=True)
+                        level_reads[lvl] = level_reads[lvl] or [row[0] for row in exported[1:]]
                 if lvl != "month":
                     d.click("name=visualHeader_drillNext")
                     d.wait("idle")
@@ -1585,7 +1659,7 @@ class ChartHunt:
         from journeys import common
         from studio_drive import DriveError
 
-        csv_name = csv_for_cell(cell)
+        csv_name = csv_for_cell(cell, self.data_dir)
         res: dict[str, Any] = {
             "id": cell["id"],
             "part": cell["part"],
@@ -1611,7 +1685,8 @@ class ChartHunt:
             "reason": "",
         }
         ref = self.get_ref(csv_name)
-        self.compared = 0
+        self.compared = self.eq_py = self.eq_dax = 0
+        self.regions = None
         t_start = time.monotonic()
         stamp = time.time()
         try:
@@ -1637,6 +1712,9 @@ class ChartHunt:
                 res["status"] = "NOT-OFFERED"
                 res["reason"] = f"missing well(s) {missing_wells} for {cell['type']}"
                 return res
+
+            if cell["type"] in ("filledMap", "shapeMap"):
+                self.choose_boundary(res["clicks"])
 
             tree = self.driver.snapshot(json=True)["tree"]
             card_node = find_card_node(tree)
@@ -1698,6 +1776,15 @@ class ChartHunt:
                     res["reason"] = "shots-only pixel pass"
 
             res["compared"] = self.compared
+            res["equal_python"], res["equal_dax"] = self.eq_py, self.eq_dax
+            if (not self.shots_only and not self.compared and not res["differences"]
+                    and (cell["part"] == "S" or cell["option_or_shape"] in ("data labels", "export data", "drill"))
+                    and res["status"] in ("PASS", "NOT-DRIVEN")):
+                texts = shown_texts(card_node)
+                seen = (f"{self.regions} regions drawn; "
+                        if cell["type"] in ("filledMap", "shapeMap") and self.regions is not None else "")
+                res["status"] = "NO VALUE SHOWN"
+                res["reason"] = f"{seen}on screen: {texts[:8]} ({res['reason']})"
             # Pixel checks on every shot
             png_dir = self.out_dir / "png"
             png_dir.mkdir(parents=True, exist_ok=True)
@@ -1763,10 +1850,25 @@ def count_line(results: list[dict[str, Any]], n: int) -> str:
     return "; ".join(parts)
 
 
+def type_lines(results: list[dict[str, Any]]) -> list[str]:
+    """Per chart type: shown values checked, equal to plain Python, equal to the DAX query."""
+    totals: dict[str, list[int]] = {}
+    for r in results:
+        if is_dark_shot(r):
+            continue
+        row = totals.setdefault(r["type"], [0, 0, 0])
+        if r.get("compared"):
+            row[0] += r["compared"]
+            row[1] += r.get("equal_python", 0)
+            row[2] += r.get("equal_dax", 0)
+    return ["type | values checked | equal plain Python | equal DAX",
+            *[f"{t} | {c} | {p} | {d}" for t, (c, p, d) in sorted(totals.items())]]
+
+
 def write_report(out_dir: Path, results: list[dict[str, Any]], n: int) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     cline = count_line(results, n)
-    lines = ["# Chart option hunt report", "", cline, ""]
+    lines = ["# Chart option hunt report", "", cline, "", *type_lines(results), ""]
     for r in results:
         tag = " [dax-ref]" if r.get("dax_ref_mismatch") else ""
         lines.append(f"{r['id']} | {r['status']}{tag} | {r['type']} | {r['option_or_shape']} | {r.get('reason', '')}")
