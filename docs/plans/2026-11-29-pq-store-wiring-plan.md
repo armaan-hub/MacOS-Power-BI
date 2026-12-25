@@ -1767,3 +1767,6 @@ Fixed OI-380, 325, 326, 349, 345, 347, 348, 350, 344; 576 shown values equal pla
 
 ## 13.328b UX18.B4 OI-031 two DAX rules (2026-12-26, track B)
 ALLSELECTED is rebuilt from outer filters, group keys, loops and the CALCULATE log; a loop beside a cleared group key walks without that key. Known wrong values 45 -> 3. Task check: fast + full replay.
+
+## 13.327 UX17.6 chapter close-out (2026-12-26, iteration 632)
+Gate 1 FAILED (29 test/tool failures), one fix round, gate 2 PASSED; .dmg and packaged-app journeys green; OPEN 37 after sync with track B, target 10 missed. Task check: full gate (second run).
