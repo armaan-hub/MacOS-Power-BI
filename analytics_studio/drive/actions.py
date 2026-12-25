@@ -213,7 +213,7 @@ def cmd_click(ctx, args: dict, finish: Callable) -> None:
             QTest.mouseDClick(target.send_to, button, modifiers, point)
         else:
             QTest.mouseClick(target.send_to, button, modifiers, point)
-        if target.kind == "widget" and args.get("button") == "right":
+        if target.kind in ("widget", "item") and args.get("button") == "right":  # UX17.1: a row of an item view also gets its context menu
             _post_context_menu(target.send_to, point)
 
     perform(ctx, finish, inject, "click", extra)
@@ -535,8 +535,64 @@ def cmd_resize(ctx, args: dict, finish: Callable) -> None:
     when_idle(ctx, finish, action, "resize")
 
 
+def cmd_pq_state(ctx, args: dict, finish: Callable) -> None:
+    """READ-ONLY (UX17.1): what the open Power Query editor shows: columns with type, preview cells, applied steps, formula bar, count label.
+
+    Changes nothing in the app. Cells are the model's raw values as text (None -> null, errors -> their text); at most `max_rows` rows.
+    """
+    from PySide6.QtWidgets import QApplication
+
+    max_rows = int(args.get("max_rows") or 200)
+
+    def read() -> dict:
+        dialog = None
+        for widget in QApplication.topLevelWidgets():
+            if widget.isVisible() and widget.objectName() == "powerQueryEditorDialog":
+                dialog = widget
+                break
+        if dialog is None:
+            return {"open": False}
+        model = dialog.preview.model()
+        headers = list(getattr(model, "_headers", []))
+        types = dict(getattr(model, "_column_types", {}))
+        raw_rows = list(getattr(model, "_rows", []))[:max_rows]
+        if args.get("full") and dialog.step_list.currentRow() in (-1, dialog.step_list.count() - 1):  # the cached full result (the model holds only its first 100 rows)
+            candidate = getattr(dialog, "_preview_candidate", None)
+            if candidate is not None and list(candidate.headers) == headers:
+                raw_rows = list(candidate.rows)[:max_rows]
+        rows = []
+        for record in raw_rows:
+            row = []
+            for name in headers:
+                value = record.get(name, "")
+                kind = type(value).__name__
+                row.append({"t": kind, "v": None if value is None else str(value)})
+            rows.append(row)
+        steps = [dialog.step_list.item(i).text() for i in range(dialog.step_list.count())] if dialog.step_list.isVisible() else []
+        current = dialog.step_list.currentRow() if dialog.step_list.isVisible() else -1
+        return {"open": True, "headers": headers, "types": [types.get(name, "") for name in headers], "rows": rows,
+                "row_count": int(model.rowCount()), "steps": steps, "current_step": current,
+                "formula": dialog.formula_bar.text(), "formula_visible": bool(dialog.formula_bar_row.isVisible()),
+                "count_label": dialog.count_label.text(), "title": dialog.windowTitle(),
+                "col_x": [int(dialog.preview.columnViewportPosition(i)) for i in range(len(headers))],
+                "col_w": [int(dialog.preview.columnWidth(i)) for i in range(len(headers))],
+                "viewport_w": int(dialog.preview.viewport().width()),
+                "error_text": dialog.error_label.text() if dialog.error_label.isVisible() else "",
+                "steps_visible": bool(dialog.step_list.isVisible()),
+                "settings_pane_visible": bool(dialog.settings_steps_pane.isVisible()),
+                "preview_visible": bool(dialog.preview.isVisible()),
+                "quality_visible": bool(getattr(dialog.preview_header, "_show_quality", False)),
+                "profile_visible": bool(getattr(dialog.preview_header, "_show_distribution", False)),
+                "queries": [dialog.query_list.item(i).text() for i in range(dialog.query_list.count())],
+                "query_name": dialog.query_name_edit.text(),
+                "formula_editable": bool(dialog.formula_bar.isEnabled()), "formula_hint": dialog.formula_bar.placeholderText(),
+                "selected_columns": list(dialog._selected_preview_columns())}
+
+    when_idle(ctx, finish, read, "pq_state")
+
+
 COMMANDS: dict[str, Callable[..., None]] = {
     "snapshot": cmd_snapshot, "click": cmd_click, "hover": cmd_hover, "type": cmd_type, "key": cmd_key, "drag": cmd_drag,
     "scroll": cmd_scroll, "shot": cmd_shot, "wait": cmd_wait, "logs": cmd_logs, "files": cmd_files,
-    "call": cmd_call, "stop": cmd_stop, "resize": cmd_resize, "trace": cmd_trace,
+    "call": cmd_call, "stop": cmd_stop, "resize": cmd_resize, "trace": cmd_trace, "pq_state": cmd_pq_state,
 }

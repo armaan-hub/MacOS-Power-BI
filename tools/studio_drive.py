@@ -212,6 +212,10 @@ class StudioDriver:
     def files(self, *paths: str | Path) -> dict[str, Any]:
         return self.request("files", paths=[str(Path(p).resolve()) for p in paths])
 
+    def pq_state(self, max_rows: int = 200, full: bool = False) -> dict[str, Any]:
+        """READ-ONLY: the open Power Query editor's columns, types, cells, steps, formula bar and count label."""
+        return self.request("pq_state", max_rows=max_rows, full=full)
+
     def call(self, name: str, args: Any = None) -> dict[str, Any]:
         return self.request("call", name=name, args=args if args is not None else {})
 
