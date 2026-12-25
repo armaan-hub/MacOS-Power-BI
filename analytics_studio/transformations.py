@@ -1830,7 +1830,7 @@ def _apply_transformations(
             continue
         if op == "sort_rows_by_columns":
             result.rows = _sort_rows_by_columns(
-                result.rows, result.headers, step["sorts"]
+                result.rows, result.headers, step["sorts"], column_types_before(step_index)
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
@@ -1886,6 +1886,7 @@ def _apply_transformations(
                 step["direction"],
                 case_sensitive=True,
                 empties_first_ascending=True,
+                as_text=column_types_before(step_index).get(column) == "text",
             )
         elif op == "convert_type":
             _convert_column(result.rows, column, step["type"])
@@ -4444,8 +4445,12 @@ def _sort_rows(
     *,
     case_sensitive: bool = False,
     empties_first_ascending: bool = False,
+    as_text: bool = False,
 ) -> list[dict[str, Any]]:
     """Sort rows by one column; error cells always go last.
+
+    ``as_text`` (the column's type is text): text cells are compared as text even when they all look like numbers
+    (measured, tests/pq_ux18_answers.json ux18_4). Cells that are not text are ordered as before.
 
     Empty cells (None or "") keep their original order. Power BI's Sort Rows step puts
     them FIRST when ascending and LAST when descending (measured, TASK 80). The pivot keeps
@@ -4459,8 +4464,8 @@ def _sort_rows(
     empty = [row for row in rows if row[column] is None or row[column] == ""]
     errors = [row for row in rows if is_cell_error(row[column])]
     values = [row[column] for row in non_empty]
-    numeric = True
-    for value in values:
+    numeric = not (as_text and all(isinstance(value, str) for value in values))
+    for value in values if numeric else ():
         try:
             _parse_number(value)
         except TransformationError:
@@ -4491,6 +4496,7 @@ def _sort_rows_by_columns(
     rows: list[dict[str, str]],
     headers: list[str],
     sorts: list[dict[str, str]],
+    types: dict[str, str],
 ) -> list[dict[str, str]]:
     """Apply stable sorts from the lowest-priority key up to the primary key."""
     ordered = rows
@@ -4503,6 +4509,7 @@ def _sort_rows_by_columns(
             sort["direction"],
             case_sensitive=True,
             empties_first_ascending=True,
+            as_text=types.get(column) == "text",
         )
     return ordered
 

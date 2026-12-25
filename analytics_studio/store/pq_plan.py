@@ -584,18 +584,21 @@ def _sort_select(hdrs: list[str], table_name: str, column: str, numeric: bool, d
 
 
 def _plan_sort(
-    table_name: str, hdrs: list[str], column: str, direction: str, facts: Any
+    table_name: str, hdrs: list[str], column: str, direction: str, facts: Any,
+    text_sort: bool = False,
 ) -> PlanSql | PlanRefusal:
     """sort_rows. The engine sorts numerically when EVERY non-empty cell of the column is a number for its own
     ``_parse_number``, else as plain text. Whether that holds is a fact about the whole column: no facts yet: ask for
     them; a cell that is no number: the column is TEXT; else any unusual number form (or a run of them over the cap):
     named refusal; else the NUMERIC path (a column with no non-empty cell is numeric vacuously: the order is the
-    original order)."""
+    original order). ``text_sort`` (the column's type is text): the TEXT path, no facts needed (UX18.1)."""
     from analytics_studio import transformations as engine
 
     header_refusal = _check_out_headers(hdrs)
     if header_refusal is not None:
         return header_refusal
+    if text_sort:
+        return PlanSql(select_sql=_sort_select(hdrs, table_name, column, False, direction), out_headers=hdrs)
     if facts is None:
         return PlanNeedsFacts(
             f"Sort rows {NEEDS_TYPED_COLUMN_TEXT}", None, table=table_name, column=column
@@ -624,7 +627,8 @@ def _plan_sort(
 
 
 def _plan_value_op(
-    table_name: str, headers: Sequence[str], step: dict[str, Any], op: str, facts: Any = None
+    table_name: str, headers: Sequence[str], step: dict[str, Any], op: str, facts: Any = None,
+    text_sort: bool = False,
 ) -> PlanSql | PlanRefusal:
     """Plan filter_rows (text operators), remove_duplicates, remove_blank_rows, trim_text, clean_text and
     replace_value. Order of checks follows the engine: step validator, the column limit of the table, the column,
@@ -680,7 +684,7 @@ def _plan_value_op(
     column_q = quote_identifier(column)
 
     if op == "sort_rows":
-        return _plan_sort(table_name, hdrs, column, vstep["direction"], facts)
+        return _plan_sort(table_name, hdrs, column, vstep["direction"], facts, text_sort)
 
     if op == "filter_rows":
         if "parameter" in vstep:
@@ -965,6 +969,7 @@ def plan_step(
     max_count: int | None = None,
     row_count: int | None = None,
     facts: Any = None,
+    text_sort: bool = False,
 ) -> PlanSql | PlanRefusal:
     """Plan a single Power Query transformation step against a store table.
 
@@ -989,7 +994,7 @@ def plan_step(
                            expected_error="Transformation step 1 has an unsupported operation.")
 
     if op in _VALUE_OPS:
-        return _plan_value_op(table_name, headers, step, op, facts)
+        return _plan_value_op(table_name, headers, step, op, facts, text_sort)
     if op == "convert_type":
         return _plan_convert_type(table_name, headers, step, facts)
 

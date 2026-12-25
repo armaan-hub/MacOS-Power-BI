@@ -141,3 +141,38 @@ def test_oi322_many_text_dates_on_a_large_table(tmp_path):
     # more than CONVERT_JOIN_ABOVE distinct cells: the plan joins the answers
     cells = [f"{year}/{month:02d}/{day:02d}" for year in range(2022, 2026) for month in range(1, 13) for day in range(1, 29)]
     assert None not in _large_table_matches_the_small_one(tmp_path, cells, "date")
+
+
+def _saved_ids():
+    import re
+
+    return re.findall(r'text:"(\d+)"', _UX18["ux18_4"].split("rows=")[1])
+
+
+@pytest.mark.parametrize("direction", ["asc", "desc"])
+@pytest.mark.parametrize("op", ["sort_rows", "sort_rows_by_columns"])
+def test_ux18_text_column_of_digits_sorts_as_text(op, direction):
+    source = ImportCandidate("inline", ["Id"], [{"Id": v} for v in ["1", "10", "3", "0042"]], {}, [])
+    step = ({"op": op, "column": "Id", "direction": direction} if op == "sort_rows"
+            else {"op": op, "sorts": [{"column": "Id", "direction": direction}]})
+    rows = apply_transformations(source, [step], initial_types={"Id": "text"}).rows
+    expected = _saved_ids()  # ascending, as answered; descending is its mirror
+    assert [r["Id"] for r in rows] == (expected if direction == "asc" else expected[::-1])
+
+
+def test_ux18_number_typed_column_still_sorts_as_numbers():
+    source = ImportCandidate("inline", ["Id"], [{"Id": v} for v in ["1", "10", "3"]], {}, [])
+    rows = apply_transformations(source, [{"op": "sort_rows", "column": "Id", "direction": "asc"}],
+                                 initial_types={"Id": "whole_number"}).rows
+    assert [r["Id"] for r in rows] == ["1", "3", "10"]
+
+
+def test_ux18_store_plan_sorts_a_text_column_as_text():
+    from analytics_studio.store.pq_plan import PlanSql, plan_step
+
+    duckdb = pytest.importorskip("duckdb")
+    plan = plan_step("t", ["Id"], {"op": "sort_rows", "column": "Id", "direction": "asc"}, text_sort=True)
+    assert isinstance(plan, PlanSql)
+    con = duckdb.connect()
+    con.execute('CREATE TABLE t AS SELECT * FROM (VALUES (\'1\', 0), (\'10\', 1), (\'3\', 2), (\'0042\', 3)) v("Id", "__rn")')
+    assert [r[0] for r in con.execute(plan.select_sql).fetchall()] == _saved_ids()

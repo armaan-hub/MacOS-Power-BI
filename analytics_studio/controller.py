@@ -16436,8 +16436,11 @@ class StudioController(QObject):
                 # query that depends on them (same connection and lease as the facts query and the CTAS).
                 self._require_default_text_order(store)
             headers = [name for name, _ in store.columns(previous_table)]
+            planner = plan_step
+            if step["op"] == "sort_rows" and previous_types.get(column) == "text":
+                planner = functools.partial(plan_step, text_sort=True)  # UX18.1: a text column sorts as text
             plan = self._plan_store_step(
-                plan_step, previous_table, headers, step, row_count=store.row_count(previous_table)
+                planner, previous_table, headers, step, row_count=store.row_count(previous_table)
             )
             # Plan 13.11 (option B): the cells a convert turns into NULL (P1: a count, not a flag), and the non-empty
             # cells of the column (the count the note is about).
