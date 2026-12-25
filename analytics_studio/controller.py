@@ -27703,37 +27703,6 @@ class StudioController(QObject):
         return names, {str(row.get("key", "")): {str(seg.get("label", "")): None if seg.get("blank") else seg.get("value")
                                                   for seg in (row.get("segments") or [])} for row in rows}
 
-    def _grouped_export_table(self, visual: dict[str, Any]) -> list[list[Any]] | None:
-        """UX18.2 OI-293: a ribbon, waterfall, funnel or treemap with a Legend / Breakdown or two X fields, and two or more
-        value columns, exports what a table of the same fields shows (the chart draws one value column only): [headers,
-        *rows], numbers as floats, blanks as None. None for every other visual.
-        NEEDS-PBI-CHECK: what Power BI writes for a value column the chart does not draw."""
-        fields = visual.get("fields", {})
-        x_axis, y_axis = fields.get("X-axis") or [], fields.get("Y-axis") or []
-        split = list(fields.get("Legend") or []) + list(fields.get("Breakdown") or [])
-        if visual.get("type") not in self._ONE_VALUE_DRAWN_TYPES or len(y_axis) < 2 or not (split or len(x_axis) > 1):
-            return None
-        kept = {key: visual.get(key) for key in ("type", "fields", "table_sort")}
-        had = {key for key in kept if key in visual}
-        # the same visual (its title keeps its filters) read as a table; a sort makes the table build every row
-        visual.update(type="table", fields={"Fields": [*x_axis, *split, *y_axis]}, table_sort=["", "asc"])
-        try:
-            data = self._visual_table_data_core(str(visual.get("title", "")))
-        finally:
-            for key, value in kept.items():
-                if key in had:
-                    visual[key] = value
-                else:
-                    visual.pop(key, None)
-        if not data.get("columns"):
-            return None
-        rows = []
-        for row in data.get("rows", []):
-            raw = row.get("raw") or [None] * len(row["values"])
-            rows.append([number if number is not None else (text if text != "" else None)
-                         for text, number in zip(row["values"], raw)])
-        return [list(data["columns"]), *rows]
-
     def export_visual_data_path(self, visual_name: str, path: Path) -> bool:
         """UX10.2: write a chart's data as UTF-8 CSV: the headers and rows of Show as table (cross filters, slicers and the
         drill level as on screen), every row, numbers unformatted with a dot."""
@@ -27787,12 +27756,7 @@ class StudioController(QObject):
             return format(exact.normalize(), "f") if exact else "0"
 
         table = [header]
-        grouped = None if large or own is not None else self._grouped_export_table(visual)
-        if grouped is not None:
-            table = [grouped[0]] + [["" if value is None else value if isinstance(value, str) else number(value)
-                                     for value in row] for row in grouped[1:]]
-            series, own = table[1:], grouped  # the rows are written; the chart's own series are not
-        if own is not None and grouped is None:
+        if own is not None:
             table = [own[0]] + [[value if isinstance(value, str) else number(value) for value in row] for row in series]
         for row in series if own is None else []:
             if not segments:

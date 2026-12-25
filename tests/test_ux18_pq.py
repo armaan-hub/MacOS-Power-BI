@@ -255,36 +255,3 @@ def test_ux18_scientific_command_keeps_all_rows_and_shows_nan_or_infinity(name, 
     rows = apply_transformations(source, [typed, step]).rows
     got = [r["R" if add else "N"] for r in rows]
     assert str(got[1]) == want and got[2] is None and got[0].is_finite()
-
-
-@pytest.mark.parametrize("vtype,wells", [
-    ("ribbon", [("X-axis", "Cat"), ("Legend", "Sub")]),
-    ("funnel", [("X-axis", "Cat"), ("X-axis", "Sub")]),
-    ("waterfall", [("X-axis", "Cat"), ("Breakdown", "Sub")]),
-    ("treemap", [("X-axis", "Cat"), ("Legend", "Sub")]),
-])
-def test_ux18_chart_export_with_a_split_keeps_every_value_column(vtype, wells, tmp_path):
-    """OI-293: the rows a table of the same fields shows (plain Python on the file)."""
-    from unittest.mock import patch
-
-    from PySide6.QtWidgets import QApplication, QMessageBox
-
-    from analytics_studio import file_import
-    from analytics_studio.controller import StudioController
-
-    app = QApplication.instance() or QApplication(["ux18"])
-    (tmp_path / "t.csv").write_text("Cat,Sub,Sales,Cost\na,x,1234567.5,2\na,y,3,4\nb,x,5,\n")
-    controller = StudioController()
-    controller._effective_app_data_dir = lambda: str(tmp_path / "data")
-    with patch.object(QMessageBox, "critical", lambda *args: None):
-        assert controller._commit_import(tmp_path / "t.csv", file_import.parse_file(tmp_path / "t.csv"))
-    controller.setActivePage(0)
-    controller.add_visual(vtype, "v", 20, 20, 300, 200)
-    controller.selectVisual("v")
-    for well, field in [*wells, ("Y-axis", "Sales"), ("Y-axis", "Cost")]:
-        controller.add_field_to_well(well, field)
-    before = json.dumps(controller._active_page()["visuals"])
-    assert controller.export_visual_data_path("v", tmp_path / "o.csv"), controller.statusMessage
-    assert (tmp_path / "o.csv").read_text(encoding="utf-8-sig").splitlines() == [
-        "Cat,Sub,Sales,Cost", "a,x,1234567.5,2", "a,y,3,4", "b,x,5,"]
-    assert json.dumps(controller._active_page()["visuals"]) == before
