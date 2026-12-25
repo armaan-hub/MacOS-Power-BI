@@ -483,6 +483,12 @@ in
     "OI-356": _ui("sales.csv", [_load("sales.csv"), 'Add a scatter chart whose points sit close together, turn Category labels on.'],
                   'Screenshot: which labels are drawn.',
                   'colliding scatter labels; OPEN_ITEMS OI-356; briefs/UX17_2_findings.md.'),
+    "OI-378": _ui("sales.csv", [_load("sales.csv"), 'In Power Query select a text column, Add Column > Extract > Text Before Delimiter; repeat for After and Between.'],
+                  'Screenshot: the name of each new column.',
+                  'new column names; OPEN_ITEMS OI-378.'),
+    "OI-379": _ui("sales.csv", [_load("sales.csv"), 'Add a funnel with a category and two Values, then add a second category field; More options > Export data.'],
+                  'The exported file: which columns it has.',
+                  'export of a value the chart does not draw; OPEN_ITEMS OI-379.'),
 }
 
 

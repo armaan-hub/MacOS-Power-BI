@@ -1750,3 +1750,7 @@ OPEN 43 -> 46 (OI-360, 361, 362 opened); FIXED 0; new ALLSELECTED battery not an
 ## 13.325b UX18.2 Power Query fixes (2026-12-25, track B)
 
 FIXED OI-371, 372, 373, 334; OI-333 partly; OI-293 reverted; OPEN 51 -> 48. Task check: fast + sample. 50,000-row pass not measured, moved to UX18.5.
+
+## 13.325 UX17.4 cause groups and order leaks (2026-12-25, iteration 630)
+
+FIXED 8, OPEN 48 -> 46 after sync with track B at c6edee4e; OI-330 taken out (store engine differs). Task check: fast + sample.
