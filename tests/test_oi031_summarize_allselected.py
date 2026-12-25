@@ -74,6 +74,26 @@ def test_allselected_in_a_summarize_column(case):
     check(case)
 
 
+# Rule B1: a loop over VALUES(column) beside a CALCULATE that clears or replaces a group key walks the values without that key's filter
+LOOP_CASES = [
+    'dax_battery_hunt_review246:5|CONCATENATEX(SUMMARIZE(Facts,Facts[Note],Facts[Sales],"s",SUMX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Sales])))),IF(ISBLANK([s]),"b",[s]),"|",Facts[Note],ASC,Facts[Sales],ASC)',
+    'dax_battery_hunt_review246:5|CONCATENATEX(SUMMARIZE(Facts,Facts[Note],Facts[Sales],"s",SUMX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),Facts[Sales]>1))),IF(ISBLANK([s]),"b",[s]),"|",Facts[Note],ASC,Facts[Sales],ASC)',
+    'dax_battery_hunt_review246:5|CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Sales],"s",SUMX(VALUES(Facts[Quantity]),CALCULATE(SUM(Facts[Quantity]),ALL(Facts[Sales])))),IF(ISBLANK([s]),"b",[s]),"|",Facts[Region],ASC,Facts[Sales],ASC)',
+    'dax_battery_hunt_review246:6|CONCATENATEX(SUMMARIZE(Facts,Facts[Note],Facts[Sales],"s",SUMX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Sales])))),IF(ISBLANK([s]),"b",[s]),"|",Facts[Note],ASC,Facts[Sales],ASC)',
+    'dax_battery_hunt_review246:6|CONCATENATEX(SUMMARIZE(Facts,Facts[Note],Facts[Sales],"s",SUMX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),Facts[Sales]>1))),IF(ISBLANK([s]),"b",[s]),"|",Facts[Note],ASC,Facts[Sales],ASC)',
+    'dax_battery_hunt_review246:6|CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Sales],"s",SUMX(VALUES(Facts[Quantity]),CALCULATE(SUM(Facts[Quantity]),ALL(Facts[Sales])))),IF(ISBLANK([s]),"b",[s]),"|",Facts[Region],ASC,Facts[Sales],ASC)',
+    'dax_battery_hunt_ux173:21|CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Note],"s",SUMX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Note])))),IF(ISBLANK([s]),"b",[s]),"|",Facts[Region],ASC,Facts[Note],ASC)',
+    'dax_battery_hunt_ux173:22|CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Sales],"s",SUMX(VALUES(Facts[Note]),CALCULATE(SUM(Facts[Sales]),ALL(Facts[Sales])))),IF(ISBLANK([s]),"b",[s]),"|",Facts[Region],ASC,Facts[Sales],ASC)',
+    'dax_battery_hunt_ux173:22|CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Quantity],"s",SUMX(VALUES(Facts[Sales]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Quantity])))),IF(ISBLANK([s]),"b",[s]),"|",Facts[Quantity],ASC),KEEPFILTERS(Facts[Region]<>"East"))',
+    'dax_battery_hunt_ux173:23|CONCATENATEX(SUMMARIZE(Facts,Facts[Note],Facts[Sales],"s",SUMX(VALUES(Facts[Region]),CALCULATE(DISTINCTCOUNT(Facts[Region]),ALL(Facts[Sales])))),IF(ISBLANK([s]),"b",[s]),"|",Facts[Note],ASC,Facts[Sales],ASC)',
+]
+
+
+@pytest.mark.parametrize("case", LOOP_CASES)
+def test_loop_beside_a_cleared_group_key(case):
+    check(case)
+
+
 # Saved answers that already matched before OI-031, one group per structure the rebuild must not disturb
 STILL_RIGHT = {
     'allexcept_in_loop': [

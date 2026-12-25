@@ -19397,6 +19397,51 @@ def _evaluate_measures_once(
             return [entry for entry in outer if entry[0][0].casefold() in named]
         return filters
 
+    def group_loop_values(argument: tuple[Any, ...], body: tuple[Any, ...]) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
+        """OI-031 (briefs/UX18_OI031_design.md, rule B1): inside a column added by SUMMARIZE, a loop over VALUES(column) whose body is a CALCULATE that clears or replaces
+        a group-by column (not the looped one, which is no group-by column itself) walks the column's values without the group's filter on those columns.
+        None where the rule does not apply."""
+        if (argument[0] != "table_call" or argument[1] != "VALUES" or argument[2][0] != "reference" or body[0] != "call" or body[1] != "CALCULATE"
+                or len(body[2]) < 2 or not eff_group_meta or eff_sc_args or eff_rank_table):
+            return None
+        source_context, looped = resolve_table(argument[2][1], argument[2][2])
+        table_id = source_context["id"]
+        meta = eff_group_meta.get(table_id)
+        if meta is None:
+            return None
+        cleared: set[str] = set()
+        comparisons: list[tuple[Any, ...]] = []
+        for item in body[2][1:]:
+            if item[0] == "call" and item[1] in {"ALL", "REMOVEFILTERS"} and item[2] and all(part[0] == "reference" for part in item[2]):
+                targets = [resolve_table(part[1], part[2]) for part in item[2]]
+            elif item[0] in {"comparison", "logical"}:
+                targets = [resolve_table(part[1], part[2]) for part in _iter_reference_nodes(item)]
+                comparisons.append(item)
+            else:
+                return None
+            if any(context["id"] != table_id for context, _column in targets):
+                return None
+            cleared |= {column.casefold() for _context, column in targets}
+        if looped.casefold() in cleared or looped.casefold() in meta["keys"] or not cleared & set(meta["keys"]):
+            return None
+        found: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
+
+        def read() -> None:
+            found.append(table_argument_value(argument))
+
+        def with_outer() -> Any:
+            outer = meta["outer"].get(looped.casefold())
+            if outer is None:
+                return read()
+            return with_column_filters({table_id: (source_context, {looped: outer}, [], {}, {})}, read, False)
+
+        def replaced() -> Any:
+            return evaluate_with_boolean_filters(("thunk", with_outer), tuple(comparisons), shapes_ok=True) if comparisons else with_outer()
+
+        references = tuple(("reference", source_context["name"], header) for header in source_context["headers"] if header.casefold() in cleared | {looped.casefold()})
+        evaluate_with_filter_clear_core(("thunk", replaced), ("call", "REMOVEFILTERS", references), "REMOVEFILTERS")
+        return found[0]
+
     def evaluate_under_filters(
         expression: tuple[Any, ...], source: dict[str, Any], filters: list[tuple[tuple[str, ...], frozenset[int]]], keys: dict[str, Any],
     ) -> Any:
@@ -24407,6 +24452,8 @@ def _evaluate_measures_once(
                 if topn_walk:
                     topn_walk_nodes.pop(id(arguments[0]), None)
                     topn_walk_under_filter.discard(id(arguments[0]))
+            if function in {"SUMX", "AVERAGEX", "MAXX", "MINX"} and (walked := group_loop_values(arguments[0], arguments[1])) is not None:
+                context, iteration_rows = walked
             refuse_one_to_one_values_iteration(arguments[0])
             refuse_column_no_row_holds(context, iteration_rows, arguments[1])
             if iteration_rows and _nested_nan_extreme(arguments[1]):
