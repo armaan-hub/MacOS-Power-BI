@@ -340,7 +340,7 @@ def test_refusals_have_reasons() -> None:
 def test_every_refusal_with_engine_error_names_that_error(run100: dict[str, Any]) -> None:
     """A refusal that stands for an engine error carries expected text, and the engine error contains it."""
     with_engine_error = [r for r in run100["results"] if r["mapped_refusal_obj"] is not None and r["engine_err"]]
-    assert len(with_engine_error) >= 60
+    assert len(with_engine_error) >= 40
     for r in with_engine_error:
         expected = r["mapped_refusal_obj"].expected_error
         assert expected, f"{r['id']}: refusal for an engine error has no expected text"
@@ -348,13 +348,13 @@ def test_every_refusal_with_engine_error_names_that_error(run100: dict[str, Any]
         assert r["mapped_status"] == "same"
 
     by_id = {r["id"]: r for r in run100["results"]}
-    # numeric IN and && refusals compare the engine text, date IN too
-    for f_id, text in [
-        ("COUNTROWS_t_w_in", "Cannot convert value '' of type Text to type Number."),
-        ("COUNTROWS_t_filter_two_cols", "Cannot convert value '' of type Text to type Number."),
-        ("COUNTROWS_t_dt_in", "Cannot convert value '46174' of type Text to type Date."),
-    ]:
-        assert by_id[f_id]["mapped_refusal_obj"].expected_error == text
+    # EXPECTATION CHANGE (UX18.B3, OI-316/OI-264; Power BI in briefs/UX16_pbi_answers.md counts a blank as its own value):
+    # the engine no longer errors on a numeric IN / && filter over blank cells, so these are real comparisons, not refusals
+    for f_id in ("COUNTROWS_t_w_in", "COUNTROWS_t_filter_two_cols"):
+        assert by_id[f_id]["engine_err"] is None and by_id[f_id]["mapped_refusal_obj"] is None, f_id
+        assert by_id[f_id]["mapped_status"] == "same", f_id
+    # date IN still compares the engine text
+    assert by_id["COUNTROWS_t_dt_in"]["mapped_refusal_obj"].expected_error == "Cannot convert value '46174' of type Text to type Date."
 
 
 def test_refusal_text_has_no_data_dependent_row_number(run100: dict[str, Any]) -> None:
@@ -634,7 +634,8 @@ def test_report_refused_counts_and_texts(run100: dict[str, Any]) -> None:
     reason_lines = md.split("  - Refused by reason:\n", 1)[1].split("- **SQL Errors")[0].strip().split("\n")
     counts = {line.strip()[2:].rsplit(": ", 1)[0]: int(line.rsplit(": ", 1)[1]) for line in reason_lines}
     assert sum(counts.values()) == len(refusals)
-    assert any("numeric IN or && filter" in reason for reason in counts)
+    # EXPECTATION CHANGE (UX18.B3, OI-316): numeric IN / && filters are answered now, no longer refused
+    assert not any("numeric IN or && filter" in reason for reason in counts)
     assert any("date IN filter" in reason for reason in counts)
 
     shape_line = next(line for line in md.split("\n") if "Refused shapes breakdown" in line)

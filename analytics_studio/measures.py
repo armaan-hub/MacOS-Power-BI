@@ -11089,10 +11089,14 @@ def _evaluate_measures_once(
             raw._refuse()  # reading it as a typed value (CONTAINS, lookups) would invent a value
         kind = str(context.get("column_types", {}).get(column, "text")).casefold()
         if kind in {"whole_number", "decimal_number", "decimal", "fixed_decimal", "currency", "number", "int64", "double"}:
+            if isinstance(raw, str) and not raw.strip():
+                return None  # an empty number cell is the blank (VALUES and SUM read it so); it is not a text to convert
             return raw if isinstance(raw, Decimal) else dax_typed.text_to_number(cell_to_text(raw))
         if kind in {"date", "datetime"}:
             return _cell_date_value(raw, column, None)
         if kind == "boolean":
+            if isinstance(raw, str) and not raw.strip():
+                return None  # OI-264: an empty true/false cell is the blank (its own group; ISBLANK is true; [b] = FALSE() still matches it)
             return raw if isinstance(raw, bool) else cell_to_text(raw).strip().casefold() == "true"
         return raw if isinstance(raw, str) else cell_to_text(raw)
 
@@ -12259,23 +12263,6 @@ def _evaluate_measures_once(
             return dict(row)
         return {header: typed_cell(context, header, row.get(header)) for header in context["headers"]}
 
-    def group_typed_cell(context: dict[str, Any], column: str, raw: Any) -> Any:
-        """typed_cell for a group-by column: an empty cell of a true/false column is the blank (see group_typed_row)."""
-        if isinstance(raw, str) and not raw.strip() and str(context.get("column_types", {}).get(column, "text")).casefold() == "boolean":
-            return None
-        return typed_cell(context, column, raw)
-
-    def group_typed_row(context: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
-        """typed_row for a group-by: an empty cell of a true/false column is the blank, its own group (saved Power BI answer, UX16_pbi_answers.md UX16.2:
-        SUMMARIZE, DISTINCT and GROUPBY of {TRUE, FALSE, BLANK} give 3 groups). Comparisons such as [b] = FALSE() keep typed_cell's reading."""
-        typed = typed_row(context, row)
-        if not context.get("derived"):
-            for header in context["headers"]:
-                raw = row.get(header)
-                if isinstance(raw, str) and not raw.strip() and str(context.get("column_types", {}).get(header, "text")).casefold() == "boolean":
-                    typed[header] = None
-        return typed
-
     def base_lineage(context: dict[str, Any]) -> dict[str, tuple[dict[str, Any], str]]:
         existing = context.get("lineage")
         if existing is not None:
@@ -13366,7 +13353,7 @@ def _evaluate_measures_once(
             detail_members: dict[tuple[Any, ...], list[int]] = {}
             typed_rows: list[dict[str, Any]] = []
             for row in rows:
-                typed = group_typed_row(context, row)
+                typed = typed_row(context, row)
                 if related_groups:
                     typed = {**typed, **{c: group[2](typed) for c, group in related_groups.items()}}
                 typed_rows.append(typed)
@@ -14263,7 +14250,7 @@ def _evaluate_measures_once(
                 for table_id, (context, columns) in by_table.items():
                     seen: dict[tuple[Any, ...], dict[str, Any]] = {}
                     for raw in group_source_rows(table_id):
-                        values = {column: group_typed_cell(context, column, raw.get(column)) for column in columns}
+                        values = {column: typed_cell(context, column, raw.get(column)) for column in columns}
                         seen.setdefault(row_key(values[column] for column in columns), values)
                     if (  # the blank member is a group of its own while it is visible
                         table_id in unknown_member_ids and not unknown_member_hidden(table_id)
@@ -14322,7 +14309,7 @@ def _evaluate_measures_once(
                 for table_id, (context, columns) in by_table_h.items():
                     seen_h: dict[tuple[Any, ...], dict[str, Any]] = {}
                     for raw in rows_by_table_id[table_id]:
-                        values = {column: group_typed_cell(context, column, raw.get(column)) for column in columns}
+                        values = {column: typed_cell(context, column, raw.get(column)) for column in columns}
                         seen_h.setdefault(row_key(values[column] for column in columns), values)
                     if (
                         table_id in unknown_member_ids and not unknown_member_hidden(table_id)
@@ -14480,7 +14467,7 @@ def _evaluate_measures_once(
         for row_idx, row in enumerate(rows):
             if cancel_check is not None and (row_idx & 0x3FF == 0) and cancel_check():
                 raise MeasureEvaluationCancelled("Evaluation cancelled.")
-            typed = group_typed_row(context, row)
+            typed = typed_row(context, row)
             values = {column: (readers[column](typed) if column in readers else typed[column]) for column in columns}
             key = row_key(values[column] for column in columns)
             groups.setdefault(key, (values, []))[1].append(row)
@@ -15713,7 +15700,8 @@ def _evaluate_measures_once(
                 ),
             )
         if kind == "boolean":  # BLANK, FALSE, TRUE
-            return sorted(value_rows, key=lambda row: (row[column] is not None, typed_cell(context, column, row[column]) if row[column] is not None else False))
+            typed_values = [(typed_cell(context, column, row[column]), row) for row in value_rows]  # an empty cell types to the blank, first
+            return [row for _value, row in sorted(typed_values, key=lambda pair: (pair[0] is not None, pair[0] if pair[0] is not None else False))]
         base_ctx, base_col = context, column
         if column in (context.get("lineage") or {}):
             base_ctx, base_col = context["lineage"][column]

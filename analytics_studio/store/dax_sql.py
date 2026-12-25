@@ -484,12 +484,7 @@ def generate_mapped_sql(
     group_col = formula.get("group_col")
     c_type = column_types.get(col, "text") if col else None
 
-    # Refusal B1: numeric IN / && filters with blank cells error on old engine
-    if f_type in ("w_in", "filter_two_cols"):
-        return Refusal(
-            "Engine bug: numeric IN or && filter with blank cells raises type error",
-            expected_error="Cannot convert value '' of type Text to type Number.",
-        )
+    # Numeric IN / && filters over blank cells are translated: the in-memory engine answers them since UX18.B3 (OI-316)
     if f_type == "dt_in":
         return Refusal(
             "Engine bug: date IN filter with blank cells raises type error",
@@ -2357,7 +2352,9 @@ def _group_key_sql(g_col: str, g_type: str, order_col: str, overrides: Mapping[s
         fmt = "%m/%d/%Y" if overrides.get("gb_date_zero_pad") else "%-m/%-d/%Y"
         nulls = "NULLS LAST" if overrides.get("gb_blank_last") else "NULLS FIRST"
         return cast, f"COALESCE(strftime({cast}, '{fmt}'), '')", f"{cast} {nulls}", f"s.g {nulls}"
-    flag = f"(CASE WHEN UPPER(TRIM(COALESCE({g_col}, ''))) = 'TRUE' THEN 'TRUE' ELSE 'FALSE' END)"
+    cell = f"UPPER(TRIM(COALESCE({g_col}, '')))"
+    # OI-264: a blank cell is its own group (first), as in memory; it is not FALSE
+    flag = f"(CASE WHEN {cell} = 'TRUE' THEN 'TRUE' WHEN {cell} = '' THEN '' ELSE 'FALSE' END)"
     direction = "DESC" if overrides.get("gb_bool_true_first") else "ASC"
     return flag, flag, f"{flag} {direction}", f"s.g {direction}"
 
@@ -2379,8 +2376,8 @@ def plan_group_by(
 
     The result is the visual-axis answer: one (key, value) per group in the order the engine shows
     TOCSV(VALUES(col)): text keys by first appearance after the VertiPaq fold (first-seen spelling, the blank
-    key at its first-seen place), dates ascending with the blank first and `m/d/yyyy` text, booleans FALSE then
-    TRUE. The value per key is that of CALCULATE(<measure>, <key filter>).
+    key at its first-seen place), dates ascending with the blank first and `m/d/yyyy` text, booleans blank,
+    FALSE, TRUE. The value per key is that of CALCULATE(<measure>, <key filter>).
     """
     # UX11.2: group_by is (table, column), or a tuple of (table, column, grain) items (grain: a date's period or None)
     several = bool(isinstance(group_by, tuple) and group_by and all(isinstance(x, tuple) and len(x) == 3 for x in group_by))

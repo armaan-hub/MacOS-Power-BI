@@ -1,9 +1,11 @@
 """UX17.3: DAX values and large-table engine rows. References are plain Python or saved Power BI answers (UX16_pbi_answers.md)."""
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 
-from test_ux16_dax import _groups_pair, sweep
+from test_ux16_dax import _groups_pair, run_flags, run_raw, sweep
 
 # ---- OI-323: a large table draws more than 10,000 groups on a TEXT axis -----------------------------------------------
 @pytest.mark.parametrize("vtype,count,with_memory", [("column", 30_000, True), ("line", 120_000, False), ("bar", 15_000, True)])
@@ -36,3 +38,30 @@ def test_the_value_list_of_a_date_time_column_of_a_large_table_is_the_memory_lis
     assert lists[1] == lists[0], (store.statusMessage, lists[0][:3], lists[1][:3])
     found = [c.searchPageFilterValues(c._active_model_table_id(), "When", "2024-03-05") for c in (memory, store)]
     assert found[0] and found[1] == found[0], (store.statusMessage, found[0][:3], found[1][:3])
+
+
+# ---- OI-316 / OI-264: blank cells group on their own --------------------------------------------------------------
+BLANK_SCORES = ["1", "", "2", ""]  # CSV Group,Score with empty cells; Power BI counts the blank as its own group
+NAMED = 'IF(ISBLANK(sales[Score]),"b",FORMAT(sales[Score],"0"))'
+
+
+@pytest.mark.parametrize("expression,want", [  # OI-316
+    ("COUNTROWS(SUMMARIZE(sales,sales[Score]))", Decimal(3)),
+    ("COUNTROWS(GROUPBY(sales,sales[Score]))", Decimal(3)),
+    ("COUNTROWS(SUMMARIZECOLUMNS(sales[Score]))", Decimal(3)),
+    (f'CONCATENATEX(SUMMARIZE(sales,sales[Score]),{NAMED},"|")', "b|1|2"),
+    ('SUMX(SUMMARIZE(sales,sales[Score],"n",CALCULATE(COUNTROWS(sales))),[n])', Decimal(4)),
+    (f'CONCATENATEX(SUMMARIZE(sales,sales[Score],"n",CALCULATE(SUM(sales[Qty]))),{NAMED}&"="&[n],"|")', "b=2|1=1|2=1"),
+    (f'CONCATENATEX(GROUPBY(sales,sales[Score],"n",COUNTX(CURRENTGROUP(),1)),{NAMED}&"="&[n],"|")', "b=2|1=1|2=1"),
+])
+def test_an_empty_number_cell_is_its_own_group(expression, want):
+    assert run_raw(BLANK_SCORES, expression) == want
+
+
+@pytest.mark.parametrize("expression,want", [  # OI-264: an empty true/false cell is the blank in memory too
+    ("CALCULATE(COUNTROWS(sales),ISBLANK(sales[Flag]))", Decimal(1)),
+    ("CALCULATE(COUNTROWS(sales),sales[Flag]=FALSE()&&NOT ISBLANK(sales[Flag]))", Decimal(2)),
+    ("CALCULATE(COUNTROWS(sales),sales[Flag]=FALSE())", Decimal(3)),  # BLANK() = FALSE() stays true
+])
+def test_an_empty_true_false_cell_is_the_blank(expression, want):
+    assert run_flags(["true", "false", "", "false"], expression) == want

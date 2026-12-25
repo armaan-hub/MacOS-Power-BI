@@ -1131,6 +1131,7 @@ from analytics_studio.store.dax_whitelist import (  # noqa: E402
 )
 from analytics_studio.store.text_rules import trim_sql  # noqa: E402
 from tools.store_engine_diff import (  # noqa: E402
+    _engine_key_filter,
     _parse_engine_keys,
     build_sweep_catalog,
     evaluate_sweep_policy,
@@ -1195,8 +1196,8 @@ def check_date_group(case: EngineCase, overrides: Any = None) -> None:
 
 
 def check_bool_group(case: EngineCase, overrides: Any = None) -> None:
-    assert gb(case, "SUM(t[n])", "flag", overrides=overrides) == [("FALSE", Decimal(38)), ("TRUE", Decimal(40))]
-    assert gb(case, "COUNTROWS(t)", "flag", overrides=overrides) == [("FALSE", Decimal(6)), ("TRUE", Decimal(6))]
+    assert gb(case, "SUM(t[n])", "flag", overrides=overrides) == [("", Decimal(12)), ("FALSE", Decimal(26)), ("TRUE", Decimal(40))]
+    assert gb(case, "COUNTROWS(t)", "flag", overrides=overrides) == [("", Decimal(2)), ("FALSE", Decimal(4)), ("TRUE", Decimal(6))]
 
 
 def check_average_group(case: EngineCase, overrides: Any = None) -> None:
@@ -1216,14 +1217,14 @@ def test_group_by_text_merges_case_and_trailing_space_shows_first_spelling_and_b
     # the engine shows the same keys in the same order (the rule the planner reproduces)
     assert _parse_engine_keys(gb_case.engine("TOCSV(VALUES(t[cat]), 100000)")) == TEXT_KEYS
     assert _parse_engine_keys(gb_case.engine("TOCSV(VALUES(t[dt]), 100000)")) == DATE_KEYS
-    assert _parse_engine_keys(gb_case.engine("TOCSV(VALUES(t[flag]), 100000)")) == ["FALSE", "TRUE"]
+    assert _parse_engine_keys(gb_case.engine("TOCSV(VALUES(t[flag]), 100000)")) == ["", "FALSE", "TRUE"]
 
 
 def test_group_by_date_blank_key_first_and_m_d_yyyy_text(gb_case: EngineCase) -> None:
     check_date_group(gb_case)
 
 
-def test_group_by_boolean_false_before_true_and_blank_counts_as_false(gb_case: EngineCase) -> None:
+def test_group_by_boolean_blank_is_its_own_group_before_false_and_true(gb_case: EngineCase) -> None:
     check_bool_group(gb_case)
 
 
@@ -1235,7 +1236,7 @@ def test_group_by_average_is_the_exact_quotient_and_distinctcount_adds_the_blank
 def test_group_by_values_equal_the_engine_per_key(gb_case: EngineCase) -> None:
     for expression in ("SUM(t[n])", "COUNTROWS(t)", "AVERAGE(t[v])", "MIN(t[dt])", "COUNTBLANK(t[cat])"):
         for group, keyed in (("cat", ['t[cat] = "Ab"', 't[cat] = "B"', 't[cat] = ""', 't[cat] = "C"']),
-                             ("flag", ["t[flag] = FALSE()", "t[flag] = TRUE()"])):
+                             ("flag", ["ISBLANK(t[flag])", "t[flag] = FALSE() && NOT ISBLANK(t[flag])", "t[flag] = TRUE()"])):
             got = gb(gb_case, expression, group)
             assert isinstance(got, list) and len(got) == len(keyed)
             for (_, value), predicate in zip(got, keyed):
@@ -1388,7 +1389,7 @@ def test_filter_context_group_by_on_date_and_boolean_against_the_engine(gb_case:
             assert isinstance(got, list) and [k for k, _ in got] == keys, (group, ctx, got, keys)
             for key, value in got:
                 predicate = (
-                    f"t[{group}] = {key}()" if group == "flag"
+                    _engine_key_filter("flag", "boolean", key) if group == "flag"
                     else (f"t[{group}] = BLANK()" if key == "" and group == "dt" else (
                         f't[{group}] = ""' if key == "" else (
                             f"t[{group}] = DATE({key.split('/')[2]}, {int(key.split('/')[0])}, {int(key.split('/')[1])})"

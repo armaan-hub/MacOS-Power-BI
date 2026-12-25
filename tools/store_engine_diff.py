@@ -955,7 +955,7 @@ def run_comparison(
                             if k == "":
                                 filter_part = f"ISBLANK({tname}[{g_col}])" if g_col in ("dt", "flag") else f'{tname}[{g_col}] = ""'
                             elif g_col == "flag":
-                                filter_part = f"{tname}[{g_col}] = {k}()"
+                                filter_part = f"{tname}[{g_col}] = {k}()" + (f" && NOT ISBLANK({tname}[{g_col}])" if k == "FALSE" else "")
                             elif g_col == "dt":
                                 # format is m/d/yyyy
                                 parts = k.split("/")
@@ -1080,7 +1080,7 @@ def run_comparison(
                         elif g_col == "dt":
                             q = f"SELECT COALESCE(strftime(TRY_CAST(NULLIF(dt, '') AS DATE), '%-m/%-d/%Y'), '') as k, {val_expr} FROM \"t_csv\" GROUP BY TRY_CAST(NULLIF(dt, '') AS DATE) ORDER BY TRY_CAST(NULLIF(dt, '') AS DATE) NULLS FIRST"
                         elif g_col == "flag":
-                            q = f"SELECT (CASE WHEN UPPER(TRIM(COALESCE(flag, ''))) = 'TRUE' THEN 'TRUE' ELSE 'FALSE' END) as k, {val_expr} FROM \"t_csv\" GROUP BY 1 ORDER BY 1 ASC"
+                            q = f"SELECT (CASE WHEN UPPER(TRIM(COALESCE(flag, ''))) = 'TRUE' THEN 'TRUE' WHEN TRIM(COALESCE(flag, '')) = '' THEN '' ELSE 'FALSE' END) as k, {val_expr} FROM \"t_csv\" GROUP BY 1 ORDER BY 1 ASC"
 
                         sql_rows = store.execute(q)
                         sql_keys = []
@@ -1244,7 +1244,7 @@ def run_comparison(
                             elif g_col == "dt":
                                 q = f"SELECT strftime(TRY_CAST(dt AS DATE), '%-m/%-d/%Y') as k, {val_expr} FROM \"t_pq\" GROUP BY TRY_CAST(dt AS DATE)"
                             elif g_col == "flag":
-                                q = f"SELECT (CASE WHEN COALESCE(flag, FALSE) THEN 'TRUE' ELSE 'FALSE' END) as k, {val_expr} FROM \"t_pq\" GROUP BY 1"
+                                q = f"SELECT (CASE WHEN flag IS NULL THEN '' WHEN flag THEN 'TRUE' ELSE 'FALSE' END) as k, {val_expr} FROM \"t_pq\" GROUP BY 1"
 
                             sql_rows = store.execute(q)
                             sql_dict = {}
@@ -2940,7 +2940,10 @@ def _parse_engine_keys(tocsv_text: str, row_count: Any = None) -> list[str]:
 def _engine_key_filter(g_col: str, g_type: str, key: str) -> str:
     """The DAX predicate that selects one engine group key."""
     if g_type == "boolean":
-        return f"t[{g_col}] = {key}()"
+        # OI-264: the blank is its own group (UX16_pbi_answers.md); BLANK() = FALSE() is true in DAX, so the FALSE key must exclude it
+        if key == "":
+            return f"ISBLANK(t[{g_col}])"
+        return f"t[{g_col}] = TRUE()" if key == "TRUE" else f"t[{g_col}] = FALSE() && NOT ISBLANK(t[{g_col}])"
     if key == "":
         return f"t[{g_col}] = BLANK()" if g_type == "date" else f't[{g_col}] = ""'
     if g_type == "date":
@@ -3308,7 +3311,7 @@ def _group_label(g_col: str, v: Any) -> str:
     if g_col == "dt":
         return "" if v is None else f"{v.month}/{v.day}/{v.year}"
     if g_col == "flag":
-        return "TRUE" if v else "FALSE"
+        return "" if v is None else "TRUE" if v else "FALSE"
     return str(v)
 
 
@@ -3500,7 +3503,7 @@ VM_CHECKLIST = [
     },
     {
         "id": 18,
-        "title": "IN and && filters on numeric and date columns (engine error, refused on store)",
+        "title": "IN and && filters on numeric columns (answered) and date columns (engine error, refused on store)",
         "formulas": ["COUNTROWS_t_w_in", "COUNTROWS_t_filter_two_cols", "COUNTROWS_t_dt_in"],
     },
     {
