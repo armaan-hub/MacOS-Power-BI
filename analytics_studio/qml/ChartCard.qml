@@ -1282,6 +1282,7 @@ Rectangle {
             textWidth = Math.min(textWidth, maxWidth)
             ctx.fillStyle = root.pieColor(i)
             ctx.fillRect(legendX, legendY - 4, 8, 8)
+            root.lastLegendBottom = legendY + 5
             root.noteLegend(label, root.pieColor(i))
             ctx.fillStyle = "#647382"
             ctx.fillText(label, legendX + 12, legendY, maxWidth)
@@ -1539,6 +1540,8 @@ Rectangle {
     }
     // OI-325: the boxes of the value ticks and value labels already on this canvas; a label without room is left out
     property var labelBoxes: []
+    property real lastPlotTop: -1  // OI-326: read by the drive snapshot
+    property real lastLegendBottom: -1
     function claimText(ctx, text, x, y, fontPx) {
         const w = ctx.measureText(text).width
         const h = fontPx || 10
@@ -2259,9 +2262,26 @@ Rectangle {
         }
         return found
     }
+    // OI-326: true when drawStackLegend needs its second row (the same widths and breaks as it draws)
+    function legendWraps(canvasWidth, padLeft) {
+        const values = root.series || []
+        const segments = root.isMeasureTiles() ? values : values.length ? (values[0].segments || []) : []
+        const labels = segments.map(function(segment) { return String(segment.label || "") })
+        if ((root.chartType === "lineStackedColumn" || root.chartType === "lineClusteredColumn")
+                && (root.lineSeries || []).length > 0)
+            labels.push(root.lineSeriesLabel || "Line")
+        let legendX = padLeft
+        for (let i = 0; i < labels.length; ++i) {
+            const textWidth = Math.min(root.barLabelWidth(labels[i]), 74)
+            if (textWidth + 19 > Math.max(12, canvasWidth - legendX - 18))
+                return true
+            legendX += textWidth + 25
+        }
+        return false
+    }
     function chartPadTop() {
         return root.hasMultiSeriesLegend() && root.showLegend
-            ? Math.max(27, root.showDataLabels ? 20 : 0)
+            ? (root.legendWraps(chart.width, root.paintPadLeft(chart.width)) ? 39 : 27)
             : (root.showDataLabels ? 20 : 9)
     }
     function barLabelsFormatted(series) {
@@ -2677,6 +2697,7 @@ Rectangle {
                 root.paintCount += 1  // FLAKY1
                 root.lastDrawnValueLabels = []  // FMT2: before every early return below
                 root.labelBoxes = []  // OI-325
+                root.lastLegendBottom = -1
                 root.lastPickMarks = []  // UX10.2
                 root.lastShareSegments = []  // SHARE1: before every early return below
                 root.lastDrawnAxisLabels = []  // AXIS2: side labels record what they draw below
@@ -2704,6 +2725,7 @@ Rectangle {
                 const padRight = root.chartType === "bar" ? root.barPadRight(root.series || [], width) : root.comboPadRight()  // VALUE1 fix: the one call per paint; UX7.4: room for the secondary axis
                 const padLeft = root.paintPadLeftWith(width, padRight)  // CLICK1: shared with the click test
                 const padTop = root.chartPadTop()
+                root.lastPlotTop = padTop
                 const padBottom = root.paintPadBottom()  // CLICK1: shared with the click test
                 const plotW = Math.max(12, width - padLeft - padRight)
                 const plotH = Math.max(12, height - padTop - padBottom)

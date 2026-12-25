@@ -71,3 +71,28 @@ def test_value_labels_fit_side_by_side(app, type_id: str) -> None:
     assert labels, "no label at all"
     rows = 2 if type_id == "lineClusteredColumn" else 1  # a column row and a line row
     assert sum(_width(t) for t in labels) <= rows * _canvas(session)[2], labels
+
+
+def _drop(session, type_id: str, *pairs: tuple[str, str]) -> None:
+    session.new_clean_page([])
+    d = session.driver
+    d.click("name=visualTab_build")
+    d.wait("idle")
+    d.click(f"name=visualTypeButton_{type_id}")
+    d.wait("idle")
+    for field, well in pairs:
+        d.drag(f"name=reportFieldName_{field}", f"name=visualFieldDrop_{well}")
+        d.wait("idle")
+
+
+@pytest.mark.parametrize("type_id", ["stackedArea", "area100", "stackedColumn", "ribbon", "column", "line", "lineClusteredColumn"])
+def test_wrapped_legend_stays_above_the_plot(app, type_id: str) -> None:
+    """OI-326: the plot, and the top tick label on it (5 px above), start under the last legend row."""
+    session, out = app
+    value = "Column_Y_axis" if type_id == "lineClusteredColumn" else "Y_axis"
+    legend = "Column_legend" if type_id == "lineClusteredColumn" else "Legend"
+    _drop(session, type_id, ("Category", "X_axis"), ("Value1", value), ("SubCategory", legend))
+    session.driver.shot(out / f"oi326_{type_id}.png")
+    readout = _readout(session)
+    assert readout["legend_bottom"] > 20, readout["legend_bottom"]  # the legend did wrap
+    assert readout["plot_top"] - 5 >= readout["legend_bottom"], (readout["plot_top"], readout["legend_bottom"])
