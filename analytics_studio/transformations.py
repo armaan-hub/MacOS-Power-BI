@@ -5344,8 +5344,7 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
             try:
                 return datetime.fromisoformat(stripped.replace("Z", "+00:00"))
             except ValueError:
-                # m/d/yyyy to Date/Time is OI-330, not read here.
-                if not isinstance(value, str) or _DEFAULT_DATE_SLASH_RE.fullmatch(stripped):
+                if not isinstance(value, str):
                     raise
                 return datetime.combine(_default_culture_text_date(stripped, date_only=False), time.min)
         if target_type == "time":

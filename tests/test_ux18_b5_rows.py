@@ -1,6 +1,8 @@
 """UX18.B5: open rows fixed by track B (synthetic data; expected values from saved Power BI answers or plain Python)."""
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from test_ux16_dax import sweep
@@ -49,3 +51,37 @@ def test_counta_skips_empty_cells_in_memory_and_on_a_large_table(facts, expressi
     print(shown)
     for found in shown:
         assert found.get("value") == ("—" if want is None else str(want)), shown
+
+
+# ---- OI-330: Change Type to Date/Time reads month/day/year slash text (pq_change_type_answers.json c0420) ------------
+def test_slash_dates_to_date_time_on_a_large_table_as_in_memory(tmp_path_factory):
+    rows = [[f"{1 + i % 12:02d}/{1 + i % 28:02d}/2026" if i % 9 else "31/12/2026", str(i)] for i in range(700)]
+    app, memory, store = controllers(tmp_path_factory, ["When", "Amount", "Qty"], [[when, "1", n] for when, n in rows])
+    try:
+        # 31/12 is month 31: an error cell in memory, blank on a large table (plan 13.11 option B)
+        want = [f"2026-{w[:2]}-{w[3:5]}T00:00:00" if int(w[:2]) <= 12 else None for w, _ in rows]
+        shown = []
+        for controller in (memory, store):
+            sweep.reset(controller)
+            assert controller.setColumnType("When", "datetime"), controller.statusMessage
+            deadline = time.monotonic() + 120
+            while controller._large_import_job is not None and time.monotonic() < deadline:
+                app.processEvents()
+                time.sleep(0.01)
+            shown.append(converted(app, controller))
+        assert shown[0] == want, (shown[0][:12], memory.statusMessage)
+        assert shown[1] == want, (shown[1][:12], store.statusMessage)
+    finally:
+        store._close_project_store()
+
+
+def converted(app, controller):
+    """The When cells as text, None for a blank or error cell."""
+    app.processEvents()
+    project_store = controller._project_store
+    if project_store is None:
+        found = [r["When"] for r in controller._query_candidates[controller._active_source_id].rows]
+        return [v.isoformat() if hasattr(v, "isoformat") else None for v in found]
+    table = sorted(project_store.store.table_names(), key=len)[-1]  # the newest derived table
+    found = project_store.store.execute(f'SELECT "When" FROM "{table}" ORDER BY "__rn"')
+    return [v.isoformat() if hasattr(v, "isoformat") else (v or None) for (v,) in found]
