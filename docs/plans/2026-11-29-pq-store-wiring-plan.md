@@ -1764,3 +1764,6 @@ Compare and review: briefs/UX17_5_compare.md, briefs/UX17_5_review.log.
 
 ## 13.327b UX18.3 chart numbers and look (2026-12-26, track B)
 Fixed OI-380, 325, 326, 349, 345, 347, 348, 350, 344; 576 shown values equal plain Python; 47 unread cells settled. OPEN 44 -> 38. Task check: fast + sample.
+
+## 13.328b UX18.B4 OI-031 two DAX rules (2026-12-26, track B)
+ALLSELECTED is rebuilt from outer filters, group keys, loops and the CALCULATE log; a loop beside a cleared group key walks without that key. Known wrong values 45 -> 3. Task check: fast + full replay.
