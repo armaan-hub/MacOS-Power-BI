@@ -1761,3 +1761,6 @@ Fixed OI-316, OI-264, OI-320, OI-323; OI-031 open (60 new Power BI answers saved
 ## 13.326 UX17.5 sweeps and hunt slices (2026-12-25, iteration 631)
 All sweeps and both hunts run on UX17 code; hunt slice tests merged; CRASH 0; OI-391 and OI-392 opened.
 Compare and review: briefs/UX17_5_compare.md, briefs/UX17_5_review.log.
+
+## 13.327b UX18.3 chart numbers and look (2026-12-26, track B)
+Fixed OI-380, 325, 326, 349, 345, 347, 348, 350, 344; 576 shown values equal plain Python; 47 unread cells settled. OPEN 44 -> 38. Task check: fast + sample.
