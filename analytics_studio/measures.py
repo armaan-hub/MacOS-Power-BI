@@ -19331,8 +19331,7 @@ def _evaluate_measures_once(
         source = meta["source"]
         table_id = source["id"]
         headers = tuple(source["headers"])
-        if (not meta["outer_plain"] or eff_sc_args or eff_rank_table or meta["loop_base"] or any(meta["transition"].values())
-                or len(meta["layers"]) != 1 or meta["layers"][0].table != table_id):
+        if not meta["outer_plain"] or eff_sc_args or eff_rank_table or not meta["layers"] or meta["layers"][-1].table != table_id:
             return None
         named = {header.casefold() for header in headers} if wanted is None else set(wanted)
         log = [entry[1:] for entry in eff_log[meta["log_base"]:] if entry[0] == table_id]
@@ -19342,7 +19341,7 @@ def _evaluate_measures_once(
         def key_of(context: dict[str, Any], row: dict[str, Any], names: Iterable[str]) -> tuple[Any, ...]:
             return row_key(typed_cell(context, name, row.get(name)) for name in names)
 
-        layer = meta["layers"][0]
+        layer = meta["layers"][-1]  # SUMMARIZE's input table; the layers before it belong to iterators around SUMMARIZE
         inputs = layer.columns
         outer = [((header,), meta["outer"][header.casefold()]) for header in headers if meta["outer"].get(header.casefold()) is not None]
         filters = outer
@@ -19351,6 +19350,9 @@ def _evaluate_measures_once(
             if {key_of(source, source["rows"][index], inputs) for index in visible} != set(layer.tuples):  # the input ignores or narrows the filters outside
                 listed = frozenset(index for index, row in enumerate(source["rows"]) if key_of(source, row, inputs) in layer.tuples)
                 filters = [*drop_filter_columns(source, outer, {column.casefold() for column in inputs}), (inputs, listed)]
+        for held in meta["layers"][:-1]:  # not measured: what an iterator around SUMMARIZE walks stays on the columns ALLSELECTED names
+            if held.table == table_id and named & {column.casefold() for column in held.columns}:
+                filters = [*filters, (held.columns, frozenset(index for index, row in enumerate(source["rows"]) if key_of(source, row, held.columns) in held.tuples))]
         keys = [((header,), meta["keys"][header.casefold()]) for header in headers if header.casefold() in meta["keys"] and header.casefold() not in named]
         visible = frozenset(rows_of_filters(source, filters + keys))
         if len(inputs) == len(headers):
