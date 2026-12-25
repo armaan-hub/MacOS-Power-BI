@@ -13,7 +13,7 @@ import pytest
 
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.power_query_values import PowerQueryCellError
-from analytics_studio.transformations import apply_transformations
+from analytics_studio.transformations import apply_transformations, is_cell_error
 
 ANSWERS = {
     (e["target"], e["text"]): e
@@ -176,3 +176,15 @@ def test_ux18_store_plan_sorts_a_text_column_as_text():
     con = duckdb.connect()
     con.execute('CREATE TABLE t AS SELECT * FROM (VALUES (\'1\', 0), (\'10\', 1), (\'3\', 2), (\'0042\', 3)) v("Id", "__rn")')
     assert [r[0] for r in con.execute(plan.select_sql).fetchall()] == _saved_ids()
+
+
+def test_ux18_pivot_puts_the_empty_text_key_first_and_sum_over_text_is_an_error():
+    """Saved answer ux18_data/pbi_answers/UX18_1_typed_3: empty-text Date first; Sum over the text Id is an error."""
+    rows = [{"Date": d, "Product": p, "Id": i} for d, p, i in [
+        ("2026-03-07", "P-01", "1"), ("07/03/2026", "P-02", "0042"), ("", "RedWidget42", "4")]]
+    source = ImportCandidate("inline", ["Date", "Product", "Id"], rows, {}, [])
+    step = {"op": "pivot_column", "attribute_column": "Product", "value_column": "Id", "aggregation": "sum"}
+    out = apply_transformations(source, [step], initial_types={"Date": "text", "Product": "text", "Id": "text"}).rows
+    assert [r["Date"] for r in out] == ["", "07/03/2026", "2026-03-07"]
+    assert is_cell_error(out[0]["RedWidget42"]) and is_cell_error(out[2]["P-01"])
+    assert out[0]["P-01"] is None

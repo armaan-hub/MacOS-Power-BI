@@ -1787,6 +1787,7 @@ def _apply_transformations(
                 step["attribute_column"],
                 step["value_column"],
                 step["aggregation"],
+                value_is_text=column_types_before(step_index).get(step["value_column"]) == "text",
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
@@ -3084,8 +3085,12 @@ def _pivot_column(
     attribute_column: str,
     value_column: str,
     aggregation: str,
+    *,
+    value_is_text: bool = False,
 ) -> ImportCandidate:
-    """Pivot an attribute column into first-seen scalar columns."""
+    """Pivot an attribute column into first-seen scalar columns.
+
+    ``value_is_text``: the value column's type is text, so Sum gives an error cell (measured, UX18.1 typed_3)."""
     _column_index(candidate.headers, attribute_column)
     _column_index(candidate.headers, value_column)
     key_headers = [
@@ -3185,6 +3190,17 @@ def _pivot_column(
                 result[pivot_value] = sum(
                     row[value_column] is not None and row[value_column] != ""
                     for _, row in members
+                )
+            elif aggregation == "sum" and value_is_text and any(
+                isinstance(row[value_column], str) for _, row in members
+            ):
+                origin = lineaged_row({}, *(row for _, row in members))
+                result[pivot_value] = PowerQueryCellError(
+                    reason="Expression.Error",
+                    message="Text values cannot be added.",
+                    row=None,
+                    source_rows=tuple(origin.source_rows),
+                    source_rows_truncated=bool(origin.source_rows_truncated),
                 )
             else:
                 result[pivot_value] = _aggregate_group(
