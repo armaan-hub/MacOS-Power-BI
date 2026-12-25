@@ -1874,6 +1874,9 @@ def route_distinct_values(
     model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
     column_types = {str(c).casefold(): str(t) for c, t in dict(model_table.get("column_types", {})).items()}
     column_type = column_types.get(column.casefold(), "text")
+    if column_type in ("datetime", "time"):  # OI-320: as route_top_n (OI-262), the stored cells are text and are listed as such
+        project, column_type = _with_column_type(project, column, "text"), "text"
+        limit = sys.maxsize  # a time column easily has more values than the list shows; the caller sorts and cuts, as memory does
     if column_type in ("whole_number", "decimal_number"):  # UX12.4: the values of a number column, as their cells spell them
         answer = route_rows(
             project, ((table, column, "raw"),), (("rows", f"COUNTROWS({_dax_name(table)})"),), project_store=project_store,
