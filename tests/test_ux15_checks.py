@@ -561,10 +561,16 @@ def test_the_noted_size_of_a_sloped_line_piece_is_its_drawn_size(shape: str) -> 
         card.setProperty("series", FLAT)
         card.setProperty("panels", [{"label": "one", "series": FLAT}, {"label": "two", "series": FLAT}])
     view.show()
-    QTest.qWait(400)
+
+    def drawn() -> list:
+        value = card.property("lineSizes")
+        return value.toVariant() if hasattr(value, "toVariant") else value
+
+    deadline = time.monotonic() + 15
+    while len(drawn()) < 2 and time.monotonic() < deadline:  # OI-358: the Canvas paints on a later frame; wait for that paint
+        QTest.qWait(10)
     try:
-        sizes = card.property("lineSizes")
-        sizes = sizes.toVariant() if hasattr(sizes, "toVariant") else sizes
+        sizes = drawn()
         assert len(sizes) >= 2, sizes
         (w0, h0), (w1, h1) = sizes[0], sizes[1]
         print(f"[measured] {shape} line pieces {sizes[:2]}")
