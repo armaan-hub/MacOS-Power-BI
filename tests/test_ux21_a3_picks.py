@@ -49,3 +49,43 @@ def test_a_blank_pick_of_a_text_column_keeps_its_rows(tmp_path_factory):
         assert c.drillThrough("r", "R0", detail), c.statusMessage
         target = sweep.settle(app, c, lambda x: x.visualSeries("k"))
         assert [p["value"] for p in target] == [100], (name, target, c._drill_through["carried"])
+
+
+def test_a_literal_blank_cell_keeps_the_pick_to_itself(tmp_path_factory):
+    """`Kind` holds the cell (Blank), B and empty cells, 300 each: (Blank) picks its own 100 rows of each region."""
+    rows = [[f"R{i % 3}", ["(Blank)", "B", ""][(i // 3) % 3], "1", "1"] for i in range(900)]
+    both = pair(tmp_path_factory, ["Region", "Kind", "Amount", "Qty"], rows)
+    app = both[0]
+    want = {f"R{n}": sum(1 for r in rows if r[0] == f"R{n}" and r[1] == "(Blank)") for n in range(3)}  # 100 each
+    for name, c in zip(("memory", "large"), both[1:]):
+        for kind, wells in (("slicer", [("Fields", "Kind")]), ("column", [("X-axis", "Kind"), ("Y-axis", "Amount")])):
+            sweep.reset(c)
+            sweep.add(c, "column", [("X-axis", "Region"), ("Y-axis", "Amount")], title="r")
+            sweep.add(c, kind, wells, title="s")
+            c.add_page()  # for the pick carried by drill-through (Keep all filters)
+            detail = c._active_page_id
+            sweep.add(c, "column", [("X-axis", "Kind"), ("Y-axis", "Amount")], title="k")
+            c.setActivePage(0)
+            c.setActivePage([p["id"] for p in c._project["report"]["pages"]].index(detail))
+            assert c.addDrillThroughField("Region"), c.statusMessage
+            c.setActivePage(0)
+            c.toggle_cross_filter("s", "(Blank)")
+            source = sweep.settle(app, c, lambda x: x.visualSeries("r"))
+            assert {p["label"]: p["value"] for p in source} == want, (name, kind, source)
+            assert c.drillThrough("r", "R0", detail), c.statusMessage
+            target = sweep.settle(app, c, lambda x: x.visualSeries("k"))
+            assert [p["value"] for p in target] == [100], (name, kind, target)
+        sweep.reset(c)  # the pick of a data point, in its page tooltip
+        sweep.add(c, "column", [("X-axis", "Kind"), ("Y-axis", "Amount")], title="s")
+        c.add_page()
+        c.rename_page(c._active_page_id, "Tip")
+        sweep.add(c, "card", [("Fields", "Amount")], title="tip total")
+        c.setPageTooltip(True)
+        c.setActivePage(0)
+        c.selectVisual("s")
+        c.set_visual_property("tooltip_type", "Report page")
+        c.set_visual_property("tooltip_page", "Tip")
+        c.selectVisual("")
+        content = sweep.settle(app, c, lambda x: x.tooltipPageContent("s", "(Blank)"))
+        want_tip = sum(1 for r in rows if r[1] == "(Blank)")  # 300
+        assert content["ok"] and float(_card(content, "tip total").replace(",", "")) == want_tip, (name, content)

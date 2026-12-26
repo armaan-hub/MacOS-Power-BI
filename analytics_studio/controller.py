@@ -4919,23 +4919,43 @@ class StudioController(QObject):
         return ""
 
     @staticmethod
-    def _picked_cell_values(column_type: str, values: list[Any], selected: list[Any]) -> list[Any]:
+    def _picked_cell_values(
+        column_type: str, values: list[Any], selected: list[Any], literal_blank: bool = False
+    ) -> list[Any]:
         """The cell values behind picked labels: `(Blank)` of a typed column stands for its empty cells."""
-        if BLANK_MEMBER_LABEL in selected and column_type == "text":
-            return [*values, ""]  # OI-473: a chart can name empty text (Blank); a cell that says "(Blank)" still passes
+        if BLANK_MEMBER_LABEL in selected and column_type == "text" and not literal_blank:
+            return [*values, ""]  # OI-473: a chart can name empty text (Blank), unless a cell says so itself
         if BLANK_MEMBER_LABEL in selected and column_type in _BLANK_PICK_TYPES:
             return [*(value for value in values if value != BLANK_MEMBER_LABEL), ""]
         return values
 
     def _blank_cell_pick_values(
-        self, table_id: str, column: str, values: list[Any], selected: list[Any]
+        self, table_id: str, column: str, values: list[Any], selected: list[Any],
+        contexts_by_id: dict[str, dict[str, Any]],
     ) -> list[Any]:
         """OI-423: a pick of the (Blank) bar of a typed column also stands for its empty cells (in memory)."""
         column_type = self._model_column_type(table_id, column)
+        if BLANK_MEMBER_LABEL in selected and column_type == "text" and any(
+            str(row.get(column)).casefold() == BLANK_MEMBER_LABEL.casefold()  # text compares without case
+            for row in contexts_by_id.get(table_id, {}).get("rows", [])
+        ):
+            return values  # OI-473: the pick is that cell's own text
         picked = self._picked_cell_values(column_type, values, selected)
         if BLANK_MEMBER_LABEL in selected and (column_type == "text" or column_type in _BLANK_PICK_TYPES):
             return [*picked, _encode_report_filter_value(None)]  # OI-443: a column without one value holds Null cells
         return picked
+
+    def _store_holds_blank_literal(self, table_name: str, column: str) -> bool:
+        """OI-473: a cell of the large column says "(Blank)" itself (an unreadable column counts: the pick stays as is)."""
+        if self._project_store is None:
+            return True
+        route = self._dax_route()
+        found = route.route_distinct_values(
+            self._project, table_name, column, project_store=self._project_store,
+            search=BLANK_MEMBER_LABEL, candidates=self._loaded_candidates)
+        if isinstance(found, route.RouteRefusal):
+            return True
+        return any(value.casefold() == BLANK_MEMBER_LABEL.casefold() for value in found)
 
     def _store_selection_values(
         self, source: dict[str, Any], binding: tuple[str, str], selected: list[str]
@@ -4951,7 +4971,9 @@ class StudioController(QObject):
         # OI-470: a date/time axis draws years and months too; a slicer lists the cells themselves
         axis_of_days = kind == "date" or (kind == "datetime" and source.get("type") != "slicer")
         if not axis_of_days or self._project_store is None:
-            return column, self._picked_cell_values(kind, selected, selected)
+            literal = (kind == "text" and BLANK_MEMBER_LABEL in selected
+                       and self._store_holds_blank_literal(str(table.get("name", "")), column))
+            return column, self._picked_cell_values(kind, selected, selected, literal)
         route = self._dax_route()
         days = route.route_distinct_values(
             self._project, str(table.get("name", "")), column, project_store=self._project_store,
@@ -12154,7 +12176,7 @@ class StudioController(QObject):
         contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
         found = self._drill_cross_filter_values(visual, binding[0], selected, contexts_by_id)
         column, values = found if found is not None else (binding[1], selected)
-        return column, self._blank_cell_pick_values(binding[0], column, values, selected)
+        return column, self._blank_cell_pick_values(binding[0], column, values, selected, contexts_by_id)
 
     def _drill_carry(self, source_page: dict[str, Any]) -> list[dict[str, Any]]:
         """Keep all filters: the source page's own filters and the selections of its slicers and clicked bars, as filter dicts."""
@@ -21741,7 +21763,8 @@ class StudioController(QObject):
                         "operator": "is_any_of",
                         "values": self._blank_cell_pick_values(
                             table_id, column,
-                            _null_pick_values([str(value) for value in selected_values], selected_values), selected_values),
+                            _null_pick_values([str(value) for value in selected_values], selected_values), selected_values,
+                            contexts_by_id),
                     }],
                     "logic": "and",
                 }
