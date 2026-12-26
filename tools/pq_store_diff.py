@@ -3132,12 +3132,14 @@ def _convert_decimal_text_sql(n: str, overrides: dict[str, Any]) -> str:
 # imported, so a drift in the engine shows as a difference). Blank, spaces-only and null in any letter case with spaces
 # around it, for the five types; for whole and decimal numbers also ASCII whitespace (the facts refuse non-ASCII
 # numbers). Other padding (tab, no-break space) around null, and whitespace-only text for boolean, date and datetime,
-# stay error cells. time keeps every blank as an error cell.
+# stay error cells. time makes only the empty and spaces-only text NULL (OI-392, oi392_change); "null" stays an error.
 CONVERT_NULL_TYPES = {"boolean", "whole_number", "decimal_number", "date", "datetime"}
 
 
 def _convert_null_sql(target: str, raw: str) -> str:
     """SQL test "this text cell becomes NULL in a convert to ``target``" (for a non-NULL cell)."""
+    if target == "time":
+        return f"(trim({raw}, ' ') = '')"
     if target not in CONVERT_NULL_TYPES:
         return "FALSE"
     core = f"trim({raw}, ' ')"

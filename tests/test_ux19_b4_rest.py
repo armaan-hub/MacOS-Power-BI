@@ -92,6 +92,16 @@ def test_oi392_time_of_a_blank_text_cell_is_null():
     assert [None if row["a"] is None else str(row["a"]) for row in out.rows] == [None, None, None, "01:30:00"]
 
 
+# OI-392, store side: the SQL mirror of the diff tool takes the same blank forms (the store itself refuses Time).
+def test_oi392_store_sql_time_blank_is_null():
+    import duckdb
+
+    from tools.pq_store_diff import _convert_null_sql
+
+    sql = f"SELECT {_convert_null_sql('time', 'a')} FROM (VALUES (''), (' '), ('null'), ('01:30:00')) t(a)"
+    assert [row[0] for row in duckdb.sql(sql).fetchall()] == [True, True, False, False]
+
+
 # OI-405, key UX19_B2 oi405_date: "1.4999", "3.2024" -> 4999-01-01, 2024-03-01 in en-US, en-GB and de-DE.
 @pytest.mark.parametrize("culture", [None, "en-US", "en-GB", "de-DE"])
 def test_oi405_month_dot_year_is_a_date(culture):
