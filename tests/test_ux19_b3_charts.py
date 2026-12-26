@@ -161,3 +161,25 @@ def test_blank_item_of_a_slicer(app) -> None:
     tree = session.driver.snapshot(json=True)["tree"]
     items, diffs = hunt.check_slicer_items(tree, CATEGORIES)
     assert "(Blank)" in items and "" not in items and not diffs, (items, diffs)
+
+
+def test_interaction_names_keep_their_number_and_font(tmp_path) -> None:
+    """OI-324: cut names keep the end with the number; the drop-down uses the label's font size."""
+    import test_view3_panes as panes
+
+    controller = panes._controller(tmp_path)
+    controller._active_page()["visuals"] = []
+    for index, title in enumerate(["Source", "Stacked column chart", "Stacked column chart 2", "Stacked column chart 3"]):
+        controller.add_visual("column", title, 40 + 320 * index, 40, 300, 200)
+    controller.selectVisual("Source")
+    controller.setCurrentView("Report")
+    _engine, component, window = panes._load_main(controller)
+    panes._app().processEvents()
+    titles = panes._all_named(window.contentItem(), "visualInteractionTitle")
+    modes = panes._all_named(window.contentItem(), "visualInteractionMode")
+    shown = [panes._elided(t) for t in titles]
+    assert len(set(shown)) == 3 and shown[1].endswith("2") and shown[2].endswith("3"), shown
+    assert {m.property("font").pixelSize() for m in modes} == {titles[0].property("font").pixelSize()}
+    controller._dirty = False
+    component.deleteLater()
+    window.close()

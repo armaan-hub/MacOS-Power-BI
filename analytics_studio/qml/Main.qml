@@ -6650,10 +6650,13 @@ ApplicationWindow {
                                                 HoverHandler { id: interactionTitleHover }
                                                 ToolTip.visible: interactionTitleHover.hovered && interactionTitleText.truncated
                                                 ToolTip.text: interactionTitleText.text
+                                                Accessible.role: Accessible.StaticText
+                                                Accessible.name: text  // OI-324: the full name, also when cut
                                             }
                                             ComboBox {
                                                 id: interactionModeBox
                                                 objectName: "visualInteractionMode"
+                                                font.pixelSize: ThemeTokens.smallSize  // OI-324: the label's size, so the name keeps more room
                                                 // Just wide enough for "Highlight" (the longest mode) in full, measured in this style.
                                                 // rightPadding already reserves the arrow indicator's space; the inner
                                                 // text item has its own left and right padding on top of the box's.
