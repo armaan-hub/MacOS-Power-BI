@@ -8608,6 +8608,7 @@ class TransformDataDialog(QDialog):
         The position is held in ``_insert_at`` until the command finishes (``_finish_insert``).
         """
         self._insert_at = None
+        self._clear_error()  # OI-431: a new command drops the last one's message; an errored step's message stays
         if self._selected_binding() is not None:
             self._show_error(BINDING_LOCK_TEXT)
             return False
