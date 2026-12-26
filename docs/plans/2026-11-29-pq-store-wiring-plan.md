@@ -1874,3 +1874,7 @@ OI-448 fixed (df8dc732), OI-406 DECIDED-KEEP, OI-374 1.4999 closed by re-check (
 ## 13.345b UX21.B3 test time and journey judging (2026-12-27, iteration 649b)
 OI-435 and OI-234 FIXED (test-tool fixes); OI-455 open; new OI-503 to OI-506.
 Task check: fast. Gate minutes are measured in UX21.A5.
+
+## 13.344 UX21.A2 other rank 2 rows of the controller and the store (2026-12-27, iteration 647)
+
+FIXED OI-470, OI-444, OI-036; OI-138 and OI-466 partly; opened OI-472..OI-475. OPEN 53 -> 54. Task check: fast + sample.
