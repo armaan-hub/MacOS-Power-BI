@@ -8,9 +8,10 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLineEdit
 
 from analytics_studio.file_import import ImportCandidate
+from analytics_studio.local_table_dialogs import TransformDataDialog
 from analytics_studio.power_query_m import PowerQueryMEditorDialog, m_script_matches_steps
 from analytics_studio.power_query_values import INF_CELL, NAN_CELL, NEG_INF_CELL
 from analytics_studio.transformations import apply_transformations, is_cell_error
@@ -100,6 +101,35 @@ def test_oi377_advanced_editor_keeps_the_ribbon_mark(key, call):
         assert m_script_matches_steps(dialog.editor.toPlainText(), "q", steps)
         dialog.editor.setPlainText(dialog.editor.toPlainText().replace('"R"', '"Other"'))
         assert "command" not in dialog._parse_current()[1][-1]  # only the very same step keeps the mark
+    finally:
+        dialog.deleteLater()
+        app.processEvents()
+
+
+# OI-382: Edit Settings on an inserted Custom step opens a dialog that can save
+@pytest.mark.parametrize("edit", [None, 'Table.RemoveColumns(#"Removed Columns", {"b"})'])
+def test_oi382_inserted_custom_step_settings_can_save(monkeypatch, edit):
+    app = QApplication.instance() or QApplication([])
+    source = ImportCandidate("inline", ["a", "b", "c"], [{"a": "1", "b": "2", "c": "3"}], {}, [])
+    dialog = TransformDataDialog(source, query_name="q")
+    seen = {}
+
+    def run(box):
+        field = box.findChild(QLineEdit, "powerQueryCustomStepFormula")
+        assert field is not None and field.text() == '#"Removed Columns"'
+        if edit:
+            field.setText(edit)
+        box.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Save).click()
+        seen["result"] = box.result()
+        return box.result()
+
+    try:
+        assert dialog._add_step({"op": "remove_column", "column": "a"})
+        assert dialog._insert_step_after(0)
+        monkeypatch.setattr(QDialog, "exec", run)
+        dialog._edit_selected_step_settings()
+        assert seen["result"] == QDialog.DialogCode.Accepted
+        assert [step["op"] for step in dialog._steps] == ["remove_column", "remove_column" if edit else "table_pass_through"]
     finally:
         dialog.deleteLater()
         app.processEvents()

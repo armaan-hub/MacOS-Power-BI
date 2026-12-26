@@ -14467,6 +14467,9 @@ class TransformDataDialog(QDialog):
         if step["op"] in {"split_column", "split_column_by_each_delimiter", "split_column_to_rows"}:
             self._open_split_by_delimiter_dialog(index)
             return
+        if step["op"] == "table_pass_through":
+            self._open_custom_step_dialog()
+            return
         operation_name = self.operation_combo.currentText()
         settings_dialog = QDialog(self)
         settings_dialog.setObjectName("powerQueryStepSettingsDialog")
@@ -14519,6 +14522,46 @@ class TransformDataDialog(QDialog):
             self._select_step(index)
         if result != QDialog.DialogCode.Accepted:
             self._clear_error()
+
+    def _open_custom_step_dialog(self) -> None:
+        """OI-382: an inserted Custom step has only its formula; Save applies it the way the formula bar does."""
+        current = self.formula_bar.text()
+        dialog = QDialog(self)
+        dialog.setObjectName("powerQueryStepSettingsDialog")
+        dialog.setWindowTitle("Custom Step Settings")
+        dialog.setMinimumWidth(480)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Formula"))
+        field = QLineEdit(current, dialog)
+        field.setObjectName("powerQueryCustomStepFormula")
+        layout.addWidget(field)
+        error = QLabel(dialog)
+        error.setWordWrap(True)
+        layout.addWidget(error)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel, parent=dialog
+        )
+        buttons.setObjectName("powerQueryStepSettingsButtons")
+
+        def save() -> None:
+            if field.text().strip() != current.strip():
+                self._clear_error()
+                self.formula_bar.setText(field.text())
+                self._apply_formula_bar()
+                if self.error_label.text():
+                    error.setText(self.error_label.text())
+                    return
+            dialog.accept()
+
+        buttons.button(QDialogButtonBox.StandardButton.Save).clicked.connect(save)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
+            self._clear_error()
+            self._refresh_formula_bar()
 
     def _edit_selected_step_metadata(
         self, index: int, *, name: str | None = None, description: str | None = None
