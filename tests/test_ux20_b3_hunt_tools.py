@@ -42,6 +42,15 @@ def test_a_pie_slice_of_six_percent_or_more_needs_its_label():
     assert charts.check_data_labels("pie", ["50%", "30%", "15%"], shares, None, 100.0, 100.0)["missing"] == []
 
 
+def test_thinned_combo_labels_below_half_are_a_difference():
+    columns = {f"c{i}": float(i) for i in range(1, 8)}
+    lines = {f"c{i}": float(100 + i) for i in range(1, 8)}
+    one = charts.check_data_labels("lineClusteredColumn", ["1"], columns, lines, 28.0, 28.0)
+    assert one["missing"] == ["only 1 of 14 data labels drawn, at least 7 expected"]
+    seven = charts.check_data_labels("lineClusteredColumn", [str(i) for i in range(1, 8)], columns, lines, 28.0, 28.0)
+    assert seven["missing"] == []
+
+
 def test_scatter_panel_points_are_counted_from_the_rows():
     rows = [{"p": "x", "d": "a", "u": "1", "v": "2"}, {"p": "x", "d": "a", "u": "3", "v": "4"},
             {"p": "x", "d": "b", "u": "1", "v": "1"}, {"p": "", "d": "a", "u": "1", "v": "1"},

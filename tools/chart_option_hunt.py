@@ -333,6 +333,9 @@ def check_data_labels(type_id: str, labels: list[str], py_map: dict[str, float],
         if 0 < len(labels) < n + len(py_map2):  # OI-434: the app leaves out a combo label that has no room
             plain(labels, [*py_map.values(), *py_map2.values()])
             out["thinned"] = f"{len(labels)} of {n + len(py_map2)} data labels drawn"
+            floor = math.ceil((n + len(py_map2)) / 2)  # from the data alone: thinning must leave at least half
+            if len(labels) < floor:
+                out["missing"].append(f"only {len(labels)} of {n + len(py_map2)} data labels drawn, at least {floor} expected")
         elif len(labels) != n + len(py_map2):
             out["not_compared"] = list(labels)  # column labels are drawn first, then line labels
         else:
