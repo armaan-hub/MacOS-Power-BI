@@ -10,6 +10,7 @@ from __future__ import annotations
 import atexit
 import os
 import sys
+import tempfile
 
 import pytest
 from PySide6 import QtCore  # noqa: F401  (imported first so PySide's own exit cleanup is registered before ours and runs after it)
@@ -18,6 +19,9 @@ from PySide6 import QtCore  # noqa: F401  (imported first so PySide's own exit c
 # whole test session (set at import so every worker of a parallel run has it too).  Tests that want the reaping pass
 # app_data_dir or remove the variable with monkeypatch.delenv.
 os.environ["ANALYTICS_STUDIO_NO_REAP"] = "1"
+# The user's saved settings (recent sources) are never written by a test, nor by an app a test starts.  This file is
+# for module and class fixtures; each test gets a store of its own from _own_settings_store.
+os.environ["ANALYTICS_STUDIO_SETTINGS_FILE"] = os.path.join(tempfile.mkdtemp(prefix="as-test-settings-"), "settings.ini")
 
 _status: dict[str, int | None] = {"code": None}
 
@@ -84,8 +88,13 @@ def _app_data_in_test_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(StudioController, "_effective_app_data_dir", effective_app_data_dir)
 
 
+@pytest.fixture(autouse=True)
+def _own_settings_store(tmp_path_factory, monkeypatch):
+    monkeypatch.setenv("ANALYTICS_STUDIO_SETTINGS_FILE", str(tmp_path_factory.mktemp("settings") / "settings.ini"))
+
+
 def pytest_configure(config) -> None:
-    """Name what a test leaves behind (LEAK_CHECK=record|strict; off by default). See tests/leak_check.py."""
+    """Name what a test leaves behind (LEAK_CHECK=strict|record|off; strict by default). See tests/leak_check.py."""
     from tests import leak_check
 
     if not config.pluginmanager.is_registered(leak_check):
