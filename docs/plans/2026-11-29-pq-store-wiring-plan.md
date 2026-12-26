@@ -1816,3 +1816,6 @@ OPEN 44 -> 43; new OI-427, OI-428, NEEDS OI-429. Task check: fast + sample (guar
 
 ## 13.334 UX19.A4 sweeps and journeys (2026-12-26, iteration 637)
 Task check: fast (222 passed). All sweeps run, timings not alone, OPEN 43 -> 48 (OI-430..434); compare in briefs/UX19_A4_compare.md.
+
+## 13.335 UX19.A5 chapter close of UX18 and UX19 (2026-12-26, iteration 638)
+Full gate PASSED (one run, 92 min); source 290 steps and frozen core-N 94/94 pass; .dmg built. OPEN 53: targets 15 (UX18) and 10 (UX19) both missed; Team-Planner is called back.
