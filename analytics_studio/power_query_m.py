@@ -1210,6 +1210,7 @@ def _canonical_m_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
             step.pop("keep_spaces", None)  # OI-331: M has no word for it (carry_keep_spaces)
         elif step["op"] == "add_custom_column":
             step["expression"] = _unwrap_text_from(step["expression"])
+            step.pop("command", None)  # OI-377: M has no word for it (carry_keep_spaces)
         elif step["op"] == "filter_rows_advanced" and len(step["clauses"]) == 1:
             clause = step["clauses"][0]
             simple_filter = {
@@ -1227,14 +1228,26 @@ def _canonical_m_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def carry_keep_spaces(old_steps: list[dict[str, Any]], new_steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Steps read back from M, with keep_spaces (OI-331) taken from the steps the text was written from.
+    """Steps read back from M, with the marks M has no word for taken from the steps the text was written from.
 
-    Both texts are ``Table.PromoteHeaders``, so the k-th promote step read keeps what the k-th one before it had."""
+    keep_spaces (OI-331): both texts are ``Table.PromoteHeaders``, so the k-th promote step read keeps what the k-th one
+    before it had. command (OI-377, the ribbon command of an added column): only a step with the same name, formula and
+    type keeps it; a changed step is read as a typed formula."""
     kept = iter([step.get("keep_spaces") for step in old_steps if step.get("op") == "promote_headers"])
-    return [
-        {**step, "keep_spaces": True} if step.get("op") == "promote_headers" and next(kept, None) else step
-        for step in new_steps
-    ]
+
+    def key(step: dict[str, Any]) -> tuple[Any, ...]:
+        return step.get("name"), _unwrap_text_from(step.get("expression", "")), step.get("output_type", "text")
+
+    commands = {key(step): step["command"] for step in old_steps
+                if step.get("op") == "add_custom_column" and step.get("command")}
+    result = []
+    for step in new_steps:
+        if step.get("op") == "promote_headers" and next(kept, None):
+            step = {**step, "keep_spaces": True}
+        elif step.get("op") == "add_custom_column" and key(step) in commands:
+            step = {**step, "command": commands[key(step)]}
+        result.append(step)
+    return result
 
 
 def _probe_canonical_m_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:

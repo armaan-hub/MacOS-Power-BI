@@ -8,8 +8,10 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from PySide6.QtWidgets import QApplication
 
 from analytics_studio.file_import import ImportCandidate
+from analytics_studio.power_query_m import PowerQueryMEditorDialog, m_script_matches_steps
 from analytics_studio.power_query_values import INF_CELL, NAN_CELL, NEG_INF_CELL
 from analytics_studio.transformations import apply_transformations, is_cell_error
 from tests.test_ux18_pq import _large_table_matches_the_small_one
@@ -79,3 +81,25 @@ def test_oi333_arcsine_and_arccosine_keep_every_row(name, add):
             assert math.isnan(float(got)), (x, got)
         else:  # the tolerance of the UX18.2 trigonometry test
             assert abs(float(got) - want) <= 16 * math.ulp(want), (x, got, want)
+
+
+# OI-377: the ribbon command mark survives Advanced Editor > Done (values: tests/pq_math1_answers.json, sin / ln computed)
+@pytest.mark.parametrize("key, call", [("number_sin", "Number.Sin([v])"), ("number_ln", "Number.Ln([v])")])
+def test_oi377_advanced_editor_keeps_the_ribbon_mark(key, call):
+    app = QApplication.instance() or QApplication([])
+    source = ImportCandidate("csv", ["v"], [{"v": "0.5"}, {"v": "2"}], {}, [])
+    steps = [{"op": "transform_column_types", "columns": [["v", "decimal_number"]]},
+             {"op": "add_custom_column", "name": "R", "expression": call, "command": key,
+              "output_type": "decimal_number"}]
+    dialog = PowerQueryMEditorDialog(source, steps, "q")
+    try:
+        parsed = dialog._parse_current()
+        assert parsed[1][-1].get("command") == key
+        want = apply_transformations(source, steps).rows
+        assert apply_transformations(source, parsed[1]).rows == want
+        assert m_script_matches_steps(dialog.editor.toPlainText(), "q", steps)
+        dialog.editor.setPlainText(dialog.editor.toPlainText().replace('"R"', '"Other"'))
+        assert "command" not in dialog._parse_current()[1][-1]  # only the very same step keeps the mark
+    finally:
+        dialog.deleteLater()
+        app.processEvents()
