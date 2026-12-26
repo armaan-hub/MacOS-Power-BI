@@ -27,8 +27,9 @@ QT_LEVELS = {"QtDebugMsg": "debug", "QtInfoMsg": "info", "QtWarningMsg": "warnin
              "QtFatalMsg": "critical"}
 
 
-# commands that only read the window: their time in the handler is the driver's own, not the app's
-DRIVER_READS = frozenset({"snapshot", "shot", "pq_state", "logs"})
+# commands that only read the window AND reply inside the handler: that time is the driver's own, not the app's
+# (`shot` and `pq_state` reply after an idle wait, so they are not timed)
+DRIVER_READS = frozenset({"snapshot", "logs"})
 
 
 class LogBuffer:
@@ -316,6 +317,8 @@ class DriveServer:
         cmd = request.get("cmd")
         token = object()
         started = time.monotonic()  # the server has the line: waiting for the window thread is over and not counted
+        sent = request.get("sent")  # the client's time.time(): how long the line waited for the window thread
+        waited = round(max(0.0, time.time() - sent), 3) if isinstance(sent, float) else None
         in_handler = [True]
         self._current = token
         finished = [False]
@@ -331,6 +334,8 @@ class DriveServer:
                                      "result": result, "error": error}
             if candidates:
                 reply["candidates"] = candidates
+            if waited is not None:
+                reply["wait_s"] = waited
             if cmd in DRIVER_READS and in_handler[0]:  # a command that acts or waits is the app's time (UX21.B3 OI-234)
                 reply["driver_s"] = round(time.monotonic() - started, 3)
             self._send(key, reply)

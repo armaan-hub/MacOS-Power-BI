@@ -133,23 +133,28 @@ def until(d, ctx, label: str, started: float, limit: float, probe) -> None:
     while True:
         d.wait("idle", timeout=max(30, limit * 2))
         seen = time.monotonic() - started  # the recorded wall seconds: measured before the read, as before
+        mark = len(getattr(d, "driver_log", ()))  # replies from here on belong to this probe
         try:
             wrong = probe()
         except DriverGap:
             raise
         except Exception as exc:  # the visual is not there yet, or shows nothing
             wrong = str(exc) if isinstance(exc, AssertionError) else f"{type(exc).__name__}: {exc}"
-        # judged on the wall time less the drive server's own reading time, which the server measures (OI-234)
-        after = time.monotonic() - started  # a window thread blocked during the read counts
-        driver = sum(spent for at, spent in getattr(d, "driver_log", ()) if at > started)
-        judged = after - driver
+        # judged on `seen` (the probe's own clicks, waits and parsing are not the app's), less the server's reading time
+        # of the EARLIER probes, plus the time the probe's reads waited for a blocked window thread (OI-234). The probe's
+        # first request counts too, read or not: nothing the probe did can have caused its wait.
+        after = time.monotonic() - started
+        log = getattr(d, "driver_log", [])
+        earlier = sum(spent or 0.0 for at, spent, _ in log[:mark] if at > started)
+        blocked = sum(wait for i, (_, spent, wait) in enumerate(log[mark:]) if i == 0 or spent is not None)
+        judged = seen - earlier + blocked
         if not wrong:
             record(ctx, label, seen)
             if after > limit >= judged:
-                print(f"{ctx.jid} driver slow: {label} wall {after:.1f} s, driver {driver:.1f} s, "
+                print(f"{ctx.jid} driver slow: {label} wall {after:.1f} s, driver {after - judged:.1f} s, "
                       f"app {judged:.1f} s, limit {limit:g} s", flush=True)
             ctx.check(judged <= limit, f"app defect: {label} took {judged:.1f} s, limit {limit:g} s "
-                                       f"(wall {after:.1f} s, driver {driver:.1f} s)")
+                                       f"(wall {after:.1f} s, driver {after - judged:.1f} s)")
             return
         sentence = refusal(d)
         if sentence:

@@ -149,7 +149,7 @@ class StudioDriver:
     # ------------------------------------------------------------ protocol
     def request(self, cmd: str, **args: Any) -> Any:
         session = self._load()
-        message = {"id": uuid.uuid4().int % 10**9, "cmd": cmd, **args}
+        message = {"id": uuid.uuid4().int % 10**9, "cmd": cmd, **args, "sent": time.time()}
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             sock.settimeout(max(REQUEST_TIMEOUT_S, float(args.get("timeout") or 0) + 30.0))  # a wait may outlast the normal cap
             try:
@@ -164,10 +164,10 @@ class StudioDriver:
                     raise DriveError("the app closed the connection without replying")
                 buffer += chunk
         reply = json.loads(buffer.split(b"\n", 1)[0].decode("utf-8"))
-        if reply.get("driver_s"):  # (when the reply arrived, the server's own reading time)
-            if not hasattr(self, "driver_log"):
-                self.driver_log = []
-            self.driver_log.append((time.monotonic(), float(reply["driver_s"])))
+        if not hasattr(self, "driver_log"):
+            self.driver_log = []
+        # (when the reply arrived, the server's own reading time or None for a non-read, the wait for the window thread)
+        self.driver_log.append((time.monotonic(), reply.get("driver_s"), float(reply.get("wait_s") or 0.0)))
         for entry in reply.get("new_logs", []):
             _append_journey(session, entry)
         if not reply.get("ok"):
