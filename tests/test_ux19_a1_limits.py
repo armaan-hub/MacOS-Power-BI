@@ -103,9 +103,11 @@ def test_the_gate_prints_peak_memory_and_the_slowest_files(tmp_path):
                                           "def pytest_sessionfinish(session):\n"
                                           "    _write_stats(os.environ['ANALYTICS_STUDIO_STATS'])\n", "utf-8")
     (tmp_path / "test_planted.py").write_text(body, "utf-8")
+    environment = {**os.environ, "PYTHONPATH": str(ROOT), "ANALYTICS_STUDIO_STATS": str(stats)}
+    environment.pop("PYTEST_XDIST_WORKER", None)  # or the child's main process takes itself for a worker
     subprocess.run([sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--rootdir", str(tmp_path), "-n", "2",
                     "-q", str(tmp_path / "test_planted.py")], cwd=tmp_path, check=True, capture_output=True, timeout=90,
-                   env={**os.environ, "PYTHONPATH": str(ROOT), "ANALYTICS_STUDIO_STATS": str(stats)})
+                   env=environment)
     memory, slowest = parity_check.pytest_stat_lines(stats)
     assert "gw0 " in memory and "gw1 " in memory and "test_planted.py 0" in slowest
 
