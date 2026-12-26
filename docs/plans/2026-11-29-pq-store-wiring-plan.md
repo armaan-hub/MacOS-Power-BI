@@ -1870,3 +1870,7 @@ Task check: fast + sample.
 
 ## 13.344b UX21.B2 date text (2026-12-26, iteration 648b)
 OI-448 fixed (df8dc732), OI-406 DECIDED-KEEP, OI-374 1.4999 closed by re-check (row open), OI-375 parked: needs controller.py (track A). Task check: fast.
+
+## 13.345b UX21.B3 test time and journey judging (2026-12-27, iteration 649b)
+OI-435 and OI-234 FIXED (test-tool fixes); OI-455 open; new OI-503 to OI-506.
+Task check: fast. Gate minutes are measured in UX21.A5.
