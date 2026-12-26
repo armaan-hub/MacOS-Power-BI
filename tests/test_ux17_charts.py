@@ -1,7 +1,8 @@
 """UX17.2: three chart rows in the real app (offscreen), fields dragged from the Fields pane.
 
 F-ch-1 map Size is the true sum (negatives included); F-ch-2 Small multiples panels keep a visible plot at the default card
-size; F-ch-3 a data label wider than its stacked segment is not drawn. Expected values are plain Python on the rows below.
+size; F-ch-3 / OI-396 a data label wider than its stacked
+segment is never drawn whole (shortened, else left out). Expected values are plain Python on the rows below.
 """
 
 from __future__ import annotations
@@ -132,5 +133,5 @@ def test_label_wider_than_its_segment_is_not_drawn(app, type_id: str) -> None:
         for row in ROWS:
             sums[row["Category"]] += float(row["Value1"])
         assert all(float(t.replace(",", "")) in [pytest.approx(v) for v in sums.values()] for t in labels), labels
-    else:
-        assert labels == [], f"labels wider than the column were drawn: {labels}"
+    else:  # OI-396: the whole sum is wider than the column, so it is shortened to millions (was: no label)
+        assert labels and all(t.endswith("M") for t in labels), labels

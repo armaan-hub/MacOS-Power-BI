@@ -1533,6 +1533,88 @@ Rectangle {
             return String(item.text)
         return valueLabel(number)
     }
+    // OI-396 / OI-391: a label wider than its place is shortened to the axis's display units, the most decimals that fit;
+    // "" = leave it out (also a formatted number, or a value the unit would write as zero). App's own look, Power BI not measured.
+    function fittingLabel(ctx, text, number, item, unit, maxWidth) {
+        if (ctx.measureText(text).width <= maxWidth)
+            return text
+        if (root.isFormattedItem(item) || unit.scale === 1)
+            return ""
+        for (let decimals = 2; decimals >= 0; --decimals) {
+            const scaled = (Number(number) / unit.scale).toFixed(decimals)
+            if (Number(scaled) === 0)
+                return ""
+            if (ctx.measureText(scaled + unit.suffix).width <= maxWidth)
+                return scaled + unit.suffix
+        }
+        return ""
+    }
+    // one series only (no Legend): the chart reads as a plain column chart, so a label may stand past the column's end
+    function isOneSeries(rows) {
+        let name = null  // no Legend: the one segment of every category carries the same name (empty, or the measure's)
+        return (rows || []).every(function(row) {
+            const segments = row.segments || []
+            if (!segments.length)
+                return true
+            if (segments.length > 1 || (name !== null && String(segments[0].label) !== name))
+                return false
+            name = String(segments[0].label)
+            return true
+        })
+    }
+    // a one-series label that does not fit inside its column is drawn past the end, side by side like a column chart's
+    function drawEndLabel(ctx, text, x, top, bottom, negative) {
+        ctx.fillStyle = root.dataLabelColor
+        ctx.textBaseline = negative ? "top" : "bottom"
+        root.drawValueLabel(ctx, text, x, negative ? bottom + 2 : Math.max(10, top - 2))
+    }
+    // OI-396: the label of one part of a stacked or 100 % column: inside when it fits (shortened if need be), past the end
+    // for a one-series chart, else left out. value is the share of a 100 % chart, else the number.
+    function stackColumnLabel(ctx, hundred, value, item, unit, x, y, w, h, step, oneSeries, canvasWidth) {
+        const cx = x + w / 2
+        const text = hundred ? "" : root.labelFor(value, item)
+        ctx.fillStyle = "#ffffff"
+        ctx.font = "10px sans-serif"
+        ctx.textAlign = "center"
+        ctx.textBaseline = "middle"
+        if (h >= 18) {
+            if (hundred) {  // SHARE1: none when wider than the column
+                if (root.shareLabelFits(ctx, value, w)) {
+                    ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, w - 3)), cx, y + h / 2, w - 3)
+                    return
+                }
+            } else {
+                const inside = root.fittingLabel(ctx, text, value, item, unit, w - (root.isFormattedItem(item) ? 3 : 0))
+                if (inside !== "" && root.wholeLabelFits(ctx, inside, cx, w, canvasWidth)) {
+                    ctx.fillText(root.noteLabel(inside), cx, y + h / 2)
+                    return
+                }
+            }
+        }
+        if (!oneSeries)
+            return
+        const end = hundred ? root.shareLabelFitting(ctx, value, step - 4) : root.fittingLabel(ctx, text, value, item, unit, step - 4)
+        if (end !== "")
+            root.drawEndLabel(ctx, end, cx, y, y + h, value < 0)
+    }
+    // the same for one part of a stacked or 100 % bar (inside only)
+    function stackBarLabel(ctx, hundred, value, item, unit, x, y, w, h, canvasWidth) {
+        if (w < 26)
+            return
+        const cx = x + w / 2
+        ctx.fillStyle = "#ffffff"
+        ctx.font = "10px sans-serif"
+        ctx.textAlign = "center"
+        ctx.textBaseline = "middle"
+        if (hundred) {  // SHARE1: the most decimals that fit the bar, none when wider than it
+            if (root.shareLabelFits(ctx, value, w))
+                ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, w - 4)), cx, y + h / 2, w - 4)
+            return
+        }
+        const shown = root.fittingLabel(ctx, root.labelFor(value, item), value, item, unit, w - (root.isFormattedItem(item) ? 4 : 0))
+        if (shown !== "" && root.wholeLabelFits(ctx, shown, cx, w, canvasWidth))
+            ctx.fillText(root.noteLabel(shown), cx, y + h / 2)
+    }
     // FMT2: records a value label as drawn; returns it so it can wrap the fillText argument.
     function noteLabel(text) {
         root.lastDrawnValueLabels.push(text)
@@ -2108,6 +2190,8 @@ Rectangle {
         const plotBottom = geom.padTop + geom.plotH
         const plotRight = geom.padLeft + geom.plotW
         root.lastDrawnPlainLabels = []  // CLICK2 fix: reset per paint
+        const oneSeries = !plain && !horizontal && root.isOneSeries(values)
+        const unit = root.chooseAxisUnit(lay.axis ? lay.axis.ticks : values.map(function(v) { return Number(v.value) || 0 }))
         root.drawStackLegend(ctx, width, values, horizontal ? 38 + root.axisTitleLeftPad : geom.padLeft)
         if (lay.axis)
             root.drawStackedAxis(ctx, geom, lay.axis, horizontal)  // UX3.3
@@ -2134,32 +2218,13 @@ Rectangle {
                     ctx.fillRect(rc.hl.x, rc.hl.y, rc.hl.w, rc.hl.h)
                 }
                 root.markPickedRect(ctx, (values[i] || {}).label, rc.x, rc.y, rc.w, rc.h)
-                if (root.showDataLabels && rc.series >= 0) {
-                    const text = hundred ? "" : root.labelFor(rc.raw, rc.item)  // SHARE1: a share text is chosen below, with the font set
-                    const cx = rc.x + rc.w / 2
-                    const cy = rc.y + rc.h / 2
-                    ctx.fillStyle = "#ffffff"
-                    ctx.font = "10px sans-serif"
-                    ctx.textAlign = "center"
-                    ctx.textBaseline = "middle"
-                    if (horizontal) {
-                        if (Math.abs(rc.w) >= 26) {
-                            if (hundred) {  // SHARE1: the most decimals that fit the bar, else squeezed as 875e91c
-                                const maxWidth = Math.abs(rc.w) - 4
-                                if (root.shareLabelFits(ctx, rc.value, Math.abs(rc.w)))  // SHARE1: none when wider than the bar
-                                    ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, rc.value, maxWidth)), cx, cy, maxWidth)
-                            } else if (root.wholeLabelFits(ctx, text, cx, Math.abs(rc.w) - (root.isFormattedItem(rc.item) ? 4 : 0), width)) {
-                                ctx.fillText(root.noteLabel(text), cx, cy)
-                            }
-                        }
-                    } else if (Math.abs(rc.h) >= 18) {
-                        if (hundred) {  // SHARE1: the most decimals that fit the column, else squeezed as 875e91c
-                            if (root.shareLabelFits(ctx, rc.value, Math.abs(rc.w)))  // SHARE1: none when wider than the column
-                                ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, rc.value, rc.w - 3)), cx, cy, rc.w - 3)
-                        } else if (root.wholeLabelFits(ctx, text, cx, rc.w - (root.isFormattedItem(rc.item) ? 3 : 0), width)) {
-                            ctx.fillText(root.noteLabel(text), cx, cy)
-                        }
-                    }
+                if (root.showDataLabels && !plain && (rc.series >= 0 || oneSeries)) {
+                    if (horizontal)
+                        root.stackBarLabel(ctx, hundred, hundred ? rc.value : rc.raw, rc.item, unit,
+                            rc.x, rc.y, Math.abs(rc.w), rc.h, width)
+                    else
+                        root.stackColumnLabel(ctx, hundred, hundred ? rc.value : rc.raw, rc.item, unit,
+                            rc.x, rc.y, rc.w, Math.abs(rc.h), lay.step, oneSeries, width)
                 }
             }
             if (horizontal && i % labelStride === 0) {
@@ -3688,6 +3753,7 @@ Rectangle {
                     }
                     const ribbonAxis = root.stackedAxis(tallest, 0, false)
                     const ribbonScale = ribbonAxis.max > 0 ? ribbonAxis.max : 1
+                    const ribbonUnit = root.chooseAxisUnit(ribbonAxis.ticks)
                     root.drawStackedAxis(ctx, { padLeft: padLeft, padTop: padTop, plotW: plotW, plotH: plotH }, ribbonAxis, false)
                     for (let j = 0; j < segmentLabels.length; ++j) {
                         topBySegment.push([])
@@ -3778,11 +3844,20 @@ Rectangle {
                             ctx.textBaseline = "middle"
                             for (let i = 0; i < labelBySegment[j].length; ++i) {
                                 const labelPoint = labelBySegment[j][i]
-                                if (!labelPoint || labelPoint.height < 18)
+                                if (!labelPoint)
                                     continue
                                 const labelText = root.labelFor(labelPoint.value, labelPoint.item)
-                                if (root.wholeLabelFits(ctx, labelText, labelPoint.x, columnW, width))
-                                    root.drawValueLabel(ctx, labelText, labelPoint.x, labelPoint.y)
+                                const shown = root.fittingLabel(ctx, labelText, labelPoint.value, labelPoint.item, ribbonUnit, columnW)
+                                ctx.fillStyle = "#ffffff"
+                                ctx.textBaseline = "middle"
+                                if (labelPoint.height >= 18 && shown !== "" && root.wholeLabelFits(ctx, shown, labelPoint.x, columnW, width)) {
+                                    root.drawValueLabel(ctx, shown, labelPoint.x, labelPoint.y)
+                                } else if (root.isOneSeries(values)) {
+                                    const end = root.fittingLabel(ctx, labelText, labelPoint.value, labelPoint.item, ribbonUnit, step - 4)
+                                    if (end !== "")
+                                        root.drawEndLabel(ctx, end, labelPoint.x, labelPoint.y - labelPoint.height / 2,
+                                            labelPoint.y + labelPoint.height / 2, labelPoint.value < 0)
+                                }
                             }
                         }
                     }
@@ -3997,6 +4072,8 @@ Rectangle {
                     const stackAxis = root.stackedAxisType()
                             ? root.stackedAxis(root.stackedExtent(values).top, 0, hundredPercent) : null
                     const scaleValue = stackAxis ? stackAxis.max : (hundredPercent ? 100 : maxValue)
+                    const stackUnit = root.chooseAxisUnit(stackAxis ? stackAxis.ticks : scaleValue)
+                    const stackOneSeries = root.stackedAxisType() && root.isOneSeries(values)
                     // AXIS2: the legend stays at the base 38 when the side labels widen the plot
                     root.drawStackLegend(ctx, width, values, horizontal ? 38 + root.axisTitleLeftPad : padLeft)
                     if (stackAxis)
@@ -4037,18 +4114,9 @@ Rectangle {
                                 }
                                 if (barW > 0)
                                     root.markPickedRect(ctx, values[i].label, padLeft + start, y, barW, barH)
-                                if (root.showDataLabels && barW >= 26) {
-                                    ctx.fillStyle = "#ffffff"
-                                    ctx.textAlign = "center"
-                                    const segmentText = hundredPercent ? "" : root.labelFor(value, segments[j])  // SHARE1: a share is chosen below
-                                    const segmentX = padLeft + start + barW / 2
-                                    if (hundredPercent) {  // SHARE1: the most decimals that fit the segment, else squeezed as 875e91c
-                                        if (root.shareLabelFits(ctx, value, barW))  // SHARE1: none when wider than the segment
-                                            ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, barW - 4)), segmentX, y + barH / 2, barW - 4)
-                                    } else if (root.wholeLabelFits(ctx, segmentText, segmentX, barW - (root.isFormattedItem(segments[j]) ? 4 : 0), width)) {
-                                        // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
-                                        ctx.fillText(root.noteLabel(segmentText), segmentX, y + barH / 2)
-                                    }
+                                if (root.showDataLabels) {
+                                    root.stackBarLabel(ctx, hundredPercent, value, segments[j], stackUnit,
+                                        padLeft + start, y, barW, barH, width)
                                     ctx.textAlign = "right"
                                 }
                                 cumulative += hundredPercent ? value : rawValue
@@ -4095,20 +4163,9 @@ Rectangle {
                                 }
                                 if (segmentHeight > 0)
                                     root.markPickedRect(ctx, values[i].label, x, y, barW, segmentHeight)
-                                if (root.showDataLabels && segmentHeight >= 18) {
-                                    ctx.fillStyle = "#ffffff"
-                                    ctx.font = "10px sans-serif"
-                                    ctx.textAlign = "center"
-                                    ctx.textBaseline = "middle"
-                                    const segmentText = hundredPercent ? "" : root.labelFor(value, segments[j])  // SHARE1: a share is chosen below
-                                    if (hundredPercent) {  // SHARE1: the most decimals that fit the segment, else squeezed as 875e91c
-                                        if (root.shareLabelFits(ctx, value, barW))  // SHARE1: none when wider than the segment
-                                            ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, barW - 3)), x + barW / 2, y + segmentHeight / 2, barW - 3)
-                                    } else if (root.wholeLabelFits(ctx, segmentText, x + barW / 2, barW - (root.isFormattedItem(segments[j]) ? 3 : 0), width)) {
-                                        // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
-                                        ctx.fillText(root.noteLabel(segmentText), x + barW / 2, y + segmentHeight / 2)
-                                    }
-                                }
+                                if (root.showDataLabels && segmentHeight > 0)
+                                    root.stackColumnLabel(ctx, hundredPercent, value, segments[j], stackUnit,
+                                        x, y, barW, segmentHeight, step, stackOneSeries, width)
                                 cumulative += hundredPercent ? value : rawValue
                             }
                             if (showLabel[i]) {

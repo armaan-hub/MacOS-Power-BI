@@ -1,0 +1,104 @@
+"""UX19.B3: chart and pane rows left open, in the real app (offscreen), dark and light. Expected values are plain Python on
+the synthetic rows below. Data labels on stacked charts: app's own look, Power BI not measured."""
+
+from __future__ import annotations
+
+import csv
+import os
+import sys
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+ROOT = Path(__file__).resolve().parents[1]
+for extra in (ROOT, ROOT / "tools", ROOT / "tests"):
+    if str(extra) not in sys.path:
+        sys.path.insert(0, str(extra))
+
+import chart_option_hunt as hunt  # noqa: E402
+
+CATEGORIES = ["Accessories", "Bikes", "Clothing", "Components", "Parts", "Services", ""]
+ROWS = [{"Category": CATEGORIES[n % 7], "SubCategory": f"Sub-{n % 14:02d}", "Region": ("North", "South", "West")[n % 3],
+         "Value1": f"{(n % 7) * 900 + 5000 + n}.25"} for n in range(70)]
+SHOTS = Path(os.environ.get("UX19B3_SHOTS") or tempfile.mkdtemp(prefix="ux19b3_"))
+
+
+def _sums() -> dict[str, float]:
+    out: dict[str, float] = defaultdict(float)
+    for row in ROWS:
+        out[row["Category"]] += float(row["Value1"])
+    return out
+
+
+@pytest.fixture(scope="module", params=["light", "dark"])
+def app(request, tmp_path_factory):
+    data = tmp_path_factory.mktemp(f"ux19b3_{request.param}")
+    with (data / "charts.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(ROWS[0]))
+        writer.writeheader()
+        writer.writerows(ROWS)
+    out = SHOTS / request.param
+    out.mkdir(parents=True, exist_ok=True)
+    session = hunt.ChartHunt(data, out, request.param, shots_only=True)
+    session.start_session("charts.csv")
+    yield session, out
+    session.stop_session()
+    session.close_refs()
+
+
+def _nodes(session):
+    return list(hunt.walk_tree(session.driver.snapshot(json=True)["tree"]))
+
+
+def _readout(session) -> dict:
+    return next(n["chart_readout"] for n in _nodes(session) if n.get("chart_readout"))
+
+
+def _visual(session, type_id: str, *wells: tuple[str, str]) -> None:
+    session.new_clean_page([])
+    d = session.driver
+    d.click("name=visualTab_build")
+    d.wait("idle")
+    d.click(f"name=visualTypeButton_{type_id}")
+    d.wait("idle")
+    for field, well in wells:
+        d.drag(f"name=reportFieldName_{field}", f"name=visualFieldDrop_{well}")
+        d.wait("idle")
+
+
+def _labels_on(session) -> None:
+    d = session.driver
+    d.click("name=visualTab_format")
+    d.wait("idle")
+    if "visualPropertyToggle_show_data_labels" not in d.snapshot()["text"]:
+        d.click("name=formatSubTab_Visual")
+        d.wait("idle")
+    if "visualPropertyToggle_show_data_labels checked" not in d.snapshot()["text"]:
+        d.click("name=visualPropertyToggle_show_data_labels")
+        d.wait("idle")
+
+
+BASIC = (("Category", "X_axis"), ("Value1", "Y_axis"))
+
+
+@pytest.mark.parametrize("type_id", ["stackedColumn", "column100", "ribbon"])
+def test_stacked_labels_are_drawn_shortened(app, type_id: str) -> None:
+    """OI-396 / OI-391: at the default card size the labels are drawn, shortened to the axis units when needed."""
+    session, out = app
+    _visual(session, type_id, *BASIC)
+    _labels_on(session)
+    session.driver.shot(out / f"oi396_{type_id}.png")
+    labels = _readout(session).get("value_labels") or []
+    assert labels, "no label at all"
+    if type_id == "column100":
+        assert all(t == "100%" or t.startswith("100.") for t in labels), labels
+        return
+    sums = _sums().values()
+    for text in labels:
+        assert text.endswith("K"), labels  # the axis is in thousands
+        decimals = len(text[:-1].partition(".")[2])
+        assert any(abs(float(text[:-1]) * 1000 - s) <= 500 / 10 ** decimals + 1e-6 for s in sums), (text, sorted(sums))

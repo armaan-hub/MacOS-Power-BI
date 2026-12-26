@@ -188,15 +188,15 @@ def test_power_query_edit_settings_then_insert_step(pq_app) -> None:
 
 H1, H2, H4 = "H1 negative values (Value2)", "H2 blank categories and blank values", "H4 500 categories"
 # (id, type, option or shape, the tool's status, a part of its reason) -- every cell of a row FIXED in UX17 and one per option
-# group. Three statuses are not PASS by design, and each such case still fails on FINDING or CRASH of anything else:
-#   OI-341: the labels of this data are wider than their columns, so the fix draws none ("0 value_labels");
+# group. Two statuses are not PASS by design, and each such case still fails on FINDING or CRASH of anything else:
+#   OI-341 / OI-396: labels wider than their columns are shortened, so O033 and O123 pass;
 #   OI-346: the tool cannot read the percent labels of a pie or donut; the legend check below is what the case is for;
 #   OI-343: the Data labels / Legend switches that changed nothing are gone ("NOT-OFFERED").
 CHART_CASES = [
     ("O007", "bar", "small multiples", "PASS", ""),                        # OI-340
     ("O157", "scatter", "small multiples", "FINDING", "0 values drawn"),   # OI-340, see _check_panels
-    ("O033", "stackedColumn", "data labels", "NO VALUE SHOWN", "0 value_labels"),
-    ("O123", "ribbon", "data labels", "NO VALUE SHOWN", "0 value_labels"),
+    ("O033", "stackedColumn", "data labels", "PASS", "compared 7 data labels"),  # OI-396 (was NO VALUE SHOWN)
+    ("O123", "ribbon", "data labels", "PASS", "compared 7 data labels"),         # OI-396 (was NO VALUE SHOWN)
     ("O163", "pie", "data labels", "NO VALUE SHOWN", ""),
     ("O173", "donut", "data labels", "NO VALUE SHOWN", ""),
     ("S081", "pie", H1, "PASS", ""),                                       # OI-346
