@@ -1961,7 +1961,7 @@ def _chart_category_text(value: Any) -> str:
 
 
 # OI-423: a blank cell of these column types is no value, so a chart names it (Blank); empty text stays empty (BLANK1)
-_BLANK_CELL_TYPES = frozenset({"date", "datetime", "time", "whole_number", "decimal_number"})
+_BLANK_CELL_TYPES = frozenset({"date", "whole_number", "decimal_number"})
 
 
 def _shape_join_key(value: Any) -> str:

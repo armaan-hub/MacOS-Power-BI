@@ -278,7 +278,7 @@ def test_a_number_on_the_x_axis_draws_as_in_memory_and_leaves_no_blank_bar(tmp_p
     assert memory, "the in-memory path drew nothing"
     assert memory == store, (both[2].statusMessage, both[2].visualErrorMessage("v"), memory, store)
     assert sorted((p["label"], p["value"]) for p in store) == sorted(
-        (str(float(k)).rstrip("0").rstrip(".") if "." in k else k, v) for k, v in want.items())
+        (str(float(k)).rstrip("0").rstrip(".") if "." in k else k or "(Blank)", v) for k, v in want.items())  # OI-423
 
 
 # ---- OI-221 rest: a Duration column with many different fractional-second cells ------------------------------------
