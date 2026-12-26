@@ -29,7 +29,6 @@ from analytics_studio.store.pq_plan import (  # noqa: F401
     convert_null_sql,
     convert_safe_sql,
     date_cell_ok_sql,
-    source_text_from,
     quote_identifier,
 )
 
@@ -480,7 +479,6 @@ def convert_facts_query(table_name: str, column: str, target: str) -> ConvertFac
         raise ValueError(f"The convert facts are for {', '.join(CONVERT_PLANNED_TYPES)}, not {target!r}.")
     q_table = quote_identifier(table_name)
     q_col = quote_identifier(column)
-    q_from = source_text_from(target, q_table, q_col)  # OI-403
     # Slice F2-2: a null cell (blank, space-only, or null text; see convert_null_sql) is empty, not an error cell, and
     # the plan writes a real SQL NULL for it.
     null_cell = convert_null_sql(target, q_col)
@@ -491,9 +489,9 @@ def convert_facts_query(table_name: str, column: str, target: str) -> ConvertFac
         f"SELECT count(*) FILTER (WHERE {non_empty}), "
         f"count(*) FILTER (WHERE {q_col} IS NULL OR {null_cell}), "
         f"count(*) FILTER (WHERE {non_empty} AND {safe}), "
-        f"count(*) FILTER (WHERE starts_with({q_col}, {prefix})) FROM {q_from}"
+        f"count(*) FILTER (WHERE starts_with({q_col}, {prefix})) FROM {q_table}"
     )
     # DISTINCT cells, compared as plain bytes whatever the connection's collation. No order is promised.
-    odd_sql = f'SELECT DISTINCT {q_col} COLLATE "BINARY" FROM {q_from} WHERE {non_empty} AND NOT {safe}'
+    odd_sql = f'SELECT DISTINCT {q_col} COLLATE "BINARY" FROM {q_table} WHERE {non_empty} AND NOT {safe}'
     return ConvertFactsQuery(table=table_name, column=column, target=target, counts_sql=counts_sql, odd_sql=odd_sql)
 
