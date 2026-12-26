@@ -5,13 +5,14 @@ import pytest
 from PySide6.QtCore import QMetaObject, QUrl, Qt, Q_ARG, Q_RETURN_ARG
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtWidgets import QApplication
 
 
 @pytest.fixture(scope="module")
 def qapp():
     app = QGuiApplication.instance()
     if app is None:
-        app = QGuiApplication([])
+        app = QApplication([])
     return app
 
 

@@ -8,6 +8,7 @@ from PySide6.QtCore import QByteArray, QMetaObject, QObject, QUrl, Qt, Q_ARG, Q_
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem, QQuickView
+from PySide6.QtWidgets import QApplication
 
 QML_FILE = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "ChartCard.qml"
 
@@ -34,7 +35,7 @@ QtObject {
 def qapp():
     app = QGuiApplication.instance()
     if app is None:
-        app = QGuiApplication([])
+        app = QApplication([])
     return app
 
 

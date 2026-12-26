@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtGui import QFont, QFontDatabase, QFontInfo, QFontMetricsF, QGuiApplication
+from PySide6.QtWidgets import QApplication
 
 import analytics_studio.fonts as fonts_module
 from analytics_studio.fonts import install_bundled_fonts, prepare_fontconfig
@@ -24,7 +25,7 @@ def test_bundled_font_files_and_license_exist() -> None:
 
 
 def test_chart_sans_serif_label_width_matches_macos() -> None:
-    app = QGuiApplication.instance() or QGuiApplication(["bundled fonts test"])
+    app = QGuiApplication.instance() or QApplication(["bundled fonts test"])
     assert app is not None
     if not sys.platform.startswith("linux"):
         # Non-Linux platforms must stay untouched.
@@ -53,7 +54,7 @@ def test_install_bundled_fonts_is_noop_off_linux(
     monkeypatch: pytest.MonkeyPatch,
     platform: str,
 ) -> None:
-    app = QGuiApplication.instance() or QGuiApplication(["bundled fonts test"])
+    app = QGuiApplication.instance() or QApplication(["bundled fonts test"])
     assert app is not None
 
     registered: list[str] = []
