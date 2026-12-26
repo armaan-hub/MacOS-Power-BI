@@ -63,7 +63,7 @@ def test_no_fixture_holds_an_absolute_path_the_app_would_open():
 
 def test_the_path_check_sees_a_planted_fixture(tmp_path):
     (tmp_path / "new.npa").write_text(json.dumps({"data_sources": [{"path": "/private/tmp/gone/a.csv"}]}), "utf-8")
-    (tmp_path / "query.npa").write_text(json.dumps({"m": 'File.Contents("/Users/x/a.csv")'}), "utf-8")
+    (tmp_path / "query.npa").write_text(json.dumps({"m": 'File.Contents("/Volumes/x/a.csv")'}), "utf-8")
     (tmp_path / "clean.npa").write_text(json.dumps({"data_sources": [{"path": "a.csv"}]}), "utf-8")
     assert _fixtures_with_absolute_paths(tmp_path) == {"new.npa", "query.npa"}
 
@@ -202,9 +202,14 @@ def test_a_file_whose_class_shares_one_window_is_quiet(tmp_path):
     assert lines == []
 
 
-@pytest.mark.parametrize("mode", ["off", ""])
-def test_off_is_the_default_and_looks_at_nothing(tmp_path, mode):
-    run, lines = _child(tmp_path, mode, {"test_a_planted.py": PLANTED})
+def test_strict_is_the_default(tmp_path):
+    run, _ = _child(tmp_path, "", {"test_a_planted.py": PLANTED})
+    assert run.returncode == 1, run.stdout[-3000:]
+    assert "planted window" in run.stdout
+
+
+def test_off_looks_at_nothing(tmp_path):
+    run, lines = _child(tmp_path, "off", {"test_a_planted.py": PLANTED})
     assert run.returncode == 0, run.stdout[-3000:]
     assert lines == []
 
@@ -219,3 +224,33 @@ def test_the_look_after_each_test_does_not_scan_every_object(monkeypatch):
     monkeypatch.setattr(leak_check.gc, "get_objects", lambda: scans.append(1) or [])
     leak_check._Watch().note(SimpleNamespace(nodeid="test_x.py::test_y"))
     assert app is not None and scans == []
+
+
+# ---- the known list, and the store the tests write ----
+
+def test_every_known_leak_has_a_reason_and_still_leaks(tmp_path):
+    from tests.leak_check import known_leaks
+
+    for number, (file, kind) in enumerate(known_leaks()):
+        report = tmp_path / f"{number}.jsonl"
+        env = dict(os.environ, LEAK_CHECK="record", LEAK_REPORT=str(report))
+        env.pop("PYTEST_XDIST_WORKER", None)
+        subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", file],
+                       cwd=ROOT, env=env, capture_output=True, text=True, timeout=600)
+        lines = report.read_text("utf-8").splitlines() if report.exists() else []
+        assert kind in {json.loads(line)["kind"] for line in lines}, f"{file} no longer leaks a {kind}: remove it"
+
+
+def test_a_known_line_without_a_reason_is_refused(tmp_path):
+    from tests.leak_check import known_leaks
+
+    (tmp_path / "known.txt").write_text("# comment\ntests/test_a.py | window |\n", "utf-8")
+    with pytest.raises(ValueError):
+        known_leaks(tmp_path / "known.txt")
+
+
+def test_a_test_writes_a_settings_store_of_its_own():
+    from analytics_studio.recent_sources import RecentSourcesStore
+
+    path = RecentSourcesStore()._settings.fileName()
+    assert path == os.environ["ANALYTICS_STUDIO_SETTINGS_FILE"] and path.endswith("settings.ini")

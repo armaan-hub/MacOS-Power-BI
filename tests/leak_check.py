@@ -1,6 +1,7 @@
 """A pytest plugin that names what a test leaves behind (UX18.4).
 
-LEAK_CHECK=off (default) | record | strict.
+LEAK_CHECK=strict (default) | record | off.
+tests/leak_known.txt names what strict mode lets pass.
 
 After every test: override cursor, active popup, mouse / keyboard grab, application font, os.environ, working folder.
 When the worker leaves a test file (after the file's own fixtures): visible top-level widgets and QML windows, running
@@ -25,6 +26,7 @@ import json
 import os
 import tempfile
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -35,10 +37,25 @@ _EVENT_ROUNDS = 3
 
 
 def _mode() -> str:
-    value = os.environ.get("LEAK_CHECK", "") or "off"
+    value = os.environ.get("LEAK_CHECK", "") or "strict"
     if value not in ("off", "record", "strict"):
         raise pytest.UsageError(f"LEAK_CHECK must be off, record or strict, not {value!r}")
     return value
+
+
+KNOWN = Path(__file__).with_name("leak_known.txt")
+
+
+def known_leaks(path: Path = KNOWN) -> dict[tuple[str, str], str]:
+    """{(test file, kind): reason}; one "file | kind | reason" per line, # starts a comment line."""
+    known = {}
+    for line in path.read_text("utf-8").splitlines():
+        if line.strip() and not line.startswith("#"):
+            file, kind, reason = (part.strip() for part in line.split("|", 2))
+            if not reason:
+                raise ValueError(f"no reason for {file} {kind} in {path.name}")
+            known[file, kind] = reason
+    return known
 
 
 def _apps():
@@ -305,7 +322,9 @@ def _report(item, leaks: list) -> list[str]:
             os.write(handle, ("\n".join(lines) + "\n").encode("utf-8"))
         finally:
             os.close(handle)
-    return [f"{kind} left behind: {name} (first seen in {test})" for kind, name, made_by, test in leaks if made_by != _SHARED]
+    known = known_leaks()
+    return [f"{kind} left behind: {name} (first seen in {test})" for kind, name, made_by, test in leaks
+            if made_by != _SHARED and (test.split("::")[0], kind) not in known]
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
