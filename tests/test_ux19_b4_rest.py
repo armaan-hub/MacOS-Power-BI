@@ -140,3 +140,35 @@ def test_oi406_a_time_value_names_its_header(tmp_path):
     loaded = F.parse_file(path, options=_new_import_options(path), import_rules=2)
     assert apply_transformations(loaded, steps).headers == ["1", "8:30 AM"]
     assert apply_transformations(F.parse_file(path, import_rules=2), steps).headers == ["1", "08:30:00"]  # saved source
+
+
+# OI-408, keys UX19_B2 oi336_logical, oi099_col and c0607 (ctl3).
+def _m_column(script):
+    from analytics_studio.transformations import apply_transformations
+
+    source = F.ImportCandidate("csv", ["a"], [{"a": "x"}], {}, [])
+    step = {"op": "m_script", "script": script, "source_binding": "q"}
+    return [row["a"] for row in apply_transformations(source, [step]).rows]
+
+
+def test_oi408_text_to_logical_without_a_culture():
+    from analytics_studio.power_query_values import is_cell_error
+
+    out = _m_column('let\n    q = #table({"a"}, {{"x"}}),\n    N = #table({"a"}, {{"no"}, {"yes"}, {"0"}, {"No"}, {"false"}}),\n'
+                    '    T = Table.TransformColumnTypes(N, {{"a", type logical}})\nin\n    T')
+    assert [is_cell_error(value) for value in out[:4]] == [True] * 4
+    assert out[4] is False or str(out[4]).casefold() == "false"
+
+
+def test_oi408_json_document_as_a_column_transform():
+    from analytics_studio.power_query_values import is_cell_error
+
+    out = _m_column('let\n    q = #table({"a"}, {{"x"}}),\n    N = #table(type table [a = text], {{"1"}, {"not json"}, {null}}),\n'
+                    '    T = Table.TransformColumns(N, {{"a", Json.Document}})\nin\n    T')
+    assert str(out[0]) == "1" and is_cell_error(out[1]) and out[2] is None
+
+
+def test_oi408_number_to_logical_with_a_culture():
+    out = _m_column('let\n    q = #table({"a"}, {{"x"}}),\n    N = #table({"a"}, {{2}}),\n'
+                    '    T = Table.TransformColumnTypes(N, {{"a", type logical}}, "en-US")\nin\n    T')
+    assert [str(value).casefold() for value in out] == ["true"]

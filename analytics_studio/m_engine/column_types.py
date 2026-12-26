@@ -402,7 +402,7 @@ def _text_to_logical(s: str, padded: bool) -> V.MValue:
         if padded:
             raise _unsupported("padded text as a logical")
         return _logical_from_text(V.Text(s))
-    if _family(s) == "OTHER":
+    if _family(s) == "OTHER" and not (s.isascii() and s.isalpha()):  # OI-408: a word like "no" is Power BI's error
         raise _unsupported("text as a logical")
     raise V.MError("Expression.Error", NOT_LOGICAL_TEXT)  # measured for numbers, dates, times and words
 
@@ -631,7 +631,10 @@ def convert_cell(value: V.MValue, type_name: str, culture: Optional[str] = None)
         raise _unsupported("non-text value as DateTimeZone")  # FIX3d: only text is measured for this target
     if culture == "en-US" and isinstance(value, V.Number) and base == "text":
         culture = None  # measured (c3_111): number to text under en-US is the no-culture conversion
-    if culture is not None and (culture not in ("en-US", "de-DE", "en-GB") or not _culture_free(value, base)):
+    number_to_logical = base == "logical" and culture == "en-US" and isinstance(value, V.Number)  # OI-408 (ctl3)
+    if culture is not None and not number_to_logical and (
+        culture not in ("en-US", "de-DE", "en-GB") or not _culture_free(value, base)
+    ):
         raise _unsupported("culture argument")  # measured only for the pairs in _culture_free
     if isinstance(value, V.Number):
         return _number_source(value, base, type_name)

@@ -496,6 +496,8 @@ def _function_spec(fn: V.Function) -> str:
     if fn.origin is not None:
         return _type_spec(fn.return_type) if fn.return_type is not None else "any"
     name = _library_name(fn)
+    if name == "Json.Document":
+        return "any"  # OI-408 (oi099_col): TransformColumns with it and no type gives an Any.Type column
     if name in RETURN_TYPES:
         return _col(*RETURN_TYPES[name])
     if fn.return_type is not None and fn.return_type.name == "list":
