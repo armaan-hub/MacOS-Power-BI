@@ -1344,6 +1344,9 @@ def _dax_text(text: str) -> str:
     return '"' + text.replace('"', '""') + '"'
 
 
+_WHOLE_TOP = Decimal(2**63)
+
+
 def _selects_blank_cells(symbol: str, numbers: Sequence[Decimal]) -> bool:
     """True when a blank cell (0 on a large table) passes `cell <symbol> number` for any of the numbers."""
     compare = {"=": lambda a, b: a == b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b,
@@ -1405,6 +1408,10 @@ def _clause_predicates(
             return _filter_refusal(
                 column, label, "it would also select blank cells, which a large table counts as 0"
             )
+        # OI-426: a value beyond a whole-number cell, or with more than 18 decimal places, is never written out as a DAX
+        # literal (str(int(1e1000000)) ran 29 s, then raised): the row condition compares it by its digits and exponent
+        if any(n != 0 and (n.copy_abs() >= _WHOLE_TOP or n.as_tuple().exponent < -18) for n in numbers):
+            return _filter_refusal(column, label, "a chosen value is too large or too small for a whole number")
         literals = [format(n, "f") if n != n.to_integral_value() else str(int(n)) for n in numbers]
         return [" || ".join(f"{col} = {text}" for text in literals) if symbol == "=" else f"{col} {symbol} {literals[0]}"]
     return _filter_refusal(column, label, f"a {_plain(column_type)} column cannot be filtered yet")
