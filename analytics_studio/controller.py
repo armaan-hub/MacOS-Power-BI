@@ -4673,8 +4673,7 @@ class StudioController(QObject):
         self, table_id: str, column: str, *, search: str = "", cut: tuple[Any, Callable[[list[str]], list[str]]] | None = None
     ) -> list[str] | None:
         """The values of one column of the store table for a slicer or filter list, or None after a refusal (status set).
-        `cut` (key, function): the short list of the Page filters pane (OI-360), sorted and cut in SQL where SQL orders as
-        Python does; else up to 200,000 values are read and the function picks the short list."""
+        `cut` (key, function): every value is read however many (OI-360) and only the short list the function picks is kept."""
         route = self._dax_route()
         table = self._store_table()
         if table_id in self._small_table_ids():
@@ -4693,17 +4692,12 @@ class StudioController(QObject):
                 return None
             return list(found)
         try:
-            values = None if not cut else route.route_first_values(
-                self._project, str(table.get("name", "")), column, project_store=self._project_store,
-                needle=cut[0][0], cap=cut[0][1], candidates=self._loaded_candidates,
+            budget = route.BACKGROUND_BUDGET_S if cut else route.GUI_LIST_BUDGET_S
+            values = route.route_distinct_values(
+                self._project, str(table.get("name", "")), column, project_store=self._project_store, search=search,
+                budget_s=budget, limit=sys.maxsize if cut else route.DISTINCT_LIMIT,
+                deadline=route.refresh_deadline(budget), candidates=self._loaded_candidates,
             )
-            if values is None:
-                values = route.route_distinct_values(
-                    self._project, str(table.get("name", "")), column, project_store=self._project_store, search=search,
-                    budget_s=route.GUI_LIST_BUDGET_S,
-                    limit=route.LIST_READ_LIMIT if cut else route.DISTINCT_LIMIT,
-                    deadline=route.refresh_deadline(route.GUI_LIST_BUDGET_S), candidates=self._loaded_candidates,
-                )
         except Exception as exc:
             self._notice_silent_message(f"The values could not be listed ({type(exc).__name__}).")
             return None

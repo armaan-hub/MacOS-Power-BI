@@ -181,35 +181,6 @@ def test_a_refused_export_probe_writes_no_file(tmp_path, tmp_path_factory, monke
     assert not path.exists()
 
 
-def test_the_page_filter_list_sorted_in_sql_is_the_list_of_python(tmp_path_factory, monkeypatch):
-    from analytics_studio.store import dax_route
-
-    words = ["abc", "ABC ", "Abd", "_x", "Zed", "éa", "Éz", "ab", "أب", "", "10", "9"]
-    rows = [[f"R{i % 3}", words[i % 12] if i % 7 else f"n{i:05d}", str(i % 1500), "1"] for i in range(9000)]
-    both = pair(tmp_path_factory, ["Region", "E", "Amount", "Qty"], rows)
-    memory, store = both[1], both[2]
-    monkeypatch.setattr(dax_route, "route_distinct_values", lambda *a, **k: pytest.fail("the whole list was read"))
-    for column in ("E", "Amount"):
-        for search in ("", "AB", "é", "empty", "1"):
-            read = lambda c: c.searchPageFilterValues(c._active_model_table_id(), column, search)  # noqa: E731
-            assert read(store) == read(memory), (column, search, store.statusMessage)
-
-
-def test_sql_lower_is_casefold_for_every_character_sorted_in_sql():
-    import re
-
-    import duckdb
-
-    from analytics_studio.store import dax_route
-
-    listed = dax_route._LOWER_IS_CASEFOLD.replace("\\x{", "\\u{")
-    ranges = re.findall(r"\\(?:x|u\{)([0-9A-F]+)\}?-\\(?:x|u\{)([0-9A-F]+)\}?", listed)
-    chars = [chr(n) for low, high in ranges for n in range(int(low, 16), int(high, 16) + 1)]
-    assert len(chars) > 400
-    low = duckdb.connect().execute("SELECT list_transform(?, x -> lower(x))", [chars]).fetchone()[0]
-    assert low == [c.casefold() for c in chars]
-
-
 # ---- OI-216: the load says where its seconds go (tools/large_timing.py prints them) --------------------------------
 def test_a_large_load_writes_the_seconds_of_every_step(tmp_path, tmp_path_factory, monkeypatch):
     import json
