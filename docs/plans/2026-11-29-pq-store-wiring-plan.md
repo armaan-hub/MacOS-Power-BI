@@ -1839,3 +1839,7 @@ Task check: fast + sample.
 ## 13.340b UX20.B2 chart rows (2026-12-26, iteration 643)
 FIXED OI-411, OI-412, OI-303; OI-433 labels only; OI-280 reverted; opened OI-449, OI-450. OPEN 55 -> 54.
 Task check: fast. Chart sweep slice PASS 748, GAP 5, CRASH 0.
+
+## 13.340 UX20.A4 large tables answer as small ones do (2026-12-26, iteration 644)
+FIXED OI-360, OI-424, OI-423, OI-418 (test tool); OI-422 reverted, stays OPEN; opened OI-451, OI-452, OI-454; NEEDS OI-453. OPEN 54 -> 53.
+Task check: fast + sample. Store sweep SAME 104, DIFFERS 0, CRASH 0.
