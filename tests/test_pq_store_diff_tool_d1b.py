@@ -119,7 +119,8 @@ DATE_TIME_TEXT_OUT = _col_out([
 ])
 
 TIME_TEXT = _col(["10:30:15", "00:00:00", "23:59:59", "", "12:00:00"])
-TIME_TEXT_OUT = _col_out(["10:30:15", "00:00:00", "23:59:59", _err("", 4, "n", "time"), "12:00:00"])
+# oi392_change: Power BI answered null for a blank Time text
+TIME_TEXT_OUT = _col_out(["10:30:15", "00:00:00", "23:59:59", None, "12:00:00"])
 
 
 @pytest.mark.parametrize("dataset,target,expected", [
