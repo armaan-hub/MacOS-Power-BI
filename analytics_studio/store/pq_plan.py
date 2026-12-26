@@ -430,6 +430,18 @@ SAFE_DATE_PATTERN = (
 )
 
 
+def source_text_from(target: str, q_table: str, column_q: str) -> str:
+    """The FROM of a convert's SQL. For a date or date/time the column is read as text (OI-403): a large Parquet
+    date/time column is stored as TIMESTAMP and gives its date, or its text with 6 fraction digits."""
+    if target not in ("date", "datetime"):
+        return q_table
+    text = f"CAST({column_q} AS VARCHAR)"
+    stamp = f"substr({text}, 1, 10)" if target == "date" else (
+        f"CASE WHEN length({text}) > 19 THEN rpad({text}, 26, '0') ELSE {text} END")
+    return (f"(SELECT * REPLACE ((CASE WHEN typeof({column_q}) = 'TIMESTAMP' THEN {stamp} ELSE {text} END) "
+            f'AS {column_q}) FROM {q_table}) AS "__src"')
+
+
 def date_cell_ok_sql(column_q: str) -> str:
     """The SQL test "this cell is a safe date": the safe form AND the store's own calendar test (an invalid date such
     as 2026-02-30 or a minute of 60 does not cast, exactly as the engine does not parse it). NULL for an empty cell."""
@@ -957,7 +969,7 @@ def _plan_convert_type(
         f"ELSE NULL END AS {column_q}"
     )
     items = [converted if h == column else quote_identifier(h) for h in hdrs]
-    sql = f'SELECT {", ".join(items)}, "__rn" FROM {q_table}{join} ORDER BY "__rn"'
+    sql = f'SELECT {", ".join(items)}, "__rn" FROM {source_text_from(target, q_table, column_q)}{join} ORDER BY "__rn"'
     return PlanSql(select_sql=sql, out_headers=hdrs, facts=facts)
 
 
