@@ -1801,3 +1801,7 @@ The brief's 300-value sample was not run: Power BI's answers to the refused valu
 ## 13.333b UX19.B4 what Power BI answered differently (2026-12-26, iteration 636)
 OI-392, OI-405, OI-408 fixed; parts of OI-407, 036, 317, 406 (large tables need track A); OI-404 reverted; OPEN 47 -> 44.
 Task check: fast + sample.
+
+## 13.333 UX19.A3 large tables (2026-12-26, iteration 636)
+Merged: OI-362, OI-361, load-step printout (OI-216), slow-test line (OI-419); OI-360 and OI-293 reverted to branch ux19-a3-rows-293-360.
+Task check: fast + full replay; OPEN 44 -> 47; details in HANDOFF.md.
