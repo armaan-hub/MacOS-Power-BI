@@ -1341,8 +1341,10 @@ class ChartHunt:
             cnode = find_card_node(tree)
             ro = (cnode or {}).get("chart_readout") or {}
             vlabels = ro.get("value_labels") or []
+            slice_labels = (ro.get("pie_labels") or []) if type_id in {"pie", "donut"} else []  # OI-335
+            vlabels = slice_labels + vlabels
             numbers_shown["value_labels"] = vlabels
-            if not vlabels:
+            if not vlabels or (type_id in {"pie", "donut"} and not slice_labels):
                 return "NOT-DRIVEN", "Data labels toggled on, but 0 value_labels readable in chart_readout", save_snap("empty_labels")
             if not verify_numbers:
                 return "PASS", f"data labels on ({len(vlabels)} drawn)", None
@@ -1516,13 +1518,16 @@ class ChartHunt:
                 ro = child_card.get("chart_readout") or {}
                 t = ro.get("title") or str(child_card.get("text", ""))
                 titles.append(t)
-                panel_vals[t] = ro.get("value_labels") or []
+                # OI-335: a panel's drawn values: its labels, else the count of the marks it drew (a scatter has no labels)
+                marks_drawn = int(child_card.get("marks") or 0)
+                panel_vals[t] = (ro.get("value_labels") or ro.get("pie_labels")
+                                 or ([f"{marks_drawn} marks"] if marks_drawn else []))
             numbers_shown["panel_titles"] = titles
             numbers_shown["panel_values"] = panel_vals
             if not panels:
                 return "NOT-DRIVEN", "Small multiples well filled, but no panels in snapshot", save_snap("no_sm_panels")
-            if not any(panel_vals.values()):
-                return "FINDING", f"panels {titles[:4]} drawn at default size, but 0 values drawn (canvas height 0)", save_snap("no_sm_vals")
+            if not all(panel_vals.values()):
+                return "FINDING", f"panels {titles[:4]} drawn at default size, but 0 values drawn", save_snap("no_sm_vals")
             return "PASS", f"{len(panels)} small multiple panels read ({titles[:3]})", None
 
         if option == "drill":
