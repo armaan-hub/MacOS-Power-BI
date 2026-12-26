@@ -5134,7 +5134,7 @@ class TransformDataDialog(QDialog):
         result = apply_transformations(
             self._source_candidate, steps,
             parameters=self._parameter_values(),
-            initial_types=self._active_source_types(),
+            **self._known_source_types_kwargs(),
         )
         if memo is not None:
             memo[key] = result
@@ -9872,6 +9872,7 @@ class TransformDataDialog(QDialog):
         self._split_by_delimiter_dialog = sub
         sub.show()
 
+    @_one_replay
     def _replace_selected_step(self, step: dict[str, Any]) -> bool:
         """Replace the selected applied step with an explicit step (used by dialogs)."""
         index = self._selected_step_index()
@@ -9881,11 +9882,7 @@ class TransformDataDialog(QDialog):
         try:
             next_steps[index] = step
             next_steps = validate_steps(next_steps)
-            transformed = apply_transformations(
-                self._source_candidate, next_steps,
-                parameters=self._parameter_values(),
-                initial_types=self._active_source_types(),
-            )
+            transformed = self._replay(next_steps)
         except TransformationError as exc:
             self._show_error(str(exc))
             return False
@@ -12034,6 +12031,7 @@ class TransformDataDialog(QDialog):
             }
         self._insert_step_after_selection(step)
 
+    @_one_replay
     def _clear_column_steps(self, column: str, indexes: list[int]) -> None:
         """Remove the given steps (or this column's level of a multi-column sort)."""
         if not indexes:
@@ -12059,12 +12057,7 @@ class TransformDataDialog(QDialog):
             next_metadata = validate_applied_step_metadata(
                 next_metadata, len(next_steps)
             )
-            transformed = apply_transformations(
-                self._source_candidate,
-                next_steps,
-                parameters=self._parameter_values(),
-                initial_types=self._active_source_types(),
-            )
+            transformed = self._replay(next_steps)
         except TransformationError as exc:
             self._steps = original_steps
             self._step_metadata = original_metadata
@@ -12177,6 +12170,7 @@ class TransformDataDialog(QDialog):
             {"op": "filter_rows_advanced", "clauses": clauses}
         )
 
+    @_one_replay
     def _insert_step_after_selection(self, step: dict[str, Any]) -> bool:
         """Validate, apply and insert one step after the selected applied step."""
         if self._selected_binding() is not None:
@@ -12199,13 +12193,7 @@ class TransformDataDialog(QDialog):
             next_metadata = validate_applied_step_metadata(
                 next_metadata, len(next_steps)
             )
-            transformed = apply_transformations(
-                self._source_candidate,
-                next_steps,
-                parameters=self._parameter_values(),
-                # The keyword goes only when the session knows its types; omitting it is the same as None.
-                **self._known_source_types_kwargs(),
-            )
+            transformed = self._replay(next_steps)
         except TransformationError as exc:
             self._show_error(str(exc))
             return False
@@ -13991,6 +13979,7 @@ class TransformDataDialog(QDialog):
         finally:
             self._insert_at = None
 
+    @_one_replay
     def _detect_data_types_at(self, at: int) -> None:
         """Detect on the table as it is before step ``at`` and insert the conversions there."""
         state = self._query_states.get(self._active_query_id, {})
@@ -14026,11 +14015,7 @@ class TransformDataDialog(QDialog):
             next_steps = validate_steps(
                 [*self._steps[:at], *detected_steps, *self._steps[at:]]
             )
-            transformed = apply_transformations(
-                self._source_candidate, next_steps,
-                parameters=self._parameter_values(),
-                initial_types=self._active_source_types(),
-            )
+            transformed = self._replay(next_steps)
             next_metadata = (
                 validate_applied_step_metadata(
                     deepcopy(self._step_metadata), len(self._steps)
@@ -14180,6 +14165,7 @@ class TransformDataDialog(QDialog):
         if self._step_error is not None:
             self._step_error = self._find_step_error(self._steps)
 
+    @_one_replay
     def _move_step(self, offset: int) -> None:
         if self._selected_script_row():
             return
@@ -14192,11 +14178,7 @@ class TransformDataDialog(QDialog):
             self._step_metadata[target], self._step_metadata[index]
         )
         try:
-            self._preview_candidate = apply_transformations(
-                self._source_candidate, self._steps,
-                parameters=self._parameter_values(),
-                initial_types=self._active_source_types(),
-            )
+            self._preview_candidate = self._replay(self._steps)
         except TransformationError as exc:
             # UX3.2 (DT-002): moving a step above one it needs is allowed; the step then shows the error.
             errored = self._find_step_error(self._steps)
@@ -14215,6 +14197,7 @@ class TransformDataDialog(QDialog):
         self._refresh_preview()
         self._select_step_row(target)
 
+    @_one_replay
     def _update_selected_step(self) -> bool:
         if self._selected_script_row():
             return False
@@ -14226,11 +14209,7 @@ class TransformDataDialog(QDialog):
             next_steps[index] = self._create_step()
             next_steps = validate_steps(next_steps)
             volatile_before = volatile_call_count()
-            transformed = apply_transformations(
-                self._source_candidate, next_steps,
-                parameters=self._parameter_values(),
-                initial_types=self._active_source_types(),
-            )
+            transformed = self._replay(next_steps)
             if (
                 next_steps[index].get("op") == "add_custom_column"
                 and volatile_call_count() != volatile_before
@@ -14348,6 +14327,7 @@ class TransformDataDialog(QDialog):
             actions[label] = action
         return menu, actions
 
+    @_one_replay
     def _insert_step_after(self, row: int) -> bool:
         if not 0 <= row < len(self._steps):
             return False
@@ -14376,12 +14356,7 @@ class TransformDataDialog(QDialog):
             next_steps = validate_steps(
                 [*self._steps[:at], step, *self._steps[at:]]
             )
-            transformed = apply_transformations(
-                self._source_candidate,
-                next_steps,
-                parameters=self._parameter_values(),
-                initial_types=self._active_source_types(),
-            )
+            transformed = self._replay(next_steps)
             next_metadata = (
                 validate_applied_step_metadata(
                     deepcopy(self._step_metadata), len(self._steps)
@@ -15300,6 +15275,7 @@ class TransformDataDialog(QDialog):
         parent = self._query_states.get(str(parent_ids[0])) or {}
         return str(parent.get("name", "")).strip() or None
 
+    @_one_replay
     def _apply_formula_bar(self) -> None:
         if self._current_binding() is not None or self.formula_bar.isReadOnly():
             return
@@ -15407,11 +15383,7 @@ class TransformDataDialog(QDialog):
                 next_metadata, len(next_steps)
             )
             volatile_before = volatile_call_count()
-            transformed = apply_transformations(
-                self._source_candidate, next_steps,
-                parameters=self._parameter_values(),
-                initial_types=self._active_source_types(),
-            )
+            transformed = self._replay(next_steps)
             if volatile_call_count() != volatile_before and self._steps_draw_random(next_steps, *draw_span):
                 raise TransformationError(VOLATILE_SCRIPT_REFUSAL)  # CC1: an edited step draws
         except (PowerQueryMScriptError, TransformationError, ValueError) as exc:

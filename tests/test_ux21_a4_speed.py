@@ -89,3 +89,19 @@ def test_unpivot_passes_the_old_limit():
         {"op": "unpivot_columns", "columns": headers[10:], "attribute_name": "k", "value_name": "v"}])
     assert (len(result.rows), len(result.headers)) == (100_000, 12)  # 1,200,000 cells
     assert [result.rows[i]["k"] for i in (0, 9, 10)] == ["c10", "c19", "c10"]
+
+
+def test_move_step_replays_the_new_step_list_once(app, monkeypatch):
+    source = candidate(["a", "b"], [{"a": str(i % 7), "b": f"t{i % 3}"} for i in range(50)])
+    dialog = L.TransformDataDialog(source)
+    for new_name in ("c", "d", "e"):
+        assert dialog._add_step({"op": "duplicate_column", "column": "a", "new_name": new_name})
+    dialog._select_step_row(1)
+    calls = []
+    real = L.apply_transformations
+    monkeypatch.setattr(L, "apply_transformations", lambda *a, **k: calls.append(repr(a[1])) or real(*a, **k))
+    dialog._move_step(1)
+    assert [s["new_name"] for s in dialog._steps] == ["c", "e", "d"]
+    assert calls.count(repr(dialog._steps)) == 1, len(calls)
+    assert len(calls) == len(set(calls))  # no step list replayed twice within the command
+    assert dialog._replay_memo is None
