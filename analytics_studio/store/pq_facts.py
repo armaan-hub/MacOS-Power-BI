@@ -448,7 +448,11 @@ class ConvertFactsQuery:
                         elif (
                             self.target in ("date", "datetime")
                             and len(answers) < CONVERT_ANSWER_CAP
-                            and not engine.date_text_read_before_oi322(cell, self.target)
+                            # OI-447: month-name text to Date takes the engine's answer too
+                            and (
+                                (self.target == "date" and cell.strip()[:1].isalpha())
+                                or not engine.date_text_read_before_oi322(cell, self.target)
+                            )
                         ):
                             answers.append((cell, cell_to_text(value)))  # OI-322
             finally:
