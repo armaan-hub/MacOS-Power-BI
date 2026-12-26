@@ -2019,8 +2019,12 @@ ApplicationWindow {
         controller: mainWindow.studioController
         onShapeChosen: function(shapeName) {
             const focusTarget = shapePalette.returnFocusItem
-            let v_count = mainWindow.studioController.activeVisualObjects.length + 1;
-            mainWindow.studioController.add_visual("shape", shapeName, 100, 100, 100, 100);
+            // OI-466: visuals are found by title, so a second shape of a kind is "Oval 2" (ShapeGlyph draws the kind without the number)
+            const taken = mainWindow.studioController.activeVisualObjects.map(function(v) { return String(v.title) })
+            let title = shapeName
+            for (let n = 2; taken.indexOf(title) !== -1; ++n)
+                title = shapeName + " " + n
+            mainWindow.studioController.add_visual("shape", title, 100, 100, 100, 100);
             if (focusTarget)
                 Qt.callLater(function() {
                     if (focusTarget.visible)

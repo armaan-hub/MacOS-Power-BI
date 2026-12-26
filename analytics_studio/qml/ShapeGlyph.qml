@@ -101,7 +101,8 @@ Canvas {
         const ctx = getContext("2d")
         const w = width
         const h = height
-        const name = shapeName.toLowerCase()
+        // OI-466: a shape's title is its kind, with " 2" (inserted again) or " (2)" (pasted) after it
+        const name = shapeName.toLowerCase().replace(/( \(\d+\)| \d+)+$/, "")
         ctx.clearRect(0, 0, w, h)
         ctx.strokeStyle = "#42484c"
         ctx.fillStyle = "#ffffff"
