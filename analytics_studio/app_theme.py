@@ -9,6 +9,7 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
+from shiboken6 import getCppPointer
 
 # Text colours pass 4.5:1 on the window and surface colours. Accent is the Power BI blue #0078D4 darkened to pass 4.5:1
 # as text. The border is the Power BI divider colour; the see tool measures text only inside the text's own box.
@@ -99,9 +100,16 @@ class _ThemeGuard(QObject):
             apply_app_theme(self._app)
 
 
+def _is_fusion(app: QApplication) -> bool:
+    """With an application style sheet, app.style() is Qt's wrapper with no name: it is known by the object we left."""
+    style = app.style()
+    return style.name() == "fusion" or app.property("themedStyle") == str(getCppPointer(style)[0])
+
+
 def apply_app_theme(app: QApplication) -> None:
     global _guard
-    app.setStyle("Fusion")
+    if not _is_fusion(app):  # setStyle polishes every living widget again, so only when it changes something
+        app.setStyle("Fusion")
     if _guard is None:
         _guard = _ThemeGuard(app)
         app.installEventFilter(_guard)
@@ -112,4 +120,5 @@ def apply_app_theme(app: QApplication) -> None:
 
     if app.styleSheet() != LIGHT_DIALOG_STYLESHEET:
         app.setStyleSheet(LIGHT_DIALOG_STYLESHEET)
+    app.setProperty("themedStyle", str(getCppPointer(app.style())[0]))
     app.styleHints().setColorScheme(Qt.ColorScheme.Light)

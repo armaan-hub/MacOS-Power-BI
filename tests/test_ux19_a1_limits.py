@@ -116,3 +116,34 @@ def test_every_slow_test_line_is_a_real_test_with_twice_its_time():
         assert limit == min(2 * measured, MAX_LIMIT_S), test
         path, name = test.split("::", 1)
         assert f"def {name.split('::')[-1].split('[')[0]}(" in (ROOT / path).read_text("utf-8"), test
+
+
+# app.setStyle re-polishes every living widget: the theme calls it only when the style is not Fusion already
+THEME = '''
+from PySide6.QtWidgets import QApplication
+from shiboken6 import getCppPointer
+from analytics_studio.app_theme import apply_app_theme
+
+app = QApplication(["theme"])
+app.setStyle("Windows")
+calls, real = [], app.setStyle
+app.setStyle = lambda name: (calls.append(name), real(name))[1]
+apply_app_theme(app)
+first = getCppPointer(app.style())[0]
+apply_app_theme(app)
+apply_app_theme(app)
+assert calls == ["Fusion"] and getCppPointer(app.style())[0] == first, calls
+real("Windows")  # something else replaces the style: the theme puts Fusion back, once
+apply_app_theme(app)
+apply_app_theme(app)
+assert calls == ["Fusion", "Fusion"], calls
+app.setStyleSheet("")
+assert app.style().name() == "fusion", app.style().name()
+print("THEME OK")
+'''
+
+
+def test_the_theme_sets_the_style_only_when_it_is_not_fusion(tmp_path):
+    run = subprocess.run([sys.executable, "-c", THEME], capture_output=True, text=True, timeout=60, cwd=tmp_path,
+                         env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": str(ROOT)})
+    assert "THEME OK" in run.stdout, run.stderr
