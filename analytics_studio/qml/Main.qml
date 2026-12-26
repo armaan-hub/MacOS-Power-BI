@@ -6641,17 +6641,21 @@ ApplicationWindow {
                                             id: interactionRow
                                             required property var modelData
                                             required property int index
-                                            // Visuals with the same full title are numbered in page order.
+                                            // Visuals with the same full title are numbered in page order,
+                                            // skipping a number that another visual's title already shows.
                                             readonly property string label: {
-                                                const all = mainWindow.studioController.activeVisualInteractions
-                                                const title = String(modelData.title)
-                                                let same = 0, before = 0
-                                                for (let i = 0; i < all.length; i++) {
-                                                    if (String(all[i].title) !== title) continue
-                                                    same++
-                                                    if (i < index) before++
+                                                const titles = mainWindow.studioController.activeVisualInteractions.map(v => String(v.title))
+                                                const taken = titles.slice()
+                                                let shown = ""
+                                                for (let i = 0; i <= index && i < titles.length; i++) {
+                                                    shown = titles[i]
+                                                    if (titles.indexOf(shown) === titles.lastIndexOf(shown)) continue
+                                                    let n = 1
+                                                    while (taken.indexOf(titles[i] + " (" + n + ")") >= 0) n++
+                                                    shown = titles[i] + " (" + n + ")"
+                                                    taken.push(shown)
                                                 }
-                                                return same > 1 ? title + " (" + (before + 1) + ")" : title
+                                                return shown
                                             }
                                             Layout.fillWidth: true
                                             Layout.leftMargin: 7

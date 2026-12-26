@@ -59,3 +59,11 @@ def test_same_full_title_is_numbered_in_page_order(tmp_path: Path):
     assert [_accessible(t) for t in titles] == want
     assert [_accessible(m) for m in modes] == [n + " interaction mode" for n in want]
     _close(controller, component, window)
+
+
+def test_a_title_that_looks_like_a_number_suffix_stays_distinct(tmp_path: Path):
+    controller, _e, component, window, titles, _modes = _open(tmp_path, ["Line chart", "Line chart", "Line chart (1)"])
+    shown = [t.property("text") for t in titles]
+    assert shown == ["Line chart (2)", "Line chart (3)", "Line chart (1)"], shown
+    assert [_accessible(t) for t in titles] == shown
+    _close(controller, component, window)
