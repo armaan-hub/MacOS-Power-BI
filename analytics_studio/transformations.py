@@ -4068,12 +4068,11 @@ def _refuse_non_text_cells(candidate: ImportCandidate, column: str, column_type:
 
 def _name_time_headers(first_row: dict[str, Any], types: dict[str, str]) -> None:
     """OI-406 (tests/pq_ribbon_hunt_answers.json R059): a time value names its column "8:30 AM". Only whole minutes
-    are measured; a time with seconds keeps its text."""
+    of the morning hours 01-11 are measured; any other time keeps its text."""
     for column, column_type in types.items():
-        match = re.fullmatch(r"([01]?[0-9]|2[0-3]):([0-5][0-9])(:00)?", str(first_row.get(column, "")))
+        match = re.fullmatch(r"(0?[1-9]|1[01]):([0-5][0-9])(:00)?", str(first_row.get(column, "")))
         if column_type == "time" and match:
-            hour = int(match[1])
-            first_row[column] = f"{hour % 12 or 12}:{match[2]} {'AM' if hour < 12 else 'PM'}"
+            first_row[column] = f"{int(match[1])}:{match[2]} AM"
 
 
 def _demote_headers(candidate: ImportCandidate) -> ImportCandidate:

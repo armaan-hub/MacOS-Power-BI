@@ -155,6 +155,16 @@ def test_oi406_a_time_value_names_its_header(tmp_path):
     assert apply_transformations(F.parse_file(path, import_rules=2), steps).headers == ["1", "08:30:00"]  # saved source
 
 
+@pytest.mark.parametrize("value", ["00:30:00", "12:00:00", "13:15:00"])
+def test_oi406_unmeasured_times_keep_their_name(tmp_path, value):
+    from analytics_studio.transformations import apply_transformations
+
+    path = tmp_path / "t.csv"
+    path.write_text(f"Id,Start\n1,{value}\n2,09:15:00\n")
+    loaded = F.parse_file(path, options=_new_import_options(path), import_rules=2)
+    assert apply_transformations(loaded, [{"op": "promote_headers"}]).headers == ["1", value]
+
+
 # OI-408, keys UX19_B2 oi336_logical, oi099_col and c0607 (ctl3).
 def _m_column(script):
     from analytics_studio.transformations import apply_transformations
