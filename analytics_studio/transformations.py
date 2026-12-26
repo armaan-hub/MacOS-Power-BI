@@ -5280,7 +5280,7 @@ _DEFAULT_CLOCK_RE = re.compile(
     r"(?::([0-9]{1,2})(?::([0-9]{1,2})(?:\.([0-9]{1,6}))?)?)? ?([AaPp][Mm])?", re.ASCII)
 # OI-375: saved answers where Python's ISO reader differs: these texts are errors in Power BI ...
 _DEFAULT_CLOCK_ERROR_RE = re.compile(
-    r"[0-9]{8}|[0-9]{4}-W[0-9]{2}-[0-9]|[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}(?::[0-9]{2}:[0-9]{2},[0-9]+)?", re.ASCII)
+    r"[0-9]{4}-W[0-9]{2}-[0-9]|[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}(?::[0-9]{2}:[0-9]{2},[0-9]+)?", re.ASCII)
 # ... and these are values: two spaces before the time, or one dot after the seconds (both dropped before reading)
 _DEFAULT_CLOCK_LOOSE_RE = re.compile(
     r"([0-9]{4}-[0-9]{2}-[0-9]{2}) (?: ([0-9]{2}:[0-9]{2}:[0-9]{2})|([0-9]{2}:[0-9]{2}:[0-9]{2})\.)", re.ASCII)

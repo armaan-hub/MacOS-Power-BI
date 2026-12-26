@@ -3450,12 +3450,13 @@ CONV_POOLS: dict[str, dict[str, list[str]]] = {
                 "1969-06-30T24:00", "2026-01-05 10:00:30.5",  # hour 24 (the next day for the engine); one-digit fraction
                 "2026-01-05T10:00:00+04:00", "2026-01-05T06:00:00Z", "2026-01-05 10:00:00.5",
                 "2026-01-05 10:00:00.1234567", "2026-01-05 10:00:00.123456789", "2026-01-05t10:00",
-                "2026-01-05T10:00:00-00:30", "\t2026-01-05", "12/31/2026"],
+                "2026-01-05T10:00:00-00:30", "\t2026-01-05", "12/31/2026",
+                "2026-01-05 10:00:00."],  # OI-375: a value in the saved answers (tests/pq_convert_answers.json)
         # F2-3: blank, spaces-only and null text are null (the engine and the store); a tab, a no-break space or a
         # padded null is an error cell
         "null": ["", " ", "  ", "null", " NULL ", " Null "],
         "fail": ["x", "N/A", "2026-02-30 10:00", "2026-01-05 25:00", "0000-01-01 00:00:00", "2026-01-05 10:60",
-                 "2026-01-05 10:00:00.", "sept 5 2026", "TRUE", "5", "-", "\t", " null\t", "\u00a0",
+                 "sept 5 2026", "TRUE", "5", "-", "\t", " null\t", "\u00a0",
                  "2026-01-05 23:59:60", "2026-01-05T23:59:60"],
         "complex": ["naïve", "it's", "a\\b", "x" * 121, "日本", "2026-01-05 10:00é", "tab\there"],
     },

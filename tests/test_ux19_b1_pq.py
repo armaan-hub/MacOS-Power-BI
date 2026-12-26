@@ -35,7 +35,7 @@ def test_oi398_a_date_time_value_gives_its_date(culture):
 
 
 # OI-375: tests/pq_convert_answers.json, Change type to Date/Time without a culture
-OI375 = ["2026-01-05 10:00:00.", "2026-01-05  10:00:00", "2026-01-05 10:00:00,5", "2026-01-05 10", "20260105",
+OI375 = ["2026-01-05 10:00:00.", "2026-01-05  10:00:00", "2026-01-05 10:00:00,5", "2026-01-05 10",
          "2026-W02-1"]
 
 

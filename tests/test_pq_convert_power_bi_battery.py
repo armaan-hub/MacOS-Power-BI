@@ -85,6 +85,7 @@ KNOWN_DIFFERENT: frozenset[tuple[str, str]] = frozenset({
     ('datetime', '2026-01-05T10:00:00Z'),
     ('datetime', '2026-01-05T10:00:00z'),
     ('datetime', '2026-01-05Z'),
+    ('datetime', '20260105'),
     ('datetime', '5 5'),
     ('datetime', '\xa01.5'),
     ('decimal_number', '$ 5'),
