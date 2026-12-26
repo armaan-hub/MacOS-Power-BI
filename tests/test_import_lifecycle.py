@@ -366,11 +366,11 @@ class ImportLifecycleTests(unittest.TestCase):
         expected_by_action = {
             "load": parse_file(
                 path,
-                options={"sheet_name": "VAT 5%", "header_row": 1},
+                options={"sheet_name": "VAT 5%", "header_row": 1, "power_bi_cells": True, "power_bi_merge": True},
             ),
             "transform": parse_file(
                 path,
-                options={"sheet_name": "VAT 5%", "header_row": None, "raw_rows": True},
+                options={"sheet_name": "VAT 5%", "header_row": None, "raw_rows": True, "power_bi_cells": True, "power_bi_merge": True},
             ),
         }
 
@@ -391,7 +391,7 @@ class ImportLifecycleTests(unittest.TestCase):
                     self.wait_for_preview(dialog)
                     self.assertEqual(
                         dialog._preview_candidate.options,
-                        {"sheet_name": "VAT 5%", "header_row": 1},
+                        {"sheet_name": "VAT 5%", "header_row": 1, "power_bi_cells": True, "power_bi_merge": True},
                     )
                     self.assertTrue(dialog.transform_raw_rows_checkbox.isEnabled())
                     self.assertTrue(dialog.transform_raw_rows_checkbox.isChecked())
