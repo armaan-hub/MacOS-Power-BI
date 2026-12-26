@@ -4937,8 +4937,11 @@ class StudioController(QObject):
         if "(null)" in selected and str(table.get("column_types", {}).get(column, "text")) != "text":
             # OI-421: `(null)` is listed for a typed column without one value: the blank cells
             return column, [*(value for value in selected if value != "(null)"), ""]
-        if str(table.get("column_types", {}).get(column, "")) != "date" or self._project_store is None:
-            return column, self._picked_cell_values(str(table.get("column_types", {}).get(column, "")), selected, selected)
+        kind = str(table.get("column_types", {}).get(column, ""))
+        # OI-470: a date/time axis draws years and months too; a slicer lists the cells themselves
+        axis_of_days = kind == "date" or (kind == "datetime" and source.get("type") != "slicer")
+        if not axis_of_days or self._project_store is None:
+            return column, self._picked_cell_values(kind, selected, selected)
         route = self._dax_route()
         days = route.route_distinct_values(
             self._project, str(table.get("name", "")), column, project_store=self._project_store,
@@ -4952,7 +4955,7 @@ class StudioController(QObject):
             return column, selected
         found = self._drill_cross_filter_values(source, table_id, selected, context)
         if found is None:  # the label is the value
-            return column, self._picked_cell_values("date", selected, selected)
+            return column, self._picked_cell_values(kind, selected, selected)
         days_picked = [str(value) for value in found[1]]
         if BLANK_MEMBER_LABEL in selected:  # OI-423: the (Blank) bar stands for the blank cells
             days_picked.append("")
