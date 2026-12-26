@@ -1827,3 +1827,7 @@ OPEN 53 -> 55; list in briefs/UX20_A1_sorted.md; task check none, answer pack te
 ## 13.338 UX20.A2 rank 2 rows (2026-12-26, iteration 640)
 FIXED OI-427, OI-421, OI-293; OI-417 struck (VM off). Opened OI-443, OI-444, OI-445. OPEN 55 -> 55, net rule missed.
 Task check: fast + sample (13,639 tests, store sweep 104 SAME, sample DIFF 0, five journeys PASS).
+
+## 13.339b UX20.B1 Power Query rows (2026-12-26, iteration 641)
+FIXED OI-400; OI-317 partly; OI-432 tool only; OI-403 reverted; OI-375 not coded. Opened OI-446, OI-447.
+Task check: fast + sample.
