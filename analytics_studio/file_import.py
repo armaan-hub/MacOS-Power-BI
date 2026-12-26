@@ -1671,6 +1671,10 @@ def _parse_csv_text(
             widest_record = 0
             keep_blank = bool(options.get("power_bi_cells"))
             empty_lines: list[list[str]] = []  # kept only when a later line follows them
+            # OI-428: blank lines wider than the table so far, by field count. They are dropped at the
+            # end unless a later line widens the table, so until then they are not rows.
+            wide_blanks: dict[int, int] = {}
+            pending = 0
             for record in reader:
                 if control is not None:
                     control.check_cancelled()
@@ -1690,12 +1694,18 @@ def _parse_csv_text(
                     blank = record_total > 0 and _is_empty_record(kept)  # a blank line sets no width
                     if not blank:
                         _check_column_limit(len(kept))
-                    if max_rows is None or len(raw_rows) < max_rows + header_count:
+                    # OI-428: a line that may still be dropped takes no preview place.
+                    if max_rows is None or len(raw_rows) - pending < max_rows + header_count:
                         raw_rows.append(kept)
                     record_total += 1
-                    if not blank:
-                        widest_record = max(widest_record, len(kept))
-                    data_count = record_total - header_count
+                    if blank and len(kept) > widest_record:
+                        wide_blanks[len(kept)] = wide_blanks.get(len(kept), 0) + 1
+                        pending += 1
+                    elif not blank and len(kept) > widest_record:
+                        widest_record = len(kept)
+                        for size in [size for size in wide_blanks if size <= widest_record]:
+                            pending -= wide_blanks.pop(size)
+                    data_count = record_total - header_count - pending
                     if max_rows is None:
                         _check_row_limit(data_count)
                         _check_cell_limit(data_count, widest_record)
@@ -1717,6 +1727,8 @@ def _parse_csv_text(
     raw_rows[1:] = [
         row for row in raw_rows[1:] if len(row) <= widest_record or not _is_empty_record(row)
     ]
+    if max_rows is not None:
+        del raw_rows[max_rows + header_count:]
 
     if options["has_header"]:
         raw_headers = raw_rows[0]
@@ -1745,7 +1757,7 @@ def _parse_csv_text(
         values = record + [""] * (width - len(record))
         rows.append(dict(zip(headers, values)))
     notices: list[str] = []
-    if max_rows is not None and (truncated or record_total - header_count > max_rows):
+    if max_rows is not None and (truncated or record_total - pending - header_count > max_rows):
         notices.append(f"Showing the first {max_rows:,} of a large file.")
     if max_rows is not None and truncated:
         notices.append("Column count taken from the first part of the file.")
