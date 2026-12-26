@@ -5,3 +5,6 @@
 tests/test_parity_ledger.py | 266.6 | 533.2
 # over 120 s beside 6 workers
 tests/test_iteration88_fixtures.py::Iteration88Answers::test_most_fresh_probes_are_answered | 103.7 | 207.4
+# stopped at 120 s in the whole-suite run of UX19.A1; measured alone, -n 0
+tests/test_m_budget.py::test_saved_answer_batteries_fit_the_default_budget | 283.5 | 567.0
+tests/test_ux13_large.py::test_a_page_filter_with_a_huge_value_on_both_tables[greater_than-1e1000000-Qty] | 121.5 | 243.0
