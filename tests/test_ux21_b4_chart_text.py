@@ -77,3 +77,22 @@ def test_the_card_is_not_measured_as_a_text(app) -> None:
     titles = [n for n in hunt.walk_tree(session.driver.snapshot(json=True, contrast=True)["tree"])
               if n.get("objectName") == "chartTitleText" and n.get("contrast")]
     assert titles and all(n["contrast"] >= 4.5 for n in titles), titles  # the title itself is still measured
+
+
+@pytest.mark.parametrize("type_id,wells", [
+    ("funnel", [("Code", "X_axis"), ("Value1", "Y_axis")]),
+    ("funnel", [("Code", "X_axis"), ("Value1", "Y_axis"), ("Flag", "Legend")]),
+    ("pie", [("Code", "Legend"), ("Value1", "Y_axis")]),
+    ("donut", [("Code", "Legend"), ("Value1", "Y_axis")]),
+    ("ribbon", [("Category", "X_axis"), ("Value1", "Y_axis"), ("Flag", "Legend")]),
+])
+def test_text_on_a_mark_reads(app, type_id: str, wells) -> None:
+    session = app[0]
+    _visual(session, type_id, *wells)
+    if not (type_id == "funnel" and len(wells) == 2):  # one funnel keeps the default (names only)
+        _data_labels(session)
+    _shot(app, f"oi449_{type_id}{len(wells)}")
+    inks = _readout(session).get("stack_inks") or []
+    assert inks, "no text on a mark took its ink from the mark"
+    low = [(i["mark"], i["ink"], round(_ratio(i["ink"], i["mark"]), 3)) for i in inks if _ratio(i["ink"], i["mark"]) < 4.5]
+    assert not low, low

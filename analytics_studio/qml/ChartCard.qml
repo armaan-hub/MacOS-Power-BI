@@ -1018,6 +1018,16 @@ Rectangle {
         return root.chartType === "funnel" && (root.series || []).length > 0
                 && Boolean((root.series[0] || {}).segments)
     }
+    // OI-449: the index of the band a split tier draws under its centre, where the tier's name stands
+    function middleBand(pieces, total) {
+        let cumulative = 0
+        for (let j = 0; j < pieces.length; ++j) {
+            cumulative += Math.max(0, Number(pieces[j].value) || 0)
+            if (cumulative * 2 >= total)
+                return j
+        }
+        return 0
+    }
     function drawFunnelBands(ctx, pieces, total, padLeft, plotW, topWidth, bottomWidth, top, segmentHeight) {
         const leftTop = padLeft + (plotW - topWidth) / 2
         const leftBottom = padLeft + (plotW - bottomWidth) / 2
@@ -3665,7 +3675,7 @@ Rectangle {
                             const labelRadius = geometry.radius * (root.chartType === "donut" ? 0.72 : 0.64)
                             const labelX = geometry.centerX + Math.cos(middleAngle) * labelRadius
                             const labelY = geometry.centerY + Math.sin(middleAngle) * labelRadius
-                            ctx.fillStyle = "#ffffff"
+                            ctx.fillStyle = root.inkOn(root.pieColor(slices[i].colour), hasHighlights && !highlighted ? 0.28 : 1)
                             ctx.font = "10px sans-serif"
                             ctx.textAlign = "center"
                             ctx.textBaseline = "middle"
@@ -3759,7 +3769,9 @@ Rectangle {
                         if (dense && i % Math.max(1, Math.ceil(12 / step)) !== 0)
                             continue
 
-                        ctx.fillStyle = "#ffffff"
+                        // OI-449: the ink of the tier's colour, or of the band under the centre of a split tier
+                        const band = root.isSegmentedFunnel() ? root.middleBand(values[i].segments || [], value) : i
+                        ctx.fillStyle = root.inkOn(root.pieColor(band), hasHighlights && !highlighted ? 0.3 : 1)
                         ctx.font = "10px sans-serif"
                         ctx.textAlign = "center"
                         ctx.textBaseline = "middle"
@@ -3900,7 +3912,6 @@ Rectangle {
                         }
 
                         if (root.showDataLabels) {
-                            ctx.fillStyle = "#ffffff"
                             ctx.font = "10px sans-serif"
                             ctx.textAlign = "center"
                             ctx.textBaseline = "middle"
@@ -3910,9 +3921,11 @@ Rectangle {
                                     continue
                                 const labelText = root.labelFor(labelPoint.value, labelPoint.item)
                                 const shown = root.fittingLabel(ctx, labelText, labelPoint.value, labelPoint.item, ribbonUnit, columnW)
-                                ctx.fillStyle = "#ffffff"
                                 ctx.textBaseline = "middle"
                                 if (labelPoint.height >= 18 && shown !== "" && root.wholeLabelFits(ctx, shown, labelPoint.x, columnW, width)) {
+                                    // OI-449: with a highlight the column is grey above the highlighted part
+                                    const coloured = !hasHighlights || (highlightTop[i] && labelPoint.y >= highlightTop[i].y)
+                                    ctx.fillStyle = root.inkOn(coloured ? root.pieColor(j) : "#d4dce3")
                                     root.drawValueLabel(ctx, shown, labelPoint.x, labelPoint.y)
                                 } else if (root.isOneSeries(values)) {
                                     const end = root.fittingLabel(ctx, labelText, labelPoint.value, labelPoint.item, ribbonUnit, step - 4)
