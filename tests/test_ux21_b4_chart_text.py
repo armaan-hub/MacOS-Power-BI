@@ -107,6 +107,34 @@ def test_blank_tier_and_tile_are_named(app, type_id: str, key: str) -> None:
     assert sorted(t.split("  ")[0] for t in texts) == NAMED, texts
 
 
+def test_blank_legend_value_in_a_treemap_tile(app) -> None:
+    session = app[0]
+    _visual(session, "treemap", ("Category", "X_axis"), ("Value1", "Y_axis"), ("Flag", "Legend"))
+    _shot(app, "oi440_treemap_legend")
+    readout = _readout(session)
+    texts = readout.get("tile_labels") or []
+    assert texts and all(re.fullmatch(r"(Accessories|Bikes|\(Blank\)) / (Yes|\(Blank\))", t) for t in texts), texts
+    assert sorted(e["text"] for e in readout.get("legend_entries") or []) == ["(Blank)", "Yes"], readout.get("legend_entries")
+
+
+@pytest.mark.parametrize("type_id", ["stackedColumn", "stackedArea", "area100", "ribbon", "funnel"])
+def test_blank_legend_entry_is_named(app, type_id: str) -> None:
+    session = app[0]
+    _visual(session, type_id, ("Category", "X_axis"), ("Value1", "Y_axis"), ("Flag", "Legend"))
+    _shot(app, f"oi437_{type_id}")
+    entries = _readout(session).get("legend_entries") or []
+    assert sorted(e["text"] for e in entries) == ["(Blank)", "Yes"], entries
+
+
+def test_blank_small_multiple_panel_has_a_title(app) -> None:
+    session = app[0]
+    _visual(session, "column", ("Code", "X_axis"), ("Value1", "Y_axis"), ("Category", "Small_multiples"))
+    _shot(app, "oi437_panels")
+    titles = [n["chart_readout"]["title"] for n in hunt.walk_tree(session.driver.snapshot(json=True)["tree"])
+              if n.get("chart_readout") and "::" not in str(n.get("title") or "")]
+    assert "(Blank)" in titles and "" not in titles, titles
+
+
 @pytest.mark.parametrize("type_id", ["funnel", "treemap"])
 def test_click_on_the_blank_mark_filters_the_blank_rows(app, type_id: str) -> None:
     """The value of a click does not change: the (Blank) mark keeps the empty value, a table lists only those rows."""
@@ -132,3 +160,28 @@ def test_click_on_the_blank_mark_filters_the_blank_rows(app, type_id: str) -> No
     shown = [c for c, total in sums.items() if re.search(rf"\b{total:.2f}".rstrip("0"), text)]
     _shot(app, f"oi440_click_{type_id}")
     assert shown == [""], (shown, sums)
+
+
+@pytest.mark.parametrize("type_id", ["column", "bar", "line", "lineStackedColumn"])
+def test_blank_legend_entry_is_named_on_the_other_charts(app, type_id: str) -> None:
+    session = app[0]
+    wells = {"lineStackedColumn": [("Category", "X_axis"), ("Value1", "Column_Y_axis"), ("Flag", "Column_legend")]}
+    _visual(session, type_id, *wells.get(type_id, [("Category", "X_axis"), ("Value1", "Y_axis"), ("Flag", "Legend")]))
+    entries = [e["text"] for e in _readout(session).get("legend_entries") or []]
+    assert "(Blank)" in entries and "" not in entries, entries
+
+
+def test_blank_legend_entry_of_a_scatter_is_named(app) -> None:
+    session = app[0]
+    _visual(session, "scatter", ("Value1", "X_axis"), ("Value1", "Y_axis"), ("Code", "Details"), ("Flag", "Legend"))
+    _shot(app, "oi437_scatter")
+    entries = [e["text"] for e in _readout(session).get("legend_entries") or []]
+    assert "(Blank)" in entries and "" not in entries, entries
+
+
+def test_blank_trend_point_of_a_kpi_is_named(app) -> None:
+    session = app[0]
+    _visual(session, "kpi", ("Value1", "Indicator"), ("Flag", "Trend_axis"))
+    _shot(app, "oi437_kpi")
+    labels = _readout(session).get("axis_labels") or []
+    assert "(Blank)" in labels and "" not in labels, labels

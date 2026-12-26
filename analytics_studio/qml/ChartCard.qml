@@ -40,7 +40,7 @@ Rectangle {
         for (let i = 0; i < list.length; ++i) {
             const points = list[i].scatterPoints || []
             for (let j = 0; j < points.length; ++j) {
-                const name = String(points[j].group || "Series")
+                const name = root.scatterGroup(points[j])
                 if (names.indexOf(name) < 0)
                     names.push(name)
             }
@@ -1286,7 +1286,7 @@ Rectangle {
         let legendX = padLeft
         let legendY = 11
         for (let i = 0; i < segments.length; ++i) {
-            const label = String(segments[i].label || "")
+            const label = root.categoryText(segments[i].label)
             const available = Math.max(12, canvasWidth - legendX - 18)
             let textWidth = Math.min(ctx.measureText(label).width, 74)
             if (textWidth + 19 > available) {
@@ -2431,7 +2431,7 @@ Rectangle {
     function legendWraps(canvasWidth, padLeft) {
         const values = root.series || []
         const segments = root.isMeasureTiles() ? values : values.length ? (values[0].segments || []) : []
-        const labels = segments.map(function(segment) { return String(segment.label || "") })
+        const labels = segments.map(function(segment) { return root.categoryText(segment.label) })
         if ((root.chartType === "lineStackedColumn" || root.chartType === "lineClusteredColumn")
                 && (root.lineSeries || []).length > 0)
             labels.push(root.lineSeriesLabel || "Line")
@@ -2474,6 +2474,10 @@ Rectangle {
         const colors = [String(root.seriesColor), "#70AD47", "#ED7D31", "#8064A2", "#5B9BD5", "#FFC000", "#4472C4", "#A5A5A5"]
         return colors[index % colors.length]
     }
+    // OI-437: the legend name of a scatter point. An empty Legend value is (Blank); without a Legend the app sends "Series"
+    function scatterGroup(point) {
+        return point.group === "" ? "(Blank)" : String(point.group || "Series")
+    }
     function scatterLayout(points, canvasWidth, canvasHeight) {
         let padRight = 12
         const padTop = root.showLegend ? 29 : 9
@@ -2499,7 +2503,7 @@ Rectangle {
             maxX = Math.max(maxX, x)
             minY = Math.min(minY, y)
             maxY = Math.max(maxY, y)
-            const group = String(points[i].group || "Series")
+            const group = root.scatterGroup(points[i])
             if (groups.indexOf(group) === -1)
                 groups.push(group)
         }
@@ -2543,7 +2547,7 @@ Rectangle {
             const y = Number(point.y)
             if (!isFinite(x) || !isFinite(y))
                 continue
-            const group = String(point.group || "Series")
+            const group = root.scatterGroup(point)
             positioned.push({
                 id: String(point.id || ""),
                 label: String(point.label || ""),
@@ -3292,7 +3296,7 @@ Rectangle {
                         const slotCentres = []
                         for (let slot = 0; slot < count; ++slot) {
                             const index = count === 1 ? trend.length - 1 : Math.round(slot * (trend.length - 1) / (count - 1))
-                            const trendText = root.fitText(String(trend[index].label || ""), trendMaxWidth, trendMeasure)
+                            const trendText = root.fitText(root.categoryText(trend[index].label), trendMaxWidth, trendMeasure)
                             slotTexts.push(trendText)
                             slotWidths.push(trendMeasure(trendText))
                             slotCentres.push(xFor(index))
@@ -3714,7 +3718,7 @@ Rectangle {
                             ctx.fillStyle = root.pieColor(slices[i].colour)
                             ctx.fillRect(geometry.legendX, y + 2, 8, 8)
                             // OI-346: the blank category is named, as on the multi-row card
-                            const sliceName = String(slices[i].label).trim() === "" ? "(Blank)" : slices[i].label
+                            const sliceName = root.categoryText(slices[i].label)
                             root.noteLegend(sliceName, root.pieColor(slices[i].colour))
                             ctx.fillStyle = "#647382"
                             // UX5.6: this Qt build ignores fillText maxWidth, so a long name is cut with an ellipsis to the room left
