@@ -4088,8 +4088,8 @@ class StudioController(QObject):
         split = self._small_multiples_column(visual, bound_table_id) if panels else None
         groups = tuple(
             (table_name, column, date_grain if column == x_col and types.get(column) == "date"
-             else "raw" if (column == split or column == x_col) and types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES
-             else None)  # OI-229 (small multiples), OI-265 (a number axis)
+             else "raw" if types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES
+             else None)  # OI-229 (small multiples), OI-265 (a number axis), OI-424 (a number Legend)
             for column in group_columns
         )
         route = self._dax_route()
@@ -4869,11 +4869,8 @@ class StudioController(QObject):
                 or well_name == "Small multiples"
             ):
                 table = self._store_table() or {}
-                allowed = {"text", "date", "boolean"}
-                if pie and well_name == "Legend":  # OI-361: a pie's category is its axis
-                    allowed |= {"datetime", "time"}
-                if well_name == "Small multiples":
-                    allowed |= _NUMERIC_MODEL_COLUMN_TYPES  # OI-229: a number column splits into panels as in memory
+                # OI-229, OI-361, OI-424: number and date/time cells group by their own text, as in memory
+                allowed = {"text", "date", "boolean", "datetime", "time", *_NUMERIC_MODEL_COLUMN_TYPES}
                 if str(table.get("column_types", {}).get(field_name, "text")) not in allowed:
                     return self._dax_route().GROUP_TYPE_MESSAGE
                 return ""
