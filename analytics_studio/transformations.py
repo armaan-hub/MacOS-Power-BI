@@ -5396,7 +5396,7 @@ def date_text_read_before_oi322(text: str, target_type: str) -> bool:
     stripped = text.strip()
     if target_type == "date" and not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8}", stripped):
         match = _DEFAULT_DATE_MON_RE.fullmatch(stripped)
-        return bool(_DEFAULT_DATE_SLASH_RE.fullmatch(stripped) or (match and match[2] == " "))
+        return bool(match and match[2] == " ")  # OI-400: slash text is month/day on a large table too
     try:
         datetime.fromisoformat(stripped.replace("Z", "+00:00"))
     except ValueError:
