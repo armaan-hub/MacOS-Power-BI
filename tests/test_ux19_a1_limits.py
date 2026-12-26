@@ -112,10 +112,11 @@ def test_the_gate_prints_peak_memory_and_the_slowest_files(tmp_path):
 
 def test_every_slow_test_line_is_a_real_test_with_twice_its_time():
     for test, (measured, limit) in slow_tests().items():
-        assert measured > TEST_LIMIT_S, f"{test} no longer needs a line ({measured} s)"
+        assert measured > TEST_LIMIT_S / 2, f"{test} no longer needs a line ({measured} s)"
         assert limit == min(2 * measured, MAX_LIMIT_S), test
-        path, name = test.split("::", 1)
-        assert f"def {name.split('::')[-1].split('[')[0]}(" in (ROOT / path).read_text("utf-8"), test
+        path, _, name = test.partition("::")  # no name: the whole file
+        text = (ROOT / path).read_text("utf-8")
+        assert not name or f"def {name.split('::')[-1].split('[')[0]}(" in text, test
 
 
 # app.setStyle re-polishes every living widget: the theme calls it only when the style is not Fusion already

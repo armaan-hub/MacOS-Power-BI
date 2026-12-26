@@ -1,2 +1,7 @@
-# test id | measured seconds | own limit (2 x measured, at most 600).  Tests that need more than 120 s today
-# (tests/conftest.py stops every other test after 120 s).  A listed test that runs in under 60 s fails: remove it.
+# test id (or test file) | measured seconds | own limit (2 x measured, at most 600).  Tests that can need more than
+# 120 s (tests/conftest.py stops every other test after 120 s); measured alone on 2026-12-26.  A listed test id that runs
+# in under 60 s fails: remove its line.
+# The class setup replays every saved answer; it is charged to the first test of the class a worker runs.
+tests/test_parity_ledger.py | 266.6 | 533.2
+# over 120 s beside 6 workers
+tests/test_iteration88_fixtures.py::Iteration88Answers::test_most_fresh_probes_are_answered | 103.7 | 207.4

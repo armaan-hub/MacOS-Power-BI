@@ -128,7 +128,9 @@ def default_limit() -> float:
 
 def limit_for(nodeid: str) -> float:
     listed = slow_tests()
-    return listed[nodeid][1] if nodeid in listed else default_limit()
+    # a whole file may be listed: a class setup runs in whichever of its tests a worker gets first
+    found = listed.get(nodeid) or listed.get(nodeid.split("::")[0])
+    return found[1] if found else default_limit()
 
 
 def hang_folder() -> Path:

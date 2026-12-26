@@ -555,7 +555,7 @@ def _rerun_limit(test: str) -> float:
     if path.exists():
         for line in path.read_text("utf-8").splitlines():
             parts = [part.strip() for part in line.rsplit("|", 2)]
-            if len(parts) == 3 and not line.startswith("#") and parts[0] == test:
+            if len(parts) == 3 and not line.startswith("#") and parts[0] in (test, test.split("::")[0]):
                 limit = float(parts[2])
     return limit + 30
 
