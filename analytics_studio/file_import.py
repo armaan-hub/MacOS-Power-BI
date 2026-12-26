@@ -363,6 +363,8 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
     allowed = set(defaults)
     if kind == "excel":
         allowed.update({"raw_rows", "range_ref", "range_name", "range_kind"})
+    if kind == "csv":
+        allowed.add("keep_blank_lines")  # OI-407: set by a new import only, so a saved project loads the same rows
     if kind == "xml":
         allowed.add("root_attributes")  # set by a new import only, so a saved project reads as before
     unknown = sorted(map(str, set(supplied) - allowed))
@@ -389,6 +391,8 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
         result["encoding"] = encoding
         if not isinstance(result["has_header"], bool):
             raise FileImportError("The CSV header option must be true or false.")
+        if not isinstance(result.get("keep_blank_lines", False), bool):
+            raise FileImportError("The CSV keep blank lines option must be true or false.")
     elif kind == "excel":
         sheet_name = result["sheet_name"]
         if sheet_name is not None and not isinstance(sheet_name, str):
@@ -1656,30 +1660,39 @@ def _parse_csv_text(
         try:
             reader = csv.reader(io.StringIO(text, newline=""), delimiter=options["delimiter"], strict=True)
             widest_record = 0
+            keep_blank = bool(options.get("keep_blank_lines"))
+            empty_lines: list[list[str]] = []  # kept only when a later line follows them
             for record in reader:
                 if control is not None:
                     control.check_cancelled()
                 # A delimiter-only first record can intentionally supply blank
-                # header cells; a physically blank line is still ignored.
+                # header cells; a physically blank line before it is ignored.
                 is_blank_header = (
                     options["has_header"] and not raw_rows and len(record) > 1
                 )
                 if _is_empty_record(record) and not is_blank_header:
-                    continue
-                _check_column_limit(len(record))
-                if max_rows is None or len(raw_rows) < max_rows + header_count:
-                    raw_rows.append(record)
-                record_total += 1
-                widest_record = max(widest_record, len(record))
-                data_count = record_total - header_count
-                if max_rows is None:
-                    _check_row_limit(data_count)
-                    _check_cell_limit(data_count, widest_record)
-                if (
-                    control is not None
-                    and record_total % _PROGRESS_ROW_INTERVAL == 0
-                ):
-                    control.report(f"Read {data_count:,} CSV rows…")
+                    # OI-407: Csv.Document keeps a ',' line and an empty line between data lines as blanks.
+                    if not (keep_blank and raw_rows):
+                        continue
+                    if len(record) <= 1:
+                        empty_lines.append(record)
+                        continue
+                for kept in (*empty_lines, record):
+                    _check_column_limit(len(kept))
+                    if max_rows is None or len(raw_rows) < max_rows + header_count:
+                        raw_rows.append(kept)
+                    record_total += 1
+                    widest_record = max(widest_record, len(kept))
+                    data_count = record_total - header_count
+                    if max_rows is None:
+                        _check_row_limit(data_count)
+                        _check_cell_limit(data_count, widest_record)
+                    if (
+                        control is not None
+                        and record_total % _PROGRESS_ROW_INTERVAL == 0
+                    ):
+                        control.report(f"Read {data_count:,} CSV rows…")
+                empty_lines.clear()
         except csv.Error as exc:
             raise FileImportError(f"Could not parse {path.name} as CSV: {exc}") from exc
         finally:

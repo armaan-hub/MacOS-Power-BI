@@ -704,6 +704,8 @@ class FileImportPreviewDialog(QDialog):
                 options["delimiter"] = detect_csv_delimiter(self.path, str(options.get("encoding", "utf-8-sig")))
             if self._kind == "xml" and not self.source_editing and not self.replacing and not self.initial_options:
                 options["root_attributes"] = True  # OI-024: new imports only
+            if self._kind == "csv" and not self.source_editing and not self.replacing and not self.initial_options:
+                options["keep_blank_lines"] = True  # OI-407: new imports only
             self._base_options = normalize_options(self._kind, options)
         except Exception as exc:
             self._show_error(str(exc) or "This file cannot be imported.")
@@ -884,6 +886,8 @@ class FileImportPreviewDialog(QDialog):
     def _current_options(self) -> dict[str, Any]:
         options = dict(self._base_options)
         if self._kind == "csv":
+            if self._large_mode:
+                options.pop("keep_blank_lines", None)  # the large-data store importer drops blank lines
             options.update(
                 delimiter=self.delimiter_combo.currentData(),
                 encoding=self.encoding_combo.currentData(),
