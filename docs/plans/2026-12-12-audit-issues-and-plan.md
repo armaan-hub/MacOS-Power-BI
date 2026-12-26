@@ -1767,3 +1767,58 @@ Rank 1-2 not blocked: 0. OPEN total not above S0. Full gate PASSED in 70 min or 
 - 70 minutes is a sum of parts nobody has timed yet (guess).
 - UX21.A4 needs a quiet Mac; track B waits for it by the QUIET file. Not quiet = not alone = OI-430 stays OPEN.
 - Not measured in this chapter either: Linux, the real screen, the 60 rows only the Power BI window can answer.
+
+## 33. Stage UX22: The last serious rows, each with its own file list, two tracks (plan 13.348, Team-Planner, 2026-12-27)
+Input: briefs/PLAN_UX22_planner_brief.md. User decisions that stand: one full gate per chapter; the Sonnet fixer codes round 1 until 2027-01-02; two tracks (2026-12-25); the headless Power BI answer check is approved while the VM runs; driving the Power BI window, on-screen runs of our app and starting the VM are not. Rules: briefs/UX22_RUNBLOCK.md (track A), briefs/UX22_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+Start: 53 OPEN on fix37 e707f7ef (merge_s0, counted 2026-12-27 03:01), while the UX21 close was still running; what its gate finds is added. Rank 1-2: 11 rows, 8 not blocked (OI-009, OI-031, OI-138, OI-317, OI-374, OI-466, OI-474, OI-476), 3 blocked (OI-322, OI-417, OI-432). The first UX22 task writes S0.
+
+### 33.1 The head's decisions
+1. TARGET: at the close zero OPEN rows of rank 1 and 2 that have a part fixable without the VM or the window; OPEN total not above S0; no re-ranking.
+2. FILE LIST PER TASK instead of a split by area; a row goes whole to one task; tasks that run at the same time have no file in common.
+3. A row of which a part needs a Power BI answer is SPLIT: the fixable part is fixed, the waiting part is its own NEEDS-PBI-CHECK row with its questions in briefs/UX22_pbi_questions.md. Both stay listed.
+4. OI-009 is planned new; OI-474 gets a store format; OI-138 is cut to its rank 2 part; one family task, bounded by a table, looks for the source of new serious rows. No other hunt.
+5. The chart sweep runs in the close.
+
+### 33.2 What the Planner found (read in the code, not run)
+1. SIX OF THE EIGHT ROWS NEED controller.py (OI-009, 474, 476, 138, 466, 317). Two tasks on it can never run side by side, and queue positions drift. So the tracks are LANES: A is the only one that touches controller.py, B the only one that touches measures.py. The chapter is as long as track A; track B has three shorter tasks and then a gap.
+2. OI-476 HAS ONE CAUSE IN FIVE PLACES. A pick label becomes cell values in five places that differ: the clicked point of drill through and of the tooltip uses the word "(Blank)" as a value, the tooltip carries picks raw, drill through converts them. UX21 fixed them one at a time, which is why each review found the next. One function for all five.
+3. OI-009 FAILED TWICE FOR ONE REASON: the model was built by a second replay of the steps, which must get the same parameters and types as the first, with a fallback that hid when it did not. The new design has no second replay: the query keeps its values and one conversion runs where a query is loaded into the model (17 call sites, one function).
+4. OI-374 HAS NO FIXABLE PART LEFT. Its last texts need one Power BI question after 2027-01-01, the same as OI-322.
+5. OI-317's large-table part is a refusal in words, not a wrong value. The sentence is untrue ("is coming later"); that is what can be fixed.
+6. OI-138's rank 2 defect is that drill through and Back do not push and restore synced picks as a page change does. Sync groups and Between sync were never built; the app says so for Between.
+
+### 33.3 Tasks and their files
+| Task | What the user will see | Rows | Files (app code) |
+|---|---|---|---|
+| UX22.A1 family of (Blank) and hidden picks | the (Blank) bar shows its rows in a tooltip and after drill through | OI-476, 108 cases | controller, drill_through, tooltip_pages, store/dax_route |
+| UX22.A2 mixed Custom Column | 2 stays a number beside a text | OI-009 | transformations, power_query_m, local_table_dialogs, controller, new mixed_columns |
+| UX22.A3 failed conversions (store format) | Fill Down leaves a failed cell alone on large tables | OI-474 | store/pq_plan, pq_facts, duck_store, derived_state, session, stats, table_model, project, controller |
+| UX22.A4 pages | synced slicers hold in drill through; equal titles in old projects | OI-138, 466, 317 | controller, drill_through |
+| UX22.A5 CHAPTER CLOSE | fresh .dmg, UX22_USER_CHECKLIST.md | the only full gate, one fix round and one second gate | gate fixes only |
+| UX22.B1 DAX loop; the waiting rows | one refused measure answers | OI-031; split of 031, 374, 317 | measures, dax_typed, tools/pbi_answer_pack |
+| UX22.B2 iterators | faster SUMX in memory | OI-503 | measures, dax_typed |
+| UX22.B3 small | Append and Merge over 500,000 cells | OI-477, 460, 461, 462 | query_engine, three test files |
+
+PAIRS AT THE SAME TIME (all disjoint): A1 + B1, A2 + B2, A3 + B3, A4 + nothing. They stay disjoint when a track runs early or late, because the lanes share no app file. Record files and one added line in tools/pbi_answer_pack.py are append-only on both tracks.
+UX22.B3 is the Planner's addition for a free track (rank 4 and test rows that need no controller.py); the head can drop it by deleting its line from the queue.
+
+### 33.4 Decisions (the user may overrule any)
+1. OI-009: number + text is the only mix that becomes Any (measured). In the model the mixed column is text with today's texts. A column computed from it follows the preview, so `[c] & "!"` on the number 2 is an error cell where the old app gave "2!". Only queries with a new mixed step change; the model type after Close & Apply is still not measured. If this third design fails, the next step is a decision to keep text.
+2. OI-474: the visible cell stays empty; beside a column with failures the store keeps a hidden mark column, recorded in the project file. Such a project is written at format 101, so older builds refuse it with their normal message. Old project files open unchanged; Fill on a column converted by an older build is refused in words when it has empty cells, because nobody can tell them apart. That refusal is new.
+3. OI-466: the second of two equal titles gets the next free name when an old project is opened, by the rule new shapes use.
+4. OI-317: Trim on a number column of a large table stays refused, with a true sentence (DECIDED-KEEP).
+5. OI-138: sync groups and Between sync become a LATER row: missing features, no wrong number.
+Decisions 4 and 5, and the NEEDS-PBI-CHECK rows of point 33.1.3, take rows off the OPEN list WITHOUT a fix. The close counts them apart.
+
+### 33.5 Targets (each printed as met or missed in UX22.A5)
+Rank 1-2 with a fixable part: 0. OPEN total not above S0. Family table 108 of 108, or each miss named. Full gate PASSED in 70 min or less. UX21 times kept (50,000-row Sort 5 s, load of 1,000,000 rows 5 s). OI-503: half the CPU seconds.
+
+### 33.6 Risks
+- Track A is long: 4 tasks of 1 h 15 to 1 h 45 and the close, about 6 h plus 1.5 to 2.5 h (guess). Nothing on track B can shorten it.
+- OI-009 is the likeliest miss again (guess: a one in three chance that it stays OPEN). The contract is written down so that a review cannot ask for the old text in derived columns; the 17 load sites are the place where one can be forgotten, so a test counts them.
+- OI-474 changes what is written to disk. If save and reopen or an old project is not green, nothing is merged and the row stays OPEN.
+- The family table may show more than one cause; what does not fit stays OPEN with its rank, so the rank target can be missed by an honest count.
+- Three serious rows of UX21 were found by review in code nobody had planned to test. That can happen again; they go to briefs/UX22_late_rank2.md.
+- The Power BI questions (OI-417, 432, 322, 374 and the waiting parts) need the user to resume the VM; the two date questions only after 2027-01-01.
+- Not measured in this chapter either: Linux, the real screen, the 60 rows only the Power BI window can answer.
