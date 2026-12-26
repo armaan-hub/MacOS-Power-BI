@@ -1781,3 +1781,7 @@ Task check: fast. Strict whole-suite run left to the UX18.6 gate. OPEN 37 -> 37.
 ## 13.330b UX19.B1 Power Query rows left open (2026-12-26, track B)
 FIXED OI-398, OI-333, OI-377, OI-382; new OPEN OI-403, OI-404, OI-406; NEEDS OI-405; OPEN 37 -> 36.
 Task check: fast + sample (clean sweep 667/0/0, daily 21/21); Thinker PASS; merge f2ceebfa.
+
+## 13.331b UX19.B2 parked rows sorted, Power BI asked (2026-12-26, track B)
+OPEN 36 -> 43 (OI-036, 009, 317, 392, 405, 407, 408), no app code; 2 closed by re-check, 1 duplicate; task check: fast.
+Rows for the fix task: briefs/UX19_B4_rows.md.

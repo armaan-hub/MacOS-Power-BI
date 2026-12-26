@@ -3658,3 +3658,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 
 - 2026-12-26 (UX18.4): a test that leaves a window or timer running now fails itself instead of a later test, and test runs no longer write into the real recent-files list.
 - 2026-12-26 (UX19.B1): changing a column to Date keeps real date cells; Arcsine and Arccosine no longer refuse a whole column; Sine and Natural Logarithm columns still work after the Advanced Editor; an inserted Custom step can now be edited.
+
+- 2026-12-26 (UX19.B2): asked Power BI 47 Power Query questions; found that importing a CSV drops blank lines Power BI keeps, and five other places where the app differs. Nothing fixed yet; they are listed for the next task.
