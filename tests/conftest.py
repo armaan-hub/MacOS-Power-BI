@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import atexit
 import os
+import shutil
 import sys
 import tempfile
 
@@ -21,7 +22,8 @@ from PySide6 import QtCore  # noqa: F401  (imported first so PySide's own exit c
 os.environ["ANALYTICS_STUDIO_NO_REAP"] = "1"
 # The user's saved settings (recent sources) are never written by a test, nor by an app a test starts.  This file is
 # for module and class fixtures; each test gets a store of its own from _own_settings_store.
-os.environ["ANALYTICS_STUDIO_SETTINGS_FILE"] = os.path.join(tempfile.mkdtemp(prefix="as-test-settings-"), "settings.ini")
+_settings_dir = tempfile.mkdtemp(prefix="as-test-settings-")
+os.environ["ANALYTICS_STUDIO_SETTINGS_FILE"] = os.path.join(_settings_dir, "settings.ini")
 
 _status: dict[str, int | None] = {"code": None}
 
@@ -103,6 +105,7 @@ def pytest_configure(config) -> None:
 
 def pytest_sessionfinish(session, exitstatus) -> None:
     _status["code"] = int(exitstatus)
+    shutil.rmtree(_settings_dir, ignore_errors=True)
 
 
 def _leave_without_qt_teardown() -> None:

@@ -38,6 +38,20 @@ def project_store(tmp_path):
         ps.close()
 
 
+@pytest.fixture(autouse=True)
+def _discard_progress_dialogs():
+    """A QProgressDialog shows itself after 4 s by its own timer, even in a later test file: stop and delete them."""
+    yield
+    app = QCoreApplication.instance()
+    if not isinstance(app, QApplication):
+        return
+    for widget in app.topLevelWidgets():
+        if isinstance(widget, QProgressDialog):
+            widget.reset()  # stops the delayed auto-show timer
+            widget.hide()
+            widget.deleteLater()
+
+
 def _drain_events(app, timeout: float = 2.0, condition=lambda: False):
     """Process Qt events until condition is True or timeout."""
     start = time.time()
