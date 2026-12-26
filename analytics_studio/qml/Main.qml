@@ -3031,6 +3031,7 @@ ApplicationWindow {
                                                 ChartCard {
                                                     id: reportChartCard
                                                     objectName: "chartCard_" + String(modelData.title)
+                                                    frameZoom: mainWindow.reportZoom
                                                     headerInset: visualHeaderBar.visible && visualHeaderBar.target && String(visualHeaderBar.target.id) === String(modelData.id)
                                                                  ? visualHeaderBar.width * visualHeaderBar.scale + 6 : 0
                                                     visible: modelData.type !== "button" && modelData.type !== "navigator" && modelData.type !== "text_box" && modelData.type !== "image" && modelData.type !== "table" && modelData.type !== "matrix" && modelData.type !== "card" && modelData.type !== "multiRowCard" && String(modelData.type).indexOf("shape:") !== 0 && modelData.type !== "shape"
@@ -3283,6 +3284,7 @@ ApplicationWindow {
 
                                                 TableCard {
                                                     objectName: (modelData.type === "matrix" ? "matrixCard_" : "tableCard_") + String(modelData.title)
+                                                    frameZoom: mainWindow.reportZoom
                                                     visible: modelData.type === "table" || modelData.type === "matrix"
                                                     anchors.fill: parent
                                                     title: String(modelData.title)
@@ -3345,6 +3347,7 @@ ApplicationWindow {
 
                                                 CardVisual {
                                                     objectName: "cardVisual_" + String(modelData.title)
+                                                    frameZoom: mainWindow.reportZoom
                                                     visible: modelData.type === "card" || modelData.type === "multiRowCard"
                                                     anchors.fill: parent
                                                     title: String(modelData.title)

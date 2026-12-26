@@ -4,6 +4,8 @@ import QtQuick.Layouts 6.5
 
 Rectangle {
     id: root
+    property real frameZoom: 1  // OI-303: the page scale; a 1 px side is lost on a scaled page
+    readonly property int framePx: Math.ceil(1 / Math.max(0.15, frameZoom))
     property string title: "Table"
     property string visualName: title
     property var tableData: ({ columns: [], rows: [], total_rows: 0 })
@@ -47,7 +49,7 @@ Rectangle {
     implicitHeight: 270
     radius: 7
     color: "#ffffff"
-    border.width: selected || activeFocus ? 2 : 1
+    border.width: selected || activeFocus ? Math.max(2, root.framePx) : Math.max(1, root.framePx)
     border.color: selected ? "#0078D4" : (activeFocus ? "#718b9e" : "#d9e0e6")
     Accessible.name: title + " table"
     Accessible.description: tableError.length > 0

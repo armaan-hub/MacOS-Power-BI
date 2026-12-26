@@ -133,6 +133,8 @@ Rectangle {
     property color backgroundColor: "#FFFFFF"
     property real backgroundTransparency: 0
     property bool showBorder: true
+    property real frameZoom: 1  // OI-303: the page scale; a 1 px side is lost on a scaled page
+    readonly property int framePx: Math.ceil(1 / Math.max(0.15, frameZoom))
     property color visualBorderColor: "#d9e0e6"
     property real visualBorderRadius: 7
     property string seriesLabel: ""
@@ -592,7 +594,11 @@ Rectangle {
 
     // OI-381: the category axis names the blank category as the other visuals do
     function categoryText(value) {
-        const text = root.axisLabel(value)
+        return root.blankText(root.axisLabel(value))
+    }
+    // OI-411: the one text of an empty category, for the column axis and the side labels
+    function blankText(value) {
+        const text = String(value === undefined || value === null ? "" : value)
         return text.trim() === "" ? "(Blank)" : text
     }
     function axisLabel(value) {
@@ -1041,7 +1047,7 @@ Rectangle {
                 ctx.font = "10px sans-serif"
                 if (segmentHeight >= 28 && ctx.measureText(bandText).width + 6 <= bandWidth) {
                     const centreX = (leftTop + leftBottom) / 2 + ((topWidth + bottomWidth) / 2) * (from + to) / 2
-                    ctx.fillStyle = "#ffffff"
+                    ctx.fillStyle = root.inkOn(root.pieColor(j))
                     ctx.textAlign = "center"
                     ctx.textBaseline = "middle"
                     ctx.fillText(bandText, centreX, top + segmentHeight * 0.74)
@@ -1127,7 +1133,7 @@ Rectangle {
                         }
                         root.markPickedRect(ctx, values[i].label, barBaseX, y, barW, barH)
                     }
-                    if (root.showDataLabels && !segments[j].empty) {
+                    if (root.showDataLabels && !segments[j].empty && !(root.panelKeys.length && barH < 10)) {
                         const labelText = root.noteLabel(root.labelFor(v, segments[j]))
                         const labelX = barBaseX + Math.max(0, barW) + 4
                         if (labelX + root.barLabelWidth(labelText) <= width - 2) {
@@ -1140,7 +1146,7 @@ Rectangle {
                     }
                 }
                 if (root.showYAxis && i % labelStride === 0) {
-                    const sideText = root.sideLabelText(String(values[i].label || ""), padLeft)
+                    const sideText = root.sideLabelText(values[i].label, padLeft)
                     ctx.textAlign = "right"
                     ctx.textBaseline = "middle"
                     ctx.fillStyle = "#647382"
@@ -1575,22 +1581,23 @@ Rectangle {
     }
     // OI-396: the label of one part of a stacked or 100 % column: inside when it fits (shortened if need be), past the end
     // for a one-series chart, else left out. value is the share of a 100 % chart, else the number.
-    function stackColumnLabel(ctx, hundred, value, item, unit, x, y, w, h, step, oneSeries, canvasWidth) {
+    function stackColumnLabel(ctx, hundred, value, item, unit, x, y, w, h, step, oneSeries, canvasWidth, mark) {
         const cx = x + w / 2
         const text = hundred ? "" : root.labelFor(value, item)
-        ctx.fillStyle = "#ffffff"
         ctx.font = "10px sans-serif"
         ctx.textAlign = "center"
         ctx.textBaseline = "middle"
         if (h >= 18) {
             if (hundred) {  // SHARE1: none when wider than the column
                 if (root.shareLabelFits(ctx, value, w)) {
+                    ctx.fillStyle = root.inkOn(mark)
                     ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, w - 3)), cx, y + h / 2, w - 3)
                     return
                 }
             } else {
                 const inside = root.fittingLabel(ctx, text, value, item, unit, w - (root.isFormattedItem(item) ? 3 : 0))
                 if (inside !== "" && root.wholeLabelFits(ctx, inside, cx, w, canvasWidth)) {
+                    ctx.fillStyle = root.inkOn(mark)
                     ctx.fillText(root.noteLabel(inside), cx, y + h / 2)
                     return
                 }
@@ -1603,22 +1610,46 @@ Rectangle {
             root.drawEndLabel(ctx, end, cx, y, y + h, value < 0)
     }
     // one part of a stacked or 100 % bar: inside only, never shortened (OI-396 names column and ribbon charts, not bars)
-    function stackBarLabel(ctx, hundred, value, item, x, y, w, h, canvasWidth) {
-        if (w < 26)
+    function stackBarLabel(ctx, hundred, value, item, x, y, w, h, canvasWidth, mark) {
+        if (w < 26 || (root.panelKeys.length && h < 10))  // OI-280: in a low bar panel labels pile up
             return
         const cx = x + w / 2
-        ctx.fillStyle = "#ffffff"
         ctx.font = "10px sans-serif"
         ctx.textAlign = "center"
         ctx.textBaseline = "middle"
         if (hundred) {  // SHARE1: the most decimals that fit the bar, none when wider than it
-            if (root.shareLabelFits(ctx, value, w))
+            if (root.shareLabelFits(ctx, value, w)) {
+                ctx.fillStyle = root.inkOn(mark)
                 ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, w - 4)), cx, y + h / 2, w - 4)
+            }
             return
         }
         const text = root.labelFor(value, item)  // FMT2 whole-number rule: only when it fits the bar and the canvas
-        if (root.wholeLabelFits(ctx, text, cx, w - (root.isFormattedItem(item) ? 4 : 0), canvasWidth))
+        if (root.wholeLabelFits(ctx, text, cx, w - (root.isFormattedItem(item) ? 4 : 0), canvasWidth)) {
+            ctx.fillStyle = root.inkOn(mark)
             ctx.fillText(root.noteLabel(text), cx, y + h / 2)
+        }
+    }
+    // OI-412: a label inside a coloured mark takes white or the dark label colour, whichever reads better on that mark.
+    // The dark colour is the label colour where it reaches 4.5:1 on the mark, else the app's near-black. alpha is the
+    // mark's opacity over the white card (a greyed treemap tile).
+    property var lastStackInks: []  // [{mark, ink}] of the last paint
+    function inkOn(mark, alpha) {
+        const full = Qt.darker(mark, 1.0)  // a colour from a string or a colour
+        const a = alpha === undefined ? 1 : alpha
+        const under = Qt.rgba(full.r * a + 1 - a, full.g * a + 1 - a, full.b * a + 1 - a, 1)
+        const white = Qt.rgba(1, 1, 1, 1)
+        const dark = root.contrastRatio(root.dataLabelColor, under) >= 4.5
+                ? root.dataLabelColor : Qt.darker("#1b1a19", 1.0)
+        const ink = root.contrastRatio(white, under) >= root.contrastRatio(dark, under) ? "#ffffff" : String(dark)
+        root.lastStackInks.push({ mark: String(under), ink: ink })
+        return ink
+    }
+    // the colour under a label's centre: the series colour, or the grey of a highlighted chart outside the highlight
+    function colourUnder(colour, hasHighlights, hl, x, y) {
+        if (!hasHighlights)
+            return colour
+        return hl && x >= hl.x && x <= hl.x + hl.w && y >= hl.y && y <= hl.y + hl.h ? colour : "#d4dce3"
     }
     // FMT2: records a value label as drawn; returns it so it can wrap the fillText argument.
     function noteLabel(text) {
@@ -1795,7 +1826,7 @@ Rectangle {
         const values = root.series || []
         let widest = 0
         for (let i = 0; i < values.length; ++i)
-            widest = Math.max(widest, root.barLabelWidth(String(values[i].label || "")))
+            widest = Math.max(widest, root.barLabelWidth(root.blankText(values[i].label)))
         return Math.ceil(widest) + 8 + root.axisTitleLeftPad
     }
     function isSideLabelType() {
@@ -1824,7 +1855,7 @@ Rectangle {
         root.sideFitCalls = root.sideFitCalls + 1
         const drawWidth = left - root.axisTitleLeftPad - 8
         const measure = function(text) { return root.barLabelWidth(text) }
-        return root.fitText(String(text === undefined || text === null ? "" : text), drawWidth, measure)
+        return root.fitText(root.blankText(text), drawWidth, measure)
     }
     // FMT2 whole-number rule: a formatted label is shown whole or not at all (Canvas maxWidth would squeeze it).
     function isFormattedItem(item) {
@@ -1859,8 +1890,8 @@ Rectangle {
     // VALUE1 fix: paintPadLeft from a right pad the paint already computed (barPadRight runs once per paint).
     function paintPadLeftWith(canvasWidth, barRight) {
         if (root.isSideLabelType())  // OI-280: a keyed panel keeps a column left of the plot for its mark numbers
-            return root.panelKeys.length && root.chartType !== "bar" ? 14 + root.axisTitleLeftPad
-                : Math.max(root.panelKeys.length ? 14 + root.axisTitleLeftPad : 0, root.sideBarPadLeftWith(canvasWidth, barRight))  // AXIS2: bar and stacked bars share the click test's left
+            return root.panelKeys.length && root.chartType !== "bar" ? 4 + 10 * root.keyColumns() + root.axisTitleLeftPad
+                : Math.max(root.panelKeys.length ? 4 + 10 * root.keyColumns() + root.axisTitleLeftPad : 0, root.sideBarPadLeftWith(canvasWidth, barRight))  // AXIS2: bar and stacked bars share the click test's left
         return (root.chartType === "bar" ? (root.showYAxis ? 38 : 8)
             : (root.isValueAxisFamily() ? (root.hasLeftValueAxis ? 38 : 8) : 38)) + root.axisTitleLeftPad
     }
@@ -1871,18 +1902,30 @@ Rectangle {
         const horizontal = ["bar", "stackedBar", "bar100"].indexOf(root.chartType) >= 0
         const found = []
         const seen = {}
+        const columns = root.keyColumns()
         for (let i = 0; plot && i < root.clickMarks.length; ++i) {
             const mark = root.clickMarks[i]
             const at = root.panelKeys.indexOf(mark.label)
             if (at < 0 || seen[at])
                 continue
             seen[at] = true
-            found.push({ number: at + 1, x: horizontal ? plot.x - 7 : mark.x,
+            found.push({ number: at + 1, x: horizontal ? plot.x - 7 - 10 * (found.length % columns) : mark.x,
                          y: horizontal ? mark.y : plot.y + plot.h + 6 })
         }
         return found
     }
+    // OI-280: bars closer together than a number is high put their numbers in two to four columns
+    function keyColumns() {
+        if (["bar", "stackedBar", "bar100"].indexOf(root.chartType) < 0 || !root.panelKeys.length)
+            return 1
+        const pitch = Math.max(12, chart.height - root.chartPadTop() - root.paintPadBottom())
+                / Math.max(1, (root.series || []).length)
+        return Math.max(1, Math.min(4, Math.ceil(9 / pitch)))
+    }
     function paintPadBottom() {
+        // OI-433: a numbered area panel writes numbers, not names, under its plot; the plot keeps the room for its labels
+        if (root.panelKeys.length && root.isStackedArea())
+            return 13 + root.axisTitleBottomPad
         return (root.isValueAxisFamily() && !root.showXAxis ? (root.panelKeys.length ? 13 : 8) : 25) + root.axisTitleBottomPad
     }
     // CLICK1: zero fraction and span of the value scale from its ticks; the bar paint and the bar click test share it.
@@ -2242,16 +2285,17 @@ Rectangle {
                 }
                 root.markPickedRect(ctx, (values[i] || {}).label, rc.x, rc.y, rc.w, rc.h)
                 if (root.showDataLabels && !plain && (rc.series >= 0 || oneSeries)) {
+                    const mark = root.colourUnder(fill, hasHighlights, rc.hl, rc.x + rc.w / 2, rc.y + rc.h / 2)
                     if (horizontal)
                         root.stackBarLabel(ctx, hundred, hundred ? rc.value : rc.raw, rc.item,
-                            rc.x, rc.y, Math.abs(rc.w), rc.h, width)
+                            rc.x, rc.y, Math.abs(rc.w), rc.h, width, mark)
                     else
                         root.stackColumnLabel(ctx, hundred, hundred ? rc.value : rc.raw, rc.item, unit,
-                            rc.x, rc.y, rc.w, Math.abs(rc.h), lay.step, oneSeries, width)
+                            rc.x, rc.y, rc.w, Math.abs(rc.h), lay.step, oneSeries, width, mark)
                 }
             }
             if (horizontal && i % labelStride === 0) {
-                const sideText = root.sideLabelText(String(values[i].label || ""), geom.padLeft)  // drawn rows only
+                const sideText = root.sideLabelText(values[i].label, geom.padLeft)  // drawn rows only
                 ctx.font = "10px sans-serif"
                 ctx.textAlign = "right"
                 ctx.textBaseline = "middle"
@@ -2565,7 +2609,7 @@ Rectangle {
     implicitHeight: 248
     radius: root.showBorder ? root.visualBorderRadius : 0
     color: root.showBackground ? Qt.rgba(root.backgroundColor.r, root.backgroundColor.g, root.backgroundColor.b, 1 - root.backgroundTransparency / 100) : "transparent"
-    border.width: selected || activeFocus ? 2 : (root.showBorder ? 1 : 0)
+    border.width: selected || activeFocus ? Math.max(2, root.framePx) : (root.showBorder ? Math.max(1, root.framePx) : 0)
     border.color: selected ? "#0078D4" : (activeFocus ? "#718b9e" : (root.showBorder ? root.visualBorderColor : "transparent"))
     Accessible.name: title + " chart"
     Accessible.description: "Activate to select this chart. " + (chartType === "map"
@@ -2711,7 +2755,11 @@ Rectangle {
                 && (width / Math.max(1, panelColumns) < compactPanelWidth
                     || height / Math.max(1, Math.ceil(panelCount / panelColumns)) < compactPanelHeight)
             readonly property bool keyed: wantsKey && !keyText.truncated
-            readonly property real keyHeight: keyed ? keyText.implicitHeight + 2 : 0
+            // OI-280: above 12 categories, and in scatter panels, no numbers: a mark's category shows on hover
+            readonly property bool hoverOnly: (root.chartType === "scatter" || keyLabels.length > 12)
+                && (width / Math.max(1, panelColumns) < compactPanelWidth
+                    || height / Math.max(1, Math.ceil(panelCount / panelColumns)) < compactPanelHeight)
+            readonly property real keyHeight: keyed || hoverOnly ? keyText.implicitHeight + 2 : 0
             readonly property bool allFit: root.panelsMore === 0 && panelsFitting(height - keyHeight) === panelCount
             readonly property int shownCount: allFit ? panelCount : panelsFitting(height - keyHeight - 16)
             readonly property var shownPanels: (root.panels || []).slice(0, shownCount)
@@ -2781,12 +2829,12 @@ Rectangle {
             Text {
                 id: keyText
                 objectName: "smallMultiplesKey"
-                visible: panelArea.keyed && panelArea.shownCount > 0
+                visible: (panelArea.keyed || panelArea.hoverOnly) && panelArea.shownCount > 0
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: panelArea.noteHeight
-                text: panelArea.wantsKey ? panelArea.keyLabels.map(function(label, i) { return (i + 1) + " " + (label.trim() === "" ? "(Blank)" : label) }).join("   ") : ""
+                text: panelArea.hoverOnly ? "Hover a mark to read its category" : panelArea.wantsKey ? panelArea.keyLabels.map(function(label, i) { return (i + 1) + " " + (label.trim() === "" ? "(Blank)" : label) }).join("   ") : ""
                 wrapMode: Text.Wrap
                 maximumLineCount: 3
                 elide: Text.ElideRight
@@ -2870,6 +2918,7 @@ Rectangle {
                 root.paintCount += 1  // FLAKY1
                 root.lastDrawnValueLabels = []  // FMT2: before every early return below
                 root.lastLabelPlates = []
+                root.lastStackInks = []
                 root.labelBoxes = []  // OI-325
                 root.lastGridLines = 0
                 root.lastMapLabels = []
@@ -3544,7 +3593,9 @@ Rectangle {
                             const label = root.showDataLabels
                                     ? tileName + " " + root.noteLabel(root.labelFor(tile.value, tile))
                                     : tileName
-                            ctx.fillStyle = "#ffffff"
+                            ctx.fillStyle = root.inkOn(
+                                root.pieColor(tile.colourIndex !== undefined ? tile.colourIndex : i),
+                                hasHighlights && !highlighted ? 0.32 : 1)
                             ctx.font = "10px sans-serif"
                             ctx.textAlign = "center"
                             ctx.textBaseline = "middle"
@@ -4064,7 +4115,7 @@ Rectangle {
 
                         if (root.showDataLabels) {
                             for (let i = 0; i < labelPoints.length; ++i) {
-                                if (labelPoints[i].height < 18)
+                                if (labelPoints[i].height < (root.panelKeys.length ? 12 : 18))  // OI-433: a plate is 12 px
                                     continue
                                 const segmentValue = Number((values[i].segments || [])[j].value) || 0
                                 const labelValue = hundredPercent
@@ -4085,7 +4136,7 @@ Rectangle {
                         root.drawPlatedLabel(ctx, areaLabels[k].text, areaLabels[k].x, areaLabels[k].y)
 
                     ctx.fillStyle = "#647382"
-                    const bottomLabels = root.layoutCategoryAxisLabels(ctx, values,
+                    const bottomLabels = root.panelKeys.length ? [] : root.layoutCategoryAxisLabels(ctx, values,
                         values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                     for (let k = 0; k < bottomLabels.length; ++k)
                         root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
@@ -4141,14 +4192,20 @@ Rectangle {
                                 if (barW > 0)
                                     root.markPickedRect(ctx, values[i].label, padLeft + start, y, barW, barH)
                                 if (root.showDataLabels) {
+                                    const hlW = highlighted !== null && highlighted > 0
+                                            ? plotW * (hundredPercent ? 100 * Math.min(highlighted, rawValue) / rowTotal
+                                                : Math.min(highlighted, rawValue)) / scaleValue : 0
                                     root.stackBarLabel(ctx, hundredPercent, value, segments[j],
-                                        padLeft + start, y, barW, barH, width)
+                                        padLeft + start, y, barW, barH, width,
+                                        root.colourUnder(root.pieColor(j), hasHighlights,
+                                            { x: padLeft + start, y: y, w: hlW, h: barH },
+                                            padLeft + start + barW / 2, y + barH / 2))
                                     ctx.textAlign = "right"
                                 }
                                 cumulative += hundredPercent ? value : rawValue
                             }
                             if (i % labelStride === 0) {
-                                const sideText = root.sideLabelText(String(values[i].label || ""), padLeft)  // AXIS2: drawn rows only
+                                const sideText = root.sideLabelText(values[i].label, padLeft)  // AXIS2: drawn rows only
                                 ctx.textAlign = "right"
                                 ctx.fillStyle = "#647382"
                                 ctx.fillText(sideText, padLeft - 5, y + barH / 2, padLeft - 8 - root.axisTitleLeftPad)
@@ -4189,9 +4246,16 @@ Rectangle {
                                 }
                                 if (segmentHeight > 0)
                                     root.markPickedRect(ctx, values[i].label, x, y, barW, segmentHeight)
-                                if (root.showDataLabels && segmentHeight > 0)
+                                if (root.showDataLabels && segmentHeight > 0) {
+                                    const hlH = highlighted !== null && highlighted > 0
+                                            ? plotH * (hundredPercent ? 100 * Math.min(highlighted, rawValue) / rowTotal
+                                                : Math.min(highlighted, rawValue)) / scaleValue : 0
                                     root.stackColumnLabel(ctx, hundredPercent, value, segments[j], stackUnit,
-                                        x, y, barW, segmentHeight, step, stackOneSeries, width)
+                                        x, y, barW, segmentHeight, step, stackOneSeries, width,
+                                        root.colourUnder(root.pieColor(j), hasHighlights,
+                                            { x: x, y: y + segmentHeight - hlH, w: barW, h: hlH },
+                                            x + barW / 2, y + segmentHeight / 2))
+                                }
                                 cumulative += hundredPercent ? value : rawValue
                             }
                             if (showLabel[i]) {
@@ -4330,14 +4394,16 @@ Rectangle {
                         }
                         root.markPickedRect(ctx, values[i].label, barBaseX, y, barW, barH)
                         if (root.showYAxis && i % labelStride === 0) {
-                            const sideText = root.sideLabelText(String(values[i].label || ""), padLeft)  // AXIS2: drawn rows only
+                            const sideText = root.sideLabelText(values[i].label, padLeft)  // AXIS2: drawn rows only
                             ctx.textAlign = "right"
                             ctx.fillStyle = "#647382"
                             ctx.fillText(sideText, padLeft - 5, y + barH / 2, padLeft - 8 - root.axisTitleLeftPad)
                             if (sideText !== "")
                                 sideDrawn.push(sideText)
                         }
-                        if (root.showDataLabels && root.barLabelsFormatted(values)) {
+                        if (root.panelKeys.length && barH < 10) {
+                            // OI-280: in a low bar panel labels pile up, so no value label
+                        } else if (root.showDataLabels && root.barLabelsFormatted(values)) {
                             // FMT2 clip fix: never squeezed; a label that cannot fit before the canvas edge is not drawn
                             const barLabelText = root.labelFor(values[i].value, values[i])
                             const barLabelX = barBaseX + Math.max(0, barW) + 4
@@ -4642,8 +4708,28 @@ Rectangle {
         }
     }
 
+    function panelHover(mx, my) {  // OI-280: the data point of the panel under the pointer, for the tooltip
+        for (let i = 0; i < panelRepeater.count; ++i) {
+            const panel = (panelRepeater.itemAt(i) || {}).item
+            if (!panel)
+                continue
+            const at = panel.mapFromItem(root, mx, my)
+            if (!panel.contains(at))
+                continue
+            panel.hoverProbe = true
+            panel.hoverFound = false
+            panel.hitTest(at.x, at.y)
+            panel.hoverProbe = false
+            root.hoverFound = panel.hoverFound
+            root.hoverFoundLabel = panel.hoverFoundLabel
+            return
+        }
+    }
+
     function hitTest(mx, my) {
         if (root.hasPanels) {
+            if (root.hoverProbe && panelArea.hoverOnly)
+                root.panelHover(mx, my)
             if (root.filterOnCategory && !root.hoverProbe && !root.clickIsRight)  // a hover or a right click picks nothing
                 root.panelHit(mx, my)
             return
@@ -4805,7 +4891,7 @@ Rectangle {
             const plotLeft = 38
             const plotWidth = Math.max(12, chart.width - plotLeft - 8)
             const plotTop = root.showLegend ? Math.max(27, root.showDataLabels ? 20 : 0) : (root.showDataLabels ? 20 : 9)
-            const plotHeight = Math.max(12, chart.height - plotTop - 25)
+            const plotHeight = Math.max(12, chart.height - plotTop - root.paintPadBottom())
             if (point.x >= plotLeft && point.x < plotLeft + plotWidth
                     && point.y >= plotTop && point.y < plotTop + plotHeight) {
                 const step = plotWidth / values.length
