@@ -57,6 +57,19 @@ def test_oi407_lines_no_answer_covers_stay_as_before(tmp_path):
     assert (loaded.headers, _cells(loaded)) == (["n", "t"], [["1", "x"]])
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("n,t\n1,x\n,,,\n3,z\n", [["1", "x"], ["3", "z"]]),
+    ("n,t\n1,x\n,,,\n", [["1", "x"]]),
+])
+def test_oi407_a_blank_line_wider_than_the_table_adds_no_column(tmp_path, text, expected):
+    path = tmp_path / "wide.csv"
+    path.write_text(text)
+    options = _new_import_options(path)
+    for loaded in (F.parse_file(path, options=options, import_rules=F.IMPORT_RULES_CURRENT),
+                   F.parse_head(path, options, import_rules=F.IMPORT_RULES_CURRENT)):
+        assert (loaded.headers, _cells(loaded)) == (["n", "t"], expected)
+
+
 # OI-036, key UX19_B2 batch 4 answer 4: Int64 column n, text column t, Fill Down on both -> n 1,1,3,3; t keeps "".
 def test_oi036_fill_down_fills_a_blank_number_cell(tmp_path):
     from analytics_studio.transformations import apply_transformations

@@ -1678,11 +1678,14 @@ def _parse_csv_text(
                         empty_lines.append(record)
                         continue
                 for kept in (*empty_lines, record):
-                    _check_column_limit(len(kept))
+                    blank = record_total > 0 and _is_empty_record(kept)  # a blank line sets no width
+                    if not blank:
+                        _check_column_limit(len(kept))
                     if max_rows is None or len(raw_rows) < max_rows + header_count:
                         raw_rows.append(kept)
                     record_total += 1
-                    widest_record = max(widest_record, len(kept))
+                    if not blank:
+                        widest_record = max(widest_record, len(kept))
                     data_count = record_total - header_count
                     if max_rows is None:
                         _check_row_limit(data_count)
@@ -1700,6 +1703,11 @@ def _parse_csv_text(
 
     if not raw_rows:
         raise FileImportError(f"{path.name} is empty and has no header row.")
+
+    # OI-407: no saved answer covers a blank line with more fields than the table, so it is dropped.
+    raw_rows[1:] = [
+        row for row in raw_rows[1:] if len(row) <= widest_record or not _is_empty_record(row)
+    ]
 
     if options["has_header"]:
         raw_headers = raw_rows[0]
