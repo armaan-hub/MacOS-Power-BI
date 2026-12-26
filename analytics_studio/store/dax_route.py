@@ -18,6 +18,7 @@ import itertools
 import json
 import re
 import sys
+import logging
 import threading
 import time
 from dataclasses import dataclass, field
@@ -82,6 +83,8 @@ _RE_REINTERRUPT_S = 0.05
 _CANCEL_POLL_S = 0.05  # how often a budget with a cancel event looks at it (an Event cannot be waited on together with another)
 MAX_GROUPS = 2000
 DISTINCT_LIMIT = 1000
+LIST_READ_LIMIT = 200_000  # OI-360: more values are not sorted in Python on the window thread
+logger = logging.getLogger(__name__)
 GROUP_TYPE_MESSAGE = "Large tables can only group by text, date or yes/no columns for now."
 
 
@@ -1946,6 +1949,65 @@ def route_distinct_values(
             f"{len(labels)} values", CODE_TOO_MANY,
         )
     return labels
+
+
+# OI-360: characters where DuckDB lower() orders and searches text exactly as Python casefold() does (ASCII, Latin-1
+# letters without the sharp s, Arabic). A list with any other character is read and sorted in Python.
+_LOWER_IS_CASEFOLD = r"\x00-\x7F\x{C0}-\x{DE}\x{E0}-\x{FF}\x{600}-\x{6FF}"
+
+
+def route_first_values(
+    project: Mapping[str, Any] | RouteSnapshot, table: str, column: str, *, project_store: Any, needle: str, cap: int,
+    budget_s: float = GUI_LIST_BUDGET_S, candidates: Mapping[str, Any] | None = None,
+) -> list[str] | None:
+    """OI-360: the first `cap` values of the Page filters list (those whose label holds `needle`, a casefolded text),
+    sorted and cut in SQL: the groups and spellings of `route_distinct_values`, the order of the pane. None when SQL
+    cannot give exactly that list (another column type, other characters, no time left) or the column has no more
+    than 1,000 values: the caller reads it all."""
+    project, candidates = _resolve_inputs(project, candidates)
+    model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
+    column_types = {str(c).casefold(): str(t) for c, t in dict(model_table.get("column_types", {})).items()}
+    column_type = column_types.get(column.casefold(), "text")
+    if column_type not in ("text", "whole_number", "decimal_number") or not store_shape(project, candidates).ok:
+        return None
+    cell = dax_sql.quote_identifier(column)
+    try:
+        physical, kind = _store_info_by_source(project, candidates)[
+            str(model_table.get("source_id") or model_table.get("id") or "")]
+        if kind != "csv":
+            return None
+        source = dax_sql.quote_identifier(physical)
+        if column_type == "text":
+            key = dax_sql.first_spelling_expr_sql(cell, dax_sql.STORE_ORDER_COLUMN)
+            group = dax_sql.fold_sql(cell)
+        else:  # a number column lists its cells as they are spelled
+            key = group = f"COALESCE({cell}, '')"
+        sql = (
+            f"WITH v AS (SELECT {key} AS k FROM {source} GROUP BY {group}), "
+            f"l AS (SELECT k, CASE WHEN k = '' THEN '(Empty text)' ELSE k END AS shown FROM v), "
+            f"f AS (SELECT count(*) FILTER (regexp_matches(k, '[^{_LOWER_IS_CASEFOLD}]') OR k = '(Empty text)') AS odd, "
+            f"count(*) AS size FROM l) "
+            f"SELECT odd, size, NULL AS k, 0 AS n FROM f UNION ALL (SELECT NULL, NULL, k, "
+            f"row_number() OVER (ORDER BY lower(shown), shown) AS n FROM l WHERE contains(lower(shown), ?) "
+            f"ORDER BY n LIMIT {int(cap)}) ORDER BY n"
+        )
+        with project_store.read_lease() as leased:
+            budget = _Budget(leased.interrupt, budget_s)
+            budget.start()
+            try:
+                kinds = leased.execute(f"SELECT typeof({cell}) FROM {source} LIMIT 1")
+                if kinds and kinds[0][0] != "VARCHAR":
+                    return None
+                rows = leased.execute(sql, [needle])
+            finally:
+                budget.cancel()
+    except Exception:  # busy, closed, out of time: the full read says it in words
+        logger.debug("The short value list could not be read in SQL", exc_info=True)
+        return None
+    odd, size = rows[0][0], rows[0][1]
+    if odd or size <= DISTINCT_LIMIT:  # a short list is read the usual way (with its blank rules, OI-362)
+        return None
+    return [str(row[2]) for row in rows[1:]]
 
 
 def refresh_deadline(seconds: float = DEFAULT_REFRESH_BUDGET_S) -> float:
