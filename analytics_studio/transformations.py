@@ -1749,7 +1749,15 @@ def _apply_transformations(
             _check_candidate_limits(result.headers, result.rows)
             continue
         if op in {"fill_down", "fill_up"}:
-            result = _fill_values(result, step["columns"], fill_down=op == "fill_down")
+            # OI-036: a blank cell of a number, date or logical column is null in Power BI, so Fill fills it; a blank
+            # text cell stays. A new CSV import only (the option marks it), so a saved project fills as before.
+            blank_is_null: set[str] = set()
+            if result.options.get("keep_blank_lines"):
+                types_now = column_types_before(step_index)
+                blank_is_null = {c for c in step["columns"] if types_now.get(c) not in {None, "text", "any"}}
+            result = _fill_values(
+                result, step["columns"], fill_down=op == "fill_down", blank_is_null=blank_is_null,
+            )
             _check_candidate_limits(result.headers, result.rows)
             continue
         if op == "duplicate_column":
@@ -4101,7 +4109,7 @@ def _reordered_headers(headers: list[str], columns: list[str]) -> list[str]:
 
 
 def _fill_values(
-    candidate: ImportCandidate, columns: list[str], *, fill_down: bool
+    candidate: ImportCandidate, columns: list[str], *, fill_down: bool, blank_is_null: set[str] = frozenset()
 ) -> ImportCandidate:
     """Propagate adjacent non-empty values through selected columns."""
     for column in columns:
@@ -4111,7 +4119,7 @@ def _fill_values(
         rows = candidate.rows if fill_down else reversed(candidate.rows)
         for row in rows:
             value = row[column]
-            if value is not None:
+            if value is not None and not (value == "" and column in blank_is_null):
                 source_value = value
                 has_source_value = True
             elif has_source_value:

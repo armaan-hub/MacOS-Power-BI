@@ -55,3 +55,16 @@ def test_oi407_lines_no_answer_covers_stay_as_before(tmp_path):
     path.write_text("\nn,t\n1,x\n\n\n")
     loaded = F.parse_file(path, options=_new_import_options(path), import_rules=2)
     assert (loaded.headers, _cells(loaded)) == (["n", "t"], [["1", "x"]])
+
+
+# OI-036, key UX19_B2 batch 4 answer 4: Int64 column n, text column t, Fill Down on both -> n 1,1,3,3; t keeps "".
+def test_oi036_fill_down_fills_a_blank_number_cell(tmp_path):
+    from analytics_studio.transformations import apply_transformations
+
+    path = tmp_path / "blank.csv"
+    path.write_text("n,t\n1,x\n,\n3,z\n,w\n")
+    loaded = F.parse_file(path, options=_new_import_options(path), import_rules=2)
+    step = [{"op": "fill_down", "columns": ["n", "t"]}]
+    assert _cells(apply_transformations(loaded, step)) == [["1", "x"], ["1", ""], ["3", "z"], ["3", "w"]]
+    up = apply_transformations(loaded, [{"op": "fill_up", "columns": ["n"]}])
+    assert [row["n"] for row in up.rows] == ["1", "3", "3", ""]
