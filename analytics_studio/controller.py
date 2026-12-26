@@ -14885,10 +14885,16 @@ class StudioController(QObject):
         store = self._large_import_project_store
         is_reload = self._large_import_is_reload
         if path is not None and store is not None:
+            started = _monotonic()
             if is_reload:
                 ok = self._commit_store_reload(path, result, store)
             else:
                 ok = self._commit_store_import(path, result, store)
+            steps = os.environ.get("STUDIO_LOAD_STEPS")  # OI-216: tools/large_timing.py asks where the load's seconds go
+            if steps:
+                seconds = {**getattr(result, "seconds", {}), "add_to_project": round(_monotonic() - started, 3)}
+                with open(steps, "a", encoding="utf-8") as handle:
+                    handle.write(json.dumps(seconds) + "\n")
             if not ok:
                 self._drop_orphan_table(store, result.table)
 

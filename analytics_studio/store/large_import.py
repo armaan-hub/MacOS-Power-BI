@@ -5,11 +5,12 @@ Qt-free, controller-free module for importing large CSV and Parquet files into D
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import os
 from pathlib import Path
 import threading
+import time
 from typing import Any, Callable, Mapping, Optional
 
 from analytics_studio.file_import import (
@@ -83,6 +84,7 @@ class LargeImportResult:
     options: dict[str, Any]
     generation: int = 1
     import_rules: int = 1  # UX4.1: the import-rules version this table was read under
+    seconds: dict[str, float] = field(default_factory=dict)  # OI-216: wall seconds of each step of the job
 
 
 def _check_cancel(cancel_event: Optional[threading.Event]) -> None:
@@ -108,6 +110,14 @@ def run_large_import(
         raise FileImportError(f"Unsupported file kind for large import: {kind}")
 
     source_path = Path(path)
+    seconds: dict[str, float] = {}
+    clock = [time.monotonic()]
+
+    def took(step: str) -> None:  # every second of the job lands in one step
+        now = time.monotonic()
+        seconds[step] = round(seconds.get(step, 0.0) + now - clock[0], 3)
+        clock[0] = now
+
     opts = normalize_options(kind, dict(options) if options is not None else {})
 
     # a. Initial fingerprint before importing
@@ -121,6 +131,7 @@ def run_large_import(
         raise StoreError(f"The large-data table for this source already exists: {target_table}.")
 
     existed = False
+    took("other")
     try:
         if kind == "csv":
             import_summary = import_csv_to_store(
@@ -136,6 +147,8 @@ def run_large_import(
 
             _check_cancel(cancel_event)
 
+            took("read_and_write")  # one stream: the file is parsed and written to the store together
+
             # Detect model types for CSV
             model_types = detect_column_types(
                 store,
@@ -145,6 +158,7 @@ def run_large_import(
                 import_rules=import_rules,
             )
             source_arrow_types: list[str] = []
+            took("type_detection")
 
         elif kind == "parquet":
             parquet_summary = import_parquet_to_store(
@@ -157,6 +171,7 @@ def run_large_import(
                 max_rows=max_rows,
             )
             import_summary = parquet_summary
+            took("read_and_write")
 
             _check_cancel(cancel_event)
 
@@ -187,6 +202,7 @@ def run_large_import(
         physical_types = [t for _, t in store.columns(target_table)]
 
         # f. compute_table_stats
+        took("other")
         model_types_in_order = [model_types.get(h, "text") for h in import_summary.headers]
         stats = compute_table_stats(
             store,
@@ -197,6 +213,7 @@ def run_large_import(
         )
 
         _check_cancel(cancel_event)
+        took("statistics")
 
         # g. return result
         return LargeImportResult(
@@ -214,6 +231,7 @@ def run_large_import(
             options=opts,
             generation=generation,
             import_rules=import_rules,
+            seconds=seconds,
         )
 
     except BaseException as exc:
