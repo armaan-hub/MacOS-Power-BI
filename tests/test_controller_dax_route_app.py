@@ -485,8 +485,26 @@ def test_dialog_slots_open_for_a_store_table(store_app: dict[str, Any]) -> None:
     assert "Max Qty" not in controller._measure_values
 
 
+# UX21.B3 OI-435: two parts with one of SUMX / AVERAGEX each (the in-memory twin's slow shapes; 97 s alone as one test)
+PROBE_SHAPES: list[list[tuple[str, str]]] = [
+    [
+        ("Probe IF", "IF(SUM(sales[qty]) > 0, DIVIDE(SUM(sales[amount]), SUM(sales[qty])), 0)"),
+        ("Probe VAR", "VAR total = SUM(sales[amount]) VAR cnt = COUNTROWS(sales) RETURN DIVIDE(total, cnt)"),
+        ("Probe ALL", "CALCULATE(SUM(sales[amount]), ALL(sales))"),
+        ("Probe SUMX", "SUMX(sales, sales[qty] * sales[amount])"),
+    ],
+    [
+        ("Probe REMOVEFILTERS", "CALCULATE(SUM(sales[amount]), REMOVEFILTERS(sales))"),
+        ("Probe AVERAGEX", "AVERAGEX(sales, sales[qty] * sales[amount])"),
+        ("Probe COUNTROWS FILTER", "COUNTROWS(FILTER(sales, sales[qty] > 5))"),
+        ("Probe MEDIAN", "MEDIAN(sales[amount])"),
+    ],
+]
+
+
+@pytest.mark.parametrize("part", [0, 1], ids=["first-half", "second-half"])
 def test_new_probe_shapes_background_cards_match_the_in_memory_twin(
-    store_app: dict[str, Any], memory_twin: StudioController, monkeypatch: pytest.MonkeyPatch
+    store_app: dict[str, Any], memory_twin: StudioController, monkeypatch: pytest.MonkeyPatch, part: int
 ) -> None:
     """S3.2 T5: new large-table shapes created via create_measure and refreshed via _store_card_compute match the twin."""
     import threading
@@ -537,16 +555,7 @@ def test_new_probe_shapes_background_cards_match_the_in_memory_twin(
             assert not timed_out, "background card requests did not finish before guard"
         QApplication.processEvents()
 
-    shapes: list[tuple[str, str]] = [
-        ("Probe IF", "IF(SUM(sales[qty]) > 0, DIVIDE(SUM(sales[amount]), SUM(sales[qty])), 0)"),
-        ("Probe VAR", "VAR total = SUM(sales[amount]) VAR cnt = COUNTROWS(sales) RETURN DIVIDE(total, cnt)"),
-        ("Probe ALL", "CALCULATE(SUM(sales[amount]), ALL(sales))"),
-        ("Probe REMOVEFILTERS", "CALCULATE(SUM(sales[amount]), REMOVEFILTERS(sales))"),
-        ("Probe SUMX", "SUMX(sales, sales[qty] * sales[amount])"),
-        ("Probe AVERAGEX", "AVERAGEX(sales, sales[qty] * sales[amount])"),
-        ("Probe COUNTROWS FILTER", "COUNTROWS(FILTER(sales, sales[qty] > 5))"),
-        ("Probe MEDIAN", "MEDIAN(sales[amount])"),
-    ]
+    shapes = PROBE_SHAPES[part]
     ytd_name, ytd_expr = "Probe TOTALYTD", "TOTALYTD(SUM(sales[amount]), sales[order_date])"
 
     prev_async = controller._store_async

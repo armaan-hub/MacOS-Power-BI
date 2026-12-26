@@ -10,6 +10,7 @@ from __future__ import annotations
 import atexit
 import faulthandler
 import io
+import itertools
 import json
 import os
 import resource
@@ -21,6 +22,8 @@ from pathlib import Path
 
 import pytest
 from PySide6 import QtCore  # noqa: F401  (imported first so PySide's own exit cleanup is registered before ours and runs after it)
+
+from tests.m_budget_plugin import _lim1_default_budget  # noqa: F401  (autouse: the default M budget on test_m_*.py)
 
 # A bare StudioController() reaps stale project stores in the real application-data folder.  Switch that off for the
 # whole test session (set at import so every worker of a parallel run has it too).  Tests that want the reaping pass
@@ -96,16 +99,30 @@ def _remove_theme_guard_when_the_file_ends():
     theme._guard = None
 
 
+# pytest's numbered folders (tmp_path, mktemp) read every earlier folder to pick the next number: two of them per test
+# cost minutes over the 25,000 probes of one M file (UX21.B3 OI-435).  A counted folder costs the same for every test.
+_folder_numbers = itertools.count()
+
+
+@pytest.fixture
+def _own_folder() -> str:
+    folder = os.path.join(_settings_dir, str(next(_folder_numbers)))
+    os.mkdir(folder)
+    return folder
+
+
 @pytest.fixture(autouse=True)
-def _app_data_in_test_tmp(tmp_path, monkeypatch):
-    """Keep a bare StudioController's stores (store-tmp/<uuid>) inside this test's tmp_path.
+def _app_data_in_test_tmp(request, _own_folder, monkeypatch):
+    """Keep a bare StudioController's stores (store-tmp/<uuid>) inside this test's folders.
 
     Without this, a controller with no app_data_dir writes to the user's Application Support folder during tests.
     A controller given an app_data_dir keeps it; the real application still uses the Qt application-data folder.
+    A test that uses tmp_path finds them in it; any other test gets them in its own counted folder.
     """
     from analytics_studio.controller import StudioController
 
-    scratch = str(tmp_path / "app_data")
+    parent = request.getfixturevalue("tmp_path") if "tmp_path" in request.fixturenames else _own_folder
+    scratch = os.path.join(str(parent), "app_data")
     original = StudioController._effective_app_data_dir
 
     def effective_app_data_dir(self) -> str:
@@ -117,8 +134,8 @@ def _app_data_in_test_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _own_settings_store(tmp_path_factory, monkeypatch):
-    monkeypatch.setenv("ANALYTICS_STUDIO_SETTINGS_FILE", str(tmp_path_factory.mktemp("settings") / "settings.ini"))
+def _own_settings_store(_own_folder, monkeypatch):
+    monkeypatch.setenv("ANALYTICS_STUDIO_SETTINGS_FILE", os.path.join(_own_folder, "settings.ini"))
 
 
 # ---- the time limit of one test (UX19.A1) ----

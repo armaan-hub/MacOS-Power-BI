@@ -23,6 +23,7 @@ import pytest
 
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.m_engine import budget as B
+from tests import m_budget_plugin as M_BUDGET
 from analytics_studio.m_engine import text as TEXT
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import evaluate, root_env
@@ -363,20 +364,24 @@ def test_real_query_corpus_fits_the_default_budget():
 
 
 def test_saved_answer_batteries_fit_the_default_budget(tmp_path):
+    """The batteries themselves run once, in the main run, under the fixture of tests/m_budget_plugin.py (UX21.B3).
+
+    Here: the fixture covers every one of these files, and one small file in a child run shows that it is wired in (the
+    counters are recorded) and that a query past a limit fails its test."""
+    files = M_BUDGET.budget_files()
+    assert files and {path.name for path in files} == {p.name for p in TESTS.glob("test_m_*.py")} - {"test_m_budget.py"}
+    assert [path.name for path in files if not M_BUDGET.applies(path)] == []
+    assert not M_BUDGET.applies(Path(__file__))
     meter = tmp_path / "meter.txt"
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", LIM1_METER_FILE=str(meter),
-               PYTHONPATH=os.pathsep.join([str(TESTS), str(ROOT)]))
-    files = sorted(str(path.relative_to(ROOT)) for path in TESTS.glob("test_m_*.py") if path.name != "test_m_budget.py")
-    command = [sys.executable, "-m", "pytest", *files, "-p", "m_budget_plugin", "-n", "4", "--dist", "worksteal",
-               "-q", "-p", "no:cacheprovider", "-o", "faulthandler_timeout=120"]
-    result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=900)
-    summary = (result.stdout + result.stderr).strip().splitlines()[-1:] or ["no output"]
-    assert result.returncode == 0, summary[0]
-    rows = [tuple(int(v) for v in line.split()) for line in meter.read_text(encoding="utf-8").splitlines()] \
-        if meter.exists() else []
-    assert rows, "no test recorded its counters"
-    print("[LIM1] largest counts per test: steps %d, items %d, characters %d over %d tests"
-          % (max(r[0] for r in rows), max(r[1] for r in rows), max(r[2] for r in rows), len(rows)))
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", LIM1_METER_FILE=str(meter), PYTHONPATH=str(ROOT))
+    env.pop("LIM1_STEPS", None)
+    command = [sys.executable, "-m", "pytest", "tests/test_m_engine_fixes_212.py", "-q", "-p", "no:cacheprovider"]
+    result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=100)
+    assert result.returncode == 0, result.stdout[-2000:]
+    rows = [tuple(int(v) for v in line.split()) for line in meter.read_text(encoding="utf-8").splitlines()]
+    assert rows and max(row[0] for row in rows) > 1, "no test recorded its counters"
+    stopped = subprocess.run(command, cwd=ROOT, env=dict(env, LIM1_STEPS="1"), capture_output=True, text=True, timeout=100)
+    assert stopped.returncode == 1 and "EvaluationLimit" in stopped.stdout, stopped.stdout[-2000:]
 
 
 # LIM1 fix: a table and its cached column lists are freed after the run

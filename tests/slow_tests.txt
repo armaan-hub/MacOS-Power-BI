@@ -6,4 +6,3 @@ tests/test_parity_ledger.py | 266.6 | 533.2
 # over 120 s beside 6 workers; the whole file: the class setup is charged to whichever test of the class runs first (OI-419)
 tests/test_iteration88_fixtures.py | 103.7 | 207.4
 # stopped at 120 s in the whole-suite run of UX19.A1; measured alone, -n 0
-tests/test_m_budget.py::test_saved_answer_batteries_fit_the_default_budget | 283.5 | 567.0

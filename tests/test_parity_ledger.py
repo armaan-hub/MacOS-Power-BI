@@ -9,18 +9,47 @@ a listed one whose answer changed, and a crash do.
 
 from __future__ import annotations
 
+import json
+import os
+import tempfile
 import unittest
+from pathlib import Path
 
 from tools import parity_check
+
+
+def _replay() -> tuple[list, dict]:
+    dax_rows = parity_check.replay_dax()
+    table_rows, digests, _notes = parity_check.replay_tables()
+    return dax_rows + table_rows, digests
+
+
+def replay_once_per_run() -> tuple[list, dict]:
+    """With --dist worksteal the tests of the class land on several workers: one replays under a file lock and the
+    others read its answer (UX21.B3 OI-435).  The file is named by the run, so no result reaches a later run."""
+    run = os.environ.get("PYTEST_XDIST_TESTRUNUID")
+    if not run:
+        return _replay()
+    import fcntl
+
+    kept = Path(tempfile.gettempdir()) / f"as-parity-replay-{run}.json"
+    with open(kept.with_suffix(".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # released when the file is closed, also when the holder dies
+        if kept.exists():
+            results, digests = json.loads(kept.read_text("utf-8"))
+        else:
+            results, digests = _replay()
+            part = kept.with_suffix(".part")
+            part.write_text(json.dumps([results, digests]), "utf-8")
+            part.replace(kept)
+    return results, digests
 
 
 class ParityLedgerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.baseline = parity_check.load_baseline()
-        dax_rows = parity_check.replay_dax()
-        table_rows, cls.digests, _notes = parity_check.replay_tables()
-        cls.results = dax_rows + table_rows
+        cls.results, cls.digests = replay_once_per_run()
 
     def test_every_battery_has_saved_power_bi_answers(self) -> None:
         self.assertEqual([r for r in self.results if r["status"] == "NOT-FROZEN"], [])
