@@ -76,6 +76,26 @@ def _restore_app_font():
         app.setFont(saved_font)
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _remove_theme_guard_when_the_file_ends():
+    """apply_app_theme installs a guard on the one QApplication that themes it again after a palette change.  Left
+    installed, it puts the style sheet on in a later test file, which is then blamed for leaving it (OI-409)."""
+    yield
+    theme = sys.modules.get("analytics_studio.app_theme")
+    guard = theme._guard if theme is not None else None
+    if guard is None:
+        return
+    from PySide6.QtCore import QCoreApplication
+    from shiboken6 import delete, isValid
+
+    app = QCoreApplication.instance()
+    if app is not None and isValid(guard):
+        app.removeEventFilter(guard)
+        app.styleHints().colorSchemeChanged.disconnect(guard.on_colour_scheme_changed)
+        delete(guard)
+    theme._guard = None
+
+
 @pytest.fixture(autouse=True)
 def _app_data_in_test_tmp(tmp_path, monkeypatch):
     """Keep a bare StudioController's stores (store-tmp/<uuid>) inside this test's tmp_path.
