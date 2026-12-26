@@ -77,3 +77,16 @@ def test_oi392_time_of_a_blank_text_cell_is_null():
     cand = F.ImportCandidate("csv", ["a"], [{"a": ""}, {"a": None}, {"a": " "}, {"a": "01:30:00"}], {}, [])
     out = apply_transformations(cand, [{"op": "convert_type", "column": "a", "type": "time"}])
     assert [None if row["a"] is None else str(row["a"]) for row in out.rows] == [None, None, None, "01:30:00"]
+
+
+# OI-405, key UX19_B2 oi405_date: "1.4999", "3.2024" -> 4999-01-01, 2024-03-01 in en-US, en-GB and de-DE.
+@pytest.mark.parametrize("culture", [None, "en-US", "en-GB", "de-DE"])
+def test_oi405_month_dot_year_is_a_date(culture):
+    from analytics_studio.transformations import apply_transformations
+
+    cand = F.ImportCandidate("csv", ["a"], [{"a": "1.4999"}, {"a": "3.2024"}], {}, [])
+    step = {"op": "convert_type", "column": "a", "type": "date"}
+    if culture:
+        step = {"op": "convert_type_using_locale", "column": "a", "type": "date", "culture": culture}
+    out = apply_transformations(cand, [step])
+    assert [str(row["a"]) for row in out.rows] == ["4999-01-01", "2024-03-01"]

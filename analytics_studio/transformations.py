@@ -5166,6 +5166,10 @@ def _convert_value_using_locale(value: Any, target_type: str, locale: Locale) ->
             raise _refuse_text(value, target_type)
         return _legacy_convert_value_using_locale(value, target_type, locale)
     if isinstance(value, str):
+        if target_type == "date" and str(locale) in {"en_US", "en_GB", "de_DE"}:  # OI-405: the cultures asked
+            month_year = _month_dot_year(value.strip())
+            if month_year is not None:
+                return month_year
         return _measured_text_to_type(value, target_type, culture)
     return _measured_non_text_to_type(value, target_type)
 
@@ -5329,10 +5333,21 @@ def date_text_read_before_oi322(text: str, target_type: str) -> bool:
     return True
 
 
+def _month_dot_year(text: str) -> date | None:
+    """OI-405: "3.2024" is 2024-03-01 and "1.4999" is 4999-01-01 (Power BI answers, oi405_date and pq_convert_answers)."""
+    match = re.fullmatch(r"([0-9]{1,2})\.([0-9]{4})", text)
+    if match is None or not 1 <= int(match[1]) <= 12 or int(match[2]) == 0:
+        return None
+    return date(int(match[2]), int(match[1]), 1)
+
+
 def _default_culture_text_date(text: str, *, date_only: bool = True) -> date:
     """A text date read without a culture argument, in the shapes measured in Power BI beyond ISO. ``date_only`` is
     False for a Date/Time target (a year alone is an error there). A date without a year is not read.
     Raises ValueError (or a refusal) for any other text and for an impossible date."""
+    month_year = _month_dot_year(text)
+    if month_year is not None:
+        return month_year
     match = _DEFAULT_DATE_SLASH_RE.fullmatch(text)
     if match:
         return _checked_date(int(match[3]), int(match[1]), int(match[2]))
