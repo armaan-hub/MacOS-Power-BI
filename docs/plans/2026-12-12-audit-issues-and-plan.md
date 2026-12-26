@@ -1664,3 +1664,52 @@ OPEN at the close <= 10, and the same by fixes alone. All parked rows sorted onc
 - If the VM is off, A2 and B2 lose their main part; their questions stay ready and any later task may ask them.
 - Track B may start hours before track A, so its commits can land around the UX18.6 gate (TWO_TRACKS rule 4 covers it).
 - Not measured in this chapter either: Linux, the real screen.
+
+## 31. Stage UX20: chapter "Fix the open list by rank, narrow tasks, timings alone", two tracks (plan 13.336, Team-Planner, 2026-12-26)
+Input: briefs/PLAN_UX20_planner_brief.md. User decisions that stand: one full gate per chapter; the Sonnet fixer codes round 1 until 2027-01-02; two tracks (2026-12-25); the headless Power BI answer check is approved while the VM runs; driving the Power BI window, on-screen runs of our app and starting the VM are not. Rules: briefs/UX20_RUNBLOCK.md (track A), briefs/UX20_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+Start: 48 OPEN on fix37 b847af11 (counted 2026-12-26 12:26, UX19 close still running). S0 = the COUNT COMMAND when the first UX20 task starts. Assumed: the UX19 close changes no row; if it opens rows for red gate tests they are not in this plan.
+
+### 31.1 What the Planner found
+1. TARGET 30 AND THE NET RULE DO NOT FIT TOGETHER. Seven fix tasks at net 2 give 48 - 14 = 34, and UX20.A1 may add up to 8 rows. To reach 30 with 8 new rows, 26 of the 33 named rows must go. UX19's narrow tasks settled 3 to 4 rows each. Honest guess for the close: 33 to 40. The target stays printed and is reported as it lands.
+2. OI-432 IS PROBABLY NO APP DEFECT. The hunt tool wrote the error cell as the TEXT "Error: Cannot convert ..." into the question, so Power BI counted a text. UX20.B1 asks again with real error cells (8 questions).
+3. OI-427 HAS TWO SIDES. The match returns no row for a fraction on a whole-number column, and the Filters pane refuses to take 1.5 at all; a test pins that refusal. Both change (one expectation change).
+4. ABOUT 3.2 s OF THE 7.5 s LOAD GROW WITH THE ROWS IN A STEP THAT ONLY WRITES A FEW DICTIONARIES (add_to_project 1.22 s at 100,000 rows, 4.46 s at 1,000,000). Something scans the table on the window thread. The profile of UX20.A3 names it before any code. If that scan goes, about 4.3 s is possible (guess from numbers not taken alone).
+5. MOST OF THE 94 SWEEP FINDINGS LOOK LIKE FEW CAUSES (unchecked, UX20.A1 proves it): about 21 are the same unreadable date texts passed on to a new column, 19 or 20 are one missing legend place, 18 are the sweep reading a raw label.
+6. OI-322 AND THE REST OF OI-374 CANNOT BE SETTLED BEFORE 2027-01-01: one Power BI question then tells "this year" from a fixed year.
+
+### 31.2 Tasks
+| Task | What the user will see | Rows |
+|---|---|---|
+| UX20.A1 sort the sweep findings (no code, 30 min) | nothing; an honest list | 42 + 33 + 19 findings |
+| UX20.A2 rank 2, wrong numbers | page filter with 1.5 finds its rows; blank columns in slicers; export keeps all columns | OI-427, 421, 417, 293 |
+| UX20.A3 timings alone, slowest load step | a faster load of large files | OI-216, 217, 328, 234 |
+| UX20.A4 large tables like small ones | long filter lists, number Legend, same labels | OI-360, 424, 422, 423, 418 |
+| UX20.A5 CHAPTER CLOSE | fresh .dmg, UX20_USER_CHECKLIST.md | full gate, one fix round and one second gate |
+| UX20.B1 Power Query | right errors after Demote, Date on large files | OI-432, 317, 403, 400, 375 |
+| UX20.B2 charts | labels back in small panels, "(Blank)", readable labels | OI-433, 280, 411, 412, 303 |
+| UX20.B3 import, messages, panes, hunt tools | reasons in words, full visual names | OI-428, 431, 324, 335, 434 |
+| UX20.B4 tests that failed once beside others | nothing | OI-231, 401, 397, 358, 384 |
+
+33 rows are named. NOT PLANNED, 15 rows, with the blocker: OI-009 (rank 2: needs a query-to-model conversion, given to two tasks and not coded; needs its own design), OI-036 (rank 2: a large table has no Fill Down / Fill Up, a new step), OI-406 (rank 2: the app's steps and DAX cannot name a column with an empty name), OI-374 and OI-322 (31.1 point 6), OI-031 (order must be measured first), OI-092, OI-192, OI-138 (new features), OI-182, OI-266 (ranking and limit in SQL), OI-404 (fix reverted, a pinned refusal), OI-410, OI-416 (about 11,000 saved answers stay refused; rule T did not pass), OI-430 (no cause known; UX20.A3 measures its seconds alone).
+Files: the two lists in the run blocks do not overlap. Track A = controller, DAX, store, tests and tools; track B = Power Query, file import, qml, drive, four store files (pq_plan, pq_facts, type_detect, text_rules), hunt tools. OI-400 and OI-403 are large-table rows, but their code is in track B's store files.
+
+### 31.3 Targets (each printed as met or missed in UX20.A5)
+OPEN at the close <= 30, and the same by fixes alone. Net per fix task (A2, A3, A4, B1 to B4) at least 2, CLOSED by re-check not counted. 94 of 94 findings sorted, at most 8 new rows. 1,000,000 rows load in 5 s or less, timed alone, or the slowest step named with seconds and function. OI-216 and OI-217 settled: target met, or the row rewritten to seconds, step and the one change needed. Full gate PASSED, at most one fix round and one second gate.
+
+### 31.4 Decisions (no question to the user; the user may overrule any)
+1. A comparison filter on a whole-number column takes a fraction (OI-427).
+2. Label differences between large and small tables: the small table's text wins, except that a blank says "(Blank)" in both (OI-422, OI-423).
+3. Change type to Date/Time: the saved Power BI answer wins for new steps, steps in old projects keep their reading (OI-375).
+4. Visual interactions: the name gets its own line above the drop-down (OI-324).
+5. Small panels above 12 categories: no numbers, the category shows on hover (OI-280).
+6. A test that failed once beside others may be CLOSED after 20 stress runs, 5 file runs and no red in the UX19 whole-suite runs. Counted as CLOSED, never as FIXED.
+7. Track B has 4 tasks, not 5, so that its queue can end before the close. After the close task starts, track B merges nothing; UX20.A4 waits up to 40 min for track B before it ends, because work parked during the close would not count.
+
+### 31.5 Risks
+- Timings: UX20_QUIET works only if every track B session looks at it. It is in the run block and in every track B coder brief, no track B test run is longer than 15 min, and track A waits up to 45 min. Still busy = "not alone", and both speed rows stay OPEN.
+- OI-293 and OI-360 were built twice and rejected twice. The coder must say what is different; else they stay OPEN.
+- OI-317 has five parts, two without a saved answer: it will probably be rewritten, not FIXED (guess).
+- If the VM is off, OI-417 and OI-432 cannot be settled.
+- OI-280, 411 and 412 change baseline pictures; each step needs a reason (PICTURE RULE).
+- Not measured in this chapter either: Linux, the real screen, the 60 rows only the Power BI window can answer.
