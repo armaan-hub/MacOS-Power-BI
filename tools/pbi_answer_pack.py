@@ -449,6 +449,9 @@ ITEMS: dict[str, dict] = {
     "OI-379": _ui("sales.csv", [_load("sales.csv"), 'Add a funnel with a category and two Values, then add a second category field; More options > Export data.'],
                   'The exported file: which columns it has.',
                   'export of a value the chart does not draw; OPEN_ITEMS OI-379.'),
+    "OI-414": _ui("sales.csv", [_load("sales.csv"), 'Add a stacked column chart and a ribbon chart with many categories and large values, size them small and turn Data labels on; repeat with a value ending in a half of the display unit (1,125,000 in millions).'],
+                  'Screenshot: which labels are drawn, where, and the shortened text of the half value.',
+                  'stacked data labels that do not fit, and half rounding; OPEN_ITEMS OI-414; briefs/UX19_B3_review.log.'),
 }
 
 

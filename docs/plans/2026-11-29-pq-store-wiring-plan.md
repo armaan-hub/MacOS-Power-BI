@@ -1789,3 +1789,7 @@ Rows for the fix task: briefs/UX19_B4_rows.md.
 ## 13.331 UX19.A1 no test hangs (2026-12-26, iteration 634)
 Per-test time limit, gate re-run with a limit (OI-399), test files free what they built, Fusion style set only when needed; task check fast.
 Left: peak worker 7.29 GB (OI-410), 9 order-dependent teardown errors (OI-409), item 5 rows not started.
+
+## 13.332b UX19.B3 chart and pane rows (2026-12-26, track B)
+FIXED OI-396, 391, 395, 351, 381; OI-383 closed by re-check; OPEN 45 -> 43; task check: fast.
+Left: OI-280, 303, 324, 335 and new OI-411, 412, 413, 415; OI-414 needs a Power BI answer.

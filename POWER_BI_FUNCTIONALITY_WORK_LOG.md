@@ -3661,3 +3661,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 
 - 2026-12-26 (UX19.B2): asked Power BI 47 Power Query questions; found that importing a CSV drops blank lines Power BI keeps, and five other places where the app differs. Nothing fixed yet; they are listed for the next task.
 - 2026-12-26 (UX19.A1): a test that gets stuck now stops by itself after two minutes and is named, instead of holding the whole check for hours; the check still uses up to 7 GB per process.
+- 2026-12-26: stacked column and ribbon charts show data labels again, stacked area labels are readable on small plates, small-multiple bar panels no longer show cut names, and empty categories read "(Blank)" on column axes and slicers.
