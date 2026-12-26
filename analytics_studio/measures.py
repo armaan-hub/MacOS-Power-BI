@@ -24903,6 +24903,8 @@ def _evaluate_measures_once(
                     ):
                         raise MeasureError("The iterator body must reference a column of the iterated table variable.")
             context, iteration_rows = table_argument_value(arguments[0], allow_keepfilters=True)
+            if function == "COUNTX" and (walked := group_loop_values(arguments[0], arguments[1])) is not None:  # OI-031 rule B1 (COUNTAX: not measured)
+                context, iteration_rows = walked
             validation_row = iteration_rows[0] if iteration_rows else {}
             refuse_column_no_row_holds(context, iteration_rows, arguments[1])
             arguments = [arguments[0], iterator_body_as_scanned(function, arguments[0], arguments[1], (context, validation_row, 1)), *arguments[2:]]

@@ -1,0 +1,14 @@
+{
+ "countx_beside_cleared_key": {
+  "source": "briefs/UX18_B4_review.log line 8 (COUNTX: Power BI 1|1|1|2|1|2); the same expression with SUMX is saved in tools/parity/dax_battery_hunt_review246.json",
+  "facts_table": "5",
+  "expression": "CONCATENATEX(SUMMARIZE(Facts,Facts[Note],Facts[Sales],\"s\",COUNTX(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Sales])))),IF(ISBLANK([s]),\"b\",[s]),\"|\",Facts[Note],ASC,Facts[Sales],ASC)",
+  "powerbi": "1|1|1|2|1|2"
+ },
+ "key_and_non_key_as_outer_filter": {
+  "source": "briefs/UX18_pbi_answers.md UX18.B4 P2 (built-in Facts table); briefs/UX18_B4_review2.log",
+  "facts_table": null,
+  "expression": "CALCULATE(CONCATENATEX(SUMMARIZE(Facts,Facts[Region],Facts[Note],\"s\",SUMX(VALUES(Facts[Quantity]),CALCULATE(SUM(Facts[Quantity]),ALL(Facts[Sales],Facts[Note])))),[s],\"|\",Facts[Region],ASC,Facts[Note],ASC),Facts[Quantity]>1)",
+  "powerbi": "5|2|4|3"
+ }
+}
