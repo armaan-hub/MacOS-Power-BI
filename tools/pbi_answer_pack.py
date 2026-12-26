@@ -184,29 +184,6 @@ ITEMS: dict[str, dict] = {
     "OI-025": _ui("rename_before.csv rename_after.csv", ["Copy rename_before.csv to current.csv and load it.", "Add a column chart Region x Sum of Amount.",
                                                           "Overwrite current.csv with rename_after.csv, press Refresh."],
                   "Error text, or which field the chart now shows.", "the refresh-keeps-data rule; tests/test_refresh_all.py."),
-    "OI-036": _item(M, "blanks.csv blanks.xlsx", ["Check first: load blanks.csv and blanks.xlsx the normal way and compare each automatic Changed Type formula with "
-                                                  "the one in query_OI-036.m; if they differ, edit the query to match.",
-                                                  "New blank query, Advanced Editor, paste query_OI-036.m.", "Close & Apply is not needed."],
-                    "The flat result table (rows 1-5 of each Source): Label and Number after Fill Down, null shown apart from empty text; LabelBefore and "
-                    "NumberBefore say what each cell was before it.",
-                    "tools/daily/j_clean.py D26.",
-                    query=f"""let
-    Types = {{{{"Id", Int64.Type}}, {{"Label", type text}}, {{"Number", Int64.Type}}}},
-    CsvRaw = Csv.Document(File.Contents("{PACK}\\blanks.csv"), [Delimiter = ",", Columns = 3, Encoding = 65001, QuoteStyle = QuoteStyle.None]),
-    Csv = Table.TransformColumnTypes(Table.PromoteHeaders(CsvRaw, [PromoteAllScalars = true]), Types),
-    XlRaw = Excel.Workbook(File.Contents("{PACK}\\blanks.xlsx"), null, true){{[Item = "Data", Kind = "Sheet"]}}[Data],
-    Xl = Table.TransformColumnTypes(Table.PromoteHeaders(XlRaw, [PromoteAllScalars = true]), Types),
-    State = (v) => if v = null then "null" else if v = "" then "empty text" else "value",
-    Show = (t, source) =>
-        let
-            Named = Table.AddColumn(t, "Source", each source, type text),
-            L = Table.AddColumn(Named, "LabelBefore", each State([Label]), type text),
-            N = Table.AddColumn(L, "NumberBefore", each State([Number]), type text)
-        in
-            Table.FillDown(N, {{"Label", "Number"}}),
-    Result = Table.Combine({{Show(Csv, "csv"), Show(Xl, "excel")}})
-in
-    Result"""),
     "OI-037": _ui("blanks.csv", [PQ.format("blanks.csv"), "Select Label, Replace Values: value 'first', leave 'Replace With' empty, OK.",
                                  "Repeat on Number (value 10)."],
                   "Both step formulas and whether the cell shows null or empty.", "tools/daily/j_clean.py D14; Replace Values dialog."),
@@ -228,17 +205,6 @@ in
                    "Previous...). An empty result is fine. Note today's date.",
                    "Screenshot the Date Filters menu."], "Applied step name per command; the menu grouping.",
                   "analytics_studio/power_query_step_names.py."),
-    "OI-009": _ui("numbers.csv", [PQ.format("numbers.csv"), "Add Column > Custom Column: if [Value] > 100 then \"high\" else [Value]. OK.",
-                                  "Close & Apply, then a Table with Id and the new column, and a card with the new column."],
-                  "Type icon and cells of the new column, the step formula, what the card offers (Count, Sum).",
-                  "infer_custom_column_output_type keeps text for mixed branches."),
-    "OI-050": _item(M, "ties.csv", ["New blank query, Advanced Editor, paste query_OI-050.m."], "Column Fixed for cases 1-5.", "tests/test_ux7_clean.py.",
-                    query=f"""let
-    Source = Table.PromoteHeaders(Csv.Document(File.Contents("{PACK}\\ties.csv"), [Delimiter = ",", Encoding = 65001])),
-    Typed = Table.TransformColumnTypes(Source, {{{{"Value", type number}}}}, "en-US"),
-    Result = Table.AddColumn(Typed, "Fixed", each Currency.From([Value]))
-in
-    Result"""),
     "OI-201": _ui("negative_root.csv", [_load("negative_root.csv"), "Power Query: set X to Decimal number, Transform > Scientific > Square Root, Close & Apply.",
                                         "Card: Sum of X. Table: X. Column chart of X. Page filter X > 1."],
                   "Card text, the NaN cell text, the chart, the filtered rows.", "the NaN refusal of visuals (controller._nan_visual_refusal)."),
@@ -455,12 +421,6 @@ in
                   "Whether a text box offers visual types and what becomes of the typed text; whether a measure name with comma or parentheses is accepted and what Enter does in the name; "
                   "whether Escape reverts the Title text or keeps 'Abc'.",
                   "text box visual types, measure names with comma or parentheses, Escape in the Title field; OPEN_ITEMS OI-313; briefs/UX16_1_findings.md F-typing-2, F-typing-3, F-typing-4."),
-    "OI-317": _ui("text_types.csv blanks.xlsx", [PQ.format("text_types.csv"), "Delete the Changed Type step. Demote headers, then Use First Row as Headers, then Home > Remove Rows > Remove Top Rows 1 (note the column names). "
-                  "On a text column run in turn, undoing each: Transform > Format > Clean, lowercase, UPPERCASE, Capitalize Each Word; Split Column by delimiter '-'; Merge Columns (two text columns); "
-                  "open the Transform tab and note whether a Reverse command is offered. Screenshot the formula bar after each. Repeat one of them directly after Demote headers only and after Remove Top Rows only.",
-                  _load("blanks.xlsx") + " Press Transform Data. Delete the Changed Type step, so Number is type any and holds numbers; select Number and run Transform > Format > Trim."],
-                  "For each command: whether it is offered, its M formula and the cells; for Trim on the any column: the cells or the exact error text.",
-                  "M for text commands after a reshaping step (analytics_studio/power_query_m.py _validate_m_text_inputs), Trim of numbers in an any column; OPEN_ITEMS OI-317; tests/test_ux16_data.py."),
     "OI-336": _ui("sales.csv", ["Home > Enter Data: a table with columns T (text 0.01:30:00, 1.03:00:00), N (1, 2, 3 left as type Any) and B (yes, no); load it and press Transform Data.",
                   "Change Type T to Time; delete the step. Set N to type Any, then change it to Text and note the Applied steps. Change B to True/False. Then load blanks.xlsx-style data with real date cells under a header row, Use First Row as Headers, Data Type > Date. Run Detect Data Type on a text column."],
                   "Cells or error text of each result, and the Applied steps with their M.",
@@ -489,18 +449,6 @@ in
     "OI-379": _ui("sales.csv", [_load("sales.csv"), 'Add a funnel with a category and two Values, then add a second category field; More options > Export data.'],
                   'The exported file: which columns it has.',
                   'export of a value the chart does not draw; OPEN_ITEMS OI-379.'),
-    "OI-392": _ui("sales.csv", [PQ.format("sales.csv"), "Enter a text column with one blank cell, then Data Type > Time on it."],
-                  "Screenshot: what the blank cell shows after the change.",
-                  "Change Type to Time on blank text; OPEN_ITEMS OI-392; briefs/UX17_5_compare.md."),
-    "OI-405_1": _ui("sales.csv", [PQ.format("sales.csv"), "Enter a text column with 1.4999 and 3.2024, then Data Type > Date."],
-                  "Screenshot of the changed cells.",
-                  "M.YYYY text to Date; OPEN_ITEMS OI-405."),
-    "OI-405_2": _ui("sales.csv", [PQ.format("sales.csv"), "Add Column > Custom Column, then look at the new step in Applied steps."],
-                  "Screenshot: whether the step has a gear icon.",
-                  "Custom step settings; OPEN_ITEMS OI-405."),
-    "OI-405_3": _ui("sales.csv", ["Load an Excel sheet with one column holding date cells, date text and n/a; press Transform Data.", "Note the column type, then Data Type > Date."],
-                  "Screenshot of the type icon and of the cells after the change.",
-                  "mixed Excel column type; OPEN_ITEMS OI-405."),
 }
 
 
