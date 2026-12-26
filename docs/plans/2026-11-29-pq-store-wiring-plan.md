@@ -1785,3 +1785,7 @@ Task check: fast + sample (clean sweep 667/0/0, daily 21/21); Thinker PASS; merg
 ## 13.331b UX19.B2 parked rows sorted, Power BI asked (2026-12-26, track B)
 OPEN 36 -> 43 (OI-036, 009, 317, 392, 405, 407, 408), no app code; 2 closed by re-check, 1 duplicate; task check: fast.
 Rows for the fix task: briefs/UX19_B4_rows.md.
+
+## 13.331 UX19.A1 no test hangs (2026-12-26, iteration 634)
+Per-test time limit, gate re-run with a limit (OI-399), test files free what they built, Fusion style set only when needed; task check fast.
+Left: peak worker 7.29 GB (OI-410), 9 order-dependent teardown errors (OI-409), item 5 rows not started.
