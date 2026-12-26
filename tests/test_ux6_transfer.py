@@ -190,6 +190,10 @@ def _import(qapp, controller, path: Path, drive, action: str = "load", expected_
         seen["dialog"] = dialog
         drive(dialog)
         button = dialog.import_button if action == "load" else dialog.transform_button
+        ready = time.monotonic() + 15  # OI-401: a tick starts that table's preview, and the button is off until it answers
+        while not button.isEnabled() and time.monotonic() < ready:
+            qapp.processEvents()
+            time.sleep(0.005)
         assert button.isEnabled()
         QTest.mouseClick(button, Qt.MouseButton.LeftButton)
         deadline = time.monotonic() + 20
@@ -378,6 +382,20 @@ def test_sqlite_ticking_two_tables_then_transform_data_stages_both(qapp, root):
         seen = _import(qapp, controller, path, drive, action="transform", expected_kind="sqlite")
     assert seen["result"] is True, seen["messages"]
     assert sorted(record["parser_options"]["table_name"] for _cand, record in staged["sources"]) == ["customers", "orders"]
+
+
+def test_the_import_helper_waits_for_a_late_preview_after_a_tick(qapp, root, monkeypatch):
+    """OI-401: ticking a table starts its preview; the buttons stay off until that reply, here held back 300 ms."""
+    from analytics_studio import import_preview_dialog
+
+    real_run = import_preview_dialog._ImportParseTask.run
+
+    def late_run(task):
+        time.sleep(0.3)
+        real_run(task)
+
+    monkeypatch.setattr(import_preview_dialog._ImportParseTask, "run", late_run)
+    test_sqlite_ticking_two_tables_then_transform_data_stages_both(qapp, root)
 
 
 def test_sqlite_source_settings_keep_the_table_drop_down(qapp, root):
