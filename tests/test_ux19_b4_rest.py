@@ -137,7 +137,6 @@ def test_oi406_a_time_value_names_its_header(tmp_path):
     path = tmp_path / "t.csv"
     path.write_text("Id,Start\n1,08:30:00\n2,09:15:00\n")
     steps = [{"op": "promote_headers"}]
-    loaded = F.parse_file(path, options={**_new_import_options(path), "has_header": False}, import_rules=2)
-        loaded = F.parse_file(path, options=_new_import_options(path), import_rules=2)
+    loaded = F.parse_file(path, options=_new_import_options(path), import_rules=2)
     assert apply_transformations(loaded, steps).headers == ["1", "8:30 AM"]
     assert apply_transformations(F.parse_file(path, import_rules=2), steps).headers == ["1", "08:30:00"]  # saved source
