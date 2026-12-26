@@ -33,3 +33,20 @@ def test_seven_zero_decimals_in_a_time_are_not_a_difference():
     assert ribbon.same_cell({"v": "2026-01-05 10:00:00+04:00", "t": "datetimezone"},
                             ("datetimezone", "2026-01-05T10:00:00.0000000+04:00"))
     assert not ribbon.same_cell({"v": "13:45:30", "t": "time"}, ("time", "13:45:30.5000000"))
+
+
+def test_a_pie_slice_of_six_percent_or_more_needs_its_label():
+    shares = {"a": 50.0, "b": 30.0, "c": 15.0, "d": 5.0}
+    one = charts.check_data_labels("pie", ["50%"], shares, None, 100.0, 100.0)
+    assert one["missing"] == ["no label for the 30% slice", "no label for the 15% slice"]
+    assert charts.check_data_labels("pie", ["50%", "30%", "15%"], shares, None, 100.0, 100.0)["missing"] == []
+
+
+def test_scatter_panel_points_are_counted_from_the_rows():
+    rows = [{"p": "x", "d": "a", "u": "1", "v": "2"}, {"p": "x", "d": "a", "u": "3", "v": "4"},
+            {"p": "x", "d": "b", "u": "1", "v": "1"}, {"p": "", "d": "a", "u": "1", "v": "1"},
+            {"p": "y", "d": "a", "u": "", "v": ""}]
+    want = {"x": 2, "": 1}
+    assert charts.scatter_panel_points(rows, "p", "d", "u", "v") == want
+    assert charts.check_panel_points({"x": 2, "(Blank)": 1}, want) == []
+    assert charts.check_panel_points({"x": 1, "(Blank)": 1}, want) == ["panel 'x' draws 1 points, expected 2"]

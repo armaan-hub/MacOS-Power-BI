@@ -308,7 +308,7 @@ def check_data_labels(type_id: str, labels: list[str], py_map: dict[str, float],
     `compared` counts data labels checked; `unmatched` are wrong numbers; `not_compared` are percent labels that
     match no percent-of-total, or labels whose series cannot be told apart.
     """
-    out: dict[str, Any] = {"compared": 0, "unmatched": [], "not_compared": [], "notes": []}
+    out: dict[str, Any] = {"compared": 0, "unmatched": [], "not_compared": [], "notes": [], "missing": []}
 
     def match(label: str, targets: list[float]) -> bool:
         for tgt in targets:
@@ -341,6 +341,14 @@ def check_data_labels(type_id: str, labels: list[str], py_map: dict[str, float],
     elif type_id in PERCENT_TYPES:
         # one series: each 100% bar is 100 % of its category; pie / donut slices are shares of the grand total
         shares = [100.0 * v / total for v in py_map.values()] if type_id in {"pie", "donut"} else [100.0]
+        if type_id in {"pie", "donut"}:  # every slice of 6 % or more has its own percent label
+            left = [x for x in labels if str(x).strip().endswith("%")]
+            for share in sorted((v for v in shares if v >= 6.0), reverse=True):
+                found = next((x for x in left if compare_number(x, share)[0]), None)
+                if found is None:
+                    out["missing"].append(f"no label for the {share:.0f}% slice")
+                else:
+                    left.remove(found)
         for label in labels:
             parsed = parse_display_number(label)
             if parsed is not None and parsed["kind"] == "percent":
@@ -355,6 +363,25 @@ def check_data_labels(type_id: str, labels: list[str], py_map: dict[str, float],
     else:
         plain(labels, list(py_map.values()))
     return out
+
+
+def scatter_panel_points(rows: list[dict[str, str]], panel_col: str, detail_col: str, x_col: str, y_col: str) -> dict[str, int]:
+    """Points per small-multiple panel of a scatter: one per detail value that has both an X and a Y value."""
+    have: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for row in rows:
+        key = (str(row.get(panel_col, "")), str(row.get(detail_col, "")))
+        have[key].update(col for col in (x_col, y_col) if str(row.get(col, "")) != "")
+    counts: dict[str, int] = defaultdict(int)
+    for (panel, _detail), cols in have.items():
+        if cols >= {x_col, y_col}:
+            counts[panel] += 1
+    return dict(counts)
+
+
+def check_panel_points(drawn: dict[str, int], want: dict[str, int]) -> list[str]:
+    expected = {normalize_cat(k): v for k, v in want.items()}
+    return [f"panel {title!r} draws {n} points, expected {expected.get(normalize_cat(title), 0)}"
+            for title, n in drawn.items() if n != expected.get(normalize_cat(title), 0)]
 
 
 def _cut_label_matches(label: str, category: str) -> bool:
@@ -1378,6 +1405,7 @@ class ChartHunt:
             rounding_notes.extend(checked["notes"])
             if checked["unmatched"]:
                 diffs.append(f"unmatched data labels: {checked['unmatched'][:4]}")
+            diffs.extend(checked["missing"])
             if diffs:
                 return "FINDING", "; ".join(diffs[:3]), None
             if checked["not_compared"]:
@@ -1522,6 +1550,7 @@ class ChartHunt:
             panels = [n for n in walk_tree(tree) if (n.get("objectName") or "").startswith("smallMultiplePanel_")]
             titles = []
             panel_vals = {}
+            panel_marks = {}
             for p in panels:
                 child_card = next((c for c in walk_tree([p]) if c.get("chart_readout") is not None), p)
                 ro = child_card.get("chart_readout") or {}
@@ -1529,6 +1558,7 @@ class ChartHunt:
                 titles.append(t)
                 # OI-335: a panel's drawn values: its labels, else the count of the marks it drew (a scatter has no labels)
                 marks_drawn = int(child_card.get("marks") or 0)
+                panel_marks[t] = marks_drawn
                 panel_vals[t] = (ro.get("value_labels") or ro.get("pie_labels")
                                  or ([f"{marks_drawn} marks"] if marks_drawn else []))
             numbers_shown["panel_titles"] = titles
@@ -1537,6 +1567,13 @@ class ChartHunt:
                 return "NOT-DRIVEN", "Small multiples well filled, but no panels in snapshot", save_snap("no_sm_panels")
             if not all(panel_vals.values()):
                 return "FINDING", f"panels {titles[:4]} drawn at default size, but 0 values drawn", save_snap("no_sm_vals")
+            if type_id == "scatter":
+                want = scatter_panel_points(ref.rows, "SubCategory", "Category", "Value1",
+                                            "Value2" if "Value2" in ref.headers else "Value1")
+                references["panel_points"] = want
+                wrong = check_panel_points(panel_marks, want)
+                if wrong:
+                    return "FINDING", "; ".join(wrong[:3]), save_snap("sm_points")
             return "PASS", f"{len(panels)} small multiple panels read ({titles[:3]})", None
 
         if option == "drill":
