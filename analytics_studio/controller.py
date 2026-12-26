@@ -2380,6 +2380,14 @@ class CsvTableModel(QAbstractTableModel):
             ]
         return rows
 
+    def _expected_key(self, expected: str, column: str) -> tuple[Any, ...]:
+        """OI-444: the typed value of a filter, read as the report filter reads it (1.5 is a number on a whole-number column)."""
+        try:
+            value: Any = _parse_report_comparison_value(expected, self._column_types.get(column, "text"))
+        except (ValueError, DecimalException):
+            value = expected
+        return self._sort_key(value, column)
+
     def _matches_column_filter(
         self, raw_value: Any, column: str, rule: dict[str, Any]
     ) -> bool:
@@ -2404,9 +2412,7 @@ class CsvTableModel(QAbstractTableModel):
                 "whole_number", "decimal_number", "fixed_decimal", "currency",
                 "percentage", "date", "datetime", "time", "boolean",
             }:
-                matched = self._sort_key(raw_value, column) == self._sort_key(
-                    expected, column
-                )
+                matched = self._sort_key(raw_value, column) == self._expected_key(expected, column)
             else:
                 matched = actual_text.casefold() == expected.casefold()
             return matched if operator == "equals" else not matched
@@ -2427,7 +2433,7 @@ class CsvTableModel(QAbstractTableModel):
         if raw_value is None or is_cell_error(raw_value):
             return False
         actual_key = self._sort_key(raw_value, column)
-        expected_key = self._sort_key(expected, column)
+        expected_key = self._expected_key(expected, column)
         if operator == "greater_than":
             return actual_key > expected_key
         if operator == "greater_than_or_equal":
