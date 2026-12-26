@@ -1803,6 +1803,24 @@ def _apply_transformations(
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
+        if op == "add_custom_column" and step.get("command") in _RIBBON_TRIG:
+            from analytics_studio import pq_column_commands as pcc
+
+            key = step["command"]
+            types_now = column_types_before(step_index)
+            source = next((h for h in result.headers
+                           if step["expression"] == pcc.expression(key, pcc.column_reference(h), [])), None)
+            values = None if source is None else _ribbon_trig_column(result, key, source, types_now)
+            if values is not None:
+                # the column is added by the usual path (name and limit checks), then holds the command's numbers
+                result = _add_custom_column(
+                    result, step["name"], "null", parameter_values,  # "null": a NaN source cell cannot be copied
+                    output_type="decimal_number", column_types=types_now,
+                )
+                for row, value in zip(result.rows, values):
+                    row[step["name"]] = value
+                _check_candidate_limits(result.headers, result.rows)
+                continue
         if op == "add_custom_column" and step.get("command") in _NONFINITE_COMMANDS:
             from analytics_studio import pq_column_commands as pcc
 
@@ -1818,24 +1836,6 @@ def _apply_transformations(
                 m_custom_column.KEEP_NONFINITE.reset(token)
             _check_candidate_limits(result.headers, result.rows)
             continue
-        if op == "add_custom_column" and step.get("command") in _RIBBON_TRIG:
-            from analytics_studio import pq_column_commands as pcc
-
-            key = step["command"]
-            types_now = column_types_before(step_index)
-            source = next((h for h in result.headers
-                           if step["expression"] == pcc.expression(key, pcc.column_reference(h), [])), None)
-            values = None if source is None else _ribbon_trig_column(result, key, source, types_now)
-            if values is not None:
-                # the column is added by the usual path (name and limit checks), then holds the command's numbers
-                result = _add_custom_column(
-                    result, step["name"], pcc.column_reference(source), parameter_values,
-                    output_type="decimal_number", column_types=types_now,
-                )
-                for row, value in zip(result.rows, values):
-                    row[step["name"]] = value
-                _check_candidate_limits(result.headers, result.rows)
-                continue
         if op == "add_custom_column":
             result = _add_custom_column(
                 result,
@@ -3635,7 +3635,13 @@ def _column_statistic(
 
 # UX18.2 OI-334, DECIDED (plan 29.3 point 4): the ribbon trigonometry commands give Python's math result for inputs up
 # to this size (Arctangent: every finite input). A typed formula and m_engine/number.py are not changed.
-_RIBBON_TRIG = {"number_sin": math.sin, "number_cos": math.cos, "number_tan": math.tan, "number_atan": math.atan}
+# UX19.B1 OI-333: Arcsine and Arccosine the same way (NaN outside -1 to 1, as Power BI; inside, at most 1 ulp apart).
+_RIBBON_TRIG = {
+    "number_sin": math.sin, "number_cos": math.cos, "number_tan": math.tan, "number_atan": math.atan,
+    "number_asin": lambda x: math.asin(x) if abs(x) <= 1 else math.nan,
+    "number_acos": lambda x: math.acos(x) if abs(x) <= 1 else math.nan,
+}
+_RIBBON_ARC = {"number_asin", "number_acos"}  # defined for every input, so no size limit and no engine fallback
 _RIBBON_TRIG_LIMIT = 2 ** 30
 # UX18.2 OI-333: these commands keep every row and show NaN / Infinity where the result is one (Power BI).
 _NONFINITE_COMMANDS = {
@@ -3650,17 +3656,23 @@ def _ribbon_trig_column(
     if column_types.get(column) not in {"whole_number", "decimal_number"}:
         return None
     values: list[Any] = []
-    for row in _typed_rows_for_formula(candidate.rows, column_types):
+    for raw, row in zip(candidate.rows, _typed_rows_for_formula(candidate.rows, column_types)):
         value = row.get(column)
+        if key in _RIBBON_ARC and is_nonfinite_cell(raw.get(column)):
+            values.append(NAN_CELL)  # measured: the arc commands give NaN for NaN and both infinities
+            continue
         if value is None or value == "" or is_cell_error(value):
             values.append(value if is_cell_error(value) else None)
             continue
         if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
             return None
         number = float(value)
-        if not math.isfinite(number) or (key != "number_atan" and abs(number) > _RIBBON_TRIG_LIMIT):
+        if key not in _RIBBON_ARC and (
+            not math.isfinite(number) or (key != "number_atan" and abs(number) > _RIBBON_TRIG_LIMIT)
+        ):
             return None
-        values.append(Decimal(repr(_RIBBON_TRIG[key](number))))
+        result = _RIBBON_TRIG[key](number)
+        values.append(NAN_CELL if math.isnan(result) else Decimal(repr(result)))
     return values
 
 

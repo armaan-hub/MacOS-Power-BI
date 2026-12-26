@@ -245,7 +245,7 @@ _NONFINITE = [("exp", "Number.Exp", 710, "Infinity"), ("ln", "Number.Ln", 0, "-I
 @pytest.mark.parametrize("add", [False, True])
 def test_ux18_scientific_command_keeps_all_rows_and_shows_nan_or_infinity(name, m, cell, want, add):
     """tests/pq_math1_answers.json: Power BI shows the value, the other rows are computed."""
-    good = 0 if name == "asin" else 1  # asin and acos still refuse most ordinary inputs (not this row)
+    good = 0 if name == "asin" else 1  # an input inside the range of the command
     source = ImportCandidate("inline", ["N"], [{"N": good}, {"N": cell}, {"N": None}], {}, [])
     key = "number_" + name
     typed = {"op": "transform_column_types", "columns": [["N", "decimal_number"]]}

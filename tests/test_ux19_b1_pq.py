@@ -1,12 +1,16 @@
 """UX19.B1: Power Query rows left open. Expected values come from saved Power BI answers. Synthetic data only."""
 
 import json
+import math
+import re
 from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 from analytics_studio.file_import import ImportCandidate
+from analytics_studio.power_query_values import INF_CELL, NAN_CELL, NEG_INF_CELL
 from analytics_studio.transformations import apply_transformations, is_cell_error
 from tests.test_ux18_pq import _large_table_matches_the_small_one
 
@@ -44,3 +48,34 @@ def test_oi375_text_to_date_time_equals_the_saved_answer(text):
 
 def test_oi375_large_table_gives_the_same_cells(tmp_path):
     _large_table_matches_the_small_one(tmp_path, ["2026-01-05 09:00:00", *OI375], "datetime")
+
+
+def _number_cell(x):
+    if math.isnan(x):
+        return NAN_CELL
+    if math.isinf(x):
+        return INF_CELL if x > 0 else NEG_INF_CELL
+    return Decimal(repr(x))
+
+
+# OI-333: tests/pq_math1_answers.json, Arccosine / Arcsine keep every row
+@pytest.mark.parametrize("name", ["asin", "acos"])
+@pytest.mark.parametrize("add", [False, True])
+def test_oi333_arcsine_and_arccosine_keep_every_row(name, add):
+    text = Path(__file__).with_name("pq_math1_answers.json").read_text("utf-8")
+    pairs = [(float(x), float(y)) for e in json.loads(text) if e["id"].startswith((name + "_fin_", name + "_inf_"))
+             for x, y in re.findall(r'list:\[text:"([^"@]+)",text:"([^"@]+)"\]', e["answer"])]
+    assert len(pairs) > 300
+    key = "number_" + name
+    step = ({"op": "add_custom_column", "name": "R", "expression": f"Number.A{name[1:]}([v])", "command": key,
+             "output_type": "decimal_number"} if add
+            else {"op": "transform_column_function", "column": "v", "function": key, "args": []})
+    source = ImportCandidate("inline", ["v"], [{"v": _number_cell(x)} for x, _ in pairs] + [{"v": None}], {}, [])
+    typed = {"op": "transform_column_types", "columns": [["v", "decimal_number"]]}
+    out = [row["R" if add else "v"] for row in apply_transformations(source, [typed, step]).rows]
+    assert len(out) == len(pairs) + 1 and out[-1] is None
+    for (x, want), got in zip(pairs, out):
+        if math.isnan(want):
+            assert math.isnan(float(got)), (x, got)
+        else:  # the tolerance of the UX18.2 trigonometry test
+            assert abs(float(got) - want) <= 16 * math.ulp(want), (x, got, want)
