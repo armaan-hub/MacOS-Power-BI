@@ -13,6 +13,7 @@ import tempfile
 from collections import defaultdict
 from copy import deepcopy
 from pathlib import Path
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -63,10 +64,29 @@ def _app_controller(tmp: Path) -> StudioController:
 def _shot(win: "ux85._Win", name: str) -> None:
     PNG_DIR.mkdir(parents=True, exist_ok=True)
     image = win.window.grabWindow()  # the report canvas has one theme: one grab, so both files are byte-equal
-    files = [PNG_DIR / f"{name}_{palette}.png" for palette in ("dark", "light")]
+    # OI-384: other workers write the same names, so save and compare files of this process, then publish them
+    files = [PNG_DIR / f"{name}_{palette}.{os.getpid()}.png" for palette in ("dark", "light")]
     for file in files:
         assert image.save(str(file))
     assert files[0].read_bytes() == files[1].read_bytes()
+    for file, palette in zip(files, ("dark", "light")):
+        os.replace(file, PNG_DIR / f"{name}_{palette}.png")
+
+
+def test_the_shot_compare_reads_only_the_files_of_its_own_grab(tmp_path: Path, monkeypatch) -> None:
+    """OI-384: the three cases of one test share PNG names; another worker writing them must not change this one's check."""
+    folder = tmp_path / "shots"
+    monkeypatch.setitem(globals(), "PNG_DIR", folder)
+
+    class _Image:
+        def save(self, path: str) -> bool:
+            Path(path).write_bytes(b"own grab")
+            if "light" in Path(path).name:
+                (folder / "same_dark.png").write_bytes(b"another worker's grab")
+            return True
+
+    _shot(SimpleNamespace(window=SimpleNamespace(grabWindow=_Image)), "same")
+    assert [(folder / f"same_{p}.png").read_bytes() for p in ("dark", "light")] == [b"own grab"] * 2
 
 
 def _use(controller: StudioController, table_id: str) -> None:
