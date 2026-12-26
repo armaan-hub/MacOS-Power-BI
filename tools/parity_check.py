@@ -513,7 +513,7 @@ def _finish_pytest(suite: subprocess.Popen, env: dict) -> list[str]:
     failed = _failed_test_ids(output)
     if not failed:
         return ["pytest suite failed (no test ids found in its output)"]
-    still, flaky, hung, not_run, broken = [], [], [], [], []
+    still, flaky, hung, crashed, not_run, broken = [], [], [], [], [], []
     for number, test in enumerate(failed):  # one process per test: one that hangs cannot keep the others from running
         limit = _rerun_limit(test)
         hang_dir = Path(tempfile.mkdtemp(prefix="pytest-rerun-hang-", dir=env.get("TMPDIR")))
@@ -522,13 +522,20 @@ def _finish_pytest(suite: subprocess.Popen, env: dict) -> list[str]:
                                     *_basetemp_arg(env, f"pytest_rerun_{number}"), test], cwd=ROOT,
                                    env={**env, "ANALYTICS_STUDIO_HANG_DIR": str(hang_dir)},
                                    capture_output=True, text=True, timeout=limit)
-            died_hung = any(hang_dir.glob("hang_*.txt"))  # the test's own limit (tests/conftest.py) ended the process
+            # a kept file = the process never came back from the test (tests/conftest.py); only faulthandler's time-out
+            # stack in it says the test's own limit ended it
+            kept = [path.read_text("utf-8", errors="replace") for path in hang_dir.glob("hang_*.txt")]
+            died_hung = any(line.startswith("Timeout (") for text in kept for line in text.splitlines())
+            died_crashed = bool(kept) and not died_hung
         except subprocess.TimeoutExpired:
-            rerun, died_hung = None, True
+            rerun, died_hung, died_crashed = None, True, False
         finally:
             shutil.rmtree(hang_dir, ignore_errors=True)
         if died_hung:
             hung.append(test)
+            continue
+        if died_crashed:
+            crashed.append(test)
             continue
         named = _failed_test_ids(rerun.stdout) if rerun.returncode else []
         # a clean exit with nothing skipped ran the id; otherwise only a PASSED line says so
@@ -545,6 +552,7 @@ def _finish_pytest(suite: subprocess.Popen, env: dict) -> list[str]:
     if flaky:
         print(f"pytest: {len(flaky)} test(s) failed only beside other tests and passed when re-run alone:", ", ".join(flaky))
     return ([f"pytest failed: {t}" for t in still] + [f"pytest failed: {t} (hung: no end when re-run alone)" for t in hung]
+            + [f"pytest failed: {t} (crashed: the process died when re-run alone)" for t in crashed]
             + broken + [f"pytest failed: {t} (the re-run did not run it)" for t in not_run])
 
 

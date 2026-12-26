@@ -159,6 +159,21 @@ def test_the_gate_reruns_each_failed_test_alone_and_names_a_hung_one(monkeypatch
     assert failures == ["pytest failed: tests/test_demo.py::test_hangs (hung: no end when re-run alone)"]
 
 
+def test_the_gate_names_a_crashed_rerun_crashed_and_not_hung(monkeypatch, tmp_path):
+    def run(command, **kwargs):  # what tests/conftest.py leaves: its header, and a stack only when its limit ran out
+        stack = "Timeout (0:02:00)!\nThread 0x1 (most recent call first):\n" if command[-1].endswith("test_hangs") else ""
+        Path(kwargs["env"]["ANALYTICS_STUDIO_HANG_DIR"], "hang_main_1.txt").write_text(
+            "HUNG TEST (if a stack follows): x | limit 120 s\n" + stack, "utf-8")
+        return SimpleNamespace(returncode=-11, stdout="")
+
+    monkeypatch.setenv("PARITY_LOG_DIR", str(tmp_path))
+    monkeypatch.setattr(parity_check.subprocess, "run", run)
+    failures = parity_check._finish_pytest(_Suite("FAILED tests/test_demo.py::test_hangs - a\n"
+                                                  "FAILED tests/test_demo.py::test_segfaults - b\n"), {})
+    assert failures == ["pytest failed: tests/test_demo.py::test_hangs (hung: no end when re-run alone)",
+                        "pytest failed: tests/test_demo.py::test_segfaults (crashed: the process died when re-run alone)"]
+
+
 def test_the_gate_prints_peak_memory_and_the_slowest_files(tmp_path):
     body = "def test_one():\n    pass\n"
     hooks = "from tests.conftest import pytest_runtest_logreport\n"
