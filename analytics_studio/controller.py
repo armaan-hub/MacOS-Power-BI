@@ -4667,8 +4667,11 @@ class StudioController(QObject):
             budget_s=route.BACKGROUND_BUDGET_S, deadline=None, reader=reader, cancel=cancel,
         )
 
-    def _store_distinct_values(self, table_id: str, column: str, *, search: str = "") -> list[str] | None:
-        """The values of one column of the store table for a slicer or filter list, or None after a refusal (status set)."""
+    def _store_distinct_values(
+        self, table_id: str, column: str, *, search: str = "", every: bool = False
+    ) -> list[str] | None:
+        """The values of one column of the store table for a slicer or filter list, or None after a refusal (status set).
+        `every`: all of them however many (OI-360), not kept here: the caller sorts, cuts and keeps the short list."""
         route = self._dax_route()
         table = self._store_table()
         if table_id in self._small_table_ids():
@@ -4680,17 +4683,18 @@ class StudioController(QObject):
         # version has the same values, so the store is asked once (a value list of 100,000 cost 1 s per added field)
         cache_key = (self._store_key_base(), column, search)
         cache = self.__dict__.setdefault("_store_list_cache", {})
-        if cache_key in cache:
+        if not every and cache_key in cache:
             found = cache[cache_key]
             if isinstance(found, str):  # a column with too many values was refused; the refusal is kept too
                 self._notice_silent_message(found)
                 return None
             return list(found)
         try:
+            budget = route.BACKGROUND_BUDGET_S if every else route.GUI_LIST_BUDGET_S
             values = route.route_distinct_values(
                 self._project, str(table.get("name", "")), column, project_store=self._project_store, search=search,
-                budget_s=route.GUI_LIST_BUDGET_S,
-                deadline=route.refresh_deadline(route.GUI_LIST_BUDGET_S), candidates=self._loaded_candidates,
+                budget_s=budget, limit=sys.maxsize if every else route.DISTINCT_LIMIT,
+                deadline=route.refresh_deadline(budget), candidates=self._loaded_candidates,
             )
         except Exception as exc:
             self._notice_silent_message(f"The values could not be listed ({type(exc).__name__}).")
@@ -4700,6 +4704,8 @@ class StudioController(QObject):
                 cache[cache_key] = values.message
             self._notice_silent_message(values.message)
             return None
+        if every:
+            return values
         if len(cache) >= 32:
             cache.clear()
         cache[cache_key] = tuple(values)
@@ -4726,7 +4732,14 @@ class StudioController(QObject):
         if table is None or column not in table.get("headers", []):
             return []
         # The whole list is read and searched here by the label the pane shows (for example "(Empty text)").
-        values = self._store_distinct_values(table_id, column)
+        query = (search or "").strip().casefold()
+        kept = self.__dict__.setdefault("_store_filter_value_cache", {})
+        key = (self._store_key_base(), table_id, column, query, cap)
+        if key in kept:
+            return [dict(item) for item in kept[key]]
+        small = table_id in self._small_table_ids()
+        values = (self._store_distinct_values(table_id, column) if small
+                  else self._store_distinct_values(table_id, column, every=True))
         if values is None:
             return []
         distinct: dict[str, str] = {}
@@ -4734,12 +4747,15 @@ class StudioController(QObject):
             encoded = _encode_report_filter_value(text)
             distinct[encoded] = _report_filter_token_label(encoded)
         distinct = _disambiguate_report_filter_labels(distinct)
-        query = (search or "").strip().casefold()
         ordered = sorted(
             ((value, label) for value, label in distinct.items() if not query or query in label.casefold()),
             key=lambda item: (item[1].casefold(), item[1], item[0]),
         )[:cap]
-        return [{"label": label, "value": value} for value, label in ordered]
+        found = [{"label": label, "value": value} for value, label in ordered]
+        if len(kept) >= 32:
+            kept.clear()
+        kept[key] = tuple(found)
+        return [dict(item) for item in found]
 
     def _store_well_refusal(self, well_name: str, field_name: str) -> str:
         """Why a field cannot go into a well of a visual of a large table (S1), or the empty text."""

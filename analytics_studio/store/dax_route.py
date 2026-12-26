@@ -1899,8 +1899,8 @@ def route_distinct_values(
     if column_type in ("whole_number", "decimal_number"):  # UX12.4: the values of a number column, as their cells spell them
         answer = route_rows(
             project, ((table, column, "raw"),), (("rows", f"COUNTROWS({_dax_name(table)})"),), project_store=project_store,
-            filter_context=filter_context, budget_s=budget_s, deadline=deadline, candidates=candidates, limit=MAX_GROUPS,
-            reader=reader, cancel=cancel,
+            filter_context=filter_context, budget_s=budget_s, deadline=deadline, candidates=candidates,
+            limit=max(MAX_GROUPS, limit), reader=reader, cancel=cancel,
         )
         if isinstance(answer, RouteRefusal):
             return answer
