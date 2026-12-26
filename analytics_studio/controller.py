@@ -27709,12 +27709,10 @@ class StudioController(QObject):
         probe["fields"].pop("Breakdown", None)
         probe["title"] = "\x00export values"
         page.setdefault("visuals", []).append(probe)
-        was_async, self._store_async = self._store_async, False  # OI-293: a large table answers the probe at once
         try:
             with self._marking_blanks():
                 rows = self.visualSeries(probe["title"])
         finally:
-            self._store_async = was_async
             page["visuals"] = [v for v in page["visuals"] if v is not probe]
         names = list(dict.fromkeys(str(seg.get("label", "")) for row in rows for seg in (row.get("segments") or [])))
         if len(names) < 2:
@@ -27755,7 +27753,7 @@ class StudioController(QObject):
             str(segment.get("label", "")) for row in series if own is None for segment in (row.get("segments") or [])
         ))
         split_by = fields.get("Legend") or fields.get("Breakdown")
-        if own is None and (split_by or len(segments) <= 1):  # OI-293: every value column is exported
+        if own is None and not large and (split_by or len(segments) <= 1):  # OI-293: every value column is exported
             self._mark_keys = True
             try:
                 every = self._every_value_column_rows(visual)
