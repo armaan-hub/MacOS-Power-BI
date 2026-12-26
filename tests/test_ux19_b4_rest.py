@@ -205,14 +205,3 @@ def test_oi408_number_to_logical_with_a_culture():
     out = _m_column('let\n    q = #table({"a"}, {{"x"}}),\n    N = #table({"a"}, {{2}}),\n'
                     '    T = Table.TransformColumnTypes(N, {{"a", type logical}}, "en-US")\nin\n    T')
     assert [str(value).casefold() for value in out] == ["true"]
-
-
-# OI-404: the formula bar writes a split step after a reshaping step, and the script reads back.
-@pytest.mark.parametrize("first", ["demote_headers", "promote_headers"])
-def test_oi404_split_after_a_reshaping_step_has_m(first):
-    from analytics_studio.power_query_m import parse_m_script, steps_to_m_script
-
-    steps = [{"op": first}, {"op": "split_column", "column": "Column1", "delimiter": " "}]
-    script = steps_to_m_script(steps, "q")
-    assert "Table.SplitColumn(" in script
-    assert parse_m_script(script, "q")[-1]["op"] == "split_column"

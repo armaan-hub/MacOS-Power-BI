@@ -4130,8 +4130,7 @@ def _validate_m_text_inputs(
                 )
                 # UX16.3 OI-306: Power BI accepts Text.Trim on a text or an any column (UX16_pbi_answers.md rows 5-6), so a
                 # Trim after Demote / Remove top rows / Promote headers keeps its M; the other text operations have no answer.
-                # OI-404: a split after a reshaping step is written too (a text column there splits, oi317_split).
-                if schema_uncertain and not explicitly_text and op not in {"trim_text", "split_column"}:
+                if schema_uncertain and not explicitly_text and op != "trim_text":
                     raise PowerQueryMScriptError(
                         f"M text operation {op!r} after a schema reshaping step requires an "
                         f"explicit text conversion for {column!r}."
