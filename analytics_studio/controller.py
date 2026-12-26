@@ -16266,6 +16266,13 @@ class StudioController(QObject):
     def convertStoreColumnType(self, source_ref: str, column: str, type: str) -> bool:  # noqa: N802, A002
         """Change the model type of one column of a store-backed CSV table for good (a step). Only ``"text"`` is
         available: the cells keep their text, only the column's type changes."""
+        candidate = self._active_store_candidate
+        if (str(source_ref) == self._active_store_source_ref("convert_type") and candidate is not None
+                and str(type) != "text" and candidate.model_types.get(str(column)) == str(type)
+                and str(column) not in self._store_null_columns(self._store_table())):
+            # OI-422: as in memory, the type the column already has is no change: its cells keep their own text
+            self._set_status(f"{column} is already set to {str(type).replace('_', ' ')}")
+            return True
         return self._run_store_step("convert_type", str(source_ref), str(column), type_name=str(type))
 
     @Slot(str, "QVariantList", result=bool)
