@@ -1205,6 +1205,11 @@ def _parse_report_filter_value(value: str, column_type: str) -> Decimal | date |
     return value
 
 
+def _parse_report_comparison_value(value: str, column_type: str) -> Decimal | date | datetime | time | str:
+    """The typed value of a comparison: a fraction is fine against a whole-number column (cells stay strict)."""
+    return _parse_report_filter_value(value, "decimal_number" if column_type == "whole_number" else column_type)
+
+
 def _report_filter_value_refusal(column: str, column_type: str, text: str) -> str:
     """UX8.2 D38: why a typed filter value was refused, in words (the filter is not applied)."""
     shown = text.strip() or "an empty value"
@@ -1644,7 +1649,7 @@ def _report_filter_clause_matches(
     if operator == "equals":
         if typed_comparison:
             try:
-                return _parse_report_filter_value(value, column_type) == _parse_report_filter_value(
+                return _parse_report_filter_value(value, column_type) == _parse_report_comparison_value(
                     expected, column_type
                 )
             except (DecimalException, ValueError, TypeError):
@@ -1653,7 +1658,7 @@ def _report_filter_clause_matches(
     if operator == "not_equals":
         if typed_comparison:
             try:
-                return _parse_report_filter_value(value, column_type) != _parse_report_filter_value(
+                return _parse_report_filter_value(value, column_type) != _parse_report_comparison_value(
                     expected, column_type
                 )
             except (DecimalException, ValueError, TypeError):
@@ -1675,7 +1680,7 @@ def _report_filter_clause_matches(
         return False
     try:
         actual_value = _parse_report_filter_value(value, column_type)
-        expected_value = _parse_report_filter_value(expected, column_type)
+        expected_value = _parse_report_comparison_value(expected, column_type)
         if isinstance(actual_value, str) or isinstance(expected_value, str):
             return False
         if operator == "greater_than":
@@ -13030,7 +13035,7 @@ class StudioController(QObject):
                         token = None
                     if token is None:
                         try:
-                            _parse_report_filter_value(clause_value.strip(), column_type)
+                            _parse_report_comparison_value(clause_value.strip(), column_type)
                         except (DecimalException, ValueError, TypeError):
                             self._set_status(_report_filter_value_refusal(column, column_type, clause_value))
                             return False

@@ -298,7 +298,7 @@ class TypedNumberFilterTests(_OldProjectBase):
         self.assertIn("filter was not applied", self.controller.statusMessage)
         self.assertEqual(self.filters(), [])
         self.assertEqual(self.chart("Fresh"), before)
-        self.assertFalse(self.add("greater_than", "12.5"))  # Amount is a whole-number field
+        self.assertFalse(self.add("greater_than", "12,5x"))  # no number (OI-427: a fraction such as 12.5 is now accepted)
         self.assertEqual(self.filters(), [])
 
     def test_date_column_typed_value_is_parsed_as_a_date_and_refused_when_it_is_not(self) -> None:
