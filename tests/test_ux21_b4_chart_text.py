@@ -96,3 +96,39 @@ def test_text_on_a_mark_reads(app, type_id: str, wells) -> None:
     assert inks, "no text on a mark took its ink from the mark"
     low = [(i["mark"], i["ink"], round(_ratio(i["ink"], i["mark"]), 3)) for i in inks if _ratio(i["ink"], i["mark"]) < 4.5]
     assert not low, low
+
+
+@pytest.mark.parametrize("type_id,key", [("funnel", "funnel_labels"), ("treemap", "tile_labels")])
+def test_blank_tier_and_tile_are_named(app, type_id: str, key: str) -> None:
+    session = app[0]
+    _visual(session, type_id, ("Category", "X_axis"), ("Value1", "Y_axis"))
+    _shot(app, f"oi440_{type_id}")
+    texts = _readout(session).get(key) or []
+    assert sorted(t.split("  ")[0] for t in texts) == NAMED, texts
+
+
+@pytest.mark.parametrize("type_id", ["funnel", "treemap"])
+def test_click_on_the_blank_mark_filters_the_blank_rows(app, type_id: str) -> None:
+    """The value of a click does not change: the (Blank) mark keeps the empty value, a table lists only those rows."""
+    session = app[0]
+    d = session.driver
+    _visual(session, type_id, ("Category", "X_axis"), ("Value1", "Y_axis"))
+    d.click("name=ribbonTab_Home")
+    d.click("name=ribbonCommand_insert.newVisual")
+    d.wait("idle")
+    d.click("name=visualTypeButton_table")
+    d.wait("idle")
+    for field in ("Category", "Value1"):
+        d.drag(f"name=reportFieldName_{field}", "name=visualFieldDrop_Fields")
+        d.wait("idle")
+    nodes = list(hunt.walk_tree(d.snapshot(json=True)["tree"]))
+    card = next(n for n in nodes if str(n.get("objectName") or "").startswith("chartCard_") and n.get("chart_readout")
+                and n["chart_readout"]["chart_type"] == type_id)
+    spot = next((x, y) for label, x, y in hunt.parse_canvas_marks(hunt.find_canvas_node(card)) if label == "")
+    d.click(f"name={card['objectName']}", offset=(spot[0] - card["geometry"][0], spot[1] - card["geometry"][1]))
+    d.wait("idle")
+    sums = {c: sum(float(r["Value1"]) for r in ROWS if r["Category"] == c) for c in CATEGORIES}
+    text = d.snapshot()["text"].replace(",", "")
+    shown = [c for c, total in sums.items() if re.search(rf"\b{total:.2f}".rstrip("0"), text)]
+    _shot(app, f"oi440_click_{type_id}")
+    assert shown == [""], (shown, sums)

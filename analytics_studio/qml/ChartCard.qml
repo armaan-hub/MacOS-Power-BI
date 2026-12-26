@@ -3586,7 +3586,9 @@ Rectangle {
                         ctx.strokeRect(tile.x + 0.5, tile.y + 0.5,
                             Math.max(0, tile.width - 1), Math.max(0, tile.height - 1))
                         if (tile.width >= 36 && tile.height >= 24) {
-                            const tileName = tile.legend !== undefined ? tile.label + " / " + tile.legend : tile.label
+                            const tileName = tile.legend !== undefined
+                                    ? root.categoryText(tile.label) + " / " + root.categoryText(tile.legend)
+                                    : root.categoryText(tile.label)
                             const label = root.showDataLabels
                                     ? tileName + " " + root.noteLabel(root.labelFor(tile.value, tile))
                                     : tileName
@@ -3790,17 +3792,17 @@ Rectangle {
                             let line = ""
                             if (numberShown) {
                                 const tail = "  " + root.noteLabel(numberText)
-                                const name = root.fitText(root.axisLabel(values[i].label),
+                                const name = root.fitText(root.categoryText(values[i].label),
                                     Math.max(0, inner - measureSegment(tail)), measureSegment)
                                 line = name !== "" && measureSegment(name + tail) <= inner ? name + tail : numberText
                             } else {
-                                line = root.fitText(root.axisLabel(values[i].label), midWidth, measureSegment)
+                                line = root.fitText(root.categoryText(values[i].label), midWidth, measureSegment)
                             }
                             ctx.fillText(line, centreX, labelY)
                             root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([line])
                         } else {
                             const tail = root.showDataLabels ? "  " + root.noteLabel(numberText) : ""
-                            const name = root.fitText(root.axisLabel(values[i].label),
+                            const name = root.fitText(root.categoryText(values[i].label),
                                 Math.max(0, midWidth - measureSegment(tail)), measureSegment)
                             ctx.fillText(name + tail, centreX, labelY)
                             root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([name + tail])

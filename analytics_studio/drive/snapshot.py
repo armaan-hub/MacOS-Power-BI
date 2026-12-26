@@ -355,6 +355,9 @@ class _Builder:
             "legend_bottom": float(qml_prop(item, "lastLegendBottom", -1)),
             "value_labels": [str(x) for x in (plain(qml_prop(item, "lastDrawnValueLabels")) or [])],
             "pie_labels": [str(x) for x in (plain(qml_prop(item, "lastPieLabels")) or [])],
+            "funnel_labels": [str(x) for x in (plain(qml_prop(item, "lastDrawnFunnelLabels")) or [])],
+            "tile_labels": [str(x.get("full", "")) for x in (plain(qml_prop(item, "lastTreemapLabels")) or [])
+                            if isinstance(x, dict)],
             "label_plates": [dict(x) for x in (plain(qml_prop(item, "lastLabelPlates")) or []) if isinstance(x, dict)],
             "stack_inks": [dict(x) for x in (plain(qml_prop(item, "lastStackInks")) or []) if isinstance(x, dict)],
             "value_ticks": [str(x) for x in (plain(qml_prop(item, "valueTickTexts")) or [])],
