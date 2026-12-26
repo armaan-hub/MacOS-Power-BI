@@ -1048,7 +1048,7 @@ def _iso_day(value: Any) -> date | None:
 
 
 def _date_axis_groups(
-    rows: list[dict[str, Any]], column: str,
+    rows: list[dict[str, Any]], column: str, *, none_is_cell: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[tuple[Any, ...], set[Any]], dict[tuple[Any, ...], tuple[str, tuple]]] | None:
     """UX2.2: a Date axis groups its days by year, or by month when every day is in one year (calendar order).
 
@@ -1058,6 +1058,8 @@ def _date_axis_groups(
     days: dict[Any, date] = {}
     for row in rows:
         raw = row.get(column)
+        if raw is None and none_is_cell:
+            return None  # OI-451: a large table's blank cell is None; in memory it is "" and keeps the days
         if raw is None or raw in days:
             continue
         day = _iso_day(raw)
@@ -4898,13 +4900,18 @@ class StudioController(QObject):
             return f"{title} uses more than one grouping field, which large tables do not support yet."
         return ""
 
+    @staticmethod
+    def _picked_cell_values(column_type: str, values: list[Any], selected: list[Any]) -> list[Any]:
+        """The cell values behind picked labels: `(Blank)` of a date or number column stands for its empty cells."""
+        if BLANK_MEMBER_LABEL in selected and column_type in _BLANK_CELL_TYPES:
+            return [*(value for value in values if value != BLANK_MEMBER_LABEL), ""]
+        return values
+
     def _blank_cell_pick_values(
         self, table_id: str, column: str, values: list[Any], selected: list[Any]
     ) -> list[Any]:
         """OI-423: a pick of the (Blank) bar of a date or number column also stands for its empty cells."""
-        if BLANK_MEMBER_LABEL in selected and self._model_column_type(table_id, column) in _BLANK_CELL_TYPES:
-            return [*(value for value in values if value != BLANK_MEMBER_LABEL), ""]
-        return values
+        return self._picked_cell_values(self._model_column_type(table_id, column), values, selected)
 
     def _store_selection_values(
         self, source: dict[str, Any], binding: tuple[str, str], selected: list[str]
@@ -4917,9 +4924,7 @@ class StudioController(QObject):
             # OI-421: `(null)` is listed for a typed column without one value: the blank cells
             return column, [*(value for value in selected if value != "(null)"), ""]
         if str(table.get("column_types", {}).get(column, "")) != "date" or self._project_store is None:
-            if BLANK_MEMBER_LABEL in selected and str(table.get("column_types", {}).get(column, "")) in _BLANK_CELL_TYPES:
-                return column, [*(value for value in selected if value != BLANK_MEMBER_LABEL), ""]  # OI-423: the (Blank) bar stands for the blank cells
-            return column, selected
+            return column, self._picked_cell_values(str(table.get("column_types", {}).get(column, "")), selected, selected)
         route = self._dax_route()
         days = route.route_distinct_values(
             self._project, str(table.get("name", "")), column, project_store=self._project_store,
@@ -4927,12 +4932,13 @@ class StudioController(QObject):
         if isinstance(days, route.RouteRefusal):
             return column, selected
         table_id = str(source.get("table_id") or binding[0])
-        context = {table_id: {"id": table_id, "rows": [{column: day or None} for day in days]}}
+        # a blank day is "" as in an in-memory cell (OI-451: the axis then names its days)
+        context = {table_id: {"id": table_id, "rows": [{column: day or ""} for day in days]}}
         if len(source.get("fields", {}).get("X-axis") or []) > 1:  # several fields: the label is the value, as in memory
             return column, selected
         found = self._drill_cross_filter_values(source, table_id, selected, context)
-        if found is None:
-            return column, selected
+        if found is None:  # the label is the value
+            return column, self._picked_cell_values("date", selected, selected)
         days_picked = [str(value) for value in found[1]]
         if BLANK_MEMBER_LABEL in selected:  # OI-423: the (Blank) bar stands for the blank cells
             days_picked.append("")
@@ -9244,7 +9250,7 @@ class StudioController(QObject):
         ):
             # UX6.2 CG-008: a Date field in Rows groups by year, or by month when every day is in one year, as a chart's Date axis does
             # (Power BI's date hierarchy shows the Year level first; from docs, not measured)
-            grouped_dates = _date_axis_groups(source_rows, row_field)
+            grouped_dates = _date_axis_groups(source_rows, row_field, none_is_cell=self._store_rows is not None)
             if grouped_dates is not None:
                 source_rows, date_members, date_order = grouped_dates
         column_date_order: dict[tuple[Any, ...], tuple[str, tuple]] | None = None
@@ -9253,7 +9259,7 @@ class StudioController(QObject):
             and column_binding[0] == bound_table_id and self._model_column_type(bound_table_id, column_field) in {"date", "datetime"}
         ):
             # UX9.2 D60: a Date field added to Columns groups by year (month when every day is in one year), as a Date in Rows does
-            grouped_columns = _date_axis_groups(source_rows, column_field)
+            grouped_columns = _date_axis_groups(source_rows, column_field, none_is_cell=self._store_rows is not None)
             if grouped_columns is not None:
                 source_rows, _column_members, column_date_order = grouped_columns
 
@@ -29728,7 +29734,7 @@ class StudioController(QObject):
             x_col and x_binding and x_binding[0] == bound_table_id and not _visual_measure_name(x_col)
             and self._model_column_type(bound_table_id, x_col) in {"date", "datetime"}
         ):
-            grouped_dates = _date_axis_groups(visual_rows, x_col)
+            grouped_dates = _date_axis_groups(visual_rows, x_col, none_is_cell=self._store_rows is not None)
             if grouped_dates is not None:  # UX2.2: a Date axis groups by year, or by month within one year
                 visual_rows, date_members, date_order = grouped_dates
         y_bindings = [_visual_well_binding([item], bound_table_id) for item in y_axis]
@@ -31491,10 +31497,11 @@ class StudioController(QObject):
         if not drill.has_drill_state(source_visual) and levels[0]["part"] is not None:
             # UX12.4: an undrilled date axis draws years or "Jan" months: a click is matched against those very labels
             axis = _date_axis_groups(table.get("rows", []), levels[0]["column"])
-            if axis is not None:
-                wanted = {cell_key(None if str(value) == BLANK_MEMBER_LABEL else str(value)) for value in selected_values}
-                found_days = {"" if raw is None else str(raw) for key in wanted for raw in axis[1].get(key, ())}
-                return levels[0]["column"], sorted(found_days)
+            if axis is None:
+                return None  # OI-451: a blank cell keeps the axis on its own days: the label is the value
+            wanted = {cell_key(None if str(value) == BLANK_MEMBER_LABEL else str(value)) for value in selected_values}
+            found_days = {"" if raw is None else str(raw) for key in wanted for raw in axis[1].get(key, ())}
+            return levels[0]["column"], sorted(found_days)
         state = drill.state_of(source_visual, levels, years)
         grouped = drill.group_rows(table.get("rows", []), levels, state, _iso_day, _report_cell_text, cell_key)
         if grouped is None:

@@ -1218,13 +1218,17 @@ def route_rows(
         for table, column, grain in groups:
             if grain == "auto":
                 years = []
+                blanks = route_measure(project, f"COUNTBLANK({_dax_column(table, column)})", internal=True, **call)
+                if isinstance(blanks, RouteRefusal):
+                    return _grouped_refusal(blanks, (table, column), filter_context)
                 for function in ("MIN", "MAX"):
                     answer = route_measure(project, f"{function}({_dax_column(table, column)})", internal=True, **call)
                     if isinstance(answer, RouteRefusal):
                         return _grouped_refusal(answer, (table, column), filter_context)
                     if isinstance(answer.value, Decimal):
                         years.append((date(1899, 12, 30) + timedelta(days=int(answer.value))).year)
-                grain = "year" if len(set(years)) > 1 else "month"
+                # OI-451: in memory one blank cell keeps the axis on its own days (when the column has a day at all)
+                grain = "day" if years and blanks.value else "year" if len(set(years)) > 1 else "month"
             items.append((table, column, grain))
         merged: dict[str, dict[str, Any]] = {}
         for alias, expression in values:
