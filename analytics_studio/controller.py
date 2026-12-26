@@ -12698,7 +12698,7 @@ class StudioController(QObject):
             binding = found[1] if found else None
             if binding is not None:
                 carried.append(drill_through.value_filter(binding[0], binding[1], [str(value) for value in selected]))
-        return carried
+        return [*carried, *self._synced_slicer_filters()]  # OI-472: and the picks of synced slicers hidden on that page
 
     @Slot(str, str, result="QVariantMap")
     def tooltipPageContent(self, visual_title: str, label: str) -> dict[str, Any]:  # noqa: N802
