@@ -705,7 +705,7 @@ class FileImportPreviewDialog(QDialog):
             if self._kind == "xml" and not self.source_editing and not self.replacing and not self.initial_options:
                 options["root_attributes"] = True  # OI-024: new imports only
             if self._kind == "csv" and not self.source_editing and not self.replacing and not self.initial_options:
-                options["keep_blank_lines"] = True  # OI-407: new imports only
+                options["power_bi_cells"] = True  # new imports only: blank lines and cell kinds as Power BI reads them
             self._base_options = normalize_options(self._kind, options)
         except Exception as exc:
             self._show_error(str(exc) or "This file cannot be imported.")
@@ -887,7 +887,7 @@ class FileImportPreviewDialog(QDialog):
         options = dict(self._base_options)
         if self._kind == "csv":
             if self._large_mode:
-                options.pop("keep_blank_lines", None)  # the large-data store importer drops blank lines
+                options.pop("power_bi_cells", None)  # the large-data store importer drops blank lines
             options.update(
                 delimiter=self.delimiter_combo.currentData(),
                 encoding=self.encoding_combo.currentData(),

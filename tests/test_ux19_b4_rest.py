@@ -90,3 +90,41 @@ def test_oi405_month_dot_year_is_a_date(culture):
         step = {"op": "convert_type_using_locale", "column": "a", "type": "date", "culture": culture}
     out = apply_transformations(cand, [step])
     assert [str(row["a"]) for row in out.rows] == ["4999-01-01", "2024-03-01"]
+
+
+# OI-317, keys UX19_B2 oi317_Trim / Clean / Lower / Upper / Proper / Reverse / demoted: a number (also in a column
+# that Demote Headers left without a type) gives an Error cell, text is transformed, null stays null.
+@pytest.mark.parametrize("op, expected", [
+    ("trim_text", "ab cd"), ("clean_text", "  ab cd "), ("lowercase_text", "  ab cd "),
+    ("uppercase_text", "  AB CD "), ("proper_case_text", "  Ab Cd "), ("reverse_text", " dc ba  "),
+])
+def test_oi317_a_text_command_refuses_a_number_cell(tmp_path, op, expected):
+    from analytics_studio.power_query_values import is_cell_error
+    from analytics_studio.transformations import apply_transformations
+
+    path = tmp_path / "n.csv"
+    path.write_text("n,t\n12,  ab cd \n7,x\n")
+    loaded = F.parse_file(path, options=_new_import_options(path), import_rules=2)
+    demoted = [{"op": "demote_headers"}]
+    out = apply_transformations(loaded, demoted + [{"op": op, "column": "Column1"}]).rows
+    assert not is_cell_error(out[0]["Column1"])  # the header name is text
+    assert [is_cell_error(row["Column1"]) for row in out[1:]] == [True, True]
+    assert out[1]["Column1"].message == "We cannot convert the value 12 to type Text."
+    text = apply_transformations(loaded, demoted + [{"op": op, "column": "Column2"}]).rows
+    assert text[1]["Column2"] == expected
+
+
+def test_oi317_trim_on_a_number_column_and_text_type_after_demote(tmp_path):
+    from analytics_studio.power_query_values import is_cell_error
+    from analytics_studio.transformations import apply_transformations
+
+    path = tmp_path / "n.csv"
+    path.write_text("n,t\n12,a\n,b\n")
+    loaded = F.parse_file(path, options=_new_import_options(path), import_rules=2)
+    out = apply_transformations(loaded, [{"op": "trim_text", "column": "n"}]).rows
+    assert is_cell_error(out[0]["n"]) and out[1]["n"] is None
+    steps = [{"op": "demote_headers"}, {"op": "convert_type", "column": "Column1", "type": "text"},
+             {"op": "reverse_text", "column": "Column1"}]
+    assert apply_transformations(loaded, steps).rows[1]["Column1"] == "21"
+    old = F.parse_file(path, import_rules=2)  # a saved source has no option: as before
+    assert apply_transformations(old, [{"op": "trim_text", "column": "n"}]).rows[0]["n"] == "12"

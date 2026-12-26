@@ -364,7 +364,7 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
     if kind == "excel":
         allowed.update({"raw_rows", "range_ref", "range_name", "range_kind"})
     if kind == "csv":
-        allowed.add("keep_blank_lines")  # OI-407: set by a new import only, so a saved project loads the same rows
+        allowed.add("power_bi_cells")  # OI-407, OI-036, OI-317: set by a new import only, so a saved project reads as before
     if kind == "xml":
         allowed.add("root_attributes")  # set by a new import only, so a saved project reads as before
     unknown = sorted(map(str, set(supplied) - allowed))
@@ -391,8 +391,8 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
         result["encoding"] = encoding
         if not isinstance(result["has_header"], bool):
             raise FileImportError("The CSV header option must be true or false.")
-        if not isinstance(result.get("keep_blank_lines", False), bool):
-            raise FileImportError("The CSV keep blank lines option must be true or false.")
+        if not isinstance(result.get("power_bi_cells", False), bool):
+            raise FileImportError("The CSV Power BI cells option must be true or false.")
     elif kind == "excel":
         sheet_name = result["sheet_name"]
         if sheet_name is not None and not isinstance(sheet_name, str):
@@ -1660,7 +1660,7 @@ def _parse_csv_text(
         try:
             reader = csv.reader(io.StringIO(text, newline=""), delimiter=options["delimiter"], strict=True)
             widest_record = 0
-            keep_blank = bool(options.get("keep_blank_lines"))
+            keep_blank = bool(options.get("power_bi_cells"))
             empty_lines: list[list[str]] = []  # kept only when a later line follows them
             for record in reader:
                 if control is not None:

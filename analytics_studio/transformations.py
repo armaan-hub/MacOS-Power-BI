@@ -1615,6 +1615,8 @@ def _apply_transformations(
                     result, step.get("promote_all_scalars", True), step.get("keep_spaces", False)
                 )
             elif op == "demote_headers":
+                if result.options.get("power_bi_cells"):
+                    _mark_non_text_cells(result, column_types_before(step_index))
                 result = _demote_headers(result)
             else:
                 result = _transpose_table(result)
@@ -1752,7 +1754,7 @@ def _apply_transformations(
             # OI-036: a blank cell of a number, date or logical column is null in Power BI, so Fill fills it; a blank
             # text cell stays. A new CSV import only (the option marks it), so a saved project fills as before.
             blank_is_null: set[str] = set()
-            if result.options.get("keep_blank_lines"):
+            if result.options.get("power_bi_cells"):
                 types_now = column_types_before(step_index)
                 blank_is_null = {c for c in step["columns"] if types_now.get(c) not in {None, "text", "any"}}
             result = _fill_values(
@@ -1900,6 +1902,10 @@ def _apply_transformations(
 
         column = step["column"]
         column_index = _column_index(result.headers, column)
+
+        if op in _TEXT_ONLY_OPS and result.options.get("power_bi_cells"):
+            # OI-317: the non-text cells become Error cells here; the text functions below skip those.
+            _refuse_non_text_cells(result, column, column_types_before(step_index).get(column, "text"))
 
         if op == "rename_column":
             new_name = step["new_name"].strip()
@@ -4026,6 +4032,38 @@ def _promote_headers(
     )
 
 
+_TEXT_ONLY_OPS = frozenset(
+    {"trim_text", "clean_text", "lowercase_text", "uppercase_text", "proper_case_text", "reverse_text"}
+)
+
+
+class _NonTextCell(str):
+    """A number, date or true/false cell that Demote Headers moved into a column with no type (OI-317)."""
+
+
+def _mark_non_text_cells(candidate: ImportCandidate, types: dict[str, str]) -> None:
+    typed = [c for c in candidate.headers if types.get(c, "text") not in {"text", "any"}]
+    for row in candidate.rows:
+        for column in typed:
+            if isinstance(row[column], str) and row[column].strip(" "):
+                row[column] = _NonTextCell(row[column])
+
+
+def _refuse_non_text_cells(candidate: ImportCandidate, column: str, column_type: str) -> None:
+    """Power BI (oi317_* answers): a text function gives an Error cell for a number, date or true/false; null stays."""
+    typed = column_type not in {"text", "any"}
+    for row in candidate.rows:
+        value = row[column]
+        if value is None or is_cell_error(value):
+            continue
+        if typed and value == "":
+            row[column] = None
+        elif typed or not isinstance(value, str) or isinstance(value, _NonTextCell):
+            row[column] = PowerQueryCellError(
+                "Expression.Error", f"We cannot convert the value {cell_to_text(value)} to type Text.", value=str(value)
+            )
+
+
 def _demote_headers(candidate: ImportCandidate) -> ImportCandidate:
     """Move column names into a new first row and assign default names."""
     headers = [f"Column{index}" for index in range(1, len(candidate.headers) + 1)]
@@ -5384,7 +5422,7 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
     if target_type == "any":
         return value
     if target_type == "text":
-        return cell_to_text(value)
+        return str.__str__(cell_to_text(value))  # a demoted number cell (_NonTextCell) is plain text from here
     source = cell_to_text(value)
     if isinstance(value, timedelta):  # UX8.3 B: a duration to Duration stays; to any other type has no measured answer here
         if target_type == "duration":
