@@ -72,3 +72,43 @@ def test_a_partly_blank_date_column_slicer_still_reads_as_in_memory(tmp_path_fac
     memory, store = drawn(both, lambda c: sweep.add(c, "slicer", [("Fields", "E")]), lambda c: c.slicerItems("v", ""))
     assert [i["label"] for i in memory] == ["", "2026-01-02"]
     assert store == memory
+
+
+# ---- OI-361: a date/time or time column as slicer, chart axis or table column ------------------------------------
+STAMPS = ["2026-01-10T00:00:00", "2025-01-10T23:59:59", "", "2026-01-09T10:30:00", "2026-01-09T10:30:00", "2026-03-08T08:00:00"]
+CLOCKS = ["00:00:00", "23:59:59", "", "10:30:00", "12:00:00", "08:00:00"]
+
+
+@pytest.mark.parametrize("cells,type_name", [(STAMPS, "datetime"), (CLOCKS, "time")])
+def test_a_date_time_column_as_slicer_axis_and_table_column(tmp_path_factory, cells, type_name):
+    rows = [[f"R{i % 3}", cells[i % 6], str(i % 5), "1"] for i in range(900)]
+    both = pair(tmp_path_factory, ["Region", "E", "Amount", "Qty"], rows)
+    assert both[2]._store_table()["column_types"]["E"] == type_name
+    want: dict[str, float] = {}
+    for row in rows:
+        want[row[1]] = want.get(row[1], 0.0) + float(row[2])
+    memory, store = drawn(both, lambda c: sweep.add(c, "slicer", [("Fields", "E")]), lambda c: c.slicerItems("v", ""))
+    assert store == memory and sorted(i["label"] for i in store) == sorted(want)
+    for vtype, wells in (("column", XY), ("line", XY), ("pie", [("Legend", "E"), ("Y-axis", "Amount")]),
+                         ("table", [("Fields", "E"), ("Fields", "Amount")]),
+                         ("table", [("Fields", "Region"), ("Fields", "E"), ("Fields", "Amount")]),
+                         ("matrix", [("Rows", "E"), ("Values", "Amount")])):
+        shown = same(both, vtype, wells)
+        if vtype == "column":
+            assert {p["label"]: p["value"] for p in shown} == want
+    picked = cells[3]
+
+    def pick(c, source, wells):
+        sweep.add(c, source, wells, title="s")
+        sweep.settle(both[0], c, sweep.getter(source, "s") if source != "slicer" else lambda c: c.slicerItems("s", ""))
+        c.toggle_cross_filter("s", picked)
+        sweep.add(c, "column", [("X-axis", "Region"), ("Y-axis", "Amount")])
+
+    total: dict[str, float] = {}
+    for row in rows:
+        if row[1] == picked:
+            total[row[0]] = total.get(row[0], 0.0) + float(row[2])
+    for source, wells in (("slicer", [("Fields", "E")]), ("column", XY)):
+        memory, store = drawn(both, lambda c: pick(c, source, wells), sweep.getter("column"))
+        assert not sweep.first_difference(memory, store), (source, sweep.first_difference(memory, store), both[2].statusMessage)
+        assert {p["label"]: p["value"] for p in store} == total

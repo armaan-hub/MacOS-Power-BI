@@ -1195,6 +1195,11 @@ def route_rows(
     model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
     info = _store_info_by_source(project, candidates)
     physical = info[str(model_table.get("source_id") or model_table.get("id") or "")][0]
+    own_types = dict(model_table.get("column_types", {}))
+    for _table, column, _grain in groups:  # OI-361: in memory a date/time or time cell groups by its own text
+        if own_types.get(column) in ("datetime", "time"):
+            project = _with_column_type(project, column, "text")
+    model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
     call: dict[str, Any] = dict(
         project_store=project_store, filter_context=filter_context, reader=reader, cancel=cancel,
         budget_s=budget_s, deadline=deadline, candidates=candidates,
@@ -1243,7 +1248,7 @@ def route_rows(
                 dict(dax_sql.table_fact(reader, physical, dax_sql.boolean_dictionary_sql(physical, column)))
                 if kind == "boolean" and grain != "raw" else None  # OI-264: a yes/no axis says the cell's own spelling
             )
-        empty = [_all_blank(reader, physical, column, column_types.get(column, "text")) for _t, column, _g in items]
+        empty = [_all_blank(reader, physical, column, own_types.get(column, "text")) for _t, column, _g in items]
         rows = []
         for key, found in itertools.islice(merged.items(), keep):
             labels: list[Any] = []
@@ -1887,6 +1892,7 @@ def route_distinct_values(
     model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
     column_types = {str(c).casefold(): str(t) for c, t in dict(model_table.get("column_types", {})).items()}
     column_type = column_types.get(column.casefold(), "text")
+    own_type = column_type
     if column_type in ("datetime", "time"):  # OI-320: as route_top_n (OI-262), the stored cells are text and are listed as such
         project, column_type = _with_column_type(project, column, "text"), "text"
         limit = sys.maxsize  # a time column easily has more values than the list shows; the caller sorts and cuts, as memory does
@@ -1922,12 +1928,12 @@ def route_distinct_values(
         except (StoreBusyError, StoreError):
             book = {}
         labels = [book.get(key, label) for (key, _), label in zip(found, labels)]
-    if "" in labels and column_type != "text":
+    if "" in labels and own_type != "text":
         try:
             with project_store.read_lease() as leased:
                 physical = _store_info_by_source(project, candidates)[
                     str(model_table.get("source_id") or model_table.get("id") or "")][0]
-                if _all_blank(leased, physical, column, column_type):
+                if _all_blank(leased, physical, column, own_type):
                     labels = [None if label == "" else label for label in labels]
         except (StoreBusyError, StoreError):
             return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)

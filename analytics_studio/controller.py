@@ -4777,6 +4777,8 @@ class StudioController(QObject):
             ):
                 table = self._store_table() or {}
                 allowed = {"text", "date", "boolean"}
+                if pie and well_name == "Legend":  # OI-361: a pie's category is its axis
+                    allowed |= {"datetime", "time"}
                 if well_name == "Small multiples":
                     allowed |= _NUMERIC_MODEL_COLUMN_TYPES  # OI-229: a number column splits into panels as in memory
                 if str(table.get("column_types", {}).get(field_name, "text")) not in allowed:
@@ -4795,7 +4797,7 @@ class StudioController(QObject):
             return "This well cannot be used with a large table yet."
         table = self._store_table() or {}
         if str(table.get("column_types", {}).get(field_name, "text")) not in (
-                "text", "date", "boolean", *_NUMERIC_MODEL_COLUMN_TYPES):  # OI-265: a number axis groups by its cells
+                "text", "date", "boolean", "datetime", "time", *_NUMERIC_MODEL_COLUMN_TYPES):  # OI-265, OI-361: by the cells
             return self._dax_route().GROUP_TYPE_MESSAGE
         hierarchy = well_name == "X-axis" and vtype in _DRILL_TYPES & self._STORE_ROWS_TYPES  # UX11.5: drill levels
         if visual.get("fields", {}).get(well_name) and not hierarchy:
@@ -4840,6 +4842,8 @@ class StudioController(QObject):
             return f"A selection in {source_title} cannot be used on a large table yet."
         route = self._dax_route()
         column, values = self._store_selection_values(source, binding, [str(label)])
+        if str((self._store_table() or {}).get("column_types", {}).get(column, "")) in ("datetime", "time"):
+            return ""  # OI-361: its cells are matched as a page filter on it is (_store_temporal_filters)
         checked = route.route_filter_context(self._project, [{
             "table_id": binding[0], "column": column, "logic": "and",
             "clauses": [{"operator": "is_any_of", "values": values}],
