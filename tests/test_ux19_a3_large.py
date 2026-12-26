@@ -130,3 +130,28 @@ def test_the_page_filter_list_of_many_values_is_the_first_1000_as_in_memory(tmp_
         want = sorted({row[at] for row in rows}, key=lambda t: ((t or "(Empty text)").casefold(), t))
         assert [i["label"] for i in store[0]] == [t or "(Empty text)" for t in want[:1000]]
         assert [i["label"] for i in store[1]] == [t for t in want if "12" in t][:200]
+
+
+# ---- OI-293: Export data keeps every value column on a large table ----------------------------------------------
+@pytest.mark.parametrize("vtype,split", [("ribbon", "Legend"), ("waterfall", "Breakdown"), ("funnel", "Legend"),
+                                         ("treemap", "Legend"), ("ribbon", "X-axis"), ("waterfall", "X-axis"),
+                                         ("funnel", "X-axis"), ("treemap", "X-axis")])
+def test_export_of_a_large_table_keeps_the_second_value_column(tmp_path, tmp_path_factory, vtype, split):
+    rows = [[f"R{i % 3}", f"C{i % 4}", "" if i % 3 == 2 and i % 4 == 1 else str(i % 7), str(i % 5 + 1)] for i in range(1200)]
+    rows += [["R9", "C0", "", "4"]] * 5  # OI-380: a category whose first value is blank
+    both = pair(tmp_path_factory, ["Region", "E", "Amount", "Qty"], rows)
+    wells = [("X-axis", "Region"), ("Y-axis", "Amount"), ("Y-axis", "Qty"), (split, "E")]
+    out = []
+    for n, controller in enumerate(both[1:]):
+        sweep.reset(controller)
+        sweep.add(controller, vtype, wells)
+        sweep.settle(both[0], controller, lambda c: c.visualSeries("v"))
+        path = tmp_path / f"{n}.csv"
+        assert controller.export_visual_data_path("v", path), controller.statusMessage
+        out.append(path.read_text("utf-8-sig").splitlines())
+    assert out[1] == out[0]
+    assert out[1][0].split(",")[-1] == "Qty"
+    want: dict[str, int] = {}
+    for row in rows:
+        want[row[0]] = want.get(row[0], 0) + int(row[3])
+    assert {line.split(",")[0]: int(line.split(",")[-1]) for line in out[1][1:]} == want
