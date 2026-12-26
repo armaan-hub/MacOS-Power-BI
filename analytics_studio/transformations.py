@@ -1611,7 +1611,7 @@ def _apply_transformations(
             continue
         if op in {"promote_headers", "demote_headers", "transpose_table"}:
             if op == "promote_headers":
-                if result.options.get("power_bi_cells") and result.rows:
+                if result.options.get("power_bi_cells") and result.kind == "csv" and result.rows:
                     _name_time_headers(result.rows[0], column_types_before(step_index))
                 result = _promote_headers(
                     result, step.get("promote_all_scalars", True), step.get("keep_spaces", False)
@@ -1756,7 +1756,7 @@ def _apply_transformations(
             # OI-036: a blank cell of a number, date or logical column is null in Power BI, so Fill fills it; a blank
             # text cell stays. A new CSV import only (the option marks it), so a saved project fills as before.
             blank_is_null: set[str] = set()
-            if result.options.get("power_bi_cells"):
+            if result.options.get("power_bi_cells") and result.kind == "csv":
                 types_now = column_types_before(step_index)
                 blank_is_null = {c for c in step["columns"] if types_now.get(c) not in {None, "text", "any"}}
             result = _fill_values(
@@ -1778,6 +1778,10 @@ def _apply_transformations(
                 step["columns"],
                 step["separator"],
                 step["new_name"],
+                # a column with no type: its number cells are not text to the combiner (oi317_split)
+                {c for c in step["columns"] if column_types_before(step_index).get(c) in {None, "any"}}
+                if result.options.get("power_bi_cells")
+                and any(s["op"] == "demote_headers" for s in validated_steps[:step_index]) else set(),
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
@@ -2611,6 +2615,7 @@ def _merge_columns(
     columns: list[str],
     separator: str,
     new_name: str,
+    untyped: set[str] = frozenset(),
 ) -> ImportCandidate:
     """Combine selected text columns, preserving their displayed order."""
     positions = [_column_index(candidate.headers, column) for column in columns]
@@ -2641,6 +2646,11 @@ def _merge_columns(
     for row in candidate.rows:
         values = [row[column] for column in columns]
         existing_error = next((value for value in values if is_cell_error(value)), None)
+        if existing_error is None:  # OI-317 (oi317_split): the combiner takes no number that Demote Headers left
+            existing_error = next((
+                _not_text_error(v, getattr(v, "kind", "")) for c, v in zip(columns, values)
+                if isinstance(v, _NonTextCell) or (c in untyped and isinstance(v, (bool, int, float, Decimal, date)))
+            ), None)
         text_values = [
             "" if value is None or value == "" else cell_to_text(value)
             for value in values
@@ -4042,6 +4052,8 @@ _TEXT_ONLY_OPS = frozenset(
 class _NonTextCell(str):
     """A number, date or true/false cell that Demote Headers moved into a column with no type (OI-317)."""
 
+    kind = ""  # the column type it came from
+
 
 def _mark_non_text_cells(candidate: ImportCandidate, types: dict[str, str]) -> None:
     typed = [c for c in candidate.headers if types.get(c, "text") not in {"text", "any"}]
@@ -4049,6 +4061,18 @@ def _mark_non_text_cells(candidate: ImportCandidate, types: dict[str, str]) -> N
         for column in typed:
             if isinstance(row[column], str) and row[column].strip(" "):
                 row[column] = _NonTextCell(row[column])
+                row[column].kind = types[column]
+
+
+def _not_text_error(value: Any, column_type: str) -> PowerQueryCellError:
+    shown = cell_to_text(value)
+    if column_type == "date":  # Power BI writes the M literal (oi317_Trim answer)
+        try:
+            day = date.fromisoformat(shown)
+            shown = f"#date({day.year}, {day.month}, {day.day})"
+        except ValueError:
+            pass
+    return PowerQueryCellError("Expression.Error", f"We cannot convert the value {shown} to type Text.", value=str(value))
 
 
 def _refuse_non_text_cells(candidate: ImportCandidate, column: str, column_type: str) -> None:
@@ -4061,9 +4085,7 @@ def _refuse_non_text_cells(candidate: ImportCandidate, column: str, column_type:
         if typed and value == "":
             row[column] = None
         elif typed or not isinstance(value, str) or isinstance(value, _NonTextCell):
-            row[column] = PowerQueryCellError(
-                "Expression.Error", f"We cannot convert the value {cell_to_text(value)} to type Text.", value=str(value)
-            )
+            row[column] = _not_text_error(value, value.kind if isinstance(value, _NonTextCell) else column_type)
 
 
 def _name_time_headers(first_row: dict[str, Any], types: dict[str, str]) -> None:

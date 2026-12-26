@@ -704,7 +704,7 @@ class FileImportPreviewDialog(QDialog):
                 options["delimiter"] = detect_csv_delimiter(self.path, str(options.get("encoding", "utf-8-sig")))
             if self._kind == "xml" and not self.source_editing and not self.replacing and not self.initial_options:
                 options["root_attributes"] = True  # OI-024: new imports only
-            if self._kind == "csv" and not self.source_editing and not self.replacing and not self.initial_options:
+            if self._kind in {"csv", "excel"} and not self.source_editing and not self.replacing and not self.initial_options:
                 options["power_bi_cells"] = True  # new imports only: blank lines and cell kinds as Power BI reads them
             self._base_options = normalize_options(self._kind, options)
         except Exception as exc:

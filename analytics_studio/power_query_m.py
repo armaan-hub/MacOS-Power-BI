@@ -4128,9 +4128,10 @@ def _validate_m_text_inputs(
                     prefix.endswith(".*") and column.startswith(prefix[:-1])
                     for prefix in explicitly_text_columns
                 )
-                # UX16.3 OI-306: Power BI accepts Text.Trim on a text or an any column (UX16_pbi_answers.md rows 5-6), so a
-                # Trim after Demote / Remove top rows / Promote headers keeps its M; the other text operations have no answer.
-                if schema_uncertain and not explicitly_text and op != "trim_text":
+                # UX16.3 OI-306, OI-317: Power BI accepts Text.Trim / Clean / Lower / Upper / Proper / Reverse on a text or
+                # an any column (UX16_pbi_answers.md rows 5-6, UX19_B2 oi317_*), so these keep their M after Demote and the like.
+                if schema_uncertain and not explicitly_text and op not in {
+                        "trim_text", "clean_text", "lowercase_text", "uppercase_text", "proper_case_text", "reverse_text"}:
                     raise PowerQueryMScriptError(
                         f"M text operation {op!r} after a schema reshaping step requires an "
                         f"explicit text conversion for {column!r}."

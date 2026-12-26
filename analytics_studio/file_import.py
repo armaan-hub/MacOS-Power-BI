@@ -363,7 +363,7 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
     allowed = set(defaults)
     if kind == "excel":
         allowed.update({"raw_rows", "range_ref", "range_name", "range_kind"})
-    if kind == "csv":
+    if kind in {"csv", "excel"}:
         allowed.add("power_bi_cells")  # OI-407, OI-036, OI-317: set by a new import only, so a saved project reads as before
     if kind == "xml":
         allowed.add("root_attributes")  # set by a new import only, so a saved project reads as before
@@ -394,6 +394,8 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
         if not isinstance(result.get("power_bi_cells", False), bool):
             raise FileImportError("The CSV Power BI cells option must be true or false.")
     elif kind == "excel":
+        if not isinstance(result.get("power_bi_cells", False), bool):
+            raise FileImportError("The Excel Power BI cells option must be true or false.")
         sheet_name = result["sheet_name"]
         if sheet_name is not None and not isinstance(sheet_name, str):
             raise FileImportError("Choose an Excel worksheet by name.")
@@ -532,6 +534,8 @@ def parse_file(
     finally:
         _IMPORT_RULES.reset(token)
     candidate.import_rules = int(import_rules)
+    if kind == "excel" and normalized.get("power_bi_cells"):  # OI-317: the worksheet parsers list their own options
+        candidate.options["power_bi_cells"] = True
     source_key = hashlib.sha256(
         f"{kind}\0{source_path.resolve()}\0{json.dumps(normalized, sort_keys=True, default=str)}".encode("utf-8")
     ).hexdigest()[:24]
