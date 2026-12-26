@@ -1773,3 +1773,7 @@ Gate 1 FAILED (29 test/tool failures), one fix round, gate 2 PASSED; .dmg and pa
 
 ## 13.329b UX18.B5 rank 2 rows (2026-12-26, track B)
 FIXED OI-390 (COUNTA), OI-330 (slash dates); OI-374 / OI-375 narrowed; new OI-400. Task check: fast + full replay (DIFF 0), store sweep 0 differs, clean sweep 667/0/0, daily 21/21, j01-j08 246/246.
+
+## 13.329 UX18.4 tests that fail only beside others (2026-12-26, iteration 633)
+Strict leak check by default, offenders fixed, leak_known.txt empty; recording run 119,354 passed / 3 failed; planted break 4 of 4.
+Task check: fast. Strict whole-suite run left to the UX18.6 gate. OPEN 37 -> 37.
