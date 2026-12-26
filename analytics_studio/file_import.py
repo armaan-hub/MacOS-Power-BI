@@ -58,6 +58,7 @@ IMPORT_RULES_LEGACY = 1
 IMPORT_RULES_CURRENT = 2
 _IMPORT_RULES: contextvars.ContextVar[int] = contextvars.ContextVar("import_rules", default=IMPORT_RULES_LEGACY)
 MAX_CELLS = 500_000
+MAX_STEP_CELLS = 2_000_000  # UX21.A4 OI-430: the result of a Power Query step (100,000 rows x 20 columns)
 HEAD_PREFIX_BYTES = 8 * 1024 * 1024
 AUTO_HEADER_PREFIX_ROWS = 64
 

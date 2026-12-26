@@ -667,10 +667,10 @@ def test_merge_columns_names_with_edge_spaces_are_stripped_like_the_engine() -> 
 
 
 def test_split_by_each_delimiter_past_the_cell_limit_refuses_with_the_engine_text(monkeypatch: pytest.MonkeyPatch) -> None:
-    """rows * (columns - 1 + width) over the cell limit is the engine's error (limit lowered here; 500,000 in the app)."""
+    """rows * (columns - 1 + width) over the cell limit is the engine's error (limit lowered here; 2,000,000 in the app)."""
     from analytics_studio import transformations
 
-    assert transformations.MAX_CELLS == pq_store_diff.MAX_CELLS == 500_000
+    assert (transformations.MAX_CELLS, pq_store_diff.MAX_CELLS) == (2_000_000, 500_000)  # UX21.A4: a step's own limit
     table = {"headers": ["s", "n"], "rows": [["a|b|c", str(i)] for i in range(5)]}  # width 3: 5 rows * 4 columns = 20 cells
     item = {"id": "cells", "step": {"op": "split_column_by_each_delimiter", "column": "s", "delimiter": "|"}}
     monkeypatch.setattr(transformations, "MAX_CELLS", 20)

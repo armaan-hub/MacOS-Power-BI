@@ -188,7 +188,7 @@ from babel.numbers import parse_decimal
 
 from analytics_studio import m_custom_column
 from analytics_studio.file_import import (
-    MAX_CELLS,
+    MAX_STEP_CELLS,
     MAX_COLUMNS,
     MAX_DATA_ROWS,
     _IMPORT_RULES,
@@ -4346,6 +4346,11 @@ def _add_index_column(
     )
 
 
+# Every cell check in this module is on a step's result, so it uses the step limit; the file readers keep the import limit.
+MAX_CELLS = MAX_STEP_CELLS
+_PLAIN_CELL_TYPES = frozenset({str, int, bool, type(None)})  # always supported: no need to look at each value
+
+
 def _validate_candidate(candidate: ImportCandidate) -> None:
     if not isinstance(candidate, ImportCandidate):
         raise TransformationError("A parsed import candidate is required.")
@@ -4358,7 +4363,7 @@ def _validate_candidate(candidate: ImportCandidate) -> None:
     _check_candidate_limits(candidate.headers, candidate.rows)
 
 
-def _check_candidate_limits(headers: Any, rows: Any) -> None:
+def _check_candidate_limits(headers: Any, rows: Any, max_cells: int | None = None) -> None:
     if not isinstance(headers, list) or not headers or any(
         not isinstance(header, str) or not header.strip() for header in headers
     ):
@@ -4371,16 +4376,15 @@ def _check_candidate_limits(headers: Any, rows: Any) -> None:
         raise TransformationError("The import candidate rows must be a list.")
     if len(rows) > MAX_DATA_ROWS:
         raise TransformationError(f"The table exceeds the {MAX_DATA_ROWS:,}-row import limit.")
-    if len(rows) * len(headers) > MAX_CELLS:
-        raise TransformationError(f"The table exceeds the {MAX_CELLS:,}-cell import limit.")
+    max_cells = MAX_CELLS if max_cells is None else max_cells
+    if len(rows) * len(headers) > max_cells:
+        raise TransformationError(f"The table exceeds the {max_cells:,}-cell import limit.")
     expected = set(headers)
     for row_index, row in enumerate(rows, 1):
-        if not isinstance(row, dict) or set(row) != expected:
+        if not isinstance(row, dict) or row.keys() != expected:
             raise TransformationError(f"Import candidate row {row_index} does not match its columns.")
-        invalid_value = next(
-            (value for value in row.values() if not is_supported_cell_value(value)),
-            None,
-        )
+        if _PLAIN_CELL_TYPES.issuperset(map(type, row.values())):
+            continue
         if any(not is_supported_cell_value(value) for value in row.values()):
             raise TransformationError(
                 f"Import candidate row {row_index} contains an unsupported cell value "
@@ -4647,29 +4651,20 @@ def _sort_rows(
     empty = [row for row in rows if row[column] is None or row[column] == ""]
     errors = [row for row in rows if is_cell_error(row[column])]
     values = [row[column] for row in non_empty]
-    numeric = not (as_text and all(isinstance(value, str) for value in values))
-    for value in values if numeric else ():
+    keys: list[Any] | None = None
+    if not (as_text and all(isinstance(value, str) for value in values)):
         try:
-            _parse_number(value)
+            keys = [_parse_number(value) for value in values]
         except TransformationError:
-            numeric = False
-            break
-    if numeric:
-        ordered = sorted(non_empty, key=lambda row: _parse_number(row[column]), reverse=direction == "desc")
-    else:
-        key = (
-            (lambda row: cell_to_text(row[column]))
+            keys = None
+    if keys is None:
+        keys = (
+            [cell_to_text(value) for value in values]
             if case_sensitive
-            else (lambda row: cell_to_text(row[column]).casefold())
+            else [cell_to_text(value).casefold() for value in values]
         )
-        try:
-            ordered = sorted(non_empty, key=key, reverse=direction == "desc")
-        except TypeError:
-            ordered = sorted(
-                non_empty,
-                key=lambda row: cell_to_text(row[column]).casefold(),
-                reverse=direction == "desc",
-            )
+    order = sorted(range(len(keys)), key=keys.__getitem__, reverse=direction == "desc")
+    ordered = [non_empty[index] for index in order]
     if empties_first_ascending and direction == "asc":
         return empty + ordered + errors
     return ordered + empty + errors

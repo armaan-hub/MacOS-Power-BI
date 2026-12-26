@@ -6,7 +6,9 @@ import json
 import math
 import dataclasses
 import re
+from collections import Counter
 from copy import copy, deepcopy
+from functools import wraps
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -5094,6 +5096,23 @@ class ExpandNestedColumnDialog(QDialog):
         }
 
 
+def _one_replay(method: Any) -> Any:
+    """UX21.A4 OI-430: within one command the same step list is replayed, and the same table profiled, once.
+
+    What is remembered is dropped when the command returns, so nothing old can be shown later."""
+    @wraps(method)
+    def command(self: Any, *args: Any, **kwargs: Any) -> Any:
+        if self._replay_memo is not None:
+            return method(self, *args, **kwargs)
+        self._replay_memo = {}
+        try:
+            return method(self, *args, **kwargs)
+        finally:
+            self._replay_memo = None
+
+    return command
+
+
 class TransformDataDialog(QDialog):
     """Build and preview an ordered, replayable local transformation sequence."""
 
@@ -5103,6 +5122,23 @@ class TransformDataDialog(QDialog):
         "remove_sparse_bottom_rows", "m_sparse_boundary_helper", "count_rows", "m_script",
         "transform_column_types",
     })
+
+    _replay_memo: dict[Any, Any] | None = None
+
+    def _replay(self, steps: list[dict[str, Any]]) -> ImportCandidate:
+        """The source replayed through ``steps``; see ``_one_replay``."""
+        memo = self._replay_memo
+        key = None if memo is None else (id(self._source_candidate), repr(steps))
+        if memo is not None and key in memo:
+            return memo[key]
+        result = apply_transformations(
+            self._source_candidate, steps,
+            parameters=self._parameter_values(),
+            initial_types=self._active_source_types(),
+        )
+        if memo is not None:
+            memo[key] = result
+        return result
 
     def __init__(
         self,
@@ -8660,11 +8696,7 @@ class TransformDataDialog(QDialog):
         else:
             upto = self._insert_position()
         if upto < len(self._steps):
-            return apply_transformations(
-                self._source_candidate, self._steps[:upto],
-                parameters=self._parameter_values(),
-                initial_types=self._active_source_types(),
-            )
+            return self._replay(self._steps[:upto])
         return self._preview_candidate
 
     def _finish_insert(self, added: bool, prior_row: int) -> None:
@@ -13000,6 +13032,7 @@ class TransformDataDialog(QDialog):
     def _on_step_row_changed(self, row: int) -> None:
         self._select_step(self._step_of_row(row))
 
+    @_one_replay
     def _select_step(self, index: int) -> None:
         if index < 0 or index >= len(self._steps):
             self._configure_editor()
@@ -13887,6 +13920,7 @@ class TransformDataDialog(QDialog):
             self._render_group_aggregations()
         self._clear_error()
 
+    @_one_replay
     def _add_step(
         self,
         step: dict[str, Any] | None = None,
@@ -13908,11 +13942,10 @@ class TransformDataDialog(QDialog):
             next_steps = validate_steps(
                 [*self._steps[:at], new_step, *self._steps[at:]]
             )
-            transformed = apply_transformations(
-                self._source_candidate, next_steps,
-                parameters=self._parameter_values(),
-                initial_types=self._active_source_types(),
-            )
+            if at == len(self._steps) and self._step_error is None:
+                # The table the new step starts from is the one already shown "after all steps": no second replay for the form.
+                self._replay_memo[(id(self._source_candidate), repr(self._steps))] = self._preview_candidate
+            transformed = self._replay(next_steps)
             next_metadata = validate_applied_step_metadata(
                 deepcopy(self._step_metadata), len(self._steps)
             ) if at < len(self._steps) else list(self._step_metadata)
@@ -14026,6 +14059,7 @@ class TransformDataDialog(QDialog):
             return
         self._remove_step()
 
+    @_one_replay
     def _remove_step(self) -> None:
         index = self._selected_step_index()
         if index < 0:
@@ -14052,11 +14086,7 @@ class TransformDataDialog(QDialog):
                 self._steps.pop(helper_index)
                 self._step_metadata.pop(helper_index)
         try:
-            transformed = apply_transformations(
-                self._source_candidate, self._steps,
-                parameters=self._parameter_values(),
-                initial_types=self._active_source_types(),
-            )
+            transformed = self._replay(self._steps)
         except TransformationError as exc:
             # UX3.2 (DT-002): deleting a step an existing later step depends on is allowed; the later step shows the error.
             errored = self._find_step_error(self._steps)
@@ -15113,11 +15143,7 @@ class TransformDataDialog(QDialog):
         ):
             return self._step_error_candidate()
         if 0 <= selected_step < len(self._steps):
-            return apply_transformations(
-                self._source_candidate, self._steps[: selected_step + 1],
-                parameters=self._parameter_values(),
-                initial_types=self._active_source_types(),
-            )
+            return self._replay(self._steps[: selected_step + 1])
         return self._preview_candidate
 
     def _refresh_formula_bar(self) -> None:
@@ -15404,7 +15430,10 @@ class TransformDataDialog(QDialog):
         binding_row = self._selected_binding() is not None
         # A middle binding row profiles its own displayed table (display only); no step applies to it.
         candidate = self._binding_display if binding_row else self._selected_preview_candidate()
+        memo = self._replay_memo
         if candidate is None:
+            if memo is not None:
+                memo.pop("profile", None)
             for table in (self.quality_table, self.profile_table, self.schema_table):
                 table.setRowCount(0)
             self.preview_header.set_profiles([])
@@ -15443,26 +15472,48 @@ class TransformDataDialog(QDialog):
         except TransformationError:
             type_map = {}
 
+        if memo is not None:  # the same table, shown the same way, a moment ago in this command
+            shown = (candidate, (binding_row, len(rows), sorted(active_filter_columns), dict(type_map)))
+            last = memo.get("profile")
+            if last is not None and last[0] is candidate and last[1] == shown[1]:
+                return
+            memo["profile"] = shown
+
         self.quality_table.setRowCount(len(candidate.headers))
         self.profile_table.setRowCount(len(candidate.headers))
         self.schema_table.setRowCount(len(candidate.headers))
         inline_profiles: list[dict[str, Any]] = []
         for index, column in enumerate(candidate.headers):
             values = [row.get(column, "") for row in rows]
-            null_count = sum(value is None for value in values)
-            empty_count = sum(
-                value == "" for value in values if not is_cell_error(value)
-            )
+            # A column of only text (or only whole numbers), with or without nulls, is counted per distinct value.
+            kinds = set(map(type, values))
+            tally = Counter(values) if kinds <= {str, type(None)} or kinds <= {int, type(None)} else None
             type_name = type_map.get(column, "text")
-            error_count = (
-                count_conversion_errors(values, type_name)
-                if type_name != "text"
-                else sum(is_cell_error(value) for value in values)
-            )
-            valid_values = [
-                value for value in values
-                if value is not None and value != "" and not is_cell_error(value)
-            ]
+            if tally is not None:
+                null_count, empty_count = tally[None], tally[""]
+                valid_values = [value for value in tally if value is not None and value != ""]
+                # Whole numbers a double holds exactly are never an error in a number column.
+                if type_name == "text" or (
+                    type_name in {"whole_number", "decimal_number"} and int in kinds
+                    and -(2**53) <= min(valid_values) and max(valid_values) <= 2**53
+                ):
+                    error_count = 0
+                else:
+                    error_count = sum(n for value, n in tally.items() if count_conversion_errors([value], type_name))
+            else:
+                null_count = sum(value is None for value in values)
+                empty_count = sum(
+                    value == "" for value in values if not is_cell_error(value)
+                )
+                error_count = (
+                    count_conversion_errors(values, type_name)
+                    if type_name != "text"
+                    else sum(is_cell_error(value) for value in values)
+                )
+                valid_values = [
+                    value for value in values
+                    if value is not None and value != "" and not is_cell_error(value)
+                ]
             valid_count = row_count - null_count - empty_count - error_count
             valid_percent = (100.0 * valid_count / row_count) if row_count else 0.0
             empty_percent = (100.0 * empty_count / row_count) if row_count else 0.0
@@ -15487,7 +15538,7 @@ class TransformDataDialog(QDialog):
                     "type": _profile_cell_type(value),
                     "count": 0,
                 })
-                entry["count"] += 1
+                entry["count"] += 1 if tally is None else tally[value]
             top_values = sorted(
                 non_empty_counts.values(),
                 key=lambda item: (
@@ -15524,8 +15575,8 @@ class TransformDataDialog(QDialog):
                 "unique": unique_count,
                 "frequencies": frequencies,
                 "filter_active": column in active_filter_columns,
-                "nested": next(
-                    (nested_kind(row.get(column)) for row in rows if is_nested_cell(row.get(column))), None
+                "nested": None if tally is not None else next(
+                    (nested_kind(value) for value in values if is_nested_cell(value)), None
                 ),
             })
             profile_values = (

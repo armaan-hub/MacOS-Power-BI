@@ -26,6 +26,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from analytics_studio import file_import
 from analytics_studio.file_import import MAX_CELLS, MAX_DATA_ROWS, MAX_SOURCE_BYTES, ImportCandidate
 from analytics_studio.m_engine.live_source_names import is_gap_message
 from analytics_studio.m_custom_column import unbound_identifiers, unbound_names
@@ -1032,7 +1033,7 @@ def evaluate_m_query(
                 raise
     except B.EvaluationLimit as stop:
         raise _refuse(B.refusal_text(stop)) from None
-    _check_candidate_limits(headers, rows)  # FIX23: a file's error cells stay in the candidate (as a literal table's do)
+    _check_candidate_limits(headers, rows, max_cells=file_import.MAX_CELLS)  # FIX23: a file's error cells stay in the candidate (as a literal table's do)
     # WIRE2: the duration columns of the result (kind duration or stored durations), as run_m_script marks them, so a
     # later step never reads a stored duration as a plain number
     from analytics_studio.m_engine.table_fns import _base  # the base kind, not the TypeName (a nullable duration too)
