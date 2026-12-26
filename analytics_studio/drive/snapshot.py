@@ -312,6 +312,10 @@ class _Builder:
         if card is None:
             return
 
+        if plates := [shown for raw in plain(card.property("lastLabelPlates")) or []
+                      if isinstance(raw, dict) and (shown := window_rect(raw))]:
+            node["plate_rects"] = plates  # OI-351: where each label plate is in the window, same order as label_plates
+
         def window_y(y) -> int:
             return round(item.mapToScene(QPointF(0.0, float(y))).y())
 

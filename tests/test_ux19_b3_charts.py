@@ -11,6 +11,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import pytest
+from PySide6.QtGui import QImage
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -142,6 +143,39 @@ def test_area_labels_read_and_do_not_overlap(app, type_id: str) -> None:
         for b in plates[i + 1:]:
             assert not (a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"]
                         and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]), (a, b)
+
+
+def _rgb(colour: str) -> tuple[int, int, int]:
+    return tuple(int(colour.lstrip("#")[-6:][i:i + 2], 16) for i in (0, 2, 4))
+
+
+@pytest.mark.parametrize("type_id", ["stackedArea", "area100"])
+def test_area_plates_are_not_painted_over(app, type_id: str) -> None:
+    """OI-351: in the grabbed window every plate holds only its plate colour and its text ink (no later area on top)."""
+    session, out = app
+    _visual(session, type_id, *BASIC, ("Region", "Legend"))
+    _labels_on(session)
+    shot = out / f"oi351_pixels_{type_id}.png"
+    session.driver.shot(shot)
+    nodes = _nodes(session)
+    plates = next(n["chart_readout"] for n in nodes if n.get("chart_readout")).get("label_plates") or []
+    rects = next(n["plate_rects"] for n in nodes if n.get("plate_rects"))
+    image = QImage(str(shot))
+    assert plates and len(rects) == len(plates) and not image.isNull()
+    for p, (left, top, width, height) in zip(plates, rects):
+        plate, ink = _rgb(p["plate"]), _rgb(p["ink"])
+        span = [i - b for i, b in zip(ink, plate)]
+        flat = total = 0
+        for x in range(left + 2, left + width - 2):
+            for y in range(top + 2, top + height - 2):
+                c = image.pixelColor(x, y)
+                got = (c.red(), c.green(), c.blue())
+                # anti-aliased text is a mix of plate and ink: every channel on the same line between the two
+                share = min(1.0, max(0.0, sum((g - b) * d for g, b, d in zip(got, plate, span)) / sum(d * d for d in span)))
+                assert max(abs(g - b - share * d) for g, b, d in zip(got, plate, span)) <= 16, (p["text"], got, x, y)
+                flat += share < 0.1
+                total += 1
+        assert total and flat / total >= 0.25, (p["text"], flat, total)  # the rest is text ink
 
 
 def test_blank_category_on_a_column_axis(app) -> None:

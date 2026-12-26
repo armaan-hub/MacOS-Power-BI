@@ -3987,6 +3987,7 @@ Rectangle {
                     const areaSegments = values[0].segments || []
                     root.drawStackLegend(ctx, width, values, padLeft)
                     root.drawStackedAxis(ctx, { padLeft: padLeft, padTop: padTop, plotW: plotW, plotH: plotH }, areaAxis, false)
+                    const areaLabels = []  // OI-351: drawn after every fill, so no later area paints over a label
                     for (let j = 0; j < areaSegments.length; ++j) {
                         const topPoints = []
                         const bottomPoints = []
@@ -4062,10 +4063,6 @@ Rectangle {
                         }
 
                         if (root.showDataLabels) {
-                            ctx.fillStyle = "#425466"
-                            ctx.font = "10px sans-serif"
-                            ctx.textAlign = "center"
-                            ctx.textBaseline = "middle"
                             for (let i = 0; i < labelPoints.length; ++i) {
                                 if (labelPoints[i].height < 18)
                                     continue
@@ -4077,10 +4074,15 @@ Rectangle {
                                 const labelText = hundredPercent
                                         ? root.shareLabel(labelValue)  // SHARE1
                                         : root.labelFor(labelValue, (values[i].segments || [])[j])
-                                root.drawPlatedLabel(ctx, labelText, labelPoints[i].x, labelPoints[i].y)
+                                areaLabels.push({ text: labelText, x: labelPoints[i].x, y: labelPoints[i].y })
                             }
                         }
                     }
+                    ctx.font = "10px sans-serif"
+                    ctx.textAlign = "center"
+                    ctx.textBaseline = "middle"
+                    for (let k = 0; k < areaLabels.length; ++k)
+                        root.drawPlatedLabel(ctx, areaLabels[k].text, areaLabels[k].x, areaLabels[k].y)
 
                     ctx.fillStyle = "#647382"
                     const bottomLabels = root.layoutCategoryAxisLabels(ctx, values,
