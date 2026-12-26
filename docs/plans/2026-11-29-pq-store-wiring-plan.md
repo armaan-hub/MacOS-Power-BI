@@ -1890,3 +1890,7 @@ OI-317 and OI-466 stay OPEN with their blockers; task check: fast + sample.
 ## 13.345 UX21.A3 DAX loop value, picks, Change type (2026-12-27, iteration 648)
 OI-472, OI-473, OI-422, OI-447 FIXED (app); OI-031 COUNTX part fixed; OI-474, OI-446 open; new OI-476.
 Task check: fast + sample.
+
+## 13.346 UX21.A4 Power Query speed on 50,000 rows (2026-12-27, iteration 649)
+OI-430 FIXED (app): one replay and one profile per command; step limit 2,000,000 cells. Sort 13.63 -> 3.97 s. New OI-477, OI-478.
+Task check: fast + sample.
