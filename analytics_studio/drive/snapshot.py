@@ -417,7 +417,10 @@ class _Builder:
         if item.objectName().startswith("chartCanvas_"):
             self._chart_geometry(item, node)
         colour = None
-        if text and item.isVisible() and not rect.isEmpty() and not _clipped_out(item) and rect.intersects(top.contentItem().mapRectToScene(top.contentItem().boundingRect()).toRect()):
+        # UX21.B4 OI-433: a chart card's "title" is painted by its own chartTitleText; its crop is the whole card (title ink
+        # against the chart's fill), which is no text on screen
+        painted = not class_name.startswith("ChartCard")
+        if painted and text and item.isVisible() and not rect.isEmpty() and not _clipped_out(item) and rect.intersects(top.contentItem().mapRectToScene(top.contentItem().boundingRect()).toRect()):
             colour = self._contrast(top, rect, _clean(text))
             if colour is not None:
                 node["contrast"], node["bg"], node["fg"] = colour[0], colour[1], colour[2]

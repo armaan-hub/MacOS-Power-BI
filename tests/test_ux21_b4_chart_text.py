@@ -1,0 +1,79 @@
+"""UX21.B4: chart text reads on its mark and a blank category has its name. Real app (offscreen), light and dark.
+Expected texts and sums are plain Python on the synthetic rows below; contrast is plain Python (WCAG).
+OI-433: the card is not judged as a text. OI-449: white text on a light mark. OI-440 / OI-437: "(Blank)"."""
+
+from __future__ import annotations
+
+import csv
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+ROOT = Path(__file__).resolve().parents[1]
+for extra in (ROOT, ROOT / "tools", ROOT / "tests"):
+    if str(extra) not in sys.path:
+        sys.path.insert(0, str(extra))
+
+import chart_option_hunt as hunt  # noqa: E402
+from test_ux20_b2_label_ink import _ratio  # noqa: E402
+from test_ux20_b2_side_blank import _readout, _visual  # noqa: E402
+
+CATEGORIES = ["Accessories", "Bikes", ""]
+FLAGS = ["Yes", ""]
+CODES = ["A", "B", "C", "D", "E", "F"]  # six tiers take blue, green, orange, purple, light blue and yellow
+ROWS = [{"Category": CATEGORIES[n % 3], "Flag": FLAGS[n % 2], "Code": CODES[n % 6], "One": "Bikes",
+         "Value1": f"{(n % 3) * 900 + 5000 + n}.25"} for n in range(24)]
+NAMED = sorted(c or "(Blank)" for c in CATEGORIES)
+SHOTS = Path(os.environ.get("UX21B4_SHOTS") or tempfile.mkdtemp(prefix="ux21b4_"))
+
+
+@pytest.fixture(scope="module", params=["light", "dark"])
+def app(request, tmp_path_factory):
+    data = tmp_path_factory.mktemp(f"ux21b4_{request.param}")
+    with (data / "charts.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(ROWS[0]))
+        writer.writeheader()
+        writer.writerows(ROWS)
+    out = SHOTS / request.param
+    out.mkdir(parents=True, exist_ok=True)
+    session = hunt.ChartHunt(data, out, request.param, shots_only=True)
+    session.start_session("charts.csv")
+    yield session, out, request.param
+    session.stop_session()
+    session.close_refs()
+
+
+def _data_labels(session) -> None:
+    d = session.driver
+    d.click("name=visualTab_format")
+    d.wait("idle")
+    if "visualPropertyToggle_show_data_labels" not in d.snapshot()["text"]:
+        d.click("name=formatSubTab_Visual")
+        d.wait("idle")
+    if "visualPropertyToggle_show_data_labels checked" not in d.snapshot()["text"]:
+        d.click("name=visualPropertyToggle_show_data_labels")
+        d.wait("idle")
+
+
+def _shot(app_, name: str) -> None:
+    session, out, palette = app_
+    session.driver.shot(out / f"b4_{name}_{palette}.png")
+
+
+def test_the_card_is_not_measured_as_a_text(app) -> None:
+    session = app[0]
+    _visual(session, "area100", ("One", "X_axis"), ("Value1", "Y_axis"))  # one category fills the plot (hunt S048)
+    _shot(app, "oi433_area100")
+    snap = session.driver.snapshot(contrast=True)
+    low = [f for f in snap.get("findings") or [] if f.get("kind") == "low_contrast"
+           and str(f.get("objectName") or "").startswith("chartCard_")]
+    assert not low, [(f["objectName"], f["evidence"]) for f in low]
+    titles = [n for n in hunt.walk_tree(session.driver.snapshot(json=True, contrast=True)["tree"])
+              if n.get("objectName") == "chartTitleText" and n.get("contrast")]
+    assert titles and all(n["contrast"] >= 4.5 for n in titles), titles  # the title itself is still measured
