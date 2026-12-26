@@ -1780,8 +1780,10 @@ def _apply_transformations(
                 step["new_name"],
                 # a column with no type: its number cells are not text to the combiner (oi317_split)
                 {c for c in step["columns"] if column_types_before(step_index).get(c) in {None, "any"}}
-                if result.options.get("power_bi_cells")
-                and any(s["op"] == "demote_headers" for s in validated_steps[:step_index]) else set(),
+                # new imports only, and only while the headers are still demoted (a later Promote has no saved answer)
+                if result.options.get("power_bi_merge")
+                and next((s["op"] for s in reversed(validated_steps[:step_index])
+                          if s["op"] in {"demote_headers", "promote_headers"}), None) == "demote_headers" else None,
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
@@ -2615,7 +2617,7 @@ def _merge_columns(
     columns: list[str],
     separator: str,
     new_name: str,
-    untyped: set[str] = frozenset(),
+    untyped: set[str] | None = None,
 ) -> ImportCandidate:
     """Combine selected text columns, preserving their displayed order."""
     positions = [_column_index(candidate.headers, column) for column in columns]
@@ -2646,7 +2648,7 @@ def _merge_columns(
     for row in candidate.rows:
         values = [row[column] for column in columns]
         existing_error = next((value for value in values if is_cell_error(value)), None)
-        if existing_error is None:  # OI-317 (oi317_split): the combiner takes no number that Demote Headers left
+        if existing_error is None and untyped is not None:  # OI-317 (oi317_split): the combiner takes no number that Demote Headers left
             existing_error = next((
                 _not_text_error(v, getattr(v, "kind", "")) for c, v in zip(columns, values)
                 if isinstance(v, _NonTextCell) or (c in untyped and isinstance(v, (bool, int, float, Decimal, date)))

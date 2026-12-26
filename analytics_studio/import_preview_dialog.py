@@ -706,6 +706,7 @@ class FileImportPreviewDialog(QDialog):
                 options["root_attributes"] = True  # OI-024: new imports only
             if self._kind in {"csv", "excel"} and not self.source_editing and not self.replacing and not self.initial_options:
                 options["power_bi_cells"] = True  # new imports only: blank lines and cell kinds as Power BI reads them
+                options["power_bi_merge"] = True  # OI-317: Merge after Demote gives an Error for a non-text cell
             self._base_options = normalize_options(self._kind, options)
         except Exception as exc:
             self._show_error(str(exc) or "This file cannot be imported.")

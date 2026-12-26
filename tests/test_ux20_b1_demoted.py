@@ -65,3 +65,21 @@ def test_oi317_a_new_excel_import_refuses_a_number_and_an_old_one_does_not(tmp_p
     assert typed[0]["M"] == "12-ab cd"  # no saved answer for a typed column: as before
     old = F.parse_file(path, options={"sheet_name": "Sheet"}, import_rules=2)
     assert apply_transformations(old, [{"op": "trim_text", "column": "n"}]).rows[0]["n"] == "12"
+
+
+# A project saved by fix37 has power_bi_cells but not power_bi_merge: it reopens with the values it had.
+# Demote, Promote, Merge has no saved Power BI answer: the old result stays for a new import too.
+def test_oi317_a_saved_project_merges_as_before(tmp_path):
+    path = tmp_path / "n.csv"
+    path.write_text("n,t\n12,ab cd\n")
+    new = _new_import_options(path)
+    old = {k: v for k, v in new.items() if k != "power_bi_merge"}
+    merge = {"op": "merge_columns", "columns": ["Column1", "Column2"], "separator": "-", "new_name": "M"}
+    steps = [{"op": "demote_headers"}, merge]
+    saved = apply_transformations(F.parse_file(path, options=old, import_rules=2), steps).rows
+    assert saved[1]["M"] == "12-ab cd"
+    assert new.get("power_bi_merge") is True
+    loaded = F.parse_file(path, options=new, import_rules=2)
+    assert is_cell_error(apply_transformations(loaded, steps).rows[1]["M"])
+    promoted = [{"op": "demote_headers"}, {"op": "promote_headers"}, {**merge, "columns": ["n", "t"]}]
+    assert apply_transformations(loaded, promoted).rows[0]["M"] == "12-ab cd"
