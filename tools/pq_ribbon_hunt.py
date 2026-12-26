@@ -541,6 +541,13 @@ def sort_fails(recipe: dict[str, Any], base: dict[str, Any], after: dict[str, An
     return []
 
 
+def promoted_name(cell: dict[str, Any]) -> str:
+    """The header a cell becomes. A morning time (01-11, whole minutes) reads "8:30 AM" (saved answer R059); any
+    other time keeps its text, as it is not measured (OI-420)."""
+    match = re.fullmatch(r"(0?[1-9]|1[01]):([0-5][0-9])(:00)?", cell["v"])
+    return f"{int(match[1])}:{match[2]} AM" if cell["t"] == "time" and match else cell["v"]
+
+
 def check_invariants(family: str, recipe: dict[str, Any], base: dict[str, Any], after: dict[str, Any]) -> list[str]:
     """Plain-Python expectation per family. Returns failures: "<invariant>: <first 3 differing cells>"."""
     fails: list[str] = []
@@ -550,7 +557,7 @@ def check_invariants(family: str, recipe: dict[str, Any], base: dict[str, Any], 
         if rule and rule[0] in ("promote", "demote"):
             want_headers = [f"Column{i + 1}" for i in range(len(base["headers"]))]
             if rule[0] == "promote":  # an empty header cell keeps its ColumnN name (OI-335, R059)
-                want_headers = [c["v"] if c["v"] not in (None, "") else want_headers[i] for i, c in enumerate(brows[0])]
+                want_headers = [promoted_name(c) if c["v"] not in (None, "") else want_headers[i] for i, c in enumerate(brows[0])]
             if after["headers"] != want_headers:
                 fails.append(f"rows: headers {after['headers'][:5]}, expected {want_headers[:5]}")
             else:
