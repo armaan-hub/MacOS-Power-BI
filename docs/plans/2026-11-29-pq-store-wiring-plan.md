@@ -1862,3 +1862,8 @@ Parked on branch ux20-b4-flaky because of the track A close-out merge stop; the 
 ## 13.343b UX21.B1 mixed Custom Column (2026-12-26, iteration 647b)
 OI-009 built on branch ux21-b1-any (0c3a1c60), not merged: review 2 NOT PASS (text replay at Close & Apply gets no parameters or initial types).
 Rows fixed 0; OI-500 (NEEDS) and OI-501 opened; UX20.B4 merged and pushed (313d4e8f).
+
+## 13.343 UX21.A1 blanks and date axes on large tables (2026-12-26, iteration 646)
+
+FIXED OI-451, OI-443, OI-452; CLOSED by re-check OI-436; OI-092 date part fixed; opened OI-470 (rank 2), OI-471 (rank 5). OPEN 54 -> 52.
+Task check: fast + sample.
