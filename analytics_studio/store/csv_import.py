@@ -33,6 +33,7 @@ from dataclasses import dataclass
 import io
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
 import threading
@@ -614,6 +615,98 @@ def _widest_record_at(
     return widest
 
 
+def _has_blank_line(
+    path: Path,
+    delimiter: str,
+    cancel_event: Optional[threading.Event],
+    chunk_size: int,
+) -> bool:
+    """True when some line is empty or holds only delimiters and quotes (a candidate for a record of blanks)."""
+    pattern = re.compile(rb'(?m)^[' + re.escape(delimiter.encode("utf-8")) + rb'"]*$')
+    carry = b""
+    try:
+        with _open_after_bom(path) as f:
+            while True:
+                _raise_if_cancelled(cancel_event)
+                chunk = f.read(chunk_size)
+                data = carry + chunk
+                if chunk:
+                    # keep the unfinished last line; a trailing CR stays too, its LF may be in the next chunk
+                    body = data[:-1] if data.endswith(b"\r") else data
+                    cut = max(body.rfind(b"\n"), body.rfind(b"\r")) + 1
+                    data, carry = data[:cut], data[cut:]
+                lines = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+                if lines.endswith(b"\n"):
+                    lines = lines[:-1]  # the end of the last line is not an empty line
+                if data and pattern.search(lines):
+                    return True
+                if not chunk:
+                    return False
+    except OSError as exc:
+        raise _read_error(path.name, exc) from exc
+
+
+def _write_blank_records(
+    source: Path,
+    target: Path,
+    delimiter: str,
+    width: int,
+    has_header: bool,
+    encoding: str,
+    name: str,
+    cancel_event: Optional[threading.Event],
+) -> None:
+    """OI-407: a copy of the file that holds exactly the records the normal importer keeps with ``power_bi_cells``.
+
+    A blank record it keeps (between data lines, or a ',' line after them) is written as ``width`` quoted empty cells,
+    which DuckDB reads as a row; a blank record it drops (before the first line, empty lines at the end, a blank line
+    with more fields than the table) is left out, and so is a delimiter-only header, whose names are read already.
+    Every other record is copied as it is written in the file."""
+    blank_line = delimiter.join(['""'] * width)
+    consumed: list[str] = []
+    pending = 0  # empty lines, kept only when a later line follows them
+    started = False
+    with _fi._CSV_FIELD_LIMIT_LOCK:
+        old_limit = csv.field_size_limit()
+        csv.field_size_limit(_fi.MAX_SOURCE_BYTES)
+        try:
+            with open(source, "r", encoding="utf-8-sig", newline="") as stream, \
+                    open(target, "w", encoding="utf-8", newline="") as out:
+
+                def lines() -> Any:
+                    for line in stream:
+                        consumed.append(line)
+                        yield line
+
+                for index, record in enumerate(csv.reader(lines(), delimiter=delimiter)):
+                    if index % 10_000 == 0:
+                        _raise_if_cancelled(cancel_event)
+                    text = "".join(consumed)
+                    consumed.clear()
+                    ending = text[len(text.rstrip("\r\n")):] or "\n"
+                    if not _is_empty_record(record):
+                        out.write((blank_line + ending) * pending)
+                        out.write(text)
+                        pending, started = 0, True
+                    elif not started:
+                        started = has_header and len(record) > 1
+                    elif len(record) <= 1:
+                        pending += 1
+                    else:
+                        out.write((blank_line + ending) * pending)
+                        pending = 0
+                        if len(record) <= width:
+                            out.write(blank_line + ending)
+        except csv.Error as exc:
+            raise FileImportError(f"Could not parse {name} as CSV: {exc}") from exc
+        except UnicodeDecodeError as exc:
+            raise FileImportError(f"Could not decode {name} as {encoding}.") from exc
+        except OSError as exc:
+            raise _read_error(name, exc) from exc
+        finally:
+            csv.field_size_limit(old_limit)
+
+
 def _measure_width(
     conn: Any,
     escaped_path: str,
@@ -914,12 +1007,27 @@ def import_csv_to_store(
             _validate_headers_for_store(headers)
             table_col_defs = [(h, "text") for h in headers]
 
+            keeps_blanks = bool(options.get("power_bi_cells")) and _has_blank_line(
+                parse_path, delimiter, cancel_event, scan_chunk_size
+            )
+            if keeps_blanks:
+                try:
+                    if temp_folder is None:
+                        temp_folder = tempfile.mkdtemp(prefix="analytics_studio_csv_")
+                except OSError as exc:
+                    raise _read_error(display_name, exc) from exc
+                kept_file = Path(temp_folder) / "with_blank_rows.csv"
+                _write_blank_records(
+                    parse_path, kept_file, delimiter, max_w, has_header, encoding, display_name, cancel_event
+                )
+                escaped_path = str(kept_file).replace("'", "''")
+
             # 2. Stream the data rows with a schema of exactly the final width.
             all_empty_cond = _empty_cells_sql(max_w)
             select_cols = ", ".join(f"coalesce(c{i}, '') as c{i}" for i in range(max_w))
             sql_data = (
                 f"SELECT {select_cols} FROM {_read_csv_sql(escaped_path, escaped_delim, max_w)} "
-                f"WHERE NOT ({all_empty_cond})"
+                + ("" if keeps_blanks else f"WHERE NOT ({all_empty_cond})")
             )
             if has_header and not header_is_blank:
                 # The header is the first non-empty record, so it is the first row of this stream.

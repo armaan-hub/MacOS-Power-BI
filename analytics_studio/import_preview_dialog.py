@@ -886,8 +886,6 @@ class FileImportPreviewDialog(QDialog):
     def _current_options(self) -> dict[str, Any]:
         options = dict(self._base_options)
         if self._kind == "csv":
-            if self._large_mode:
-                options.pop("power_bi_cells", None)  # the large-data store importer drops blank lines
             options.update(
                 delimiter=self.delimiter_combo.currentData(),
                 encoding=self.encoding_combo.currentData(),
