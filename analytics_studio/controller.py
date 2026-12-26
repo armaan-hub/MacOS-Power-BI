@@ -3382,6 +3382,12 @@ class StudioController(QObject):
         table = self._store_table() or {}
         return str(table.get("id") or table.get("source_id") or ""), wide.columns[(table_id, column)]
 
+    def _is_related_column(self, column: str) -> bool:
+        """Whether a column of the large table stands for a related small table's column (see `_star_view`)."""
+        found = self._star_fact()
+        wide = getattr(found[1], "wide", None) if found else None
+        return wide is not None and column in wide.columns.values()
+
     @contextlib.contextmanager
     def _star_view(self, visual: dict[str, Any] | None) -> Any:
         """While the block runs, the visual's small-table fields read as columns of the fact (never saved like that)."""
@@ -4088,7 +4094,8 @@ class StudioController(QObject):
             panel = self._small_multiples_column(visual, bound_table_id)
             if panel and panel not in group_columns:
                 group_columns.append(panel)
-        date_grain = "day" if levels else "auto"  # a date in a field hierarchy is grouped day by day
+        # a date in a field hierarchy is grouped day by day; so is a related date axis, as in memory (OI-092)
+        date_grain = "day" if levels or (x_col is not None and self._is_related_column(x_col)) else "auto"
         if levels and levels[0]["part"] is not None:
             date_grain = "parts:" + "".join(levels[i]["part"][0] for i in drill_at)
         split = self._small_multiples_column(visual, bound_table_id) if panels else None
@@ -4246,7 +4253,7 @@ class StudioController(QObject):
 
         def grouped(columns: Any) -> tuple[tuple[str, str, str | None], ...]:
             return tuple(
-                (table_name, column, "auto" if column in dated and types.get(column) == "date"
+                (table_name, column, "auto" if column in dated and types.get(column) == "date" and not self._is_related_column(column)
                  else "raw" if types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES else None)  # UX12.4: a number column as a group
                 for column in columns
             )
@@ -9247,6 +9254,7 @@ class StudioController(QObject):
         if (
             row_binding and row_binding[0] == bound_table_id and not _visual_measure_name(row_field)
             and self._model_column_type(bound_table_id, row_field) in {"date", "datetime"}
+            and not self._is_related_column(row_field)
         ):
             # UX6.2 CG-008: a Date field in Rows groups by year, or by month when every day is in one year, as a chart's Date axis does
             # (Power BI's date hierarchy shows the Year level first; from docs, not measured)
@@ -9257,6 +9265,7 @@ class StudioController(QObject):
         if (
             column_field and visual.get("matrix_column_date_group") and column_binding and not _visual_measure_name(column_field)
             and column_binding[0] == bound_table_id and self._model_column_type(bound_table_id, column_field) in {"date", "datetime"}
+            and not self._is_related_column(column_field)
         ):
             # UX9.2 D60: a Date field added to Columns groups by year (month when every day is in one year), as a Date in Rows does
             grouped_columns = _date_axis_groups(source_rows, column_field, none_is_cell=self._store_rows is not None)
@@ -29733,6 +29742,7 @@ class StudioController(QObject):
         elif (
             x_col and x_binding and x_binding[0] == bound_table_id and not _visual_measure_name(x_col)
             and self._model_column_type(bound_table_id, x_col) in {"date", "datetime"}
+            and not self._is_related_column(x_col)
         ):
             grouped_dates = _date_axis_groups(visual_rows, x_col, none_is_cell=self._store_rows is not None)
             if grouped_dates is not None:  # UX2.2: a Date axis groups by year, or by month within one year
