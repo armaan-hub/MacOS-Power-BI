@@ -17,6 +17,7 @@ import copy
 import itertools
 import contextlib
 import json
+import logging
 import re
 import sys
 import threading
@@ -82,6 +83,7 @@ CANCELED_REASON = "canceled by the user"
 _RE_REINTERRUPT_S = 0.05
 _CANCEL_POLL_S = 0.05  # how often a budget with a cancel event looks at it (an Event cannot be waited on together with another)
 MAX_GROUPS = 2000
+logger = logging.getLogger(__name__)
 DISTINCT_LIMIT = 1000
 GROUP_TYPE_MESSAGE = "Large tables can only group by text, date or yes/no columns for now."
 
@@ -1963,6 +1965,84 @@ def route_distinct_values(
             f"{len(labels)} values", CODE_TOO_MANY,
         )
     return labels
+
+
+def _casefold_sql(value: str, characters: set[str]) -> str:
+    """OI-360: SQL that gives Python's `str.casefold()` of `value`, whose non-ASCII characters are `characters`.
+
+    DuckDB `lower()` differs from casefold (the sharp s, the final sigma, ligatures), so every letter is mapped
+    one by one as Python maps it; byte order of the result is then Python's order.
+    """
+    single = {c: c.casefold() for c in sorted(characters | set("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) if c.casefold() != c}
+    one = {c: f for c, f in single.items() if len(f) == 1}
+    sql = f"translate({value}, {_sql_text(''.join(one))}, {_sql_text(''.join(one.values()))})"
+    for letter, folded in single.items():
+        if len(folded) > 1:
+            sql = f"replace({sql}, {_sql_text(letter)}, {_sql_text(folded)})"
+    return sql
+
+
+def _sql_text(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def route_first_values(
+    project: Mapping[str, Any] | RouteSnapshot, table: str, column: str, *, project_store: Any, needle: str, cap: int,
+    blank_label: str, budget_s: float = GUI_LIST_BUDGET_S, candidates: Mapping[str, Any] | None = None,
+) -> list[str] | RouteRefusal | None:
+    """OI-360: of a column with more than `DISTINCT_LIMIT` values, the first `cap` (those whose casefolded label holds
+    `needle`) in the order of the Page filters pane: the groups and spellings of `route_distinct_values`, sorted and cut
+    in SQL. None when the column has no more values than that (read the usual way) or is not a CSV store column.
+    A blank value is sorted as `blank_label` and returned as the empty text.
+    """
+    project, candidates = _resolve_inputs(project, candidates)
+    model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
+    column_types = {str(c).casefold(): str(t) for c, t in dict(model_table.get("column_types", {})).items()}
+    column_type = column_types.get(column.casefold(), "text")
+    if not store_shape(project, candidates).ok:
+        return None
+    cell = dax_sql.quote_identifier(column)
+    order = dax_sql.STORE_ORDER_COLUMN
+    try:
+        physical, kind = _store_info_by_source(project, candidates)[
+            str(model_table.get("source_id") or model_table.get("id") or "")]
+        if kind != "csv" or column_type == "boolean":  # a yes/no column has three values at most
+            return None
+        source = dax_sql.quote_identifier(physical)
+        if column_type in ("whole_number", "decimal_number"):  # a number column lists its cells as they are spelled
+            key = group = f"COALESCE({cell}, '')"
+        elif column_type == "date":
+            group = f"TRY_CAST(NULLIF({cell}, '') AS DATE)"
+            key = f"COALESCE(strftime({group}, '%Y-%m-%d'), '')"
+        else:  # text, and date/time or time cells, which are stored and listed as text
+            key, group = f"COALESCE({dax_sql.first_spelling_expr_sql(cell, order)}, '')", dax_sql.fold_sql(cell)
+        with project_store.read_lease() as leased:
+            budget = _Budget(leased.interrupt, budget_s)
+            budget.start()
+            try:
+                kinds = leased.execute(f"SELECT typeof({cell}) FROM {source} LIMIT 1")
+                if kinds and kinds[0][0] != "VARCHAR":
+                    return None
+                values = f"WITH v AS (SELECT {key} AS k FROM {source} GROUP BY {group}) "
+                size, found = leased.execute(  # a reader runs single SELECTs only, so the grouping is read twice
+                    values + "SELECT count(*), flatten(list(regexp_extract_all(k, '[^\\x00-\\x7F]'))) FROM v")[0]
+                if size <= DISTINCT_LIMIT:
+                    return None
+                folded = _casefold_sql("shown", set(found or ()))
+                rows = leased.execute(
+                    values + f", l AS (SELECT k, CASE WHEN k = '' THEN {_sql_text(blank_label)} ELSE k END AS shown "
+                    f"FROM v), f AS (SELECT k, shown, {folded} AS folded FROM l) "
+                    f"SELECT k FROM f WHERE contains(folded, ?) ORDER BY folded, shown LIMIT {int(cap)}", [needle])
+            finally:
+                budget.cancel()
+    except (StoreBusyError, StoreError):
+        return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
+    except Exception:  # out of time (interrupted) or a read that SQL cannot do
+        logger.debug("The first values of a column could not be read", exc_info=True)
+        return RouteRefusal(
+            f"{column} has too many different values to list in time; choose a column with fewer values.",
+            "list budget", CODE_TOO_MANY)
+    return [str(row[0]) for row in rows]
 
 
 def refresh_deadline(seconds: float = DEFAULT_REFRESH_BUDGET_S) -> float:

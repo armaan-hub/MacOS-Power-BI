@@ -4745,6 +4745,42 @@ class StudioController(QObject):
         cache[cache_key] = tuple(values)
         return values
 
+    def _store_first_values(
+        self, table_id: str, column: str, needle: str, cap: int, blank_label: str
+    ) -> list[str] | None:
+        """OI-360: the first values of a long list of the large table ([] after a refusal, status set), or None when the
+        list is to be read whole. Kept with the other lists, so it is cleared with them."""
+        table = self._store_table()
+        if (table_id in self._small_table_ids() or self._project_store is None or table is None
+                or table_id != str(table.get("id") or table.get("source_id") or "")):
+            return None
+        route = self._dax_route()
+        cache_key = (self._store_key_base(), column, needle, cap, blank_label)
+        cache = self.__dict__.setdefault("_store_list_cache", {})
+        found = cache.get(cache_key, False)
+        if found is False:
+            try:
+                found = route.route_first_values(
+                    self._project, str(table.get("name", "")), column, project_store=self._project_store,
+                    needle=needle, cap=cap, blank_label=blank_label, budget_s=route.GUI_LIST_BUDGET_S,
+                    candidates=self._loaded_candidates,
+                )
+            except Exception as exc:
+                self._notice_silent_message(f"The values could not be listed ({type(exc).__name__}).")
+                return []
+            if isinstance(found, route.RouteRefusal):
+                if found.code != route.CODE_TOO_MANY:
+                    self._notice_silent_message(found.message)
+                    return []
+                found = found.message
+            if len(cache) >= 32:
+                cache.clear()
+            cache[cache_key] = tuple(found) if isinstance(found, list) else found
+        if isinstance(found, str):
+            self._notice_silent_message(found)
+            return []
+        return None if found is None else list(found)
+
     def _store_regions(self) -> list[str]:
         """The region list of a large table: the different non-blank values of the region column, sorted."""
         column = self._region_column
@@ -4774,17 +4810,20 @@ class StudioController(QObject):
         )
         if table is None or column not in table.get("headers", []):
             return []
-        # The whole list is read and searched here by the label the pane shows (for example "(Empty text)").
-        values = self._store_distinct_values(table_id, column)
+        converted = column in self._store_null_columns(table)
+        query = (search or "").strip().casefold()
+        # OI-360: more than 1,000 values are sorted and cut in SQL; a shorter list is read whole and searched here by
+        # the label the pane shows (for example "(Empty text)").
+        values = self._store_first_values(table_id, column, query, cap, "(Null)" if converted else "(Empty text)")
+        if values is None:
+            values = self._store_distinct_values(table_id, column)
         if values is None:
             return []
-        converted = column in self._store_null_columns(table)
         distinct: dict[str, str] = {}
         for text in values:
             encoded = _encode_report_filter_value(None if converted and text == "" else text)
             distinct[encoded] = _report_filter_token_label(encoded)
         distinct = _disambiguate_report_filter_labels(distinct)
-        query = (search or "").strip().casefold()
         ordered = sorted(
             ((value, label) for value, label in distinct.items() if not query or query in label.casefold()),
             key=lambda item: (item[1].casefold(), item[1], item[0]),
