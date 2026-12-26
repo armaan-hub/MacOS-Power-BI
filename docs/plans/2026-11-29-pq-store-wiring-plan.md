@@ -1793,3 +1793,7 @@ Left: peak worker 7.29 GB (OI-410), 9 order-dependent teardown errors (OI-409), 
 ## 13.332b UX19.B3 chart and pane rows (2026-12-26, track B)
 FIXED OI-396, 391, 395, 351, 381; OI-383 closed by re-check; OPEN 45 -> 43; task check: fast.
 Left: OI-280, 303, 324, 335 and new OI-411, 412, 413, 415; OI-414 needs a Power BI answer.
+
+## 13.332 UX19.A2 DAX asker and refused values (2026-12-26, iteration 635)
+asker merged; rule R merged (gap-reject 34,615 -> 33,203, DIFF 0); rule T out (OI-416); OPEN 43 -> 47; task check: fast + full replay.
+The brief's 300-value sample was not run: Power BI's answers to the refused values are already saved; the reasons are in briefs/UX19_refusal_reasons.txt.
