@@ -1813,3 +1813,6 @@ OPEN 47 -> 44; new OI-426 (track A). Task check: fast + whole suite.
 ## 13.335b UX19.B6 five rows (2026-12-26, iteration 638)
 Merged: OI-426, OI-407 (large), OI-425; OI-036 and OI-009 stay open.
 OPEN 44 -> 43; new OI-427, OI-428, NEEDS OI-429. Task check: fast + sample (guard 126 passed; 256 test files 12,004 passed, 4 skipped, 9 xfailed; parity --sample 20 PASSED, 3,167 answers DIFF 0 CRASH 0, VAT and DSI workbook answers not run in track B).
+
+## 13.334 UX19.A4 sweeps and journeys (2026-12-26, iteration 637)
+Task check: fast (222 passed). All sweeps run, timings not alone, OPEN 43 -> 48 (OI-430..434); compare in briefs/UX19_A4_compare.md.
