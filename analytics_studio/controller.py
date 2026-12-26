@@ -1964,6 +1964,8 @@ def _chart_category_text(value: Any) -> str:
 
 # OI-423: a blank cell of these column types is no value, so a chart names it (Blank); empty text stays empty (BLANK1)
 _BLANK_CELL_TYPES = frozenset({"date", "whole_number", "decimal_number"})
+# OI-443: every typed column's blank cells can be picked by (Blank)
+_BLANK_PICK_TYPES = _BLANK_CELL_TYPES | {"datetime", "time", "boolean"}
 
 
 def _shape_join_key(value: Any) -> str:
@@ -4909,16 +4911,20 @@ class StudioController(QObject):
 
     @staticmethod
     def _picked_cell_values(column_type: str, values: list[Any], selected: list[Any]) -> list[Any]:
-        """The cell values behind picked labels: `(Blank)` of a date or number column stands for its empty cells."""
-        if BLANK_MEMBER_LABEL in selected and column_type in _BLANK_CELL_TYPES:
+        """The cell values behind picked labels: `(Blank)` of a typed column stands for its empty cells."""
+        if BLANK_MEMBER_LABEL in selected and column_type in _BLANK_PICK_TYPES:
             return [*(value for value in values if value != BLANK_MEMBER_LABEL), ""]
         return values
 
     def _blank_cell_pick_values(
         self, table_id: str, column: str, values: list[Any], selected: list[Any]
     ) -> list[Any]:
-        """OI-423: a pick of the (Blank) bar of a date or number column also stands for its empty cells."""
-        return self._picked_cell_values(self._model_column_type(table_id, column), values, selected)
+        """OI-423: a pick of the (Blank) bar of a typed column also stands for its empty cells (in memory)."""
+        column_type = self._model_column_type(table_id, column)
+        picked = self._picked_cell_values(column_type, values, selected)
+        if BLANK_MEMBER_LABEL in selected and column_type in _BLANK_PICK_TYPES:
+            return [*picked, _encode_report_filter_value(None)]  # OI-443: a column without one value holds Null cells
+        return picked
 
     def _store_selection_values(
         self, source: dict[str, Any], binding: tuple[str, str], selected: list[str]
@@ -31507,8 +31513,8 @@ class StudioController(QObject):
         if not drill.has_drill_state(source_visual) and levels[0]["part"] is not None:
             # UX12.4: an undrilled date axis draws years or "Jan" months: a click is matched against those very labels
             axis = _date_axis_groups(table.get("rows", []), levels[0]["column"])
-            if axis is None:
-                return None  # OI-451: a blank cell keeps the axis on its own days: the label is the value
+            if axis is None or not axis[1]:
+                return None  # OI-451, OI-443: the axis keeps its own cells (a blank one, or no day at all): the label is the value
             wanted = {cell_key(None if str(value) == BLANK_MEMBER_LABEL else str(value)) for value in selected_values}
             found_days = {"" if raw is None else str(raw) for key in wanted for raw in axis[1].get(key, ())}
             return levels[0]["column"], sorted(found_days)
