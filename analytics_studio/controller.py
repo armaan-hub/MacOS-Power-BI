@@ -12131,6 +12131,24 @@ class StudioController(QObject):
             return []
         return drill_through.target_pages(self._project["report"]["pages"], self._active_page_id, point[0], point[1])
 
+    def _drill_carried_values(
+        self, title: str, binding: tuple[str, str], selected: list[str]
+    ) -> tuple[str, list[str]]:
+        """OI-138: (column, cell values) behind a carried pick; a month or year of a date axis is its days."""
+        page = self._active_page()
+        visual = next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == title
+        ), None)
+        if visual is None:
+            return binding[1], selected
+        if self._store_tables_loaded():
+            return self._store_selection_values(visual, binding, selected)
+        contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
+        found = self._drill_cross_filter_values(visual, binding[0], selected, contexts_by_id)
+        column, values = found if found is not None else (binding[1], selected)
+        return column, self._blank_cell_pick_values(binding[0], column, values, selected)
+
     def _drill_carry(self, source_page: dict[str, Any]) -> list[dict[str, Any]]:
         """Keep all filters: the source page's own filters and the selections of its slicers and clicked bars, as filter dicts."""
         carried = [deepcopy(item) for item in source_page.get("filters", []) if isinstance(item, dict)]
@@ -12141,7 +12159,8 @@ class StudioController(QObject):
             binding = found[1] if found else None
             if binding is None:
                 continue
-            carried.append(drill_through.value_filter(binding[0], binding[1], [str(value) for value in selected]))
+            column, values = self._drill_carried_values(title, binding, [str(value) for value in selected])
+            carried.append(drill_through.value_filter(binding[0], column, values))
         return [*carried, *self._synced_slicer_filters()]  # OI-138: and the picks of synced slicers hidden on that page
 
     @Slot(str, str, str, result=bool)
