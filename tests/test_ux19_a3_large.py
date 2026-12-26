@@ -146,6 +146,9 @@ def test_export_of_a_large_table_keeps_the_second_value_column(tmp_path, tmp_pat
         sweep.reset(controller)
         sweep.add(controller, vtype, wells)
         sweep.settle(both[0], controller, lambda c: c.visualSeries("v"))
+        # the page's shared 2 s deadline of the draw has run out by the time of the click
+        controller._store_visual_batch_deadline = time.monotonic() - 1
+        controller._store_visual_last_end = time.monotonic() + 3600
         path = tmp_path / f"{n}.csv"
         assert controller.export_visual_data_path("v", path), controller.statusMessage
         out.append(path.read_text("utf-8-sig").splitlines())
@@ -155,6 +158,27 @@ def test_export_of_a_large_table_keeps_the_second_value_column(tmp_path, tmp_pat
     for row in rows:
         want[row[0]] = want.get(row[0], 0) + int(row[3])
     assert {line.split(",")[0]: int(line.split(",")[-1]) for line in out[1][1:]} == want
+
+
+def test_a_refused_export_probe_writes_no_file(tmp_path, tmp_path_factory, monkeypatch):
+    rows = [[f"R{i % 3}", f"C{i % 4}", str(i % 7), "1"] for i in range(900)]
+    app, _memory, large = pair(tmp_path_factory, ["Region", "E", "Amount", "Qty"], rows)
+    sweep.reset(large)
+    sweep.add(large, "funnel", [("X-axis", "Region"), ("Y-axis", "Amount"), ("Y-axis", "Qty")])
+    sweep.settle(app, large, lambda c: c.visualSeries("v"))
+    route = large._dax_route()
+    real = large._store_all_grains
+
+    def refuse_the_probe(*args, **kwargs):
+        if not large._store_async:
+            return route.RouteRefusal("Too slow today.", "test", route.CODE_BUSY)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(large, "_store_all_grains", refuse_the_probe)
+    path = tmp_path / "out.csv"
+    assert not large.export_visual_data_path("v", path)
+    assert large.statusMessage == "Could not export data: Too slow today."
+    assert not path.exists()
 
 
 # ---- OI-216: the load says where its seconds go (tools/large_timing.py prints them) --------------------------------
