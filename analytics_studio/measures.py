@@ -6824,6 +6824,8 @@ _NUMBER_TYPE_TESTS = frozenset({"ISINTEGER", "ISINT64", "ISDOUBLE", "ISDECIMAL",
 _TAKEN_BRANCH_REFUSALS = ("Cannot determine static type for function ", "A number-type test of a conditional whose branch is an iterator over a Variant column")
 # with one of these in any branch Power BI joins the types of all branches, taken or not (measured)
 _BRANCH_JOINING_CALLS = frozenset({"AVERAGEX", "PRODUCTX", "VALUE"})
+# the casefolded measure names of the evaluation that is running: what a measure computes is hidden from the branch checks
+_MEASURE_NAMES: list[frozenset[str]] = [frozenset()]
 
 
 def _conditional_results(node: Any) -> list[Any] | None:
@@ -6883,8 +6885,9 @@ def _mixed_below_an_operator(branch: Any, type_of: Callable[[Any], str | None]) 
 
 def _taken_branch_decides(argument: Any, type_of: Callable[[Any], str | None]) -> bool:
     """UX19.A2: a number-type test of this conditional is the test of the branch that is taken (measured). Left refused, because Power BI then joins
-    the types of the branches: a branch with AVERAGEX / PRODUCTX / VALUE (or a VAR, not measured), and a conditional that is itself a branch in an
-    argument that also holds ^, & or a SWITCH of differing types."""
+    the types of the branches: a branch with AVERAGEX / PRODUCTX / VALUE (or a VAR, not measured; or a measure, which can hide those calls), results
+    that hold a text or True/False beside two or more number types, and a conditional that is itself a branch in an argument that also holds ^, & or a
+    SWITCH of differing types."""
     branches = _conditional_results(argument)
     if branches is None:
         return False
@@ -6894,6 +6897,11 @@ def _taken_branch_decides(argument: Any, type_of: Callable[[Any], str | None]) -
                 continue
             if inner[0] == "var" or (inner[0] == "call" and str(inner[1]).upper() in _BRANCH_JOINING_CALLS):
                 return False
+            if inner[0] == "measure" or (inner[0] == "reference" and str(inner[2]).casefold() in _MEASURE_NAMES[0]):
+                return False
+    held_types = {type_of(leaf) for leaf in _leaf_results(argument) if not (leaf[0] == "blank" or leaf[:2] == ("call", "BLANK"))}
+    if held_types & {"text", "string", "bool", "boolean"} and len(held_types & {"int64", "double", "currency", "decimal"}) > 1:
+        return False
     for leaf in _leaf_results(argument):
         if (leaf[0] == "table_call" or (leaf[0] == "call" and str(leaf[1]).upper() in _TABLE_AS_VALUE_CALLS)) or _mixed_below_an_operator(leaf, type_of):
             return False
@@ -10850,6 +10858,8 @@ def evaluate_measures(
     with _engine_entry_lock():
         _EXT_SHAPE_CACHE.clear()
         measures = list(measures)  # inputs are read once per tie-order run
+        held_measure_names = _MEASURE_NAMES[0]
+        _MEASURE_NAMES[0] = frozenset(str(item.get("name", "")).strip().casefold() for item in measures if isinstance(item, dict))
         relationships = list(relationships)
         filter_table_ids = list(filter_table_ids)
         if measure_names is not None:
@@ -10879,6 +10889,8 @@ def evaluate_measures(
             if settled is None:
                 raise
             return settled
+        finally:
+            _MEASURE_NAMES[0] = held_measure_names
 
 
 def _nan_walk_measured(table_node: Any, body: Any) -> bool:

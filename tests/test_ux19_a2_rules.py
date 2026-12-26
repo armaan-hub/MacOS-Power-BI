@@ -46,6 +46,36 @@ def test_joined_branch_types_are_not_answered_by_the_taken_branch(expression):
     assert local(expression).startswith("LOCAL-REJECT:")
 
 
+# a text or True/False result beside numbers of two number types (BLANK ignored): the taken branch does not decide
+TEXT_BESIDE_TWO_NUMBER_TYPES = [
+    'ISINTEGER(SWITCH(5,3,"t",5,11,2.25))',
+    'ISINT64(COALESCE(11,2.25,"t"))',
+    'ISDOUBLE(IF(TRUE(),IF(TRUE(),2.25,FALSE()),7))',
+    'ISCURRENCY(IFERROR(CURRENCY(2),SWITCH(1,1,"t",2,7)))',
+    'ISINTEGER(IF(TRUE(),11,IF(FALSE(),TRUE(),CURRENCY(2))))',
+]
+
+
+@pytest.mark.parametrize("expression", TEXT_BESIDE_TWO_NUMBER_TYPES)
+def test_text_beside_two_number_types_stays_refused(expression):
+    assert local(expression).startswith("LOCAL-REJECT:")
+
+
+def test_one_number_type_beside_text_or_blank_is_still_answered():
+    assert local('ISINTEGER(SWITCH(5,3,"t",5,11,12))') == "True"
+    assert local('ISINTEGER(SWITCH(5,3,"t",5,11,BLANK()))') == "True"
+
+
+@pytest.mark.parametrize("branch", ["[J]", 'IF(TRUE(),[J],"")', "COALESCE(MAXX(Facts,[J]),2)"])
+def test_a_measure_named_in_a_branch_stays_refused(branch):
+    measures = [
+        {"name": "J", "expression": 'VALUE("12")&""'},
+        {"name": "P", "expression": f"ISINTEGER(IF(TRUE(),1,{branch}))"},
+    ]
+    with pytest.raises(MeasureError):
+        evaluate_measures(measures, LOCAL_ROWS, HEADERS, "Facts", measure_names=["P"])
+
+
 ROLLUP_BY_REGION = 'SUMMARIZE(Facts,ROLLUP(Facts[Region]),"s",{})'
 # dax_battery_hunt_w244.json
 SUBTOTAL_IS_OUTER_VALUE = [
