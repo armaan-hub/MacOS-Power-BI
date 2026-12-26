@@ -1,5 +1,7 @@
 """UX20.B3 OI-431: the red message of one command is gone when the next command starts."""
 import pytest
+from PySide6.QtCore import QTimer
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog
 
 from analytics_studio import transformations
@@ -55,3 +57,46 @@ def test_the_error_of_an_errored_step_stays(editor, monkeypatch):
     monkeypatch.setattr(TransformDataDialog, "_step_error_text", lambda self: "Step has an error: broken")
     editor._show_error("an old command message")
     assert _custom_column_error_on_screen(editor, monkeypatch) == "Step has an error: broken"
+
+
+_FUNCTION = {
+    "name": "AddOne", "parameters": [{"name": "n", "type": "text"}], "return_type": "text", "expression": "n",
+}
+_COMMANDS = {
+    "split_by_characters": lambda d: d._open_split_by_characters_dialog(),
+    "invoke_custom_function": lambda d: d._open_invoke_custom_function_dialog(),
+    "replace_errors": lambda d: d._open_replace_errors_dialog(),
+    "date_in_the_next": lambda d: d._open_date_clock_dialog("a", "next"),
+}
+
+
+def _error_while_open(dialog, command):
+    """Run the real command: its dialog really opens; read the editor's red text, then Cancel."""
+    seen = []
+
+    def look():
+        box = QApplication.activeModalWidget()
+        seen.append(dialog.error_label.text() if dialog.error_label.isVisible() else "")
+        box.reject()
+
+    QTimer.singleShot(200, look)
+    _COMMANDS[command](dialog)
+    QTest.qWait(400)  # Replace Errors opens with show(), so the command returns before the timer fires
+    return seen[0]
+
+
+@pytest.mark.parametrize("command", sorted(_COMMANDS))
+def test_unpivot_error_is_gone_when_a_command_dialog_opens(editor, command):
+    editor._query_functions = [_FUNCTION]
+    _unpivot(editor)
+    assert "Unpivoting exceeds" in editor.error_label.text()
+    assert _error_while_open(editor, command) == ""
+
+
+@pytest.mark.parametrize("command", sorted(_COMMANDS))
+def test_errored_step_message_stays_when_a_command_dialog_opens(editor, monkeypatch, command):
+    editor._query_functions = [_FUNCTION]
+    editor._step_error = (0, "broken")
+    monkeypatch.setattr(TransformDataDialog, "_step_error_text", lambda self: "Step has an error: broken")
+    editor._show_error("an old command message")
+    assert _error_while_open(editor, command) == "Step has an error: broken"

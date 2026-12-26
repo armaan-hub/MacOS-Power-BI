@@ -15607,6 +15607,13 @@ class TransformDataDialog(QDialog):
         self.error_label.setText(message)
         self.error_label.setVisible(True)
 
+    def event(self, event: QEvent) -> bool:
+        # OI-431: every command dialog is a child of the editor and is polished before it shows, so this one place drops the last message.
+        if event.type() == QEvent.Type.ChildPolished and isinstance(event.child(), QDialog):
+            if hasattr(self, "error_label"):
+                self._clear_error()
+        return super().event(event)
+
     def _clear_error(self) -> None:
         self.error_label.clear()
         self.error_label.setVisible(False)
