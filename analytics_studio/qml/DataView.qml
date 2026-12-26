@@ -69,7 +69,11 @@ Item {
                 anchors.bottomMargin: 12
                 spacing: 8
 
+                // OI-448: a profile reads the whole column, so it is asked for only while the page is shown.
+                onVisibleChanged: if (visible) refreshProfileForSelection()
+
                 function refreshColumnProfile() {
+                    if (!visible) return
                     const column = typeColumnCombo.currentText
                     activeColumnProfile = root.appController && column !== ""
                             ? root.appController.profileColumn(column)
@@ -77,6 +81,7 @@ Item {
                 }
 
                 function refreshProfileForSelection() {
+                    if (!visible) return
                     const headers = root.appController ? (root.appController.headers || []) : []
                     const selected = headers.indexOf(root.selectedFieldName) >= 0
                             ? root.selectedFieldName
