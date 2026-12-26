@@ -793,6 +793,8 @@ class StoreTableModel(QAbstractTableModel):
             return not actual.endswith(needle)
         if raw_value is None or is_cell_error(raw_value):
             return False
+        if raw_value == "" and self._column_types.get(column, "text") != "text":
+            return False  # OI-444: a blank is in no order with a number or a date, as in the report filter
         actual_key = self._sort_key(raw_value, column)
         expected_key = self._expected_key(expected, column)
         if operator == "greater_than":
@@ -846,7 +848,7 @@ class StoreTableModel(QAbstractTableModel):
     def _compare_clause(
         operator: str, quoted_col: str, target: str, param_sql: str, text_store: bool
     ) -> str:
-        """Typed comparison with the old blank rules (None never matches; '' sorts after typed)."""
+        """Typed comparison with the old blank rules (a blank is in no order; OI-444)."""
         if text_store:
             not_blank = f"{quoted_col} IS NOT NULL AND {quoted_col} != ''"
         else:
@@ -858,8 +860,6 @@ class StoreTableModel(QAbstractTableModel):
                 return f"({quoted_col} IS NULL OR {quoted_col} = '' OR {target} != {param_sql})"
             return f"({quoted_col} IS NULL OR {target} != {param_sql})"
         sym = _ORDER_SYMBOLS[operator]
-        if text_store and sym in (">", ">="):
-            return f"({quoted_col} = '' OR ({not_blank} AND {target} {sym} {param_sql}))"
         return f"({not_blank} AND {target} {sym} {param_sql})"
 
     def _values_clause(

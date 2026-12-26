@@ -2432,6 +2432,8 @@ class CsvTableModel(QAbstractTableModel):
             return not actual.endswith(needle)
         if raw_value is None or is_cell_error(raw_value):
             return False
+        if raw_value == "" and self._column_types.get(column, "text") != "text":
+            return False  # OI-444: a blank is in no order with a number or a date, as in the report filter
         actual_key = self._sort_key(raw_value, column)
         expected_key = self._expected_key(expected, column)
         if operator == "greater_than":
