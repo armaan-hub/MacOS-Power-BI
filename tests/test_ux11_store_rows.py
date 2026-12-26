@@ -116,18 +116,33 @@ def test_two_values_and_a_non_additive_measure(env):
     check(answer, {k: totals[k] / qty[k] for k in qty}, "b")
 
 
-def test_date_axis_grain_auto(env):
+def test_date_axis_grain_auto(env, tmp_path: Path):
+    # UX21.A1 OI-451: a column with a blank cell keeps its days, as the in-memory axis does
     answer = rows_of(env, [("t", "pay", "auto")], [("v", "SUM(t[qty])")])
-    assert answer.grains == ("year",)
-    want = defaultdict(Decimal)
+    assert answer.grains == ("day",)
+    want: dict = {}  # a day whose rows have no qty is a group with a blank value
     for row in ROWS:
+        key = (row[COL["pay"]] or None,)
+        want.setdefault(key, None)
         if row[COL["qty"]]:
-            want[(row[COL["pay"]][:4] + "-01-01") if row[COL["pay"]] else None] += Decimal(row[COL["qty"]])
-    check(answer, dict((key if isinstance(key, tuple) else (key,), value) for key, value in want.items()))
+            want[key] = (want[key] or 0) + Decimal(row[COL["qty"]])
+    check(answer, want)
+    rows = [row for row in ROWS if row[COL["pay"]]]  # without a blank cell: by year
+    full = Env(tmp_path, rows)
+    try:
+        answer = rows_of(full, [("t", "pay", "auto")], [("v", "SUM(t[qty])")])
+        assert answer.grains == ("year",)
+        want = defaultdict(Decimal)
+        for row in rows:
+            if row[COL["qty"]]:
+                want[(row[COL["pay"]][:4] + "-01-01",)] += Decimal(row[COL["qty"]])
+        check(answer, dict(want))
+    finally:
+        full.close()
 
 
 def test_date_axis_of_one_year_is_by_month(tmp_path: Path):
-    rows = [row[:6] + ["2024-" + row[6][5:] if row[6] else ""] + row[7:] for row in ROWS[:300]]
+    rows = [row[:6] + ["2024-" + row[6][5:]] + row[7:] for row in ROWS[:300] if row[6]]
     one = Env(tmp_path, rows)
     try:
         answer = rows_of(one, [("t", "pay", "auto")], [("v", "SUM(t[qty])")])
