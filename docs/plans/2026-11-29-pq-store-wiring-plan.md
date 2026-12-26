@@ -1823,3 +1823,7 @@ Full gate PASSED (one run, 92 min); source 290 steps and frozen core-N 94/94 pas
 ## 13.337 UX20.A1 sort of the UX19.A4 sweep findings (2026-12-26, iteration 639)
 94 findings: KNOWN ROW 20, NEW 3 in 2 causes (OI-440, OI-441), NOT A DEFECT 47, NEEDS 24 (OI-442). No code.
 OPEN 53 -> 55; list in briefs/UX20_A1_sorted.md; task check none, answer pack test 11 passed.
+
+## 13.338 UX20.A2 rank 2 rows (2026-12-26, iteration 640)
+FIXED OI-427, OI-421, OI-293; OI-417 struck (VM off). Opened OI-443, OI-444, OI-445. OPEN 55 -> 55, net rule missed.
+Task check: fast + sample (13,639 tests, store sweep 104 SAME, sample DIFF 0, five journeys PASS).
