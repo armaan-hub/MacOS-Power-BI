@@ -30,6 +30,14 @@ class RecentSource:
     exists: bool
 
 
+def _default_settings() -> QSettings:
+    """The user's own store, or the INI file the environment names (the tests, so they never write the user's)."""
+    path = os.environ.get("ANALYTICS_STUDIO_SETTINGS_FILE")
+    if path:
+        return QSettings(path, QSettings.Format.IniFormat)
+    return QSettings("Analytics Studio", "Analytics Studio")
+
+
 class RecentSourcesStore:
     """Bounded, deduplicated MRU stored in user settings, outside project files.
 
@@ -47,10 +55,7 @@ class RecentSourcesStore:
     ) -> None:
         if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
             raise ValueError("The recent-source limit must be a positive integer.")
-        self._settings = (
-            settings if settings is not None
-            else QSettings("Analytics Studio", "Analytics Studio")
-        )
+        self._settings = settings if settings is not None else _default_settings()
         self._limit = limit
         self._key = key
 
