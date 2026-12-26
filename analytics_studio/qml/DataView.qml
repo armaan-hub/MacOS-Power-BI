@@ -1535,6 +1535,20 @@ Item {
                                     onTriggered: root.appController.convertActiveStoreColumnType(root.columnNameAt(index), "text")
                                 }
                                 MenuItem {
+                                    objectName: "dataColumnFillDown_" + index
+                                    text: "Fill down"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.fillDownActiveStoreColumn(root.columnNameAt(index))
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnFillUp_" + index
+                                    text: "Fill up"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.fillUpActiveStoreColumn(root.columnNameAt(index))
+                                }
+                                MenuItem {
                                     objectName: "dataColumnUndoLastStep_" + index
                                     text: root.appController.undoStoreStepLabel
                                     visible: root.appController.canRemoveStoreColumn && root.appController.canUndoStoreStep

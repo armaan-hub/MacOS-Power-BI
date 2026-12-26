@@ -224,6 +224,8 @@ NO_CHANGE_STEPS = {
     "clean_text": {"op": "clean_text", "column": "A"},
     "replace_value": {"op": "replace_value", "column": "A", "value": "x", "replacement": "y"},
     "sort_rows": {"op": "sort_rows", "column": "A", "direction": "asc"},
+    "fill_down": {"op": "fill_down", "columns": ["A"]},
+    "fill_up": {"op": "fill_up", "columns": ["A"]},
 }
 
 

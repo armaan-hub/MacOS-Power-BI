@@ -1364,7 +1364,7 @@ def test_n4_whole_number_label_with_non_integer_cells_and_expected(tmp_path, qap
 
 
 def test_n4_non_integer_expected_value_on_integer_columns_typed_and_text(tmp_path, qapp):
-    """whole_number with expected '1.5': the old model compares as text (greater_than gives No rows)."""
+    """whole_number with expected '1.5': compared as a number (OI-444), the same in both models."""
     ints = list(range(-5, 6)) * 3
     rows_text = [(str(v), str(i)) for i, v in enumerate(ints)]
     headers = ["c", "i"]
@@ -1385,7 +1385,8 @@ def test_n4_non_integer_expected_value_on_integer_columns_typed_and_text(tmp_pat
                     _assert_pages_identical(cm, sm, f"{tag} {op} {value!r}")
             cm.setColumnFilter("c", "greater_than", "1.5")
             sm.setColumnFilter("c", "greater_than", "1.5")
-            assert sm.pageRange == cm.pageRange == "No rows"
+            # plain Python: 2..5 are above 1.5, three times each
+            assert sm.pageRange == cm.pageRange == f"Rows 1–{sum(v > 1.5 for v in ints)} of {sum(v > 1.5 for v in ints)}"
 
 
 def test_n4_invalid_calendar_dates_go_to_the_python_path(tmp_path, qapp):

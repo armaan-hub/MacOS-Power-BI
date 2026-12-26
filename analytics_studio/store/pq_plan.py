@@ -48,6 +48,8 @@ _SUPPORTED_OPS = {
     "replace_value",
     "sort_rows",
     "convert_type",
+    "fill_down",
+    "fill_up",
 }
 # Ops the plan and the proof tool know but the project file does not yet (a test keeps _SUPPORTED_OPS equal to the
 # project validator's list). Empty since convert_type joined both (project format 92).
@@ -201,6 +203,8 @@ _STEP_FIELDS: dict[str, set[str]] = {
     "duplicate_column": {"op", "column", "new_name"},
     "keep_top_rows": {"op", "count"},
     "remove_top_rows": {"op", "count"},
+    "fill_down": {"op", "columns"},
+    "fill_up": {"op", "columns"},
 }
 
 
@@ -961,6 +965,35 @@ def _plan_convert_type(
     return PlanSql(select_sql=sql, out_headers=hdrs, facts=facts)
 
 
+def _plan_fill(
+    table_name: str, hdrs: list[str], step: dict[str, Any], *, down: bool, blank_fill: bool
+) -> PlanSql | PlanRefusal:
+    """fill_down / fill_up: each null cell (and, with ``blank_fill``, each empty one) takes the nearest value above it
+    (below it for fill_up) in row order; cells before the first value stay as they are (engine: ``_fill_values``)."""
+    columns = step.get("columns")
+    if not isinstance(columns, list) or not columns or any(not isinstance(c, str) for c in columns):
+        return PlanRefusal("Transformation step 1 needs a column name.",
+                           expected_error="Transformation step 1 needs a column name.")
+    for column in columns:
+        if column not in hdrs:
+            text = f"Column {column!r} does not exist."
+            return PlanRefusal(text, expected_error=text)
+    header_refusal = _check_out_headers(hdrs)
+    if header_refusal is not None:
+        return header_refusal
+    window = f'OVER (ORDER BY "__rn" {"ASC" if down else "DESC"} ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)'
+    items = []
+    for name in hdrs:
+        cell = quote_identifier(name)
+        if name in columns:
+            value = f"CASE WHEN CAST({cell} AS VARCHAR) = '' THEN NULL ELSE {cell} END" if blank_fill else cell
+            items.append(f"coalesce(last_value({value} IGNORE NULLS) {window}, {cell}) AS {cell}")
+        else:
+            items.append(cell)
+    sql = f'SELECT {", ".join(items)}, "__rn" FROM {quote_identifier(table_name)} ORDER BY "__rn"'
+    return PlanSql(select_sql=sql, out_headers=hdrs)
+
+
 def plan_step(
     table_name: str,
     headers: Sequence[str],
@@ -970,8 +1003,12 @@ def plan_step(
     row_count: int | None = None,
     facts: Any = None,
     text_sort: bool = False,
+    blank_fill: bool = False,
 ) -> PlanSql | PlanRefusal:
     """Plan a single Power Query transformation step against a store table.
+
+    ``blank_fill`` (fill_down / fill_up of a number, date or True/False column): an empty cell is filled like a null
+    one; without it only a null cell is filled, so a text column keeps its blank cells.
 
     Returns PlanSql on success or PlanRefusal on engine error / store refusal.
 
@@ -1011,6 +1048,9 @@ def plan_step(
             f"The table exceeds the {MAX_COLUMNS}-column import limit.",
             expected_error=f"The table exceeds the {MAX_COLUMNS}-column import limit.",
         )
+
+    if op in ("fill_down", "fill_up"):
+        return _plan_fill(table_name, hdrs, step, down=op == "fill_down", blank_fill=blank_fill)
 
     # 1. Op-specific validation and engine-matched errors
     if op == "rename_column":

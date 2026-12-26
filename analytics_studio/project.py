@@ -61,6 +61,9 @@ STORE_DERIVED_STEP_FIELDS: dict[str, frozenset[str]] = {
     "sort_rows": frozenset(("op", "column", "direction")),
     # Convert step (format v92): the engine's own step shape; only the type "text" is stored for now.
     "convert_type": frozenset(("op", "column", "type")),
+    # Fill steps: the engine's own step shape.
+    "fill_down": frozenset(("op", "columns")),
+    "fill_up": frozenset(("op", "columns")),
 }
 # Fields a step may add to its required fields (the engine omits "columns" when remove_duplicates uses every column).
 STORE_DERIVED_OPTIONAL_STEP_FIELDS: dict[str, frozenset[str]] = {

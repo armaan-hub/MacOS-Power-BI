@@ -1,6 +1,4 @@
-"""UX19.B6 OI-036, large part (re-check): a large table offers no Fill Down or Fill Up, and refuses in words.
-
-So there is no large-table fill that could leave a blank number cell; a new step would be a new feature."""
+"""UX19.B6 OI-036, large part: a large table has Fill Down and Fill Up steps (UX21.A2); Transform data stays refused."""
 
 from __future__ import annotations
 
@@ -19,12 +17,12 @@ from analytics_studio.store import pq_plan  # noqa: E402
 
 
 @pytest.mark.parametrize("op", ["fill_down", "fill_up"])
-def test_a_large_table_has_no_fill_step(tmp_path, op):
+def test_a_large_table_has_a_fill_step(tmp_path, op):
     from analytics_studio.controller import StudioController
 
-    assert op not in StudioController._STORE_STEP_KINDS
+    assert op in StudioController._STORE_STEP_KINDS  # built in UX21.A2
     got = pq_plan.plan_step("t", ["n"], {"op": op, "columns": ["n"]})
-    assert isinstance(got, pq_plan.PlanRefusal)
+    assert isinstance(got, pq_plan.PlanSql)
 
 
 def test_transform_data_is_refused_in_words_on_a_large_table(tmp_path):

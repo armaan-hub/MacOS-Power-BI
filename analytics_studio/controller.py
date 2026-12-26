@@ -15891,6 +15891,28 @@ class StudioController(QObject):
             "failed_prefix": "Could not remove the blank rows",
             "blocking": False,
         },
+        "fill_down": {
+            "command": "Fill down",
+            "verb": "fill",
+            "disk": "Not enough free disk space to fill the column.",
+            "title": "Filling column...",
+            "progress": "Filling the column...",
+            "canceled": "Fill down canceled.",
+            "failed": "Could not fill the column. The table was not changed.",
+            "failed_prefix": "Could not fill the column",
+            "blocking": False,
+        },
+        "fill_up": {
+            "command": "Fill up",
+            "verb": "fill",
+            "disk": "Not enough free disk space to fill the column.",
+            "title": "Filling column...",
+            "progress": "Filling the column...",
+            "canceled": "Fill up canceled.",
+            "failed": "Could not fill the column. The table was not changed.",
+            "failed_prefix": "Could not fill the column",
+            "blocking": False,
+        },
         "trim_text": {
             "command": "Trim text",
             "verb": "trim",
@@ -16159,6 +16181,9 @@ class StudioController(QObject):
                 if tracked_type in ("date", "datetime", "boolean"):
                     return None, None, pq_plan.NUMERIC_FILTER_CONVERTED_TEXT
             removed_columns = []
+        elif kind in ("fill_down", "fill_up"):
+            step = {"op": kind, "columns": [column]}
+            removed_columns = []
         elif kind == "remove_column":
             if len(headers) == 1:
                 return None, None, "Cannot remove the last column from a table."
@@ -16331,6 +16356,28 @@ class StudioController(QObject):
     def trimStoreColumn(self, source_ref: str, column: str) -> bool:  # noqa: N802
         """Trim the spaces at both ends of every cell of one column of a store-backed CSV table."""
         return self._run_store_step("trim_text", str(source_ref), str(column))
+
+    @Slot(str, str, result=bool)
+    def fillDownStoreColumn(self, source_ref: str, column: str) -> bool:  # noqa: N802
+        """Fill the blank cells of one column of a store-backed CSV table with the value above them."""
+        return self._run_store_step("fill_down", str(source_ref), str(column))
+
+    @Slot(str, str, result=bool)
+    def fillUpStoreColumn(self, source_ref: str, column: str) -> bool:  # noqa: N802
+        """Fill the blank cells of one column of a store-backed CSV table with the value below them."""
+        return self._run_store_step("fill_up", str(source_ref), str(column))
+
+    @Slot(str, result=bool)
+    def fillDownActiveStoreColumn(self, column: str) -> bool:  # noqa: N802
+        """The grid header menu entry: Fill down on the table the grid shows."""
+        source_ref = self._active_store_source_ref("fill_down")
+        return False if source_ref is None else self.fillDownStoreColumn(source_ref, column)
+
+    @Slot(str, result=bool)
+    def fillUpActiveStoreColumn(self, column: str) -> bool:  # noqa: N802
+        """The grid header menu entry: Fill up on the table the grid shows."""
+        source_ref = self._active_store_source_ref("fill_up")
+        return False if source_ref is None else self.fillUpStoreColumn(source_ref, column)
 
     @Slot(str, str, result=bool)
     def cleanStoreColumn(self, source_ref: str, column: str) -> bool:  # noqa: N802
@@ -16616,6 +16663,8 @@ class StudioController(QObject):
             planner = plan_step
             if step["op"] == "sort_rows" and previous_types.get(column) == "text":
                 planner = functools.partial(plan_step, text_sort=True)  # UX18.1: a text column sorts as text
+            if step["op"] in ("fill_down", "fill_up") and previous_types.get(column, "text") not in ("text", "any"):
+                planner = functools.partial(plan_step, blank_fill=True)  # OI-036: a typed blank is null in Power BI
             plan = self._plan_store_step(
                 planner, previous_table, headers, step, row_count=store.row_count(previous_table)
             )
@@ -17183,6 +17232,8 @@ class StudioController(QObject):
             step_text = f"Removed {self._counted(old_candidate.row_count - result['row_count'], 'duplicate row')}"
         elif kind == "remove_blank_rows":
             step_text = f"Removed {self._counted(old_candidate.row_count - result['row_count'], 'blank row')}"
+        elif kind in ("fill_down", "fill_up"):
+            step_text = f"Filled {kind.removeprefix('fill_')} column {column!r}"
         elif kind == "trim_text":
             step_text = f"Trimmed spaces in column {column!r}"
         elif kind == "clean_text":

@@ -32,7 +32,7 @@ USED_FIXTURES = (FIXTURES, qapp, no_blocking_dialogs)
 
 SORT_POSITION = 15
 CONVERT_POSITION = 16
-UNDO_POSITION = 17
+UNDO_POSITION = 19  # UX21.A2: Fill down, Fill up before it
 TEXT = "Convert to text (permanent step)"
 COLUMNS = {name: index for index, name in enumerate(HEADERS_C)}
 
