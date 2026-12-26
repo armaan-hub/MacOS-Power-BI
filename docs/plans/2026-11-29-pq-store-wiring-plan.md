@@ -1852,3 +1852,9 @@ OI-428, OI-431, OI-324 fixed in the app and OI-335 in the hunt tool; OI-434 part
 
 Full gate PASSED (1 run, 70 min); source journeys 290 steps PASS; frozen daily 92/92; .dmg built; store sweep SAME 104, DIFFERS 0, CRASH 0; clean sweep PASS 667, GAP 0, CRASH 0.
 OPEN 54 (S0 53, target 30 missed); rows FIXED 17, opened 18; UX20.B4 parked on its branch.
+
+OI-428, OI-431, OI-324 fixed in the app and OI-335 in the hunt tool; OI-434 partly (stays open). Opened OI-451 to OI-455; task check fast + sample.
+
+## 13.342b UX20.B4 five tests that failed once beside others (2026-12-26, iteration 646b)
+Four rows fixed (one app, three test tool), OI-397 left for a crash in controller.py, OI-460 to OI-462 opened; task check: fast.
+Parked on branch ux20-b4-flaky because of the track A close-out merge stop; the next chapter merges it.
