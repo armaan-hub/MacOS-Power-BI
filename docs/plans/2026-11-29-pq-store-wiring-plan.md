@@ -1846,4 +1846,9 @@ Task check: fast + sample. Store sweep SAME 104, DIFFERS 0, CRASH 0.
 
 ## 13.341b UX20.B3 import count, messages, pane names, hunt tools (2026-12-26, iteration 645b)
 
-OI-428, OI-431, OI-324 fixed in the app and OI-335 in the hunt tool; OI-434 partly (stays open). Opened OI-451 to OI-455; task check fast + sample.
+OI-428, OI-431, OI-324 fixed in the app and OI-335 in the hunt tool; OI-434 partly (stays open). Opened OI-455 and OI-466 to OI-469 (first written as 451-454, which UX20.A4 used); task check fast + sample.
+
+## 13.341 UX20.A5 chapter close (2026-12-26, iteration 645)
+
+Full gate PASSED (1 run, 70 min); source journeys 290 steps PASS; frozen daily 92/92; .dmg built; store sweep SAME 104, DIFFERS 0, CRASH 0; clean sweep PASS 667, GAP 0, CRASH 0.
+OPEN 54 (S0 53, target 30 missed); rows FIXED 17, opened 18; UX20.B4 parked on its branch.
