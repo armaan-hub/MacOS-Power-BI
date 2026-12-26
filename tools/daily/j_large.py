@@ -29,8 +29,6 @@ WATCHDOG, WATCHDOG_HEAVY = 360, 600
 # UX12.1 targets, set before the first run. They do not change PASS / FAIL (the limits above do): a miss is listed by name.
 CHANGE, CHANGE_1M, LOAD_TARGET = 2, 5, 5  # seconds of app time (busy_s) per change; wall seconds of the load timer
 MILLION = ("D92", "D93")
-# OI-234: driver commands that only look at the app; their time is the driver's, not the app's
-READS = ("snapshot", "shot", "logs", "files", "pq_state", "trace")
 REFUSAL = re.compile(r'"([^"]*(?:cannot show a large table|not available for large|not available on a large table|'
                      r'of a large table needs|on a large table|which large tables|uses more than one grouping field)[^"]*)"')
 
@@ -90,10 +88,7 @@ def watch_changes(d, ctx) -> None:
     send = d.request
 
     def request(command: str, **args):
-        sent = time.monotonic()
         result = send(command, **args)
-        if command in READS:
-            ctx.state.setdefault("reads", []).append((sent, time.monotonic() - sent))
         if isinstance(result, dict) and "busy_s" in result and is_change(command, args):
             what = f"{command} {args.get('locator') or args.get('to') or ''}".strip()
             changes = ctx.state.setdefault("changes", [])
@@ -121,31 +116,23 @@ def targets_of(jid: str, state: dict) -> dict:
             "met": load_seconds is not None and not over}
 
 
-def driver_time(ctx, since: float) -> float:
-    """Seconds the driver spent reading the app since `since`."""
-    return sum(took for sent, took in ctx.state.get("reads", []) if sent >= since)
-
-
-def record(ctx, label: str, value: float, driver: float = 0.0) -> None:
+def record(ctx, label: str, value: float) -> None:
     seconds = ctx.state.setdefault("seconds", {})
     seconds[label] = round(value, 1)
     changes = ctx.state.get("changes", [])
     mine = changes[ctx.state.get("counted", 0):]  # the changes made since the last timer was read
     ctx.state["counted"] = len(changes)
     app = f"{sum(c[2] for c in mine):.2f}" if mine else "-"
-    print(f"{ctx.jid} seconds {label} wall {seconds[label]} app {app} driver {driver:.1f}", flush=True)
+    print(f"{ctx.jid} seconds {label} wall {seconds[label]} app {app}", flush=True)
     (ctx.out / f"{ctx.jid}_seconds.txt").write_text("".join(f"{k} {v}\n" for k, v in seconds.items()), encoding="utf-8")
 
 
 def until(d, ctx, label: str, started: float, limit: float, probe) -> None:
     """Wait until `probe()` returns "" (the visual shows its value). A refusal sentence of the app is a missing feature;
-    a value still wrong, empty or late at the limit is an app defect. The limit is for the app's seconds: the wall time
-    without the driver's reads (OI-234); a step over it only by those reads is told as "driver slow"."""
+    a value still wrong, empty or late at the limit is an app defect."""
     while True:
         d.wait("idle", timeout=max(30, limit * 2))
         seen = time.monotonic() - started
-        driver = driver_time(ctx, started)  # before probe(): only the reads inside `seen`
-        app = seen - driver
         try:
             wrong = probe()
         except DriverGap:
@@ -153,20 +140,18 @@ def until(d, ctx, label: str, started: float, limit: float, probe) -> None:
         except Exception as exc:  # the visual is not there yet, or shows nothing
             wrong = str(exc) if isinstance(exc, AssertionError) else f"{type(exc).__name__}: {exc}"
         if not wrong:
-            record(ctx, label, seen, driver)
-            ctx.check(app <= limit, f"app defect: {label} took {app:.1f} s, limit {limit:g} s (driver {driver:.1f} s more)")
-            if seen > limit:
-                print(f"{ctx.jid} driver slow: {label} {driver:.1f} s", flush=True)
+            record(ctx, label, seen)
+            ctx.check(seen <= limit, f"app defect: {label} took {seen:.1f} s, limit {limit:g} s")
             return
         sentence = refusal(d)
         if sentence:
-            record(ctx, label, seen, driver)
+            record(ctx, label, seen)
             ctx.check(False, f"missing feature: {sentence}")
         if wrong.startswith("missing feature:"):
-            record(ctx, label, seen, driver)
+            record(ctx, label, seen)
             ctx.check(False, wrong)
-        if app > limit or seen > 3 * limit:  # the second: a wrong value beside a driver that eats the time
-            record(ctx, label, seen, driver)
+        if seen > limit:
+            record(ctx, label, seen)
             ctx.check(False, f"app defect: {label} not shown within {limit:g} s: {wrong}; status {status_line(d)!r}")
         time.sleep(0.5)
 
