@@ -1835,3 +1835,7 @@ Task check: fast + sample.
 ## 13.339 UX20.A3 timings alone, load step (2026-12-26, iteration 642)
 FIXED OI-216, OI-217 (column profile kept per table version). OI-234 reverted, OI-328 not reproduced. Opened OI-448. OPEN 56 -> 55.
 Task check: fast + sample.
+
+## 13.340b UX20.B2 chart rows (2026-12-26, iteration 643)
+FIXED OI-411, OI-412, OI-303; OI-433 labels only; OI-280 reverted; opened OI-449, OI-450. OPEN 55 -> 54.
+Task check: fast. Chart sweep slice PASS 748, GAP 5, CRASH 0.
