@@ -6840,6 +6840,47 @@ def _conditional_results(node: Any) -> list[Any] | None:
     return None
 
 
+# a table function read as one value brings the type of its column into the conditional (measured)
+_TABLE_AS_VALUE_CALLS = frozenset({"VALUES", "DISTINCT", "FIRSTNONBLANK", "LASTNONBLANK"})
+
+
+def _leaf_results(node: Any) -> list[Any]:
+    """The result branches of a conditional with the nested conditionals followed."""
+    results = _conditional_results(node)
+    return [node] if results is None else [leaf for result in results for leaf in _leaf_results(result)]
+
+
+def _scalar_nodes(node: Any) -> Iterable[Any]:
+    """The nodes of an expression outside its iterators and other calls over a table."""
+    if not (isinstance(node, tuple) and node):
+        return
+    if not isinstance(node[0], str):
+        for child in node:
+            yield from _scalar_nodes(child)
+        return
+    if node[0] == "table_call" or (node[0] == "call" and (str(node[1]).upper() in _ITERATOR_BRANCH_CALLS or str(node[1]).upper() in _TABLE_FUNCTION_ARITY)):
+        return
+    yield node
+    for child in node[1:]:
+        if isinstance(child, tuple):
+            yield from _scalar_nodes(child)
+
+
+def _mixed_below_an_operator(branch: Any, type_of: Callable[[Any], str | None]) -> bool:
+    """A conditional under an operator or a scalar function whose results are not of one class: Power BI types it for all branches (measured)."""
+    if _conditional_results(branch) is not None:
+        return False
+    for inner in _scalar_nodes(branch):
+        classes = set()
+        for result in _conditional_results(inner) or ():
+            if not (result[0] == "blank" or result[:2] == ("call", "BLANK")):
+                held = type_of(result)
+                classes.add("number" if held in {"int64", "double", "currency", "decimal"} else held)
+        if len(classes - {None}) > 1:
+            return True
+    return False
+
+
 def _taken_branch_decides(argument: Any, type_of: Callable[[Any], str | None]) -> bool:
     """UX19.A2: a number-type test of this conditional is the test of the branch that is taken (measured). Left refused, because Power BI then joins
     the types of the branches: a branch with AVERAGEX / PRODUCTX / VALUE (or a VAR, not measured), and a conditional that is itself a branch in an
@@ -6853,6 +6894,9 @@ def _taken_branch_decides(argument: Any, type_of: Callable[[Any], str | None]) -
                 continue
             if inner[0] == "var" or (inner[0] == "call" and str(inner[1]).upper() in _BRANCH_JOINING_CALLS):
                 return False
+    for leaf in _leaf_results(argument):
+        if (leaf[0] == "table_call" or (leaf[0] == "call" and str(leaf[1]).upper() in _TABLE_AS_VALUE_CALLS)) or _mixed_below_an_operator(leaf, type_of):
+            return False
     if all(_conditional_results(branch) is None for branch in branches):
         return True
     for inner in _walk_nodes(argument):
@@ -23106,6 +23150,15 @@ def _evaluate_measures_once(
 
     taken_branch_nodes: list[tuple[Any, ...]] = []  # the nodes built below stay alive: static types are remembered by id(node)
 
+    def taken_branch_answer(function: str, node: tuple[Any, ...], row_context: Any) -> bool:
+        """A branch that fails, taken or not, is often the whole query's error in Power BI: then the test stays refused."""
+        for branch in _leaf_results(node):
+            try:
+                evaluate(branch, row_context, allow_text=True, allow_boolean=True)
+            except (MeasureError, MeasureRuntimeError, _HardError, ArithmeticError) as failure:
+                raise MeasureError(f"Cannot determine static type for function {function}.") from failure
+        return taken_branch_test(function, node, row_context)
+
     def taken_branch_test(function: str, node: tuple[Any, ...], row_context: Any) -> bool:
         """UX19.A2 (measured): the branch that is taken decides a number-type test of IF / SWITCH / COALESCE / IFERROR. A branch that gives a text,
         a True/False or a BLANK answers False; else the answer is the same test of that branch. The engine's own functions choose the branch."""
@@ -25614,7 +25667,7 @@ def _evaluate_measures_once(
                 and _taken_branch_decides(arguments[0], lambda held: static_type_of(held) or _static_type(held, *static_scope()))
                 and _typed_with_variants(arguments[0], *static_scope()) is None
             ):
-                return taken_branch_test(function, arguments[0], row_context)  # no type for the whole conditional: UX19.A2
+                return taken_branch_answer(function, arguments[0], row_context)  # no type for the whole conditional: UX19.A2
             if function in _TYPE_TESTS and function != "ISBLANK":
                 _VARIANT_FOLD[0] += 1
                 held_hook = dax_failing_type_tests.CONDITION_VALUE[0]
@@ -25642,7 +25695,7 @@ def _evaluate_measures_once(
                     type_test_stack.pop()
                     dax_failing_type_tests.CONDITION_VALUE[0] = held_hook
                     _VARIANT_FOLD[0] -= 1
-                return taken_branch_test(function, arguments[0], row_context)
+                return taken_branch_answer(function, arguments[0], row_context)
             return evaluate_typed_function(function, arguments, row_context)
         if function in _LOOKUP_ARITY and function not in {"GENERATESERIES", "ROW"}:
             return evaluate_lookup_function(function, arguments, row_context)

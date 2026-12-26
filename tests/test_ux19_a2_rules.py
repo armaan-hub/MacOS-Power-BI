@@ -85,3 +85,20 @@ def test_a_filtered_column_from_outside_or_a_measure_stays_refused():
     ]
     with pytest.raises(MeasureError):
         evaluate_measures(measures, LOCAL_ROWS, HEADERS, "Facts", measure_names=["P"])
+
+
+# the full replay: Power BI gives an error or another answer than the taken branch's (dax_battery_typeerr31_extra, typeerr54_extra,
+# hunt_w240 to w242, hunt_review242). The reasons: a failing branch, a mixed conditional under an operator, a table read as a value.
+TAKEN_BRANCH_IS_NOT_ENOUGH = [
+    'ISCURRENCY(IF(1=0,"t",ROUND("c",1)))',
+    'ISDECIMAL(IF(1=0,TRUE(),"a"+0))',
+    'ISDOUBLE(SWITCH(1,1,"a"+0,TRUE()))',
+    "ISINT64(IF(TRUE(),ABS(IF(TRUE(),FALSE(),AVERAGE(Facts[Quantity]))),2.5))",
+    'ISDOUBLE(IF(MIN(Facts[Quantity])=0,INT(COALESCE(TRUE(),"12")),2.5))',
+    "CALCULATE(ISINT64(IF(HASONEVALUE(Facts[Region]),VALUES(Facts[Region]),COALESCE(BLANK(),3,AVERAGE(Facts[Quantity])))),ALL(Facts))",
+]
+
+
+@pytest.mark.parametrize("expression", TAKEN_BRANCH_IS_NOT_ENOUGH)
+def test_a_branch_that_changes_the_whole_type_keeps_the_refusal(expression):
+    assert local(expression).startswith("LOCAL-REJECT:")
