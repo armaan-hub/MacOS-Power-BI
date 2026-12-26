@@ -27,6 +27,7 @@ CLASSIFIED: dict[str, str] = {
     "_commit_sql_server_import": "refuse",
     "_commit_transform_session": "refuse",
     "export_visual_data_path": "refuse",
+    "_every_value_column_rows": "housekeeping",  # UX20.A2 OI-293: the export reads a large table here
     "_commit_transform_steps": "refuse",
     "_commit_web_import": "refuse",
     "_create_saved_query": "refuse",
@@ -198,6 +199,7 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "_commit_sql_server_import": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_commit_transform_session": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "export_visual_data_path": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
+    "_every_value_column_rows": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "setQueryRefreshIncluded": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_commit_transform_steps": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_commit_web_import": {"_store_tables_loaded": 1, "_large_data_refusal": 1},

@@ -4479,25 +4479,51 @@ class StudioController(QObject):
                 answer = state[2].get("answer") if state[1] == "done" else None
                 if answer is None:
                     return None
-            columns = [column for _table, column, _grain in spec["groups"]]
-            rows = [{**dict(zip(columns, labels)), **values} for labels, values in answer.rows]
-            grains = {
-                frozenset(names): [{**dict(zip(names, labels)), **values} for labels, values in found]
-                for names, found in answer.extra
-            }
-            return {
-                "table_id": spec["bound_table_id"], "rows": rows, "columns": columns,
-                "total": answer.total, "grains": grains,
-                "headers": columns + [alias for alias, _ in spec["values"]],
-                "measures": dict(spec["measure_aliases"]),
-                "column_types": dict((self._store_table() or {}).get("column_types", {})),
-            }
+            return self._store_answer_rows(spec, answer)
         except Exception as exc:
             logger.exception("A large-table visual could not be computed")
             self._notice_silent_message(f"{visual_name} could not be computed ({type(exc).__name__}).")
             return None
         finally:
             self._store_visual_last_end = max(_monotonic(), started)
+
+    def _store_answer_rows(self, spec: dict[str, Any], answer: Any) -> dict[str, Any]:
+        """The rows the builders run on, from one answer of the large table."""
+        columns = [column for _table, column, _grain in spec["groups"]]
+        rows = [{**dict(zip(columns, labels)), **values} for labels, values in answer.rows]
+        grains = {
+            frozenset(names): [{**dict(zip(names, labels)), **values} for labels, values in found]
+            for names, found in answer.extra
+        }
+        return {
+            "table_id": spec["bound_table_id"], "rows": rows, "columns": columns,
+            "total": answer.total, "grains": grains,
+            "headers": columns + [alias for alias, _ in spec["values"]],
+            "measures": dict(spec["measure_aliases"]),
+            "column_types": dict((self._store_table() or {}).get("column_types", {})),
+        }
+
+    def _store_rows_now(self, visual_name: str) -> tuple[dict[str, Any] | None, str]:
+        """OI-293: (rows, "") or (None, why not) of one visual of a large table, read here and now with a budget of its own.
+
+        The refusal is the return value, so a file is never written after a read that gave nothing or only a part."""
+        try:
+            route = self._dax_route()
+            spec, notice = self._store_visual_spec(visual_name, include_highlights=False, value_well="Y-axis")
+            if spec is None:
+                return None, notice or "the other value columns could not be read."
+            answer = self._store_all_grains(
+                route, self._project, spec["groups"], spec["values"], spec.get("grains", ()), spec.get("keep"),
+                project_store=self._project_store, filter_context=spec["context"],
+                budget_s=route.DEFAULT_VISUAL_REFRESH_BUDGET_S, deadline=None, candidates=self._loaded_candidates,
+                **({"limit": spec["limit"]} if spec.get("limit") is not None else {}),
+            )
+            if isinstance(answer, route.RouteRefusal):
+                return None, answer.message
+            return self._store_answer_rows(spec, answer), ""
+        except Exception as exc:
+            logger.exception("The export of a large table could not be read")
+            return None, f"the other value columns could not be read ({type(exc).__name__})."
 
     def _store_row_value(self, measure_name: str, group_filters: dict[str, Any]) -> Decimal | None:
         """UX11.2: a measure of one visual group, looked up in the store's rows (never computed by the in-memory engine)."""
@@ -27724,33 +27750,41 @@ class StudioController(QObject):
 
     _ONE_VALUE_DRAWN_TYPES = frozenset({"ribbon", "waterfall", "funnel", "treemap"})
 
-    def _every_value_column_rows(self, visual: dict[str, Any]) -> tuple[list[str], dict[str, dict[str, Any]], dict[str, str]] | None:
+    def _every_value_column_rows(self, visual: dict[str, Any]) -> tuple[tuple[list[str], dict[str, dict[str, Any]], dict[str, str]] | None, str]:
         """OI-293: (value column names, {category key: {column: value}}, {category key: label}) of a ribbon, waterfall, funnel or treemap that holds a category
         and two or more value columns but draws only the first: the columns are read as a stacked chart reads them, in the order of
         the Y-axis well, per category (a Legend / Breakdown is left out, a second X-axis field is below the drawn level). None for
-        every other visual."""
+        every other visual. The second part is why a large table could not be read (empty: it was)."""
         fields = visual.get("fields", {})
         y_axis = fields.get("Y-axis") or []
         if visual.get("type") not in self._ONE_VALUE_DRAWN_TYPES or not fields.get("X-axis") or len(y_axis) < 2:
-            return None
+            return None, ""
         page = self._active_page()
         probe = deepcopy(visual)
         probe["type"] = "stackedColumn"
         probe["fields"].pop("Legend", None)
         probe["fields"].pop("Breakdown", None)
-        probe["title"] = "\x00export values"
-        page.setdefault("visuals", []).append(probe)
+        # the probe stands in for the visual under the same title, so its visual filter, its slicer interactions and its
+        # own selection apply to the other value columns as they do to the drawn one
+        visuals = page["visuals"]
+        page["visuals"] = [probe if item is visual else item for item in visuals]
         try:
-            with self._marking_blanks():
+            if self._store_tables_loaded() and not self._small_only_table(probe):
+                found, refusal = self._store_rows_now(probe["title"])
+                if found is None:
+                    return None, refusal
+                self._store_rows = found
+            with self._marking_blanks(), self._star_view(probe):
                 rows = self.visualSeries(probe["title"])
         finally:
-            page["visuals"] = [v for v in page["visuals"] if v is not probe]
+            self._store_rows = None
+            page["visuals"] = visuals
         names = list(dict.fromkeys(str(seg.get("label", "")) for row in rows for seg in (row.get("segments") or [])))
         if len(names) < 2:
-            return None
-        return names, {str(row.get("key", "")): {str(seg.get("label", "")): None if seg.get("blank") else seg.get("value")
+            return None, ""
+        return (names, {str(row.get("key", "")): {str(seg.get("label", "")): None if seg.get("blank") else seg.get("value")
                                                   for seg in (row.get("segments") or [])} for row in rows}, {
-            str(row.get("key", "")): str(row.get("label", "")) for row in rows}
+            str(row.get("key", "")): str(row.get("label", "")) for row in rows}), ""
 
     def export_visual_data_path(self, visual_name: str, path: Path) -> bool:
         """UX10.2: write a chart's data as UTF-8 CSV: the headers and rows of Show as table (cross filters, slicers and the
@@ -27784,12 +27818,15 @@ class StudioController(QObject):
             str(segment.get("label", "")) for row in series if own is None for segment in (row.get("segments") or [])
         ))
         split_by = fields.get("Legend") or fields.get("Breakdown")
-        if own is None and not large and (split_by or len(segments) <= 1):  # OI-293: every value column is exported
+        if own is None and (split_by or len(segments) <= 1):  # OI-293: every value column is exported
             self._mark_keys = True
             try:
-                every = self._every_value_column_rows(visual)
+                every, refusal = self._every_value_column_rows(visual)
             finally:
                 self._mark_keys = False
+            if refusal:
+                self._set_status(f"Could not export data: {refusal}")
+                return False
             if every is not None:
                 names, by_key, labels = every
                 # OI-380: a category whose first value is blank is not drawn, but its other values are still exported
