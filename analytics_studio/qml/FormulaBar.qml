@@ -12,6 +12,7 @@ Rectangle {
     readonly property bool barActive: bar !== null && bar.active
     property var completionItems: []
     property int completionIndex: 0
+    property var hoverAt: null  // OI-231: where the pointer was at the last hover event of the open list
     property var signatureHint: ({})
     property string notice: ""
     property bool applying: false
@@ -54,6 +55,13 @@ Rectangle {
         root.notice = ""
         if (root.bar.commit())
             root.completionItems = []
+    }
+
+    // OI-231: a list that opens or scrolls under a resting pointer must not take the selection; only a pointer that moved does
+    function hoverRow(at, index) {
+        if (root.hoverAt !== null && (at.x !== root.hoverAt.x || at.y !== root.hoverAt.y))
+            root.completionIndex = index
+        root.hoverAt = at
     }
 
     function refreshAssist(invoked) {
@@ -363,6 +371,7 @@ Rectangle {
     Popup {
         id: completionPopup
         objectName: "formulaBarCompletionPopup"
+        onAboutToShow: root.hoverAt = null
         parent: editor
         x: Math.min(editor.cursorRectangle.x, Math.max(0, editorFlick.width - width))
         y: editor.cursorRectangle.y + editor.cursorRectangle.height + 2
@@ -444,7 +453,8 @@ Rectangle {
                         id: hoverArea
                         anchors.fill: parent
                         hoverEnabled: true
-                        onEntered: root.completionIndex = itemRow.index
+                        onEntered: root.hoverRow(hoverArea.mapToItem(null, mouseX, mouseY), itemRow.index)
+                        onPositionChanged: mouse => root.hoverRow(hoverArea.mapToItem(null, mouse.x, mouse.y), itemRow.index)
                         onClicked: root.acceptCompletion(itemRow.index)
                     }
                 }

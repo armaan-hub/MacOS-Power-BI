@@ -10,7 +10,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QObject, QSettings, Qt, QUrl
+from PySide6.QtCore import QObject, QPoint, QPointF, QSettings, Qt, QUrl
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
@@ -168,6 +168,34 @@ class FormulaBarWindowTests(unittest.TestCase):
         self.assertIsNone(self.measure("Date check"))
         hint = self.child("formulaBarSignaturePopup")
         self.assertTrue(hint.property("opened"), "the parameter hint follows the accepted function")
+
+    def test_a_resting_mouse_pointer_does_not_move_the_completion_selection(self) -> None:
+        """OI-231: the list opens under a pointer that does not move; the first item stays selected until the mouse moves."""
+        self.open_measure()
+        self.type_formula("Date check", "d")
+        listed = self.child("formulaBarCompletionPopup").property("contentItem")
+        third = listed.mapToScene(QPointF(40, 2 * 24 + 12)).toPoint()
+        self.bar.cancel()
+        self.process()
+        QTest.mouseMove(self.window, third)
+        self.process()
+        self.open_measure()
+        self.type_formula("Date check", "d")
+        root = self.child("formulaBarRoot")
+        self.assertEqual(root.property("completionIndex"), 0)
+        self.key(Qt.Key.Key_Down)
+        self.key(Qt.Key.Key_Return)
+        self.assertEqual(self.child("formulaBarEditor").property("text"), "Date check = DATE(")
+        # a mouse that does move still selects the row under it
+        QTest.mouseMove(self.window, QPoint(1, 1))
+        self.bar.cancel()
+        self.process()
+        self.open_measure()
+        self.type_formula("Date check", "d")
+        for x in (40, 60):
+            QTest.mouseMove(self.window, listed.mapToScene(QPointF(x, 2 * 24 + 12)).toPoint())
+            self.process()
+        self.assertEqual(root.property("completionIndex"), 2)
 
     def test_invalid_formula_shows_the_engine_error_in_the_banner_and_is_not_committed(self) -> None:
         self.open_measure()
