@@ -77,7 +77,9 @@ def test_fill_of_a_large_table(tmp_path, down):
         assert got == [row[column] for row in memory.rows], column
         want = _plain(ROWS, column, down)
         assert [bool(cell) for cell in got] == [bool(cell) for cell in want], column
-        if column in ("name", "qty", "day"):
+        if column == "amount":  # the store prints a number in its own way: compare the numbers
+            assert [float(c) if c else None for c in got] == [float(c) if c else None for c in want], column
+        else:
             assert got == want, column
         assert record(controller)["derived"]["steps"][-1] == {"op": f"fill_{verb.lower()}", "columns": [column]}
     assert controller.statusMessage.startswith(f"Filled {verb.lower()} column 'flag'"), controller.statusMessage
