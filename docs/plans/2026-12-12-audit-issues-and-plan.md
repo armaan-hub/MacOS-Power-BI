@@ -1613,3 +1613,54 @@ Total 9 h in 6 tasks; the honest guess is about 12 h. CUT LINE at 75 % of each b
 - The recording run is the only whole-suite run before the gate, so an offender that shows only in another order can turn the gate red. The gate has one fix round for that.
 
 - New files UX18 creates in the repo: tests/test_ux18_pq.py, test_ux18_data.py, test_ux18_charts.py, test_ux18_leaks.py, tests/leak_check.py, tests/leak_known.txt, and tests/pq_ribbon_hunt_answers.json when Power BI answered. Outside: /Users/armaan/pbi_scratch/ux18_shots, ux18_data, briefs/UX18_*.
+
+## 30. Stage UX19: chapter "Ask Power BI what can be asked headless, empty the open list, stop the hanging tests", two tracks from the start (plan 13.330, Team-Planner, 2026-12-26)
+Input: briefs/PLAN_UX19_planner_brief.md. User decisions that stand: one full gate per chapter; the Sonnet fixer codes round 1 until 2027-01-02; 1.5 h budget; two tracks (2026-12-25); the headless Power BI answer check is approved; driving the Power BI window, on-screen runs of our app and starting the VM are not. Rules: briefs/UX19_RUNBLOCK.md (track A), briefs/UX19_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+Start: 37 OPEN, 78 NEEDS-PBI-CHECK, 40 LATER on fix37 a2fde58f (2026-12-26 02:20). S0 = the COUNT COMMAND when the first UX19 task starts.
+Assumed done before UX19 (guess; each task re-checks): UX18.B5 fixes OI-390, OI-330 (both already reported FIXED by its coder, not merged yet) and part of OI-374, 375, 333, 377, 382, 391, 395, 396; UX18.4 closes or names OI-274, 231, 358, 328, 384, 397; UX18.5 and UX18.6 fix only regressions. S0 about 26 to 30 (guess).
+
+### 30.1 What the Planner found (three points change the brief)
+1. THE 35,528 "REFUSED" VALUES ALREADY HAVE POWER BI'S ANSWER. tools/parity_check.py counts a value as gap-reject only when a saved Power BI answer exists and the app refuses. So "what share does Power BI answer" is 100 % by definition, and asking a sample of 300 again would tell nothing. The sample is NOT planned. The open question was why the app refuses. Measured on an export of fix37 (34,412 refused values replayed): number-type tests (ISINTEGER, ISDOUBLE ...) with "Cannot determine static type" 11,283; the same tests with an iterator in a branch 5,260; subtotal rows of SUMMARIZE with ROLLUP 5,244; every other sentence 1,530 or less (briefs/UX19_refusal_reasons.txt).
+2. TWO RULES, tested against the saved answers before any code (briefs/UX19_refusal_rules.py):
+   - T, "the branch that is taken decides the type": 5,337 of 5,340 answerable values equal Power BI. AVERAGEX, PRODUCTX and VALUE in a branch are measured exceptions and stay refused.
+   - R, "the subtotal row is the expression without the group": NOT general (2,912 of 3,491 equal), but 840 of 840 inside narrow stated limits. Only that part is planned.
+   Together about 6,200 of the 34,412 values (estimate: the rewriting test, not the engine). Real reports use such type tests rarely (guess): this is accuracy, not something most users will notice.
+3. "30 OF 78 PARKED ROWS SETTLED" IS PROBABLY OUT OF REACH. Most rows ask for a default, a label, a step name or a picture. The first sort (briefs/UX19_needs_sort.md) finds 19 rows with a DAX or M part; 8 to 14 of them can be settled whole (guess). The target stays printed and is reported as it lands.
+- THE 16.7 GB WORKER is a second problem beside the message box that hung 16 tests (that one is fixed, 354614b3). The process samples show 40 and 94 open QThreads and 885 and 341 DuckDB threads: stores and controllers that tests never closed. The main thread was walking all left-over widgets in QApplication::setStyle, which app_theme.py calls each time (cause: a guess from one sample; UX19.A1 proves it first).
+- Gate 2 of UX17.6 took 38 min, so "under 50 min" needs no faster tests, only no hangs. pytest-timeout is not installed; Python's faulthandler does the same without a new package.
+- OI-322 cannot be measured before 2027-01-01: answers taken in 2026 say 2026, which does not tell "this year" from a fixed year.
+
+### 30.2 Tasks
+| Task | What the user will see | Rows / work |
+|---|---|---|
+| UX19.A1 no test hangs, memory, gate time | nothing on the screen; a check that ends | time limit per test, open stores, OI-399, OI-231, 234, 328, 358, 384, 397 |
+| UX19.A2 the DAX asker as a tool, DAX questions, rules T and R | about 6,000 fewer refused DAX answers in the saved set | tools/dax_ask.py, OI-122, 190, 201, 203 |
+| UX19.A3 large tables | fewer refusals on 100,000 rows and more, faster load | OI-362, 361, 360, 293, 216, 182, 266, 217 (092, 192) |
+| UX19.A4 timings ALONE, sweeps, journeys | the real seconds | OI-216, 217 measured; the 50,000-row Power Query pass |
+| UX19.A5 CHAPTER CLOSE | fresh .dmg, UX19_USER_CHECKLIST.md | full gate, one fix round and one second gate |
+| UX19.B1 Power Query rows | real Excel dates no longer turn into errors | OI-398, 374, 375, 333, 377, 382, 335, 322 |
+| UX19.B2 sort 78 parked rows, M questions, 40 LATER rows | a list of what only the user can look up in Power BI | no app code |
+| UX19.B3 charts and panes | labels on stacked charts, readable names | OI-396, 391, 395, 351, 381, 383, 280, 303, 324 |
+| UX19.B4 what Power BI answered differently | those answers right | DIFFERS rows of A2 and B2, opened LATER rows, left-overs |
+Files: the two lists in the run blocks do not overlap. controller.py, measures.py and the store are track A; qml, Power Query files, four store files (pq_plan, pq_facts, type_detect, text_rules) and the pack are track B.
+
+### 30.3 Targets (each printed as met or missed in UX19.A5)
+OPEN at the close <= 10, and the same by fixes alone. All parked rows sorted once, every askable one asked; at least 30 settled (see 30.1 point 3). All LATER rows re-read. Every test that hung: cause fixed, or it fails by itself within 120 s. First full gate under 50 min, no worker above 6 GB, cause of the 16.7 GB named. Refused values per reason, before and after; replay DIFF 0. 1,000,000 rows load in 5 s or less, or the slowest step named with its seconds, timed alone. Net per fix task (A1, A3, B1, B3, B4) at least 5; A2 and B2 are not row-fixing tasks and miss it by design.
+
+### 30.4 Decisions (no question to the user; the user may overrule any)
+1. No sample of refused values is asked (30.1 point 1). 40 new expressions test the two rules instead.
+2. Timings alone: UX19.A4 sets a file (briefs/UX19_QUIET); track B starts nothing heavy while it is fresh; the file goes stale after 45 min, so a dead session cannot block track B.
+3. UX19.A5 waits at most 90 min for track B, then closes without what is missing and names it.
+4. The asker stops when the open Power BI model already has a table called Facts, because the way it works would overwrite it.
+5. Visual names in Visual interactions are cut in the middle, not at the end (OI-324). Reversible.
+6. Missing commands with a measured answer (Age, Percent Of, more Duration commands) are new features: not built here.
+7. OI-138 (sync groups) stays OPEN and counts in the 10.
+
+### 30.5 Risks
+- TARGET 10 IS TIGHT: from about 28 it needs 18 net, while B2 and A2 open rows by asking. UX18's fix tasks reached -5, 3, 3, 6 and 0. Honest guess for the close: 14 to 20.
+- UX19.A1: the time limit ends the whole worker process; with `-n 0` it ends the run. A1 tests that pytest-xdist goes on with a new worker. If it does not, the limit needs another way and A1 says so.
+- Rule T has 3 known differences. If no general condition keeps them refused, it does not merge.
+- If the VM is off, A2 and B2 lose their main part; their questions stay ready and any later task may ask them.
+- Track B may start hours before track A, so its commits can land around the UX18.6 gate (TWO_TRACKS rule 4 covers it).
+- Not measured in this chapter either: Linux, the real screen.
