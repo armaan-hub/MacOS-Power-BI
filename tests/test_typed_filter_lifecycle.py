@@ -163,7 +163,7 @@ class TypedFilterLifecycleTests(unittest.TestCase):
         self.assertEqual(controller.reportKpis["Revenue"], "20")
 
         self.assertFalse(controller.addPageFilterRule(
-            table_id, "Amount", "greater_than", "20.5", "", "", "and"
+            table_id, "Amount", "greater_than", "20,5x", "", "", "and"  # no number (OI-427: a fraction is accepted)
         ))
         self.assertEqual(len(controller.activePageFilters), 6)
 
