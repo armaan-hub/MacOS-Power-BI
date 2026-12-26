@@ -6870,7 +6870,7 @@ class StudioController(QObject):
         try:
             for key in shown:
                 self._panel_filter = None if stored else (bound_table_id, column, members[key])
-                label = _report_cell_text(values[key]) or BLANK_MEMBER_LABEL
+                label = _chart_category_text(values[key]) or BLANK_MEMBER_LABEL  # OI-452: a Null cell is (Blank) too
                 if visual_type == "scatter":  # UX6.2: a scatter panel draws the points of its own rows
                     only(first_well, key)
                     points = self._scatter_data(visual_name, small_value=key)
