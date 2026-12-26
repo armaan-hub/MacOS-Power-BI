@@ -128,3 +128,16 @@ def test_oi317_trim_on_a_number_column_and_text_type_after_demote(tmp_path):
     assert apply_transformations(loaded, steps).rows[1]["Column1"] == "21"
     old = F.parse_file(path, import_rules=2)  # a saved source has no option: as before
     assert apply_transformations(old, [{"op": "trim_text", "column": "n"}]).rows[0]["n"] == "12"
+
+
+# OI-406, tests/pq_ribbon_hunt_answers.json R059: #time(8,30,0) promoted to a header names the column "8:30 AM".
+def test_oi406_a_time_value_names_its_header(tmp_path):
+    from analytics_studio.transformations import apply_transformations
+
+    path = tmp_path / "t.csv"
+    path.write_text("Id,Start\n1,08:30:00\n2,09:15:00\n")
+    steps = [{"op": "promote_headers"}]
+    loaded = F.parse_file(path, options={**_new_import_options(path), "has_header": False}, import_rules=2)
+        loaded = F.parse_file(path, options=_new_import_options(path), import_rules=2)
+    assert apply_transformations(loaded, steps).headers == ["1", "8:30 AM"]
+    assert apply_transformations(F.parse_file(path, import_rules=2), steps).headers == ["1", "08:30:00"]  # saved source
