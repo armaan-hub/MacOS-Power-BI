@@ -102,3 +102,18 @@ def test_stacked_labels_are_drawn_shortened(app, type_id: str) -> None:
         assert text.endswith("K"), labels  # the axis is in thousands
         decimals = len(text[:-1].partition(".")[2])
         assert any(abs(float(text[:-1]) * 1000 - s) <= 500 / 10 ** decimals + 1e-6 for s in sums), (text, sorted(sums))
+
+
+@pytest.mark.parametrize("type_id", ["stackedBar", "bar100"])
+def test_panel_mark_number_has_no_label_against_it(app, type_id: str) -> None:
+    """OI-395: a panel that numbers its marks draws no cut category text beside the number; the key names them."""
+    session, out = app
+    _visual(session, type_id, *BASIC, ("Region", "Small_multiples"))
+    session.driver.shot(out / f"oi395_{type_id}.png")
+    nodes = _nodes(session)
+    marks = [n for n in nodes if (n.get("objectName") or "").startswith("smallMultipleMark_") and n.get("visible", True)]
+    assert marks, "no numbered panel"
+    readouts = [n["chart_readout"] for n in nodes if n.get("chart_readout")]
+    assert readouts
+    drawn = [t for r in readouts for t in r.get("axis_labels") or []]
+    assert not drawn, drawn

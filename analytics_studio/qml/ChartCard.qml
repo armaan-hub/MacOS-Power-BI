@@ -1799,6 +1799,8 @@ Rectangle {
     // AXIS2: the side label text as drawn: raw category text, fitted with a trailing ellipsis into the label width.
     // Called only for rows that are drawn (label stride), so sideFitCalls counts the drawn rows.
     function sideLabelText(text, left) {
+        if (root.panelKeys.length)
+            return ""  // OI-395: the numbered panel's key names the marks; a cut name would butt against the number
         root.sideFitCalls = root.sideFitCalls + 1
         const drawWidth = left - root.axisTitleLeftPad - 8
         const measure = function(text) { return root.barLabelWidth(text) }
@@ -1837,7 +1839,8 @@ Rectangle {
     // VALUE1 fix: paintPadLeft from a right pad the paint already computed (barPadRight runs once per paint).
     function paintPadLeftWith(canvasWidth, barRight) {
         if (root.isSideLabelType())  // OI-280: a keyed panel keeps a column left of the plot for its mark numbers
-            return Math.max(root.panelKeys.length ? 14 + root.axisTitleLeftPad : 0, root.sideBarPadLeftWith(canvasWidth, barRight))  // AXIS2: bar and stacked bars share the click test's left
+            return root.panelKeys.length && root.chartType !== "bar" ? 14 + root.axisTitleLeftPad
+                : Math.max(root.panelKeys.length ? 14 + root.axisTitleLeftPad : 0, root.sideBarPadLeftWith(canvasWidth, barRight))  // AXIS2: bar and stacked bars share the click test's left
         return (root.chartType === "bar" ? (root.showYAxis ? 38 : 8)
             : (root.isValueAxisFamily() ? (root.hasLeftValueAxis ? 38 : 8) : 38)) + root.axisTitleLeftPad
     }
