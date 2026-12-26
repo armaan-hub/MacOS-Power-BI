@@ -6636,25 +6636,76 @@ ApplicationWindow {
                                     }
                                     Repeater {
                                         model: mainWindow.studioController.activeVisualInteractions
-                                        delegate: RowLayout {
+                                        // OI-324: the name on its own line over the full pane width, the drop-down under it.
+                                        delegate: ColumnLayout {
+                                            id: interactionRow
                                             required property var modelData
+                                            required property int index
+                                            // Visuals with the same full title are numbered in page order.
+                                            readonly property string label: {
+                                                const all = mainWindow.studioController.activeVisualInteractions
+                                                const title = String(modelData.title)
+                                                let same = 0, before = 0
+                                                for (let i = 0; i < all.length; i++) {
+                                                    if (String(all[i].title) !== title) continue
+                                                    same++
+                                                    if (i < index) before++
+                                                }
+                                                return same > 1 ? title + " (" + (before + 1) + ")" : title
+                                            }
                                             Layout.fillWidth: true
                                             Layout.leftMargin: 7
                                             Layout.rightMargin: 8
-                                            spacing: 6
+                                            spacing: 2
                                             Text {
                                                 id: interactionTitleText
                                                 objectName: "visualInteractionTitle"
                                                 Layout.fillWidth: true
-                                                text: String(modelData.title)
+                                                Layout.preferredWidth: 0
                                                 color: "#45525b"
                                                 font.pixelSize: ThemeTokens.smallSize
-                                                elide: Text.ElideMiddle
+                                                wrapMode: Text.Wrap
+                                                maximumLineCount: 2
+                                                // Qt elides wrapped text only at the end, so a name longer than
+                                                // two lines is cut in the middle here.
+                                                function fit() {
+                                                    const full = interactionRow.label
+                                                    interactionTitleProbe.width = width
+                                                    interactionTitleProbe.text = full
+                                                    let shown = full
+                                                    let low = 2, high = full.length - 1
+                                                    while (width > 0 && interactionTitleProbe.lineCount > 2 && low <= high) {
+                                                        const keep = (low + high) >> 1
+                                                        const cut = full.slice(0, Math.ceil(keep / 2)) + "\u2026"
+                                                                    + full.slice(full.length - Math.floor(keep / 2))
+                                                        interactionTitleProbe.text = cut
+                                                        if (interactionTitleProbe.lineCount > 2) {
+                                                            high = keep - 1
+                                                        } else {
+                                                            shown = cut
+                                                            low = keep + 1
+                                                        }
+                                                        interactionTitleProbe.text = full
+                                                    }
+                                                    text = shown
+                                                }
+                                                onWidthChanged: fit()
+                                                Component.onCompleted: fit()
+                                                Connections {
+                                                    target: interactionRow
+                                                    function onLabelChanged() { interactionTitleText.fit() }
+                                                }
+                                                Text {
+                                                    id: interactionTitleProbe
+                                                    visible: false
+                                                    font: interactionTitleText.font
+                                                    wrapMode: Text.Wrap
+                                                }
                                                 HoverHandler { id: interactionTitleHover }
-                                                ToolTip.visible: interactionTitleHover.hovered && interactionTitleText.truncated
-                                                ToolTip.text: interactionTitleText.text
+                                                ToolTip.visible: interactionTitleHover.hovered && text !== interactionRow.label
+                                                ToolTip.text: interactionRow.label
                                                 Accessible.role: Accessible.StaticText
-                                                Accessible.name: text  // OI-324: the full name, also when cut
+                                                Accessible.name: interactionRow.label  // OI-324: the full name, also when cut
                                             }
                                             ComboBox {
                                                 id: interactionModeBox
@@ -6683,7 +6734,7 @@ ApplicationWindow {
                                                 popup.x: width - popup.width
                                                 model: ["Filter", "Highlight", "None"]
                                                 currentIndex: Number(modelData.mode_index)
-                                                Accessible.name: String(modelData.title) + " interaction mode"
+                                                Accessible.name: interactionRow.label + " interaction mode"
                                                 indicator: Item {
                                                     implicitWidth: 16
                                                     implicitHeight: 25

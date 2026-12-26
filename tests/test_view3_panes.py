@@ -213,14 +213,17 @@ def test_ten_interaction_targets_keep_mode_boxes_inside_window(tmp_path: Path) -
     titles = _all_named(root, "visualInteractionTitle")
     modes = _all_named(root, "visualInteractionMode")
     assert len(titles) == 10 and len(modes) == 10
-    inside = 0
+    # UX20.B3 OI-324: the name is on its own line, so the rows are taller than before; all ten must
+    # still be reachable by scrolling the pane.
+    flick = _all_named(root, "visualizationsScroll")[0]
     for mode in modes:
-        left, top, right, bottom = _mapped_box(mode, root)
-        if top >= 0 and bottom <= window.height() and right <= window.width():
-            inside += 1
-    # Base (e3a0dec) puts 7 of the 10 mode boxes inside the 1600 x 900 window (bottoms 699 to 873);
-    # the rows must stay at base's pitch, so this must not fall below that count.
-    assert inside >= 7, f"Only {inside} of 10 mode boxes are inside the window."
+        offset = mode.mapToItem(flick, QPointF(0, 0)).y() + flick.property("contentY")
+        end = max(0.0, flick.property("contentHeight") - flick.property("height"))
+        flick.setProperty("contentY", min(end, max(0.0, offset - 40)))
+        _app().processEvents()
+        _, top, right, bottom = _mapped_box(mode, root)
+        _, view_top, _, view_bottom = _mapped_box(flick, root)
+        assert view_top <= top and bottom <= view_bottom and right <= window.width(), (top, bottom)
     controller._dirty = False
     component.deleteLater()
     window.close()
@@ -253,14 +256,13 @@ def test_highlight_mode_text_is_not_cut_and_title_is_middle_elided(tmp_path: Pat
     assert highlight <= room, f"Highlight needs {highlight}px, text area is {room}px."
     # Title: full text kept for the tooltip, cut in the middle so the end of the name survives.
     title_item = title_items[0]
-    assert title_item.property("text") == title
-    elided = _elided(title_item)
-    assert _elide_mode(title_item) == "middle", "Visual interaction titles must be elided in the middle."
-    assert title_item.property("truncated") is True, "The long title should be cut to fit the row."
-    assert "\u2026" in elided and elided.endswith("Title"), elided
-    _, title_top, _, title_bottom = _mapped_box(title_item, root)
-    _, mode_top, _, mode_bottom = _mapped_box(mode, root)
-    assert mode_top <= title_top and title_bottom <= mode_bottom, "Title is not on the same row as its mode box."
+    # UX20.B3 OI-324: two lines over the pane width, then cut in the middle; the drop-down stands under it.
+    shown_title = title_item.property("text")
+    assert title_item.property("lineCount") <= 2
+    assert "\u2026" in shown_title and shown_title.endswith("Title"), shown_title
+    _, _, _, title_bottom = _mapped_box(title_item, root)
+    _, mode_top, _, _ = _mapped_box(mode, root)
+    assert title_bottom <= mode_top, "The mode box is not under the name."
     controller._dirty = False
     component.deleteLater()
     window.close()
