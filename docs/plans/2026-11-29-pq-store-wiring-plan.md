@@ -1867,3 +1867,6 @@ Rows fixed 0; OI-500 (NEEDS) and OI-501 opened; UX20.B4 merged and pushed (313d4
 
 FIXED OI-451, OI-443, OI-452; CLOSED by re-check OI-436; OI-092 date part fixed; opened OI-470 (rank 2), OI-471 (rank 5). OPEN 54 -> 52.
 Task check: fast + sample.
+
+## 13.344b UX21.B2 date text (2026-12-26, iteration 648b)
+OI-448 fixed (df8dc732), OI-406 DECIDED-KEEP, OI-374 1.4999 closed by re-check (row open), OI-375 parked: needs controller.py (track A). Task check: fast.
