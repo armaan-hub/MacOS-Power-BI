@@ -190,15 +190,16 @@ H1, H2, H4 = "H1 negative values (Value2)", "H2 blank categories and blank value
 # (id, type, option or shape, the tool's status, a part of its reason) -- every cell of a row FIXED in UX17 and one per option
 # group. Two statuses are not PASS by design, and each such case still fails on FINDING or CRASH of anything else:
 #   OI-341 / OI-396: labels wider than their columns are shortened, so O033 and O123 pass;
-#   OI-346: the tool cannot read the percent labels of a pie or donut; the legend check below is what the case is for;
+#   UX20.B3 OI-335: the tool now reads the percent labels of a pie or donut and the marks of a scatter panel (was FINDING /
+#   NO VALUE SHOWN);
 #   OI-343: the Data labels / Legend switches that changed nothing are gone ("NOT-OFFERED").
 CHART_CASES = [
     ("O007", "bar", "small multiples", "PASS", ""),                        # OI-340
-    ("O157", "scatter", "small multiples", "FINDING", "0 values drawn"),   # OI-340, see _check_panels
+    ("O157", "scatter", "small multiples", "PASS", "small multiple panels read"),  # OI-340, see _check_panels
     ("O033", "stackedColumn", "data labels", "PASS", "compared 7 data labels"),  # OI-396 (was NO VALUE SHOWN)
     ("O123", "ribbon", "data labels", "PASS", "compared 7 data labels"),         # OI-396 (was NO VALUE SHOWN)
-    ("O163", "pie", "data labels", "NO VALUE SHOWN", ""),
-    ("O173", "donut", "data labels", "NO VALUE SHOWN", ""),
+    ("O163", "pie", "data labels", "PASS", "data labels against percent-of-total"),
+    ("O173", "donut", "data labels", "PASS", "data labels against percent-of-total"),
     ("S081", "pie", H1, "PASS", ""),                                       # OI-346
     ("S086", "donut", H1, "PASS", ""),                                     # OI-346
     ("S096", "map", H1, "PASS", ""),                                       # OI-339
@@ -288,8 +289,7 @@ def test_chart_slice_blank_row_click(chart_app, cell_id: str, type_id: str) -> N
 
 
 def _check_panels(session) -> None:
-    """OI-340: every drawn panel keeps a plot with a height and at least one point (the tool judges a scatter by category labels,
-    which a scatter does not have, so its own verdict here says nothing)."""
+    """OI-340: every drawn panel keeps a plot with a height and at least one point."""
     plots = [n for n in _nodes(session) if (n.get("objectName") or "").startswith("chartCanvas_") and "::" in n["objectName"]
              and n.get("visible", True)]
     assert plots
