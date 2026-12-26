@@ -4711,9 +4711,7 @@ class StudioController(QObject):
             budget_s=route.BACKGROUND_BUDGET_S, deadline=None, reader=reader, cancel=cancel,
         )
 
-    def _store_distinct_values(
-        self, table_id: str, column: str, *, search: str = "", deadline: float | None = None
-    ) -> list[str] | None:
+    def _store_distinct_values(self, table_id: str, column: str, *, search: str = "") -> list[str] | None:
         """The values of one column of the store table for a slicer or filter list, or None after a refusal (status set)."""
         route = self._dax_route()
         table = self._store_table()
@@ -4736,8 +4734,7 @@ class StudioController(QObject):
             values = route.route_distinct_values(
                 self._project, str(table.get("name", "")), column, project_store=self._project_store, search=search,
                 budget_s=route.GUI_LIST_BUDGET_S,
-                deadline=route.refresh_deadline(route.GUI_LIST_BUDGET_S) if deadline is None else deadline,
-                candidates=self._loaded_candidates,
+                deadline=route.refresh_deadline(route.GUI_LIST_BUDGET_S), candidates=self._loaded_candidates,
             )
         except Exception as exc:
             self._notice_silent_message(f"The values could not be listed ({type(exc).__name__}).")
@@ -4821,10 +4818,9 @@ class StudioController(QObject):
         query = (search or "").strip().casefold()
         # OI-360: more than 1,000 values are sorted and cut in SQL; a shorter list is read whole and searched here by
         # the label the pane shows (for example "(Empty text)").
-        deadline = self._dax_route().refresh_deadline(self._dax_route().GUI_LIST_BUDGET_S)  # one budget for both
         values = self._store_first_values(table_id, column, query, cap, "(Null)" if converted else "(Empty text)")
         if values is None:
-            values = self._store_distinct_values(table_id, column, deadline=deadline)
+            values = self._store_distinct_values(table_id, column)
         if values is None:
             return []
         distinct: dict[str, str] = {}
