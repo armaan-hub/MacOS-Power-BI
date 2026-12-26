@@ -14,6 +14,7 @@ if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 
 import store_sweep as sweep  # noqa: E402
+from tests.hide_windows import hide_new_windows  # noqa: F401  (autouse)
 
 COL = {name: i for i, name in enumerate(sweep.HEADERS)}
 SUBTOTALS = {"matrix_row_subtotals": True, "matrix_column_subtotals": True}

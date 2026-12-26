@@ -430,8 +430,12 @@ class EditorInsideQueryWindowTests(AdvancedEditorBase):
                 close_editors()  # a failure inside ``act`` must still end the modal exec() of the button click
 
         QTimer.singleShot(0, drive)
-        QTimer.singleShot(10000, close_editors)  # watchdog: nothing can keep the modal loop open for good
+        watchdog = QTimer()  # nothing can keep the modal loop open for good
+        watchdog.setSingleShot(True)
+        watchdog.timeout.connect(close_editors)
+        watchdog.start(10000)
         dialog.advanced_editor_button.click()
+        watchdog.stop()
         if failures:
             raise failures[0]
         return seen[0]

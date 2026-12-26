@@ -336,6 +336,7 @@ class ModalDialogAnswerTest(unittest.TestCase):
             app.exec()
         finally:
             driver.server.close()
+            driver._busy_timer.stop()
             main.close()
             main.deleteLater()
         self.assertEqual(len(replies), 2, "the driver did not answer while the message box was open")

@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 
 from PySide6.QtGui import QColor, QPalette  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
+from tests.hide_windows import restore_style_sheet  # noqa: F401  (autouse)
 
 DARK_CLAUSE_AND_NAVIGATOR_TEXT = {
     "ConditionalColumnDialog": ("If", "Then", "Value", "Output", "Else If"),

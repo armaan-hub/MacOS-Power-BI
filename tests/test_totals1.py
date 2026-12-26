@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from analytics_studio.controller import StudioController, _visual_measure_binding
 from analytics_studio.file_import import parse_file
 from analytics_studio.measures import MeasureError
+from tests.hide_windows import hide_new_windows  # noqa: F401  (autouse)
 
 QQuickStyle.setStyle("Basic")
 

@@ -39,6 +39,7 @@ from analytics_studio.transformations import (
     column_types_after_steps,
     validate_steps,
 )
+from tests.hide_windows import hide_new_windows  # noqa: F401  (autouse)
 
 SALES_HEADER = ["Name", "Amount", "Price", "Day", "Code", "Flag"]
 

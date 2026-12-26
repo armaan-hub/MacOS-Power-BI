@@ -84,15 +84,18 @@ class UxStepRowsTests(unittest.TestCase):
         def respond() -> None:
             box = self.app.activeModalWidget()
             if not (isinstance(box, QDialog) and box.objectName() == "powerQueryInsertStepPrompt"):
-                QTimer.singleShot(10, respond)
                 return
+            timer.stop()
             seen["count"] += 1
             next(b for b in box.findChildren(QPushButton)
                  if b.text().replace("&", "") == answer).click()
 
-        QTimer.singleShot(0, respond)
+        timer = QTimer()
+        timer.timeout.connect(respond)
+        timer.start(10)
         action()
         self.app.processEvents()
+        timer.stop()
         return seen["count"]
 
     @staticmethod
@@ -506,15 +509,18 @@ class GapActionTests(unittest.TestCase):
         def respond() -> None:
             box = self.app.activeModalWidget()
             if not (isinstance(box, QDialog) and box.objectName() == "powerQueryInsertStepPrompt"):
-                QTimer.singleShot(10, respond)
                 return
+            timer.stop()
             seen["count"] += 1
             next(b for b in box.findChildren(QPushButton)
                  if b.text().replace("&", "") == answer).click()
 
-        QTimer.singleShot(0, respond)
+        timer = QTimer()
+        timer.timeout.connect(respond)
+        timer.start(10)
         action()
         self.app.processEvents()
+        timer.stop()
         return seen["count"]
 
     @staticmethod

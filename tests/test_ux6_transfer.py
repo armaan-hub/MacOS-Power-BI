@@ -552,6 +552,7 @@ def test_web_dialog_refuses_a_remote_http_address_with_the_https_message(qapp):
 # ------------------------------------------------------------------ DT-020: Source and Navigation for Parquet, JSON, XML, SQLite
 
 import json  # noqa: E402
+from tests.hide_windows import hide_new_windows  # noqa: F401  (autouse)
 
 DT20_ROWS = [{"Region": REGIONS[i % 4], "Units": i + 1} for i in range(3)]
 

@@ -22,6 +22,7 @@ from analytics_studio.store.large_import import (
 )
 from analytics_studio.store.session import ProjectStore
 from analytics_studio.transformations import SUPPORTED_COLUMN_TYPES, infer_column_types
+from tests.hide_windows import hide_new_windows  # noqa: F401  (autouse)
 
 
 def test_fingerprint(tmp_path: Path) -> None:

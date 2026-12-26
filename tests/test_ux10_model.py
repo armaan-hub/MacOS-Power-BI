@@ -26,6 +26,7 @@ import test_ux8_tooltip_pages as ux85
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
 from analytics_studio.relationships import RELATIONSHIP_VERSION
+from tests.hide_windows import hide_new_windows  # noqa: F401  (autouse)
 
 PNG_DIR = Path(os.environ.get("UX10_3_PNG_DIR") or Path(tempfile.gettempdir()) / "ux10_3_png")
 

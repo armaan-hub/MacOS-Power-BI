@@ -22,6 +22,7 @@ from analytics_studio.drive.palettes import apply_simulated_palette
 from analytics_studio.import_preview_dialog import FileImportPreviewDialog
 from analytics_studio.local_table_dialogs import TransformDataDialog
 from analytics_studio.file_import import parse_file
+from tests.hide_windows import restore_style_sheet  # noqa: F401  (autouse)
 
 SHEETS = {"Sales": 2, "Regions": 2, "Third": 1}
 

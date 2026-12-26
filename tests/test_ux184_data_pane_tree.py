@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication
 
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
+from tests.hide_windows import hide_new_windows  # noqa: F401  (autouse)
 
 QQuickStyle.setStyle("Basic")
 

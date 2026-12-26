@@ -17,6 +17,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from analytics_studio.controller import StudioController
+from tests.hide_windows import hide_new_windows  # noqa: F401  (autouse)
 
 try:  # the report helpers of the first BLANK1 tests
     from tests import test_blank1

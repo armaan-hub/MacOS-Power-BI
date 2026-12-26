@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
+from tests.hide_windows import restore_style_sheet  # noqa: F401  (autouse)
 
 QQuickStyle.setStyle("Basic")
 

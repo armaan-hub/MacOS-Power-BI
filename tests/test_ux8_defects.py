@@ -23,6 +23,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
 from analytics_studio.relationships import RELATIONSHIP_VERSION
+from tests.hide_windows import restore_style_sheet  # noqa: F401  (autouse)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 PNG_DIR = os.environ.get("UX8_PNG_DIR") or os.path.join(tempfile.gettempdir(), "ux8_2_png")
