@@ -120,6 +120,30 @@ def test_panel_mark_number_has_no_label_against_it(app, type_id: str) -> None:
     assert not drawn, drawn
 
 
+# read by running this test on the fix37 code (git archive fix37), light and dark gave the same lists
+FIX37_BAR_LABELS: dict[tuple[str, str], list[str]] = {
+    ("stackedBar", "basic"): '104,377.50 95,367.50 86,357.50 77,347.50 68,337.50 59,327.50 50,317.50'.split(),
+    ("stackedBar", "legend"): '41,751 31,302.75 31,323.75 28,599.75 28,620.75 38,147 25,917.75 34,543 25,896.75 30,939 27,335 23,731 20,127'.split(),
+    ("stackedBar", "panels"): '41,751 30,939 28,599.75 20,127 34,543 31,302.75 28,620.75 23,731 23,193.75 38,147 31,323.75 27,335 25,896.75 23,214.75'.split(),
+    ("bar100", "basic"): ["100%"] * 7,
+    ("bar100", "legend"): '40% 29.99% 30.01% 29.99% 30.01% 40% 30.01% 40% 29.99% 40% 29.99% 30.01% 29.98% 30.02% 40% 30.02% 40% 29.98% 40% 29.98% 30.02%'.split(),
+    ("bar100", "panels"): ["100%"] * 21,
+}
+
+
+@pytest.mark.parametrize("wells", ["basic", "legend", "panels"])
+@pytest.mark.parametrize("type_id", ["stackedBar", "bar100"])
+def test_stacked_bar_labels_are_as_on_fix37(app, type_id: str, wells: str) -> None:
+    """OI-396: the row names no bar type, so stacked bars draw exactly the labels fix37 drew (lists read from fix37 code)."""
+    session, out = app
+    extra = {"basic": (), "legend": (("Region", "Legend"),), "panels": (("Region", "Small_multiples"),)}[wells]
+    _visual(session, type_id, *BASIC, *extra)
+    _labels_on(session)
+    session.driver.shot(out / f"oi396_bar_{type_id}_{wells}.png")
+    labels = [t for n in _nodes(session) if n.get("chart_readout") for t in n["chart_readout"].get("value_labels") or []]
+    assert labels == FIX37_BAR_LABELS[(type_id, wells)]
+
+
 def _luminance(colour: str) -> float:
     channels = [int(colour.lstrip("#")[-6:][i:i + 2], 16) / 255 for i in (0, 2, 4)]
     r, g, b = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]

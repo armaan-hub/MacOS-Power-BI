@@ -1602,8 +1602,8 @@ Rectangle {
         if (end !== "")
             root.drawEndLabel(ctx, end, cx, y, y + h, value < 0)
     }
-    // the same for one part of a stacked or 100 % bar (inside only)
-    function stackBarLabel(ctx, hundred, value, item, unit, x, y, w, h, canvasWidth) {
+    // one part of a stacked or 100 % bar: inside only, never shortened (OI-396 names column and ribbon charts, not bars)
+    function stackBarLabel(ctx, hundred, value, item, x, y, w, h, canvasWidth) {
         if (w < 26)
             return
         const cx = x + w / 2
@@ -1616,9 +1616,9 @@ Rectangle {
                 ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, w - 4)), cx, y + h / 2, w - 4)
             return
         }
-        const shown = root.fittingLabel(ctx, root.labelFor(value, item), value, item, unit, w - (root.isFormattedItem(item) ? 4 : 0))
-        if (shown !== "" && root.wholeLabelFits(ctx, shown, cx, w, canvasWidth))
-            ctx.fillText(root.noteLabel(shown), cx, y + h / 2)
+        const text = root.labelFor(value, item)  // FMT2 whole-number rule: only when it fits the bar and the canvas
+        if (root.wholeLabelFits(ctx, text, cx, w - (root.isFormattedItem(item) ? 4 : 0), canvasWidth))
+            ctx.fillText(root.noteLabel(text), cx, y + h / 2)
     }
     // FMT2: records a value label as drawn; returns it so it can wrap the fillText argument.
     function noteLabel(text) {
@@ -2243,7 +2243,7 @@ Rectangle {
                 root.markPickedRect(ctx, (values[i] || {}).label, rc.x, rc.y, rc.w, rc.h)
                 if (root.showDataLabels && !plain && (rc.series >= 0 || oneSeries)) {
                     if (horizontal)
-                        root.stackBarLabel(ctx, hundred, hundred ? rc.value : rc.raw, rc.item, unit,
+                        root.stackBarLabel(ctx, hundred, hundred ? rc.value : rc.raw, rc.item,
                             rc.x, rc.y, Math.abs(rc.w), rc.h, width)
                     else
                         root.stackColumnLabel(ctx, hundred, hundred ? rc.value : rc.raw, rc.item, unit,
@@ -4141,7 +4141,7 @@ Rectangle {
                                 if (barW > 0)
                                     root.markPickedRect(ctx, values[i].label, padLeft + start, y, barW, barH)
                                 if (root.showDataLabels) {
-                                    root.stackBarLabel(ctx, hundredPercent, value, segments[j], stackUnit,
+                                    root.stackBarLabel(ctx, hundredPercent, value, segments[j],
                                         padLeft + start, y, barW, barH, width)
                                     ctx.textAlign = "right"
                                 }
