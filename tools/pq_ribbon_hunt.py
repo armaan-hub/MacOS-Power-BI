@@ -172,6 +172,11 @@ def cell_text(cell: dict[str, Any]) -> str | None:
     return cell["v"]
 
 
+ERROR_MARK = "(cell error)"
+ERROR_AS_TEXT = "question held an error as text"
+ERROR_AS_TEXT_IN_M = re.compile(r'(?<=[{,] )"Error: |(?<=\{)"Error: ')  # an error cell's message written as a text value
+
+
 def m_literal(cell: dict[str, Any]) -> str:
     """The M literal of one preview cell {"t": python type name, "v": text}."""
     kind, value = cell["t"], cell["v"]
@@ -190,7 +195,10 @@ def m_literal(cell: dict[str, Any]) -> str:
     if kind == "time":
         t = dt.time.fromisoformat(value)
         return f"#time({t.hour},{t.minute},{t.second})"
-    return '"' + value.replace('"', '""').replace("\r", "#(cr)").replace("\n", "#(lf)").replace("\t", "#(tab)") + '"'
+    text = '"' + value.replace('"', '""').replace("\r", "#(cr)").replace("\n", "#(lf)").replace("\t", "#(tab)") + '"'
+    if kind == "PowerQueryCellError":  # OI-432: an error cell IS an error, the text of its message would be counted as a value
+        return "error " + text.replace('"Error: ', '"', 1)
+    return text
 
 
 def m_table(headers: list[str], rows: list[list[dict[str, Any]]]) -> str:
@@ -210,7 +218,13 @@ def m_expression(base: dict[str, Any], other: dict[str, Any] | None, step_m: str
     extra = ""
     if other is not None:
         extra = f"Other = {m_table(other['headers'], other['rows'])},\n  "
-    return (f"let\n  Source = {m_table(base['headers'], base['rows'])},\n  {extra}Result = {result}\nin\n  Result",
+    last = "Result"
+    if any(c["t"] == "PowerQueryCellError" for t in (base, other) if t for row in t["rows"] for c in row):
+        # OI-432: the answer serializer cannot write an error cell, so the result's errors are shown as a marker
+        result += (f',\n  Shown = if Result is table then Table.ReplaceErrorValues(Result, List.Transform('
+                   f'Table.ColumnNames(Result), each {{_, "{ERROR_MARK}"}})) else Result')
+        last = "Shown"
+    return (f"let\n  Source = {m_table(base['headers'], base['rows'])},\n  {extra}Result = {result}\nin\n  {last}",
             f"{previous} -> Source")
 
 
@@ -319,6 +333,8 @@ def parse_answer(answer: str) -> dict[str, Any]:
 def same_cell(app: dict[str, Any], pbi: tuple[str, Any]) -> bool:
     """numbers equal within 1e-9 relative, text exact; null and empty text are different."""
     kind, value = pbi
+    if pbi == ("text", ERROR_MARK):
+        return app["t"] == "PowerQueryCellError"
     if kind == "null":
         return app["v"] is None
     if app["v"] is None:
@@ -1786,7 +1802,8 @@ def compare_mode(answer_files: list[str], result_dirs: list[str], out: Path, n: 
     for folder in result_dirs:
         for raw in (Path(folder) / "results.jsonl").read_text(encoding="utf-8").splitlines():
             results.append(json.loads(raw))
-    tally = {"compared": 0, "equal": 0, "differ": 0, "PBI-ERR": 0, "no answer": 0, "M changed: ask again": 0}
+    tally = {"compared": 0, "equal": 0, "differ": 0, "PBI-ERR": 0, "no answer": 0, "M changed: ask again": 0,
+             ERROR_AS_TEXT: 0}
     for r in results:
         if r.get("file_kind") != "small" or r["status"] not in ("PASS", "FINDING", "DRIVEN-UNCHECKED") or r.get("rows_after_cells") is None:
             continue
@@ -1794,6 +1811,12 @@ def compare_mode(answer_files: list[str], result_dirs: list[str], out: Path, n: 
             tally["no answer"] += 1
             continue
         answer = answers[r["id"]]
+        question = answer["m"] if isinstance(answer, dict) else r.get("m_self")
+        if ERROR_AS_TEXT_IN_M.search(question or ""):  # OI-432: Power BI answered another question, neither equal nor different
+            tally[ERROR_AS_TEXT] += 1
+            r["reason"] = "; ".join(x for x in (r.get("reason"), ERROR_AS_TEXT) if x)
+            answers.pop(r["id"])
+            continue
         if isinstance(answer, dict):  # the saved file: the answer counts only for the very M it was asked for
             if answer["m"] != r.get("m_self"):
                 tally["M changed: ask again"] += 1
@@ -1820,7 +1843,8 @@ def compare_mode(answer_files: list[str], result_dirs: list[str], out: Path, n: 
             r["app_preview"], r["pbi_answer"] = preview_text(r), answers[r["id"]][:900]
     merged = merge_runs(results)
     line = (f"Power BI answers compared {tally['compared']}, equal {tally['equal']}, differ {tally['differ']}, "
-            f"PBI-ERR {tally['PBI-ERR']}, no answer {tally['no answer']}, M changed: ask again {tally['M changed: ask again']}")
+            f"PBI-ERR {tally['PBI-ERR']}, no answer {tally['no answer']}, M changed: ask again {tally['M changed: ask again']}, "
+            f"{ERROR_AS_TEXT} {tally[ERROR_AS_TEXT]}")
     write_report(out, merged, n or len(merged), [line, ""])
     print(count_line(merged, n or len(merged)))
     print(line)
