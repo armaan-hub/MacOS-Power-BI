@@ -27292,6 +27292,10 @@ class StudioController(QObject):
         height = min(page_h, max(10, int(height)))
         x = min(page_w - width, max(0, int(x)))
         y = min(page_h - height, max(0, int(y)))
+        # OI-466: visuals are found by title. The one app path that could repeat it is Insert > Text box ("Text Box <count+1>"
+        # after a delete). A shape's title is the name of the drawn shape, so it is left.
+        if v_type == "text_box" and any(isinstance(item, dict) and item.get("title") == title for item in visuals):
+            title = self._unique_visual_title(re.sub(r" [0-9]+$", "", title))
         new_id = str(uuid4())
         visuals.append({
             "id": new_id,
