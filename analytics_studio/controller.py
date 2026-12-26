@@ -10063,6 +10063,9 @@ class StudioController(QObject):
         if type_name not in SUPPORTED_MODEL_COLUMN_TYPES:
             self._set_status("That column type is not supported.")
             return False
+        if column in self._headers and self._active_column_type_map().get(column, "text") == type_name:
+            self._set_status(f"{column} is already set to {type_name.replace('_', ' ')}")  # OI-422: no change, as in memory
+            return True
         return self.convertActiveStoreColumnType(column, type_name)
 
     @Slot(str, str, result=bool)
