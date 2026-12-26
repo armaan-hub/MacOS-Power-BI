@@ -2118,7 +2118,7 @@ def test_filter_value_lists_cut_at_1000_and_200_like_the_in_memory_lists(
 ) -> None:
     tid = visual_store._active_model_table_id()
     values = [f"v{i:04d}" for i in range(1500)]
-    with patch.object(StudioController, "_store_distinct_values", lambda self, table_id, column, search="", **_: list(values)):
+    with patch.object(StudioController, "_store_distinct_values", lambda self, table_id, column, search="": list(values)):
         everything = visual_store.pageFilterValues(tid, "region")
         searched = visual_store.searchPageFilterValues(tid, "region", "v")
         narrow = visual_store.searchPageFilterValues(tid, "region", "v00")

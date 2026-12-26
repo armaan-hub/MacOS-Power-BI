@@ -4668,10 +4668,10 @@ class StudioController(QObject):
         )
 
     def _store_distinct_values(
-        self, table_id: str, column: str, *, search: str = "", cut: tuple[Any, Callable[[list[str]], list[str]]] | None = None
+        self, table_id: str, column: str, *, search: str = "", every: bool = False
     ) -> list[str] | None:
         """The values of one column of the store table for a slicer or filter list, or None after a refusal (status set).
-        `cut` (key, function): every value is read however many (OI-360) and only the short list the function picks is kept."""
+        `every`: all of them however many (OI-360), not kept here: the caller sorts, cuts and keeps the short list."""
         route = self._dax_route()
         table = self._store_table()
         if table_id in self._small_table_ids():
@@ -4681,19 +4681,19 @@ class StudioController(QObject):
             return None
         # UX11.2: the Region list and the filter value lists are read again on every screen update; the same table
         # version has the same values, so the store is asked once (a value list of 100,000 cost 1 s per added field)
-        cache_key = (self._store_key_base(), column, search, cut[0] if cut else None)
+        cache_key = (self._store_key_base(), column, search)
         cache = self.__dict__.setdefault("_store_list_cache", {})
-        if cache_key in cache:
+        if not every and cache_key in cache:
             found = cache[cache_key]
             if isinstance(found, str):  # a column with too many values was refused; the refusal is kept too
                 self._notice_silent_message(found)
                 return None
             return list(found)
         try:
-            budget = route.BACKGROUND_BUDGET_S if cut else route.GUI_LIST_BUDGET_S
+            budget = route.BACKGROUND_BUDGET_S if every else route.GUI_LIST_BUDGET_S
             values = route.route_distinct_values(
                 self._project, str(table.get("name", "")), column, project_store=self._project_store, search=search,
-                budget_s=budget, limit=sys.maxsize if cut else route.DISTINCT_LIMIT,
+                budget_s=budget, limit=sys.maxsize if every else route.DISTINCT_LIMIT,
                 deadline=route.refresh_deadline(budget), candidates=self._loaded_candidates,
             )
         except Exception as exc:
@@ -4704,8 +4704,8 @@ class StudioController(QObject):
                 cache[cache_key] = values.message
             self._notice_silent_message(values.message)
             return None
-        if cut:
-            values = cut[1](values)
+        if every:
+            return values
         if len(cache) >= 32:
             cache.clear()
         cache[cache_key] = tuple(values)
@@ -4731,29 +4731,31 @@ class StudioController(QObject):
         )
         if table is None or column not in table.get("headers", []):
             return []
-        query = (search or "").strip().casefold()
-
-        def shown(values: list[str]) -> list[tuple[str, str, str]]:
-            """(encoded value, label, cell) of the first `cap` values the pane shows."""
-            cells: dict[str, str] = {}
-            distinct: dict[str, str] = {}
-            for text in values:
-                encoded = _encode_report_filter_value(text)
-                cells[encoded] = text
-                distinct[encoded] = _report_filter_token_label(encoded)
-            distinct = _disambiguate_report_filter_labels(distinct)
-            ordered = sorted(
-                ((value, label) for value, label in distinct.items() if not query or query in label.casefold()),
-                key=lambda item: (item[1].casefold(), item[1], item[0]),
-            )[:cap]
-            return [(value, label, cells[value]) for value, label in ordered]
-
         # The whole list is read and searched here by the label the pane shows (for example "(Empty text)").
-        values = self._store_distinct_values(
-            table_id, column, cut=((query, cap), lambda found: [cell for _value, _label, cell in shown(found)]))
+        query = (search or "").strip().casefold()
+        kept = self.__dict__.setdefault("_store_filter_value_cache", {})
+        key = (self._store_key_base(), table_id, column, query, cap)
+        if key in kept:
+            return [dict(item) for item in kept[key]]
+        small = table_id in self._small_table_ids()
+        values = (self._store_distinct_values(table_id, column) if small
+                  else self._store_distinct_values(table_id, column, every=True))
         if values is None:
             return []
-        return [{"label": label, "value": value} for value, label, _cell in shown(values)]
+        distinct: dict[str, str] = {}
+        for text in values:
+            encoded = _encode_report_filter_value(text)
+            distinct[encoded] = _report_filter_token_label(encoded)
+        distinct = _disambiguate_report_filter_labels(distinct)
+        ordered = sorted(
+            ((value, label) for value, label in distinct.items() if not query or query in label.casefold()),
+            key=lambda item: (item[1].casefold(), item[1], item[0]),
+        )[:cap]
+        found = [{"label": label, "value": value} for value, label in ordered]
+        if len(kept) >= 32:
+            kept.clear()
+        kept[key] = tuple(found)
+        return [dict(item) for item in found]
 
     def _store_well_refusal(self, well_name: str, field_name: str) -> str:
         """Why a field cannot go into a well of a visual of a large table (S1), or the empty text."""
