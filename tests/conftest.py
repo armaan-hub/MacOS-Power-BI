@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import atexit
 import faulthandler
+import json
 import os
+import resource
 import shutil
 import sys
 import tempfile
@@ -185,8 +187,29 @@ def pytest_configure(config) -> None:
         config.pluginmanager.register(leak_check, "tests.leak_check")
 
 
+_file_seconds: dict[str, float] = {}
+
+
+def pytest_runtest_logreport(report) -> None:
+    name = report.nodeid.split("::")[0]
+    _file_seconds[name] = _file_seconds.get(name, 0.0) + report.duration
+
+
+def _write_stats(path: str) -> None:
+    """For the gate's output (UX19.A1): this process's peak memory; the main process also the seconds per test file."""
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // (1024 * 1024 if sys.platform == "darwin" else 1024)
+    rows = [{"worker": worker or "main", "peak_rss_mb": peak}]
+    if not worker:
+        rows.append({"files": _file_seconds})
+    with open(path, "a", encoding="utf-8") as out:
+        out.write("".join(json.dumps(row) + "\n" for row in rows))
+
+
 def pytest_sessionfinish(session, exitstatus) -> None:
     _status["code"] = int(exitstatus)
+    if os.environ.get("ANALYTICS_STUDIO_STATS"):
+        _write_stats(os.environ["ANALYTICS_STUDIO_STATS"])
     shutil.rmtree(_settings_dir, ignore_errors=True)
 
 

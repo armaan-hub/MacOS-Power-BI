@@ -1,11 +1,14 @@
 """UX19.A1: no test may hang (a time limit per test), and the gate's own re-run has a limit too (OI-399)."""
 from __future__ import annotations
 
+import io
 import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
+from tools import parity_check
 from tests.conftest import MAX_LIMIT_S, TEST_LIMIT_S, slow_tests
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -65,6 +68,46 @@ def test_a_hung_test_fails_and_the_tests_after_it_still_run(tmp_path):
     kept = "".join(path.read_text("utf-8") for path in (tmp_path / "hangs").glob("hang_*.txt"))
     assert "test_planted.py::test_b_loop | limit 5 s" in kept and 'line' in kept, kept
     assert len(list((tmp_path / "hangs").glob("hang_*.txt"))) == 3  # a test that came back leaves no file
+
+
+class _Suite:
+    def __init__(self, text: str) -> None:
+        self.log, self.returncode = io.StringIO(text), 1
+
+    def wait(self) -> int:
+        return self.returncode
+
+
+def test_the_gate_reruns_each_failed_test_alone_and_names_a_hung_one(monkeypatch, tmp_path):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command[-1], kwargs.get("timeout")))
+        if command[-1].endswith("test_hangs"):
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        return SimpleNamespace(returncode=0, stdout="1 passed\n")
+
+    monkeypatch.setenv("PARITY_LOG_DIR", str(tmp_path))
+    monkeypatch.setattr(parity_check.subprocess, "run", run)
+    failures = parity_check._finish_pytest(_Suite("FAILED tests/test_demo.py::test_hangs - a\n"
+                                                  "FAILED tests/test_demo.py::test_flaky - b\n"), {})
+    assert calls == [("tests/test_demo.py::test_hangs", 150), ("tests/test_demo.py::test_flaky", 150)]
+    assert failures == ["pytest failed: tests/test_demo.py::test_hangs (hung: no end when re-run alone)"]
+
+
+def test_the_gate_prints_peak_memory_and_the_slowest_files(tmp_path):
+    body = "def test_one():\n    pass\n"
+    hooks = "from tests.conftest import pytest_runtest_logreport\n"
+    stats = tmp_path / "stats.jsonl"
+    (tmp_path / "conftest.py").write_text(hooks + "from tests.conftest import _write_stats\nimport os\n"
+                                          "def pytest_sessionfinish(session):\n"
+                                          "    _write_stats(os.environ['ANALYTICS_STUDIO_STATS'])\n", "utf-8")
+    (tmp_path / "test_planted.py").write_text(body, "utf-8")
+    subprocess.run([sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--rootdir", str(tmp_path), "-n", "2",
+                    "-q", str(tmp_path / "test_planted.py")], cwd=tmp_path, check=True, capture_output=True, timeout=90,
+                   env={**os.environ, "PYTHONPATH": str(ROOT), "ANALYTICS_STUDIO_STATS": str(stats)})
+    memory, slowest = parity_check.pytest_stat_lines(stats)
+    assert "gw0 " in memory and "gw1 " in memory and "test_planted.py 0" in slowest
 
 
 def test_every_slow_test_line_is_a_real_test_with_twice_its_time():

@@ -403,8 +403,12 @@ def _start_pytest(env: dict) -> subprocess.Popen:
         workers = int(os.environ.get("PARITY_WORKERS", max(1, min(16, (os.cpu_count() or 2) - 2))))
         command += ["-n", str(workers), "--dist", "worksteal"]
     log = tempfile.TemporaryFile(mode="w+")  # a file, not a pipe: a full pipe would stall the suite while the answers replay
-    process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, text=True)
-    process.log = log
+    stats = Path(env.get("TMPDIR") or tempfile.mkdtemp(prefix="pytest-stats-")) / "pytest_stats.jsonl"
+    # the hang reports go outside the run folder: it is removed when the gate ends
+    hang_dir = os.environ.get("PARITY_LOG_DIR") or os.path.join(tempfile.gettempdir(), "as-test-hangs")
+    process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, text=True,
+                               env={**env, "ANALYTICS_STUDIO_STATS": str(stats), "ANALYTICS_STUDIO_HANG_DIR": hang_dir})
+    process.log, process.stats = log, stats
     return process
 
 
@@ -500,6 +504,8 @@ def _finish_pytest(suite: subprocess.Popen, env: dict) -> list[str]:
     """Wait for the suite; a test that failed only in the parallel run is re-run alone before it counts as a failure."""
     output = _output(suite)
     print("pytest:", (output.strip().splitlines() or ["no output"])[-1])
+    if getattr(suite, "stats", None) is not None:
+        print("\n".join(pytest_stat_lines(suite.stats)))
     if suite.returncode == 0:
         return []
     saved = _save_first_run_output(output)
@@ -507,19 +513,68 @@ def _finish_pytest(suite: subprocess.Popen, env: dict) -> list[str]:
     failed = _failed_test_ids(output)
     if not failed:
         return ["pytest suite failed (no test ids found in its output)"]
-    rerun = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfEp",
-                            *_basetemp_arg(env, "pytest_rerun"), *failed], cwd=ROOT, env=env,
-                           capture_output=True, text=True)
-    still = _failed_test_ids(rerun.stdout) if rerun.returncode else []
-    # a clean exit with nothing skipped ran every id; otherwise only a PASSED line says so
-    passed = set(failed) if rerun.returncode == 0 and " skipped" not in rerun.stdout else _passed_test_ids(rerun.stdout)
-    flaky = [t for t in failed if t in passed and t not in still]
+    still, flaky, hung, not_run, broken = [], [], [], [], []
+    for number, test in enumerate(failed):  # one process per test: one that hangs cannot keep the others from running
+        limit = _rerun_limit(test)
+        hang_dir = Path(tempfile.mkdtemp(prefix="pytest-rerun-hang-", dir=env.get("TMPDIR")))
+        try:
+            rerun = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfEp",
+                                    *_basetemp_arg(env, f"pytest_rerun_{number}"), test], cwd=ROOT,
+                                   env={**env, "ANALYTICS_STUDIO_HANG_DIR": str(hang_dir)},
+                                   capture_output=True, text=True, timeout=limit)
+            died_hung = any(hang_dir.glob("hang_*.txt"))  # the test's own limit (tests/conftest.py) ended the process
+        except subprocess.TimeoutExpired:
+            rerun, died_hung = None, True
+        finally:
+            shutil.rmtree(hang_dir, ignore_errors=True)
+        if died_hung:
+            hung.append(test)
+            continue
+        named = _failed_test_ids(rerun.stdout) if rerun.returncode else []
+        # a clean exit with nothing skipped ran the id; otherwise only a PASSED line says so
+        passed = (rerun.returncode == 0 and " skipped" not in rerun.stdout) or test in _passed_test_ids(rerun.stdout)
+        if test in named:
+            still.append(test)
+        elif rerun.returncode and not named:
+            last = (rerun.stdout.strip().splitlines() or ["no output"])[-1]
+            broken.append(f"pytest re-run failed: {test}: {last}")
+        elif passed:
+            flaky.append(test)
+        else:
+            not_run.append(test)
     if flaky:
         print(f"pytest: {len(flaky)} test(s) failed only beside other tests and passed when re-run alone:", ", ".join(flaky))
-    if rerun.returncode and not still:
-        return ["pytest re-run failed: " + ((rerun.stdout.strip().splitlines() or ["no output"])[-1])]
-    not_run = [t for t in failed if t not in still and t not in flaky]
-    return [f"pytest failed: {t}" for t in still] + [f"pytest failed: {t} (the re-run did not run it)" for t in not_run]
+    return ([f"pytest failed: {t}" for t in still] + [f"pytest failed: {t} (hung: no end when re-run alone)" for t in hung]
+            + broken + [f"pytest failed: {t} (the re-run did not run it)" for t in not_run])
+
+
+def _rerun_limit(test: str) -> float:
+    """Seconds one re-run may take: the test's own limit (tests/slow_tests.txt, else 120 s, tests/conftest.py) + 30 s."""
+    limit = 120.0
+    path = ROOT / "tests" / "slow_tests.txt"
+    if path.exists():
+        for line in path.read_text("utf-8").splitlines():
+            parts = [part.strip() for part in line.rsplit("|", 2)]
+            if len(parts) == 3 and not line.startswith("#") and parts[0] == test:
+                limit = float(parts[2])
+    return limit + 30
+
+
+def pytest_stat_lines(path: Path) -> list[str]:
+    """The peak memory of each pytest worker and the ten slowest test files, from what tests/conftest.py wrote."""
+    peaks, files = {}, {}
+    try:
+        for line in path.read_text("utf-8").splitlines():
+            row = json.loads(line)
+            if "files" in row:
+                files.update(row["files"])
+            else:
+                peaks[row["worker"]] = max(row["peak_rss_mb"], peaks.get(row["worker"], 0))
+    except (OSError, ValueError, KeyError):
+        return ["pytest: no memory or time figures were written"]
+    slow = sorted(files.items(), key=lambda item: -item[1])[:10]
+    return ["pytest: peak RSS per worker (MB): " + (", ".join(f"{w} {m}" for w, m in sorted(peaks.items())) or "none"),
+            "pytest: ten slowest test files (s): " + (", ".join(f"{f} {s:.0f}" for f, s in slow) or "none")]
 
 
 def main() -> int:
