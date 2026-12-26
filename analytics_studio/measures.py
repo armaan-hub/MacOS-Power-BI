@@ -6819,106 +6819,6 @@ def _variant_iterator_in_branch(argument: Any, text_column: bool = False) -> boo
     return False
 
 
-_NUMBER_TYPE_TESTS = frozenset({"ISINTEGER", "ISINT64", "ISDOUBLE", "ISDECIMAL", "ISCURRENCY"})
-# the two refusals of a number-type test that the taken branch can answer (UX19.A2, measured)
-_TAKEN_BRANCH_REFUSALS = ("Cannot determine static type for function ", "A number-type test of a conditional whose branch is an iterator over a Variant column")
-# with one of these in any branch Power BI joins the types of all branches, taken or not (measured)
-_BRANCH_JOINING_CALLS = frozenset({"AVERAGEX", "PRODUCTX", "VALUE"})
-# the casefolded measure names of the evaluation that is running: what a measure computes is hidden from the branch checks
-_MEASURE_NAMES: list[frozenset[str]] = [frozenset()]
-
-
-def _conditional_results(node: Any) -> list[Any] | None:
-    """The result branches of an IF / SWITCH / COALESCE / IFERROR (one level), None for any other node."""
-    if not (isinstance(node, tuple) and len(node) == 3 and node[0] == "call"):
-        return None
-    name, arguments = str(node[1]).upper(), node[2]
-    if name in {"IF", "IF.EAGER"} and len(arguments) >= 2:
-        return list(arguments[1:3])
-    if name == "SWITCH" and len(arguments) >= 3:
-        return list(arguments[2::2]) + (list(arguments[-1:]) if len(arguments) % 2 == 0 else [])
-    if name in {"COALESCE", "IFERROR"}:
-        return list(arguments)
-    return None
-
-
-# a table function read as one value brings the type of its column into the conditional (measured)
-_TABLE_AS_VALUE_CALLS = frozenset({"VALUES", "DISTINCT", "FIRSTNONBLANK", "LASTNONBLANK"})
-
-
-def _leaf_results(node: Any) -> list[Any]:
-    """The result branches of a conditional with the nested conditionals followed."""
-    results = _conditional_results(node)
-    return [node] if results is None else [leaf for result in results for leaf in _leaf_results(result)]
-
-
-def _scalar_nodes(node: Any) -> Iterable[Any]:
-    """The nodes of an expression outside its iterators and other calls over a table."""
-    if not (isinstance(node, tuple) and node):
-        return
-    if not isinstance(node[0], str):
-        for child in node:
-            yield from _scalar_nodes(child)
-        return
-    if node[0] == "table_call" or (node[0] == "call" and (str(node[1]).upper() in _ITERATOR_BRANCH_CALLS or str(node[1]).upper() in _TABLE_FUNCTION_ARITY)):
-        return
-    yield node
-    for child in node[1:]:
-        if isinstance(child, tuple):
-            yield from _scalar_nodes(child)
-
-
-def _mixed_below_an_operator(branch: Any, type_of: Callable[[Any], str | None]) -> bool:
-    """A conditional under an operator or a scalar function whose results are not of one class: Power BI types it for all branches (measured)."""
-    if _conditional_results(branch) is not None:
-        return False
-    for inner in _scalar_nodes(branch):
-        classes = set()
-        for result in _conditional_results(inner) or ():
-            if not (result[0] == "blank" or result[:2] == ("call", "BLANK")):
-                held = type_of(result)
-                classes.add("number" if held in {"int64", "double", "currency", "decimal"} else held)
-        if len(classes - {None}) > 1:
-            return True
-    return False
-
-
-def _taken_branch_decides(argument: Any, type_of: Callable[[Any], str | None]) -> bool:
-    """UX19.A2: a number-type test of this conditional is the test of the branch that is taken (measured). Left refused, because Power BI then joins
-    the types of the branches: a branch with AVERAGEX / PRODUCTX / VALUE (or a VAR, not measured; or a measure, which can hide those calls), results
-    that hold a text or True/False beside two or more number types, and a conditional that is itself a branch in an argument that also holds ^, & or a
-    SWITCH of differing types."""
-    branches = _conditional_results(argument)
-    if branches is None:
-        return False
-    for branch in branches:
-        for inner in _walk_nodes(branch):
-            if not isinstance(inner[0], str):
-                continue
-            if inner[0] == "var" or (inner[0] == "call" and str(inner[1]).upper() in _BRANCH_JOINING_CALLS):
-                return False
-            if inner[0] == "measure" or (inner[0] == "reference" and str(inner[2]).casefold() in _MEASURE_NAMES[0]):
-                return False
-    held_types = {type_of(leaf) for leaf in _leaf_results(argument) if not (leaf[0] == "blank" or leaf[:2] == ("call", "BLANK"))}
-    if held_types & {"text", "string", "bool", "boolean"} and len(held_types & {"int64", "double", "currency", "decimal"}) > 1:
-        return False
-    for leaf in _leaf_results(argument):
-        if (leaf[0] == "table_call" or (leaf[0] == "call" and str(leaf[1]).upper() in _TABLE_AS_VALUE_CALLS)) or _mixed_below_an_operator(leaf, type_of):
-            return False
-    if all(_conditional_results(branch) is None for branch in branches):
-        return True
-    for inner in _walk_nodes(argument):
-        if not isinstance(inner[0], str):
-            continue
-        if inner[0] == "concat" or (inner[0] == "binary" and inner[1] == "^"):
-            return False
-        if inner[0] == "call" and str(inner[1]).upper() == "SWITCH":
-            types = {type_of(result) for result in _conditional_results(inner) or () if not (result[0] == "blank" or result[:2] == ("call", "BLANK"))}
-            if len(types) > 1:
-                return False
-    return True
-
-
 _ROW_SUBSET_CALLS = frozenset({"FILTER", "TOPN", "CALCULATETABLE", "SAMPLE", "TOPNSKIP", "TOPNPERLEVEL", "EXCEPT", "INTERSECT"})
 
 
@@ -10764,7 +10664,7 @@ def _reject_mismatched_comparison_types(node: Any, columns: dict[str, dict[str, 
         elif function in {"ISINTEGER", "ISINT64", "ISDOUBLE", "ISDECIMAL", "ISCURRENCY"}:
             if arguments and not unevaluated:
                 st = _typed_with_variants(arguments[0], columns, {key[len(_NUMERIC_VARIABLE):]: held for key, held in variables.items() if key.startswith(_NUMERIC_VARIABLE)})
-                if st is None and not _taken_branch_decides(arguments[0], lambda held: _static_numeric_type(held, columns, {key[len(_NUMERIC_VARIABLE):]: typed for key, typed in variables.items() if key.startswith(_NUMERIC_VARIABLE)}) or _static_type(held, columns, variables)):
+                if st is None:
                     raise MeasureError(f"Cannot determine static type for function {function}.")
                 alternate = dax_failing_type_tests.selected_alternate(arguments[0])
                 if alternate is not None and _typed_with_variants(alternate, columns, {key[len(_NUMERIC_VARIABLE):]: held for key, held in variables.items() if key.startswith(_NUMERIC_VARIABLE)}) is None:
@@ -10858,8 +10758,6 @@ def evaluate_measures(
     with _engine_entry_lock():
         _EXT_SHAPE_CACHE.clear()
         measures = list(measures)  # inputs are read once per tie-order run
-        held_measure_names = _MEASURE_NAMES[0]
-        _MEASURE_NAMES[0] = frozenset(str(item.get("name", "")).strip().casefold() for item in measures if isinstance(item, dict))
         relationships = list(relationships)
         filter_table_ids = list(filter_table_ids)
         if measure_names is not None:
@@ -10889,8 +10787,6 @@ def evaluate_measures(
             if settled is None:
                 raise
             return settled
-        finally:
-            _MEASURE_NAMES[0] = held_measure_names
 
 
 def _nan_walk_measured(table_node: Any, body: Any) -> bool:
@@ -23160,55 +23056,6 @@ def _evaluate_measures_once(
             return None  # a Variant alternate that takes a text is a Text (measured: ISINTEGER(SELECTEDVALUE(Facts[Region],IF(MAX(Facts[Sales])>15,"abc",7))) is False)
         return (alternate,)
 
-    taken_branch_nodes: list[tuple[Any, ...]] = []  # the nodes built below stay alive: static types are remembered by id(node)
-
-    def taken_branch_answer(function: str, node: tuple[Any, ...], row_context: Any) -> bool:
-        """A branch that fails, taken or not, is often the whole query's error in Power BI: then the test stays refused."""
-        for branch in _leaf_results(node):
-            try:
-                evaluate(branch, row_context, allow_text=True, allow_boolean=True)
-            except (MeasureError, MeasureRuntimeError, _HardError, ArithmeticError) as failure:
-                raise MeasureError(f"Cannot determine static type for function {function}.") from failure
-        return taken_branch_test(function, node, row_context)
-
-    def taken_branch_test(function: str, node: tuple[Any, ...], row_context: Any) -> bool:
-        """UX19.A2 (measured): the branch that is taken decides a number-type test of IF / SWITCH / COALESCE / IFERROR. A branch that gives a text,
-        a True/False or a BLANK answers False; else the answer is the same test of that branch. The engine's own functions choose the branch."""
-
-        def ask(name: str, *arguments: tuple[Any, ...]) -> Any:
-            built = ("call", name, arguments)
-            taken_branch_nodes.append(built)
-            return evaluate(built, row_context, allow_text=True, allow_boolean=True)
-
-        def number(value: int) -> tuple[Any, ...]:
-            return ("number", Decimal(value))
-
-        if _conditional_results(node) is None:
-            probes = [ask(name, node) for name in ("ISTEXT", "ISLOGICAL", "ISBLANK")]
-            return False if True in probes else ask(function, node)
-        name, arguments = str(node[1]).upper(), node[2]
-        if name == "COALESCE":
-            for argument in arguments:
-                if not ask("ISBLANK", argument):
-                    return taken_branch_test(function, argument, row_context)
-            return False
-        if name == "IFERROR":
-            chosen, others = (arguments[1], [arguments[0]]) if ask("ISERROR", arguments[0]) else (arguments[0], [arguments[1]])
-        elif name == "SWITCH":
-            branches = _conditional_results(node)
-            if len(arguments) % 2 != 0:
-                branches.append(None)  # no default: a miss is BLANK
-            cases = [part for index, case in enumerate(arguments[1:len(arguments) - 1 + len(arguments) % 2:2]) for part in (case, number(index))]
-            picked = int(ask("SWITCH", arguments[0], *cases, number(len(branches) - 1)))
-            chosen = branches[picked]
-            others = branches[:picked] + branches[picked + 1:]
-        else:
-            first = ask("IF", arguments[0], number(1), number(2)) == 1
-            otherwise = arguments[2] if len(arguments) > 2 else None
-            chosen, others = (arguments[1], [otherwise]) if first else (otherwise, [arguments[1]])
-        probe_untaken_branches(others, row_context)
-        return False if chosen is None else taken_branch_test(function, chosen, row_context)
-
     def variant_value(node: tuple[Any, ...], held_row_context: Any) -> tuple[bool, Any] | None:
         """Task 241: the value of a condition (or of a COALESCE argument) that decides the branch a Variant takes, computed from the data as the query does."""
         held_hook = dax_failing_type_tests.CONDITION_VALUE[0]
@@ -25674,12 +25521,6 @@ def _evaluate_measures_once(
             arguments = taken_alternate_arguments(function, arguments, row_context)
             if arguments is None:
                 return False
-            if (
-                function in _NUMBER_TYPE_TESTS and len(arguments) == 1
-                and _taken_branch_decides(arguments[0], lambda held: static_type_of(held) or _static_type(held, *static_scope()))
-                and _typed_with_variants(arguments[0], *static_scope()) is None
-            ):
-                return taken_branch_answer(function, arguments[0], row_context)  # no type for the whole conditional: UX19.A2
             if function in _TYPE_TESTS and function != "ISBLANK":
                 _VARIANT_FOLD[0] += 1
                 held_hook = dax_failing_type_tests.CONDITION_VALUE[0]
@@ -25697,17 +25538,10 @@ def _evaluate_measures_once(
                         # Task 243 (review): a branch that is an iterator over a Variant column makes the conditional typed by the branch taken; the engine unifies the branch types
                         raise MeasureError("A number-type test of a conditional whose branch is an iterator over a Variant column is not modelled by the local engine.")
                     return evaluate_typed_function(function, arguments, row_context)
-                except MeasureError as refusal:
-                    if not (
-                        function in _NUMBER_TYPE_TESTS and len(arguments) == 1 and str(refusal).startswith(_TAKEN_BRANCH_REFUSALS)
-                        and _taken_branch_decides(arguments[0], lambda held: static_type_of(held) or _static_type(held, *static_scope()))
-                    ):
-                        raise
                 finally:
                     type_test_stack.pop()
                     dax_failing_type_tests.CONDITION_VALUE[0] = held_hook
                     _VARIANT_FOLD[0] -= 1
-                return taken_branch_answer(function, arguments[0], row_context)
             return evaluate_typed_function(function, arguments, row_context)
         if function in _LOOKUP_ARITY and function not in {"GENERATESERIES", "ROW"}:
             return evaluate_lookup_function(function, arguments, row_context)

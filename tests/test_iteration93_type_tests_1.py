@@ -22,6 +22,7 @@ STAYS_REFUSED = [
     "ISINTEGER(Facts)",
     "ISINTEGER(Facts[Quantity])",
     "ISDOUBLE(Facts[Sales])",
+    'ISINTEGER(IF(TRUE(),1,"a"))',
     "ISCURRENCY(UNKNOWNFN(1))",
 ]
 
@@ -40,10 +41,6 @@ class TypeTests1Test(unittest.TestCase):
             if st != "match":
                 mismatches.append((expr, expected, actual, st))
         self.assertEqual([], mismatches, f"Mismatches found: {len(mismatches)} of {len(saved['items'])}")
-
-    def test_the_taken_branch_of_a_mixed_if_is_tested(self) -> None:
-        """UX19.A2: was refused. No saved answer of this text; same rule as ISINTEGER(COALESCE(3,TRUE())) = True (dax_battery_hunt_w240)."""
-        self.assertEqual("True", dax.local('ISINTEGER(IF(TRUE(),1,"a"))'))
 
     def test_negative_cases_stay_refused(self) -> None:
         """Explicit check for refused negative cases."""
