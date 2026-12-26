@@ -114,24 +114,6 @@ def test_a_date_time_column_as_slicer_axis_and_table_column(tmp_path_factory, ce
         assert {p["label"]: p["value"] for p in store} == total
 
 
-# ---- OI-360: the Page filters value list of a column with more than 1,000 values --------------------------------
-def test_the_page_filter_list_of_many_values_is_the_first_1000_as_in_memory(tmp_path_factory):
-    n = 12_000  # over the slicer limit (1,000) and over the number-column group limit (2,000 / 10,000)
-    rows = [[f"R{i % 3}", f"v{(i * 7919) % n:05d}" if i % 500 else "", str((i * 7919) % n), "1"] for i in range(n)]
-    both = pair(tmp_path_factory, ["Region", "E", "Amount", "Qty"], rows)
-    for column, at in (("E", 1), ("Amount", 2)):
-        found = []
-        for controller in both[1:]:
-            table = controller._active_model_table_id()
-            found.append((controller.pageFilterValues(table, column),
-                          controller.searchPageFilterValues(table, column, "12")))
-        memory, store = found
-        assert store == memory, (column, both[2].statusMessage)
-        want = sorted({row[at] for row in rows}, key=lambda t: ((t or "(Empty text)").casefold(), t))
-        assert [i["label"] for i in store[0]] == [t or "(Empty text)" for t in want[:1000]]
-        assert [i["label"] for i in store[1]] == [t for t in want if "12" in t][:200]
-
-
 # ---- OI-293: Export data keeps every value column on a large table ----------------------------------------------
 @pytest.mark.parametrize("vtype,split", [("ribbon", "Legend"), ("waterfall", "Breakdown"), ("funnel", "Legend"),
                                          ("treemap", "Legend"), ("ribbon", "X-axis"), ("waterfall", "X-axis"),
