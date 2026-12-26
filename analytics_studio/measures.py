@@ -4887,6 +4887,38 @@ def _rollup_expression_ok(node: Any, in_row: bool = False, in_iterator: bool = F
     return False
 
 
+_GROUP_STATE_CALLS = frozenset({"ISFILTERED", "HASONEVALUE", "SELECTEDVALUE", "ISINSCOPE", "ISCROSSFILTERED", "HASONEFILTER", "ALLSELECTED", "ISSUBTOTAL"})
+
+
+def _subtotal_is_outer_value(node: Any, column: str, outer_filtered: set[str], measures: Iterable[str]) -> bool:
+    """UX19.A2 (measured, 840 of 840 inside these limits): on the subtotal row of a one-column ROLLUP, an added expression has the value it has in
+    the outer filter context, without the group. Outside the limits it does not always, and stays refused: it names the rolled-up column or a
+    measure (what a measure reads is not seen here), reads the filter state, clears a whole table, has two CALCULATEs or filters a column that is also filtered from outside (casefolded names)."""
+    calculates = 0
+    for held in _walk_nodes(node):
+        if not isinstance(held[0], str):
+            continue
+        if held[0] in {"var", "measure"} or (held[0] == "reference" and (
+            str(held[2]).casefold() == column.casefold() or (not held[1] and str(held[2]).casefold() in measures)
+        )):
+            return False
+        if held[0] != "call":
+            continue
+        name, arguments = str(held[1]).upper(), held[2]
+        if name in _GROUP_STATE_CALLS or name == "ALLEXCEPT":
+            return False
+        if name in {"ALL", "REMOVEFILTERS", "ALLNOBLANKROW"} and (not arguments or arguments[0][0] != "reference"):
+            return False
+        if name in {"CALCULATE", "CALCULATETABLE"}:
+            calculates += 1
+            for inner in _walk_nodes(arguments[1:]):
+                if not isinstance(inner[0], str) or not outer_filtered:
+                    continue
+                if inner[0] in {"table", "var", "measure"} or (inner[0] == "reference" and str(inner[2]).casefold() in outer_filtered):
+                    return False
+    return calculates <= 1
+
+
 def _rollup_issubtotal_columns(node: Any) -> list[str]:
     """The column names every ISSUBTOTAL call inside the expression names."""
     found: list[str] = []
@@ -13391,9 +13423,23 @@ def _evaluate_measures_once(
 
             names = [dax_typed.to_text(evaluate(arguments[i])) for i in range(split, len(arguments), 2)]
             expressions = [arguments[i] for i in range(split + 1, len(arguments), 2)]
+            outer_on_subtotal = False  # UX19.A2: the subtotal row takes the expression's value outside the group
             if has_rollup:
                 for expression in expressions:
                     if not _rollup_expression_ok(expression):
+                        source_table = contexts_by_id.get(context["id"])
+                        if (
+                            arguments[0][0] == "table" and len(group_columns) == 1 and len(expressions) == 1 and not related_groups
+                            and source_table is not None and not context.get("derived") and not row_stack and not iterator_depth
+                        ):
+                            held = evaluation_contexts_by_id.get(context["id"], context)
+                            outer_filtered = {str(c).casefold() for c in held.get("filter_column_rows", {})}
+                            outer_filtered |= {str(c).casefold() for shape in held.get("filter_shapes", ()) for c in shape["columns"]}
+                            if held.get("filter_table_rows"):
+                                outer_filtered |= {str(c).casefold() for c in held["headers"]}
+                            outer_on_subtotal = _subtotal_is_outer_value(expression, group_columns[0], outer_filtered, by_name)
+                        if outer_on_subtotal:
+                            continue
                         raise MeasureError(
                             "Subtotal rows are modelled only for aggregate expressions (SUM, COUNTROWS, MIN, MAX, AVERAGE, "
                             "DISTINCTCOUNT, SUMX over a table, ISSUBTOTAL ...); an expression that reads the group's filter state is refused."
@@ -13516,6 +13562,7 @@ def _evaluate_measures_once(
 
             group_context, _ = derived_table(list(group_columns), all_group_rows, lineage, group_types)
             out_rows = []
+            subtotal_value = evaluate(expressions[0], allow_text=True) if outer_on_subtotal and any(all_group_rolled_up) else None  # before the shadow
             saved_shadow, saved_touched = push_shadow(context, rows, "install"), eff_touched  # SUMMARIZE's input table is the shadow
             try:
                 def blank_partner_rows(group_row: dict[str, Any]) -> list[tuple[dict[str, Any], frozenset[int]]]:
@@ -13553,7 +13600,9 @@ def _evaluate_measures_once(
                             "group_frame": True,  # Task 245: the row context of SUMMARIZE's own group, not of an iterator inside the column
                         }
                         for name, expression in zip(names, expressions):
-                            if members is not None:
+                            if outer_on_subtotal and rolled_up:
+                                row[name] = subtotal_value
+                            elif members is not None:
                                 row[name] = summarize_group_value(
                                     expression, row_ctx, group_row, source_base, members,
                                     {c: g[2].key_column for c, g in related_groups.items() if g[2].key_column and c not in rolled_up},
