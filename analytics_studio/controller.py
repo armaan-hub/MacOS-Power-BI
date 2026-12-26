@@ -10170,8 +10170,20 @@ class StudioController(QObject):
                     "topValues": top_list,
                 }
 
+            # OI-216: the Data view asks again on every screen update (4 times during one load, 1.3 s each on
+            # 1,000,000 rows); the same table version has the same profile, so the store is asked once
+            key_base = self._store_key_base()
+            cache_key = (key_base, table_name, column, app_type, stored_type, arrow_type, days_are_durations)
+            cache = self.__dict__.setdefault("_store_profile_cache", {})
+            if cache_key in cache:
+                return deepcopy(cache[cache_key])
             try:
-                return session.call(_query_profile)
+                profile = session.call(_query_profile)
+                if key_base[2] is not None:  # no table versions = a change could not be seen
+                    if len(cache) >= 32:
+                        cache.clear()
+                    cache[cache_key] = deepcopy(profile)
+                return profile
             except StoreBusyError:
                 self._set_status("The large-data store is busy. Try again in a moment.")
                 return {}
