@@ -13,7 +13,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, Qt, QTimer  # noqa: E402
-from PySide6.QtGui import QKeyEvent  # noqa: E402
+from PySide6.QtGui import QGuiApplication, QKeyEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QComboBox, QWidget  # noqa: E402
 
 from analytics_studio.drive import actions, server  # noqa: E402
@@ -77,6 +77,9 @@ def test_only_a_key_that_types_a_character_opens_the_type_ahead_wait(key, text, 
 def test_a_stray_repaint_during_the_type_ahead_wait_adds_to_busy_s():
     """OI-214 (d), measured: the activity filter counts a paint as activity, so a repaint 0.3 s into the wait is in busy_s."""
     ctx = driver_ctx()
+    # OI-397: the filter hears the whole app, so a window an earlier test left repainting would never let it be idle
+    for window in QGuiApplication.topLevelWindows():
+        window.hide()
     widget = QWidget()
     widget.resize(100, 100)
     widget.show()
@@ -99,6 +102,22 @@ def test_a_stray_repaint_during_the_type_ahead_wait_adds_to_busy_s():
     finally:
         ctx.app.removeEventFilter(ctx._keep[-1])
         widget.close()
+
+
+def test_a_window_an_earlier_test_left_repainting_does_not_stop_the_reply():
+    """OI-397: the activity filter is app-wide, so one window left repainting elsewhere means the app is never idle."""
+    app()
+    left = QWidget()
+    left.resize(50, 50)
+    left.show()
+    ticking = QTimer()
+    ticking.timeout.connect(left.update)
+    ticking.start(30)
+    try:
+        test_a_stray_repaint_during_the_type_ahead_wait_adds_to_busy_s()
+    finally:
+        ticking.stop()
+        left.close()
 
 
 def test_a_marker_or_line_piece_at_no_real_point_is_not_a_mark():
