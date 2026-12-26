@@ -23,3 +23,29 @@ def test_the_hidden_synced_pick_goes_into_a_page_tooltip(tmp_path):
     want = _sales(lambda r: r[0] == "North" and r[1] == "A")  # plain Python: 10 with the pick, 17 without
     assert content["ok"] and _card(content, "tip total") == _text(want), content
 
+
+def test_a_blank_pick_of_a_text_column_keeps_its_rows(tmp_path_factory):
+    """A stacked chart of two values names empty text (Blank). Plain Python: 900 rows of Amount 1; Kind is empty on 300,
+    Region R0 holds 300, both 100."""
+    rows = [[f"R{i % 3}", ["A", "B", ""][(i // 3) % 3], "1", "1"] for i in range(900)]
+    both = pair(tmp_path_factory, ["Region", "Kind", "Amount", "Qty"], rows)
+    app = both[0]
+    for name, c in zip(("memory", "large"), both[1:]):
+        sweep.reset(c)
+        sweep.add(c, "column", [("X-axis", "Region"), ("Y-axis", "Amount")], title="r")
+        c.add_page()
+        detail = c._active_page_id
+        sweep.add(c, "column", [("X-axis", "Kind"), ("Y-axis", "Amount")], title="k")
+        c.setActivePage(0)
+        c.setActivePage(1)
+        assert c.addDrillThroughField("Region"), c.statusMessage
+        c.setActivePage(0)
+        sweep.add(c, "stackedColumn", [("X-axis", "Kind"), ("Y-axis", "Amount"), ("Y-axis", "Qty")], title="s")
+        labels = [p["label"] for p in sweep.settle(app, c, lambda x: x.visualSeries("s"))]
+        assert "(Blank)" in labels, (name, labels)
+        c.toggle_cross_filter("s", "(Blank)")
+        source = sweep.settle(app, c, lambda x: x.visualSeries("r"))
+        assert {p["label"]: p["value"] for p in source} == {"R0": 100, "R1": 100, "R2": 100}, (name, source)
+        assert c.drillThrough("r", "R0", detail), c.statusMessage
+        target = sweep.settle(app, c, lambda x: x.visualSeries("k"))
+        assert [p["value"] for p in target] == [100], (name, target, c._drill_through["carried"])

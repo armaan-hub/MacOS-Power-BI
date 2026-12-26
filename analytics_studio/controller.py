@@ -4921,6 +4921,8 @@ class StudioController(QObject):
     @staticmethod
     def _picked_cell_values(column_type: str, values: list[Any], selected: list[Any]) -> list[Any]:
         """The cell values behind picked labels: `(Blank)` of a typed column stands for its empty cells."""
+        if BLANK_MEMBER_LABEL in selected and column_type == "text":
+            return [*values, ""]  # OI-473: a chart can name empty text (Blank); a cell that says "(Blank)" still passes
         if BLANK_MEMBER_LABEL in selected and column_type in _BLANK_PICK_TYPES:
             return [*(value for value in values if value != BLANK_MEMBER_LABEL), ""]
         return values
@@ -4931,7 +4933,7 @@ class StudioController(QObject):
         """OI-423: a pick of the (Blank) bar of a typed column also stands for its empty cells (in memory)."""
         column_type = self._model_column_type(table_id, column)
         picked = self._picked_cell_values(column_type, values, selected)
-        if BLANK_MEMBER_LABEL in selected and column_type in _BLANK_PICK_TYPES:
+        if BLANK_MEMBER_LABEL in selected and (column_type == "text" or column_type in _BLANK_PICK_TYPES):
             return [*picked, _encode_report_filter_value(None)]  # OI-443: a column without one value holds Null cells
         return picked
 
