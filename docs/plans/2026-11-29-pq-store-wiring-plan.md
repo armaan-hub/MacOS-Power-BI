@@ -1894,3 +1894,7 @@ Task check: fast + sample.
 ## 13.346 UX21.A4 Power Query speed on 50,000 rows (2026-12-27, iteration 649)
 OI-430 FIXED (app): one replay and one profile per command; step limit 2,000,000 cells. Sort 13.63 -> 3.97 s. New OI-477, OI-478.
 Task check: fast + sample.
+
+## 13.347 UX21.A5 chapter close of UX21 (2026-12-27, iteration 650)
+Full gate PASSED, first run, 33 min; frozen core-N 94/94; .dmg built. OPEN 54 -> 53; rank 1-2 not blocked 12 -> 8 (target 0 missed).
+No app code change.
