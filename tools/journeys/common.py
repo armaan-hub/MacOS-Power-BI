@@ -85,6 +85,7 @@ def open_excel(d: StudioDriver, path: Path) -> None:
 def open_csv(d: StudioDriver, path: Path) -> None:
     d.click("name=ribbonCommandPrimary_data.openPicker")
     d.files(path)
+    d.wait("visible", "name=getDataSource_Text/CSV")  # on a loaded machine the source list opens late
     d.click("name=getDataSource_Text/CSV")
     d.click("name=getDataConnectButton")
     d.wait("visible", "name=navigatorTransformDataButton", timeout=60)
