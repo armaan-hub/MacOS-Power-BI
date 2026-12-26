@@ -134,4 +134,10 @@ def test_label_wider_than_its_segment_is_not_drawn(app, type_id: str) -> None:
             sums[row["Category"]] += float(row["Value1"])
         assert all(float(t.replace(",", "")) in [pytest.approx(v) for v in sums.values()] for t in labels), labels
     else:  # OI-396: the whole sum is wider than the column, so it is shortened to millions (was: no label)
+        sums: dict[str, float] = defaultdict(float)
+        for row in ROWS:
+            sums[row["Category"]] += float(row["Value1"])
         assert labels and all(t.endswith("M") for t in labels), labels
+        for text in labels:  # each is a category's sum in millions, to the decimals shown
+            half = 500_000 / 10 ** len(text[:-1].partition(".")[2])
+            assert any(abs(float(text[:-1]) * 1_000_000 - v) <= half + 1e-6 for v in sums.values()), (text, sorted(sums.values()))
