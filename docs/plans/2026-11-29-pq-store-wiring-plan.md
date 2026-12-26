@@ -1831,3 +1831,7 @@ Task check: fast + sample (13,639 tests, store sweep 104 SAME, sample DIFF 0, fi
 ## 13.339b UX20.B1 Power Query rows (2026-12-26, iteration 641)
 FIXED OI-400; OI-317 partly; OI-432 tool only; OI-403 reverted; OI-375 not coded. Opened OI-446, OI-447.
 Task check: fast + sample.
+
+## 13.339 UX20.A3 timings alone, load step (2026-12-26, iteration 642)
+FIXED OI-216, OI-217 (column profile kept per table version). OI-234 reverted, OI-328 not reproduced. Opened OI-448. OPEN 56 -> 55.
+Task check: fast + sample.
