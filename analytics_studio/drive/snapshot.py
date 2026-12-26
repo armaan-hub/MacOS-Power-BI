@@ -350,6 +350,7 @@ class _Builder:
             "plot_top": float(qml_prop(item, "lastPlotTop", -1)),
             "legend_bottom": float(qml_prop(item, "lastLegendBottom", -1)),
             "value_labels": [str(x) for x in (plain(qml_prop(item, "lastDrawnValueLabels")) or [])],
+            "label_plates": [dict(x) for x in (plain(qml_prop(item, "lastLabelPlates")) or []) if isinstance(x, dict)],
             "value_ticks": [str(x) for x in (plain(qml_prop(item, "valueTickTexts")) or [])],
             "axis_labels": [str(x) for x in (plain(qml_prop(item, "lastDrawnAxisLabels")) or [])],
             "tick_labels": [str(x) for x in (plain(qml_prop(item, "lastDrawnTickLabels")) or [])],

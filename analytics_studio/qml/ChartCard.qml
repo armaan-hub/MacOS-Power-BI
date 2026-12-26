@@ -1654,6 +1654,21 @@ Rectangle {
         ctx.fillText(root.noteLabel(text), at, y)
         return true
     }
+    // OI-351: a label on a coloured area stands on its own plate, so it reads at 4.5:1 or more on every series colour
+    property var lastLabelPlates: []  // [{text, ink, plate, x, y, w, h}] of the last paint
+    function drawPlatedLabel(ctx, text, x, y) {
+        const at = root.insideX(ctx, text, x)
+        if (!root.claimText(ctx, text, at, y, 13))
+            return
+        const ink = String(root.dataLabelColor)
+        const plate = root.contrastRatio(root.dataLabelColor, Qt.rgba(1, 1, 1, 1)) >= 4.5 ? "#ffffff" : "#1b1a19"
+        const w = ctx.measureText(text).width + 2  // claimText keeps texts 2 px apart, so plates never overlap
+        ctx.fillStyle = plate
+        ctx.fillRect(at - w / 2, y - 6, w, 12)
+        ctx.fillStyle = ink
+        ctx.fillText(root.noteLabel(text), at, y)
+        root.lastLabelPlates = root.lastLabelPlates.concat([{ text: text, ink: ink, plate: plate, x: at - w / 2, y: y - 6, w: w, h: 12 }])
+    }
     // a combo's line label goes under its point when a column label holds the place above it
     function drawPointLabel(ctx, text, x, y) {
         if (!root.drawValueLabel(ctx, text, x, Math.max(10, y - 5)) && ctx.canvas && y + 15 < ctx.canvas.height - 20)
@@ -2849,6 +2864,7 @@ Rectangle {
                 ctx.clearRect(0, 0, width, height)
                 root.paintCount += 1  // FLAKY1
                 root.lastDrawnValueLabels = []  // FMT2: before every early return below
+                root.lastLabelPlates = []
                 root.labelBoxes = []  // OI-325
                 root.lastGridLines = 0
                 root.lastMapLabels = []
@@ -4056,7 +4072,7 @@ Rectangle {
                                 const labelText = hundredPercent
                                         ? root.shareLabel(labelValue)  // SHARE1
                                         : root.labelFor(labelValue, (values[i].segments || [])[j])
-                                root.drawValueLabel(ctx, labelText, labelPoints[i].x, labelPoints[i].y)
+                                root.drawPlatedLabel(ctx, labelText, labelPoints[i].x, labelPoints[i].y)
                             }
                         }
                     }

@@ -117,3 +117,28 @@ def test_panel_mark_number_has_no_label_against_it(app, type_id: str) -> None:
     assert readouts
     drawn = [t for r in readouts for t in r.get("axis_labels") or []]
     assert not drawn, drawn
+
+
+def _luminance(colour: str) -> float:
+    channels = [int(colour.lstrip("#")[-6:][i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    r, g, b = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+@pytest.mark.parametrize("type_id", ["stackedArea", "area100"])
+def test_area_labels_read_and_do_not_overlap(app, type_id: str) -> None:
+    """OI-351: every label stands on a plate with at least 4.5:1 against its text, and no two plates overlap."""
+    session, out = app
+    _visual(session, type_id, *BASIC, ("Region", "Legend"))
+    _labels_on(session)
+    session.driver.shot(out / f"oi351_{type_id}.png")
+    readout = _readout(session)
+    plates = readout.get("label_plates") or []
+    assert plates and len(plates) == len(readout["value_labels"]), (len(plates), readout.get("value_labels"))
+    for p in plates:
+        high, low = sorted((_luminance(p["ink"]), _luminance(p["plate"])), reverse=True)
+        assert (high + 0.05) / (low + 0.05) >= 4.5, p
+    for i, a in enumerate(plates):
+        for b in plates[i + 1:]:
+            assert not (a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"]
+                        and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]), (a, b)
