@@ -1133,7 +1133,7 @@ Rectangle {
                         }
                         root.markPickedRect(ctx, values[i].label, barBaseX, y, barW, barH)
                     }
-                    if (root.showDataLabels && !segments[j].empty && !(root.panelKeys.length && barH < 10)) {
+                    if (root.showDataLabels && !segments[j].empty) {
                         const labelText = root.noteLabel(root.labelFor(v, segments[j]))
                         const labelX = barBaseX + Math.max(0, barW) + 4
                         if (labelX + root.barLabelWidth(labelText) <= width - 2) {
@@ -1611,7 +1611,7 @@ Rectangle {
     }
     // one part of a stacked or 100 % bar: inside only, never shortened (OI-396 names column and ribbon charts, not bars)
     function stackBarLabel(ctx, hundred, value, item, x, y, w, h, canvasWidth, mark) {
-        if (w < 26 || (root.panelKeys.length && h < 10))  // OI-280: in a low bar panel labels pile up
+        if (w < 26)
             return
         const cx = x + w / 2
         ctx.font = "10px sans-serif"
@@ -1890,8 +1890,8 @@ Rectangle {
     // VALUE1 fix: paintPadLeft from a right pad the paint already computed (barPadRight runs once per paint).
     function paintPadLeftWith(canvasWidth, barRight) {
         if (root.isSideLabelType())  // OI-280: a keyed panel keeps a column left of the plot for its mark numbers
-            return root.panelKeys.length && root.chartType !== "bar" ? 4 + 10 * root.keyColumns() + root.axisTitleLeftPad
-                : Math.max(root.panelKeys.length ? 4 + 10 * root.keyColumns() + root.axisTitleLeftPad : 0, root.sideBarPadLeftWith(canvasWidth, barRight))  // AXIS2: bar and stacked bars share the click test's left
+            return root.panelKeys.length && root.chartType !== "bar" ? 14 + root.axisTitleLeftPad
+                : Math.max(root.panelKeys.length ? 14 + root.axisTitleLeftPad : 0, root.sideBarPadLeftWith(canvasWidth, barRight))  // AXIS2: bar and stacked bars share the click test's left
         return (root.chartType === "bar" ? (root.showYAxis ? 38 : 8)
             : (root.isValueAxisFamily() ? (root.hasLeftValueAxis ? 38 : 8) : 38)) + root.axisTitleLeftPad
     }
@@ -1902,25 +1902,16 @@ Rectangle {
         const horizontal = ["bar", "stackedBar", "bar100"].indexOf(root.chartType) >= 0
         const found = []
         const seen = {}
-        const columns = root.keyColumns()
         for (let i = 0; plot && i < root.clickMarks.length; ++i) {
             const mark = root.clickMarks[i]
             const at = root.panelKeys.indexOf(mark.label)
             if (at < 0 || seen[at])
                 continue
             seen[at] = true
-            found.push({ number: at + 1, x: horizontal ? plot.x - 7 - 10 * (found.length % columns) : mark.x,
+            found.push({ number: at + 1, x: horizontal ? plot.x - 7 : mark.x,
                          y: horizontal ? mark.y : plot.y + plot.h + 6 })
         }
         return found
-    }
-    // OI-280: bars closer together than a number is high put their numbers in two to four columns
-    function keyColumns() {
-        if (["bar", "stackedBar", "bar100"].indexOf(root.chartType) < 0 || !root.panelKeys.length)
-            return 1
-        const pitch = Math.max(12, chart.height - root.chartPadTop() - root.paintPadBottom())
-                / Math.max(1, (root.series || []).length)
-        return Math.max(1, Math.min(4, Math.ceil(9 / pitch)))
     }
     function paintPadBottom() {
         // OI-433: a numbered area panel writes numbers, not names, under its plot; the plot keeps the room for its labels
@@ -2755,11 +2746,7 @@ Rectangle {
                 && (width / Math.max(1, panelColumns) < compactPanelWidth
                     || height / Math.max(1, Math.ceil(panelCount / panelColumns)) < compactPanelHeight)
             readonly property bool keyed: wantsKey && !keyText.truncated
-            // OI-280: above 12 categories, and in scatter panels, no numbers: a mark's category shows on hover
-            readonly property bool hoverOnly: (root.chartType === "scatter" || keyLabels.length > 12)
-                && (width / Math.max(1, panelColumns) < compactPanelWidth
-                    || height / Math.max(1, Math.ceil(panelCount / panelColumns)) < compactPanelHeight)
-            readonly property real keyHeight: keyed || hoverOnly ? keyText.implicitHeight + 2 : 0
+            readonly property real keyHeight: keyed ? keyText.implicitHeight + 2 : 0
             readonly property bool allFit: root.panelsMore === 0 && panelsFitting(height - keyHeight) === panelCount
             readonly property int shownCount: allFit ? panelCount : panelsFitting(height - keyHeight - 16)
             readonly property var shownPanels: (root.panels || []).slice(0, shownCount)
@@ -2829,12 +2816,12 @@ Rectangle {
             Text {
                 id: keyText
                 objectName: "smallMultiplesKey"
-                visible: (panelArea.keyed || panelArea.hoverOnly) && panelArea.shownCount > 0
+                visible: panelArea.keyed && panelArea.shownCount > 0
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: panelArea.noteHeight
-                text: panelArea.hoverOnly ? "Hover a mark to read its category" : panelArea.wantsKey ? panelArea.keyLabels.map(function(label, i) { return (i + 1) + " " + (label.trim() === "" ? "(Blank)" : label) }).join("   ") : ""
+                text: panelArea.wantsKey ? panelArea.keyLabels.map(function(label, i) { return (i + 1) + " " + (label.trim() === "" ? "(Blank)" : label) }).join("   ") : ""
                 wrapMode: Text.Wrap
                 maximumLineCount: 3
                 elide: Text.ElideRight
@@ -4401,9 +4388,7 @@ Rectangle {
                             if (sideText !== "")
                                 sideDrawn.push(sideText)
                         }
-                        if (root.panelKeys.length && barH < 10) {
-                            // OI-280: in a low bar panel labels pile up, so no value label
-                        } else if (root.showDataLabels && root.barLabelsFormatted(values)) {
+                        if (root.showDataLabels && root.barLabelsFormatted(values)) {
                             // FMT2 clip fix: never squeezed; a label that cannot fit before the canvas edge is not drawn
                             const barLabelText = root.labelFor(values[i].value, values[i])
                             const barLabelX = barBaseX + Math.max(0, barW) + 4
@@ -4708,28 +4693,8 @@ Rectangle {
         }
     }
 
-    function panelHover(mx, my) {  // OI-280: the data point of the panel under the pointer, for the tooltip
-        for (let i = 0; i < panelRepeater.count; ++i) {
-            const panel = (panelRepeater.itemAt(i) || {}).item
-            if (!panel)
-                continue
-            const at = panel.mapFromItem(root, mx, my)
-            if (!panel.contains(at))
-                continue
-            panel.hoverProbe = true
-            panel.hoverFound = false
-            panel.hitTest(at.x, at.y)
-            panel.hoverProbe = false
-            root.hoverFound = panel.hoverFound
-            root.hoverFoundLabel = panel.hoverFoundLabel
-            return
-        }
-    }
-
     function hitTest(mx, my) {
         if (root.hasPanels) {
-            if (root.hoverProbe && panelArea.hoverOnly)
-                root.panelHover(mx, my)
             if (root.filterOnCategory && !root.hoverProbe && !root.clickIsRight)  // a hover or a right click picks nothing
                 root.panelHit(mx, my)
             return
