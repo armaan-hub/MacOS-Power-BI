@@ -548,7 +548,9 @@ def check_invariants(family: str, recipe: dict[str, Any], base: dict[str, Any], 
     if family == "rows":
         rule = recipe.get("rule")
         if rule and rule[0] in ("promote", "demote"):
-            want_headers = [c["v"] for c in brows[0]] if rule[0] == "promote" else [f"Column{i + 1}" for i in range(len(base["headers"]))]
+            want_headers = [f"Column{i + 1}" for i in range(len(base["headers"]))]
+            if rule[0] == "promote":  # an empty header cell keeps its ColumnN name (OI-335, R059)
+                want_headers = [c["v"] if c["v"] not in (None, "") else want_headers[i] for i, c in enumerate(brows[0])]
             if after["headers"] != want_headers:
                 fails.append(f"rows: headers {after['headers'][:5]}, expected {want_headers[:5]}")
             else:
@@ -790,7 +792,10 @@ class Hunt:
         if " disabled" in head_line:
             tip = re.search(r"tip='([^']*)'", head_line)
             raise NotAvailable(f"the ribbon button '{first}' is disabled in the app: {tip.group(1) if tip else 'no tip'}")
-        reply = self.d.click(loc)
+        # OI-335: a split button's body runs another command, so a menu entry is opened from the arrow (measured: bottom
+        # centre 8x8 px on the large buttons, the right 12 px on the small ones; a menu-only button opens from there too)
+        arrow = (width // 2, height - 5) if height > 40 else (width - 6, height // 2)
+        reply = self.d.click(loc, offset=arrow) if parts[1:] else self.d.click(loc)
         self.d.wait("idle")
         opened_text = " ".join(reply.get("opened", []))
         if parts[1:] and f"'{parts[-1].rstrip('.').rstrip('…')}" in opened_text:
@@ -1708,6 +1713,9 @@ def write_report(out: Path, results: list[dict[str, Any]], n: int, extra: list[s
     (out / "report.json").write_text(json.dumps({"count": count_line(results, n), "results": slim}, indent=1, default=str), encoding="utf-8")
 
 
+SAVED_ANSWERS = Path(__file__).resolve().parents[1] / "tests" / "pq_ribbon_hunt_answers.json"
+
+
 def read_answers(paths: list[str], sources: dict[str, str] | None = None) -> dict[str, str]:
     """Power BI answers by line id: <batch>.out.json beside <batch>.index.json, or any json {id: answer}.
     `sources` (optional) gets the file name each answer came from."""
@@ -1722,6 +1730,8 @@ def read_answers(paths: list[str], sources: dict[str, str] | None = None) -> dic
         elif index_path.exists():
             for entry, answer in zip(json.loads(index_path.read_text(encoding="utf-8")), data):
                 answers[entry["id"]] = answer
+        else:  # OI-335: never silence
+            raise FileNotFoundError(f"{path.name} has no index file {index_path.name}: its answers cannot be matched to lines")
         if sources is not None:
             for rid in answers:
                 if rid not in before_ids or rid in (data if isinstance(data, dict) else {}):
@@ -1769,14 +1779,21 @@ def compare_mode(answer_files: list[str], result_dirs: list[str], out: Path, n: 
     for folder in result_dirs:
         for raw in (Path(folder) / "results.jsonl").read_text(encoding="utf-8").splitlines():
             results.append(json.loads(raw))
-    tally = {"compared": 0, "equal": 0, "differ": 0, "PBI-ERR": 0, "no answer": 0}
+    tally = {"compared": 0, "equal": 0, "differ": 0, "PBI-ERR": 0, "no answer": 0, "M changed: ask again": 0}
     for r in results:
         if r.get("file_kind") != "small" or r["status"] not in ("PASS", "FINDING", "DRIVEN-UNCHECKED") or r.get("rows_after_cells") is None:
             continue
         if r["id"] not in answers:
             tally["no answer"] += 1
             continue
-        status, reason = compare_to_pbi(r, answers[r["id"]])
+        answer = answers[r["id"]]
+        if isinstance(answer, dict):  # the saved file: the answer counts only for the very M it was asked for
+            if answer["m"] != r.get("m_self"):
+                tally["M changed: ask again"] += 1
+                r["reason"] = "; ".join(x for x in (r.get("reason"), "M changed: ask again") if x)
+                continue
+            answer = answers[r["id"]] = answer["answer"]
+        status, reason = compare_to_pbi(r, answer)
         tally["compared"] += 1
         if status == "PBI-ERR":
             tally["PBI-ERR"] += 1
@@ -1796,7 +1813,7 @@ def compare_mode(answer_files: list[str], result_dirs: list[str], out: Path, n: 
             r["app_preview"], r["pbi_answer"] = preview_text(r), answers[r["id"]][:900]
     merged = merge_runs(results)
     line = (f"Power BI answers compared {tally['compared']}, equal {tally['equal']}, differ {tally['differ']}, "
-            f"PBI-ERR {tally['PBI-ERR']}, no answer {tally['no answer']}")
+            f"PBI-ERR {tally['PBI-ERR']}, no answer {tally['no answer']}, M changed: ask again {tally['M changed: ask again']}")
     write_report(out, merged, n or len(merged), [line, ""])
     print(count_line(merged, n or len(merged)))
     print(line)
@@ -1818,13 +1835,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--family")
     ap.add_argument("--m-batch")
     ap.add_argument("--no-m", action="store_true")
-    ap.add_argument("--compare", nargs="+")
+    ap.add_argument("--compare", nargs="*", help="answer files; none given = tests/pq_ribbon_hunt_answers.json")
     ap.add_argument("--results", nargs="+")
     ns = ap.parse_args(argv)
     out = Path(ns.out)
-    if ns.compare:
+    if ns.compare is not None:
         n = read_checklist(ns.checklist)[0] if ns.checklist else None
-        return compare_mode(ns.compare, ns.results or [str(out)], out, n)
+        return compare_mode(ns.compare or [str(SAVED_ANSWERS)], ns.results or [str(out)], out, n)
     n, lines = read_checklist(ns.checklist)
     lines = shard_of(lines, ns.shard)
     if ns.only:
@@ -1861,7 +1878,6 @@ def main(argv: list[str] | None = None) -> int:
                 if dropped:
                     res["m_dropped"] = dropped[0]["reason"]
                     res["reason"] = f"{res.get('reason', '')} [{dropped[0]['reason']}]"
-                res.pop("m_self", None)
             slim = {k: v for k, v in res.items() if k not in ("before",)}
             with jsonl.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(slim, default=str) + "\n")

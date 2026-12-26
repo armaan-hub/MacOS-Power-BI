@@ -15,6 +15,7 @@ from analytics_studio.local_table_dialogs import TransformDataDialog
 from analytics_studio.power_query_m import PowerQueryMEditorDialog, m_script_matches_steps
 from analytics_studio.power_query_values import INF_CELL, NAN_CELL, NEG_INF_CELL
 from analytics_studio.transformations import apply_transformations, is_cell_error
+from tools import pq_ribbon_hunt as hunt
 from tests.test_ux18_pq import _large_table_matches_the_small_one
 
 
@@ -133,3 +134,29 @@ def test_oi382_inserted_custom_step_settings_can_save(monkeypatch, edit):
     finally:
         dialog.deleteLater()
         app.processEvents()
+
+
+# OI-335 (tool): tools/pq_ribbon_hunt.py
+def test_oi335_compare_uses_the_saved_answers_only_for_the_same_m(tmp_path, capsys):
+    saved = json.loads(hunt.SAVED_ANSWERS.read_text("utf-8"))
+    assert len(saved) >= 218
+    (rid, one), (other, two) = list(saved.items())[1:3]
+    line = {"file_kind": "small", "status": "DRIVEN-UNCHECKED", "rows_after_cells": [], "columns_after": [],
+            "invariants": [], "place": "Home", "command": "c"}
+    (tmp_path / "results.jsonl").write_text("\n".join(json.dumps(r) for r in (
+        {**line, "id": rid, "m_self": one["m"]}, {**line, "id": other, "m_self": two["m"] + " "})), "utf-8")
+    assert hunt.main(["--compare", "--results", str(tmp_path), "--out", str(tmp_path)]) == 0
+    assert "compared 1," in capsys.readouterr().out and "M changed: ask again" in (tmp_path / "report.json").read_text("utf-8")
+
+
+def test_oi335_an_answer_list_without_its_index_is_an_error(tmp_path):
+    (tmp_path / "a.out.json").write_text('["V:number:1"]', "utf-8")
+    with pytest.raises(FileNotFoundError):
+        hunt.read_answers([str(tmp_path / "a.out.json")])
+
+
+def test_oi335_an_empty_header_cell_keeps_its_column_name():
+    cell = lambda value: {"t": "str", "v": value}
+    base = {"headers": ["a", "Column2"], "rows": [[cell("x"), cell(None)], [cell("1"), cell("2")]]}
+    after = {"headers": ["x", "Column2"], "rows": [[cell("1"), cell("2")]]}
+    assert hunt.check_invariants("rows", {"rule": ("promote", 0)}, base, after) == []
