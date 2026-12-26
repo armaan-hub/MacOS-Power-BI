@@ -68,3 +68,12 @@ def test_oi036_fill_down_fills_a_blank_number_cell(tmp_path):
     assert _cells(apply_transformations(loaded, step)) == [["1", "x"], ["1", ""], ["3", "z"], ["3", "w"]]
     up = apply_transformations(loaded, [{"op": "fill_up", "columns": ["n"]}])
     assert [row["n"] for row in up.rows] == ["1", "3", "3", ""]
+
+
+# OI-392, key UX19_B2 oi392_change: {"", null, " "} to type time -> null, null, null.
+def test_oi392_time_of_a_blank_text_cell_is_null():
+    from analytics_studio.transformations import apply_transformations
+
+    cand = F.ImportCandidate("csv", ["a"], [{"a": ""}, {"a": None}, {"a": " "}, {"a": "01:30:00"}], {}, [])
+    out = apply_transformations(cand, [{"op": "convert_type", "column": "a", "type": "time"}])
+    assert [None if row["a"] is None else str(row["a"]) for row in out.rows] == [None, None, None, "01:30:00"]

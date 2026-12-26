@@ -4668,7 +4668,10 @@ def _convert_column(rows: list[dict[str, Any]], column: str, target_type: str) -
             raise UnsupportedTextConversion(
                 f"Column {column} holds NaN or Infinity. Changing it to another "
                 "type is not measured yet, so this step is not applied.")
-        if isinstance(value, str) and _convert_null_cell(value, target_type):
+        if isinstance(value, str) and (
+            _convert_null_cell(value, target_type)
+            or (target_type == "time" and not value.strip(" "))  # OI-392: oi392_change, a blank text cell is null
+        ):
             converted_values.append(None)
             continue
         try:
