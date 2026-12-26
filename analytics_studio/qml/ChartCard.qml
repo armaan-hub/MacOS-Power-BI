@@ -1018,15 +1018,42 @@ Rectangle {
         return root.chartType === "funnel" && (root.series || []).length > 0
                 && Boolean((root.series[0] || {}).segments)
     }
-    // OI-449: the index of the band a split tier draws under its centre, where the tier's name stands
-    function middleBand(pieces, total) {
+    // OI-449: a tier's name and total cross the bands of a split tier, so each part takes the ink of the band under it:
+    // the text is drawn once per band, clipped to that band's slanted edges. One band (or none) draws it once, unclipped.
+    function fillTierText(ctx, text, x, y, tier, pieces, total, alpha) {
+        const bands = []
         let cumulative = 0
         for (let j = 0; j < pieces.length; ++j) {
+            const from = cumulative
             cumulative += Math.max(0, Number(pieces[j].value) || 0)
-            if (cumulative * 2 >= total)
-                return j
+            if (total > 0 && cumulative > from)
+                bands.push({ colour: root.pieColor(j), from: from / total, to: cumulative / total })
         }
-        return 0
+        if (bands.length < 2) {
+            ctx.fillStyle = root.inkOn(bands.length ? bands[0].colour : root.pieColor(0), alpha)
+            ctx.fillText(text, x, y)
+            return
+        }
+        const over = 8  // the edges run on above and below a tier lower than its text
+        const slope = (tier.bottomWidth - tier.topWidth) / tier.height
+        const upper = tier.topWidth - slope * over
+        const lower = tier.bottomWidth + slope * over
+        const edge = function(width, share) { return tier.centre + width * (share - 0.5) }
+        for (let k = 0; k < bands.length; ++k) {
+            const first = k === 0
+            const last = k === bands.length - 1
+            ctx.save()
+            ctx.beginPath()
+            ctx.moveTo(first ? 0 : edge(upper, bands[k].from), tier.top - over)
+            ctx.lineTo(last ? tier.centre * 2 + tier.topWidth : edge(upper, bands[k].to), tier.top - over)
+            ctx.lineTo(last ? tier.centre * 2 + tier.topWidth : edge(lower, bands[k].to), tier.top + tier.height + over)
+            ctx.lineTo(first ? 0 : edge(lower, bands[k].from), tier.top + tier.height + over)
+            ctx.closePath()
+            ctx.clip()
+            ctx.fillStyle = root.inkOn(bands[k].colour, alpha)
+            ctx.fillText(text, x, y)
+            ctx.restore()
+        }
     }
     function drawFunnelBands(ctx, pieces, total, padLeft, plotW, topWidth, bottomWidth, top, segmentHeight) {
         const leftTop = padLeft + (plotW - topWidth) / 2
@@ -3775,15 +3802,23 @@ Rectangle {
                         if (dense && i % Math.max(1, Math.ceil(12 / step)) !== 0)
                             continue
 
-                        // OI-449: the ink of the tier's colour, or of the band under the centre of a split tier
-                        const band = root.isSegmentedFunnel() ? root.middleBand(values[i].segments || [], value) : i
-                        ctx.fillStyle = root.inkOn(root.pieColor(band), hasHighlights && !highlighted ? 0.3 : 1)
+                        // OI-449: the ink of the tier's colour; a split tier inks each part of the text by its band
+                        const inkAlpha = hasHighlights && !highlighted ? 0.3 : 1
+                        if (!root.isSegmentedFunnel())
+                            ctx.fillStyle = root.inkOn(root.pieColor(i), inkAlpha)
                         ctx.font = "10px sans-serif"
                         ctx.textAlign = "center"
                         ctx.textBaseline = "middle"
                         const measureSegment = function(text) { return ctx.measureText(text).width }
                         const midWidth = (topWidth + bottomWidth) / 2
                         const centreX = padLeft + plotW / 2
+                        const putText = function(text, y) {
+                            if (root.isSegmentedFunnel())
+                                root.fillTierText(ctx, text, centreX, y, { centre: centreX, top: top, height: segmentHeight,
+                                    topWidth: topWidth, bottomWidth: bottomWidth }, values[i].segments || [], value, inkAlpha)
+                            else
+                                ctx.fillText(text, centreX, y)
+                        }
                         // UX3.4: a tall split tier keeps its name in the upper part and the band numbers in the lower part
                         const labelY = root.isSegmentedFunnel() && root.showDataLabels && segmentHeight >= 28
                                 ? top + segmentHeight * 0.3 : top + segmentHeight / 2
@@ -3802,13 +3837,13 @@ Rectangle {
                             } else {
                                 line = root.fitText(root.categoryText(values[i].label), midWidth, measureSegment)
                             }
-                            ctx.fillText(line, centreX, labelY)
+                            putText(line, labelY)
                             root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([line])
                         } else {
                             const tail = root.showDataLabels ? "  " + root.noteLabel(numberText) : ""
                             const name = root.fitText(root.categoryText(values[i].label),
                                 Math.max(0, midWidth - measureSegment(tail)), measureSegment)
-                            ctx.fillText(name + tail, centreX, labelY)
+                            putText(name + tail, labelY)
                             root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([name + tail])
                         }
                     }

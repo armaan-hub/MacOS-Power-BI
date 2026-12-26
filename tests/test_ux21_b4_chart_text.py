@@ -185,3 +185,48 @@ def test_blank_trend_point_of_a_kpi_is_named(app) -> None:
     _shot(app, "oi437_kpi")
     labels = _readout(session).get("axis_labels") or []
     assert "(Blank)" in labels and "" not in labels, labels
+
+
+def _glyphs_on_bands(path: Path, box) -> list[tuple[int, int, str, str]]:
+    """(x, y, pixel, band) of every text pixel drawn on a coloured mark, read from the picture alone: in one column the
+    pixel has the same saturated colour above and below it (within 14 px) and is not part of a flat run."""
+    from PySide6.QtGui import QColor, QImage
+    image = QImage(str(path)).copy(*(int(v) for v in box))  # the card only
+    w, h = image.width(), image.height()
+    rgb = [[image.pixel(x, y) for y in range(h)] for x in range(w)]
+    flat = set()
+    for y in range(h):
+        start = 0
+        for x in range(1, w + 1):
+            if x == w or rgb[x][y] != rgb[start][y]:
+                if x - start > 12:
+                    flat.update((i, y) for i in range(start, x))
+                start = x
+    found = []
+    for x in range(w):
+        solid = [y for y in range(h) if (x, y) in flat and QColor(rgb[x][y]).hsvSaturationF() > 0.3]
+        for a, b in zip(solid, solid[1:]):
+            if 1 < b - a <= 14 and rgb[x][a] == rgb[x][b]:
+                under = QColor(rgb[x][a]).name()
+                found += [(x, y, QColor(rgb[x][y]).name(), under) for y in range(a + 1, b)
+                          if _ratio(QColor(rgb[x][y]).name(), under) > 1.6]
+    return found
+
+
+@pytest.mark.parametrize("name,wells", [
+    ("two", [("Category", "X_axis"), ("Value1", "Y_axis"), ("Flag", "Legend")]),
+    ("six", [("One", "X_axis"), ("Value1", "Y_axis"), ("Code", "Legend")]),
+])
+def test_split_funnel_text_reads_on_the_band_under_it(app, name: str, wells) -> None:
+    session, out, palette = app
+    _visual(session, "funnel", *wells)
+    _data_labels(session)
+    _shot(app, f"r2_{name}")
+    box = next(n["geometry"] for n in hunt.walk_tree(session.driver.snapshot(json=True)["tree"])
+               if str(n.get("objectName") or "").startswith("chartCard_") and n.get("chart_readout"))
+    glyphs = _glyphs_on_bands(out / f"b4_r2_{name}_{palette}.png", box)
+    assert len(glyphs) > 100, len(glyphs)
+    # text lighter than the band under it is white ink, darker is the near-black ink
+    low = [(x, y, pixel, under) for x, y, pixel, under in glyphs
+           if _ratio("#ffffff" if _ratio(pixel, "#000000") > _ratio(under, "#000000") else "#1b1a19", under) < 4.5]
+    assert not low, (len(low), len(glyphs), sorted({(u, p) for _, _, p, u in low})[:6], low[:6])
