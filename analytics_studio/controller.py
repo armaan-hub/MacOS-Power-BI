@@ -2871,6 +2871,7 @@ class StudioController(QObject):
         self._measure_errors: dict[str, str] = {}
         self._visual_kpis: dict[str, str] = {}
         self._cross_filters: dict[str, list[str]] = {}
+        self._date_pick_busy: set[str] = set()  # visuals whose drawn years are being read (OI-451)
         # XFILTER1: visual title -> (visual type, click column) when the click selection was made
         self._cross_filter_sources: dict[str, Any] = {}
         self._drill_through: dict[str, Any] | None = None  # UX7.7: the running drill-through (never saved); see drill_through.py
@@ -31512,12 +31513,7 @@ class StudioController(QObject):
             return None  # a plain field axis that was never drilled: the label is the value
         if not drill.has_drill_state(source_visual) and levels[0]["part"] is not None:
             # UX12.4: an undrilled date axis draws years or "Jan" months: a click is matched against those very labels
-            axis = _date_axis_groups(table.get("rows", []), levels[0]["column"])
-            if axis is None or not axis[1]:
-                return None  # OI-451, OI-443: the axis keeps its own cells (a blank one, or no day at all): the label is the value
-            wanted = {cell_key(None if str(value) == BLANK_MEMBER_LABEL else str(value)) for value in selected_values}
-            found_days = {"" if raw is None else str(raw) for key in wanted for raw in axis[1].get(key, ())}
-            return levels[0]["column"], sorted(found_days)
+            return self._date_label_pick(source_visual, table.get("rows", []), levels[0]["column"], selected_values)
         state = drill.state_of(source_visual, levels, years)
         grouped = drill.group_rows(table.get("rows", []), levels, state, _iso_day, _report_cell_text, cell_key)
         if grouped is None:
@@ -31532,6 +31528,48 @@ class StudioController(QObject):
                 if text not in values:
                     values.append(text)
         return column, values
+
+    def _date_label_pick(
+        self, visual: dict[str, Any], rows: list[dict[str, Any]], column: str, selected_values: list[Any],
+    ) -> tuple[str, list[str]] | None:
+        """OI-451: (column, days) of picked year or month labels; None when every picked label is a cell's own value.
+
+        The axis groups only the rows the visual's filters leave, so the label is read on its own and not against a grouping
+        of all rows (which may hold a blank or a second year the chart never drew). A saved old label still filters.
+        """
+        cells: dict[Any, str] = {}
+        for row in rows:
+            raw = row.get(column)
+            text = "" if raw is None else str(raw)
+            cells[cell_key(text or None)] = text
+        months = {cell_key(name): number for number, name in enumerate(_MONTH_ABBREVIATIONS, 1)}
+        wanted = {cell_key(None if str(value) == BLANK_MEMBER_LABEL else str(value)) for value in selected_values}
+        labels = {
+            str(value) for value in selected_values
+            if str(value) != BLANK_MEMBER_LABEL and cell_key(str(value)) not in cells
+            and (cell_key(str(value)) in months or re.fullmatch(r"[0-9]{4}", str(value)))
+        }
+        if not labels:
+            return None  # the label is the value (OI-443: also a blank pick)
+        days = {text: day for text in cells.values() if text and (day := _iso_day(text)) is not None}
+        years: set[int] = set()
+        title = str(visual.get("title"))
+        if title not in self._date_pick_busy:  # two picked date axes read each other's filters
+            self._date_pick_busy.add(title)
+            try:
+                drawn = self._drill_levels(visual)  # the years left by the visual's filters
+                years = (drawn[1] if drawn else None) or set()
+            finally:
+                self._date_pick_busy.discard(title)
+        picked = {text for key, text in cells.items() if key in wanted}
+        for label in labels:
+            month = months.get(cell_key(label))
+            picked.update(
+                text for text, day in days.items()
+                if (day.year == int(label) if month is None else
+                    day.month == month and (len(years) != 1 or day.year in years))
+            )
+        return column, sorted(picked)
 
     def _cross_filter_source_of(self, visual_title: str) -> tuple[str, tuple[str, str] | None] | None:
         """XFILTER1: (visual type, (table id, column) its click filters by, or None); None when the visual is gone."""

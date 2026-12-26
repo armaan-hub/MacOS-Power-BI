@@ -42,4 +42,4 @@ def test_a_slicer_on_an_empty_column(tmp_path):
         items = pump(app, controller, lambda c: c.slicerItems("v", ""))
         kind = controller._model_column_type(controller._active_model_table_id(), "Empty")
         found.append(([i["label"] for i in items], kind, controller.statusMessage))
-    assert len(found[0][0]) == 1 and found[1][0] == found[0][0], found
+    assert found[0][0] == [""] and found[1][0] == [""], found  # the getter spells the blank entry ""
