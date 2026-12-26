@@ -38,6 +38,16 @@ def split(app: float, query: float, build: float) -> dict[str, float]:
             "rest": round(max(0.0, app - query - build), 3)}
 
 
+LOAD_STEPS = ("read_and_write", "type_detection", "statistics", "other", "add_to_project")
+
+
+def load_steps(total: float, told: dict[str, float]) -> dict[str, float]:
+    """OI-216: the seconds of each step of one load. What the app did not tell (the preview, the dialog, the first screen) is
+    the remainder of the whole load, so no step is left out of the total."""
+    steps = {name: round(told[name], 3) for name in LOAD_STEPS if name in told}
+    return {**steps, "first_screen_and_rest": round(total - sum(steps.values()), 3), "total": round(total, 3)}
+
+
 def app_time(busy: float, polled: float | None) -> float:
     """The app time of a step: never below the wait of a load the step polled (its busy_s sum misses that wait)."""
     return max(busy, polled or 0.0)
@@ -55,6 +65,9 @@ def summarise(runs: list[dict[str, dict]]) -> dict[str, dict]:
                 entry[name] = {k: round(pick([r[k] for r in good]), 3) for k in TIMES + COUNTS}
             keys = {k for r in good for k in r.get("getters", {})}
             entry["getters"] = {k: statistics.median([r.get("getters", {}).get(k, 0) for r in good]) for k in sorted(keys)}
+            told = [r["load_steps"] for r in good if r.get("load_steps")]
+            if told:
+                entry["load_steps"] = {k: round(statistics.median([t[k] for t in told if k in t]), 3) for k in told[0]}
         out[step] = entry
     return out
 
@@ -86,6 +99,10 @@ def render(results: dict[str, dict]) -> str:
             getters = ", ".join(f"{k} {v:g}" for k, v in e["getters"].items())
             note = f" (errors: {'; '.join(e['errors'])})" if e["errors"] else ""
             text.append("| " + " | ".join([step, str(e["runs"]) + note, *times, *counts, getters]) + " |")
+        for step, e in steps.items():
+            if e.get("load_steps"):
+                told = ", ".join(f"{k} {v:.2f}" for k, v in e["load_steps"].items())
+                text += ["", f"{step} seconds by step (median): {told}"]
         text.append("")
     return "\n".join(text)
 
@@ -157,7 +174,13 @@ def scenario(d, size: str, data: Path, shots: Path, rows_out: dict) -> None:
     if star:  # a second, unrelated table would refuse every visual, so only the star has one
         u.write_customers(data / "customers.csv")
         load(d, data / "customers.csv")
+    steps_file = Path(os.environ["STUDIO_LOAD_STEPS"])
+    steps_file.unlink(missing_ok=True)
     record.measure("load", loading, lambda: Ctx.state.get("seconds", {}).get("load"))
+    if steps_file.is_file():  # the last load is the large file
+        told = json.loads(steps_file.read_text(encoding="utf-8").splitlines()[-1])
+        rows_out["load"]["load_steps"] = load_steps(rows_out["load"]["app"], told)
+        print(f"  load by step {rows_out['load']['load_steps']}", flush=True)
     if star:
         relate(d, ("sales", "CustomerID"), ("customers", "CustomerID"))
     goto(d, "Report")
@@ -236,6 +259,7 @@ def one_run(size: str, out: Path) -> dict[str, dict]:
     data = Path(tempfile.mkdtemp(prefix=f"timing_{size}_"))
     driver = StudioDriver(out=out / "driver" / size, session=out / "driver" / size / "session.json")
     rows: dict[str, dict] = {}
+    os.environ["STUDIO_LOAD_STEPS"] = str(out / f"load_steps_{size}.jsonl")  # the app process inherits it
     try:
         driver.start()
         scenario(driver, size, data, out, rows)

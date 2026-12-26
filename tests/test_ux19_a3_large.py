@@ -155,3 +155,19 @@ def test_export_of_a_large_table_keeps_the_second_value_column(tmp_path, tmp_pat
     for row in rows:
         want[row[0]] = want.get(row[0], 0) + int(row[3])
     assert {line.split(",")[0]: int(line.split(",")[-1]) for line in out[1][1:]} == want
+
+
+# ---- OI-216: the load says where its seconds go (tools/large_timing.py prints them) --------------------------------
+def test_a_large_load_writes_the_seconds_of_every_step(tmp_path, tmp_path_factory, monkeypatch):
+    import json
+
+    import large_timing
+
+    told_in = tmp_path / "steps.jsonl"
+    monkeypatch.setenv("STUDIO_LOAD_STEPS", str(told_in))
+    pair(tmp_path_factory, ["Region", "E", "Amount", "Qty"], [[f"R{i % 3}", str(i), str(i % 7), "1"] for i in range(900)])
+    told = json.loads(told_in.read_text(encoding="utf-8").splitlines()[-1])
+    assert set(told) == set(large_timing.LOAD_STEPS) and all(seconds >= 0 for seconds in told.values())
+    steps = large_timing.load_steps(9.0, told)
+    assert steps["total"] == 9.0
+    assert sum(v for k, v in steps.items() if k != "total") == pytest.approx(9.0, abs=0.01)
