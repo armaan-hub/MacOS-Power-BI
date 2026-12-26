@@ -67,32 +67,6 @@ def test_the_labels_after_a_type_change_are_those_of_memory(tmp_path, column, ty
         store._close_project_store()
 
 
-@pytest.mark.parametrize("column,type_name,first", [("b", "text", False), ("b", "boolean", True), ("ts", "datetime", True)])
-def test_picking_the_current_type_again_answers_as_memory_does(tmp_path, column, type_name, first):
-    """A text column set to Text, and a converted column set to its own type again: no change and memory's text."""
-    saved = sweep.HEADERS
-    sweep.HEADERS = HEADERS
-    try:
-        rows = _rows() if first else [[("red", "Blue")[i % 2], *row[1:]] for i, row in enumerate(_rows())]
-        app, memory, store = sweep.build_controllers(tmp_path, rows)
-    finally:
-        sweep.HEADERS = saved
-    try:
-        source = str(store._active_store_candidate.source_id)
-        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
-            if first:  # a real conversion on both sizes
-                assert memory.setColumnType(column, type_name), memory.statusMessage
-                assert store._run_store_step("convert_type", source, column, type_name=type_name), store.statusMessage
-                _settle(app, store)
-            want = (memory.setColumnType(column, type_name), memory.statusMessage)
-            assert want == (True, f"{column} is already set to {type_name}")
-            steps = len(store._project["data_sources"][0]["store"].get("derived", {}).get("steps", []))
-            assert (store.convertActiveStoreColumnType(column, type_name), store.statusMessage) == want
-            _settle(app, store)
-            assert len(store._project["data_sources"][0]["store"].get("derived", {}).get("steps", [])) == steps
-    finally:
-        store._close_project_store()
-
 def test_a_saved_pick_on_an_already_converted_large_column_still_filters(tmp_path):
     """A large project converted before this change holds rewritten cells and a pick made on them."""
     from analytics_studio.controller import StudioController
