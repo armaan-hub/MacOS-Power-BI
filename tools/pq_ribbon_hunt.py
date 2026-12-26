@@ -198,6 +198,8 @@ def m_literal(cell: dict[str, Any]) -> str:
     text = '"' + value.replace('"', '""').replace("\r", "#(cr)").replace("\n", "#(lf)").replace("\t", "#(tab)") + '"'
     if kind == "PowerQueryCellError":  # OI-432: an error cell IS an error, the text of its message would be counted as a value
         return "error " + text.replace('"Error: ', '"', 1)
+    if value.startswith("Error: "):  # a real text cell: the same M value, not spelled like an error written as text
+        return text.replace("Error: ", "Error:#(0020)", 1)
     return text
 
 

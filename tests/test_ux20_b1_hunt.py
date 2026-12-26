@@ -11,7 +11,7 @@ SAVED = json.loads(Path(__file__).with_name("pq_ribbon_hunt_answers.json").read_
 
 def test_oi432_an_error_cell_is_written_as_an_m_error():
     assert hunt.m_literal(ERROR_CELL) == 'error "Cannot convert value \'five\' to whole_number."'
-    assert hunt.m_literal({"t": "str", "v": "Error: typed text"}) == '"Error: typed text"'
+    assert hunt.m_literal({"t": "str", "v": "Error: typed text"}) == '"Error:#(0020)typed text"'
     assert hunt.m_table(["a"], [[ERROR_CELL]]) == '#table({"a"}, {{error "Cannot convert value \'five\' to whole_number."}})'
 
 
@@ -38,3 +38,17 @@ def test_oi432_a_question_with_an_error_row_stays_answerable():
     assert not hunt.same_cell({"t": "int", "v": "2"}, ("text", hunt.ERROR_MARK))
     clean, _ = hunt.m_expression({"headers": ["a"], "rows": base["rows"][1:]}, None, "Prev", "Prev")
     assert "Shown" not in clean
+
+
+def test_oi432_a_real_text_cell_that_starts_error_is_not_read_as_an_error(tmp_path):
+    cell = {"t": "str", "v": "Error: typed text"}
+    question, _ = hunt.m_expression({"headers": ["a"], "rows": [[cell]]}, None, "Prev", "Prev")
+    assert 'error "' not in question and "Shown" not in question
+    result = {"id": "R1", "file_kind": "small", "status": "DRIVEN-UNCHECKED", "reason": "driven", "columns_after": ["a"],
+              "rows_after_cells": [[cell]], "m_self": question, "command": "R1", "family": "f", "place": "Home", "warnings": [], "invariants": []}
+    (tmp_path / "results.jsonl").write_text(json.dumps(result) + "\n", encoding="utf-8")
+    answers = tmp_path / "answers.json"
+    answers.write_text(json.dumps({"R1": {"m": question, "answer": SAVED["R209"]["answer"]}}), encoding="utf-8")
+    hunt.compare_mode([str(answers)], [str(tmp_path)], tmp_path / "out", 1)
+    assert "question held an error as text 1" not in (tmp_path / "out" / "report.json").read_text(encoding="utf-8")
+    assert not hunt.ERROR_AS_TEXT_IN_M.search(question)
