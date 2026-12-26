@@ -1843,3 +1843,7 @@ Task check: fast. Chart sweep slice PASS 748, GAP 5, CRASH 0.
 ## 13.340 UX20.A4 large tables answer as small ones do (2026-12-26, iteration 644)
 FIXED OI-360, OI-424, OI-423, OI-418 (test tool); OI-422 reverted, stays OPEN; opened OI-451, OI-452, OI-454; NEEDS OI-453. OPEN 54 -> 53.
 Task check: fast + sample. Store sweep SAME 104, DIFFERS 0, CRASH 0.
+
+## 13.341b UX20.B3 import count, messages, pane names, hunt tools (2026-12-26, iteration 645b)
+
+OI-428, OI-431, OI-324 fixed in the app and OI-335 in the hunt tool; OI-434 partly (stays open). Opened OI-451 to OI-455; task check fast + sample.
