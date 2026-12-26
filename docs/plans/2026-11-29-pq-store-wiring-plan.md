@@ -1819,3 +1819,7 @@ Task check: fast (222 passed). All sweeps run, timings not alone, OPEN 43 -> 48 
 
 ## 13.335 UX19.A5 chapter close of UX18 and UX19 (2026-12-26, iteration 638)
 Full gate PASSED (one run, 92 min); source 290 steps and frozen core-N 94/94 pass; .dmg built. OPEN 53: targets 15 (UX18) and 10 (UX19) both missed; Team-Planner is called back.
+
+## 13.337 UX20.A1 sort of the UX19.A4 sweep findings (2026-12-26, iteration 639)
+94 findings: KNOWN ROW 20, NEW 3 in 2 causes (OI-440, OI-441), NOT A DEFECT 47, NEEDS 24 (OI-442). No code.
+OPEN 53 -> 55; list in briefs/UX20_A1_sorted.md; task check none, answer pack test 11 passed.
