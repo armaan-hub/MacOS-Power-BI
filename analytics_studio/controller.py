@@ -12136,7 +12136,7 @@ class StudioController(QObject):
             if binding is None:
                 continue
             carried.append(drill_through.value_filter(binding[0], binding[1], [str(value) for value in selected]))
-        return carried
+        return [*carried, *self._synced_slicer_filters()]  # OI-138: and the picks of synced slicers hidden on that page
 
     @Slot(str, str, str, result=bool)
     def drillThrough(self, visual_title: str, label: str, page_id: str) -> bool:  # noqa: N802
