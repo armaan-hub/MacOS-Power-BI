@@ -22,6 +22,7 @@ Not seen: QTimer.singleShot, QObject.startTimer, and C++ / QML timers that have 
 from __future__ import annotations
 
 import gc
+import io
 import json
 import os
 import subprocess
@@ -32,6 +33,12 @@ from pathlib import Path
 
 import pytest
 
+# The hooks run while a test (or a module fixture) may have patched these: bound at import (UX19.A1).
+_environ, _getcwd, _chdir, _getpid = os.environ, os.getcwd, os.chdir, os.getpid
+_os_open, _os_write, _os_close, _open = os.open, os.write, os.close, io.open
+_check_output, _threads = subprocess.check_output, threading.enumerate
+_TEMP = tempfile.gettempdir()
+
 _SHARED = "shared store: the writer may be another process"
 # set by pytest or Qt's font setup for the whole session, not by one test
 _IGNORED_ENV = {"PYTEST_CURRENT_TEST", "FONTCONFIG_FILE", "FONTCONFIG_PATH"}
@@ -39,7 +46,7 @@ _EVENT_ROUNDS = 3
 
 
 def _mode() -> str:
-    value = os.environ.get("LEAK_CHECK", "") or "strict"
+    value = _environ.get("LEAK_CHECK", "") or "strict"
     if value not in ("off", "record", "strict"):
         raise pytest.UsageError(f"LEAK_CHECK must be off, record or strict, not {value!r}")
     return value
@@ -60,6 +67,9 @@ def known_leaks(path: Path = KNOWN) -> dict[tuple[str, str], str]:
     return known
 
 
+_KNOWN_LEAKS = known_leaks()
+
+
 def _apps():
     """(QGuiApplication or None, QApplication or None).  A plain QCoreApplication has no widgets: asking it crashes."""
     from PySide6.QtCore import QCoreApplication
@@ -74,14 +84,14 @@ def _apps():
 
 def _cwd() -> str | None:
     try:
-        return os.getcwd()
+        return _getcwd()
     except FileNotFoundError:
         return None
 
 
 def _values() -> dict:
     """{(kind, name): value} of what is compared after every test."""
-    values = {("environ", key): value for key, value in os.environ.items() if key not in _IGNORED_ENV}
+    values = {("environ", key): value for key, value in _environ.items() if key not in _IGNORED_ENV}
     values["cwd", "working folder"] = _cwd()
     gui, _ = _apps()
     if gui is not None:
@@ -93,11 +103,11 @@ def _restore(key: tuple[str, str], value) -> None:
     kind, name = key
     if kind == "environ":
         if value is None:
-            os.environ.pop(name, None)
+            _environ.pop(name, None)
         else:
-            os.environ[name] = value
+            _environ[name] = value
     elif kind == "cwd" and value is not None:
-        os.chdir(value)
+        _chdir(value)
     elif kind == "font" and value is not None:
         from PySide6.QtGui import QFont
 
@@ -168,7 +178,7 @@ def _things(timers: bool = True) -> dict:
             if window.isVisible() and class_name != "QWidgetWindow":  # that one is the back of a widget listed above
                 name = _named(class_name, window.objectName(), window.title())
                 found["window", getCppPointer(window)[0]] = ("window", name, _class_of(window), window)
-    for thread in threading.enumerate():
+    for thread in _threads():
         if thread.is_alive() and not isinstance(thread, (threading._DummyThread, threading._MainThread)):
             found["thread", id(thread)] = ("thread", _named(type(thread).__name__, thread.name), _class_of(thread), thread)
     app = QCoreApplication.instance()
@@ -280,8 +290,11 @@ def memory_counts() -> dict:
 
     controller = getattr(sys.modules.get("analytics_studio.controller"), "StudioController", None)
     store = getattr(sys.modules.get("analytics_studio.store.session"), "ProjectStore", None)
-    counts = {"rss_mb": int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(os.getpid())])) // 1024,
-              "controllers": 0, "open_stores": 0, "qthreads": 0, "widgets": 0}
+    try:
+        rss = int(_check_output(["ps", "-o", "rss=", "-p", str(_getpid())])) // 1024
+    except Exception:  # record mode only: subprocess itself uses names a module fixture may have patched
+        rss = -1
+    counts = {"rss_mb": rss, "controllers": 0, "open_stores": 0, "qthreads": 0, "widgets": 0}
     for thing in gc.get_objects():
         kind = type(thing)
         if controller is not None and issubclass(kind, controller):
@@ -300,13 +313,13 @@ def memory_counts() -> dict:
 
 
 def _record_memory(item) -> None:
-    report = os.environ.get("LEAK_MEMORY")
+    report = _environ.get("LEAK_MEMORY")
     if not report or _mode() != "record":
         return
     gc.collect()
-    line = json.dumps({"file": item.nodeid.split("::")[0], "worker": os.environ.get("PYTEST_XDIST_WORKER", "main"),
+    line = json.dumps({"file": item.nodeid.split("::")[0], "worker": _environ.get("PYTEST_XDIST_WORKER", "main"),
                        **memory_counts()})
-    with open(report, "a", encoding="utf-8") as out:
+    with _open(report, "a", encoding="utf-8") as out:
         out.write(line + "\n")
 
 
@@ -423,20 +436,20 @@ _watch = _Watch()
 
 
 def _report(item, leaks: list) -> list[str]:
-    worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
+    worker = _environ.get("PYTEST_XDIST_WORKER", "main")
     lines = []
     for kind, name, made_by, test in leaks:
         lines.append(json.dumps({"test": test, "left_at": item.nodeid, "file": test.split("::")[0], "worker": worker,
                                  "kind": kind, "name": name, "made_by": made_by}))
     if lines and _mode() == "record":
-        path = os.environ.get("LEAK_REPORT") or os.path.join(tempfile.gettempdir(), "leak_report.jsonl")
+        path = _environ.get("LEAK_REPORT") or f"{_TEMP}/leak_report.jsonl"
         # one O_APPEND write, so that the lines of several workers do not mix
-        handle = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+        handle = _os_open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
         try:
-            os.write(handle, ("\n".join(lines) + "\n").encode("utf-8"))
+            _os_write(handle, ("\n".join(lines) + "\n").encode("utf-8"))
         finally:
-            os.close(handle)
-    known = known_leaks()
+            _os_close(handle)
+    known = _KNOWN_LEAKS
     return [f"{kind} left behind: {name} (first seen in {test})" for kind, name, made_by, test in leaks
             if made_by != _SHARED and (test.split("::")[0], kind) not in known]
 

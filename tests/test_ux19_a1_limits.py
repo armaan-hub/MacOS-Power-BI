@@ -48,8 +48,8 @@ HOOKS = ("from tests.conftest import (pytest_exception_interact, pytest_runtest_
          "pytest_runtest_protocol)\n")
 
 
-def child(tmp_path: Path, body: str, *args: str, **env: str) -> subprocess.CompletedProcess:
-    (tmp_path / "conftest.py").write_text(HOOKS, "utf-8")
+def child(tmp_path: Path, body: str, *args: str, hooks: str = HOOKS, **env: str) -> subprocess.CompletedProcess:
+    (tmp_path / "conftest.py").write_text(hooks, "utf-8")
     (tmp_path / "test_planted.py").write_text(body, "utf-8")
     environment = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": str(ROOT),
                    "ANALYTICS_STUDIO_HANG_DIR": str(tmp_path / "hangs"), **env}
@@ -68,6 +68,70 @@ def test_a_hung_test_fails_and_the_tests_after_it_still_run(tmp_path):
     kept = "".join(path.read_text("utf-8") for path in (tmp_path / "hangs").glob("hang_*.txt"))
     assert "test_planted.py::test_b_loop | limit 5 s" in kept and 'line' in kept, kept
     assert len(list((tmp_path / "hangs").glob("hang_*.txt"))) == 3  # a test that came back leaves no file
+
+
+# a test (or a module fixture) patches what a hook could use: the hooks bound theirs at import
+PATCHED = '''
+import builtins, io, os, time
+from pathlib import Path
+
+import pytest
+
+NAMES = [(Path, "open"), (Path, "read_text"), (Path, "exists"), (Path, "unlink"), (Path, "mkdir"), (builtins, "open"),
+         (io, "open"), (time, "monotonic"), (os, "getcwd"), (os, "chdir"), (os, "getpid"), (os, "open"),
+         (os, "write"), (os, "close"), (os, "unlink"), (os, "mkdir"), (os, "stat")]
+
+
+def boom(*args, **kwargs):
+    raise RuntimeError("patched by the test")
+
+
+PYTEST_NEEDS_ON_FAILURE = {"exists", "stat", "getcwd"}
+KEPT_ACROSS_TESTS = {"read_text", "unlink", "mkdir", "monotonic", "getpid", "chdir", "write"}
+
+
+def patch_all(monkeypatch):
+    for owner, name in NAMES:
+        monkeypatch.setattr(owner, name, boom)
+
+
+def test_a_patched(monkeypatch):
+    patch_all(monkeypatch)
+
+
+def test_b_patched_and_fails(monkeypatch):
+    for owner, name in NAMES:
+        if name not in PYTEST_NEEDS_ON_FAILURE:  # without these pytest itself cannot write the failure
+            monkeypatch.setattr(owner, name, boom)
+    assert False
+
+
+@pytest.fixture(scope="module")
+def module_patch():
+    with pytest.MonkeyPatch.context() as patch:
+        for owner, name in NAMES:
+            if name in KEPT_ACROSS_TESTS:  # pytest itself needs the others between tests
+                patch.setattr(owner, name, boom)
+        yield
+
+
+def test_c_module(module_patch):
+    pass
+
+
+def test_d_after(module_patch):
+    pass
+'''
+
+
+def test_a_test_that_patches_what_the_hooks_use_breaks_no_hook(tmp_path):
+    (tmp_path / "leaks").mkdir()
+    hooks = HOOKS + "from tests.conftest import pytest_configure\n"
+    run = child(tmp_path, PATCHED, "-n", "1", hooks=hooks, LEAK_CHECK="record",
+                LEAK_REPORT=str(tmp_path / "leaks" / "report.jsonl"), LEAK_MEMORY=str(tmp_path / "leaks" / "mem.jsonl"))
+    out = run.stdout + run.stderr
+    assert "INTERNALERROR" not in out and "crashed while running" not in out, out
+    assert "3 passed" in out and "1 failed" in out, out
 
 
 class _Suite:

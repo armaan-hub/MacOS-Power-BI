@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import atexit
 import faulthandler
+import io
 import json
 import os
 import resource
@@ -122,33 +123,44 @@ def slow_tests(path: Path = SLOW_TESTS) -> dict[str, tuple[float, float]]:
     return listed
 
 
+# Our hooks run while a test (or a module fixture) may have patched Path, open, os or time: they use only what is
+# bound or read here, at import.
+_open, _monotonic, _getpid = io.open, time.monotonic, os.getpid
+_unlink = os.unlink
+_dump_later, _cancel_dump = faulthandler.dump_traceback_later, faulthandler.cancel_dump_traceback_later
+
+
 def default_limit() -> float:
     return float(os.environ.get("ANALYTICS_STUDIO_TEST_LIMIT") or TEST_LIMIT_S)
 
 
 def limit_for(nodeid: str) -> float:
-    listed = slow_tests()
     # a whole file may be listed: a class setup runs in whichever of its tests a worker gets first
-    found = listed.get(nodeid) or listed.get(nodeid.split("::")[0])
-    return found[1] if found else default_limit()
+    found = _LISTED.get(nodeid) or _LISTED.get(nodeid.split("::")[0])
+    return found[1] if found else _DEFAULT_LIMIT
 
 
 def hang_folder() -> Path:
     return Path(os.environ.get("ANALYTICS_STUDIO_HANG_DIR") or os.path.join(tempfile.gettempdir(), "as-test-hangs"))
 
 
+_LISTED = slow_tests()
+_DEFAULT_LIMIT = default_limit()
+_HANG_FOLDER = str(hang_folder())
+hang_folder().mkdir(parents=True, exist_ok=True)
+_WORKER = os.environ.get("PYTEST_XDIST_WORKER", "main")
+
+
 def _arm(seconds: float) -> None:
-    faulthandler.dump_traceback_later(max(seconds, 0.1), exit=True, file=_hang["file"])
+    _dump_later(max(seconds, 0.1), exit=True, file=_hang["file"])
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_protocol(item, nextitem):
     limit = limit_for(item.nodeid)
-    folder = hang_folder()
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"hang_{os.environ.get('PYTEST_XDIST_WORKER', 'main')}_{os.getpid()}.txt"
-    start = time.monotonic()
-    with open(path, "w", encoding="utf-8") as kept:
+    path = f"{_HANG_FOLDER}/hang_{_WORKER}_{_getpid()}.txt"
+    start = _monotonic()
+    with _open(path, "w", encoding="utf-8") as kept:
         kept.write(f"HUNG TEST (if a stack follows): {item.nodeid} | limit {limit:g} s\n")
         kept.flush()
         _hang["file"], _hang["deadline"] = kept, start + limit
@@ -156,9 +168,12 @@ def pytest_runtest_protocol(item, nextitem):
         try:
             return (yield)
         finally:
-            faulthandler.cancel_dump_traceback_later()
+            _cancel_dump()
             _hang["file"] = _hang["deadline"] = None
-            path.unlink(missing_ok=True)  # only a test that never came back leaves its file
+            try:
+                _unlink(path)  # only a test that never came back leaves its file
+            except FileNotFoundError:
+                pass
 
 
 @pytest.hookimpl(trylast=True)
@@ -166,15 +181,15 @@ def pytest_exception_interact(node, call, report) -> None:
     """pytest's own faulthandler plugin cancels every dump_traceback_later when a test fails: arm ours again, so the
     teardown of a failed test cannot hang."""
     if _hang["file"] is not None:
-        _arm(_hang["deadline"] - time.monotonic())
+        _arm(_hang["deadline"] - _monotonic())
 
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item, call):
     """A listed slow test that now runs in under half the normal limit fails: it leaves tests/slow_tests.txt."""
     report = (yield)
-    listed = slow_tests().get(item.nodeid)
-    if listed and call.when == "call" and report.passed and call.duration < default_limit() / 2:
+    listed = _LISTED.get(item.nodeid)
+    if listed and call.when == "call" and report.passed and call.duration < _DEFAULT_LIMIT / 2:
         report.outcome = "failed"
         report.longrepr = (f"{item.nodeid} took {call.duration:.0f} s: it no longer needs tests/slow_tests.txt "
                            f"(listed with {listed[0]:g} s). Remove its line.")
