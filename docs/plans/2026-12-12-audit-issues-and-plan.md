@@ -1713,3 +1713,57 @@ OPEN at the close <= 30, and the same by fixes alone. Net per fix task (A2, A3, 
 - If the VM is off, OI-417 and OI-432 cannot be settled.
 - OI-280, 411 and 412 change baseline pictures; each step needs a reason (PICTURE RULE).
 - Not measured in this chapter either: Linux, the real screen, the 60 rows only the Power BI window can answer.
+
+## 32. Stage UX21: Rank 1-2 rows to zero, one cause per task, daily-use speed, two tracks (plan 13.342, Team-Planner, 2026-12-26)
+Input: briefs/PLAN_UX21_planner_brief.md. User decisions that stand: one full gate per chapter; the Sonnet fixer codes round 1 until 2027-01-02; two tracks (2026-12-25); the headless Power BI answer check is approved while the VM runs; driving the Power BI window, on-screen runs of our app and starting the VM are not. Rules: briefs/UX21_RUNBLOCK.md (track A), briefs/UX21_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+Start: 54 OPEN on fix37 447e857b (merge_s1, counted 2026-12-26 19:37), while UX20.B4 and the UX20 close were still running. Assumed: UX20.B4 settles OI-231, OI-401 and OI-358 (its coder report says so; review and merge not seen) and perhaps OI-384 and OI-397; the close opens rows for what its gate finds. S0 is then about 50 and is counted by the first UX21 task.
+
+### 32.1 The head's decisions
+1. TARGET BY RANK: zero OPEN rows of rank 1 and 2 that are not blocked by the VM, the window or a date; OPEN total not above S0. No row is re-ranked or moved to meet it; a rank change needs the Thinker's written reason.
+2. ONE CAUSE PER TASK, fixed at the shared function, with every caller listed. Rows without a group go in rank order into narrow tasks.
+3. NEW-ROW RULE: rank 4 and 5 findings are written down, do not block and are not fixed unless they are in the same function; rank 1 to 3 in the touched function is fixed. The net rule of UX20 is gone; FIXED and OPENED are still printed.
+4. One speed task alone; one task for the gate's minutes; no hunting; the whole sweeps run in the close only.
+
+### 32.2 What the Planner found
+1. TWENTY OPEN ROWS HAVE NO RANK, so "zero of rank 2" cannot be measured today. By the rank rule OI-031 (wrong COUNTX values) and one part of OI-092 (large table draws years where memory draws days) are wrong numbers. briefs/UX21_ranks_proposed.txt holds a rank for each row; UX21.A1's Thinker confirms them in writing. The count goes UP by this, honestly: 11 rows of rank 2 to settle, 3 blocked (OI-417, OI-432: VM; OI-322: date).
+2. BOTH TRACKS USED OI-451 TO OI-454 for different defects. UX21.A1 renumbers track B's four to OI-466 to OI-469; each track now has its own number range.
+3. OI-422 FAILED ONLY BECAUSE OF WHERE THE FIX SAT. The 97 tests drive the engine entry `convertStoreColumnType`; the user's Change type goes through `_set_active_store_column_type`, the twin of memory's `setColumnType`.
+4. THE GATE DOES THE SAME WORK TWICE. tests/test_m_budget.py starts a second pytest with 4 workers over all test_m_*.py files, among them the slowest file of the suite (2396 s). tests/test_parity_ledger.py replays all saved answers again on every worker that gets one of its five tests. These two are also two of the three tests that hang beside others. Read in the code, not timed.
+5. OI-466 (Visual interactions finds a visual by its title) may not be reachable: the app refuses two equal titles on a page. The task drives every way to get them before any code.
+6. NOTHING IN THE REPO SHOWS THAT POWER BI REFUSES A STEP OVER 500,000 CELLS. The refusal of Custom Column and Split at 50,000 x 10 is the app's own limit, so it goes.
+
+### 32.3 Tasks
+| Task | What the user will see | Rows |
+|---|---|---|
+| UX21.A1 blanks and date axes on large tables (one cause) | a click on (Blank) gives the right rows; days, not months | OI-451 (large file), 092 (date axis), 443, 452 (large file), 436; ids and ranks |
+| UX21.A2 other rank 2 rows of controller and store | a filter with 1.5 finds its rows; Fill Down on large tables | OI-444, 466, 036, 317 (large-table part) |
+| UX21.A3 DAX loops; Change type on large tables | right COUNTX values; picking the same type changes nothing | OI-031, 422, 447, 446 |
+| UX21.A4 speed, alone | Sort on 50,000 rows in 5 s; Custom Column and Split answer | OI-430 |
+| UX21.A5 CHAPTER CLOSE | fresh .dmg, UX21_USER_CHECKLIST.md | the only full gate, one fix round and one second gate |
+| UX21.B1 mixed Custom Column (alone, with a loan in controller.py and project.py) | 2 stays a number beside a text | OI-009 |
+| UX21.B2 date text | Power BI's dates | OI-374, 375, 406 (decision), 448 |
+| UX21.B3 the gate in 70 minutes | nothing | OI-435, 234, 455 |
+| UX21.B4 chart text | readable labels, (Blank) named | OI-433, 449, 440, 437 |
+
+26 rows are named. NOT PLANNED, with the reason: OI-417, OI-432 (VM); OI-322 and the year-less part of OI-374 (one question after 2027-01-01); Split and Promote after Demote of OI-317 (no Power BI answer); CONCATENATEX order of OI-031 (must be measured); OI-403 (the app cannot reach it); OI-404, OI-416 (fixes rejected before, rank 4); OI-138, OI-192 (features not built); OI-182, OI-266 (ranking and limit in SQL); OI-280, 438, 441 (crowded small panels: one group for a later chapter); OI-439, 445, 450, 452 (large file aside), 454, 467, 468, 469, 410, 434, 328, 384, 397 (rank 5 or test tools).
+Files: track A = controller, project, all of store/, DAX, tests and tools; track B = Power Query, file import, qml, drive, hunt tools. Four named loans are in the run blocks (B1, B3, A4, A2).
+
+### 32.4 Decisions (the user may overrule any)
+1. OI-422: picking the type a column already has is NO CHANGE on a large table, as in memory. The fix sits at the user's entry; the 97 tests stay as they are, because they test the engine entry, which keeps its behaviour. (Whether Power BI adds a step then is asked in OI-442.)
+2. OI-406: an empty header stays Column14 (DECIDED-KEEP): a column without a name could not be used by a step, DAX or a visual. Only the name differs, no data. The Thinker must confirm the reason, else it stays OPEN at rank 2. This takes a rank 2 row off the list by decision and not by a fix; the close counts it apart.
+3. OI-375: Power BI's date reading for NEW imports, by a per-import option as in UX20.B1; old projects keep theirs. Texts that depend on the zone or the clock are not coded.
+4. OI-009: the mixed column is Any in Power Query and arrives in the model as text, as today (the type after Close & Apply is not measured).
+5. OI-430: the import limit stays 500,000 cells; the result of a step may have 2,000,000.
+
+### 32.5 Targets (each printed as met or missed in UX21.A5)
+Rank 1-2 not blocked: 0. OPEN total not above S0. Full gate PASSED in 70 min or less (92 at the UX19 close). 50,000 rows: Sort 5 s or less (13.6), Custom Column and Split answer. 1,000,000 rows load in 5 s or less (4.70).
+
+### 32.6 Risks
+- OI-009 is the likeliest miss: refused by two tasks, five parts, two tracks. If only parts 1 to 3 are green it stays OPEN and the rank target is missed by one (guess: even chance).
+- OI-092 and OI-031 may need more than their shared rule; then they stay OPEN, not blocked, and are named as misses.
+- A review can still find new rank 2 rows. They go to the front of the next task of their track (briefs/UX21_late_rank2.md), so the last rows of a brief may drop out.
+- The cell limit of 2,000,000 costs memory; the task measures it and may lower the number.
+- 70 minutes is a sum of parts nobody has timed yet (guess).
+- UX21.A4 needs a quiet Mac; track B waits for it by the QUIET file. Not quiet = not alone = OI-430 stays OPEN.
+- Not measured in this chapter either: Linux, the real screen, the 60 rows only the Power BI window can answer.
