@@ -452,6 +452,9 @@ ITEMS: dict[str, dict] = {
     "OI-414": _ui("sales.csv", [_load("sales.csv"), 'Add a stacked column chart and a ribbon chart with many categories and large values, size them small and turn Data labels on; repeat with a value ending in a half of the display unit (1,125,000 in millions).'],
                   'Screenshot: which labels are drawn, where, and the shortened text of the half value.',
                   'stacked data labels that do not fit, and half rounding; OPEN_ITEMS OI-414; briefs/UX19_B3_review.log.'),
+    "OI-420": _ui("sales.csv", ['Get data > Text/CSV: a file with an empty line before the header and after the last row; a text column with 3/2024, 6.0001 and the text null changed to Date, Date/Time and Time; Use First Row as Headers over 14:05, 12:00, 00:15, 08:30:15 and a date.', 'Custom Column with number and text branches, then Close & Apply; Demote headers, then Split Column on the number column.'],
+                  'Screenshot of each preview, the header names, the column types and the values after Close & Apply.',
+                  'the questions left from UX19.B4; OPEN_ITEMS OI-420.'),
 }
 
 

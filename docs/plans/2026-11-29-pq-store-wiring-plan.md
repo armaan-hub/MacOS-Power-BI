@@ -1797,3 +1797,7 @@ Left: OI-280, 303, 324, 335 and new OI-411, 412, 413, 415; OI-414 needs a Power 
 ## 13.332 UX19.A2 DAX asker and refused values (2026-12-26, iteration 635)
 asker merged; rule R merged (gap-reject 34,615 -> 33,203, DIFF 0); rule T out (OI-416); OPEN 43 -> 47; task check: fast + full replay.
 The brief's 300-value sample was not run: Power BI's answers to the refused values are already saved; the reasons are in briefs/UX19_refusal_reasons.txt.
+
+## 13.333b UX19.B4 what Power BI answered differently (2026-12-26, iteration 636)
+OI-392, OI-405, OI-408 fixed; parts of OI-407, 036, 317, 406 (large tables need track A); OI-404 reverted; OPEN 47 -> 44.
+Task check: fast + sample.
