@@ -3787,6 +3787,7 @@ class StudioController(QObject):
         own = {str(table.get("id", "")), str(table.get("source_id", ""))} - {""}
         rest: list[dict[str, Any]] = []
         built: list[Any] = []
+        null_columns = self._store_null_columns(self._store_table())
         for item in filters:
             column = str(item.get("column", ""))
             column_type = str(types.get(column, ""))
@@ -3801,7 +3802,8 @@ class StudioController(QObject):
             signature = repr((item, column_type, self._relative_filter_anchor_date, self._relative_filter_anchor_time))
             built.append(self._dax_route().CellFilterPending(
                 column,
-                lambda text, compiled=compiled, kind=column_type: _report_filter_matches(text, compiled, kind),
+                lambda text, compiled=compiled, kind=column_type, null=column in null_columns: _report_filter_matches(
+                    None if null and text == "" else text, compiled, kind),
                 signature))
         return rest, tuple(built)
 
@@ -4716,6 +4718,15 @@ class StudioController(QObject):
             return ["All regions"]
         return ["All regions", *sorted({value for value in values if value})]
 
+    def _store_null_columns(self, table: dict[str, Any] | None) -> set[str]:
+        """OI-425: the columns of a large table that a Change type step converted: a blank cell there is null, as in
+        memory, not empty text."""
+        ids = {(table or {}).get("source_id"), (table or {}).get("id")} - {None}
+        for source in self._project.get("data_sources", []):
+            if isinstance(source, dict) and source.get("id") in ids and isinstance(source.get("store"), dict):
+                return set(self._store_converted_columns(source["store"]))
+        return set()
+
     def _store_filter_values(self, table_id: str, column: str, search: str, cap: int) -> list[dict[str, str]]:
         """The value list of the page-filter pane (label and encoded value), ordered as the in-memory list is."""
         table = next(
@@ -4729,9 +4740,10 @@ class StudioController(QObject):
         values = self._store_distinct_values(table_id, column)
         if values is None:
             return []
+        converted = column in self._store_null_columns(table)
         distinct: dict[str, str] = {}
         for text in values:
-            encoded = _encode_report_filter_value(text)
+            encoded = _encode_report_filter_value(None if converted and text == "" else text)
             distinct[encoded] = _report_filter_token_label(encoded)
         distinct = _disambiguate_report_filter_labels(distinct)
         query = (search or "").strip().casefold()
