@@ -1805,3 +1805,7 @@ Task check: fast + sample.
 ## 13.333 UX19.A3 large tables (2026-12-26, iteration 636)
 Merged: OI-362, OI-361, load-step printout (OI-216), slow-test line (OI-419); OI-360 and OI-293 reverted to branch ux19-a3-rows-293-360.
 Task check: fast + full replay; OPEN 44 -> 47; details in HANDOFF.md.
+
+## 13.334b UX19.B5t whole suite before the chapter gate (2026-12-26, iteration 637)
+Theme guard, bare QGuiApplication, old-engine check and R059 expectation repaired; whole suite 119,480 passed, 1 failed (R059, fixed, file re-run), 0 errors.
+OPEN 47 -> 44; new OI-426 (track A). Task check: fast + whole suite.
