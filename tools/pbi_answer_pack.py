@@ -455,6 +455,14 @@ ITEMS: dict[str, dict] = {
     "OI-420": _ui("sales.csv", ['Get data > Text/CSV: a file with an empty line before the header and after the last row; a text column with 3/2024, 6.0001 and the text null changed to Date, Date/Time and Time; Use First Row as Headers over 14:05, 12:00, 00:15, 08:30:15 and a date.', 'Custom Column with number and text branches, then Close & Apply; Demote headers, then Split Column on the number column.'],
                   'Screenshot of each preview, the header names, the column types and the values after Close & Apply.',
                   'the questions left from UX19.B4; OPEN_ITEMS OI-420.'),
+    "OI-417": _item(DAX, "sales.csv", ["Run dax_OI-417.json with tools/pbi_probe.py (it makes and drops its scratch table Facts)."],
+                    "Each expression and its answer exactly as returned (or the error text).",
+                    "ISINT64 / ISDOUBLE of COALESCE and IFERROR over an integer sum; OPEN_ITEMS OI-417.",
+                    dax=['IF(ISINT64(COALESCE(IFERROR(SUMX(Facts, Facts[Quantity]), "x"), 0.5)), 71, 72)']
+                        + [f"{test}(COALESCE({inner}, {last}))" for test in ("ISINT64", "ISDOUBLE")
+                           for inner in ('IFERROR(SUMX(Facts, Facts[Quantity]), "x")', "IFERROR(SUMX(Facts, Facts[Quantity]), 0.5)",
+                                         "SUMX(Facts, Facts[Quantity])")
+                           for last in ("0.5", "2.5")]),
 }
 
 
