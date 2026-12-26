@@ -1064,6 +1064,17 @@ def _predicates_use_column(predicates: Sequence[str], table: str, column: str) -
     return False
 
 
+def _all_blank(reader: Any, physical: str, column: str, column_type: str) -> bool:
+    """OI-362: a typed (not text) column without one value. In memory its cells are Null after the type change, not the
+    empty text, so a visual says `(null)` / `(Blank)` for them."""
+    if column_type == "text":
+        return False
+    cell = dax_sql.quote_identifier(column)
+    return not dax_sql.table_fact(
+        reader, physical,
+        f"SELECT 1 FROM {dax_sql.quote_identifier(physical)} WHERE CAST({cell} AS VARCHAR) <> '' LIMIT 1")
+
+
 def route_grouped(
     project: Mapping[str, Any] | RouteSnapshot,
     measure_name_or_expression: str,
@@ -1232,13 +1243,15 @@ def route_rows(
                 dict(dax_sql.table_fact(reader, physical, dax_sql.boolean_dictionary_sql(physical, column)))
                 if kind == "boolean" and grain != "raw" else None  # OI-264: a yes/no axis says the cell's own spelling
             )
+        empty = [_all_blank(reader, physical, column, column_types.get(column, "text")) for _t, column, _g in items]
         rows = []
         for key, found in itertools.islice(merged.items(), keep):
             labels: list[Any] = []
             if items:
                 for index, member in enumerate(json.loads(key).values()):
                     book = spellings[index]
-                    labels.append(book.get(member or "", member) if book is not None else member)
+                    label = book.get(member or "", member) if book is not None else member
+                    labels.append(None if empty[index] and label == "" else label)
             rows.append((tuple(labels), {alias: found.get(alias) for alias, _ in values}))
         # A summed decimal column a Table prints shows the places its cells have, as in memory, not the store's four
         meta = dax_sql.column_decimal_meta(
@@ -1909,9 +1922,18 @@ def route_distinct_values(
         except (StoreBusyError, StoreError):
             book = {}
         labels = [book.get(key, label) for (key, _), label in zip(found, labels)]
+    if "" in labels and column_type != "text":
+        try:
+            with project_store.read_lease() as leased:
+                physical = _store_info_by_source(project, candidates)[
+                    str(model_table.get("source_id") or model_table.get("id") or "")][0]
+                if _all_blank(leased, physical, column, column_type):
+                    labels = [None if label == "" else label for label in labels]
+        except (StoreBusyError, StoreError):
+            return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
     needle = search.strip().casefold()
     if needle:
-        labels = [label for label in labels if needle in label.casefold()]
+        labels = [label for label in labels if needle in str(label or "").casefold()]
     if len(labels) > limit:
         return RouteRefusal(
             f"{column} has more than {limit:,} different values; choose a column with fewer values.",
