@@ -3760,7 +3760,7 @@ ApplicationWindow {
                                                                     }
                                                                     Text {
                                                                         Layout.fillWidth: true
-                                                                        text: String(modelData.label)
+                                                                        text: String(modelData.label).trim() === "" ? "(Blank)" : String(modelData.label)  // OI-381
                                                                         font.pixelSize: 11
                                                                         color: "#333333"
                                                                         elide: Text.ElideRight
@@ -3823,7 +3823,7 @@ ApplicationWindow {
                                                                         Text {
                                                                             id: tileText
                                                                             anchors.centerIn: parent
-                                                                            text: String(modelData.label)
+                                                                            text: String(modelData.label).trim() === "" ? "(Blank)" : String(modelData.label)  // OI-381
                                                                             font.pixelSize: 11
                                                                             color: modelData.selected ? "#ffffff" : "#333333"
                                                                         }

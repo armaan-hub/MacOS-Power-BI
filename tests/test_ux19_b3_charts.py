@@ -142,3 +142,22 @@ def test_area_labels_read_and_do_not_overlap(app, type_id: str) -> None:
         for b in plates[i + 1:]:
             assert not (a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"]
                         and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]), (a, b)
+
+
+def test_blank_category_on_a_column_axis(app) -> None:
+    """OI-381: the blank category is named on the axis."""
+    session, out = app
+    _visual(session, "column", *BASIC)
+    session.driver.shot(out / "oi381_column.png")
+    labels = _readout(session).get("axis_labels") or []
+    assert any(t.startswith("(B") for t in labels) and "" not in labels, labels
+
+
+def test_blank_item_of_a_slicer(app) -> None:
+    """OI-381: the blank item of a slicer is named."""
+    session, out = app
+    _visual(session, "slicer", ("Category", "Fields"))
+    session.driver.shot(out / "oi381_slicer.png")
+    tree = session.driver.snapshot(json=True)["tree"]
+    items, diffs = hunt.check_slicer_items(tree, CATEGORIES)
+    assert "(Blank)" in items and "" not in items and not diffs, (items, diffs)

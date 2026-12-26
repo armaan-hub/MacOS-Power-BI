@@ -590,6 +590,11 @@ Rectangle {
         return result
     }
 
+    // OI-381: the category axis names the blank category as the other visuals do
+    function categoryText(value) {
+        const text = root.axisLabel(value)
+        return text.trim() === "" ? "(Blank)" : text
+    }
     function axisLabel(value) {
         const label = String(value || "")
         const monthly = label.match(/^(\d{4})-(\d{2})$/)
@@ -696,7 +701,7 @@ Rectangle {
         const texts = []
         const widths = []
         for (let i = 0; i < values.length; ++i) {
-            const text = root.fitText(root.axisLabel(values[i].label), cap, measure)
+            const text = root.fitText(root.categoryText(values[i].label), cap, measure)
             texts.push(text)
             widths.push(measure(text))
         }
@@ -723,7 +728,7 @@ Rectangle {
         const measure = function(text) { return ctx.measureText(text).width }
         const gap = 6
         const step = count > 0 ? plotW / count : plotW
-        const names = values.map(function(value) { return root.axisLabel(value.label) })
+        const names = values.map(function(value) { return root.categoryText(value.label) })
         // Layout of the labels in kept (ascending category indexes) with a cap per label; null when not valid.
         const tryKept = function(kept, capOf) {  // capOf(k, prevRight): width cap of kept[k]
             const texts = []
