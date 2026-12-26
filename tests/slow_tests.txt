@@ -1,0 +1,2 @@
+# test id | measured seconds | own limit (2 x measured, at most 600).  Tests that need more than 120 s today
+# (tests/conftest.py stops every other test after 120 s).  A listed test that runs in under 60 s fails: remove it.

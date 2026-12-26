@@ -8,10 +8,13 @@ already finished and reported by then, so exit directly with pytest's own status
 from __future__ import annotations
 
 import atexit
+import faulthandler
 import os
 import shutil
 import sys
 import tempfile
+import time
+from pathlib import Path
 
 import pytest
 from PySide6 import QtCore  # noqa: F401  (imported first so PySide's own exit cleanup is registered before ours and runs after it)
@@ -93,6 +96,85 @@ def _app_data_in_test_tmp(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def _own_settings_store(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("ANALYTICS_STUDIO_SETTINGS_FILE", str(tmp_path_factory.mktemp("settings") / "settings.ini"))
+
+
+# ---- the time limit of one test (UX19.A1) ----
+# faulthandler waits in its own C thread, so it fires inside a modal message box and inside a Python endless loop: the
+# stacks are written to the kept file and the process ends.  Under xdist the test is then reported as failed ("worker
+# crashed while running ...") and a new worker goes on.
+
+TEST_LIMIT_S = 120.0
+MAX_LIMIT_S = 600.0
+SLOW_TESTS = Path(__file__).with_name("slow_tests.txt")
+_hang: dict = {"file": None, "deadline": None}
+
+
+def slow_tests(path: Path = SLOW_TESTS) -> dict[str, tuple[float, float]]:
+    """{test id: (measured seconds, own limit)}; one "id | measured | limit" per line, # starts a comment line."""
+    listed = {}
+    if path.exists():
+        for line in path.read_text("utf-8").splitlines():
+            if line.strip() and not line.startswith("#"):
+                test, measured, limit = (part.strip() for part in line.rsplit("|", 2))
+                listed[test] = (float(measured), float(limit))
+    return listed
+
+
+def default_limit() -> float:
+    return float(os.environ.get("ANALYTICS_STUDIO_TEST_LIMIT") or TEST_LIMIT_S)
+
+
+def limit_for(nodeid: str) -> float:
+    listed = slow_tests()
+    return listed[nodeid][1] if nodeid in listed else default_limit()
+
+
+def hang_folder() -> Path:
+    return Path(os.environ.get("ANALYTICS_STUDIO_HANG_DIR") or os.path.join(tempfile.gettempdir(), "as-test-hangs"))
+
+
+def _arm(seconds: float) -> None:
+    faulthandler.dump_traceback_later(max(seconds, 0.1), exit=True, file=_hang["file"])
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_protocol(item, nextitem):
+    limit = limit_for(item.nodeid)
+    folder = hang_folder()
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"hang_{os.environ.get('PYTEST_XDIST_WORKER', 'main')}_{os.getpid()}.txt"
+    start = time.monotonic()
+    with open(path, "w", encoding="utf-8") as kept:
+        kept.write(f"HUNG TEST (if a stack follows): {item.nodeid} | limit {limit:g} s\n")
+        kept.flush()
+        _hang["file"], _hang["deadline"] = kept, start + limit
+        _arm(limit)
+        try:
+            return (yield)
+        finally:
+            faulthandler.cancel_dump_traceback_later()
+            _hang["file"] = _hang["deadline"] = None
+            path.unlink(missing_ok=True)  # only a test that never came back leaves its file
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_exception_interact(node, call, report) -> None:
+    """pytest's own faulthandler plugin cancels every dump_traceback_later when a test fails: arm ours again, so the
+    teardown of a failed test cannot hang."""
+    if _hang["file"] is not None:
+        _arm(_hang["deadline"] - time.monotonic())
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A listed slow test that now runs in under half the normal limit fails: it leaves tests/slow_tests.txt."""
+    report = (yield)
+    listed = slow_tests().get(item.nodeid)
+    if listed and call.when == "call" and report.passed and call.duration < default_limit() / 2:
+        report.outcome = "failed"
+        report.longrepr = (f"{item.nodeid} took {call.duration:.0f} s: it no longer needs tests/slow_tests.txt "
+                           f"(listed with {listed[0]:g} s). Remove its line.")
+    return report
 
 
 def pytest_configure(config) -> None:
