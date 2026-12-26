@@ -26,13 +26,14 @@ def _replay() -> tuple[list, dict]:
 
 def replay_once_per_run() -> tuple[list, dict]:
     """With --dist worksteal the tests of the class land on several workers: one replays under a file lock and the
-    others read its answer (UX21.B3 OI-435).  The file is named by the run, so no result reaches a later run."""
+    others read its answer (UX21.B3 OI-435).  The file is named by the run and the parent process: a later run, and a
+    child pytest that inherits the run id, compute their own.  The parent removes it when its session ends."""
     run = os.environ.get("PYTEST_XDIST_TESTRUNUID")
     if not run:
         return _replay()
     import fcntl
 
-    kept = Path(tempfile.gettempdir()) / f"as-parity-replay-{run}.json"
+    kept = Path(tempfile.gettempdir()) / f"as-parity-replay-{run}-{os.getppid()}.json"
     with open(kept.with_suffix(".lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)  # released when the file is closed, also when the holder dies
         if kept.exists():

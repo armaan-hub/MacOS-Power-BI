@@ -28,3 +28,6 @@ def test_the_saved_answers_are_replayed_once_per_run(monkeypatch, tmp_path) -> N
     monkeypatch.setenv("PYTEST_XDIST_TESTRUNUID", "run-two")
     ledger.replay_once_per_run()
     assert calls == ["dax", "dax"]  # nothing is kept for another run
+    monkeypatch.setattr(ledger.os, "getppid", lambda: 1)  # a child pytest: same inherited run id, another parent
+    ledger.replay_once_per_run()
+    assert calls == ["dax", "dax", "dax"]

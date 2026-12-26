@@ -265,6 +265,8 @@ def pytest_sessionfinish(session, exitstatus) -> None:
     if os.environ.get("ANALYTICS_STUDIO_STATS"):
         _write_stats(os.environ["ANALYTICS_STUDIO_STATS"])
     shutil.rmtree(_settings_dir, ignore_errors=True)
+    for kept in Path(tempfile.gettempdir()).glob(f"as-parity-replay-*-{os.getpid()}.*"):  # made by this run's children
+        kept.unlink(missing_ok=True)
 
 
 def _leave_without_qt_teardown() -> None:
