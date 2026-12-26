@@ -43,7 +43,7 @@ THIN_TYPES = {"line"}
 TEXT_TYPES = {"card", "multiRowCard", "kpi", "gauge", "slicer", "map", "filledMap", "shapeMap"}
 NO_CANVAS_TYPES = {"card", "multiRowCard", "slicer", "table", "matrix", "map", "filledMap", "shapeMap"}
 CARD_PREFIXES = ("chartCard_", "tableCard_", "matrixCard_", "cardVisual_", "slicerBody_")
-RANK = {"CRASH": 0, "FINDING": 1, "NOT-DRIVEN": 2, "NO VALUE SHOWN": 3, "NOT-OFFERED": 4, "PASS": 5}
+RANK = {"CRASH": 0, "FINDING": 1, "NOT-DRIVEN": 2, "NO VALUE SHOWN": 3, "NOT-OFFERED": 4, "THINNED": 5, "PASS": 6}
 PERCENT_TYPES = {"pie", "donut", "bar100", "column100", "area100"}
 EMPTY_MESSAGES = ("No data is available yet", "Add fields to display rows", "The visual data could not be read.")
 WINDOW_SIZE = (1800, 900)
@@ -330,7 +330,10 @@ def check_data_labels(type_id: str, labels: list[str], py_map: dict[str, float],
         plain(labels[:1], [single_total])  # the rest are min / max / target labels, not the value
     elif type_id in {"lineStackedColumn", "lineClusteredColumn"} and py_map2 is not None:
         n = len(py_map)
-        if len(labels) != n + len(py_map2):
+        if 0 < len(labels) < n + len(py_map2):  # OI-434: the app leaves out a combo label that has no room
+            plain(labels, [*py_map.values(), *py_map2.values()])
+            out["thinned"] = f"{len(labels)} of {n + len(py_map2)} data labels drawn"
+        elif len(labels) != n + len(py_map2):
             out["not_compared"] = list(labels)  # column labels are drawn first, then line labels
         else:
             plain(labels[:n], list(py_map.values()))
@@ -355,8 +358,9 @@ def check_data_labels(type_id: str, labels: list[str], py_map: dict[str, float],
 
 
 def _cut_label_matches(label: str, category: str) -> bool:
-    if label.endswith("\u2026"):
-        return category.startswith(label[:-1])
+    for dots in ("\u2026", "..."):
+        if label.endswith(dots):
+            return (category or "(Blank)").startswith(label[:-len(dots)])
     return normalize_cat(label) == category
 
 
@@ -387,8 +391,11 @@ def check_axis(readout: dict[str, Any], py_map: dict[str, float], cat_col: str, 
     if labels:
         for label in labels:
             compared += 1
-            if not any(_cut_label_matches(label, c) for c in py_map):
+            found = sum(_cut_label_matches(label, c) for c in py_map)
+            if not found:
                 diffs.append(f"axis label {label!r} is no category")
+            elif found > 1 and label.endswith(("\u2026", "...")):
+                diffs.append(f"axis label {label!r} is the start of {found} categories")
         absent = [c for c in py_map if c and not any(_cut_label_matches(x, c) for x in labels)]
         if absent:
             diffs.append(f"categories without an axis label: {absent}")
@@ -1376,6 +1383,8 @@ class ChartHunt:
             if checked["not_compared"]:
                 return ("NOT-DRIVEN", f"{len(checked['not_compared'])} of {len(vlabels)} data labels not compared: "
                         f"{checked['not_compared'][:4]}", None)
+            if checked.get("thinned"):
+                return "THINNED", f"{checked['thinned']}, the drawn ones match", None
             how = " against percent-of-total (within half a shown step)" if type_id in PERCENT_TYPES else ""
             return ("PASS", f"compared {checked['compared']} data labels{how}"
                     + (f" ({rounding_notes[0]})" if rounding_notes else ""), None)
@@ -1814,18 +1823,18 @@ class ChartHunt:
             card_snap_text = common.text_of(self.driver, f"name={card_name}")
             pix = run_pixel_checks(self.driver, png_path, card_name, cell["type"], card_snap_text)
             res["pixel_checks"] = pix
-            if not pix["not_empty"] and res["status"] == "PASS":
+            if not pix["not_empty"] and res["status"] in ("PASS", "THINNED"):
                 res["status"] = "FINDING"
                 res["reason"] = f"empty visual: marks={pix['marks']} ink={pix['ink']} msg={pix['empty_msg']}"
-            if pix["clipped_title"] and res["status"] == "PASS":
+            if pix["clipped_title"] and res["status"] in ("PASS", "THINNED"):
                 res["status"] = "FINDING"
                 res["reason"] = "clipped chart title"
-            if pix["low_contrast_count"] > 0 and res["status"] == "PASS":
+            if pix["low_contrast_count"] > 0 and res["status"] in ("PASS", "THINNED"):
                 res["status"] = "FINDING"
                 res["reason"] = f"low contrast in {self.palette}: {pix['low_contrast_sample']}"
 
             res["seconds"] = round(time.monotonic() - t_start, 2)
-            if build_s > SLOW_S and res["status"] == "PASS":
+            if build_s > SLOW_S and res["status"] in ("PASS", "THINNED"):
                 res["status"] = "FINDING"
                 res["reason"] = f"hang: {build_s:.1f}s to idle (> {SLOW_S:g}s)"
 
@@ -1858,7 +1867,7 @@ def is_dark_shot(row: dict[str, Any]) -> bool:
 def count_line(results: list[dict[str, Any]], n: int) -> str:
     dark_shots = sum(1 for r in results if is_dark_shot(r))
     results = [r for r in results if not is_dark_shot(r)]
-    driven = sum(1 for r in results if r["status"] in ("PASS", "FINDING"))
+    driven = sum(1 for r in results if r["status"] in ("PASS", "FINDING", "THINNED"))
     counts: dict[str, int] = {}
     for r in results:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
@@ -1897,7 +1906,7 @@ def write_report(out_dir: Path, results: list[dict[str, Any]], n: int) -> None:
     (out_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (out_dir / "report.json").write_text(json.dumps({
         "count": cline,
-        "driven": sum(1 for r in results if r["status"] in ("PASS", "FINDING") and not is_dark_shot(r)),
+        "driven": sum(1 for r in results if r["status"] in ("PASS", "FINDING", "THINNED") and not is_dark_shot(r)),
         "total": n,
         "results": results,
     }, indent=1, default=str), encoding="utf-8")

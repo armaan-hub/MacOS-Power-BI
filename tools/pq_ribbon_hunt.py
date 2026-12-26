@@ -351,7 +351,9 @@ def same_cell(app: dict[str, Any], pbi: tuple[str, Any]) -> bool:
         return app["v"] == value
     if kind == "logical":
         return app["v"].lower() == str(value).lower()
-    return app["v"].replace(" ", "T") == str(value).replace(" ", "T")  # dates / times compare exactly, no prefix match
+    # dates / times compare exactly, no prefix match; OI-434: Power BI writes a whole second with seven zero decimals
+    return (app["v"].replace(" ", "T") == str(value).replace(" ", "T")
+            or app["v"].replace(" ", "T") == re.sub(r"\.0000000(?![0-9])", "", str(value)).replace(" ", "T"))
 
 
 def compare_to_pbi(result: dict[str, Any], answer: str) -> tuple[str, str]:
