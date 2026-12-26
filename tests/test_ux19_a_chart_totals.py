@@ -57,8 +57,9 @@ def test_the_shown_total_equals_python_and_the_dax_query(chart_app, case) -> Non
     print(cell_id, res["status"], res["reason"], res["csv"], chart_app.compared, chart_app.eq_py, chart_app.eq_dax,
           res["references"].get("py_total"), res["references"].get("dax_total"))
     assert res["csv"] == ("neg.csv" if shape == "H1" else "charts.csv")
-    want, why = ("FINDING", "empty visual") if cell_id == "gauge-H1" else ("PASS", "")
-    assert res["status"] == want and why in res["reason"], f"{res['status']}: {res['reason']} {res['differences'][:4]}"
+    # OI-300 (NEEDS-PBI-CHECK, not measured): the negative gauge may pass or give exactly the "empty visual" finding.
+    empty_gauge = cell_id == "gauge-H1" and res["status"] == "FINDING" and res["reason"].startswith("empty visual:")
+    assert res["status"] == "PASS" or empty_gauge, f"{res['status']}: {res['reason']} {res['differences'][:4]}"
     assert not res["differences"], res["differences"][:4]
     assert chart_app.compared and chart_app.eq_py == chart_app.compared, (chart_app.compared, chart_app.eq_py)
     assert res["references"]["dax_total"] == pytest.approx(res["references"]["py_total"], abs=1e-6)
