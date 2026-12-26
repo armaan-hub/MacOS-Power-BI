@@ -1878,3 +1878,7 @@ Task check: fast. Gate minutes are measured in UX21.A5.
 ## 13.344 UX21.A2 other rank 2 rows of the controller and the store (2026-12-27, iteration 647)
 
 FIXED OI-470, OI-444, OI-036; OI-138 and OI-466 partly; opened OI-472..OI-475. OPEN 53 -> 54. Task check: fast + sample.
+
+## 13.346b UX21.B4 chart text (2026-12-27, iteration 650b)
+OI-449, OI-440, OI-437 FIXED (app); OI-433 FIXED (test-tool); new OI-507 to OI-511.
+Task check: fast.
