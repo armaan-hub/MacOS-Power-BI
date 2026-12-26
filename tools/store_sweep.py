@@ -548,7 +548,7 @@ def references(data: list[list[str]]) -> dict[str, tuple[Callable[[Any], Any], A
         "top_n_many_values": (bars, top3_regions("Id")),
         "filter_date_time_many_cells": (bars, grouped("Region", keep=lambda r: r[col["When"]] >= WHEN_CUT)),
         "flag_axis": (bars, by_flag()),
-        "number_axis": (bars, grouped("Qty")),
+        "number_axis": (bars, {key or "(Blank)": value for key, value in grouped("Qty").items()}),  # OI-423
         "type_column": (bars, grouped("Region")),
         "column_count": (bars, grouped("Region", "count")),
         "column_average": (bars, grouped("Region", "average")),
