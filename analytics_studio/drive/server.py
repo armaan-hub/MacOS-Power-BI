@@ -27,6 +27,10 @@ QT_LEVELS = {"QtDebugMsg": "debug", "QtInfoMsg": "info", "QtWarningMsg": "warnin
              "QtFatalMsg": "critical"}
 
 
+# commands that only read the window: their time in the handler is the driver's own, not the app's
+DRIVER_READS = frozenset({"snapshot", "shot", "pq_state", "logs"})
+
+
 class LogBuffer:
     """Every Qt, QML, Python and uncaught-exception message, with a timestamp and a level."""
 
@@ -311,6 +315,8 @@ class DriveServer:
         rid = request.get("id")
         cmd = request.get("cmd")
         token = object()
+        started = time.monotonic()  # the server has the line: waiting for the window thread is over and not counted
+        in_handler = [True]
         self._current = token
         finished = [False]
 
@@ -325,6 +331,8 @@ class DriveServer:
                                      "result": result, "error": error}
             if candidates:
                 reply["candidates"] = candidates
+            if cmd in DRIVER_READS and in_handler[0]:  # a command that acts or waits is the app's time (UX21.B3 OI-234)
+                reply["driver_s"] = round(time.monotonic() - started, 3)
             self._send(key, reply)
             self._pump()
 
@@ -338,6 +346,8 @@ class DriveServer:
             finish(error=str(exc), candidates=exc.candidates, ok=False)
         except Exception as exc:
             finish(error=f"{type(exc).__name__}: {exc}", ok=False)
+        finally:
+            in_handler[0] = False
 
     def _send(self, key: int, reply: dict[str, Any]) -> None:
         reply["new_logs"] = self.logs.take_new()

@@ -164,6 +164,10 @@ class StudioDriver:
                     raise DriveError("the app closed the connection without replying")
                 buffer += chunk
         reply = json.loads(buffer.split(b"\n", 1)[0].decode("utf-8"))
+        if reply.get("driver_s"):  # (when the reply arrived, the server's own reading time)
+            if not hasattr(self, "driver_log"):
+                self.driver_log = []
+            self.driver_log.append((time.monotonic(), float(reply["driver_s"])))
         for entry in reply.get("new_logs", []):
             _append_journey(session, entry)
         if not reply.get("ok"):

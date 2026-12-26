@@ -132,16 +132,24 @@ def until(d, ctx, label: str, started: float, limit: float, probe) -> None:
     a value still wrong, empty or late at the limit is an app defect."""
     while True:
         d.wait("idle", timeout=max(30, limit * 2))
-        seen = time.monotonic() - started
+        seen = time.monotonic() - started  # the recorded wall seconds: measured before the read, as before
         try:
             wrong = probe()
         except DriverGap:
             raise
         except Exception as exc:  # the visual is not there yet, or shows nothing
             wrong = str(exc) if isinstance(exc, AssertionError) else f"{type(exc).__name__}: {exc}"
+        # judged on the wall time less the drive server's own reading time, which the server measures (OI-234)
+        after = time.monotonic() - started  # a window thread blocked during the read counts
+        driver = sum(spent for at, spent in getattr(d, "driver_log", ()) if at > started)
+        judged = after - driver
         if not wrong:
             record(ctx, label, seen)
-            ctx.check(seen <= limit, f"app defect: {label} took {seen:.1f} s, limit {limit:g} s")
+            if after > limit >= judged:
+                print(f"{ctx.jid} driver slow: {label} wall {after:.1f} s, driver {driver:.1f} s, "
+                      f"app {judged:.1f} s, limit {limit:g} s", flush=True)
+            ctx.check(judged <= limit, f"app defect: {label} took {judged:.1f} s, limit {limit:g} s "
+                                       f"(wall {after:.1f} s, driver {driver:.1f} s)")
             return
         sentence = refusal(d)
         if sentence:
@@ -150,7 +158,7 @@ def until(d, ctx, label: str, started: float, limit: float, probe) -> None:
         if wrong.startswith("missing feature:"):
             record(ctx, label, seen)
             ctx.check(False, wrong)
-        if seen > limit:
+        if judged > limit:
             record(ctx, label, seen)
             ctx.check(False, f"app defect: {label} not shown within {limit:g} s: {wrong}; status {status_line(d)!r}")
         time.sleep(0.5)
