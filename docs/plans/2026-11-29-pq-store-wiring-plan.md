@@ -1882,3 +1882,7 @@ FIXED OI-470, OI-444, OI-036; OI-138 and OI-466 partly; opened OI-472..OI-475. O
 ## 13.346b UX21.B4 chart text (2026-12-27, iteration 650b)
 OI-449, OI-440, OI-437 FIXED (app); OI-433 FIXED (test-tool); new OI-507 to OI-511.
 Task check: fast.
+
+## 13.347b UX21.B5 text commands and shape titles (2026-12-27, iteration 651b)
+New shapes take a title not in use (5d640693); OI-317 had no command left to change in track B files.
+OI-317 and OI-466 stay OPEN with their blockers; task check: fast + sample.
