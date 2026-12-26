@@ -1807,7 +1807,7 @@ def _compile_report_filter(
                 clause["_normalized_values"] = frozenset(
                     _parse_report_filter_value(value, column_type)
                     for value in values
-                    if value != "" and _decode_report_filter_value(value) is None
+                    if value not in ("", "(null)") and _decode_report_filter_value(value) is None
                 )
             else:
                 clause["_normalized_values"] = frozenset(
@@ -1945,6 +1945,11 @@ _BLANK_MEMBER = object()
 def _report_cell_text(value: Any) -> str:
     """Render report cells without hiding Null, Error, false, or numeric zero."""
     return "(null)" if value is None else cell_to_text(value)
+
+
+def _null_pick_values(values: list[Any], selected: list[Any]) -> list[Any]:
+    """OI-421: the slicer label `(null)` stands for the Null cells, not only for that text."""
+    return [*values, _encode_report_filter_value(None)] if "(null)" in selected else values
 
 
 def _chart_category_text(value: Any) -> str:
@@ -3796,7 +3801,9 @@ class StudioController(QObject):
         for item in filters:
             column = str(item.get("column", ""))
             column_type = str(types.get(column, ""))
-            if column_type not in ("datetime", "time") or str(item.get("table_id", "")) not in own:
+            untyped_blank = column_type == "any" and str(item.get("table_id", "")) in own and self._store_distinct_values(
+                str(item.get("table_id", "")), column) == [""]  # OI-421: every cell empty, matched as memory matches it
+            if (column_type not in ("datetime", "time") and not untyped_blank) or str(item.get("table_id", "")) not in own:
                 rest.append(item)
                 continue
             if column_type != "datetime" and _report_filter_has_relative_time(item):
@@ -4783,6 +4790,10 @@ class StudioController(QObject):
         if vtype == "slicer" and well_name == "Fields" and (self._store_table() or {}).get("column_types", {}).get(
                 field_name) in _NUMERIC_MODEL_COLUMN_TYPES:  # UX12.4 (OI-202): its values are listed as for a text column
             return ""
+        if vtype == "slicer" and well_name == "Fields" and (self._store_table() or {}).get("column_types", {}).get(
+                field_name) == "any" and self._store_distinct_values(
+                    str(self._store_table().get("id") or self._store_table().get("source_id") or ""), field_name) == [""]:
+            return ""  # OI-421: a column without one value is listed as in memory
         if vtype in self._STORE_ROWS_TYPES:  # UX11.2: a column is a value too, and a Legend (a pie's Details) groups with it
             if well_name in self._STORE_VALUE_WELLS or (vtype == "card" and well_name == "Fields"):
                 return ""
@@ -4828,6 +4839,9 @@ class StudioController(QObject):
         for its days: the days are read from the store and labelled by the same code as in memory."""
         table = self._store_table() or {}
         column = binding[1]
+        if "(null)" in selected and str(table.get("column_types", {}).get(column, "text")) != "text":
+            # OI-421: `(null)` is listed for a typed column without one value: the blank cells
+            return column, [*(value for value in selected if value != "(null)"), ""]
         if str(table.get("column_types", {}).get(column, "")) != "date" or self._project_store is None:
             return column, selected
         route = self._dax_route()
@@ -4859,7 +4873,7 @@ class StudioController(QObject):
             return f"A selection in {source_title} cannot be used on a large table yet."
         route = self._dax_route()
         column, values = self._store_selection_values(source, binding, [str(label)])
-        if str((self._store_table() or {}).get("column_types", {}).get(column, "")) in ("datetime", "time"):
+        if str((self._store_table() or {}).get("column_types", {}).get(column, "")) in ("datetime", "time", "any"):
             return ""  # OI-361: its cells are matched as a page filter on it is (_store_temporal_filters)
         checked = route.route_filter_context(self._project, [{
             "table_id": binding[0], "column": column, "logic": "and",
@@ -21511,7 +21525,7 @@ class StudioController(QObject):
             if drilled is not None:  # UX7.2 C3: a Year / Quarter / Month label (or a drilled field level) filters by its members
                 column, member_values = drilled
                 cross_filter = {
-                    "clauses": [{"operator": "is_any_of", "values": member_values}],
+                    "clauses": [{"operator": "is_any_of", "values": _null_pick_values(member_values, selected_values)}],
                     "logic": "and",
                 }
             elif month_bucket:
@@ -21526,7 +21540,7 @@ class StudioController(QObject):
                 cross_filter = {
                     "clauses": [{
                         "operator": "is_any_of",
-                        "values": [str(value) for value in selected_values],
+                        "values": _null_pick_values([str(value) for value in selected_values], selected_values),
                     }],
                     "logic": "and",
                 }

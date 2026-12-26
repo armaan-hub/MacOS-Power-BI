@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import copy
 import itertools
+import contextlib
 import json
 import re
 import sys
@@ -1903,6 +1904,15 @@ def route_distinct_values(
     if column_type in ("datetime", "time"):  # OI-320: as route_top_n (OI-262), the stored cells are text and are listed as such
         project, column_type = _with_column_type(project, column, "text"), "text"
         limit = sys.maxsize  # a time column easily has more values than the list shows; the caller sorts and cuts, as memory does
+    elif column_type == "any":  # OI-421: an untyped column without one value is listed as text (empty text), as in memory
+        try:
+            with project_store.read_lease() if reader is None else contextlib.nullcontext(reader) as leased:
+                physical = _store_info_by_source(project, candidates)[
+                    str(model_table.get("source_id") or model_table.get("id") or "")][0]
+                if _all_blank(leased, physical, column, "any"):
+                    project, column_type = _with_column_type(project, column, "text"), "text"
+        except (StoreBusyError, StoreError):
+            return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
     if column_type in ("whole_number", "decimal_number"):  # UX12.4: the values of a number column, as their cells spell them
         answer = route_rows(
             project, ((table, column, "raw"),), (("rows", f"COUNTROWS({_dax_name(table)})"),), project_store=project_store,
@@ -1935,7 +1945,7 @@ def route_distinct_values(
         except (StoreBusyError, StoreError):
             book = {}
         labels = [book.get(key, label) for (key, _), label in zip(found, labels)]
-    if "" in labels and own_type != "text":
+    if "" in labels and own_type not in ("text", "any"):
         try:
             with project_store.read_lease() as leased:
                 physical = _store_info_by_source(project, candidates)[
