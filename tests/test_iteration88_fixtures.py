@@ -99,9 +99,11 @@ class Iteration88Answers(unittest.TestCase):
 
     def test_what_the_old_engine_got_wrong_is_no_longer_wrong(self) -> None:
         """Rows the iteration-87 engine answered wrongly (DIFF) are now right or refused, never wrong."""
-        for model, expr, _powerbi, old, _ours, state in fresh_states():
-            if old in {"DIFF", "CRASH"}:
-                self.assertIn(state, {"match", "gap-reject"}, expr)
+        # only these rows are evaluated: fresh_states() runs all of them and its cost fell on this one test (OI-419)
+        rows = [(model, expr, powerbi) for model, expr, powerbi, old, _state in FRESH if old in {"DIFF", "CRASH"}]
+        self.assertTrue(rows)
+        for model, expr, powerbi in rows:
+            self.assertIn(status(powerbi, _ours(model, expr)), {"match", "gap-reject"}, expr)
 
 
 if __name__ == "__main__":
