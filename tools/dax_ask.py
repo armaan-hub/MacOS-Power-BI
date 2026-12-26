@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import json
 import os
 import subprocess
@@ -39,7 +40,8 @@ def vm_running() -> bool:
         out = subprocess.run(["prlctl", "list", "-a"], capture_output=True, text=True, timeout=60).stdout
     except (OSError, subprocess.SubprocessError):
         return False
-    return any(line.rstrip().endswith(d.VM) and " running " in line for line in out.splitlines())
+    rows = (line.split(None, 3) for line in out.splitlines())  # uuid, status, address, name
+    return any(len(row) == 4 and row[1] == "running" and row[3].strip() == d.VM for row in rows)
 
 
 def _number(cell: str) -> str:
@@ -94,12 +96,17 @@ def load_items(path: Path) -> list[dict]:
     return items
 
 
+def _real(path: Path) -> str:
+    """The path without links and without the data volume's prefix (the same files), lower case as the disk compares."""
+    real = os.path.realpath(path)
+    return real.removeprefix("/System/Volumes/Data").lower()
+
+
 def check_out(path: Path) -> list[dict]:
     """The answers already in `path` (none when it does not exist). Refuses saved-answer folders and foreign files."""
-    resolved = path.resolve()
     for folder in (ROOT / "tools" / "parity", ROOT / "tests"):
         # compared without case: the Mac's disk takes Tests/ for tests/
-        if (str(resolved).lower() + os.sep).startswith(str(folder.resolve()).lower() + os.sep):
+        if (_real(path) + os.sep).startswith(_real(folder) + os.sep):
             raise AskError(f"--out must not be under {folder.relative_to(ROOT)}/")
     if not path.exists():
         return []
@@ -144,25 +151,52 @@ def answer(item: dict, theirs: str) -> dict:
     return {**item, "powerbi": theirs, "local": ours, "status": status}
 
 
-def ask_group(rows: list | None, items: list[dict], port: list[str]) -> list[str]:
-    """One create / ask / drop under one lock. `port` caches the engine's port between groups."""
+@contextlib.contextmanager
+def _retry_empty_reply():
+    """A guest call that answers nothing is sent once more, then stops the run with the raw reply."""
+    guest = d.guest
+
+    def call(script: str) -> str:
+        reply = guest(script)
+        if not reply.strip():
+            reply = guest(script)
+        if not reply.strip():
+            raise AskError(f"the guest sent an empty reply twice: {reply!r}")
+        return reply
+
+    d.guest = call
+    try:
+        yield
+    finally:
+        d.guest = guest
+
+
+def ask_group(rows: list | None, items: list[dict], port: list[str]) -> tuple[list[str], bool]:
+    """One create / ask / drop under one lock: (answers, the scratch table is gone). `port` caches the engine's port."""
     with d.guest_lock():
         if not port:
             port.append(d.port())
-        if any(name.lower() == "facts" for name in model_tables(port[0])):
-            raise AskError("the open model already has a table 'Facts'; nothing was changed. "
-                           "Open a project without it (or remove it) and run again.")
-        default_dax = d.FACTS_DAX
-        if rows is not None:
-            d.FACTS_DAX = facts_dax(rows)
-        try:
+        with _retry_empty_reply():
+            if any(name.lower() == "facts" for name in model_tables(port[0])):
+                raise AskError("the open model already has a table 'Facts'; nothing was changed. "
+                               "Open a project without it (or remove it) and run again.")
+            default_dax = d.FACTS_DAX
+            if rows is not None:
+                d.FACTS_DAX = facts_dax(rows)
+            dropped = False
             try:
-                d.ensure_facts(port[0])
-                return d.power_bi([item["expr"] for item in items], port[0])
+                try:
+                    d.ensure_facts(port[0])
+                    theirs = d.power_bi([item["expr"] for item in items], port[0])
+                finally:
+                    try:
+                        dropped = d.drop_facts(port[0])
+                    finally:
+                        if not dropped:
+                            print("FAILED: the scratch table 'Facts' is still in the open Power BI model; remove it.")
             finally:
-                d.drop_facts(port[0])
-        finally:
-            d.FACTS_DAX = default_dax
+                d.FACTS_DAX = default_dax
+            return theirs, dropped
 
 
 def run(items: list[dict], out: Path, dry: bool) -> int:
@@ -189,11 +223,13 @@ def run(items: list[dict], out: Path, dry: bool) -> int:
     order = {item["id"]: index for index, item in enumerate(items)}
     port: list[str] = []
     for name, group in groups.items():
-        theirs = ask_group(group[0]["rows"], group, port)
+        theirs, dropped = ask_group(group[0]["rows"], group, port)
         saved += [answer(item, text) for item, text in zip(group, theirs, strict=True)]
         saved.sort(key=lambda entry: order.get(entry["id"], len(order)))
         save(out, saved)
         print(f"facts {name or '(default)'}: {len(group)} asked", flush=True)
+        if not dropped:
+            return 1
     counts = ", ".join(f"{status} {sum(entry['status'] == status for entry in saved)}" for status in STATUSES)
     errors = sum(entry["powerbi"].startswith("ERR") for entry in saved)
     print(f"asked {asked}, answered {len(saved)}, ERR {errors}, {counts}")

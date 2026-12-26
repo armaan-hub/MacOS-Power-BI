@@ -142,13 +142,15 @@ def ensure_facts(port_: str) -> None:
         raise SystemExit(f"could not create Facts in Power BI: {result}")
 
 
-def drop_facts(port_: str) -> None:
+def drop_facts(port_: str) -> bool:
     script = PS_HEAD.replace("__PORT__", port_) + (
         "\n$cmd=$c.CreateCommand(); $cmd.CommandText='{\"delete\":{\"object\":{\"database\":\"'+$c.Database+'\",\"table\":\"Facts\"}}}'\n"
         "try{$null=$cmd.ExecuteNonQuery(); 'DROPPED'}catch{'DROP_ERR '+$_.Exception.Message}\n$c.Close()"
     )
     if "DROPPED" not in guest(script):
         print("WARNING: could not delete scratch table Facts from the Power BI model; remove it manually.")
+        return False
+    return True
 
 
 def power_bi(expressions: list[str], port_: str, chunk: int = 250) -> list[str]:
