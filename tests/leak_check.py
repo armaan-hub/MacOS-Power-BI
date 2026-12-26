@@ -24,6 +24,8 @@ from __future__ import annotations
 import gc
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -196,6 +198,118 @@ def _run_events() -> None:
             app.processEvents()
 
 
+# ---- a test file frees what it built (UX19.A1) ----
+# A StudioController connects lambdas to its own signals, a cycle through C++ that Python's collector cannot see: every
+# controller of every test stayed alive with what it holds, and each new window paid for all of them (app.setStyle
+# walks every widget).  Deleting the Qt object breaks the cycle.
+
+def _built() -> tuple[list, list, list]:
+    """(QML engines, top-level widgets, StudioControllers) that Python created and that are still alive."""
+    from shiboken6 import createdByPython, getCppPointer, isValid
+
+    qml = getattr(sys.modules.get("PySide6.QtQml"), "QQmlEngine", None)
+    controller = getattr(sys.modules.get("analytics_studio.controller"), "StudioController", None)
+    engines, controllers = [], []
+    for thing in gc.get_objects():
+        kind = type(thing)
+        if qml is not None and issubclass(kind, qml):
+            found = engines
+        elif controller is not None and issubclass(kind, controller):
+            found = controllers
+        else:
+            continue
+        if isValid(thing) and createdByPython(thing):
+            found.append(thing)
+    gui, widgets = _apps()
+    if qml is not None and gui is not None:
+        # the app's own engine belongs to the QApplication: no Python object is left to find it by
+        known = {getCppPointer(e)[0] for e in engines}
+        engines += [c for c in gui.children() if isinstance(c, qml) and getCppPointer(c)[0] not in known]
+    tops = [w for w in widgets.topLevelWidgets() if w.parent() is None and createdByPython(w)] if widgets else []
+    return engines, tops, controllers
+
+
+def free_built_since(before: set[int]) -> None:
+    """Delete what is new since `before` (C++ addresses): engines first (their QML reads the controller), then widgets."""
+    from shiboken6 import delete, getCppPointer, isValid
+
+    if _apps()[0] is None:
+        return
+    gc.collect()
+    engines, tops, controllers = _built()
+    for thing in [*engines, *tops]:
+        if isValid(thing) and getCppPointer(thing)[0] not in before:
+            delete(thing)
+    _run_events()
+    gui = _apps()[0]
+    for window in gui.topLevelWindows():  # a QML window whose engine is already gone is owned by nobody
+        if window.inherits("QQuickWindow") and window.parent() is None and getCppPointer(window)[0] not in before:
+            window.deleteLater()
+    window = None
+    _run_events()
+    for controller in controllers:
+        if isValid(controller) and getCppPointer(controller)[0] not in before:
+            # a store that cannot be stopped keeps its controller: deleting it under a running query would crash
+            if controller.shutdown_store(timeout=5.0):
+                delete(controller)
+                controller.__dict__.clear()  # test closures may keep the empty wrapper: it must not keep the project
+    controllers = engines = tops = None
+    gc.collect()
+
+
+def built_ids() -> set[int]:
+    """The C++ addresses of what is up (a Python wrapper's id() is not stable)."""
+    from shiboken6 import getCppPointer
+
+    gui = _apps()[0]
+    if gui is None:
+        return set()
+    things = [thing for group in _built() for thing in group] + gui.topLevelWindows()
+    return {getCppPointer(thing)[0] for thing in things}
+
+
+_before_file_built: dict = {"path": None, "ids": set()}
+
+
+# ---- what a worker keeps (UX19.A1): record mode only, read-only ----
+
+def memory_counts() -> dict:
+    """Worker memory and the living things that hold it, at the end of a test file."""
+    from PySide6.QtCore import QThread
+    from shiboken6 import isValid
+
+    controller = getattr(sys.modules.get("analytics_studio.controller"), "StudioController", None)
+    store = getattr(sys.modules.get("analytics_studio.store.session"), "ProjectStore", None)
+    counts = {"rss_mb": int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(os.getpid())])) // 1024,
+              "controllers": 0, "open_stores": 0, "qthreads": 0, "widgets": 0}
+    for thing in gc.get_objects():
+        kind = type(thing)
+        if controller is not None and issubclass(kind, controller):
+            counts["controllers"] += isValid(thing)
+        elif store is not None and issubclass(kind, store):
+            counts["open_stores"] += not thing.closed
+        elif issubclass(kind, QThread) and isValid(thing):
+            counts["qthreads"] += 1
+    _, widgets = _apps()
+    if widgets is not None:
+        counts["widgets"] = len(widgets.topLevelWidgets())
+    gui, _ = _apps()
+    if gui is not None:
+        counts["windows"] = len(gui.topLevelWindows())
+    return counts
+
+
+def _record_memory(item) -> None:
+    report = os.environ.get("LEAK_MEMORY")
+    if not report or _mode() != "record":
+        return
+    gc.collect()
+    line = json.dumps({"file": item.nodeid.split("::")[0], "worker": os.environ.get("PYTEST_XDIST_WORKER", "main"),
+                       **memory_counts()})
+    with open(report, "a", encoding="utf-8") as out:
+        out.write(line + "\n")
+
+
 class _Watch:
     """One per worker process."""
 
@@ -329,6 +443,8 @@ def _report(item, leaks: list) -> list[str]:
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_setup(item):
+    if item.path != _before_file_built["path"]:
+        _before_file_built.update(path=item.path, ids=built_ids())
     if _mode() != "off":
         _watch.before(item)
     return (yield)
@@ -349,14 +465,19 @@ def pytest_fixture_setup(fixturedef, request):
 def pytest_runtest_teardown(item, nextitem):
     """Outermost wrapper: the code after `yield` runs when every fixture finalizer of this test has run."""
     result = yield
-    if _mode() == "off" or not _watch.started:
-        return result
-    leaks = _watch.after_test(item)
-    if nextitem is None or nextitem.path != item.path:
-        leaks += _watch.after_file(item)
-    else:
-        _watch.note(item)
-    messages = _report(item, leaks)
+    last = nextitem is None or nextitem.path != item.path
+    messages = []
+    if _mode() != "off" and _watch.started:
+        leaks = _watch.after_test(item)
+        if last:
+            leaks += _watch.after_file(item)  # names (and hides) what is left, before it is deleted below
+        else:
+            _watch.note(item)
+        messages = _report(item, leaks)
+    if last:
+        free_built_since(_before_file_built["ids"])
+        _before_file_built["path"] = None
+        _record_memory(item)
     if messages and _mode() == "strict":
         pytest.fail("\n".join(messages), pytrace=False)
     return result
