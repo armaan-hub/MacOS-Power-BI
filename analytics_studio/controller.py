@@ -4434,7 +4434,6 @@ class StudioController(QObject):
                     **({"limit": spec["limit"]} if spec.get("limit") is not None else {}),
                 )
                 if isinstance(answer, route.RouteRefusal):
-                    self._store_sync_refusal = answer.message
                     self._notice_silent_message(answer.message)
                     return None
             else:
@@ -4481,7 +4480,6 @@ class StudioController(QObject):
             }
         except Exception as exc:
             logger.exception("A large-table visual could not be computed")
-            self._store_sync_refusal = f"{visual_name} could not be computed ({type(exc).__name__})."
             self._notice_silent_message(f"{visual_name} could not be computed ({type(exc).__name__}).")
             return None
         finally:
@@ -27725,18 +27723,13 @@ class StudioController(QObject):
         probe["fields"].pop("Breakdown", None)
         probe["title"] = "\x00export values"
         page.setdefault("visuals", []).append(probe)
-        self._store_visual_batch_deadline = None  # OI-293: an export is a click with its own time budget
-        self._store_sync_refusal = ""
         was_async, self._store_async = self._store_async, False  # OI-293: a large table answers the probe at once
         try:
             with self._marking_blanks():
                 rows = self.visualSeries(probe["title"])
-                refused = self._store_sync_refusal
         finally:
             self._store_async = was_async
             page["visuals"] = [v for v in page["visuals"] if v is not probe]
-        if refused:
-            raise ValueError(refused)
         names = list(dict.fromkeys(str(seg.get("label", "")) for row in rows for seg in (row.get("segments") or [])))
         if len(names) < 2:
             return None
@@ -27780,9 +27773,6 @@ class StudioController(QObject):
             self._mark_keys = True
             try:
                 every = self._every_value_column_rows(visual)
-            except ValueError as exc:  # OI-293: never a file without the other value columns
-                self._set_status(f"Could not export data: {exc}")
-                return False
             finally:
                 self._mark_keys = False
             if every is not None:
