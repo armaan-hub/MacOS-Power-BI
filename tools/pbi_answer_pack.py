@@ -492,6 +492,15 @@ in
     "OI-392": _ui("sales.csv", [PQ.format("sales.csv"), "Enter a text column with one blank cell, then Data Type > Time on it."],
                   "Screenshot: what the blank cell shows after the change.",
                   "Change Type to Time on blank text; OPEN_ITEMS OI-392; briefs/UX17_5_compare.md."),
+    "OI-405_1": _ui("sales.csv", [PQ.format("sales.csv"), "Enter a text column with 1.4999 and 3.2024, then Data Type > Date."],
+                  "Screenshot of the changed cells.",
+                  "M.YYYY text to Date; OPEN_ITEMS OI-405."),
+    "OI-405_2": _ui("sales.csv", [PQ.format("sales.csv"), "Add Column > Custom Column, then look at the new step in Applied steps."],
+                  "Screenshot: whether the step has a gear icon.",
+                  "Custom step settings; OPEN_ITEMS OI-405."),
+    "OI-405_3": _ui("sales.csv", ["Load an Excel sheet with one column holding date cells, date text and n/a; press Transform Data.", "Note the column type, then Data Type > Date."],
+                  "Screenshot of the type icon and of the cells after the change.",
+                  "mixed Excel column type; OPEN_ITEMS OI-405."),
 }
 
 

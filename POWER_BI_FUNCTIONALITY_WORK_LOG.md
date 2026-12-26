@@ -3657,3 +3657,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-26 UX18.B5: COUNTA no longer counts empty number cells, and Change Type to Date/Time now reads slash dates, one-digit-year dates, AM/PM and short times as Power BI does.
 
 - 2026-12-26 (UX18.4): a test that leaves a window or timer running now fails itself instead of a later test, and test runs no longer write into the real recent-files list.
+- 2026-12-26 (UX19.B1): changing a column to Date keeps real date cells; Arcsine and Arccosine no longer refuse a whole column; Sine and Natural Logarithm columns still work after the Advanced Editor; an inserted Custom step can now be edited.

@@ -1777,3 +1777,7 @@ FIXED OI-390 (COUNTA), OI-330 (slash dates); OI-374 / OI-375 narrowed; new OI-40
 ## 13.329 UX18.4 tests that fail only beside others (2026-12-26, iteration 633)
 Strict leak check by default, offenders fixed, leak_known.txt empty; recording run 119,354 passed / 3 failed; planted break 4 of 4.
 Task check: fast. Strict whole-suite run left to the UX18.6 gate. OPEN 37 -> 37.
+
+## 13.330b UX19.B1 Power Query rows left open (2026-12-26, track B)
+FIXED OI-398, OI-333, OI-377, OI-382; new OPEN OI-403, OI-404, OI-406; NEEDS OI-405; OPEN 37 -> 36.
+Task check: fast + sample (clean sweep 667/0/0, daily 21/21); Thinker PASS; merge f2ceebfa.
