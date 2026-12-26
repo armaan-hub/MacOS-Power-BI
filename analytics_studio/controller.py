@@ -1960,6 +1960,10 @@ def _chart_category_text(value: Any) -> str:
     return BLANK_MEMBER_LABEL if value is None else cell_to_text(value)
 
 
+# OI-423: a blank cell of these column types is no value, so a chart names it (Blank); empty text stays empty (BLANK1)
+_BLANK_CELL_TYPES = frozenset({"date", "datetime", "time", "whole_number", "decimal_number"})
+
+
 def _shape_join_key(value: Any) -> str:
     if value is None or is_cell_error(value):
         return ""
@@ -4894,6 +4898,14 @@ class StudioController(QObject):
             return f"{title} uses more than one grouping field, which large tables do not support yet."
         return ""
 
+    def _blank_cell_pick_values(
+        self, table_id: str, column: str, values: list[Any], selected: list[Any]
+    ) -> list[Any]:
+        """OI-423: a pick of the (Blank) bar of a date or number column also stands for its empty cells."""
+        if BLANK_MEMBER_LABEL in selected and self._model_column_type(table_id, column) in _BLANK_CELL_TYPES:
+            return [*(value for value in values if value != BLANK_MEMBER_LABEL), ""]
+        return values
+
     def _store_selection_values(
         self, source: dict[str, Any], binding: tuple[str, str], selected: list[str]
     ) -> tuple[str, list[str]]:
@@ -4905,6 +4917,8 @@ class StudioController(QObject):
             # OI-421: `(null)` is listed for a typed column without one value: the blank cells
             return column, [*(value for value in selected if value != "(null)"), ""]
         if str(table.get("column_types", {}).get(column, "")) != "date" or self._project_store is None:
+            if BLANK_MEMBER_LABEL in selected and str(table.get("column_types", {}).get(column, "")) in _BLANK_CELL_TYPES:
+                return column, [*(value for value in selected if value != BLANK_MEMBER_LABEL), ""]  # OI-423: the (Blank) bar stands for the blank cells
             return column, selected
         route = self._dax_route()
         days = route.route_distinct_values(
@@ -4919,7 +4933,10 @@ class StudioController(QObject):
         found = self._drill_cross_filter_values(source, table_id, selected, context)
         if found is None:
             return column, selected
-        return found[0], [str(value) for value in found[1]] or ["0001-01-01"]  # no day has the label: nothing passes
+        days_picked = [str(value) for value in found[1]]
+        if BLANK_MEMBER_LABEL in selected:  # OI-423: the (Blank) bar stands for the blank cells
+            days_picked.append("")
+        return found[0], days_picked or ["0001-01-01"]  # no day has the label: nothing passes
 
     def _store_selection_refusal(self, source_title: str, label: str) -> str:
         """Why a click on a slicer or bar cannot filter the other visuals of a large table, or the empty text."""
@@ -21621,7 +21638,9 @@ class StudioController(QObject):
                 cross_filter = {
                     "clauses": [{
                         "operator": "is_any_of",
-                        "values": _null_pick_values([str(value) for value in selected_values], selected_values),
+                        "values": self._blank_cell_pick_values(
+                            table_id, column,
+                            _null_pick_values([str(value) for value in selected_values], selected_values), selected_values),
                     }],
                     "logic": "and",
                 }
@@ -29401,12 +29420,42 @@ class StudioController(QObject):
         series = self._generate_dynamic_visual_series_unsorted(
             visual_name, include_highlights=include_highlights, value_well=value_well, small_value=small_value,
         )
-        user_sorted = self._sort_series_by_user_choice(visual_name, series, value_well=value_well)
-        if user_sorted is not None:
-            return user_sorted
-        return self._sort_series_by_value_default(
-            visual_name, series, include_highlights=include_highlights, value_well=value_well, small_value=small_value,
-        )
+        ordered = self._sort_series_by_user_choice(visual_name, series, value_well=value_well)
+        if ordered is None:
+            ordered = self._sort_series_by_value_default(
+                visual_name, series, include_highlights=include_highlights, value_well=value_well, small_value=small_value,
+            )
+        return self._name_blank_cells(visual_name, ordered)
+
+    def _name_blank_cells(
+        self, visual_name: str, series: list[dict[str, object]],
+    ) -> list[dict[str, object]]:
+        """OI-423: the empty category or legend label of a date or number column reads (Blank), on both table sizes."""
+        page = self._active_page()
+        visual = next((v for v in (page or {}).get("visuals", []) if isinstance(v, dict) and v.get("title") == visual_name), {})
+        vtype, fields = visual.get("type"), visual.get("fields", {})
+        if vtype == "slicer" or not visual:
+            return series
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        category = _visual_well_binding(fields.get("Trend axis" if vtype == "kpi" else "X-axis", []), bound_table_id)
+        legend = _visual_well_binding(fields.get(
+            {"lineStackedColumn": "Column legend", "lineClusteredColumn": "Column legend",
+             "waterfall": "Breakdown"}.get(vtype, "Legend"), []), bound_table_id)
+        if legend and (vtype in {"pie", "donut"} or (vtype == "treemap" and not category)):
+            category, legend = legend, None
+
+        def typed(binding: tuple[str, str] | None) -> bool:
+            return bool(binding) and self._model_column_type(binding[0], binding[1]) in _BLANK_CELL_TYPES
+
+        def named(row: dict[str, object]) -> dict[str, object]:
+            return {**row, "label": BLANK_MEMBER_LABEL} if row.get("label") == "" else row
+
+        if typed(category):
+            series = [named(row) for row in series]
+        if typed(legend):
+            series = [{**row, "segments": [named(part) for part in row["segments"]]}
+                      if isinstance(row.get("segments"), list) else row for row in series]
+        return series
 
     def _visual_sort_fields(self, visual: dict[str, Any]) -> list[str]:
         """UX7.5: the value fields of a chart's Y-axis well that "Sort by another field" can use (two or more, no Legend, as the
