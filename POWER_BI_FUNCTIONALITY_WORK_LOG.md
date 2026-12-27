@@ -3692,3 +3692,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - UX22.B2 (2026-12-27): totals and averages worked out row by row (SUMX, AVERAGEX) now take less than half the computing time on 100,000 rows, with the same answers.
 - UX22.B3 (2026-12-27): Append Queries and Merge Queries now accept results as large as other steps do (2,000,000 cells instead of 500,000), and say so in words when a result is too big.
 - UX22.A1 (2026-12-27): picking (Blank) then using a tooltip page or drill through gives right numbers on a side branch, but it is not in the app yet: one label on the drill-through screen is still wrong for two-level charts.
+- UX22.A2 (2026-12-27): keeping the numbers in a custom column that mixes numbers and text was built on a side branch but is not in the app: the last review found that it blocks a Replace Values that works today.
