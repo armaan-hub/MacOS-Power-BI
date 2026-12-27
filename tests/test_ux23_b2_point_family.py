@@ -136,8 +136,8 @@ GROUP1 = [(kind, route, variant, size) for kind in KINDS for route in ROUTES
 
 @pytest.mark.parametrize("kind,route,variant,size", GROUP1, ids=["g1-" + "-".join(case) for case in GROUP1])
 def test_a_point_filters_to_its_rows(built, kind, route, variant, size):
-    if route == "tooltip" and kind in NO_TOOLTIP:
-        pytest.skip(f"not drawable: no report page tooltip on a {kind}")
+    if route == "tooltip" and kind in NO_TOOLTIP:  # UX24.A2: not offered, so the choice is refused in words
+        return _report_page_tooltip_is_refused(built(variant), kind, variant, size)
     want = _expected(variant, kind)
     assert want == WANT[kind]
     both = built(variant)
@@ -154,6 +154,24 @@ def test_a_point_filters_to_its_rows(built, kind, route, variant, size):
     prefix = {"axis2": ["R0"], "axis3": ["R0", "S0"]}.get(kind, [])
     label = _find(_labels(app, c, kind), prefix, variant, "C0")
     assert _read_route(app, c, route, "v", label, detail) == want
+
+
+def _report_page_tooltip_is_refused(both, kind, variant, size):
+    app, c = both[0], both[1 + SIZES.index(size)]
+    sweep.reset(c)
+    sweep.add(c, TYPES[kind], WELLS[kind], title="v")
+    _tip_page(c)
+    label = _find(_labels(app, c, kind), [], variant, "C0")
+    visual = next(v for v in c._active_page()["visuals"] if v.get("title") == "v")
+    saved = dict(visual)
+    default = sweep.settle(app, c, lambda x: x.defaultTooltipContent("v", label))
+    c.selectVisual("v")
+    c._set_status("")
+    c.set_visual_property("tooltip_type", "Report page")
+    assert c.statusMessage == "This visual has no tooltip setting yet."
+    c.selectVisual("")
+    assert next(v for v in c._active_page()["visuals"] if v.get("title") == "v") == saved
+    assert sweep.settle(app, c, lambda x: x.defaultTooltipContent("v", label)) == default
 
 
 GROUP2 = [(route, size) for route in ROUTES for size in SIZES]
