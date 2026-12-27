@@ -1982,3 +1982,6 @@ OI-527, OI-568 fixed; OI-528 only part (a); OI-529(a) taken back (test failed al
 
 ## 13.362 UX24.A1 last slicer rows (2026-12-27, iteration 663)
 Slicer picks follow their page on every page change; a Between range is its two bounds (OI-541, 542, 543, 548, 549, 550, 553 fixed). Task check: fast; left: OI-540 (one type case), OI-580 to OI-585.
+
+## 13.363 UX24.A2 family table, chart options (2026-12-27, iteration 664)
+166 cases: 157 pass, 9 strict xfail (OI-587 to OI-589); visual Top N works on six more chart types. Task check: fast.
