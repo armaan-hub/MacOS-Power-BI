@@ -3900,9 +3900,19 @@ class StudioController(QObject):
                     or column not in headers or order_column not in headers or order_column == column):
                 continue
             route = self._dax_route()
+            ranked_in = context
+            visual = next((v for v in page.get("visuals", []) if v.get("title") == visual_name), None)
+            if visual is not None and self._is_highlighted(visual):  # OI-591: ranked without the highlighting picks
+                filters, refusal = self._store_filter_list(visual_name)
+                if not refusal:
+                    filters, temporal = self._store_temporal_filters(filters)
+                    base = None if isinstance(temporal, route.RouteRefusal) else route.route_filter_context(
+                        self._project, filters, candidates=self._loaded_candidates)
+                    if base is not None and not isinstance(base, route.RouteRefusal):
+                        ranked_in = (*base, *temporal)
             # OI-266: not ranked here (that reads the whole column): the store worker ranks it when the visual's request runs
             return (*context, route.TopNPending(
-                column, order_column, clause.get("direction") == "bottom", int(clause.get("count", 0)), context)), ""
+                column, order_column, clause.get("direction") == "bottom", int(clause.get("count", 0)), ranked_in)), ""
         return context, ""
 
     def _nan_visual_refusal(self, title: str) -> str:
@@ -29179,8 +29189,17 @@ class StudioController(QObject):
             ):
                 continue
 
+            # OI-591: a highlighted chart keeps the items of its full bars, so the picked rows are not what is ranked
+            rank_rows = source_rows
+            visual = next((v for v in page.get("visuals", []) if v.get("title") == visual_name), None)
+            if visual is not None and self._is_highlighted(visual):
+                rank_rows = self._report_filter_context(visual_name)[0].get(active_table_id, [])
+                small = self._small_multiples_column(visual, active_table_id)
+                panels = {cell_key(row.get(small)) for row in source_rows} if small else set()
+                if len(panels) == 1:  # one Small multiples panel is ranked on its own rows, as its full bars are
+                    rank_rows = [row for row in rank_rows if cell_key(row.get(small)) in panels]
             totals: defaultdict[str, Decimal] = defaultdict(Decimal)
-            for row in source_rows:
+            for row in rank_rows:
                 label = str(row.get(target_column, "") or "Unknown").strip() or "Unknown"
                 amount = _report_number(row.get(order_column, ""))
                 if amount is not None:
