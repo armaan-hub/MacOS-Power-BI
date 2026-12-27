@@ -1,7 +1,7 @@
 """UX9.6: View > Sync slicers (a slicer's `sync` page list; a pick on one page filters the synced pages).
 
 Expected figures are plain Python on the synthetic rows below, never asked from the app. PNGs (dark and light) go to UX9_6_PNG_DIR
-(default: a temp folder), never into the repo. Old-project fixture: tests/fixtures/ux85_old_project.npa was written by fix37 code
+(default: the test's own temp folder), never into the repo. Old-project fixture: tests/fixtures/ux85_old_project.npa was written by fix37 code
 (before any `sync` key existed). Power BI behaviour (paste prompt, sync groups) is not measured here: NEEDS-PBI-CHECK in the report.
 """
 
@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import tempfile
 import time
 from pathlib import Path
 
@@ -27,7 +26,7 @@ from analytics_studio.file_import import parse_file
 
 QQuickStyle.setStyle("Basic")
 
-PNG_DIR = Path(os.environ.get("UX9_6_PNG_DIR") or Path(tempfile.gettempdir()) / "ux9_6_png")
+PNG_DIR = os.environ.get("UX9_6_PNG_DIR")  # for a reviewer; else each test uses its own folder (OI-461)
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 QML = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "Main.qml"
 
@@ -274,15 +273,19 @@ def test_a_an_old_project_opens_unsynced_and_saves_no_sync_key(tmp_path: Path) -
 import test_ux8_bookmarks as bm  # noqa: E402  (the real-window helper: _Win)
 
 
-def _shot_both(win, name: str) -> None:
+def _png(folder: Path, name: str, palette: str) -> Path:
+    return Path(PNG_DIR or folder) / f"ux9_6_{name}_{palette}.png"
+
+
+def _shot_both(win, folder: Path, name: str) -> None:
     """One picture; the app has one light theme (UX1.8), so the dark and light PNGs are the same picture: both are saved."""
-    PNG_DIR.mkdir(parents=True, exist_ok=True)
+    _png(folder, name, "dark").parent.mkdir(parents=True, exist_ok=True)
     for palette in ("dark", "light"):
-        assert win.window.grabWindow().save(str(PNG_DIR / f"ux9_6_{name}_{palette}.png"))
+        assert win.window.grabWindow().save(str(_png(folder, name, palette)))
 
 
-def _byte_equal(name: str) -> bool:
-    return (PNG_DIR / f"ux9_6_{name}_dark.png").read_bytes() == (PNG_DIR / f"ux9_6_{name}_light.png").read_bytes()
+def _byte_equal(folder: Path, name: str) -> bool:
+    return _png(folder, name, "dark").read_bytes() == _png(folder, name, "light").read_bytes()
 
 
 def test_b_the_ribbon_button_is_enabled_and_opens_the_pane_next_to_the_other_two(tmp_path: Path) -> None:
@@ -320,17 +323,17 @@ def test_b_ticks_with_real_clicks_sync_a_page_and_put_a_copy_on_it(tmp_path: Pat
         assert win.find("syncPageName_" + p2).property("text") == "Other" and win.find("syncPageName_" + p3).property("text") == "Third"
         assert win.find("syncTick_" + p2).property("checked") is False and win.find("syncVisibleTick_" + p2).property("checked") is False
         assert win.find("syncTick_" + _page(controller, 0)["id"]).property("enabled") is False, "own page row is fixed"
-        _shot_both(win, "pane_nothing_synced")
+        _shot_both(win, tmp_path, "pane_nothing_synced")
         win.click("syncTick_" + p2)
         assert win.find("syncTick_" + p2).property("checked") is True and win.find("syncVisibleTick_" + p2).property("checked") is False
         assert len(_slicers(_page(controller, 1))) == 0
         controller.toggle_cross_filter("region slicer", "East")
         win.settle(0.3)
-        _shot_both(win, "pane_page_two_synced_east")
+        _shot_both(win, tmp_path, "pane_page_two_synced_east")
         controller.setActivePage(1)
         win.settle(0.4)
         assert _card(controller, "other total") == EAST
-        _shot_both(win, "page_two_filtered_without_a_copy")
+        _shot_both(win, tmp_path, "page_two_filtered_without_a_copy")
         controller.setActivePage(0)
         controller.selectVisual("region slicer")
         win.settle(0.4)
@@ -338,10 +341,10 @@ def test_b_ticks_with_real_clicks_sync_a_page_and_put_a_copy_on_it(tmp_path: Pat
         assert len(_slicers(_page(controller, 1))) == 1 and win.find("syncVisibleTick_" + p2).property("checked") is True
         win.click("syncTick_" + p3)
         assert _slicers(_page(controller, 0))[0]["sync"] == [str(_page(controller, i)["id"]) for i in range(3)]
-        _shot_both(win, "pane_two_pages_synced_copy_on_page_two")
+        _shot_both(win, tmp_path, "pane_two_pages_synced_copy_on_page_two")
         win.click("syncVisibleTick_" + p2)  # off: the copy goes, the sync stays
         assert len(_slicers(_page(controller, 1))) == 0 and win.find("syncTick_" + p2).property("checked") is True
-        assert _byte_equal("pane_nothing_synced") and _byte_equal("pane_two_pages_synced_copy_on_page_two")
+        assert _byte_equal(tmp_path, "pane_nothing_synced") and _byte_equal(tmp_path, "pane_two_pages_synced_copy_on_page_two")
     finally:
         win.close()
 
