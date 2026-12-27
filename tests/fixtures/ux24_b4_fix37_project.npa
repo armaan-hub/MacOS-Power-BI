@@ -12,7 +12,7 @@
       "id": "93d4e382-b033-4593-8ef6-d0c96e1eaa19",
       "name": "t.csv",
       "kind": "csv",
-      "path": "/private/tmp/ux24_b4/t.csv",
+      "path": "t.csv",
       "parser_options": {
         "delimiter": ",",
         "encoding": "utf-8-sig",

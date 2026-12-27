@@ -3,6 +3,7 @@ Expected values: true is 1 (saved Power BI answers tests/pq_change_type_answers.
 of a date and time is its date, a blank is null (plain Python)."""
 from __future__ import annotations
 
+import json
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -120,8 +121,8 @@ def test_a_project_saved_by_the_old_code_opens_unchanged(app, tmp_path, monkeypa
     controller._effective_app_data_dir = lambda: str(tmp_path)  # type: ignore[method-assign]
     fixture = Path(__file__).parent / "fixtures" / "ux24_b4_fix37_project.npa"
     path = tmp_path / "p.npa"
-    # the project stores the absolute path of the file it was made from: point it at this run's copy
-    path.write_text(fixture.read_text().replace("/private/tmp/ux24_b4/t.csv", str((tmp_path / "t.csv").resolve())))
+    # the fixture stores a bare file name (no absolute path): point it at this run's copy
+    path.write_text(fixture.read_text().replace('"path": "t.csv"', f'"path": {json.dumps(str((tmp_path / "t.csv").resolve()))}'))
     (tmp_path / "t.csv").write_text(CSV_OF_THE_FIXTURE)  # the project holds the file's name, not its rows
     boxes = []  # a box waits for a click; record it instead
     monkeypatch.setattr(QMessageBox, "critical", lambda *args, **kwargs: boxes.append(args[1:]))
