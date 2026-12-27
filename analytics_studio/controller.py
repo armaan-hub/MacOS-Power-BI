@@ -12367,6 +12367,15 @@ class StudioController(QObject):
             carried.extend(self._pick_filters(visual, binding, [str(value) for value in selected]))
         return [*carried, *self._synced_slicer_filters(target)]  # OI-138: and the picks of synced slicers hidden on that page
 
+    def _drill_through_refusal(self, filters: list[dict[str, Any]]) -> str:
+        """Why a large table cannot take these drill-through filters, or the empty text."""
+        route = self._dax_route()
+        rest, temporal = self._store_temporal_filters(filters)  # OI-524: date and time cells match as a page filter's do
+        if isinstance(temporal, route.RouteRefusal):
+            return temporal.message
+        checked = route.route_filter_context(self._project, rest, candidates=self._loaded_candidates)
+        return checked.message if isinstance(checked, route.RouteRefusal) else ""
+
     @Slot(str, str, str, result=bool)
     def drillThrough(self, visual_title: str, label: str, page_id: str) -> bool:  # noqa: N802
         """Open a drill-through page filtered to the data point's value (Keep all filters: with the source's filters too)."""
@@ -12397,12 +12406,10 @@ class StudioController(QObject):
             if not self._store_s1():
                 self._set_status(self._large_data_refusal("Drill through"))
                 return False
-            route = self._dax_route()
-            checked = route.route_filter_context(
-                self._project, [drill_through.value_filter(*self._wide_binding(table_id, column), values), *others],
-                candidates=self._loaded_candidates)
-            if isinstance(checked, route.RouteRefusal):
-                self._set_status(checked.message)
+            refusal = self._drill_through_refusal(
+                [drill_through.value_filter(*self._wide_binding(table_id, column), values), *others])
+            if refusal:
+                self._set_status(refusal)
                 return False
         self._drill_through = {
             "project_id": id(self._project),
