@@ -281,6 +281,32 @@ def _cell_item(column: str, types: dict[str, str] | None, out_name: str | None =
     return name if value == name else f"{value} AS {name}"
 
 
+def _duplicate_key_sql(column: str, types: dict[str, str] | None = None) -> str:
+    """The Remove Duplicates key of ``column``: on a typed column the VALUE of the cell, so two spellings of one value
+    are one key. A cell its type cannot read keeps its text; a blank cell is NULL. No cell is cast to a float.
+    """
+    cell = quote_identifier(column)
+    kind = (types or {}).get(column, "text")
+    if kind in ("whole_number", "decimal_number"):
+        # the text of the number without "+", grouping commas, leading zeros or trailing zeros of the fraction
+        value = _convert_value_sql("decimal_number", cell)
+        pattern = _CONVERT_WHOLE_PATTERN if kind == "whole_number" else _CONVERT_DECIMAL_PATTERN
+        readable = f"regexp_full_match({cell}, '{pattern}')"
+        key = (
+            f"CASE WHEN {value} = '-0' THEN '0' WHEN contains({value}, '.') "
+            f"THEN rtrim(rtrim({value}, '0'), '.') ELSE {value} END"
+        )
+    elif kind == "boolean":
+        readable, key = convert_safe_sql(kind, cell), _convert_value_sql(kind, cell)
+    elif kind == "date":
+        readable, key = convert_safe_sql(kind, cell), _convert_value_sql(kind, f"trim({cell})")
+    elif kind == "datetime":
+        readable, key = convert_safe_sql(kind, cell), _convert_value_sql(kind, cell)
+    else:
+        return cell_sql(column, types)
+    return f"CASE WHEN {readable} THEN {key} ELSE {cell_sql(column, types)} END"
+
+
 def failed_mark_name(column: str) -> str:
     """The name of the hidden column that marks the failed cells of ``column``."""
     return FAILED_MARK_PREFIX + column
@@ -744,7 +770,7 @@ def _plan_value_op(
             return header_refusal
         # OI-474: each failed cell is its own value (the engine's error cell names its row), never an empty one
         keys = ", ".join(
-            [*(cell_sql(c, types) for c in key_columns),
+            [*(_duplicate_key_sql(c, types) for c in key_columns),
              *(f'CASE WHEN {m} THEN "__rn" END' for m in _passengers(key_columns, marks))]
         )
         first_rows = f'SELECT min("__rn") FROM {q_table} GROUP BY {keys}'
