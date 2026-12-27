@@ -602,6 +602,12 @@ def _values_before_change_type(rows: list[dict[str, Any]], column: str, type_nam
             row[column] = int(value) if target == "whole_number" else Decimal(int(value))
 
 
+_ERROR_KEY_REFUSALS = {
+    "sort_rows": "Sorting", "sort_rows_by_columns": "Sorting",
+    "remove_duplicates": "Removing duplicates", "keep_duplicates": "Removing duplicates",
+}
+
+
 def mark_new_steps(
     old_steps: list[dict[str, Any]], new_steps: list[dict[str, Any]], options: dict[str, Any],
     types_before: Callable[[int, list[dict[str, Any]]], dict[str, str]],
@@ -658,6 +664,25 @@ def mark_new_steps(
             step["cells"] = "typed"
         marked.append(step)
     return marked, added
+
+
+def refuse_new_steps(
+    steps: list[dict[str, Any]], added: list[int], table_before: Callable[[int], ImportCandidate],
+) -> None:
+    """OI-616: a sort or duplicate step added or edited now, whose key holds failed cells, is refused in words
+    (Power BI gives errors: tests/pq_error_cells_answers.json ep1_8, ep1_55). A saved step is not checked: it replays
+    as before."""
+    for index in added:
+        step = steps[index]
+        action = _ERROR_KEY_REFUSALS.get(step["op"])
+        if action is None:
+            continue
+        table = table_before(index)
+        for column in _VALUE_STEP_COLUMNS[step["op"]](step, table.headers):
+            if any(is_cell_error(row.get(column)) for row in table.rows):
+                raise TransformationError(
+                    f"{action} is not available for {column!r}: it holds cells that could not be converted. "
+                    "Replace or remove the errors first.")
 
 
 def validate_steps(

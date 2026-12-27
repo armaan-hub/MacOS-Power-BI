@@ -179,6 +179,7 @@ from analytics_studio.transformations import (
     column_types_after_steps,
     count_conversion_errors,
     mark_new_steps,
+    refuse_new_steps,
     _convert_null_cell,
     _convert_value,
     source_column_types as source_types_of_candidate,
@@ -5218,8 +5219,8 @@ class TransformDataDialog(QDialog):
     def _new_steps(
         self, next_steps: list[dict[str, Any]], source: ImportCandidate | None = None,
     ) -> list[dict[str, Any]]:
-        """UX25.B2: every writer of a step passes its list here: the new steps get their mark. Steps already
-        applied are left as they are."""
+        """UX25.B2: every writer of a step passes its list here: the new steps get their mark, and one that the
+        table cannot answer is refused (``TransformationError``). Steps already applied are left as they are."""
         source = source or self._source_candidate
         initial = self._active_source_types()
 
@@ -5244,9 +5245,10 @@ class TransformDataDialog(QDialog):
 
         # a query built from queries is evaluated without its parent's import options, whatever this session shows
         options = {} if self._query_states.get(self._active_query_id, {}).get("query_definition") else source.options
-        marked, _added = mark_new_steps(
+        marked, added = mark_new_steps(
             self._steps, next_steps, options, types_before, spellings=lambda step: (
                 [step] if step["op"] == "m_sparse_boundary_helper" else _canonical_m_steps([step])))
+        refuse_new_steps(marked, added, lambda index: replay(marked[:index]))
         return marked
 
     def _replay(self, steps: list[dict[str, Any]]) -> ImportCandidate:
