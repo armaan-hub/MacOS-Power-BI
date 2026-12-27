@@ -16589,7 +16589,12 @@ class StudioController(QObject):
             return None, None, f"Column {column!r} does not exist."
         elif kind in ("filter_rows", "trim_text", "clean_text", "replace_value", "sort_rows"):
             tracked_type = self._store_converted_columns(store_record).get(column)
-            type_refusal = self._store_value_step_type_refusal(
+            # OI-611: "equals" on a true/false column compares the value (the plan writes it)
+            boolean_equals = (
+                kind == "filter_rows" and operator == "equals" and candidate.model_types.get(column) == "boolean"
+                and tracked_type in (None, "boolean")
+            )
+            type_refusal = "" if boolean_equals else self._store_value_step_type_refusal(
                 kind, column, candidate, operator, value, tracked_type=tracked_type
             )
             if type_refusal:
@@ -17175,12 +17180,16 @@ class StudioController(QObject):
                 plan = plan_step(previous_table, headers, step, facts=facts, **extra)
                 if not isinstance(plan, PlanRefusal) and step["op"] == "convert_type":
                     values_count = facts.non_empty
-                    if facts.non_empty > 0 and facts.safe_ok == 0 and not getattr(facts, "answers", ()):
+                    # A value convert asks the facts of the SOURCE type; it refuses rather than loses a cell
+                    from analytics_studio.transformations import canonical_column_type
+
+                    value_convert = facts.target != canonical_column_type(step["type"])
+                    if not value_convert and facts.non_empty > 0 and facts.safe_ok == 0 and not getattr(facts, "answers", ()):
                         # P1 item 2: every non-blank value would become NULL: refused before anything is written
                         raise StoreError(
                             StudioController._none_converts_text(facts.non_empty, step["type"])
                         )
-                    lost_cells = facts.non_empty - facts.safe_ok
+                    lost_cells = 0 if value_convert else facts.non_empty - facts.safe_ok
             if isinstance(plan, PlanRefusal):
                 # Reaches the user through the failed signal (the status line); no table exists yet.
                 raise StoreError(plan.reason)

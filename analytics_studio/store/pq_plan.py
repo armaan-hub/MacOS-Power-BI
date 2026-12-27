@@ -779,7 +779,13 @@ def _plan_value_op(
         header_refusal = _check_out_headers(hdrs)
         if header_refusal is not None:
             return header_refusal
-        where = _filter_condition(cell_sql(column, types), operator, literal)
+        value_q = cell_sql(column, types)
+        if operator == "equals" and (types or {}).get(column) == "boolean":
+            # OI-611: a true/false cell is compared as its value (engine ``_filter_values_equal``)
+            wanted = vstep["value"].strip().casefold()
+            where = f"lower(trim({value_q})) = '{wanted}'" if wanted in ("true", "false") else "false"
+        else:
+            where = _filter_condition(value_q, operator, literal)
         return _row_filter(table_name, hdrs, where, marks, types)
 
     header_refusal = _check_out_headers(hdrs)
@@ -988,6 +994,103 @@ def _converted_cell_sql(
     return value, join, answers
 
 
+# The most significant digits of a decimal whose text is the measured form (the value as it is; Power BI holds a
+# double); a longer one keeps the text of the file (NEEDS-PBI-CHECK: very large and very small numbers as text).
+_TEXT_DECIMAL_DIGITS = 15
+
+
+def _is_value_convert(source: str, target: str) -> bool:
+    """True for the pairs whose conversion reads the value of the source cell, not its text."""
+    return (
+        (source == "boolean" and target in ("whole_number", "decimal_number"))
+        or (source == "datetime" and target == "date")
+        or (source == "decimal_number" and target == "whole_number")
+    )
+
+
+def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
+    """The SQL of a value convert. ``value`` is the cell in the normal form of ``source`` (``_convert_value_sql``);
+    ``cell`` is the cell itself, kept where the normal form is not one a saved answer covers."""
+    if target == "date":
+        return f"substr({value}, 1, 10)"
+    if source == "boolean" and target != CONVERT_TYPE_TEXT:
+        return f"CASE {value} WHEN 'TRUE' THEN '1' WHEN 'FALSE' THEN '0' END"
+    if target == "whole_number":
+        # ties to even (saved answers c0609, c0613), on the digits: a fraction without its trailing zeros compares
+        # with '5' as text exactly as the number compares with one half
+        whole = f"split_part(ltrim({value}, '-'), '.', 1)"
+        fraction = f"rtrim(split_part({value}, '.', 2), '0')"
+        number = f"CAST({whole} AS BIGINT)"
+        rounded = f"({number} + CASE WHEN {fraction} > '5' OR ({fraction} = '5' AND {number} % 2 = 1) THEN 1 ELSE 0 END)"
+        return (
+            f"CASE WHEN length({whole}) > 18 THEN error({_text_literal(CONVERT_UNUSUAL_TEXT)}) "
+            f"WHEN {value} LIKE '-%' AND {rounded} != 0 THEN '-' || CAST({rounded} AS VARCHAR) "
+            f"ELSE CAST({rounded} AS VARCHAR) END"
+        )
+    # target text: the en-US text of the value (saved answers c0501 to c0561)
+    if source == "date":
+        return (
+            f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}') "
+            f"THEN strftime(CAST({value} AS DATE), '%-m/%-d/%Y') ELSE {cell} END"
+        )
+    if source == "datetime":  # a fraction of a second has no saved answer: the cell keeps its text
+        return (
+            f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}T[0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}') "
+            f"THEN strftime(CAST({value} AS TIMESTAMP), '%-m/%-d/%Y %-I:%M:%S %p') ELSE {cell} END"
+        )
+    if source == "boolean":
+        text = f"CASE {value} WHEN 'TRUE' THEN 'true' ELSE 'false' END"
+    elif source == "decimal_number":
+        digits = f"length(trim(replace(replace({value}, '-', ''), '.', ''), '0'))"
+        short = f"CASE WHEN contains({value}, '.') THEN rtrim(rtrim({value}, '0'), '.') ELSE {value} END"
+        text = (
+            f"CASE WHEN {digits} > {_TEXT_DECIMAL_DIGITS} THEN {cell} WHEN {value} = '-0' THEN '0' ELSE {short} END"
+        )
+    else:  # a whole number
+        text = value
+    return f"CASE WHEN {convert_safe_sql(source, cell)} THEN {text} ELSE {cell} END"
+
+
+def _plan_typed_convert(
+    table_name: str, hdrs: list[str], column: str, source: str, target: str, facts: Any,
+    marks: dict[str, str], types: dict[str, str] | None,
+) -> PlanSql | PlanRefusal:
+    """A value convert from a typed column. The facts, when needed, are those of the SOURCE type: is every cell a
+    readable value of its own type? Text needs them only for dates (the engine's answers for other date shapes) and
+    keeps a cell it cannot read; a number or date target refuses such a column in words."""
+    to_text = target == CONVERT_TYPE_TEXT
+    if column in marks and not to_text:
+        return PlanRefusal(CONVERT_ALREADY_CONVERTED_TEXT)
+    needs_facts = not to_text or source in ("date", "datetime")
+    if needs_facts:
+        if facts is None:
+            return PlanNeedsFacts(
+                convert_type_refusal_text(target), None,
+                table=table_name, column=column, kind="convert_column", target=source,
+            )
+        if not _convert_facts_ok(facts, table_name, column, source):
+            return PlanRefusal(FACTS_MISMATCH_TEXT)
+        if facts.capped:
+            return PlanRefusal(CONVERT_RUN_CAP_TEXT)
+        if facts.already_error > 0:
+            return PlanRefusal(CONVERT_AGAIN_TEXT)
+        if facts.fails > 0 and not to_text:
+            return PlanRefusal(CONVERT_UNUSUAL_TEXT)
+    column_q = quote_identifier(column)
+    built = _converted_cell_sql(column_q, source, facts if needs_facts else None, keep_unreadable=to_text)
+    if isinstance(built, PlanRefusal):
+        return built
+    value, join, _ = built
+    converted = (
+        f"CASE WHEN {column_q} IS NULL OR {convert_null_sql(source, column_q)} THEN NULL "
+        f"ELSE {_typed_convert_sql(source, target, value, column_q)} END"
+    )
+    items = [f"{converted} AS {column_q}" if h == column else _cell_item(h, types) for h in hdrs]
+    items += _passengers(hdrs, marks)
+    sql = f'SELECT {", ".join(items)}, "__rn" FROM {quote_identifier(table_name)}{join} ORDER BY "__rn"'
+    return PlanSql(select_sql=sql, out_headers=hdrs, facts=facts)
+
+
 def _plan_convert_type(
     table_name: str, headers: Sequence[str], step: dict[str, Any], facts: Any = None,
     marks: dict[str, str] | None = None, types: dict[str, str] | None = None,
@@ -1003,6 +1106,10 @@ def _plan_convert_type(
       whether the column was converted before (the controller will check that); it does refuse a column that holds
       the engine's error cell texts (``already_error``), a column in unusual forms, and a column over the run cap;
     * every other type (time, any, number) is a named refusal (the engine succeeds on them).
+
+    With ``types``, a typed source column converted to text, a true/false column converted to a number, a date/time
+    column converted to a date and a decimal column converted to a whole number convert the VALUE of the cell
+    (``_plan_typed_convert``).
     """
     from analytics_studio import transformations as engine
 
@@ -1026,6 +1133,9 @@ def _plan_convert_type(
     target = engine.canonical_column_type(vstep["type"])
     marks = marks or {}
     q_table = quote_identifier(table_name)
+    source = (types or {}).get(column, "text")
+    if source in CONVERT_PLANNED_TYPES and _is_value_convert(source, vstep["type"]):
+        return _plan_typed_convert(table_name, hdrs, column, source, vstep["type"], facts, marks, types)
     select_items = [*(_cell_item(h, types) for h in hdrs), *_passengers(hdrs, marks)]
     if vstep["type"] == CONVERT_TYPE_TEXT:
         sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
