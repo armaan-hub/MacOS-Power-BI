@@ -1,4 +1,5 @@
-"""UX24.B6 OI-607: the Replace Values dialog on the text cells of an imported typed column. Expected cells are plain Python on the synthetic CSV."""
+"""UX24.B6 OI-607, OI-605: the Replace Values dialog on the text cells of an imported typed column, and on a column that
+holds numbers and text. Expected cells are plain Python on the synthetic CSV."""
 from __future__ import annotations
 
 import os
@@ -130,5 +131,23 @@ def test_one_number_written_two_ways_is_refused_in_words(app, tmp_path, monkeypa
         assert dialog._add_step({"op": "convert_type", "column": "two", "type": "decimal_number"})
         assert replace(dialog, "two", "1.5", "9") == ""
         assert cells(dialog, "two") == [9, 9, 2.5, 3.5]
+
+    in_editor(tmp_path, monkeypatch, drive)
+
+
+@pytest.mark.parametrize("find,sentence", [
+    ("5", "Column 'Value' holds numbers and text. Replacing the number 5 in it is not available yet; use Change Type "
+          "to Text first."),
+])
+def test_replace_after_unpivot_is_refused_in_the_dialog(app, tmp_path, monkeypatch, find, sentence) -> None:
+    def drive(dialog):
+        assert dialog._add_step({"op": "convert_type", "column": "n", "type": "whole_number"})
+        assert dialog._add_step({"op": "unpivot_columns", "columns": ["n", "t"], "attribute_name": "Attribute",
+                                 "value_name": "Value"})
+        steps, before = list(dialog._steps), cells(dialog, "Value")
+        assert replace(dialog, "Value", find, "50") == sentence
+        assert dialog._steps == steps and cells(dialog, "Value") == before
+        assert replace(dialog, "Value", "a", "z") == ""  # a text cell is still replaced
+        assert cells(dialog, "Value") == ["z" if cell == "a" else cell for cell in before]
 
     in_editor(tmp_path, monkeypatch, drive)

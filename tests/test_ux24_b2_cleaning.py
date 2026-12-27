@@ -545,7 +545,9 @@ def run_case(size, command, kind, tmp_path=None):
             assert seconds < 15, f"{command} {kind} took {seconds:.1f} s"
 
 
-@pytest.mark.xfail(strict=True, reason="OI-605: nothing changes and nothing is said")
+@pytest.mark.xfail(strict=True, reason=(
+    "OI-605: the replay keeps accepting a saved step that changes nothing, so that an old project still loads; the "
+    "Replace Values dialog refuses it (tests/test_ux24_b6_replace_dialog.py)"))
 def test_replace_after_unpivot_is_refused_not_silent():
     """OI-605: Unpivot of a number and a text column gives an Any column that holds plain numbers."""
     candidate = ImportCandidate(kind="csv", headers=["Id", "V", "W"], rows=[{"Id": "0", "V": "5", "W": "w0"}],
@@ -571,8 +573,6 @@ OPEN: dict[tuple[str, str, str], str] = {
     ("small", "change_type", "any"):
         "OI-606: a true/false cell changed to Text is written TRUE, Power BI writes true (c0561); the large path keeps "
         "the source text, so the fix needs the store plan too",
-    ("small", "replace", "any"):
-        "OI-605: typed text against a number cell of an Any column changes nothing and says nothing",
     **{case: 'OI-608: a large table keeps "" for a blank of a typed column (Change Type to Text, Remove Duplicates, '
              'Remove Blank Rows); a marked store step needs store/derived_state.py'
        for case in (("large", "change_type", "nulls"), ("large", "remove_duplicates", "nulls"),

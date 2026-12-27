@@ -2147,7 +2147,7 @@ class ReplaceValuesDialog(QDialog):
 
         self._column = column
         self._column_type = canonical_column_type(column_type)
-        self._cells = cells  # the column's cells before this step (OI-607)
+        self._cells = cells  # the column's cells before this step (OI-605, OI-607)
         self._last_focused_edit: QLineEdit | None = None
 
         layout = QVBoxLayout(self)
@@ -2362,6 +2362,8 @@ class ReplaceValuesDialog(QDialog):
                     raise TransformationError("Replace With cannot be null when Match Entire Cell is unchecked.")
             find_val = self._parse_field_value(find_raw, "Value To Find")
             replace_val = self._parse_field_value(replace_raw, "Replace With")
+            if replacer == "value":
+                self._refuse_a_number_among_text(find_val)
             return {
                 "op": "replace_value",
                 "column": self._column,
@@ -2374,6 +2376,8 @@ class ReplaceValuesDialog(QDialog):
             replace_val = self._parse_field_value(replace_raw, "Replace With")
             if self._column_type in {"whole_number", "decimal_number", "boolean"}:
                 find_val, replace_val = self._on_the_columns_cells(find_val, replace_val)
+            elif self._column_type == "any":
+                self._refuse_a_number_among_text(find_val)
             return {
                 "op": "replace_value",
                 "column": self._column,
@@ -2381,6 +2385,30 @@ class ReplaceValuesDialog(QDialog):
                 "replacement": replace_val,
                 "replacer": "value",
             }
+
+    def _refuse_a_number_among_text(self, find_val: Any) -> None:
+        """OI-605: typed text never matches a number or true/false cell of a mixed column, so say so."""
+        if not isinstance(find_val, str):
+            return
+        if self._column_type == "text" and find_val in (cell for cell in self._cells if isinstance(cell, str)):
+            return
+        for cell in self._cells:
+            if isinstance(cell, bool):
+                if find_val.strip().casefold() == str(cell).casefold():
+                    raise TransformationError(
+                        f"Column {self._column!r} holds true/false values and text. Replacing {find_val} in it is not "
+                        "available yet; use Change Type to Text first."
+                    )
+            elif isinstance(cell, (int, float, Decimal)):
+                try:
+                    same = Decimal(find_val.strip()) == Decimal(str(cell))
+                except ArithmeticError:
+                    continue
+                if same:
+                    raise TransformationError(
+                        f"Column {self._column!r} holds numbers and text. Replacing the number {find_val} in it is not "
+                        "available yet; use Change Type to Text first."
+                    )
 
     def _on_the_columns_cells(self, find_val: Any, replace_val: Any) -> tuple[Any, Any]:
         """OI-607: a typed column of an imported file holds the file's text, which a number or true/false never
