@@ -7,9 +7,13 @@ from copy import deepcopy
 from typing import Any, Sequence
 
 from analytics_studio.file_import import (
-    MAX_CELLS, MAX_COLUMNS, MAX_DATA_ROWS, ImportCandidate, lineaged_row,
+    MAX_COLUMNS, MAX_DATA_ROWS, MAX_STEP_CELLS, ImportCandidate, lineaged_row,
 )
 from analytics_studio.power_query_values import cell_key, is_cell_error
+
+
+# OI-477: an appended or merged table is a step result, so it may hold what a step may hold.
+MAX_CELLS = MAX_STEP_CELLS
 
 
 class QueryError(ValueError):
@@ -53,17 +57,18 @@ def append_candidates(candidates: Sequence[ImportCandidate]) -> ImportCandidate:
         headers.extend(header for header in candidate.headers if header not in known and not known.add(header))
     if len(headers) > MAX_COLUMNS:
         raise QueryError(f"The appended table exceeds the {MAX_COLUMNS:,}-column limit.")
+    total = sum(len(candidate.rows) for candidate in candidates)  # both limits are checked before any row is copied
+    if total > MAX_DATA_ROWS:
+        raise QueryError(f"The appended table exceeds the {MAX_DATA_ROWS:,}-row limit.")
+    if total * len(headers) > MAX_CELLS:
+        raise QueryError(f"The appended table exceeds the {MAX_CELLS:,}-cell limit.")
     rows = []
     for candidate in candidates:
-        if len(rows) + len(candidate.rows) > MAX_DATA_ROWS:
-            raise QueryError(f"The appended table exceeds the {MAX_DATA_ROWS:,}-row limit.")
         missing = [header for header in headers if header not in candidate.headers]
         for row in deepcopy(candidate.rows):
             for header in missing:
                 row[header] = None
             rows.append(row)
-    if len(rows) * len(headers) > MAX_CELLS:
-        raise QueryError(f"The appended table exceeds the {MAX_CELLS:,}-cell limit.")
     return ImportCandidate(
         kind="query",
         headers=headers,
