@@ -1923,3 +1923,6 @@ OI-474 FIXED (373e6015, ca543589): hidden BOOLEAN `__failed:<column>`, visible c
 
 ## 13.354b UX22.B6 (Blank) picks and every axis field in drill through, merged (2026-12-27, iteration 657b)
 OI-476 and OI-480 fixed: one function turns picked labels into per-field filters for drill through, tooltip and carried picks. Synced with track A at e75cc43a (UX22.A3). Task check: fast + sample (2612 passed, store sweep SAME 104 DIFFERS 0 CRASH 0, sample PASSED). Journeys F02 F03 F05 D57 D68 D87 in dark and light: 12 runs, 10 pass in the grouped run; F02 passes alone (fails in a 2-job run on fix37 too, OI-526). OPEN 56 -> 60.
+
+## 13.351 UX22.A4 equal titles and the Trim sentence, merged (2026-12-27, iteration 654)
+OI-466 and OI-317 fixed (task check: fast). OI-138 not merged (branch ux22-a4-drill, one point left); OI-486 LATER, OI-487 opened.
