@@ -12658,6 +12658,7 @@ class StudioController(QObject):
         if gone:
             skipped.append(f"{len(gone)} deleted visual{'s' if len(gone) != 1 else ''}")
         hidden = set(current["hidden"])
+        own_filtered = {entry["visual_id"] for entry in current["visual_filters"]}
         for visual_id in current["visuals"]:
             visual = by_id.get(visual_id)
             if visual is None:
@@ -12669,7 +12670,9 @@ class StudioController(QObject):
             if visual.get("type") == "slicer":
                 saved = current["slicer_ranges"].get(visual_id)
                 if saved is not None:
-                    visual["slicerRange"] = dict(saved)
+                    now = visual.get("slicerRange") if isinstance(visual.get("slicerRange"), dict) else {}
+                    if visual_id not in own_filtered or any(now.get(key) != value for key, value in saved.items()):
+                        visual["slicerRange"] = dict(saved)  # OI-540: a bookmark holds no copy of the own filters
                 else:
                     visual.pop("slicerRange", None)
         self._cross_filters.clear()
@@ -31326,9 +31329,14 @@ class StudioController(QObject):
                 self._set_status(refusal)
                 return False
         saved_range = {"min": self._slicer_text(kind, low), "max": self._slicer_text(kind, high)}
-        if visual.get("slicerRange") != saved_range:  # opening a project applies the saved range again: no change
+        old = visual.get("slicerRange") if isinstance(visual.get("slicerRange"), dict) else {}
+        if any(old.get(key) != value for key, value in saved_range.items()):  # the same range again (a reopen) keeps its copy
             self._drop_between_sync(visual)
-        visual["slicerRange"] = saved_range
+            own = [{key: deepcopy(value) for key, value in item.items() if key != "visual_name"}
+                   for item in (self._active_page() or {}).get("visual_filters", []) if item.get("visual_name") == title]
+            if own and not any(c.get("operator") == _REPORT_FILTER_TOP_N for f in own for c in f.get("clauses", [])):
+                saved_range["filters"] = own  # OI-540: the range was picked under these; a later change must not move it
+            visual["slicerRange"] = saved_range
         self._cross_filters[title] = inside or ["(no value in range)"]  # a range with no value must filter every row out
         self._cross_filter_sources[title] = self._cross_filter_source_of(title)
         self._dirty = True
@@ -31373,8 +31381,8 @@ class StudioController(QObject):
         self, page: dict[str, Any] | None, visual: dict[str, Any], binding: tuple[str, str]
     ) -> list[dict[str, Any]] | None:
         """OI-540: the filters behind a Between slicer: its two bounds as comparisons (the whole last day of a date/time).
-        None: use the list of picked values (another visual or column type, or a slicer with its own visual filter, which
-        limits what it can select: see _slicer_range_labels)."""
+        The slicer's own visual filters, stored with the range when it was set, follow the bounds. None: use the list of picked
+        values (another visual or column type, or an own visual filter with no stored copy: a Top N or an older project)."""
         saved = visual.get("slicerRange")
         if visual.get("type") != "slicer" or self._slicer_style(visual) != "between" or not isinstance(saved, dict):
             return None
@@ -31385,7 +31393,9 @@ class StudioController(QObject):
         column_type = str((table or {}).get("column_types", {}).get(binding[1], ""))
         if column_type not in _REPORT_FILTER_NUMERIC_TYPES | {"date", "datetime"}:
             return None
-        if any(item.get("visual_name") == visual.get("title") for item in (page or {}).get("visual_filters", [])):
+        stored = saved.get("filters")
+        if not stored and any(
+                item.get("visual_name") == visual.get("title") for item in (page or {}).get("visual_filters", [])):
             return None
         low, high, end = str(saved.get("min", "")), str(saved.get("max", "")), "less_than_or_equal"
         if column_type == "datetime":
@@ -31395,7 +31405,7 @@ class StudioController(QObject):
                 return None
         bounds = {"table_id": binding[0], "column": binding[1], "logic": "and", "clauses": [
             {"operator": "greater_than_or_equal", "value": low}, {"operator": end, "value": high}]}
-        return [bounds]
+        return [bounds, *deepcopy(stored or [])]
 
     def _restore_slicer_picks(self) -> None:
         """UX9.2 (D64): a project opened with list / dropdown slicers applies their saved picked values again."""

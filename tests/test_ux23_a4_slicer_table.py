@@ -129,9 +129,7 @@ def _ranged_under_r0(app, c, own_filter=False):
 
 @pytest.mark.parametrize("size", SIZES, ids=IDS)
 @pytest.mark.parametrize("case", ["removed_filter", "own_visual_filter", "bookmark"])
-def test_a_large_range_is_its_bounds(request, big, case, size):
-    if case == "own_visual_filter" and size == 2:  # the pinned A2 test keeps the list under a LATER own filter
-        request.node.add_marker(pytest.mark.xfail(strict=True, reason="OI-540"))
+def test_a_large_range_is_its_bounds(big, case, size):
     app, c = big[0], big[size]
     _ranged_under_r0(app, c, own_filter=case == "own_visual_filter")
     if case == "bookmark":
@@ -164,6 +162,35 @@ def test_a_large_range_is_carried_by_drill_through(big, size):
     assert c.removePageFilter(0), c.statusMessage
     _drill(app, c, target)
     assert _card(app, c, "k") == _big(0, 2999, "R0"), c.statusMessage  # 500
+
+
+@pytest.mark.parametrize("size", SIZES, ids=IDS)
+@pytest.mark.parametrize("after", ["filter_removed", "reopened", "bookmark"])
+def test_a_range_keeps_the_own_filter_it_was_set_under(big, tmp_path, after, size):
+    """OI-540: the copy stored with the range does not follow a later change of the slicer's own filter."""
+    app, c = big[0], big[size]
+    _reset(c)
+    sweep.add(c, "card", [("Fields", "Amount")], title="k")
+    sweep.add(c, "slicer", [("Fields", "N")], title="b")
+    _style(c, "b", "Between")
+    table = c._active_model_table_id()
+    assert c.addVisualFilterRule("b", table, "N", "less_than", "2000", "", "", "and"), c.statusMessage
+    assert c.addPageFilter(table, "Region", "R0"), c.statusMessage
+    sweep.settle(app, c, lambda x: x.visualSeries("b"))
+    assert c.set_slicer_range("b", "0", "2999"), c.statusMessage
+    assert _card(app, c, "k") == _big(0, 1999, "R0")  # 334
+    if after == "bookmark":
+        made = c.addBookmark()
+        assert c.applyBookmark(made), c.statusMessage
+    else:
+        c.selectVisual("b")
+        assert c.removeVisualFilter(0), c.statusMessage
+    if after == "reopened":
+        out = tmp_path / "r.npa"
+        assert c._save_to(out), c.statusMessage
+        assert c.open_project_path(out), c.statusMessage
+    assert c.removePageFilter(0), c.statusMessage
+    assert _card(app, c, "k") == _big(0, 1999), c.statusMessage  # 2,000
 
 
 STAMPS = [[f"R{i % 3}", f"2026-01-0{1 + i % 4} 10:30:00", "1", "1"] for i in range(400)]
