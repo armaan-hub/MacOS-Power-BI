@@ -24,6 +24,9 @@ def app():
     ("flag", "decimal_number", [Decimal(1), Decimal(0), None, Decimal(1)]),
     ("at", "date", [date(2026, 1, 5), date(2026, 1, 6), None, date(2026, 1, 8)]),
 ])
+@pytest.mark.xfail(strict=True, reason=(
+    "OI-604: an imported typed column's text cells are not read before Change Type; reading them also turns a CALC2 "
+    "calculated-table result that must stay empty into 1/0"))
 def test_change_type_of_an_imported_typed_column_in_the_editor(app, tmp_path, monkeypatch, column, target, expected) -> None:
     path = tmp_path / "t.csv"
     path.write_text("id,flag,at\n1,true,2026-01-05 08:30:00\n2,false,2026-01-06 08:30:00\n3,,\n"

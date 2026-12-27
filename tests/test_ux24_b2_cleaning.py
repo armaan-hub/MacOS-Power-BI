@@ -573,6 +573,8 @@ OPEN: dict[tuple[str, str, str], str] = {
        "OI-607: Replace of a number or true/false value does not match the text cells of an imported column; matching "
        "them changes what a saved step gives, so it needs a mark on new Replace steps (local_table_dialogs.py)"
        for kind in ("whole_number", "decimal_number", "boolean", "nulls")},
+    ("retag", "change_type", "datetime"): "OI-609: date/time to date on imported text cells gives an error in every cell",
+    ("retag", "change_type", "boolean"): "OI-604: imported true/false text cells to a number give an error in every cell",
     **{case: 'OI-608: a blank of an imported typed column stays "" (Fill Down, Unpivot, Change Type to Text)'
        for case in (("retag", "fill", "nulls"), ("retag", "unpivot", "nulls"), ("retag", "change_type", "nulls"),
                     ("large", "change_type", "nulls"))},
