@@ -193,3 +193,31 @@ def test_a_visual_filter_on_the_slicer_still_limits_its_range(many, size):
     assert c.addVisualFilter("b", c._active_model_table_id(), "N", "7"), c.statusMessage
     _set_range(app, c)
     assert _card(app, c) == 1, c.statusMessage  # the one row with N = 7, as fix37
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_a_bookmark_keeps_the_captured_list_when_a_page_filter_hides_values(many, size):
+    """Above 2,000 values the range cannot be read in full: a re-read under G0 would lose the odd values (fix37: 500)."""
+    app, c = many[0], many[size]
+    _many_between(app, c)
+    table = c._active_model_table_id()
+    assert c.addPageFilter(table, "Region", "A"), c.statusMessage
+    _set_range(app, c)
+    assert c.addPageFilter(table, "G", "G0"), c.statusMessage
+    made = c.addBookmark()
+    assert c.applyBookmark(made), c.statusMessage
+    assert c.removePageFilter(1), c.statusMessage
+    assert _card(app, c) == _many("A"), c.statusMessage  # 500
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_a_bookmark_keeps_the_captured_list_under_a_later_visual_filter(many, size):
+    app, c = many[0], many[size]
+    _many_between(app, c)
+    table = c._active_model_table_id()
+    assert c.addPageFilter(table, "Region", "A"), c.statusMessage
+    _set_range(app, c)
+    assert c.addVisualFilter("b", table, "N", "7"), c.statusMessage
+    made = c.addBookmark()
+    assert c.applyBookmark(made), c.statusMessage
+    assert _card(app, c) == _many("A"), c.statusMessage  # 500, as fix37 (0b04f5f2, review 2 run)

@@ -12674,7 +12674,10 @@ class StudioController(QObject):
         self._selected_visual_ids.clear()
         self._dirty = True
         self._report_filter_context_cache.clear()
-        self._restore_slicer_ranges()  # OI-540: read again, under the bookmark's own filters (restored above)
+        # OI-540: read again, under the bookmark's own filters (restored above); a range that cannot be read in full keeps its list
+        kept = {str(by_id[v]["title"]) for v in current["cross_filters"]
+                if v in by_id and by_id[v].get("slicerStyle") == "between" and self._slicer_range_labels(str(by_id[v]["title"])) is None}
+        self._restore_slicer_ranges(keep=kept)
         self._report_view_refusal_for_user_action()
         self._refresh_report()
         self._current_bookmark_id = str(bookmark_id)
@@ -31298,14 +31301,14 @@ class StudioController(QObject):
             return False
         return self.set_slicer_range(title, self._slicer_text(kind, low), self._slicer_text(kind, high))
 
-    def _restore_slicer_ranges(self) -> None:
+    def _restore_slicer_ranges(self, keep: frozenset[str] | set[str] = frozenset()) -> None:
         """A project opened with Between slicers applies their saved ranges again (the picked values are not saved)."""
         for page in self._project.get("report", {}).get("pages", []):
             if page.get("id") != self._active_page_id:
                 continue
             for visual in page.get("visuals", []):
                 saved = visual.get("slicerRange") if isinstance(visual, dict) and visual.get("type") == "slicer" else None
-                if isinstance(saved, dict) and visual.get("slicerStyle") == "between":
+                if isinstance(saved, dict) and visual.get("slicerStyle") == "between" and str(visual.get("title", "")) not in keep:
                     self.set_slicer_range(str(visual.get("title", "")), str(saved.get("min", "")), str(saved.get("max", "")))
 
     def _restore_slicer_picks(self) -> None:
