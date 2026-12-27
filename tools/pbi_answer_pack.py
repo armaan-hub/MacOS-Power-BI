@@ -563,6 +563,12 @@ ITEMS: dict[str, dict] = {
                    "Add an Amount-free text value (Blank) to one Region cell, pick (Blank) in a Region slicer and drill through."],
                   "The Filters pane of page 2 (which fields, which words) and the card total, with Keep all filters on and off.",
                   "Which fields drill through carries and lists; OPEN_ITEMS OI-525."),
+    "OI-565": _ui("sales.csv", [_load("sales.csv"), "Stacked column chart: X-axis Region, Legend Channel, Values Amount; a card with Amount beside it. Click one segment and read the card.",
+                                "Second chart: clustered column, X-axis Region, Small multiples Channel. Click one bar in one panel and read the card."],
+                  "The card total after each click.", "whether a click also filters by the legend or panel value; OPEN_ITEMS OI-565."),
+    "OI-566": _ui("sales.csv", [_load("sales.csv"), "Page 2: put Product in the Drill through well. Page 1: clustered column chart with Region on the axis (no Product), Amount on values.",
+                                "Right-click one bar and open the menu."],
+                  "Screenshot of the menu and any message about drill through.", "the wording when no page takes the point; OPEN_ITEMS OI-566."),
 }
 
 

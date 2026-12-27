@@ -1941,3 +1941,7 @@ Parked branch ux22-b7-cross rebased on b02da743, task check: fast, store sweep 1
 OI-138 and OI-487 fixed (helper _can_sync; _slicer_labels reads the series, else the store list under the slicer's filter context); OI-031 moved to NEEDS-PBI-CHECK with a pack entry.
 Task check: fast. New rows OI-540 (rank 2) to OI-545.
 OI-518 fixed (task check: fast + sample), 3 coder rounds, review 3 PASS. Opened OI-560, OI-561.
+
+## 13.357b UX23.B2 family table, clicked point (2026-12-27)
+OI-522, OI-523, OI-524 fixed, OI-521 DECIDED-KEEP; 174 cases: 141 PASS, 0 FAIL, 33 not drawable.
+Task check: fast + sample. New rows OI-562 to OI-564, NEEDS-PBI-CHECK OI-565, OI-566.
