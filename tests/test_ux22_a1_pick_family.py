@@ -337,3 +337,59 @@ def test_a_drill_from_a_blank_level_reads_blank(axis_built, size):
     assert [f["displayValue"] for f in c.activeDrillThroughFilters] == [f"is {BLANK}"]
     assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == sum(
         1 for r in _axis_rows() if r[:2] == ["North", ""])
+
+
+# OI-480 M3: picks that one filter per field cannot say are refused in words; exact cross products still answer
+CROSSED = (("North", "Ajman"), ("North", "Dubai"), ("South", "Ajman"), ("South", "Dubai"),
+           ("North", "South Ajman"), ("North South", "Ajman"))
+REFUSAL = "These picked points cannot be filtered together"
+
+
+@pytest.fixture(scope="module")
+def crossed_built(tmp_path_factory):
+    rows = [[*CROSSED[i % 6], f"G{i % 2}", "1", "1"] for i in range(600)]
+    return pair(tmp_path_factory, ["Region", "City", "Grp", "Amount", "Qty"], rows)
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("route", ["tooltip", "drill"])
+@pytest.mark.parametrize("picks,want", [
+    (("North Ajman", "South Dubai"), None),
+    (("North South Ajman",), None),  # two tuples share this label
+    (("North Ajman", "North Dubai"), 100),
+], ids=["crossed", "collided", "product"])
+def test_picks_that_cross_are_refused(crossed_built, picks, want, route, size):
+    app, c = crossed_built[0], crossed_built[1 + SIZES.index(size)]
+    sweep.reset(c)
+    sweep.add(c, "column", [("X-axis", "Region"), ("X-axis", "City"), ("Y-axis", "Amount")], title="s")
+    sweep.add(c, "column", [("X-axis", "Grp"), ("Y-axis", "Amount")], title="g")
+    if route == "tooltip":
+        _tip_page(c)
+        c.selectVisual("g")
+        c.set_visual_property("tooltip_type", "Report page")
+        c.selectVisual("g")
+        c.set_visual_property("tooltip_page", "Tip")
+        c.selectVisual("")
+    else:
+        detail = _detail_page(c, "Grp", True)
+    c.selectVisual("s")
+    c.drillExpandAll()
+    c.selectVisual("")
+    sweep.settle(app, c, lambda x: x.visualSeries("s"))
+    for pick in picks:
+        c.toggle_cross_filter("s", pick)
+    assert c._cross_filters.get("s") == list(picks), c.statusMessage
+    if route == "tooltip":
+        content = sweep.settle(app, c, lambda x: x.tooltipPageContent("g", "G0"))
+        if want is None:
+            assert not content["ok"] and REFUSAL in content["message"], content
+        else:
+            assert content["ok"] and _number(_card(content, "total")) == want, content
+    else:
+        sweep.settle(app, c, lambda x: x.visualSeries("g"))
+        done = c.drillThrough("g", "G0", detail)
+        if want is None:
+            assert not done and REFUSAL in c.statusMessage, c.statusMessage
+        else:
+            assert done, c.statusMessage
+            assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == want

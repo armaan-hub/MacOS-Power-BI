@@ -1950,6 +1950,15 @@ def _report_cell_text(value: Any) -> str:
     return "(null)" if value is None else cell_to_text(value)
 
 
+_CROSSED_PICK_REFUSAL = (
+    "These picked points cannot be filtered together: a filter on each axis field would also keep "
+    "combinations that were not picked.")
+
+
+class _CrossedPick(Exception):
+    """OI-480: picked points of a field hierarchy that one filter per field cannot say."""
+
+
 def _null_pick_values(values: list[Any], selected: list[Any]) -> list[Any]:
     """OI-421: the slicer label `(null)` stands for the Null cells, not only for that text."""
     return [*values, _encode_report_filter_value(None)] if "(null)" in selected else values
@@ -12194,14 +12203,17 @@ class StudioController(QObject):
 
     def _pick_filters(self, visual: dict[str, Any], binding: tuple[str, str], selected: list[str]) -> list[dict[str, Any]]:
         """OI-480: _pick_filter, but a point of a drilled field hierarchy gives one filter per axis field, its level's last."""
-        levels = self._pick_level_values(visual, selected)
+        levels = self._pick_level_values(visual, selected, exact=True)
         if levels is None:
             return [self._pick_filter(visual, binding, selected)]
         return [drill_through.value_filter(binding[0], column, values) for column, values in levels]
 
-    def _pick_level_values(self, visual: dict[str, Any], selected: list[str]) -> list[tuple[str, list[str]]] | None:
+    def _pick_level_values(
+        self, visual: dict[str, Any], selected: list[str], exact: bool = False
+    ) -> list[tuple[str, list[str]]] | None:
         """[(axis column, cells)] behind picked points of an expanded or drilled field hierarchy, the level's column last;
-        None for any other axis. The cells come from the rows as the chart groups them, never from splitting a label."""
+        None for any other axis. The cells come from the rows as the chart groups them, never from splitting a label.
+        `exact` (the cells will filter): raise _CrossedPick when they would also keep a row that was not picked."""
         large = self._store_tables_loaded()
         with self._star_view(visual) if large else contextlib.nullcontext():
             if not drill.has_drill_state(visual):
@@ -12216,6 +12228,7 @@ class StudioController(QObject):
                 return None
             table_id = str(visual.get("table_id") or self._active_model_table_id())
             contexts_by_id: dict[str, dict[str, Any]] = {}
+            partial = False  # the rows are only the ones the chart draws now
             if large:
                 spec, _notice = self._store_visual_spec(str(visual.get("title")), include_highlights=False, value_well=None)
                 if spec is None or self._project_store is None:
@@ -12228,6 +12241,7 @@ class StudioController(QObject):
                         filter_context=context, budget_s=route.DEFAULT_VISUAL_REFRESH_BUDGET_S,
                         candidates=self._loaded_candidates)
                     if not isinstance(answer, route.RouteRefusal):
+                        partial = bool(context)
                         break
                 if isinstance(answer, route.RouteRefusal):
                     return None
@@ -12236,15 +12250,31 @@ class StudioController(QObject):
             else:
                 contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
                 rows = contexts_by_id.get(table_id, {}).get("rows", [])
-            grouped = drill.group_rows(rows, levels, state, _iso_day, _report_cell_text, cell_key)
+            grouped = drill.group_rows(
+                [{**row, "__pick_row__": i} for i, row in enumerate(rows)], levels, state, _iso_day, _report_cell_text,
+                cell_key)
             if grouped is None:
                 return None
             members = grouped[1]
             keys = {cell_key(None if value in ("", BLANK_MEMBER_LABEL) else value) for value in selected} & members.keys()
             if not keys:
                 return None
+            order = [*sorted(used - {state["level"]}), state["level"]]
+            if exact and len(order) > 1:
+                def cells(row: dict[str, Any]) -> tuple[Any, ...]:
+                    return tuple("" if row.get(levels[i]["column"]) in (None, "") else cell_key(row[levels[i]["column"]])
+                                 for i in order)
+
+                picked = {cells(rows[row["__pick_row__"]]) for row in grouped[0]
+                          if cell_key(row[levels[state["level"]]["column"]]) in keys}
+                kept = [set(column) for column in zip(*picked)]
+                # with only the drawn rows, an undrawn combination cannot be ruled out: take exact cross products only
+                if (partial and math.prod(map(len, kept)) > len(picked)) or any(
+                        found_cells not in picked and all(c in k for c, k in zip(found_cells, kept))
+                        for found_cells in map(cells, rows)):
+                    raise _CrossedPick
             out: list[tuple[str, list[str]]] = []
-            for index in [*sorted(used - {state["level"]}), state["level"]]:
+            for index in order:
                 column = levels[index]["column"]
                 values = sorted({"" if raw is None else str(raw) for key in keys for raw in members[key][column]})
                 if "" in values and large:
@@ -12282,7 +12312,13 @@ class StudioController(QObject):
         if target is None or point is None or source is None or page_id == self._active_page_id:
             return False
         table_id, column = point
-        *others, own = self._drill_point_filters(visual_title, label)  # OI-480: the point's other axis fields
+        keep_all = drill_through.keep_all_filters(target)
+        try:
+            *others, own = self._drill_point_filters(visual_title, label)  # OI-480: the point's other axis fields
+            kept = self._drill_carry(source) if keep_all else []
+        except _CrossedPick:
+            self._set_status(_CROSSED_PICK_REFUSAL)
+            return False
         values = own["clauses"][0]["values"]
         if (table_id, column) not in drill_through.fields_of(target):
             self._set_status(f"{target.get('name', 'That page')} does not take {column} for drill through.")
@@ -12298,7 +12334,6 @@ class StudioController(QObject):
             if isinstance(checked, route.RouteRefusal):
                 self._set_status(checked.message)
                 return False
-        keep_all = drill_through.keep_all_filters(target)
         self._drill_through = {
             "project_id": id(self._project),
             "source_page_id": str(source.get("id", "")),
@@ -12313,7 +12348,7 @@ class StudioController(QObject):
             or (not others and self._model_column_type(table_id, column) in {"date", "datetime"})
             else list(dict.fromkeys(
                 BLANK_MEMBER_LABEL if value in ("", _encode_report_filter_value(None)) else value for value in values)),
-            "carried": [*others, *(self._drill_carry(source) if keep_all else [])],  # OI-480: the point's own always
+            "carried": [*others, *kept],  # OI-480: the point's own always
             "saved_cross_filters": deepcopy(self._cross_filters),
             "saved_cross_filter_sources": deepcopy(self._cross_filter_sources),
             "saved_region": self._current_region,
@@ -12839,9 +12874,12 @@ class StudioController(QObject):
         if point is None:
             return {**empty, "message": "This data point has no field to filter the tooltip page by."}
         table_id, column = point
-        *others, own = self._drill_point_filters(visual_title, label)
+        try:
+            *others, own = self._drill_point_filters(visual_title, label)
+            carried = [*others, *self._tooltip_filters(source_page, visual_title)]
+        except _CrossedPick:
+            return {**empty, "message": _CROSSED_PICK_REFUSAL, "pageName": str(tooltip_page.get("name", ""))}
         values = own["clauses"][0]["values"]
-        carried = [*others, *self._tooltip_filters(source_page, visual_title)]
         saved = (self._active_page_id, self._drill_through, self._cross_filters, self._cross_filter_sources)
         width, height = tooltip_pages.size_of(tooltip_page)
         out: list[dict[str, Any]] = []
