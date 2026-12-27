@@ -36,6 +36,7 @@ CLASSIFIED: dict[str, str] = {
     "_drill_point": "refuse",  # UX7.7: drill through (new functions, a large table answers through the page-filter route)
     "drillThrough": "refuse",
     "_pick_filter": "refuse",  # UX22.A1: a large table answers a carried pick through the store
+    "_pick_level_values": "refuse",  # OI-480: a large table answers the axis tuples through the store
     "create_query_from_script": "refuse",
     "_generate_dynamic_visual_series_unsorted": "refuse",
     "_measure_dialog": "refuse",
@@ -210,6 +211,7 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "_drill_point": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "drillThrough": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_pick_filter": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_pick_level_values": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_generate_dynamic_visual_series_unsorted": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_generate_dynamic_visual_series": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_field_has_numbers": {"_store_tables_loaded": 1, "_large_data_refusal": 0},

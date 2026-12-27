@@ -202,3 +202,98 @@ def test_a_drill_from_a_two_field_bar_names_the_city(tmp_path_factory, size):
     assert c.drillThrough("s", "North Ajman", detail), c.statusMessage
     assert c.statusMessage.endswith("City is Ajman"), c.statusMessage
     assert [f["displayValue"] for f in c.activeDrillThroughFilters] == ["is Ajman"]
+
+
+# OI-480: a bar of an expanded field hierarchy filters by every one of its fields. Expected: plain Python on the rows.
+AXIS = ("Region", "City", "Shop")
+TUPLES = (("North", "Ajman", "S1"), ("South", "Ajman", "S1"), ("North", "South Ajman", "S2"), ("South", "Dubai", "S2"),
+          ("North", "Ajman", "S2"), ("North", "", "S1"), ("South", "", "S2"))
+
+
+def _axis_rows():
+    return [[*TUPLES[i % 7], f"G{i % 2}", "1", "1"] for i in range(900)]
+
+
+@pytest.fixture(scope="module")
+def axis_built(tmp_path_factory):
+    return pair(tmp_path_factory, [*AXIS, "Grp", "Amount", "Qty"], _axis_rows())
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("route", ["tooltip", "drill_on", "drill_off"])
+@pytest.mark.parametrize("source", ["bar", "carried"])  # the hovered / drilled bar, or a clicked bar of another chart
+@pytest.mark.parametrize("point", [("North",), ("North", "Ajman"), ("North", "South Ajman"), ("North", ""),
+                                   ("North", "Ajman", "S1")], ids=["one", "two", "space", "blank", "three"])
+def test_a_bar_of_a_field_hierarchy_keeps_only_its_rows(axis_built, point, source, route, size):
+    app, c = axis_built[0], axis_built[1 + SIZES.index(size)]
+    sweep.reset(c)
+    depth = len(point)
+    sweep.add(c, "column", [*(("X-axis", f) for f in AXIS[:max(depth, 1)]), ("Y-axis", "Amount")], title="s")
+    if source == "carried":
+        sweep.add(c, "column", [("X-axis", "Grp"), ("Y-axis", "Amount")], title="g")
+    hovered, field = ("s", AXIS[depth - 1]) if source == "bar" else ("g", "Grp")
+    if route == "tooltip":
+        _tip_page(c)
+        c.selectVisual(hovered)
+        c.set_visual_property("tooltip_type", "Report page")
+        c.selectVisual(hovered)
+        c.set_visual_property("tooltip_page", "Tip")
+        c.selectVisual("")
+    else:
+        detail = _detail_page(c, field, route == "drill_on")
+    for _ in range(depth - 1):
+        c.selectVisual("s")
+        c.drillExpandAll()
+        c.selectVisual("")
+    labels = [p["label"] for p in sweep.settle(app, c, lambda x: x.visualSeries("s"))]
+    label = " ".join(point)
+    assert label in labels, labels
+    mine = [r for r in _axis_rows() if tuple(r[:depth]) == point]
+    if source == "carried":
+        c.toggle_cross_filter("s", label)
+        assert c._cross_filters.get("s") == [label], c.statusMessage
+        label = "G0"
+        mine = [r for r in (_axis_rows() if route == "drill_off" else mine) if r[3] == "G0"]
+    if route == "tooltip":
+        content = sweep.settle(app, c, lambda x: x.tooltipPageContent(hovered, label))
+        assert content["ok"], content
+        assert _number(_card(content, "total")) == len(mine)
+    else:
+        sweep.settle(app, c, lambda x: x.visualSeries(hovered))
+        assert c.drillThrough(hovered, label, detail), c.statusMessage
+        assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == len(mine)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_drilled_down_bar_keeps_the_member_drilled_into(axis_built, size):
+    app, c = axis_built[0], axis_built[1 + SIZES.index(size)]
+    sweep.reset(c)
+    sweep.add(c, "column", [("X-axis", "Region"), ("X-axis", "City"), ("Y-axis", "Amount")], title="s")
+    detail = _detail_page(c, "City", False)
+    c.selectVisual("s")
+    c.setDrillMode(True)
+    c.selectVisual("")
+    c.toggle_cross_filter("s", "North")  # drill down into North
+    sweep.settle(app, c, lambda x: x.visualSeries("s"))
+    assert c.drillThrough("s", "Ajman", detail), c.statusMessage
+    want = sum(1 for r in _axis_rows() if r[:2] == ["North", "Ajman"])
+    assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == want
+
+
+# an axis with more value pairs than one large-table query returns (10,000): a slicer narrows the chart, the drill still works
+def test_a_drill_on_a_very_wide_hierarchy(tmp_path_factory):
+    rows = [[("North", "South")[i % 2], f"C{i // 2}", "1", "1"] for i in range(12000)]
+    both = pair(tmp_path_factory, ["Region", "City", "Amount", "Qty"], rows)
+    app, c = both[0], both[2]
+    sweep.reset(c)
+    sweep.add(c, "column", [("X-axis", "Region"), ("X-axis", "City"), ("Y-axis", "Amount")], title="s")
+    detail = _detail_page(c, "City", False)
+    sweep.add(c, "slicer", [("Fields", "Region")], title="pick")
+    c.toggle_cross_filter("pick", "North")
+    c.selectVisual("s")
+    c.drillExpandAll()
+    c.selectVisual("")
+    sweep.settle(app, c, lambda x: x.visualSeries("s"))
+    assert c.drillThrough("s", "North C5", detail), c.statusMessage
+    want = sum(1 for r in rows if r[:2] == ["North", "C5"])
+    assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == want

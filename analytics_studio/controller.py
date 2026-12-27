@@ -12152,6 +12152,10 @@ class StudioController(QObject):
             drilled = self._drill_cross_filter_values(visual, table_id, [label], contexts_by_id)
             if drilled is not None:  # a date part or a drilled level: the raw values behind the label
                 return table_id, drilled[0]
+        else:
+            levels = self._pick_level_values(visual, [label])
+            if levels:  # OI-480: the point's own field is the drilled level's, not the first one
+                column = levels[-1][0]
         # OI-200: a large table reads a related small table's column as its own; the pages name it by its own table
         found_star = self._star_fact()
         wide = getattr(found_star[1], "wide", None) if found_star else None
@@ -12159,13 +12163,13 @@ class StudioController(QObject):
             table_id, column = next((key for key, name in wide.columns.items() if name == column), (table_id, column))
         return table_id, column
 
-    def _drill_point_values(self, visual_title: str, label: str) -> list[str]:
-        """The cell values that filter a page to the data point `label` (call only after _drill_point found it)."""
+    def _drill_point_filters(self, visual_title: str, label: str) -> list[dict[str, Any]]:
+        """The filters behind the data point `label`, its own field last (call only after _drill_point found it)."""
         found = self._cross_filter_source_of(visual_title)
         binding = (found[1] if found else None) or (self._active_model_table_id(), self._region_column)
         page = self._active_page() or {}
         visual = next(v for v in page.get("visuals", []) if isinstance(v, dict) and v.get("title") == visual_title)
-        return self._pick_filter(visual, binding, [str(label)])["clauses"][0]["values"]
+        return self._pick_filters(visual, binding, [str(label)])
 
     @Slot(str, str, result="QVariantList")
     def drillThroughTargets(self, visual_title: str, label: str) -> list[dict[str, str]]:  # noqa: N802
@@ -12188,6 +12192,71 @@ class StudioController(QObject):
                 binding[0], column, _null_pick_values(values, selected), selected, contexts_by_id)
         return drill_through.value_filter(binding[0], column, values)
 
+    def _pick_filters(self, visual: dict[str, Any], binding: tuple[str, str], selected: list[str]) -> list[dict[str, Any]]:
+        """OI-480: _pick_filter, but a point of a drilled field hierarchy gives one filter per axis field, its level's last."""
+        levels = self._pick_level_values(visual, selected)
+        if levels is None:
+            return [self._pick_filter(visual, binding, selected)]
+        return [drill_through.value_filter(binding[0], column, values) for column, values in levels]
+
+    def _pick_level_values(self, visual: dict[str, Any], selected: list[str]) -> list[tuple[str, list[str]]] | None:
+        """[(axis column, cells)] behind picked points of an expanded or drilled field hierarchy, the level's column last;
+        None for any other axis. The cells come from the rows as the chart groups them, never from splitting a label."""
+        large = self._store_tables_loaded()
+        with self._star_view(visual) if large else contextlib.nullcontext():
+            if not drill.has_drill_state(visual):
+                return None
+            found = self._drill_levels(visual, [])
+            if found is None or found[0][0]["part"] is not None:
+                return None
+            levels = found[0]
+            state = drill.state_of(visual, levels)
+            used = set(drill._shown_levels(state)) | {i for i, member in enumerate(state["path"]) if member is not None}
+            if len(used) < 2:
+                return None
+            table_id = str(visual.get("table_id") or self._active_model_table_id())
+            contexts_by_id: dict[str, dict[str, Any]] = {}
+            if large:
+                spec, _notice = self._store_visual_spec(str(visual.get("title")), include_highlights=False, value_well=None)
+                if spec is None or self._project_store is None:
+                    return None
+                route = self._dax_route()
+                # all rows (a pick may be filtered out since); an axis with too many for one query: the rows the chart draws
+                for context in ((), spec["context"]):
+                    answer = self._store_all_grains(
+                        route, self._project, spec["groups"], spec["values"], (), None, project_store=self._project_store,
+                        filter_context=context, budget_s=route.DEFAULT_VISUAL_REFRESH_BUDGET_S,
+                        candidates=self._loaded_candidates)
+                    if not isinstance(answer, route.RouteRefusal):
+                        break
+                if isinstance(answer, route.RouteRefusal):
+                    return None
+                columns = [column for _table, column, _grain in spec["groups"]]
+                rows = [dict(zip(columns, labels)) for labels, _values in answer.rows]
+            else:
+                contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
+                rows = contexts_by_id.get(table_id, {}).get("rows", [])
+            grouped = drill.group_rows(rows, levels, state, _iso_day, _report_cell_text, cell_key)
+            if grouped is None:
+                return None
+            members = grouped[1]
+            keys = {cell_key(None if value in ("", BLANK_MEMBER_LABEL) else value) for value in selected} & members.keys()
+            if not keys:
+                return None
+            out: list[tuple[str, list[str]]] = []
+            for index in [*sorted(used - {state["level"]}), state["level"]]:
+                column = levels[index]["column"]
+                values = sorted({"" if raw is None else str(raw) for key in keys for raw in members[key][column]})
+                if "" in values and large:
+                    kind = str((self._store_table() or {}).get("column_types", {}).get(column, "text"))
+                    literal = kind == "text" and self._store_holds_blank_literal(
+                        str((self._store_table() or {}).get("name", "")), column)
+                    values = self._picked_cell_values(kind, values, [BLANK_MEMBER_LABEL], literal)
+                elif "" in values:
+                    values = self._blank_cell_pick_values(table_id, column, values, [BLANK_MEMBER_LABEL], contexts_by_id)
+                out.append((column, values))
+            return out
+
     def _drill_carry(self, source_page: dict[str, Any]) -> list[dict[str, Any]]:
         """Keep all filters: the source page's own filters and the selections of its slicers and clicked bars, as filter dicts."""
         carried = [deepcopy(item) for item in source_page.get("filters", []) if isinstance(item, dict)]
@@ -12199,7 +12268,7 @@ class StudioController(QObject):
             if binding is None:
                 continue
             visual = next(v for v in source_page.get("visuals", []) if isinstance(v, dict) and v.get("title") == title)
-            carried.append(self._pick_filter(visual, binding, [str(value) for value in selected]))
+            carried.extend(self._pick_filters(visual, binding, [str(value) for value in selected]))
         return [*carried, *self._synced_slicer_filters()]  # OI-138: and the picks of synced slicers hidden on that page
 
     @Slot(str, str, str, result=bool)
@@ -12213,7 +12282,8 @@ class StudioController(QObject):
         if target is None or point is None or source is None or page_id == self._active_page_id:
             return False
         table_id, column = point
-        values = self._drill_point_values(visual_title, label)
+        *others, own = self._drill_point_filters(visual_title, label)  # OI-480: the point's other axis fields
+        values = own["clauses"][0]["values"]
         if (table_id, column) not in drill_through.fields_of(target):
             self._set_status(f"{target.get('name', 'That page')} does not take {column} for drill through.")
             return False
@@ -12223,7 +12293,7 @@ class StudioController(QObject):
                 return False
             route = self._dax_route()
             checked = route.route_filter_context(
-                self._project, [drill_through.value_filter(*self._wide_binding(table_id, column), values)],
+                self._project, [drill_through.value_filter(*self._wide_binding(table_id, column), values), *others],
                 candidates=self._loaded_candidates)
             if isinstance(checked, route.RouteRefusal):
                 self._set_status(checked.message)
@@ -12240,7 +12310,7 @@ class StudioController(QObject):
             # a blank, a year, quarter, month or day is named by the word clicked; else by the cells the filter holds
             "shown": [label or BLANK_MEMBER_LABEL] if label in ("", BLANK_MEMBER_LABEL, "(null)")
             or self._model_column_type(table_id, column) in {"date", "datetime"} else values,
-            "carried": self._drill_carry(source) if keep_all else [],
+            "carried": [*others, *(self._drill_carry(source) if keep_all else [])],  # OI-480: the point's own always
             "saved_cross_filters": deepcopy(self._cross_filters),
             "saved_cross_filter_sources": deepcopy(self._cross_filter_sources),
             "saved_region": self._current_region,
@@ -12739,7 +12809,7 @@ class StudioController(QObject):
             binding = found[1] if found else None
             if binding is not None:
                 visual = next(v for v in source_page.get("visuals", []) if isinstance(v, dict) and v.get("title") == title)
-                carried.append(self._pick_filter(visual, binding, [str(value) for value in selected]))
+                carried.extend(self._pick_filters(visual, binding, [str(value) for value in selected]))
         return [*carried, *self._synced_slicer_filters()]  # OI-472: and the picks of synced slicers hidden on that page
 
     @Slot(str, str, result="QVariantMap")
@@ -12766,8 +12836,9 @@ class StudioController(QObject):
         if point is None:
             return {**empty, "message": "This data point has no field to filter the tooltip page by."}
         table_id, column = point
-        values = self._drill_point_values(visual_title, label)
-        carried = self._tooltip_filters(source_page, visual_title)
+        *others, own = self._drill_point_filters(visual_title, label)
+        values = own["clauses"][0]["values"]
+        carried = [*others, *self._tooltip_filters(source_page, visual_title)]
         saved = (self._active_page_id, self._drill_through, self._cross_filters, self._cross_filter_sources)
         width, height = tooltip_pages.size_of(tooltip_page)
         out: list[dict[str, Any]] = []
