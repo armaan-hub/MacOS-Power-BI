@@ -807,9 +807,9 @@ def test_average_over_a_variant_branch_stays_refused() -> None:
     assert local(expression).startswith("LOCAL-")
 
 
-def test_text_fallback_iferror_variant_stays_refused() -> None:
+def test_text_fallback_iferror_variant_is_answered_by_the_taken_branch() -> None:
     expression = 'CALCULATE(ISDOUBLE(IF(SUM(Facts[Quantity])>3,COUNTROWS(Facts),MAXX(ADDCOLUMNS(VALUES(Facts[Region]),"v",IFERROR(1/SUM(Facts[Quantity]),"d0")),[v]))),ALL(Facts))'
-    assert local(expression).startswith("LOCAL-")
+    assert local(expression) == "False"  # UX19.A2: was refused; Power BI's saved answer (dax_battery_hunt_w244)
 
 
 def test_this_file_holds_enough_shapes() -> None:
