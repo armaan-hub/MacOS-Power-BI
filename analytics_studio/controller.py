@@ -1100,6 +1100,8 @@ _REPORT_FILTER_REQUIRED_VALUE = {
     "less_than", "less_than_or_equal",
 }
 _REPORT_FILTER_NUMERIC_TYPES = {"whole_number", "decimal_number"}
+# OI-540: also numbers for the two bounds of a Between range (clauses marked "_bound"). Saved filters read these types as before.
+_BETWEEN_BOUND_ONLY_TYPES = {"fixed_decimal", "currency", "percentage"}
 _RANGE_ONLY_PICK = "(range)"  # OI-541: what a Between slicer picks when its values cannot be listed
 _REPORT_FILTER_TEMPORAL_TYPES = {"date", "datetime", "time"}
 _REPORT_FILTER_NUMERIC_OPERATORS = {
@@ -1550,6 +1552,8 @@ def _report_filter_clause_matches(
         return False
     value = None if raw_value is None else cell_to_text(raw_value)
     operator = clause["operator"]
+    if clause.get("_bound"):
+        column_type = "decimal_number"
     if column_type == "any" and operator in {
         "contains", "does_not_contain", "begins_with", "does_not_begin_with",
         "ends_with", "does_not_end_with", "greater_than", "greater_than_or_equal",
@@ -31772,7 +31776,7 @@ class StudioController(QObject):
             if isinstance(item, dict) and binding[0] in {str(item.get("id", "")), str(item.get("source_id", ""))}
         ), None)
         column_type = str((table or {}).get("column_types", {}).get(binding[1], ""))
-        if column_type not in _REPORT_FILTER_NUMERIC_TYPES | {"date", "datetime"}:
+        if column_type not in _REPORT_FILTER_NUMERIC_TYPES | _BETWEEN_BOUND_ONLY_TYPES | {"date", "datetime"}:
             return None
         if self._has_top_n_filter(page, visual) and self._cross_filters.get(str(visual.get("title", ""))) != [_RANGE_ONLY_PICK]:
             return None
@@ -31785,7 +31789,8 @@ class StudioController(QObject):
                 high, end = (date.fromisoformat(high) + timedelta(days=1)).isoformat(), "less_than"
             except (ValueError, OverflowError):
                 return None
-        clauses = [{"operator": operator, "value": value}
+        mark = {"_bound": True} if column_type in _BETWEEN_BOUND_ONLY_TYPES else {}
+        clauses = [{"operator": operator, "value": value, **mark}
                    for operator, value in (("greater_than_or_equal", low), (end, high)) if value]
         if not clauses:
             return None
