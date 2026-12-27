@@ -496,7 +496,12 @@ def test_a_text_operator_trim_clean_and_replace_on_a_converted_column_are_refuse
         for label, attempt, later in attempts:
             kind, value = engine_text(ROWS_K, [_step(column, type_name), later])
             assert attempt() is False, f"{label} must be refused on a converted {type_name} column"
-            if kind == "ok":
+            if label == "trim":
+                assert controller.statusMessage == (
+                    f"Trim text works on text. Power BI gives an error for every value of column {column!r}, which is "
+                    "not a text column. Change its type to Text first."
+                ), controller.statusMessage
+            elif kind == "ok":
                 assert "is coming later" in controller.statusMessage, (label, controller.statusMessage)
             else:
                 assert controller.statusMessage == str(value), (label, controller.statusMessage, str(value))

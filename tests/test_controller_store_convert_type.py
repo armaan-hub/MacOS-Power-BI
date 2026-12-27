@@ -195,6 +195,11 @@ VALUE_STEPS = [
 ]
 
 
+def _trim_refusal(column: str) -> str:
+    return (f"Trim text works on text. Power BI gives an error for every value of column {column!r}, which is "
+            "not a text column. Change its type to Text first.")
+
+
 def _run_value_step(controller: StudioController, sid: str, wanted: dict[str, Any]) -> bool:
     if wanted["op"] == "trim_text":
         return run(controller, "trimStoreColumn", sid, wanted["column"])
@@ -214,9 +219,12 @@ def test_the_value_steps_are_refused_on_a_number_column_and_work_after_the_conve
         before = snapshot(controller)
         assert _run_value_step(controller, sid, wanted) is False, f"{label} must be refused on a number column"
         # the new sentence; the one case where the engine answers Clean Text (its own text) is accepted by name only
-        assert "column that is not text" in controller.statusMessage or controller.statusMessage.startswith(
-            "Clean Text requires a text-typed column."
-        )
+        if wanted["op"] == "trim_text":
+            assert controller.statusMessage == _trim_refusal("amount")
+        else:
+            assert "column that is not text" in controller.statusMessage or controller.statusMessage.startswith(
+                "Clean Text requires a text-typed column."
+            )
         assert_unchanged(controller, before)
         assert convert(controller, sid, "amount") is True
         assert _run_value_step(controller, sid, wanted) is True, controller.statusMessage
@@ -599,7 +607,7 @@ def test_a_convert_does_not_retype_a_sibling_header_that_only_full_case_folding_
             assert _types_everywhere(reopened) == [after, after, after]
             snapshot_before = snapshot(reopened)
             assert run(reopened, "trimStoreColumn", sid, "é") is False
-            assert "column that is not text" in reopened.statusMessage
+            assert reopened.statusMessage == _trim_refusal("é")
             assert_unchanged(reopened, snapshot_before)
             # the column that was converted still takes the text step
             assert run(reopened, "trimStoreColumn", sid, "É") is True, reopened.statusMessage
