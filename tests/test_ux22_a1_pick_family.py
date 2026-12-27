@@ -378,6 +378,10 @@ def test_picks_that_cross_are_refused(crossed_built, picks, want, route, size):
     sweep.settle(app, c, lambda x: x.visualSeries("s"))
     for pick in picks:
         c.toggle_cross_filter("s", pick)
+    if want is None:  # OI-520: the click refuses it too; set the state directly to reach the refusal of this route
+        assert REFUSAL in c.statusMessage, c.statusMessage
+        assert c._cross_filters.get("s", []) == list(picks[:-1])
+        c._cross_filters["s"] = list(picks)
     assert c._cross_filters.get("s") == list(picks), c.statusMessage
     if route == "tooltip":
         content = sweep.settle(app, c, lambda x: x.tooltipPageContent("g", "G0"))
@@ -393,3 +397,203 @@ def test_picks_that_cross_are_refused(crossed_built, picks, want, route, size):
         else:
             assert done, c.statusMessage
             assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == want
+
+
+# UX22.B7 OI-520: a clicked bar filters the rest of the page by every one of its axis fields
+B7 = (("North", "Ajman", "S1"), ("North", "Dubai", "S1"), ("South", "Ajman", "S1"), ("South", "Dubai", "S1"),
+      ("North", "", "S2"), ("South", "", "S2"), ("North", "Ajman", "S2"), ("North", "Ajman", ""))
+B7_AXES = {1: ("City",), 2: ("Region", "City"), 3: ("Region", "City", "Shop")}
+# (axis fields, blank part, kind) -> the tuples clicked, in click order
+B7_PICKS = {
+    (1, False, "single"): [("Ajman",)], (1, False, "multi"): [("Ajman",), ("Dubai",)],
+    (1, True, "single"): [("",)], (1, True, "multi"): [("",), ("Dubai",)],
+    (2, False, "single"): [("North", "Ajman")], (2, False, "multi"): [("North", "Ajman"), ("North", "Dubai")],
+    (2, False, "crossed"): [("North", "Ajman"), ("South", "Dubai")],
+    (2, True, "single"): [("North", "")], (2, True, "multi"): [("North", ""), ("North", "Ajman")],
+    (2, True, "crossed"): [("North", ""), ("South", "Dubai")],
+    (3, False, "single"): [("North", "Ajman", "S1")],
+    (3, False, "multi"): [("North", "Ajman", "S1"), ("North", "Dubai", "S1")],
+    (3, False, "crossed"): [("North", "Ajman", "S1"), ("South", "Dubai", "S1")],
+    (3, True, "single"): [("North", "Ajman", "")], (3, True, "multi"): [("North", "Ajman", ""), ("North", "Ajman", "S2")],
+    (3, True, "crossed"): [("North", "Ajman", ""), ("South", "Dubai", "S1")],
+}
+
+
+def _b7_rows():
+    return [[*B7[i % 8], f"G{(i // 8) % 2}", str(1 + i % 5), "1"] for i in range(960)]
+
+
+def _b7_sum(rows):
+    return sum(int(r[4]) for r in rows)
+
+
+def _b7_match(row, picks):
+    at = {1: (1,), 2: (0, 1), 3: (0, 1, 2)}[len(picks[0])]
+    return tuple(row[i] for i in at) in picks
+
+
+@pytest.fixture(scope="module")
+def b7_built(tmp_path_factory):
+    return pair(tmp_path_factory, ["Region", "City", "Shop", "Grp", "Amount", "Qty"], _b7_rows())
+
+
+def _b7_source(c, depth, chart="column", title="s"):
+    axis = "Legend" if chart == "pie" else "X-axis"
+    sweep.add(c, chart, [*((axis, f) for f in B7_AXES[depth]), ("Y-axis", "Amount")], title=title)
+    for _ in range(depth - 1):
+        c.selectVisual(title)
+        c.drillExpandAll()
+        c.selectVisual("")
+
+
+def _b7_targets(c):
+    sweep.add(c, "card", [("Fields", "Amount")], title="total")
+    sweep.add(c, "table", [("Fields", "Grp"), ("Fields", "Amount")], title="tab")
+    sweep.add(c, "column", [("X-axis", "Grp"), ("Y-axis", "Amount")], title="g")
+
+
+def _b7_read(app, c):
+    card = _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"])
+    table = sweep.settle(app, c, lambda x: x.visualTableData("tab"))
+    series = sweep.settle(app, c, lambda x: x.visualSeries("g"))
+    at = table["columns"].index("Amount")
+    tabled = sum(_number(row[at] if isinstance(row, list) else row["values"][at]) for row in table["rows"])
+    return card, tabled, sum(p["value"] for p in series)
+
+
+def _b7_labels(app, c, title="s"):
+    return [p["label"] for p in sweep.settle(app, c, lambda x: x.visualSeries(title))]
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("slicer", [False, True], ids=["plain", "slicer"])
+@pytest.mark.parametrize("case", list(B7_PICKS), ids=[f"{d}f-{'blank' if b else 'full'}-{k}" for d, b, k in B7_PICKS])
+def test_a_clicked_bar_filters_the_page_by_every_axis_field(b7_built, case, slicer, size):
+    app, c = b7_built[0], b7_built[1 + SIZES.index(size)]
+    sweep.reset(c)
+    depth, _blank, kind = case
+    picks = B7_PICKS[case]
+    _b7_source(c, depth)
+    _b7_targets(c)
+    rows = _b7_rows()
+    if slicer:
+        sweep.add(c, "slicer", [("Fields", "Grp")], title="sl")
+        c.toggle_cross_filter("sl", "G0")
+        rows = [r for r in rows if r[3] == "G0"]
+    before = _b7_read(app, c)
+    own = sweep.settle(app, c, lambda x: x.visualSeries("s"))
+    labels = [p["label"] for p in own]
+    clicked = [" ".join(p) for p in picks]
+    if depth == 1:
+        clicked = [x if x in labels else BLANK for x in clicked]
+    assert set(clicked) <= set(labels), labels
+    for label in clicked:
+        c.toggle_cross_filter("s", label)
+    applied = picks[:1] if kind == "crossed" else picks
+    if kind == "crossed":
+        assert REFUSAL in c.statusMessage, c.statusMessage
+    assert c._cross_filters.get("s") == clicked[:len(applied)], c.statusMessage
+    want = _b7_sum(r for r in rows if _b7_match(r, applied))
+    assert _b7_read(app, c) == (want, want, want)
+    assert sweep.settle(app, c, lambda x: x.visualSeries("s")) == own  # the clicked chart keeps every bar
+    for label in clicked[:len(applied)]:
+        c.toggle_cross_filter("s", label)
+    assert "s" not in c._cross_filters
+    assert _b7_read(app, c) == before
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("chart", ["column", "bar", "line", "pie"])
+def test_every_chart_type_filters_by_its_axis_fields(b7_built, chart, size):
+    app, c = b7_built[0], b7_built[1 + SIZES.index(size)]
+    sweep.reset(c)
+    _b7_source(c, 2, chart)
+    _b7_targets(c)
+    labels = _b7_labels(app, c)
+    label = next((x for x in labels if x == "North Ajman"), labels[0])
+    c.toggle_cross_filter("s", label)
+    at = 1 if chart == "pie" else None  # a pie takes one Legend field (City)
+    rows = [r for r in _b7_rows() if (r[at] == label if at else f"{r[0]} {r[1]}" == label)]
+    want = _b7_sum(rows)
+    assert _b7_read(app, c) == (want, want, want), labels
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_two_picked_hierarchy_charts_filter_together(b7_built, size):
+    app, c = b7_built[0], b7_built[1 + SIZES.index(size)]
+    sweep.reset(c)
+    _b7_source(c, 2)
+    sweep.add(c, "column", [("X-axis", "Region"), ("X-axis", "Shop"), ("Y-axis", "Amount")], title="t")
+    c.selectVisual("t")
+    c.drillExpandAll()
+    c.selectVisual("")
+    _b7_targets(c)
+    _b7_labels(app, c), _b7_labels(app, c, "t")
+    c.toggle_cross_filter("s", "North Ajman")
+    _b7_labels(app, c, "t")
+    c.toggle_cross_filter("t", "North S2")
+    want = _b7_sum(r for r in _b7_rows() if r[:3] == ["North", "Ajman", "S2"])
+    assert _b7_read(app, c) == (want, want, want), c.statusMessage
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_selection_that_becomes_crossed_is_cleared_in_words(b7_built, size):
+    app, c = b7_built[0], b7_built[1 + SIZES.index(size)]
+    sweep.reset(c)
+    _b7_source(c, 2)
+    _b7_targets(c)
+    before = _b7_read(app, c)
+    _b7_labels(app, c)
+    c.toggle_cross_filter("s", "North Ajman")
+    c._cross_filters["s"] = ["North Ajman", "South Dubai"]  # as new data would leave it
+    c._refresh_report_async()
+    assert "s" not in c._cross_filters and REFUSAL in c.statusMessage, c.statusMessage
+    c._report_filter_context_cache.clear()
+    assert _b7_read(app, c) == before
+
+
+def test_the_highlight_of_a_clicked_bar_uses_both_fields(b7_built):
+    app, c = b7_built[0], b7_built[1]
+    sweep.reset(c)
+    _b7_source(c, 2)
+    sweep.add(c, "card", [("Fields", "Amount")], title="g")
+    c.selectVisual("s")
+    c.set_visual_interaction("s", "g", "highlight")
+    c.selectVisual("")
+    _b7_labels(app, c)
+    c.toggle_cross_filter("s", "North Ajman")
+    data = sweep.settle(app, c, lambda x: x.visualCardData("g"))
+    assert _number(data["highlight_value"]) == _b7_sum(r for r in _b7_rows() if r[:2] == ["North", "Ajman"]), data
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_matrix_row_header_with_two_row_fields(b7_built, size):
+    app, c = b7_built[0], b7_built[1 + SIZES.index(size)]
+    sweep.reset(c)
+    sweep.add(c, "matrix", [("Rows", "Region"), ("Rows", "City"), ("Values", "Amount")], title="s")
+    sweep.add(c, "card", [("Fields", "Amount")], title="total")
+    shown = sweep.settle(app, c, lambda x: x.visualMatrixData("s"))
+    before = _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"])
+    label = str(shown["rows"][0]["category"])
+    c.toggle_cross_filter("s", label)
+    got = _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"])
+    if "s" not in c._cross_filters:
+        assert got == before and "cannot be used" in c.statusMessage, c.statusMessage
+    else:
+        assert got == _b7_sum(r for r in _b7_rows() if r[0] == label), (label, shown["columns"])
+
+
+def test_a_boolean_level_filters_a_large_table(tmp_path_factory):
+    rows = [[("North", "South")[i % 2], ("TRUE", "FALSE")[(i // 2) % 2], "1", "1"] for i in range(400)]
+    both = pair(tmp_path_factory, ["Region", "Flag", "Amount", "Qty"], rows, [("Flag", "boolean")])
+    for app_c in both[1:3]:
+        app, c = both[0], app_c
+        sweep.reset(c)
+        sweep.add(c, "column", [("X-axis", "Region"), ("X-axis", "Flag"), ("Y-axis", "Amount")], title="s")
+        c.selectVisual("s")
+        c.drillExpandAll()
+        c.selectVisual("")
+        sweep.add(c, "card", [("Fields", "Amount")], title="total")
+        label = next(x for x in _b7_labels(app, c) if x.casefold() == "north true")
+        c.toggle_cross_filter("s", label)
+        assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == 100, c.statusMessage

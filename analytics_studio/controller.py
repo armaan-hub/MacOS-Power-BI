@@ -2890,6 +2890,8 @@ class StudioController(QObject):
         self._measure_errors: dict[str, str] = {}
         self._visual_kpis: dict[str, str] = {}
         self._cross_filters: dict[str, list[str]] = {}
+        self._pick_levels_busy: set[str] = set()  # OI-520: charts whose axis rows are being read right now
+        self._pick_rows_cache: dict[str, Any] = {}  # OI-520: those rows of a large table, per data and query
         self._date_pick_busy: set[str] = set()  # visuals whose drawn years are being read (OI-451)
         # XFILTER1: visual title -> (visual type, click column) when the click selection was made
         self._cross_filter_sources: dict[str, Any] = {}
@@ -3604,17 +3606,24 @@ class StudioController(QObject):
                     continue
             if self._visual_table_ids(source) <= self._unlinked_table_ids():
                 continue  # a pick in an unrelated table filters nothing on the large one
+            if source_title in self._pick_levels_busy:
+                continue  # OI-520: two picked hierarchies read each other's filters
             binding = self._store_category_binding(source)
             if binding is None:
                 return [], f"A selection in {source_title} cannot be used on a large table yet."
-            column, values = self._store_selection_values(source, binding, [str(value) for value in selected])
-            clause = {"operator": "is_any_of", "values": values}
-            if (self._store_table() or {}).get("column_types", {}).get(column) == "boolean":
-                clause["fold"] = True  # OI-264: a pick on a yes/no label (true) matches TRUE, True and true cells
-            filters.append({
-                "table_id": binding[0], "column": column, "logic": "and",
-                "clauses": [clause],
-            })
+            try:
+                levels = self._pick_level_values(source, [str(value) for value in selected], exact=True)
+            except _CrossedPick:
+                return [], _CROSSED_PICK_REFUSAL
+            for column, values in levels or [
+                    self._store_selection_values(source, binding, [str(value) for value in selected])]:
+                clause = {"operator": "is_any_of", "values": values}
+                if (self._store_table() or {}).get("column_types", {}).get(column) == "boolean":
+                    clause["fold"] = True  # OI-264: a pick on a yes/no label (true) matches TRUE, True and true cells
+                filters.append({
+                    "table_id": binding[0], "column": column, "logic": "and",
+                    "clauses": [clause],
+                })
         filters = [self._store_relative_date(item) for item in filters]
         unlinked = self._unlinked_table_ids()
         filters = [item for item in filters if str(item.get("table_id", "")) not in unlinked]
@@ -5017,15 +5026,15 @@ class StudioController(QObject):
         if binding is None:
             return f"A selection in {source_title} cannot be used on a large table yet."
         route = self._dax_route()
-        column, values = self._store_selection_values(source, binding, [str(label)])
-        if str((self._store_table() or {}).get("column_types", {}).get(column, "")) in ("datetime", "time", "any"):
-            return ""  # OI-361: its cells are matched as a page filter on it is (_store_temporal_filters)
-        checked = route.route_filter_context(self._project, [{
-            "table_id": binding[0], "column": column, "logic": "and",
-            "clauses": [{"operator": "is_any_of", "values": values}],
-        }], candidates=self._loaded_candidates)
-        if isinstance(checked, route.RouteRefusal):
-            return checked.message
+        levels = self._pick_level_values(source, [str(label)])  # OI-520: every field of a hierarchy's bar is checked
+        types = (self._store_table() or {}).get("column_types", {})
+        for column, values in levels or [self._store_selection_values(source, binding, [str(label)])]:
+            if str(types.get(column, "")) in ("datetime", "time", "any"):
+                continue  # OI-361: its cells are matched as a page filter on it is (_store_temporal_filters)
+            checked = route.route_filter_context(self._project, [drill_through.value_filter(binding[0], column, values)],
+                                                 candidates=self._loaded_candidates)
+            if isinstance(checked, route.RouteRefusal):
+                return checked.message
         return ""  # UX11.5: a selection only chooses rows, also on the field a chart is grouped by
 
     def _validate_store_measures(self, candidate_measures: list[dict[str, Any]], names: list[str]) -> None:
@@ -12230,16 +12239,32 @@ class StudioController(QObject):
             contexts_by_id: dict[str, dict[str, Any]] = {}
             partial = False  # the rows are only the ones the chart draws now
             if large:
-                spec, _notice = self._store_visual_spec(str(visual.get("title")), include_highlights=False, value_well=None)
+                title = str(visual.get("title"))
+                busy = title in self._pick_levels_busy
+                self._pick_levels_busy.add(title)  # OI-520: the spec builds the filter list, which asks here again
+                try:
+                    spec, _notice = self._store_visual_spec(title, include_highlights=False, value_well=None)
+                finally:
+                    if not busy:
+                        self._pick_levels_busy.discard(title)
                 if spec is None or self._project_store is None:
                     return None
                 route = self._dax_route()
                 # all rows (a pick may be filtered out since); an axis with too many for one query: the rows the chart draws
                 for context in ((), spec["context"]):
-                    answer = self._store_all_grains(
-                        route, self._project, spec["groups"], spec["values"], (), None, project_store=self._project_store,
-                        filter_context=context, budget_s=route.DEFAULT_VISUAL_REFRESH_BUDGET_S,
-                        candidates=self._loaded_candidates)
+                    # OI-520: asked once per data and query (every refresh and request key of a filtered visual comes here)
+                    key = repr((self._store_key_base(), self._project.get("model", {}).get("measures"),
+                                spec["groups"], spec["values"], context))
+                    answer = self._pick_rows_cache.get(key)
+                    if answer is None:
+                        answer = self._store_all_grains(
+                            route, self._project, spec["groups"], spec["values"], (), None,
+                            project_store=self._project_store, filter_context=context,
+                            budget_s=route.DEFAULT_VISUAL_REFRESH_BUDGET_S, candidates=self._loaded_candidates)
+                        if not isinstance(answer, route.RouteRefusal):
+                            if len(self._pick_rows_cache) >= 16:
+                                self._pick_rows_cache.clear()
+                            self._pick_rows_cache[key] = answer
                     if not isinstance(answer, route.RouteRefusal):
                         partial = bool(context)
                         break
@@ -21940,8 +21965,10 @@ class StudioController(QObject):
         def visual_category_binding(source_visual: dict[str, Any]) -> tuple[str, str] | None:
             return self._visual_category_binding(source_visual, contexts_by_id)
 
+        crossed = False
         for source_visual_title, selected_values in self._cross_filters.items():
-            if source_visual_title == visual_name or not isinstance(selected_values, list):
+            if (source_visual_title == visual_name or not isinstance(selected_values, list)
+                    or source_visual_title in self._pick_levels_busy):
                 continue
             source_visual = next((
                 item for item in (page.get("visuals", []) if page else [])
@@ -21986,6 +22013,15 @@ class StudioController(QObject):
             if binding is None:
                 continue
             table_id, column = binding
+            try:  # OI-520: a bar of an expanded or drilled hierarchy filters by each of its fields, as drill through does
+                levels = self._pick_level_values(source_visual, [str(value) for value in selected_values], exact=True)
+            except _CrossedPick:
+                crossed = True  # the click and the refresh refuse this first; never filter by one field alone
+                levels = [(column, [])]
+            if levels is not None:
+                for column, member_values in levels:
+                    conditions[table_id].append((column, drill_through.value_filter(table_id, column, member_values)))
+                continue
             drilled = self._drill_cross_filter_values(source_visual, table_id, selected_values, contexts_by_id)
             if drilled is not None:  # UX7.2 C3: a Year / Quarter / Month label (or a drilled field level) filters by its members
                 column, member_values = drilled
@@ -22089,6 +22125,8 @@ class StudioController(QObject):
             filter_messages.append(
                 "Saved Top N filters apply only to the active table's Region revenue chart fields; unsupported rules are ignored."
             )
+        if crossed:
+            filter_messages.append(_CROSSED_PICK_REFUSAL)
         unavailable_message = " ".join(filter_messages)
         filter_table_ids: set[str] = set()
         explicit_rows: dict[str, list[dict[str, Any]]] = {}
@@ -31759,6 +31797,12 @@ class StudioController(QObject):
             if not selected_list:
                 del self._cross_filters[visual_title]
             return  # a Between slicer is set with its two range boxes, not by clicking a value
+        picked = [item for item in selected_list if item != label] if label in selected_list else [*selected_list, label]
+        if slicer is None and self._crossed_selection(visual_title, picked):
+            if not selected_list:
+                del self._cross_filters[visual_title]
+            self._set_status(_CROSSED_PICK_REFUSAL)  # OI-520: the selection stays as it was
+            return
         if label in selected_list:
             selected_list.remove(label)
         elif slicer is not None and self._slicer_selection(slicer) == "single":
@@ -31959,6 +32003,21 @@ class StudioController(QObject):
                 binding = self._visual_category_binding(visual, contexts_by_id)
         return str(visual.get("type", "")), binding
 
+    def _crossed_selection(self, visual_title: str, selected: list[str]) -> bool:
+        """OI-520: these picked points of a hierarchy cannot be said as one filter per axis field."""
+        page = self._active_page()
+        visual = next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == visual_title
+        ), None)
+        if visual is None or not selected:
+            return False
+        try:
+            self._pick_level_values(visual, [str(value) for value in selected], exact=True)
+        except _CrossedPick:
+            return True
+        return False
+
     def _drop_stale_cross_filters(self) -> bool:
         """XFILTER1: clear a click selection when the visual it was made on is gone, changed type, or filters by another column.
 
@@ -31970,6 +32029,11 @@ class StudioController(QObject):
             if self._cross_filter_sources.setdefault(visual_title, current) != current:
                 self._cross_filters.pop(visual_title, None)
                 self._cross_filter_sources.pop(visual_title, None)
+                dropped = True
+            elif self._crossed_selection(visual_title, self._cross_filters[visual_title]):  # new data or drill level
+                self._cross_filters.pop(visual_title, None)
+                self._cross_filter_sources.pop(visual_title, None)
+                self._set_status(_CROSSED_PICK_REFUSAL)
                 dropped = True
         for visual_title in list(self._cross_filter_sources):
             if visual_title not in self._cross_filters:
