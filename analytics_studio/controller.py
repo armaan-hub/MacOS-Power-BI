@@ -216,6 +216,7 @@ from analytics_studio.transformations import (
     CalculatedInputTypeNotice,
     apply_transformations,
     canonical_column_type,
+    date_rules,
     column_types_after_steps as _column_types_after_steps_raw,
     count_conversion_errors,
     infer_column_types,
@@ -17015,7 +17016,8 @@ class StudioController(QObject):
                 elif plan.kind == "numeric_column":
                     facts = self._read_numeric_facts(store, cancel, plan)
                 elif plan.kind == "convert_column":
-                    facts = self._read_convert_facts(store, cancel, plan)
+                    with date_rules(candidate.options):  # OI-375
+                        facts = self._read_convert_facts(store, cancel, plan)
                 else:
                     raise StoreError(f"The store does not know the column facts {plan.kind!r}. The table was not changed.")
                 plan = plan_step(previous_table, headers, step, facts=facts, **extra)

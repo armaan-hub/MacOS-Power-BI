@@ -169,11 +169,14 @@ implement every Power Query calendar or format rule.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import math
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Iterator, Mapping
+from contextvars import ContextVar
 from copy import deepcopy
 from datetime import date, datetime, time, timedelta
 from decimal import (
@@ -1492,9 +1495,10 @@ def apply_transformations(
     repeated header ``Name_1`` for a table imported under rules 2 and ``Name.1`` for any older table."""
     token = _IMPORT_RULES.set(int(getattr(candidate, "import_rules", 1) or 1))
     try:
-        result = _apply_transformations(
-            candidate, steps, parameters=parameters, initial_types=initial_types
-        )
+        with date_rules(getattr(candidate, "options", None) or {}):
+            result = _apply_transformations(
+                candidate, steps, parameters=parameters, initial_types=initial_types
+            )
     finally:
         _IMPORT_RULES.reset(token)
     if isinstance(result, ImportCandidate):
@@ -5410,6 +5414,23 @@ _DEFAULT_DATE_YM_RE = re.compile(r"([0-9]{4})-([0-9]{2})", re.ASCII)
 _DEFAULT_DATE_SHORT_RE = re.compile(r"([0-9]{1,2})([.,])([0-9]{1,2})\2([0-9])", re.ASCII)
 
 
+# OI-375: set for a table whose import options hold power_bi_dates (new CSV and Excel imports)
+_POWER_BI_DATES: ContextVar[bool] = ContextVar("power_bi_dates", default=False)
+# ... for such a table these Date/Time texts are errors, as the saved answers say: hour 24, and eight digits
+_POWER_BI_DATETIME_ERROR_RE = re.compile(
+    r"[0-9]{8}|[0-9]{4}-[0-9]{2}-[0-9]{2}[ T]24:00(?::00(?:\.0+)?)?", re.ASCII)
+
+
+@contextlib.contextmanager
+def date_rules(options: Mapping[str, Any]) -> Iterator[None]:
+    """Read date text under the rules of the import ``options`` of a table."""
+    token = _POWER_BI_DATES.set(bool(options.get("power_bi_dates")))
+    try:
+        yield
+    finally:
+        _POWER_BI_DATES.reset(token)
+
+
 # OI-375: Date/Time text the saved answers settle beyond ISO: AM/PM and one-digit time parts after a date and one space
 _DEFAULT_CLOCK_RE = re.compile(
     r"([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}) ([0-9]{1,2})"
@@ -5538,7 +5559,9 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
         if target_type == "datetime":
             stripped = source.strip()
             if isinstance(value, str):
-                if _DEFAULT_CLOCK_ERROR_RE.fullmatch(stripped):
+                if _DEFAULT_CLOCK_ERROR_RE.fullmatch(stripped) or (
+                    _POWER_BI_DATES.get() and _POWER_BI_DATETIME_ERROR_RE.fullmatch(stripped)
+                ):
                     raise ValueError
                 loose = _DEFAULT_CLOCK_LOOSE_RE.fullmatch(stripped)
                 if loose:
