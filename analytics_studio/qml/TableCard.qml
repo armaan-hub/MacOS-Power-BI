@@ -343,7 +343,9 @@ Rectangle {
             }
 
             Text {
-                anchors.centerIn: parent
+                // UX24.B4 OI-439: in the view, but never over the 28 px header row
+                x: Math.max(0, Math.round((tableView.width - width) / 2))
+                y: Math.max(36, Math.round((tableView.height - height) / 2))
                 visible: root.tableError.length === 0
                         && root.columns.length > 0 && root.rows.length === 0
                 text: "No rows match the current filters."

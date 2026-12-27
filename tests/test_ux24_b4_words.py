@@ -1,8 +1,17 @@
-"""UX24.B4 OI-564: a right click on the drill-through page itself says nothing that is false."""
+"""UX24.B4 words and look: OI-564, OI-439, OI-467, OI-475."""
 from __future__ import annotations
 
+import os
+import tempfile
 from pathlib import Path
 
+import pytest
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickView
+from PySide6.QtTest import QTest
+
+import test_ux6_analytics as ux6
 from test_ux7_drill_through import _build_report, _controller
 
 
@@ -24,3 +33,47 @@ def test_another_page_still_says_that_no_page_takes_the_field(tmp_path: Path) ->
     controller._set_status("")
     assert controller.drillThroughTargets("product slicer", "A") == []  # Product is on no page's drill-through well
     assert controller.statusMessage == "No drill-through page takes Product."
+
+
+# ---- OI-439: the empty text of a table stands below its header -------------------------------------------------------
+
+SHOTS = Path(os.environ.get("UX24_SHOTS", Path(tempfile.gettempdir()) / "ux24_shots"))
+QML = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml"
+
+
+def _items(item):
+    yield item
+    for child in item.childItems():
+        yield from _items(child)
+
+
+def _grab_both(view, name):
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    app = QGuiApplication.instance()
+    for scheme, colours in (("dark", Qt.ColorScheme.Dark), ("light", Qt.ColorScheme.Light)):
+        app.styleHints().setColorScheme(colours)
+        QTest.qWait(60)
+        assert view.grabWindow().save(str(SHOTS / f"{name}_{scheme}.png"))
+    app.styleHints().unsetColorScheme()
+
+
+@pytest.mark.parametrize("width,height", [(320, 220), (640, 400)])
+def test_the_no_rows_text_stands_below_the_header(width, height) -> None:
+    ux6._app()
+    view = QQuickView()
+    view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
+    view.setSource(QUrl.fromLocalFile(str(QML / "TableCard.qml")))
+    view.resize(width, height)
+    root = view.rootObject()
+    root.setProperty("title", "t")
+    root.setProperty("tableData", {"columns": ["City", "Sales"], "rows": [], "total_rows": 0})
+    view.show()
+    QTest.qWait(150)
+    empty = next(i for i in _items(root) if i.property("text") == "No rows match the current filters.")
+    header = next(i for i in _items(root) if i.objectName() == "tableHeaderCell_t_0")
+    text_box = empty.mapRectToItem(root, empty.boundingRect())
+    header_box = header.mapRectToItem(root, header.boundingRect())
+    assert empty.isVisible() and not text_box.intersects(header_box), (text_box, header_box)
+    assert text_box.top() >= header_box.bottom() and text_box.bottom() <= height, (text_box, header_box)
+    _grab_both(view, f"b4_439_{width}x{height}")
+    view.close()
