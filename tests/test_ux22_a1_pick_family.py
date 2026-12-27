@@ -1,0 +1,158 @@
+"""UX22.A1 OI-476: a (Blank) or hidden pick keeps its rows in every carried filter. Expected values: plain Python on the rows."""
+from __future__ import annotations
+
+import pytest
+
+from test_ux19_a3_large import pair, sweep
+from test_ux8_tooltip_pages import _card
+
+BLANK = "(Blank)"
+HIDDEN = "hidden k"
+VARIANTS = {  # the K cell of k = (i // 3) % 10: k 0-4, k 5-7, k 8-9
+    "text_empty": ("A", "", "B"),
+    "text_literal": ("A", "", BLANK),
+    "date_empty": ("2026-01-05", "", "2026-02-03"),
+}
+SIZES = ("memory", "large")
+CASES = [
+    (variant, "g1", kind, route, size)
+    for variant in VARIANTS for kind in ("slicer", "click", "hidden")
+    for route in ("tooltip", "drill_on", "drill_off", "card") for size in SIZES
+] + [
+    (variant, "g2", chart, route, size)
+    for variant in VARIANTS for chart in ("column", "stacked")
+    for route in ("tooltip", "drill_on", "drill_off") for size in SIZES
+]
+
+
+def _rows(variant):
+    low, middle, high = VARIANTS[variant]
+    cells = [low] * 5 + [middle] * 3 + [high] * 2
+    return [[f"R{i % 3}", cells[(i // 3) % 10], "1", "1"] for i in range(900)]
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    cache = {}
+
+    def get(variant):
+        if variant not in cache:
+            cache[variant] = pair(tmp_path_factory, ["Region", "K", "Amount", "Qty"], _rows(variant))
+        return cache[variant]
+
+    return get
+
+
+def _expected(variant, group, route):
+    rows = _rows(variant)
+    literal = any(r[1] == BLANK for r in rows)  # a literal wins (the app's rule)
+    picked = [r for r in rows if r[1] == (BLANK if literal else "")]
+    if group == "g2":
+        return len(picked)
+    if route == "card":
+        return len(picked)
+    if route == "drill_off":  # Keep all filters OFF drops the pick
+        return sum(1 for r in rows if r[0] == "R0")
+    return sum(1 for r in picked if r[0] == "R0")
+
+
+def _tip_page(c):
+    c.add_page()
+    c.rename_page(c._active_page_id, "Tip")
+    sweep.add(c, "card", [("Fields", "Amount")], title="total")
+    c.setPageTooltip(True)
+    c.setActivePage(0)
+
+
+def _detail_page(c, field, keep_all):
+    c.add_page()
+    detail = c._active_page_id
+    sweep.add(c, "card", [("Fields", "Amount")], title="total")
+    c.setActivePage(0)
+    c.setActivePage([p["id"] for p in c._project["report"]["pages"]].index(detail))
+    assert c.addDrillThroughField(field), c.statusMessage
+    c.setDrillThroughKeepAll(keep_all)
+    c.setActivePage(0)
+    return detail
+
+
+def _blank_name(names):
+    """The label the app lists for the blank member: (Blank), (null) or the empty text."""
+    return next((n for n in (BLANK, "(null)", "") if n in names), None)
+
+
+def _number(text):
+    if str(text) == "—":
+        return 0.0
+    return float(str(text).replace(",", ""))
+
+
+@pytest.mark.parametrize("variant,group,kind,route,size", CASES, ids=["-".join(case) for case in CASES])
+def test_a_pick_keeps_its_rows(built, variant, group, kind, route, size):
+    both = built(variant)
+    app = both[0]
+    c = both[1 + SIZES.index(size)]
+    sweep.reset(c)
+    if group == "g1":
+        source, label, field = "r", "R0", "Region"
+        sweep.add(c, "column", [("X-axis", "Region"), ("Y-axis", "Amount")], title="r")
+    else:
+        source, label, field = "s", BLANK, "K"
+        wells = [("X-axis", "K"), ("Y-axis", "Amount")]
+        if kind == "stacked":
+            wells.append(("Y-axis", "Qty"))
+        sweep.add(c, "column" if kind == "column" else "stackedColumn", wells, title="s")
+    if route == "tooltip":
+        _tip_page(c)
+        c.selectVisual(source)
+        c.set_visual_property("tooltip_type", "Report page")
+        c.selectVisual(source)
+        c.set_visual_property("tooltip_page", "Tip")
+        c.selectVisual("")
+    elif route != "card":
+        detail = _detail_page(c, field, route == "drill_on")
+    else:
+        sweep.add(c, "card", [("Fields", "Amount")], title="total")
+
+    if group == "g1":
+        if kind == "click":
+            sweep.add(c, "column", [("X-axis", "K"), ("Y-axis", "Amount")], title="s")
+        elif kind == "slicer":
+            sweep.add(c, "slicer", [("Fields", "K")], title="s")
+        else:
+            source_page = c._active_page_id
+            c.add_page()
+            sweep.add(c, "slicer", [("Fields", "K")], title=HIDDEN)
+            assert c.setSlicerSync(HIDDEN, source_page, True), c.statusMessage
+        picker = HIDDEN if kind == "hidden" else "s"
+        if kind == "click":
+            names = [p["label"] for p in sweep.settle(app, c, lambda x: x.visualSeries(picker))]
+        else:
+            names = [i["label"] for i in sweep.settle(app, c, lambda x: x.slicerItems(picker, ""))]
+        pick = _blank_name(names)
+        if pick is None:
+            pytest.skip(f"not drawable: no blank member in {names}")
+        c.toggle_cross_filter(picker, pick)
+        assert c._cross_filters.get(picker) == [pick], c.statusMessage
+        c.setActivePage(0)
+    else:
+        names = [p["label"] for p in sweep.settle(app, c, lambda x: x.visualSeries("s"))]
+        label = _blank_name(names)
+        if label is None:
+            pytest.skip(f"not drawable: no (Blank) bar in {names}")
+
+    want = _expected(variant, group, route)
+    if route == "tooltip":
+        content = sweep.settle(app, c, lambda x: x.tooltipPageContent(source, label))
+        assert content["ok"], content
+        assert _number(_card(content, "total")) == want
+    elif route == "card":
+        assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == want
+    else:
+        sweep.settle(app, c, lambda x: x.visualSeries(source))
+        assert c.drillThrough(source, label, detail), c.statusMessage
+        assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == want
+        shown = c.statusMessage + " " + " ".join(f["displayValue"] for f in c.activeDrillThroughFilters)
+        assert "__npa_pqv1__" not in shown, shown  # the pane and the status keep the word, not an encoded null
+        if group == "g2" and label == BLANK:
+            assert BLANK in c.statusMessage and BLANK in shown, shown

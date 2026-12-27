@@ -12074,7 +12074,7 @@ class StudioController(QObject):
             "kind": "Drill through",
             "tableName": str(table.get("displayName") or table.get("name") or state["table_id"]),
             "column": str(state["column"]),
-            "displayValue": "is " + ", ".join(str(value) for value in state["values"]),
+            "displayValue": "is " + ", ".join(str(value) for value in state.get("shown", state["values"])),
         }]
 
     def _set_drill_setup(self, fields: list[tuple[str, str]], keep_all: bool) -> None:
@@ -12129,8 +12129,8 @@ class StudioController(QObject):
             return
         self._set_drill_setup(drill_through.fields_of(page), bool(keep_all))
 
-    def _drill_point(self, visual_title: str, label: str) -> tuple[str, str, list[str]] | None:
-        """(table id, column, raw values) of the data point clicked in a visual, or None when it has no readable field."""
+    def _drill_point(self, visual_title: str, label: str) -> tuple[str, str] | None:
+        """(table id, column) of the data point clicked in a visual, or None when it has no readable field."""
         found = self._cross_filter_source_of(visual_title)
         if found is None:
             return None
@@ -12142,20 +12142,30 @@ class StudioController(QObject):
         ), None)
         if binding is None and visual_title == "Region revenue" and self._region_column:
             binding = (self._active_model_table_id(), self._region_column)  # the default region chart has no saved fields
-        if binding is None or visual is None or not label:
+        if binding is None or visual is None:
             return None
+        if not label and not any(point.get("label") == "" for point in self.visualSeries(visual_title)):
+            return None  # "" is a data point only where the visual draws it (the bar of empty text)
         table_id, column = binding
         if not self._store_tables_loaded():
             contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
             drilled = self._drill_cross_filter_values(visual, table_id, [label], contexts_by_id)
             if drilled is not None:  # a date part or a drilled level: the raw values behind the label
-                return table_id, drilled[0], drilled[1]
+                return table_id, drilled[0]
         # OI-200: a large table reads a related small table's column as its own; the pages name it by its own table
         found_star = self._star_fact()
         wide = getattr(found_star[1], "wide", None) if found_star else None
         if wide is not None and table_id == self._fact_table_id():
             table_id, column = next((key for key, name in wide.columns.items() if name == column), (table_id, column))
-        return table_id, column, [str(label)]
+        return table_id, column
+
+    def _drill_point_values(self, visual_title: str, label: str) -> list[str]:
+        """The cell values that filter a page to the data point `label` (call only after _drill_point found it)."""
+        found = self._cross_filter_source_of(visual_title)
+        binding = (found[1] if found else None) or (self._active_model_table_id(), self._region_column)
+        page = self._active_page() or {}
+        visual = next(v for v in page.get("visuals", []) if isinstance(v, dict) and v.get("title") == visual_title)
+        return self._pick_filter(visual, binding, [str(label)])["clauses"][0]["values"]
 
     @Slot(str, str, result="QVariantList")
     def drillThroughTargets(self, visual_title: str, label: str) -> list[dict[str, str]]:  # noqa: N802
@@ -12165,23 +12175,18 @@ class StudioController(QObject):
             return []
         return drill_through.target_pages(self._project["report"]["pages"], self._active_page_id, point[0], point[1])
 
-    def _drill_carried_values(
-        self, title: str, binding: tuple[str, str], selected: list[str]
-    ) -> tuple[str, list[str]]:
-        """OI-138: (column, cell values) behind a carried pick; a month or year of a date axis is its days."""
-        page = self._active_page()
-        visual = next((
-            item for item in (page.get("visuals", []) if page else [])
-            if isinstance(item, dict) and item.get("title") == title
-        ), None)
-        if visual is None:
-            return binding[1], selected
+    def _pick_filter(self, visual: dict[str, Any], binding: tuple[str, str], selected: list[str]) -> dict[str, Any]:
+        """UX22.A1 (OI-138, OI-476): the filter behind picked labels of `visual` (any page), in memory and on a large table:
+        (Blank) and (null) stand for their empty cells, a month or year of a date axis for its days."""
         if self._store_tables_loaded():
-            return self._store_selection_values(visual, binding, selected)
-        contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
-        found = self._drill_cross_filter_values(visual, binding[0], selected, contexts_by_id)
-        column, values = found if found is not None else (binding[1], selected)
-        return column, self._blank_cell_pick_values(binding[0], column, values, selected, contexts_by_id)
+            column, values = self._store_selection_values(visual, binding, selected)
+        else:
+            contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
+            found = self._drill_cross_filter_values(visual, binding[0], selected, contexts_by_id)
+            column, values = found if found is not None else (binding[1], selected)
+            values = self._blank_cell_pick_values(
+                binding[0], column, _null_pick_values(values, selected), selected, contexts_by_id)
+        return drill_through.value_filter(binding[0], column, values)
 
     def _drill_carry(self, source_page: dict[str, Any]) -> list[dict[str, Any]]:
         """Keep all filters: the source page's own filters and the selections of its slicers and clicked bars, as filter dicts."""
@@ -12193,8 +12198,8 @@ class StudioController(QObject):
             binding = found[1] if found else None
             if binding is None:
                 continue
-            column, values = self._drill_carried_values(title, binding, [str(value) for value in selected])
-            carried.append(drill_through.value_filter(binding[0], column, values))
+            visual = next(v for v in source_page.get("visuals", []) if isinstance(v, dict) and v.get("title") == title)
+            carried.append(self._pick_filter(visual, binding, [str(value) for value in selected]))
         return [*carried, *self._synced_slicer_filters()]  # OI-138: and the picks of synced slicers hidden on that page
 
     @Slot(str, str, str, result=bool)
@@ -12207,7 +12212,8 @@ class StudioController(QObject):
         source = self._active_page()
         if target is None or point is None or source is None or page_id == self._active_page_id:
             return False
-        table_id, column, values = point
+        table_id, column = point
+        values = self._drill_point_values(visual_title, label)
         if (table_id, column) not in drill_through.fields_of(target):
             self._set_status(f"{target.get('name', 'That page')} does not take {column} for drill through.")
             return False
@@ -12231,6 +12237,7 @@ class StudioController(QObject):
             "table_id": table_id,
             "column": column,
             "values": values,
+            "shown": [label] if label in (BLANK_MEMBER_LABEL, "(null)") else values,  # the pane says the word, not its cells
             "carried": self._drill_carry(source) if keep_all else [],
             "saved_cross_filters": deepcopy(self._cross_filters),
             "saved_cross_filter_sources": deepcopy(self._cross_filter_sources),
@@ -12249,7 +12256,7 @@ class StudioController(QObject):
         self._restore_slicer_ranges()
         self._report_view_refusal_for_user_action()
         self._refresh_report()
-        self._set_status(f"Drill through to {target.get('name', '')}: {column} is {', '.join(values)}")
+        self._set_status(f"Drill through to {target.get('name', '')}: {column} is {', '.join(self._drill_through['shown'])}")
         self.stateChanged.emit()
         return True
 
@@ -12729,7 +12736,8 @@ class StudioController(QObject):
             found = self._cross_filter_source_of(title)
             binding = found[1] if found else None
             if binding is not None:
-                carried.append(drill_through.value_filter(binding[0], binding[1], [str(value) for value in selected]))
+                visual = next(v for v in source_page.get("visuals", []) if isinstance(v, dict) and v.get("title") == title)
+                carried.append(self._pick_filter(visual, binding, [str(value) for value in selected]))
         return [*carried, *self._synced_slicer_filters()]  # OI-472: and the picks of synced slicers hidden on that page
 
     @Slot(str, str, result="QVariantMap")
@@ -12755,9 +12763,8 @@ class StudioController(QObject):
         point = self._drill_point(visual_title, label)
         if point is None:
             return {**empty, "message": "This data point has no field to filter the tooltip page by."}
-        table_id, column, values = point
-        if large:  # UX12.4: the period of a date axis is its days
-            column, values = self._store_selection_values(source, (table_id, column), values)
+        table_id, column = point
+        values = self._drill_point_values(visual_title, label)
         carried = self._tooltip_filters(source_page, visual_title)
         saved = (self._active_page_id, self._drill_through, self._cross_filters, self._cross_filter_sources)
         width, height = tooltip_pages.size_of(tooltip_page)
@@ -12768,6 +12775,7 @@ class StudioController(QObject):
         self._drill_through = {  # the same filter source as a running drill through, shown only while the popup is built
             "project_id": id(self._project), "target_page_id": page_id,
             "table_id": table_id, "column": column, "values": values, "carried": carried,
+            "source_page_id": str(source_page.get("id", "")),  # a large table checks the carried page filters by it
         }
         self._report_filter_context_cache.clear()
         asked: dict[tuple[Any, ...], tuple[Any, ...]] = {}
@@ -31075,7 +31083,7 @@ class StudioController(QObject):
                     contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
                 binding = self._visual_category_binding(visual, contexts_by_id)
             if binding is not None:
-                filters.append(drill_through.value_filter(binding[0], binding[1], [str(item) for item in visual["slicerPicked"]]))
+                filters.append(self._pick_filter(visual, binding, [str(item) for item in visual["slicerPicked"]]))
         return filters
 
     def _sync_page_rows(self, page: dict[str, Any], visual: dict[str, Any]) -> list[dict[str, Any]]:
