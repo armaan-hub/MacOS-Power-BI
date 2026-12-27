@@ -32358,9 +32358,12 @@ class StudioController(QObject):
         ), None)
         if visual is None or not selected:
             return False
-        # OI-528: whether these labels are crossed does not depend on the other charts' picks; left in, a second crossed
-        # pick made this query unreadable, so the first one checked was kept and one refusal was wrapped in another
-        others = set(self._cross_filters) - {visual_title} - self._pick_levels_busy
+        # OI-528: a hierarchy chart's pick is built from a list that holds this one, so left in it makes this query
+        # unreadable: the first crossed pick checked was kept and one refusal wrapped in another. Slicer and plain picks
+        # stay: they narrow the rows, and above the query's limit the list is readable only with them
+        hierarchies = {str(item.get("title")) for item in page.get("visuals", [])
+                       if isinstance(item, dict) and item.get("type") != "slicer" and drill.has_drill_state(item)}
+        others = (set(self._cross_filters) & hierarchies) - {visual_title} - self._pick_levels_busy
         self._pick_levels_busy |= others
         try:
             self._pick_level_values(visual, [str(value) for value in selected], exact=True)

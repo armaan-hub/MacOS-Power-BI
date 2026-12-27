@@ -589,6 +589,7 @@ def _refuse_pick_rows(monkeypatch, c):
 def test_a_hierarchy_bar_whose_rows_cannot_be_read_is_refused_in_words(b7_built, monkeypatch, path):
     app, c = b7_built[0], b7_built[2]
     sweep.reset(c)
+    c._pick_rows_cache.clear()  # OI-529: the refusal an earlier case injected is kept for the same data and filters
     _b7_source(c, 2)
     _b7_targets(c)
     if path == "drill":

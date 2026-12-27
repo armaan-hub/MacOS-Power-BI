@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 
 from analytics_studio.controller import _CROSSED_PICK_REFUSAL
+from test_ux19_a3_large import pair
 from test_ux24_b1_drill_pick import ROWS, SIZES, _card, _labels, _setup, _step, built, sweep  # noqa: F401
 
 CROSSED = {"s": ["R0 C0", "R1 C1"], "b": ["S0 R0", "S1 R1"]}
@@ -45,3 +46,26 @@ def test_new_data_that_crosses_both_picks_clears_both(built, size, order):
     total = _card(app, c)
     assert (c._cross_filters, total) == ({}, 900), c.statusMessage
     assert c.statusMessage == _CROSSED_PICK_REFUSAL
+
+
+def test_a_slicer_pick_still_narrows_the_check_of_one_of_two_hierarchy_charts(tmp_path_factory):
+    """Above 10,000 axis combinations the rows are readable only because the slicer's pick narrows them."""
+    rows = [[("North", "South")[i % 2], f"C{i // 2}", f"S{i % 2}", "1", "1"] for i in range(12000)]
+    both = pair(tmp_path_factory, ["Region", "City", "Shop", "Amount", "Qty"], rows)
+    app, c = both[0], both[2]
+    sweep.reset(c)
+    sweep.add(c, "column", [("X-axis", "Region"), ("X-axis", "City"), ("Y-axis", "Amount")], title="s")
+    sweep.add(c, "column", [("X-axis", "Shop"), ("X-axis", "Region"), ("Y-axis", "Amount")], title="b")
+    sweep.add(c, "slicer", [("Fields", "City")], title="pick")
+    c.toggle_cross_filter("pick", "C0")
+    c.toggle_cross_filter("pick", "C1")
+    for title in ("s", "b"):
+        c.selectVisual(title)
+        c.drillExpandAll()
+        c.selectVisual("")
+        sweep.settle(app, c, lambda x, t=title: x.visualSeries(t))
+    c.toggle_cross_filter("b", "S0 North")
+    c.toggle_cross_filter("s", "North C0")
+    c.toggle_cross_filter("s", "South C1")
+    assert c.statusMessage == _CROSSED_PICK_REFUSAL
+    assert c._cross_filters.get("s") == ["North C0"]
