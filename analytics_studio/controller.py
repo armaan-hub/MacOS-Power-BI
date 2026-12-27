@@ -12629,6 +12629,26 @@ class StudioController(QObject):
             number += 1
         return f"{base} {number}"
 
+    @staticmethod
+    def _separate_equal_titles(page: dict[str, Any]) -> None:
+        """OI-466: visuals are found by title. In an old file the second and later visual of one title get the next free
+        one ("Oval" -> "Oval 2"); saved interactions hold ids, and what is saved by title stays with the first."""
+        visuals = [item for item in page.get("visuals", []) if isinstance(item, dict)]
+        taken = {str(item.get("title", "")) for item in visuals}
+        seen: set[str] = set()
+        for visual in visuals:
+            title = str(visual.get("title", ""))
+            if title in seen:
+                kind = str(visual.get("type", ""))
+                numbered = kind == "text_box" or kind.startswith("shape")  # their number is ours, not part of a name
+                base = re.sub(r" [0-9]+$", "", title) if numbered else title
+                number = 2
+                while f"{base} {number}" in taken:
+                    number += 1
+                title = visual["title"] = f"{base} {number}"
+                taken.add(title)
+            seen.add(title)
+
     @Slot(str, result=str)
     def insertReportButton(self, kind: str) -> str:  # noqa: N802
         """Insert > Buttons > Back / Bookmark / Blank: a button on the active page with that action (Blank has none yet)."""
@@ -13766,6 +13786,7 @@ class StudioController(QObject):
                 image_path = visual.get("image_path") if isinstance(visual, dict) else None
                 if isinstance(image_path, str) and image_path:
                     visual["image_path"] = str(resolve_source_path(image_path, path))
+            self._separate_equal_titles(page)
         for source in candidate.get("data_sources", []):
             if source.get("kind") not in PATHLESS_SOURCE_KINDS:
                 source["path"] = str(resolve_source_path(source["path"], path))
