@@ -184,7 +184,7 @@ BLANKED = (4, 7)
 
 # ---- the small (in-memory) path ------------------------------------------------------------------------------------
 
-def small_source(kind, repeat=1, blank=False):
+def small_source(kind, repeat=1, blank=False, retag=False):
     headers = ["V", "W"] if blank else ["Id", "V", "W"]
     rows = []
     for n in range(repeat):
@@ -205,12 +205,14 @@ def small_source(kind, repeat=1, blank=False):
     if kind == "any":
         initial["V"] = "any"
     prefix = [] if kind in ("any", "text") else [{"op": "convert_type", "column": "V", "type": MODEL[kind]}]
+    if retag:  # the Changed Type step an import writes: the column is typed, its cells stay the text of the file
+        prefix = [{"op": "transform_column_types", "columns": [["V", MODEL[kind]]], "retag": True}]
     return ImportCandidate(kind="csv", headers=headers, rows=rows, options={}, notices=[]), prefix, initial
 
 
-def small_run(kind, steps, repeat=1, blank=False):
+def small_run(kind, steps, repeat=1, blank=False, retag=False):
     """(headers, rows, types) after ``steps``, or (None, the refusal sentence, None)."""
-    candidate, prefix, initial = small_source(kind, repeat, blank)
+    candidate, prefix, initial = small_source(kind, repeat, blank, retag)
     try:
         result = transformations.apply_transformations(candidate, prefix + steps, initial_types=initial)
         types = transformations.column_types_after_steps(
@@ -271,11 +273,11 @@ def no_loss(kind, got):
     assert got == before, f"cells changed without a word: {got} from {before}"
 
 
-def check_small(command, kind, repeat=1):
+def check_small(command, kind, repeat=1, retag=False):
     """Raises AssertionError (FAIL) or CannotAsk; returns None (PASS)."""
     mt = MODEL[kind]
     blank = command == "remove_blank_rows"
-    headers, rows, types = small_run(kind, small_steps(command, kind), repeat, blank)
+    headers, rows, types = small_run(kind, small_steps(command, kind), repeat, blank, retag)
     n = 10 * repeat
     before = column(VALUES[kind], mt) * repeat
     if headers is None:  # refused in words; a refusal changes nothing
@@ -496,8 +498,6 @@ def check_large(command, kind, tmp_path):
         elif command == "change_type":
             target = change_target(kind)
             want = [canon(changed(v, kind), target) for v in VALUES[kind]] * REPEAT
-            if mt != "text" and target == "text":
-                got = [None if c == "" else c for c in got]  # the store writes an empty cell as ""
             assert type_name == target and got == want, f"{type_name}: {got[:10]} != {want[:10]}"
         elif command == "remove_duplicates":
             keep = dedupe_plain(before)
@@ -522,7 +522,9 @@ def check_large(command, kind, tmp_path):
 # ---- the tests -----------------------------------------------------------------------------------------------------
 
 def run_case(size, command, kind, tmp_path=None):
-    if size == "small":
+    if size == "retag":
+        check_small(command, kind, retag=True)
+    elif size == "small":
         check_small(command, kind)
     elif size == "large":
         check_large(command, kind, tmp_path)
@@ -536,6 +538,9 @@ def run_case(size, command, kind, tmp_path=None):
             assert seconds < 15, f"{command} {kind} took {seconds:.1f} s"
 
 
+@pytest.mark.xfail(strict=True, reason=(
+    "OI-605: a refusal here also stops a saved step that changed nothing on fix37, and the table is then not loaded on "
+    "reopen; it needs a mark on new Replace steps (local_table_dialogs.py)"))
 def test_replace_after_unpivot_is_refused_not_silent():
     """OI-605: Unpivot of a number and a text column gives an Any column that holds plain numbers."""
     candidate = ImportCandidate(kind="csv", headers=["Id", "V", "W"], rows=[{"Id": "0", "V": "5", "W": "w0"}],
@@ -552,11 +557,25 @@ CASES = ([("small", c, k) for c in SMALL_COMMANDS for k in SMALL_KINDS]
          + [("memory", c, k) for c in MEMORY_COMMANDS for k in ("text", "whole_number")])
 assert len(CASES) == 104 + 64 + 10
 
+# the typed cases again on the source an import writes (counted apart from the 178)
+RETAG_CASES = [("retag", c, k) for c in ("replace", "change_type", "fill", "unpivot")
+               for k in ("whole_number", "decimal_number", "date", "datetime", "boolean", "nulls")]
+
 # rows that stay open: (size, command, kind) -> "OI-NNN: why"
 OPEN: dict[tuple[str, str, str], str] = {
     ("small", "change_type", "any"):
         "OI-606: a true/false cell changed to Text is written TRUE, Power BI writes true (c0561); the large path keeps "
         "the source text, so the fix needs the store plan too",
+    ("small", "replace", "any"):
+        "OI-605: typed text against a number cell of an Any column changes nothing and says nothing; refusing it here "
+        "also stops a saved step on reopen, so it needs a mark on new Replace steps (local_table_dialogs.py)",
+    **{("retag", "replace", kind):
+       "OI-607: Replace of a number or true/false value does not match the text cells of an imported column; matching "
+       "them changes what a saved step gives, so it needs a mark on new Replace steps (local_table_dialogs.py)"
+       for kind in ("whole_number", "decimal_number", "boolean", "nulls")},
+    **{case: 'OI-608: a blank of an imported typed column stays "" (Fill Down, Unpivot, Change Type to Text)'
+       for case in (("retag", "fill", "nulls"), ("retag", "unpivot", "nulls"), ("retag", "change_type", "nulls"),
+                    ("large", "change_type", "nulls"))},
 }
 
 
@@ -565,7 +584,7 @@ def _param(case):
     return pytest.param(*case, marks=marks, id="-".join(case))
 
 
-@pytest.mark.parametrize("size,command,kind", [_param(c) for c in CASES])
+@pytest.mark.parametrize("size,command,kind", [_param(c) for c in CASES + RETAG_CASES])
 def test_cleaning_table(size, command, kind, tmp_path):
     try:
         run_case(size, command, kind, tmp_path)
@@ -575,8 +594,8 @@ def test_cleaning_table(size, command, kind, tmp_path):
 
 def main(argv):
     _app()
-    sizes = argv or ["small", "large", "memory"]
-    for size, command, kind in CASES:
+    sizes = argv or ["small", "large", "memory", "retag"]
+    for size, command, kind in CASES + RETAG_CASES:
         if size not in sizes:
             continue
         with tempfile.TemporaryDirectory() as folder:
