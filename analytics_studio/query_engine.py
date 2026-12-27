@@ -7,7 +7,7 @@ from copy import deepcopy
 from typing import Any, Sequence
 
 from analytics_studio.file_import import (
-    MAX_COLUMNS, MAX_QUERY_ROWS, MAX_STEP_CELLS, ImportCandidate, lineaged_row,
+    MAX_COLUMNS, MAX_DATA_ROWS, MAX_QUERY_ROWS, MAX_STEP_CELLS, ImportCandidate, lineaged_row,
 )
 from analytics_studio.power_query_values import cell_key, is_cell_error
 
@@ -39,6 +39,11 @@ def append_output_type(first_types: dict[str, str], second_types: dict[str, str]
     return first_types.get(header, "text") if first_types.get(header, "text") == second_types.get(header, "text") else "text"
 
 
+def query_row_limit() -> int:
+    """OI-488: never under the import limit, which the store diff tool raises for its own runs."""
+    return max(MAX_QUERY_ROWS, MAX_DATA_ROWS)
+
+
 def append_candidates(candidates: Sequence[ImportCandidate]) -> ImportCandidate:
     """Append two or more tables: the columns of all of them in first-seen order, null where a table has no such column.
 
@@ -58,8 +63,8 @@ def append_candidates(candidates: Sequence[ImportCandidate]) -> ImportCandidate:
     if len(headers) > MAX_COLUMNS:
         raise QueryError(f"The appended table exceeds the {MAX_COLUMNS:,}-column limit.")
     total = sum(len(candidate.rows) for candidate in candidates)  # both limits are checked before any row is copied
-    if total > MAX_QUERY_ROWS:
-        raise QueryError(f"The appended table exceeds the {MAX_QUERY_ROWS:,}-row limit.")
+    if total > query_row_limit():
+        raise QueryError(f"The appended table exceeds the {query_row_limit():,}-row limit.")
     if total * len(headers) > MAX_CELLS:
         raise QueryError(f"The appended table exceeds the {MAX_CELLS:,}-cell limit.")
     rows = []
@@ -145,8 +150,8 @@ def merge_candidates(
     matched_right: set[int] = set()
 
     def add_row(left_index: int | None, right_index_value: int | None) -> None:
-        if len(output_rows) >= MAX_QUERY_ROWS:
-            raise QueryError(f"The merged table exceeds the {MAX_QUERY_ROWS:,}-row limit.")
+        if len(output_rows) >= query_row_limit():
+            raise QueryError(f"The merged table exceeds the {query_row_limit():,}-row limit.")
         if (len(output_rows) + 1) * len(output_headers) > MAX_CELLS:
             raise QueryError(f"The merged table exceeds the {MAX_CELLS:,}-cell limit.")
         left_row = left.rows[left_index] if left_index is not None else None
