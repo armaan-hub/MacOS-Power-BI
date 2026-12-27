@@ -52,7 +52,7 @@ Rectangle {
         if (!root.hasPanels || !root.showLegend)
             return []
         const names = root.chartType === "scatter" ? root.panelGroupNames : root.panelSegmentNames
-        const out = names.map(function(name, i) { return { text: name, colour: String(root.pieColor(i)) } })
+        const out = names.map(function(name, i) { return { text: root.blankName(name), colour: String(root.pieColor(i)) } })
         const combo = root.chartType === "lineClusteredColumn" || root.chartType === "lineStackedColumn"
         if (out.length && combo && ((root.panels[0] || {}).lineSeries || []).length)
             out.push({ text: root.lineSeriesLabel || "Line", colour: "#C65911" })
@@ -2501,9 +2501,13 @@ Rectangle {
         const colors = [String(root.seriesColor), "#70AD47", "#ED7D31", "#8064A2", "#5B9BD5", "#FFC000", "#4472C4", "#A5A5A5"]
         return colors[index % colors.length]
     }
-    // OI-437: the legend name of a scatter point. An empty Legend value is (Blank); without a Legend the app sends "Series"
+    // OI-437: the legend group of a scatter point, by its raw value (OI-508: '' and the text "(Blank)" are two series);
+    // without a Legend the app sends "Series"
     function scatterGroup(point) {
-        return point.group === "" ? "(Blank)" : String(point.group || "Series")
+        return point.group === "" ? "" : String(point.group || "Series")
+    }
+    function blankName(value) {  // the name a chart writes for a value: a blank one is (Blank)
+        return String(value) === "" ? "(Blank)" : String(value)
     }
     function scatterLayout(points, canvasWidth, canvasHeight) {
         let padRight = 12
@@ -3551,7 +3555,7 @@ Rectangle {
                         ctx.textBaseline = "middle"
                         let legendX = layout.plotLeft
                         for (let i = 0; i < layout.groups.length; ++i) {
-                            const label = layout.groups[i]
+                            const label = root.blankName(layout.groups[i])
                             const itemWidth = Math.min(92, ctx.measureText(label).width) + 20
                             if (legendX + itemWidth > width - 4)
                                 break
