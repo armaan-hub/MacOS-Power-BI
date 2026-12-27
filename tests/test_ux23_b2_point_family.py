@@ -244,6 +244,8 @@ def test_crossed_picks_stay_refused_with_a_slicer_and_above_ten_thousand_combina
     c.toggle_cross_filter("v", "South C1")
     assert REFUSAL in c.statusMessage, c.statusMessage
     assert c._cross_filters.get("v") == ["North C0"]
+    # OI-529: the pick's requery runs on a worker; the test ends after it, else its budget watcher is still running
+    sweep.settle(app, c, lambda x: x.visualSeries("v"))
 
 
 @pytest.mark.parametrize("size", SIZES)

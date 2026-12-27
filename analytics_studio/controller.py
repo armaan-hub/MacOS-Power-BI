@@ -12357,16 +12357,19 @@ class StudioController(QObject):
                     # OI-520: asked once per data and query (every refresh and request key of a filtered visual comes here)
                     key = repr((self._store_key_base(), self._project.get("model", {}).get("measures"),
                                 spec["groups"], spec["values"], context))
+                    # OI-529: a refusal or time-out is kept too, until the data or the visual's filters change
+                    refused = key + repr(spec["context"])
                     answer = self._pick_rows_cache.get(key)
+                    if answer is None:
+                        answer = self._pick_rows_cache.get(refused)
                     if answer is None:
                         answer = self._store_all_grains(
                             route, self._project, spec["groups"], spec["values"], (), None,
                             project_store=self._project_store, filter_context=context,
                             budget_s=route.DEFAULT_VISUAL_REFRESH_BUDGET_S, candidates=self._loaded_candidates)
-                        if not isinstance(answer, route.RouteRefusal):
-                            if len(self._pick_rows_cache) >= 16:
-                                self._pick_rows_cache.clear()
-                            self._pick_rows_cache[key] = answer
+                        if len(self._pick_rows_cache) >= 16:
+                            self._pick_rows_cache.clear()
+                        self._pick_rows_cache[refused if isinstance(answer, route.RouteRefusal) else key] = answer
                     if not isinstance(answer, route.RouteRefusal):
                         partial = bool(context)
                         break

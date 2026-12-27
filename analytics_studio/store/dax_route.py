@@ -768,8 +768,9 @@ class _Budget:
     """Interrupts the reader when the budget runs out or when `cancel` is set. Re-fires until cancelled: an interrupt
     that lands between two queries of one execute would otherwise be lost.
 
-    One watcher thread. Without a cancel event it sleeps on the internal done event until the budget ends, so it
-    never polls; with one it waits on the cancel event in short steps (an Event cannot be waited on together with
+    One watcher thread. It always sleeps on the internal done event, so `cancel()` wakes it at once and can join
+    it: no thread is left when the budget ends. Without a cancel event it sleeps until the budget ends, so it never
+    polls; with one it wakes in short steps to look at that event (an Event cannot be waited on together with
     another one), so a cancel reaches the query within `_CANCEL_POLL_S`.
     """
 
@@ -804,15 +805,15 @@ class _Budget:
                 self._done.wait(_RE_REINTERRUPT_S)
                 continue
             remaining = end - time.monotonic()
-            if cancel is None:
-                self._done.wait(remaining)
-            else:
-                cancel.wait(min(remaining, _CANCEL_POLL_S))
+            self._done.wait(remaining if cancel is None else min(remaining, _CANCEL_POLL_S))
 
     def cancel(self) -> None:
-        """End the budget: after this returns no interrupt can arrive any more."""
+        """End the budget: after this returns no interrupt can arrive any more and the watcher has ended."""
         with self._lock:
             self._done.set()
+        watcher = self._thread
+        if watcher is not None and watcher is not threading.current_thread():
+            watcher.join()  # outside the lock: the watcher takes it to interrupt
 
 
 def _is_interrupt(exc: BaseException) -> bool:
