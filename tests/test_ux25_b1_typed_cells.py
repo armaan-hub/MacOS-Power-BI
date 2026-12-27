@@ -102,10 +102,10 @@ def test_a_step_marked_power_bi_reads_an_old_import(tmp_path) -> None:
 
 
 @pytest.mark.parametrize("step,column,expected", [
-    ({"op": "remove_duplicates", "columns": ["x"]}, "x", [Decimal("1.50"), Decimal("2.25"), None]),
-    ({"op": "fill_down", "columns": ["n"]}, "n", [5, 8, 8, 5]),
-    ({"op": "sort_rows", "column": "n", "direction": "desc"}, "n", [8, 5, 5, None]),
-    ({"op": "filter_rows", "column": "flag", "operator": "equals", "value": "TRUE"}, "flag", [True, True]),
+    ({"op": "remove_duplicates", "columns": ["x"]}, "x", ["1.50", "2.25", ""]),
+    ({"op": "fill_down", "columns": ["n"]}, "n", ["5", "8", "8", "5"]),
+    ({"op": "sort_rows", "column": "n", "direction": "desc"}, "n", ["8", "5", "5", ""]),
+    ({"op": "filter_rows", "column": "flag", "operator": "equals", "value": "TRUE"}, "flag", ["true", "true"]),
     ({"op": "filter_rows", "column": "x", "operator": "equals", "value": "1.50"}, "id", [1, 4]),
     ({"op": "filter_rows", "column": "at", "operator": "equals", "value": "2026-01-05 08:30:00"}, "id", [1]),
     ({"op": "filter_rows_advanced", "clauses": [
@@ -142,10 +142,11 @@ def test_replace_through_the_dialog_on_a_new_import(app, tmp_path, monkeypatch) 
         dialog.apply_button.click()
 
     editor(controller, monkeypatch, drive)
-    assert rows_of(controller, "n") == [50, 8, None, 50]
-    assert rows_of(controller, "x") == [Decimal("4.5"), Decimal("2.25"), None, Decimal("4.5")]
-    assert rows_of(controller, "flag") == [False, False, None, False]
-    assert rows_of(controller, "d") == [date(2026, 1, 5), date(2026, 12, 31), date(2026, 2, 1), date(2026, 1, 7)]
+    # the cells the step does not replace stay as loaded; a replaced cell is the step's own replacement
+    assert rows_of(controller, "n") == ["50", "8", "", "50"]
+    assert rows_of(controller, "x") == ["4.5", "2.25", "", "4.5"]
+    assert rows_of(controller, "flag") == ["false", "false", "", "false"]
+    assert rows_of(controller, "d") == ["2026-01-05", "2026-12-31", "2026-02-01", "2026-01-07"]
 
 
 @pytest.mark.parametrize("kind", ["csv", "xlsx"])

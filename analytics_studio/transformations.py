@@ -485,6 +485,13 @@ _VALUE_STEP_COLUMNS: dict[str, Any] = {
 }
 
 
+# The steps of that table which only compare, fill or replace: they read copies of the rows and output the loaded
+# cells, so a later Merge / Append against a table that still holds text matches.
+_COMPARE_STEPS = frozenset({
+    "sort_rows", "sort_rows_by_columns", "filter_rows", "filter_rows_advanced", "remove_duplicates",
+    "keep_duplicates", "remove_blank_rows", "fill_down", "fill_up", "replace_value", "replace_error_values"})
+
+
 def _read_cell(text: str, column_type: str, row_index: int, column: str) -> Any:
     """The value of one imported text cell of a typed column; text that is no value of the type stays."""
     if _convert_null_cell(text, column_type) or (column_type == "time" and not text.strip(" ")):
@@ -1743,6 +1750,11 @@ def _apply_transformations(
         if op == "m_sparse_boundary_helper":
             continue
         mode = "power_bi" if typed_import or step.get("cells") == "power_bi" else step.get("cells")
+        loaded_rows = result.rows
+        loaded_of: dict[int, dict[str, Any]] = {}  # id of a read copy -> its loaded row
+        if mode == "power_bi" and op in _COMPARE_STEPS:
+            result.rows = [dict(row) for row in loaded_rows]
+            loaded_of = {id(copy): row for copy, row in zip(result.rows, loaded_rows)}
         if mode:
             _read_imported_cells(
                 result.headers, result.rows, step, mode, lambda: column_types_before(step_index))
@@ -1774,6 +1786,7 @@ def _apply_transformations(
                 result.rows = _keep_duplicates(
                     result.headers, result.rows, step["columns"]
                 )
+            result.rows = [loaded_of.get(id(row), row) for row in result.rows]
             _check_candidate_limits(result.headers, result.rows)
             continue
         if op in {"promote_headers", "demote_headers", "transpose_table"}:
@@ -1806,7 +1819,7 @@ def _apply_transformations(
             # Keep whitespace-only text because Power Query's blank-row operation
             # removes null and empty-text cells without trimming text.
             result.rows = [
-                row for row in result.rows
+                loaded_of.get(id(row), row) for row in result.rows
                 if any(row[header] is not None and row[header] != "" for header in result.headers)
             ]
             _check_candidate_limits(result.headers, result.rows)
@@ -1844,6 +1857,7 @@ def _apply_transformations(
                     raise TransformationError(
                         f"Error replacement column {col!r} does not exist."
                     )
+            result.rows = loaded_rows  # reading makes no error cell
             for row in result.rows:
                 for col, val in replacements:
                     if is_cell_error(row[col]):
@@ -1926,8 +1940,10 @@ def _apply_transformations(
             if result.options.get("power_bi_cells") and result.kind == "csv":
                 types_now = column_types_before(step_index)
                 blank_is_null = {c for c in step["columns"] if types_now.get(c) not in {None, "text", "any"}}
+            read_rows, result.rows = result.rows, loaded_rows
             result = _fill_values(
                 result, step["columns"], fill_down=op == "fill_down", blank_is_null=blank_is_null,
+                read_rows=read_rows,
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
@@ -2057,12 +2073,14 @@ def _apply_transformations(
             result.rows = _sort_rows_by_columns(
                 result.rows, result.headers, step["sorts"], column_types_before(step_index)
             )
+            result.rows = [loaded_of.get(id(row), row) for row in result.rows]
             _check_candidate_limits(result.headers, result.rows)
             continue
         if op == "filter_rows_advanced":
             result.rows = _filter_rows_advanced(
                 result.rows, result.headers, step["clauses"]
             )
+            result.rows = [loaded_of.get(id(row), row) for row in result.rows]
             _check_candidate_limits(result.headers, result.rows)
             continue
 
@@ -2111,6 +2129,7 @@ def _apply_transformations(
                 del row[column]
         elif op == "filter_rows":
             result.rows = _filter_rows(result.rows, column, step["operator"], step["value"])
+            result.rows = [loaded_of.get(id(row), row) for row in result.rows]
         elif op == "sort_rows":
             result.rows = _sort_rows(
                 result.rows,
@@ -2120,6 +2139,7 @@ def _apply_transformations(
                 empties_first_ascending=True,
                 as_text=column_types_before(step_index).get(column) == "text",
             )
+            result.rows = [loaded_of.get(id(row), row) for row in result.rows]
         elif op == "convert_type":
             target = canonical_column_type(step["type"])
             # UX24.B2 OI-604: a true/false cell is 1/0 as a number (saved Power BI answers
@@ -2142,21 +2162,17 @@ def _apply_transformations(
             old_value = step["value"]
             replacement = step["replacement"]
             replacer = step.get("replacer", "value")
-            if mode == "power_bi" and replacer == "value" and (
-                isinstance(old_value, str) or isinstance(replacement, str)
-            ):
+            if mode == "power_bi" and replacer == "value" and isinstance(old_value, str):
                 # UX25.B1: the step's own text (the dialog writes the cell's spelling) is read as the cells were
                 source = column_types_before(step_index).get(column, "text")
                 if source not in {"text", "any"}:
-                    old_value, replacement = (
-                        _read_cell(part, source, 1, column) if isinstance(part, str) else part
-                        for part in (old_value, replacement))
+                    old_value = _read_cell(old_value, source, 1, column)
             if replacer == "text":
                 if not isinstance(old_value, str):
                     raise TransformationError("ReplaceText requires a text search value.")
                 replacement_str = "" if replacement is None else str(replacement)
-                for row in result.rows:
-                    cell = row[column]
+                for row, read_row in zip(loaded_rows, result.rows):
+                    cell = read_row[column]
                     if is_cell_error(cell) or cell is None:
                         continue
                     if not isinstance(cell, str):
@@ -2173,8 +2189,8 @@ def _apply_transformations(
                     _replace_cell_matches_value(row[column], old_value)
                     for row in result.rows if not is_cell_error(row[column])
                 ))
-                for row in result.rows:
-                    cell = row[column]
+                for row, read_row in zip(loaded_rows, result.rows):
+                    cell = read_row[column]
                     if is_cell_error(cell):
                         continue
                     if mixed and isinstance(cell, MixedNumber) and _text_is_number(old_value, cell):
@@ -2184,6 +2200,7 @@ def _apply_transformations(
                         )
                     if _replace_cell_matches_value(cell, old_value):
                         row[column] = replacement
+            result.rows = loaded_rows
         elif op == "extract_text_by_delimiter":
             _extract_text_by_delimiter(
                 result,
@@ -4424,18 +4441,21 @@ def _reordered_headers(headers: list[str], columns: list[str]) -> list[str]:
 
 
 def _fill_values(
-    candidate: ImportCandidate, columns: list[str], *, fill_down: bool, blank_is_null: set[str] = frozenset()
+    candidate: ImportCandidate, columns: list[str], *, fill_down: bool, blank_is_null: set[str] = frozenset(),
+    read_rows: list[dict[str, Any]] | None = None,
 ) -> ImportCandidate:
-    """Propagate adjacent non-empty values through selected columns."""
+    """Propagate adjacent non-empty values through selected columns.
+
+    A blank is decided on ``read_rows`` (the same rows as values); the cell that is copied is the candidate's own."""
     for column in columns:
         _column_index(candidate.headers, column)
         source_value = None
         has_source_value = False
-        rows = candidate.rows if fill_down else reversed(candidate.rows)
-        for row in rows:
-            value = row[column]
+        pairs = list(zip(candidate.rows, candidate.rows if read_rows is None else read_rows))
+        for row, read_row in pairs if fill_down else reversed(pairs):
+            value = read_row[column]
             if value is not None and not (value == "" and column in blank_is_null):
-                source_value = value
+                source_value = row[column]
                 has_source_value = True
             elif has_source_value:
                 row[column] = source_value
