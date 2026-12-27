@@ -606,6 +606,20 @@ def test_replace_after_unpivot_is_refused_not_silent():
         transformations.apply_transformations(candidate, steps, initial_types={"Id": "text", "V": "text", "W": "text"})
 
 
+@pytest.mark.parametrize("cells", [["1.5", "2.5", ""], ["3", "2.5", ""]], ids=["present", "absent"])
+def test_a_saved_replace_still_replaces_after_the_file_respells_the_number(cells):
+    """OI-620: the step holds the column's spelling (or the typed text); plain Python: 1.50 == 1.5 is replaced."""
+    dialog = ReplaceValuesDialog("V", "decimal_number", cells=cells)
+    dialog.find_edit.setText("1.5")
+    dialog.replace_edit.setText("9")
+    step = dialog.step()
+    dialog.deleteLater()
+    respelled = ImportCandidate(kind="csv", headers=["V"], rows=[{"V": v} for v in ("1.50", "2.5", "")],
+                                options=new_import_options(), notices=[])
+    result = transformations.apply_transformations(respelled, [step], initial_types={"V": "decimal_number"})
+    assert [row["V"] for row in result.rows] == ["9", "2.5", ""]
+
+
 CASES = ([("small", c, k) for c in SMALL_COMMANDS for k in SMALL_KINDS]
          + [("large", c, k) for c in LARGE_COMMANDS for k in LARGE_KINDS]
          + [("memory", c, k) for c in MEMORY_COMMANDS for k in ("text", "whole_number")])
