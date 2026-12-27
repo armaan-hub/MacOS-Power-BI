@@ -1031,12 +1031,28 @@ def _is_value_convert(source: str, target: str) -> bool:
         target == CONVERT_TYPE_TEXT
         or (source == "boolean" and target in ("whole_number", "decimal_number"))
         or (source == "datetime" and target == "date")
+        or (source == "decimal_number" and target == "whole_number")
     )
+
+
+def _rounded_whole_sql(value: str) -> tuple[str, str]:
+    """(the whole number of the decimal text ``value``, the test "it does not fit 64 bits"). Half to even on the exact
+    digits (saved answer c0609): no float and no DECIMAL, so no digit is lost."""
+    whole = f"CAST(regexp_extract({value}, '([0-9]+)', 1) AS HUGEINT)"
+    fraction = f"rtrim(regexp_extract({value}, '\\.([0-9]+)$', 1), '0')"
+    up = f"({fraction} > '5' OR ({fraction} = '5' AND {whole} % 2 = 1))"
+    size = f"({whole} + CASE WHEN {up} THEN 1 ELSE 0 END)"
+    negative = f"{value} LIKE '-%'"
+    over = f"{size} > CAST(9223372036854775807 AS HUGEINT) + CASE WHEN {negative} THEN 1 ELSE 0 END"
+    text = f"CASE WHEN {negative} AND {size} <> 0 THEN '-' ELSE '' END || CAST({size} AS VARCHAR)"
+    return f"CASE WHEN {over} THEN NULL ELSE {text} END", over
 
 
 def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
     """The SQL of a value convert. ``value`` is the cell in the normal form of ``source`` (``_convert_value_sql``);
     ``cell`` is the cell itself, kept where the normal form is not one a saved answer covers."""
+    if source == "decimal_number" and target == "whole_number":
+        return _rounded_whole_sql(value)[0]
     if target == "date":
         return f"substr({value}, 1, 10)"
     if source == "boolean" and target != CONVERT_TYPE_TEXT:
@@ -1069,7 +1085,7 @@ def _plan_typed_convert(
     table_name: str, hdrs: list[str], column: str, source: str, target: str, facts: Any,
     marks: dict[str, str], types: dict[str, str] | None,
 ) -> PlanSql | PlanRefusal:
-    """A value convert from a typed column. The facts, when needed, are those of the SOURCE type: is every cell a
+    """A value convert from a typed column (decimal number to whole number rounds). The facts, when needed, are those of the SOURCE type: is every cell a
     readable value of its own type? Text needs them only for dates (the engine's answers for other date shapes) and
     keeps a cell it cannot read; a number or date target refuses such a column in words."""
     to_text = target == CONVERT_TYPE_TEXT
@@ -1101,6 +1117,13 @@ def _plan_typed_convert(
     )
     items = [f"{converted} AS {column_q}" if h == column else _cell_item(h, types) for h in hdrs]
     items += _passengers(hdrs, marks)
+    if source == "decimal_number" and target == "whole_number":
+        # a number too large for a whole number is an error cell in the small table: mark it
+        over = _rounded_whole_sql(value)[1]
+        items.append(
+            f"CASE WHEN {column_q} IS NOT NULL AND NOT {convert_null_sql(source, column_q)} AND {over} "
+            f"THEN TRUE END AS {quote_identifier(failed_mark_name(column))}"
+        )
     sql = f'SELECT {", ".join(items)}, "__rn" FROM {quote_identifier(table_name)}{join} ORDER BY "__rn"'
     return PlanSql(select_sql=sql, out_headers=hdrs, facts=facts)
 

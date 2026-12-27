@@ -616,10 +616,7 @@ RETAG_CASES = [("retag", c, k) for c in ("replace", "change_type", "fill", "unpi
                for k in ("whole_number", "decimal_number", "date", "datetime", "boolean", "nulls")]
 
 # rows that stay open: (size, command, kind) -> "OI-NNN: why"
-OPEN: dict[tuple[str, str, str], str] = {
-    ("large", "change_type", "decimal_number"):
-        "OI-611: a large table still refuses this Change Type, which the small table answers",
-}
+OPEN: dict[tuple[str, str, str], str] = {}
 
 
 def _param(case):
