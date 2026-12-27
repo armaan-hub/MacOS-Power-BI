@@ -178,7 +178,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextvars import ContextVar
-from copy import deepcopy
+from copy import copy, deepcopy
 from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
 from decimal import (
@@ -545,6 +545,38 @@ def _read_imported_cells(
                 row[column] = seen[value]
             elif _convert_null_cell(value, source):
                 row[column] = None
+
+
+def read_combine_inputs(
+    inputs: list[ImportCandidate], types: list[dict[str, str]], operation: str, definition: dict[str, Any],
+) -> list[ImportCandidate]:
+    """UX25.B3 OI-640: the inputs of a merge or append with their typed cells read as values by the one reader, when
+    one of them is a new import (``power_bi_typed``): a key a step turned into values then matches the other side.
+
+    A merge key pair with a text side, and an appended column whose types differ, stay as they are.
+    """
+    if not any(item.options.get("power_bi_typed") for item in inputs):
+        return inputs
+    kept: list[set[str]] = [set() for _ in inputs]
+    if operation == "merge":
+        for left, right in zip(definition.get("left_keys", []), definition.get("right_keys", [])):
+            if {types[0].get(left, "text"), types[1].get(right, "text")} & {"text", "any"}:
+                kept[0].add(left)
+                kept[1].add(right)
+    else:
+        for name in {header for item in inputs for header in item.headers}:
+            if len({own.get(name, "text") for item, own in zip(inputs, types) if name in item.headers}) > 1:
+                for names in kept:
+                    names.add(name)
+    result = []
+    for item, own, names in zip(inputs, types, kept):
+        read = copy(item)
+        read.rows = [lineaged_row(row, row) for row in item.rows]
+        _read_imported_cells(
+            [header for header in item.headers if header not in names], read.rows,
+            {"op": "remove_blank_rows"}, "power_bi", lambda own=own: own)
+        result.append(read)
+    return result
 
 
 def _date_filter_value(clause: dict[str, Any], types: dict[str, str]) -> dict[str, Any]:

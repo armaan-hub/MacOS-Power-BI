@@ -216,6 +216,7 @@ from analytics_studio.transformations import (
     CalculatedInputTypeNotice,
     apply_transformations,
     canonical_column_type,
+    read_combine_inputs,
     date_rules,
     column_types_after_steps as _column_types_after_steps_raw,
     count_conversion_errors,
@@ -23672,6 +23673,14 @@ class StudioController(QObject):
         if operation in {"append", "merge"}:
             # Calculated columns are model columns, not part of an append or merge (CALC1).
             inputs = [without_calculated_columns(item) for item in inputs]
+            # UX25.B3 OI-640: the types a model candidate carries are newer than the project's during an edit.
+            types = [
+                dict(item.model_types or (StudioController._model_table_for_source(project or {}, str(source_id))
+                                          or {}).get("column_types", {}))
+                for source_id, item in zip(source_ids, inputs)
+            ]
+            inputs = read_combine_inputs(inputs, types, operation, definition)
+        typed_import = bool(inputs) and all(item.options.get("power_bi_typed") for item in inputs)
         if operation == "reference" and len(inputs) == 1:
             candidate = inputs[0]
             source_id = str(source_ids[0])
@@ -23765,6 +23774,8 @@ class StudioController(QObject):
         else:
             raise QueryError(f"Unsupported saved query operation: {operation!r}.")
         result.source_id = str(source.get("id", "")) or result.source_id
+        if typed_import and operation in {"reference", "append", "merge"}:  # UX25.B3 OI-604
+            result.options = {**result.options, "power_bi_typed": True}
         return result
 
     @staticmethod
