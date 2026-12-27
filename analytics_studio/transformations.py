@@ -196,6 +196,7 @@ from analytics_studio.file_import import (
     MAX_STEP_CELLS,
     MAX_COLUMNS,
     MAX_DATA_ROWS,
+    MAX_QUERY_ROWS,
     _IMPORT_RULES,
     ImportCandidate,
     lineaged_row,
@@ -1770,6 +1771,11 @@ def calculated_table_steps(candidate: Any, steps: Any) -> tuple[Any, CalculatedI
     return [{**first, "type": current_type}, *steps[1:]], notice
 
 
+# OI-488: the row limit of the table being transformed: a query result (Append, Merge, a reference of one, kind
+# ``query``) may be longer than an imported file. Set once at the entry, as ``date_rules`` does.
+_ROW_LIMIT: ContextVar[int] = ContextVar("row_limit", default=MAX_DATA_ROWS)
+
+
 def apply_transformations(
     candidate: ImportCandidate,
     steps: Any,
@@ -1780,6 +1786,7 @@ def apply_transformations(
     """``_apply_transformations`` under the import rules of ``candidate`` (UX4.1): a Promoted Headers step names a
     repeated header ``Name_1`` for a table imported under rules 2 and ``Name.1`` for any older table."""
     token = _IMPORT_RULES.set(int(getattr(candidate, "import_rules", 1) or 1))
+    limit = _ROW_LIMIT.set(MAX_QUERY_ROWS if getattr(candidate, "kind", None) == "query" else MAX_DATA_ROWS)
     try:
         with date_rules(getattr(candidate, "options", None) or {}):
             result = _apply_transformations(
@@ -1787,6 +1794,7 @@ def apply_transformations(
             )
     finally:
         _IMPORT_RULES.reset(token)
+        _ROW_LIMIT.reset(limit)
     if isinstance(result, ImportCandidate):
         result.import_rules = candidate.import_rules  # the table keeps the rules it was imported under
     return result
@@ -3393,9 +3401,9 @@ def _split_column_to_rows(
             parts = cell_to_text(value).split(delimiter)
         part_count = len(parts)
         expanded_count = len(rows) + part_count
-        if expanded_count > MAX_DATA_ROWS:
+        if expanded_count > _ROW_LIMIT.get():
             raise TransformationError(
-                f"Splitting into rows exceeds the {MAX_DATA_ROWS:,}-row limit."
+                f"Splitting into rows exceeds the {_ROW_LIMIT.get():,}-row limit."
             )
         if expanded_count * len(candidate.headers) > MAX_CELLS:
             raise TransformationError(
@@ -3501,9 +3509,9 @@ def _unpivot_columns(
         for column in pivot_headers
         if row[column] is not None
     )
-    if result_row_count > MAX_DATA_ROWS:
+    if result_row_count > _ROW_LIMIT.get():
         raise TransformationError(
-            f"Unpivoting exceeds the {MAX_DATA_ROWS:,}-row import limit."
+            f"Unpivoting exceeds the {_ROW_LIMIT.get():,}-row import limit."
         )
     if result_row_count * len(result_headers) > MAX_CELLS:
         raise TransformationError(
@@ -3602,8 +3610,8 @@ def _pivot_column(
         key_values_by_key.setdefault(key, key_values)
         group = grouped.setdefault(key, {})
         group.setdefault(cell_to_text(row[attribute_column]), []).append((row_index, row))
-    if len(grouped) > MAX_DATA_ROWS:
-        raise TransformationError(f"Pivoting exceeds the {MAX_DATA_ROWS:,}-row import limit.")
+    if len(grouped) > _ROW_LIMIT.get():
+        raise TransformationError(f"Pivoting exceeds the {_ROW_LIMIT.get():,}-row import limit.")
     if len(grouped) * len(result_headers) > MAX_CELLS:
         raise TransformationError(f"Pivoting exceeds the {MAX_CELLS:,}-cell import limit.")
 
@@ -4614,8 +4622,8 @@ def _expand_nested_column(candidate: ImportCandidate, step: dict[str, Any]) -> I
         return TransformationError(f"Column {column!r} holds a value that is not a {wanted}; it cannot be expanded.")
 
     def check_size(count: int, width: int) -> None:
-        if count > MAX_DATA_ROWS:
-            raise TransformationError(f"Expanding {column!r} exceeds the {MAX_DATA_ROWS:,}-row limit.")
+        if count > _ROW_LIMIT.get():
+            raise TransformationError(f"Expanding {column!r} exceeds the {_ROW_LIMIT.get():,}-row limit.")
         if count * width > MAX_CELLS:
             raise TransformationError(f"Expanding {column!r} exceeds the {MAX_CELLS:,}-cell limit.")
 
@@ -4773,8 +4781,10 @@ def _check_candidate_limits(headers: Any, rows: Any, max_cells: int | None = Non
         raise TransformationError("The import candidate has duplicate column names.")
     if not isinstance(rows, list):
         raise TransformationError("The import candidate rows must be a list.")
-    if len(rows) > MAX_DATA_ROWS:
-        raise TransformationError(f"The table exceeds the {MAX_DATA_ROWS:,}-row import limit.")
+    limit = _ROW_LIMIT.get()
+    if len(rows) > limit:
+        kind = "import" if limit == MAX_DATA_ROWS else "query result"
+        raise TransformationError(f"The table exceeds the {limit:,}-row {kind} limit.")
     max_cells = MAX_CELLS if max_cells is None else max_cells
     if len(rows) * len(headers) > max_cells:
         raise TransformationError(f"The table exceeds the {max_cells:,}-cell import limit.")

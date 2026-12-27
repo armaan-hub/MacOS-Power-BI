@@ -49,6 +49,8 @@ MAX_PARQUET_TEXT_BYTES = 80 * 1024 * 1024
 MAX_SQLITE_TEXT_BYTES = 80 * 1024 * 1024
 PARQUET_BATCH_SIZE = 1024
 MAX_DATA_ROWS = 100_000
+# OI-488: the row limit of a query result (Append, Merge, a reference of one), apart from the import limit above.
+MAX_QUERY_ROWS = 200_000
 MAX_COLUMNS = 512
 # UX4.1: the import-rules version of a table imported by this build. A source record without ``import_rules`` is rules 1,
 # today's behaviour forever (open, refresh, re-apply, Transform data); a NEW import writes rules 2: grouped numbers
