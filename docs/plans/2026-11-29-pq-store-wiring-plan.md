@@ -1917,3 +1917,6 @@ OI-009 stays OPEN on branch ux22-a2-any (b49b3881): review 2 NOT PASS (Replace V
 
 ## 13.353b UX22.B5 mixed Custom Column keeps its numbers, merged (2026-12-27, iteration 656b)
 OI-009 FIXED c508f10f; review PASS, task check: fast + sample. OI-519 (NEEDS-PBI-CHECK) opened; OI-518 reproduces and stays OPEN. OPEN 54 -> 53.
+
+## 13.350 UX22.A3 failed conversions kept apart from empty cells (2026-12-27, iteration 653)
+OI-474 FIXED (373e6015, ca543589): hidden BOOLEAN `__failed:<column>`, visible cell stays NULL, format 101 with `failed_marks`. Narrows 13.11 option B: some filters and Remove duplicates now refuse in words (OI-482, OI-483, OI-484). Task check: fast + sample.
