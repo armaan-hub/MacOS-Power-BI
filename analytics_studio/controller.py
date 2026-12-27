@@ -10096,7 +10096,9 @@ class StudioController(QObject):
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == visual_name
         ), None)
-        if visual is None or visual.get("type") not in ({"table"} | _RELATED_AXIS_CHART_TYPES):
+        # UX24.A2: these charts read their rows through _apply_visual_top_n_rows too (a matrix and a scatter do not)
+        more = {"table", "ribbon", "waterfall", "funnel", "treemap", "lineStackedColumn", "lineClusteredColumn"}
+        if visual is None or visual.get("type") not in (more | _RELATED_AXIS_CHART_TYPES):
             return False
         return str(visual.get("table_id") or self._active_model_table_id()) == table_id
 

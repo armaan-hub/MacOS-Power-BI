@@ -1,0 +1,286 @@
+"""UX24.A2: chart options by chart type, in memory and on a large table. Expected values are plain Python on the rows below."""
+from __future__ import annotations
+
+import time
+from unittest.mock import patch
+
+import pytest
+
+from test_ux19_a3_large import pair, sweep
+
+HEADERS = ["Region", "City", "Amount", "Qty"]
+AMOUNT = (3, 1, 5, 2, 4)  # of C0 to C4
+ROWS = [[f"R{i % 3}", f"C{(i // 3) % 5}", str(AMOUNT[(i // 3) % 5]), "1"] for i in range(900)]
+SIZES = ("memory", "large")
+TYPES = ("bar", "column", "stackedBar", "stackedColumn", "bar100", "column100", "line", "area", "stackedArea", "area100",
+         "ribbon", "waterfall", "funnel", "treemap", "pie", "donut", "lineStackedColumn", "lineClusteredColumn")
+SORTABLE = ("column", "bar", "line", "area", "pie", "donut", "stackedColumn", "stackedBar", "bar100", "column100")
+# the default order tools/chart_sweep.py sorted_ok expects on a text axis; the other non-sortable types have no measured order
+DEFAULT_BY_VALUE = ("funnel", "treemap")
+DEFAULT_BY_NAME = ("stackedArea", "area100")
+OPTIONS = {"show_data_labels": True, "show_legend": True, "legend_position": "bottom", "show_x_title": True, "show_y_title": True}
+
+
+def totals() -> dict[str, float]:
+    out: dict[str, float] = {}
+    for row in ROWS:
+        out[row[1]] = out.get(row[1], 0.0) + float(row[2])
+    return out
+
+
+WANT = totals()
+BY_VALUE = sorted(WANT, key=lambda city: -WANT[city])
+BY_NAME = sorted(WANT)
+
+
+def test_the_expected_numbers():
+    assert WANT == {"C0": 540, "C1": 180, "C2": 900, "C3": 360, "C4": 720} and sum(WANT.values()) == 2700
+    assert BY_VALUE == ["C2", "C4", "C0", "C3", "C1"]
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    both = pair(tmp_path_factory, HEADERS, ROWS)
+    assert both[2]._store_tables_loaded()
+    return both
+
+
+def wells(vtype):
+    if vtype in ("pie", "donut"):
+        return [("Legend", "City"), ("Y-axis", "Amount")]
+    if vtype.startswith("line") and vtype != "line":
+        return [("X-axis", "City"), ("Column Y-axis", "Amount")]
+    if vtype == "scatter":
+        return [("Details", "City"), ("X-axis", "Qty"), ("Y-axis", "Amount")]
+    if vtype == "table":
+        return [("Fields", "City"), ("Fields", "Amount")]
+    if vtype == "matrix":
+        return [("Rows", "City"), ("Values", "Amount")]
+    return [("X-axis", "City"), ("Y-axis", "Amount")]
+
+
+def start(built, size, vtype):
+    app, c = built[0], built[1 + SIZES.index(size)]
+    sweep.reset(c)
+    sweep.add(c, vtype, wells(vtype), title="v")
+    return app, c
+
+
+def points(app, c, vtype):
+    """[(city, amount)] in the order the visual lists them; the Total step of a waterfall is not a city."""
+    if vtype == "scatter":
+        data = sweep.settle(app, c, lambda x: x.visualScatterData("v"))
+        return [(str(p["label"]), float(p["y"])) for p in data]
+    if vtype in ("table", "matrix"):
+        data = sweep.settle(app, c, lambda x: x.visualTableData("v") if vtype == "table" else x.visualMatrixData("v"))
+        return [(_city(row), _number(row["values"][-1])) for row in data["rows"] if _city(row) in WANT]
+    out = []
+    for item in sweep.settle(app, c, lambda x: x.visualSeries("v")):
+        if str(item.get("label")) in WANT:
+            segments = item.get("segments")
+            value = sum(float(s["value"]) for s in segments) if segments else float(item["value"])
+            out.append((str(item["label"]), value))
+    return out
+
+
+def _city(row):
+    return str(row.get("category", row["values"][0]))
+
+
+def _number(value):
+    return float(str(value).replace(",", ""))
+
+
+# Failing cases that need a function outside UX24.A2's list; the Runner gives each its OPEN row (coder report, a to c).
+COMBO_LARGE = "UX24.A2-a: large lineStackedColumn without a line is refused (needs _store_rows_spec)"
+NO_TOP_N = "UX24.A2-b: no visual Top N on a matrix or scatter (needs _visual_matrix_data_core, _scatter_data)"
+PLAIN_TOTAL = "UX24.A2-c: the Total row of a table without a measure ignores its Top N (needs _table_plain_totals)"
+OPEN_CASES = {
+    **{key: COMBO_LARGE for key in ("g1-lineStackedColumn-value-large", "g1-lineStackedColumn-category-large",
+                                    "g2-lineStackedColumn-large", "g3-lineStackedColumn-large")},
+    **{f"g2-{vtype}-{size}": NO_TOP_N for vtype in ("matrix", "scatter") for size in SIZES},
+    "g2-table-memory": PLAIN_TOTAL,
+}
+
+
+def cases(group, rows):
+    out = []
+    for row in rows:
+        name = "-".join((group, *row))
+        marks = [pytest.mark.xfail(strict=True, reason=OPEN_CASES[name])] if name in OPEN_CASES else []
+        out.append(pytest.param(*row, id=name, marks=marks))
+    return out
+
+
+# ---- G1 sort -----------------------------------------------------------------------------------------------------
+G1 = [(vtype, by, size) for vtype in TYPES for by in ("value", "category") for size in SIZES]
+
+
+@pytest.mark.parametrize("vtype,by,size", cases("g1", G1))
+def test_sort(built, vtype, by, size):
+    app, c = start(built, size, vtype)
+    before = points(app, c, vtype)
+    c.selectVisual("v")
+    c.set_visual_sort({"sort_by": by, "sort_order": "desc" if by == "value" else "asc"})
+    after = points(app, c, vtype)
+    assert dict(after) == WANT, c.statusMessage
+    order = [city for city, _ in after]
+    if vtype in SORTABLE:
+        assert order == (BY_VALUE if by == "value" else BY_NAME)
+    else:
+        assert order == [city for city, _ in before]
+        if vtype in DEFAULT_BY_VALUE:
+            assert order == BY_VALUE
+        elif vtype in DEFAULT_BY_NAME:
+            assert order == BY_NAME
+
+
+# ---- G2 Top N ----------------------------------------------------------------------------------------------------
+G2 = [(vtype, size) for vtype in TYPES + ("scatter", "table", "matrix") for size in SIZES]
+
+
+@pytest.mark.parametrize("vtype,size", cases("g2", G2))
+def test_top_two_cities(built, vtype, size):
+    app, c = start(built, size, vtype)
+    sweep.add(c, "card", [("Fields", "Amount")], title="total")
+    c.selectVisual("v")
+    assert c.addVisualTopNFilter("v", c._active_model_table_id(), "City", "top", 2, "Amount"), c.statusMessage
+    assert dict(points(app, c, vtype)) == {"C2": 900, "C4": 720}, c.statusMessage
+    if vtype.startswith("line") and vtype != "line":  # the line of a combo keeps the same two cities
+        c.selectVisual("v")
+        c.add_field_to_well("Line Y-axis", "Qty")
+        line = sweep.settle(app, c, lambda x: x.visualLineSeries("v"))
+        assert {str(p["label"]): float(p["value"]) for p in line} == {"C2": 180, "C4": 180}, line
+    if vtype == "table":
+        c.selectVisual("v")
+        c.set_visual_property("table_totals", True)
+        sweep.settle(app, c, lambda x: x.visualTableData("v"))
+        shown = sweep.settle(app, c, lambda x: x.visualTableTotals("v"))
+        assert 1620.0 in _numbers(shown), shown
+    if vtype == "matrix":
+        data = sweep.settle(app, c, lambda x: x.visualMatrixData("v"))
+        assert 1620.0 in _numbers({k: v for k, v in data.items() if k != "rows"}), data
+    assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == 2700
+
+
+def _numbers(value):
+    if isinstance(value, dict):
+        return [n for item in value.values() for n in _numbers(item)]
+    if isinstance(value, (list, tuple)):
+        return [n for item in value for n in _numbers(item)]
+    try:
+        return [_number(value)]
+    except ValueError:
+        return []
+
+
+# ---- G3 data labels, legend, axis titles --------------------------------------------------------------------------
+G3 = [(vtype, size) for vtype in TYPES for size in SIZES]
+
+
+def _offered(c):
+    keys = set()
+    for group in c.activeVisualPropertyGroups:
+        keys.add(group.get("toggleKey"))
+        keys.update(p["key"] for p in group.get("properties", []))
+    return keys
+
+
+def _saved(c):
+    return next(v for v in c._active_page()["visuals"] if v.get("title") == "v")
+
+
+def _reopen(app, c, size, path):
+    """Save, then open the file in the same controller (a second one finds the large store locked)."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from analytics_studio import file_import
+    from analytics_studio.controller import StudioController
+
+    assert c._save_to(path), c.statusMessage
+    warned = []
+    limit = 500 if size == "large" else file_import.MAX_DATA_ROWS
+    with patch.object(file_import, "MAX_DATA_ROWS", limit), \
+            patch.object(QMessageBox, "warning", lambda *args: warned.append(str(args[2]))), \
+            patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes), \
+            patch.object(StudioController, "_run_store_summary_dialog", lambda self, candidate: None):
+        assert c.open_project_path(path), c.statusMessage
+        deadline = time.monotonic() + 100
+        while c._large_import_job is not None:
+            assert time.monotonic() < deadline
+            app.processEvents()
+            time.sleep(0.01)
+    assert not warned, warned
+
+
+# the Format pane offers no axis titles on these (named in the coder report); anything else that is missing fails
+NOT_OFFERED = {vtype: {"show_x_title", "show_y_title"} for vtype in TYPES
+               if vtype not in ("bar", "column", "line", "area", "lineClusteredColumn")}
+
+
+@pytest.mark.parametrize("vtype,size", cases("g3", G3))
+def test_labels_legend_and_titles_change_no_number(built, tmp_path, vtype, size):
+    app, c = start(built, size, vtype)
+    before = points(app, c, vtype)
+    assert dict(before) == WANT
+    c.selectVisual("v")
+    offered = _offered(c)
+    missing = set()
+    wanted = {}
+    for key, value in OPTIONS.items():
+        c.selectVisual("v")
+        if key != "legend_position" and key not in _offered(c):
+            missing.add(key)
+            continue
+        c.set_visual_property(key, value)
+        wanted[key] = value
+    assert missing == NOT_OFFERED.get(vtype, set()), (missing, offered)
+    assert {key: _saved(c).get(key) for key in wanted} == wanted, c.statusMessage
+    assert points(app, c, vtype) == before
+    _reopen(app, c, size, tmp_path / "options.npa")
+    assert c._store_tables_loaded() == (size == "large")
+    c.setActivePage(0)
+    assert {key: _saved(c).get(key) for key in wanted} == wanted
+    assert points(app, c, vtype) == before, c.statusMessage
+
+
+# ---- G4 colour by rule on a table and a matrix -------------------------------------------------------------------
+RULES = ("background", "font", "databars", "icons")
+G4 = [(vtype, rule, size) for vtype in ("table", "matrix") for rule in RULES for size in SIZES]
+
+
+@pytest.mark.parametrize("vtype,rule,size", cases("g4", G4))
+def test_colour_by_rule(built, vtype, rule, size):
+    app, c = start(built, size, vtype)
+    before = points(app, c, vtype)
+    assert dict(before) == WANT
+
+    def put(key, value):
+        c.selectVisual("v")
+        c._set_status("")
+        c.set_visual_property(key, value)
+        assert not c.statusMessage, (key, value, c.statusMessage)
+
+    base = f"cf_{rule}"
+    put(base, True)
+    if rule in ("background", "font"):
+        put(f"{base}_style", "Rules")
+    if rule != "databars":
+        put(f"{base}_rule_action", "Add rule")
+        put(f"{base}_r0_op", ">=")
+        put(f"{base}_r0_value", 700)
+        if rule != "icons":
+            put(f"{base}_r0_color", "#FF0000")
+    read = (lambda x: x.visualTableData("v")) if vtype == "table" else (lambda x: x.visualMatrixData("v"))
+    data = sweep.settle(app, c, read)
+    cells = {_city(row): (row.get("formats") or [None])[-1] or {} for row in data["rows"] if _city(row) in WANT}
+    assert set(cells) == set(WANT), data
+    if rule == "databars":
+        length = {city: cell["bar_end"] - cell["bar_start"] for city, cell in cells.items()}
+        assert length == pytest.approx({city: length["C2"] * WANT[city] / 900 for city in WANT})
+        assert max(length, key=length.get) == "C2" and length["C2"] > 0
+    elif rule == "icons":
+        assert sorted(city for city, cell in cells.items() if cell.get("icon")) == ["C2", "C4"], cells
+    else:
+        assert sorted(city for city, cell in cells.items() if cell.get(rule) == "#ff0000") == ["C2", "C4"], cells
+    assert points(app, c, vtype) == before
