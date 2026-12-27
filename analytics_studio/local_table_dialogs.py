@@ -16218,6 +16218,7 @@ class TransformDataDialog(QDialog):
                 return
             if refused is not None:
                 dialog.editor.setPlainText(refused[0])
+                dialog._preview_query()  # now, so the delayed preview cannot replace the sentence
                 dialog._set_status(refused[1], ok=False)
             if dialog.exec() != QDialog.DialogCode.Accepted:
                 return
