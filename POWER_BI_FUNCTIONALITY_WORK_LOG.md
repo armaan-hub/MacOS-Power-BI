@@ -3705,3 +3705,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-27 (UX23.B1): after unpivoting text and number columns in Power Query, the preview now shows the text instead of an error, and the loaded data keeps it.
 - 2026-12-27 (UX23.B2): on large tables, drill through from a clicked point now works after Go to next level, on scatter charts, on blank matrix rows and with date and time fields; when no page can take a point, the status line says so.
 - 2026-12-27 (UX23.A2): a Between slicer range now stays the range you set when other filters change (up to 2,000 different values), also after reopening, a bookmark and drill through.
+- 2026-12-27 (UX23.A3): on large tables with hundreds of thousands of different values, an unsorted table and a Top N chart ordered by a whole number now draw faster and use far less memory.

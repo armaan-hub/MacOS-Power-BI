@@ -1949,3 +1949,7 @@ Task check: fast + sample. New rows OI-562 to OI-564, NEEDS-PBI-CHECK OI-565, OI
 ## 13.357 UX23.A2 slicer family table and Between bounds (2026-12-27, iteration 659)
 180-case table of slicers, sync, drill through, Back and bookmarks passes; a Between range is its two bounds up to 2,000 different values.
 Merged; OI-540 stays open above that size, OI-546 opened (unsynced pick lost on page change). Task check: fast.
+
+## 13.358 UX23.A3 large tables: groups ranked and cut in the store (2026-12-27, iteration 660)
+Top N (whole-number order) and unsorted Tables no longer read every group into Python; 600,000 values: 33 and 104 rows.
+Merged; OI-266 and OI-182 fixed, OI-547 opened for the shapes still not cut. Task check: fast + sample.
