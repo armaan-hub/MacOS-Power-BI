@@ -13729,13 +13729,14 @@ class StudioController(QObject):
                             raise ValueError(f"Could not open large-data store: {s_exc}") from s_exc
 
                     try:
+                        derived_info = store_info.get("derived")
                         opened_store.validate_table(
                             store_info["table"],
                             store_info["headers"],
                             store_info["physical_types"],
                             store_info["row_count"],
+                            failed_marks=derived_info.get("failed_marks") if isinstance(derived_info, dict) else None,
                         )
-                        derived_info = store_info.get("derived")
                         if isinstance(derived_info, dict):
                             # A derived table is read from its raw table when the steps are rebuilt, so both must be intact.
                             opened_store.validate_table(
@@ -16739,13 +16740,22 @@ class StudioController(QObject):
                     )
                     if empty[0][0]:
                         raise StoreError(FILL_UNKNOWN_FAILURES_TEXT.format(column=name))
+            # A mark column can outlive its failed cells (rows removed): only a TRUE cell is a reason to refuse
+            failed = set()
+            if step["op"] in ("filter_rows", "remove_duplicates"):
+                for name, mark in marks.items():
+                    found = store.execute(
+                        f"SELECT count(*) FROM {quote_identifier(previous_table)} WHERE {quote_identifier(mark)}"
+                    )
+                    if found[0][0]:
+                        failed.add(name)
             if step["op"] == "remove_duplicates":
                 # Copies that Fill made of one failed cell are one value for the engine; the mark cannot tell them apart
                 filled = filled_columns(derived.get("steps", []))
                 for name in step.get("columns") or headers:
-                    if name in marks and name in filled:
+                    if name in failed and name in filled:
                         raise StoreError(FAILED_DEDUPE_FILLED_TEXT.format(column=name))
-            extra = {"marks": marks} if marks else {}
+            extra = {"marks": marks, "failed": failed} if marks else {}
             planner = functools.partial(plan_step, **extra) if marks else plan_step
             if step["op"] == "sort_rows" and previous_types.get(column) == "text":
                 planner = functools.partial(planner, text_sort=True)  # UX18.1: a text column sorts as text

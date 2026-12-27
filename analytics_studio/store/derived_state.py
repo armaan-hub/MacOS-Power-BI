@@ -634,7 +634,11 @@ def remap_after_duplicate(project: dict[str, Any], table_id: str, column: str, n
 
 
 def filled_columns(steps: Sequence[Any]) -> set[str]:
-    """The columns (by their name now) that a Fill down or Fill up wrote, or that are copies of such a column."""
+    """The columns (by their name now) that a Fill down or Fill up wrote, or that are copies of such a column.
+
+    A conversion to a type other than text starts the column afresh: a Fill made before it copied texts, and every
+    copy is converted as its own cell.
+    """
     filled: set[str] = set()
     for step in steps:
         if not isinstance(step, dict):
@@ -643,12 +647,19 @@ def filled_columns(steps: Sequence[Any]) -> set[str]:
         column = step.get("column")
         if op in ("fill_down", "fill_up"):
             filled.update(name for name in step.get("columns", []) if isinstance(name, str))
-        elif op in ("rename_column", "duplicate_column") and isinstance(column, str) and column in filled:
+        elif op == "convert_type" and isinstance(column, str) and step.get("type") != "text":
+            filled.discard(column)
+        elif op in ("rename_column", "duplicate_column") and isinstance(column, str):
             new_name = str(step.get("new_name", "")).strip()
-            if new_name:
+            if not new_name:
+                continue
+            was_filled = column in filled
+            if op == "rename_column":
+                filled.discard(column)
+            if was_filled:
                 filled.add(new_name)
-                if op == "rename_column":
-                    filled.discard(column)
+            else:
+                filled.discard(new_name)
     return filled
 
 

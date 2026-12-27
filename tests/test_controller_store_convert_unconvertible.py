@@ -336,7 +336,7 @@ def test_a_later_step_over_the_converted_column_equals_the_engine_with_the_uncon
         run_step, step = _later_cases(type_name, "v")[label]
         assert convert(controller, sid, "v", type_name) is True, controller.statusMessage
         steps = [_step("v", type_name), step]
-        if label in ("is_null", "is_not_null", "is_blank", "is_not_blank"):
+        if label in ("is_null", "is_not_null", "is_blank", "is_not_blank", "number_filter"):
             # UX22.A3 OI-474: the engine reports an error for these filters on error cells, so the store refuses
             with pytest.raises(Exception, match="Cannot evaluate row"):
                 _engine(_headers("v"), _rows(values), steps)

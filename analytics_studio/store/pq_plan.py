@@ -3,7 +3,7 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Sequence
+from typing import Any, Collection, Sequence
 
 from analytics_studio.store.duck_store import FAILED_MARK_PREFIX
 
@@ -666,7 +666,7 @@ def _plan_sort(
 
 def _plan_value_op(
     table_name: str, headers: Sequence[str], step: dict[str, Any], op: str, facts: Any = None,
-    text_sort: bool = False, marks: dict[str, str] | None = None,
+    text_sort: bool = False, marks: dict[str, str] | None = None, failed: Collection[str] | None = None,
 ) -> PlanSql | PlanRefusal:
     """Plan filter_rows (text operators), remove_duplicates, remove_blank_rows, trim_text, clean_text and
     replace_value. Order of checks follows the engine: step validator, the column limit of the table, the column,
@@ -736,14 +736,15 @@ def _plan_value_op(
         if "parameter" in vstep:
             return PlanRefusal(PARAMETER_FILTER_TEXT)
         operator = vstep["operator"]
+        # OI-474: the small table reports an error for every filter but a date filter once it meets a failed cell
+        if column in (marks if failed is None else failed) and operator not in DATE_FILTER_OPERATORS:
+            return PlanRefusal(FAILED_FILTER_TEXT.format(column=column))
         if operator in NUMERIC_FILTER_OPERATORS:
             return _plan_numeric_filter(table_name, hdrs, column, operator, vstep["value"], facts, marks)
         if operator in DATE_FILTER_OPERATORS:
             return _plan_date_filter(table_name, hdrs, column, operator, vstep, facts, marks)
         if operator not in TEXT_FILTER_OPERATORS:
             return PlanRefusal(f"Filter operator {operator!r} {NEEDS_TYPED_COLUMN_TEXT}")
-        if column in marks and operator in ("is_blank", "is_not_blank", "is_null", "is_not_null"):
-            return PlanRefusal(FAILED_FILTER_TEXT.format(column=column))
         literal = None
         if operator not in ("is_blank", "is_not_blank", "is_null", "is_not_null"):
             literal = _text_literal(vstep["value"])
@@ -1086,6 +1087,7 @@ def plan_step(
     text_sort: bool = False,
     blank_fill: bool = False,
     marks: dict[str, str] | None = None,
+    failed: Collection[str] | None = None,
 ) -> PlanSql | PlanRefusal:
     """Plan a single Power Query transformation step against a store table.
 
@@ -1093,7 +1095,8 @@ def plan_step(
     one; without it only a null cell is filled, so a text column keeps its blank cells.
 
     ``marks`` ({column: mark column}, from ``DuckStore.failed_marks``) are the hidden failed-cell columns of the
-    table: every step carries them with their columns, and they are never named in ``out_headers``.
+    table: every step carries them with their columns, and they are never named in ``out_headers``. ``failed`` names the
+    columns whose mark has at least one TRUE cell (a filter on them may be refused); None means every marked column.
 
     Returns PlanSql on success or PlanRefusal on engine error / store refusal.
 
@@ -1116,7 +1119,7 @@ def plan_step(
                            expected_error="Transformation step 1 has an unsupported operation.")
 
     if op in _VALUE_OPS:
-        return _plan_value_op(table_name, headers, step, op, facts, text_sort, marks)
+        return _plan_value_op(table_name, headers, step, op, facts, text_sort, marks, failed)
     if op == "convert_type":
         return _plan_convert_type(table_name, headers, step, facts, marks)
 

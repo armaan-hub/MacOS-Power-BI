@@ -11,7 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from analytics_studio import transformations
 from analytics_studio.controller import StudioController
@@ -263,4 +263,103 @@ def test_a_project_of_the_fix37_build_opens_unchanged_and_refuses_fill(tmp_path)
     _run(controller, "sortStoreRows", sid, "v", "asc")
     assert _large(controller) == [""] * 5 + ["10.0", "20.0"]
     assert controller._project["format_version"] == 99
+    controller._close_project_store()
+
+
+def _plain_dedupe(cells):
+    """Each failed cell is its own value (the small table's error names its row)."""
+    seen, out = set(), []
+    for index, cell in enumerate(cells):
+        key = (FAILED, index) if cell == FAILED else cell
+        if key not in seen:
+            seen.add(key)
+            out.append(cell)
+    return out
+
+
+def test_duplicates_after_a_fill_made_before_the_conversion(tmp_path):
+    rows = [[t, r] for t, r in zip(_texts("whole_number"), REGIONS)]
+    controller, sid = make_controller(tmp_path, HEADERS, rows)
+    _run(controller, "fillDownStoreColumn", sid, "v")  # a text column keeps its blank cells
+    _run(controller, "convertStoreColumnType", sid, "v", "whole_number")
+    _run(controller, "removeStoreDuplicates", sid, ["v"])
+    want = [_show(c) for c in _plain_dedupe(_plain_converted("whole_number"))]
+    assert want == ["10.0", "", FAILED, "20.0", FAILED]
+    assert _large(controller) == want
+    controller._close_project_store()
+
+
+KEEP_B = {"op": "filter_rows", "column": "region", "operator": "equals", "value": "b"}
+
+
+@pytest.mark.parametrize("operator", ["is_blank", "is_not_blank", "is_null", "is_not_null"])
+def test_blank_filters_answer_when_no_failed_cell_remains(tmp_path, operator):
+    want = _small("whole_number", [KEEP_B, {"op": "filter_rows", "column": "v", "operator": operator, "value": ""}])
+    controller, sid = _start(tmp_path, "whole_number")
+    _run(controller, "filterStoreRows", sid, "region", "equals", "b")
+    table = record(controller)["table"]
+    _run(controller, "filterStoreRows", sid, "v", operator, "")
+    assert record(controller)["table"] != table, controller.statusMessage
+    assert _large(controller) == want
+    controller._close_project_store()
+
+
+def test_duplicates_answer_when_no_failed_cell_remains_after_a_fill(tmp_path):
+    controller, sid = _start(tmp_path, "whole_number")
+    _run(controller, "fillDownStoreColumn", sid, "v")
+    _run(controller, "filterStoreRows", sid, "region", "equals", "b")
+    _run(controller, "removeStoreDuplicates", sid, ["v"])
+    assert _large(controller) == ["10.0", "20.0"]
+    controller._close_project_store()
+
+
+def test_opening_a_project_with_a_missing_mark_column_is_refused_by_name(tmp_path, monkeypatch):
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: said.append(a[2]))
+    controller, sid = _start(tmp_path, "whole_number")
+    path = tmp_path / "gone.npa"
+    assert controller._save_to(path), controller.statusMessage
+    with controller._project_store._exclusive() as store:
+        store._conn.execute(f'ALTER TABLE "{record(controller)["table"]}" DROP COLUMN "__failed:v"')
+    reopened = StudioController()
+    reopened._store_async = False
+    reopened._effective_app_data_dir = controller._effective_app_data_dir
+    controller._close_project_store()
+    path.with_name(path.name + ".bak").unlink(missing_ok=True)  # or the older backup is opened instead
+    # the project opens, the damaged table is left unloaded and the warning names the missing column
+    assert reopened.open_project_path(path), reopened.statusMessage
+    assert reopened._project_store is None
+    assert any("__failed:v" in text for text in said), said
+    reopened._close_project_store()
+
+
+OPERATORS = [
+    ("equals", "10"), ("not_equals", "10"), ("contains", "1"), ("does_not_contain", "1"), ("begins_with", "1"),
+    ("does_not_begin_with", "1"), ("ends_with", "0"), ("does_not_end_with", "0"), ("greater_than", "15"),
+    ("greater_than_or_equal", "10"), ("less_than", "15"), ("less_than_or_equal", "20"),
+    ("date_before", "2026-02-01"), ("date_after", "2026-02-01"), ("date_on_or_after", "2026-01-05"),
+    ("date_on_or_before", "2026-02-10"), ("is_earliest", ""), ("is_latest", ""),
+]
+
+
+@pytest.mark.parametrize("operator,value", OPERATORS, ids=[o for o, _ in OPERATORS])
+def test_every_filter_follows_the_small_table_on_failed_cells(tmp_path, operator, value):
+    type_name = "date" if operator.startswith("date_") or operator.startswith("is_") else "whole_number"
+    try:
+        want = _small(type_name, [{"op": "filter_rows", "column": "v", "operator": operator, "value": value}])
+    except transformations.TransformationError:
+        want = None
+    controller, sid = _start(tmp_path, type_name)
+    table = record(controller)["table"]
+    if controller.filterStoreRows(sid, "v", operator, value):
+        wait_for_job(controller)
+    if want is None:
+        assert record(controller)["table"] == table
+        # text operators were already refused on a non-text column before UX22.A3, in their own words
+        said = controller.statusMessage
+        assert "could not be converted" in said or "is not a text column" in said, said
+    elif record(controller)["table"] == table:
+        print(f"LEFT AS IT IS {operator}: {controller.statusMessage}")
+    else:
+        assert _large(controller) == want
     controller._close_project_store()
