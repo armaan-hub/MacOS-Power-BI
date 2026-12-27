@@ -16190,56 +16190,62 @@ class TransformDataDialog(QDialog):
             initial_column_types=active_state.get("source_column_types", {}),
             query_name=self._query_name,
         )
-        try:
-            dialog = PowerQueryMEditorDialog(
-                self._source_candidate,
-                self._steps,
-                self._query_name,
-                self,
-                initial_script=self._query_states.get(
-                    self._active_query_id, {}
-                ).get("m_script"),
-                parameters=self._parameter_values(),
-                query_functions=self._query_functions,
-                source_query_names=source_query_names,
-                query_sources=query_sources,
-                source_column_types=active_state.get("source_column_types", {}),
-                step_names=self._step_names_for(self._steps),
-                read_only_issues=issues or None,
-                script_only=script_only_query(self._steps),
-                script_source_name=self._reference_parent_name(self._active_query_id),
-                source_preamble=self._import_preamble(),
-                import_step_count=int(active_state.get("import_step_count", 0)),
-            )
-        except (PowerQueryMScriptError, TransformationError) as exc:
-            self._show_error(str(exc))
-            return
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        if issues or dialog.candidate is None or dialog.steps is None:
-            return
-        if not dialog.is_edited() and (
-            not script_only_query(self._steps) or self._reference_parent_name(self._active_query_id) is not None
-        ):
-            return  # unchanged text: no step rewrite and no name change
-        if source_query_names is not None:
-            source_candidate = dialog.source_candidate
-            if source_candidate is None:
+        refused: tuple[str, str] | None = None
+        while True:
+            try:
+                dialog = PowerQueryMEditorDialog(
+                    self._source_candidate,
+                    self._steps,
+                    self._query_name,
+                    self,
+                    initial_script=self._query_states.get(
+                        self._active_query_id, {}
+                    ).get("m_script"),
+                    parameters=self._parameter_values(),
+                    query_functions=self._query_functions,
+                    source_query_names=source_query_names,
+                    query_sources=query_sources,
+                    source_column_types=active_state.get("source_column_types", {}),
+                    step_names=self._step_names_for(self._steps),
+                    read_only_issues=issues or None,
+                    script_only=script_only_query(self._steps),
+                    script_source_name=self._reference_parent_name(self._active_query_id),
+                    source_preamble=self._import_preamble(),
+                    import_step_count=int(active_state.get("import_step_count", 0)),
+                )
+            except (PowerQueryMScriptError, TransformationError) as exc:
+                self._show_error(str(exc))
                 return
-            active_state["source_candidate"] = source_candidate
-            self._source_candidate = source_candidate
+            if refused is not None:
+                dialog.editor.setPlainText(refused[0])
+                dialog._set_status(refused[1], ok=False)
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            if issues or dialog.candidate is None or dialog.steps is None:
+                return
+            if not dialog.is_edited() and (
+                not script_only_query(self._steps) or self._reference_parent_name(self._active_query_id) is not None
+            ):
+                return  # unchanged text: no step rewrite and no name change
+            if source_query_names is not None and dialog.source_candidate is None:
+                return
+            new_steps, new_candidate = dialog.steps, dialog.candidate
+            try:
+                new_steps = self._new_steps(dialog.steps, dialog.source_candidate)
+                if new_steps != dialog.steps:
+                    new_candidate = apply_transformations(
+                        dialog.source_candidate or self._source_candidate, new_steps,
+                        parameters=self._parameter_values(), **self._known_source_types_kwargs())
+            except TransformationError as exc:
+                self._show_error(str(exc))
+                refused = (dialog.editor.toPlainText(), str(exc))
+                continue
+            break
+        if source_query_names is not None:
+            active_state["source_candidate"] = dialog.source_candidate
+            self._source_candidate = dialog.source_candidate
         previous_steps = self._steps
         previous_metadata = self._step_metadata
-        new_steps, new_candidate = dialog.steps, dialog.candidate
-        try:
-            new_steps = self._new_steps(dialog.steps, dialog.source_candidate)
-            if new_steps != dialog.steps:
-                new_candidate = apply_transformations(
-                    dialog.source_candidate or self._source_candidate, new_steps,
-                    parameters=self._parameter_values(), **self._known_source_types_kwargs())
-        except TransformationError as exc:
-            self._show_error(str(exc))
-            return
         self._steps = new_steps
         state = self._query_states.get(self._active_query_id)
         if state is not None:
