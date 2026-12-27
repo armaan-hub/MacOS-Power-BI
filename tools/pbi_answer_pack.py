@@ -558,6 +558,8 @@ ITEMS: dict[str, dict] = {
                           'let m = Table.AddColumn(#table(type table [a = Int64.Type, k = text], {{1, "p"}, {5, "q"}}), "c", each if [a] > 1 then "x" else 2),\n'
                           '    r = Table.ReplaceValue(Table.Pivot(Table.SelectColumns(m, {"k", "c"}), {"p", "q"}, "k", "c", List.Max), "2", "z", Replacer.ReplaceValue, {"p", "q"})\n'
                           'in List.Transform(List.Combine(Table.ToRows(Table.RemoveColumns(r, {"a"}, MissingField.Ignore))), each let v = try _ in if v[HasError] then v[Error][Message] else {v[Value], Value.Is(v[Value], type number)})'),
+    "OI-483": _ui("sales.csv", [_load("sales.csv"), "Change the type of Region to Whole Number (the cells become errors). Fill > Down on Region, then Remove Rows > Remove Duplicates on Region."],
+                  "The rows left, or the error message.", "whether the large table may answer Remove duplicates on failed cells; OPEN_ITEMS OI-483."),
     "OI-525": _ui("sales.csv", [_load("sales.csv"), "Page 2: put Product in the Drill through well. Page 1: clustered column chart with Region and Channel on the axis, Amount on values, Expand all.",
                    "Add a slicer on Product to page 1. Right-click one bar, Drill through, Page 2; read the Filters pane. Repeat with Keep all filters off.",
                    "Add an Amount-free text value (Blank) to one Region cell, pick (Blank) in a Region slicer and drill through."],

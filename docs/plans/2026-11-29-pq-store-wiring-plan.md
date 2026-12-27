@@ -1965,3 +1965,7 @@ New OI-568 (rank 2): auto-typed Date/Time still reads hour 24 as the next day.
 ## 13.361b UX23.B5 auto-type against Change type (2026-12-27, track B)
 OI-568 stays OPEN (needs controller.py `_commit_import`); family table merged as strict xfails (a7efd41d), no app change.
 Task check: fast. New OI-570 (rank 4).
+
+## 13.359 UX23.A4 slicer picks across pages, Between bounds, small rows (2026-12-27, iteration 661)
+OI-546, 454, 514, 526 fixed; OI-540 narrowed, still OPEN; OI-508 needs ChartCard.qml; 482/484/404 decided-keep, 507 closed, 483 NEEDS-PBI-CHECK, 403 LATER.
+Task check: fast. New OI-548 to OI-553 (four of rank 2).
