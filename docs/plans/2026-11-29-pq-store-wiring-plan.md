@@ -1920,3 +1920,6 @@ OI-009 FIXED c508f10f; review PASS, task check: fast + sample. OI-519 (NEEDS-PBI
 
 ## 13.350 UX22.A3 failed conversions kept apart from empty cells (2026-12-27, iteration 653)
 OI-474 FIXED (373e6015, ca543589): hidden BOOLEAN `__failed:<column>`, visible cell stays NULL, format 101 with `failed_marks`. Narrows 13.11 option B: some filters and Remove duplicates now refuse in words (OI-482, OI-483, OI-484). Task check: fast + sample.
+
+## 13.354b UX22.B6 (Blank) picks and every axis field in drill through, merged (2026-12-27, iteration 657b)
+OI-476 and OI-480 fixed: one function turns picked labels into per-field filters for drill through, tooltip and carried picks. Synced with track A at e75cc43a (UX22.A3). Task check: fast + sample (2612 passed, store sweep SAME 104 DIFFERS 0 CRASH 0, sample PASSED). Journeys F02 F03 F05 D57 D68 D87 in dark and light: 12 runs, 10 pass in the grouped run; F02 passes alone (fails in a 2-job run on fix37 too, OI-526). OPEN 56 -> 60.
