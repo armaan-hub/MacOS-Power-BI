@@ -8,7 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from analytics_studio import transformations
 from analytics_studio.controller import StudioController
@@ -17,6 +17,10 @@ from analytics_studio.local_table_dialogs import TransformDataDialog
 
 CSV = ("id,flag,at,n,d\n1,true,2026-01-05 08:30:00,5,2026-01-05\n2,false,2026-01-06 08:30:00,,\n"
        "3,,,7,2026-01-07\n4,true,2026-01-08 00:00:00,8,2026-01-08\n")
+
+
+CSV_OF_THE_FIXTURE = ("id,flag,at,n\n1,true,2026-01-05 08:30:00,5\n2,false,2026-01-06 08:30:00,\n"
+                      "3,,,7\n4,true,2026-01-08 00:00:00,8\n")
 
 
 @pytest.fixture(scope="module")
@@ -106,13 +110,21 @@ def test_the_read_cells_survive_save_and_reopen(app, tmp_path, monkeypatch) -> N
     assert [row["n"] for row in rows] == ["5", None, "7", "8"]
 
 
-def test_a_project_saved_by_the_old_code_opens_unchanged(app, tmp_path) -> None:
+def test_a_project_saved_by_the_old_code_opens_unchanged(app, tmp_path, monkeypatch) -> None:
     """tests/fixtures/ux24_b4_fix37_project.npa was written by fix37 (893c7723): true/false to whole number and
     date/time to date loaded as blanks, and a blank number changed to text stayed empty text."""
     controller = StudioController()
     controller._effective_app_data_dir = lambda: str(tmp_path)  # type: ignore[method-assign]
     fixture = Path(__file__).parent / "fixtures" / "ux24_b4_fix37_project.npa"
-    assert controller.open_project_path(fixture), controller.statusMessage
+    path = tmp_path / "p.npa"
+    # the project stores the absolute path of the file it was made from: point it at this run's copy
+    path.write_text(fixture.read_text().replace("/private/tmp/ux24_b4/t.csv", str((tmp_path / "t.csv").resolve())))
+    (tmp_path / "t.csv").write_text(CSV_OF_THE_FIXTURE)  # the project holds the file's name, not its rows
+    boxes = []  # a box waits for a click; record it instead
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args, **kwargs: boxes.append(args[1:]))
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: boxes.append(args[1:]))
+    assert controller.open_project_path(path), controller.statusMessage
+    assert boxes == []
     rows = controller._loaded_candidates[controller._active_source_id].rows
     assert {name: [row[name] for row in rows] for name in ("flag", "at", "n")} == {
         "flag": [None] * 4, "at": [None] * 4, "n": ["5", "", "7", "8"]}
