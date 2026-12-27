@@ -12445,7 +12445,7 @@ class StudioController(QObject):
         self._creating_visual = False
         self._restore_slicer_ranges()
         for visual in (self._active_page() or {}).get("visuals", []):  # OI-138: the group's pick wins over the saved one
-            if visual.get("type") == "slicer" and self._sync_list(visual):
+            if visual.get("type") == "slicer" and self._sync_list(visual) and self._slicer_style(visual) != "between":
                 self._cross_filters.pop(str(visual.get("title", "")), None)
                 self._cross_filter_sources.pop(str(visual.get("title", "")), None)
         self._restore_synced_picks()
