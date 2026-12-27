@@ -324,3 +324,38 @@ def test_the_total_of_a_measure_table_follows_the_top_n(measured, size):
     sweep.settle(app, c, lambda x: x.visualTableData("v"))
     cells = sweep.settle(app, c, lambda x: x.visualTableTotals("v"))["cells"]
     assert [_number(cell) for cell in cells[1:]] == [fold(kept) for _, fold in N_MEASURES.values()], cells
+
+
+# ---- G12 Small multiples: each panel has its own Top N (OI-593) --------------------------------------------------
+P_ROWS = [(f"R{i % 2}", f"c{i % 5}", i % 5 if i % 2 else (4 - i % 5) * 5) for i in range(3000)]
+
+
+@pytest.fixture(scope="module")
+def panelled(tmp_path_factory):
+    both = pair(tmp_path_factory, ["Region", "City", "Amount", "Qty"], [[r, c, str(a), "1"] for r, c, a in P_ROWS],
+                convert=[("Amount", "whole_number")])
+    assert both[2]._store_tables_loaded()
+    return both
+
+
+@pytest.mark.parametrize("direction", ["top", "bottom"])
+@pytest.mark.parametrize("size", SIZES)
+def test_each_small_multiples_panel_has_its_own_top_n(panelled, size, direction):
+    want = {}
+    for region in ("R0", "R1"):
+        sums: dict[str, int] = {}
+        for r, city, amount in P_ROWS:
+            if r == region:
+                sums[city] = sums.get(city, 0) + amount
+        sign = -1 if direction == "top" else 1
+        want[region] = {c: sums[c] for c in sorted(sums, key=lambda c: (sign * sums[c], c))[:2]}
+    if direction == "top":
+        assert want == {"R0": {"c0": 6000, "c1": 4500}, "R1": {"c4": 1200, "c3": 900}}
+    app, c = panelled[0], panelled[1 + SIZES.index(size)]
+    sweep.reset(c)
+    sweep.add(c, "column", [("X-axis", "City"), ("Y-axis", "Amount"), ("Small multiples", "Region")], title="v")
+    c.selectVisual("v")
+    assert c.addVisualTopNFilter("v", c._active_model_table_id(), "City", direction, 2, "Amount"), c.statusMessage
+    panels = sweep.settle(app, c, lambda x: x.visualPanels("v"))["panels"]
+    got = {p["label"]: {str(s["label"]): float(s["value"]) for s in p["series"]} for p in panels}
+    assert got == want, (got, c.statusMessage)

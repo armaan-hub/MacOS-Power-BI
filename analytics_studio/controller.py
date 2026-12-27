@@ -4487,6 +4487,11 @@ class StudioController(QObject):
         plain_sums = tuple(alias for alias, expression in values if keep and expression.startswith("SUM("))
         # a column's Count / Distinct count (never a DAX measure, whose expression is its name) skips empty text
         nonblank = tuple(alias for alias, expression in values if expression.startswith(("COUNTA(", "DISTINCTCOUNT(")))
+        ranked = StudioController._store_panel_top_n(route, project, call.get("filter_context", ()), call)
+        if isinstance(ranked, route.RouteRefusal):
+            return ranked
+        if ranked:
+            call = {**call, "filter_context": ranked}
         answer = route.route_rows(project, groups, values, keep=keep, plain_sums=plain_sums, nonblank=nonblank, **call)
         if isinstance(answer, route.RouteRefusal):
             return answer
@@ -4497,6 +4502,71 @@ class StudioController(QObject):
                 return found
             extra.append((tuple(column for _, column, _ in grain), found.rows))
         return dataclasses.replace(answer, extra=tuple(extra))
+
+    def _mark_panel_top_n(self, route: Any, visual_name: str, spec: dict[str, Any]) -> None:
+        """OI-593: on a Small multiples request a Top N is ranked in each panel, as the in-memory builder ranks it."""
+        page = self._active_page() or {}
+        visual = next((v for v in page.get("visuals", []) if v.get("title") == visual_name), None)
+        if visual is None:
+            return
+        panel = self._small_multiples_column(visual, str(visual.get("table_id") or self._active_model_table_id()))
+        types = (self._store_table() or {}).get("column_types", {})
+        for item in spec.get("context", ()):
+            # a Top N of the panel column itself, or a panel column of another table, is ranked over all rows as before
+            if isinstance(item, route.TopNPending) and panel in types and panel != item.column:
+                item.panel = (str((self._store_table() or {}).get("name", "")), panel, str(types.get(item.column, "")))
+
+    @staticmethod
+    def _store_panel_top_n(
+        route: Any, project: Any, context: tuple[str, ...], call: dict[str, Any]
+    ) -> Any:
+        """OI-593: each marked `TopNPending` as one row condition over (panel, label) pairs; () when none is marked. The
+        labels are merged and ranked as route_top_n does, but inside each panel."""
+        if not any(getattr(item, "panel", None) for item in context):
+            return ()
+        read = {key: call[key] for key in ("project_store", "reader", "cancel", "deadline", "budget_s", "candidates") if key in call}
+        out: list[str] = []
+        for item in context:
+            marked = getattr(item, "panel", None)
+            if not marked:
+                out.append(item)
+                continue
+            table, panel, target_type = marked
+            source, asked = project, read
+            if target_type in ("datetime", "time"):  # OI-262: ranked as cell texts, as route_top_n does
+                resolved, found = route._resolve_inputs(project, read.get("candidates"))
+                source, asked = route._with_column_type(resolved, item.column, "text"), {**read, "candidates": found}
+            answer = route.route_rows(
+                source, ((table, panel, "raw"), (table, item.column, "raw")),
+                (("total", f"SUM({route._dax_column(table, item.order_column)})"),),
+                filter_context=item.base, limit=sys.maxsize, **asked,
+            )
+            if isinstance(answer, route.RouteRefusal):
+                return answer
+            totals: dict[str, dict[str, Decimal]] = {}
+            spellings: dict[tuple[str, str], list[str]] = {}
+            for labels, cells in answer.rows:
+                member = "" if labels[0] is None else str(labels[0])
+                raw = "" if labels[1] is None else str(labels[1])
+                label = raw.strip() or "Unknown"
+                spellings.setdefault((member, label), []).append(raw)
+                if cells["total"] is not None:
+                    sums = totals.setdefault(member, {})
+                    sums[label] = sums.get(label, Decimal(0)) + Decimal(str(cells["total"]))
+            pairs: list[str] = []
+            for member, sums in totals.items():
+                ranked = sorted(sums, key=lambda n: (sums[n] if item.bottom else -sums[n], n.casefold(), n))
+                pairs += [member + "\x1f" + raw for label in ranked[:item.count] for raw in spellings[(member, label)]]
+            joined = route.pq_plan._text_literal("\x1e".join(pairs))
+            if joined is None:
+                return route.RouteRefusal(
+                    f"The Top N filter on {item.column} cannot be used: one of its values cannot be named.",
+                    "panel top n literal", route.CODE_PLAN)
+            cell = " || chr(31) || ".join(
+                f"COALESCE(CAST({route.pq_plan.quote_identifier(name)} AS VARCHAR), '')" for name in (panel, item.column))
+            sql = f"{cell} IN (SELECT unnest(string_split({joined}, chr(30))))" if pairs else "FALSE"
+            out.append(route.RowCondition(table, item.column, sql))
+        return tuple(out)
 
     def _store_rows_for(
         self, visual_name: str, *, include_highlights: bool = False, value_well: str | None = None
@@ -4510,6 +4580,8 @@ class StudioController(QObject):
                 if notice:
                     self._notice_silent_message(notice)
                 return None
+            if str(value_well or "").endswith(self._STORE_PANELS):
+                self._mark_panel_top_n(route, visual_name, spec)
             if not self._store_async:
                 answer = self._store_all_grains(
                     route, self._project, spec["groups"], spec["values"], spec.get("grains", ()), spec.get("keep"),
