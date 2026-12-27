@@ -33,11 +33,6 @@ from tests.test_controller_store_remove_column_menu import Window
 
 USED_FIXTURES = (qapp, no_blocking_dialogs)
 
-CULTURE = (
-    "(forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet)"
-)
-
-
 def _rows_with(column_values: dict[str, list[str]], count: int) -> tuple[list[str], list[list[str]]]:
     headers = ["id"] + list(column_values)
     rows = [[f"r{i:04d}"] + [column_values[name][i] for name in column_values] for i in range(count)]
@@ -93,7 +88,7 @@ def test_a_mixed_column_converts_and_the_status_counts_the_values_that_became_em
         label = convert_type_label(type_name)
         assert controller.statusMessage == (
             f"Changed the type of 'n' to {label}; 1 of 9 values could not be converted and are now empty "
-            f"{CULTURE}; 10 rows left."
+            f"{_clause(type_name)[1:]}; 10 rows left."
         )
     finally:
         controller._close_project_store()
@@ -107,7 +102,7 @@ def test_the_count_has_thousands_separators_and_the_undo_label_stays_plain(tmp_p
         assert convert(controller, sid, "n", "whole_number") is True, controller.statusMessage
         assert controller.statusMessage == (
             f"Changed the type of 'n' to Whole number; 1,000 of 1,200 values could not be converted and are now empty "
-            f"{CULTURE}; 1,200 rows left."
+            f"{_clause('whole_number')[1:]}; 1,200 rows left."
         )
         assert controller.undoStoreStepLabel == "Undo last step: Changed the type of 'n' to Whole number"
     finally:
@@ -216,5 +211,6 @@ def _click(window: Window, name: str) -> None:
 def _clause(type_name: str) -> str:
     """P2: the regional hint of the success note and the all-fail refusal (not for True/False)."""
     if type_name in ("whole_number", "decimal_number", "date", "datetime"):
-        return " (forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet)"
+        form = "25/01/2026" if type_name.startswith("date") else "1.000,50"  # OI-446
+        return f" (forms that depend on a regional setting, such as {form}, are not converted yet)"
     return ""

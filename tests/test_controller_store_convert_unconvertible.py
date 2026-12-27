@@ -490,5 +490,6 @@ def test_measures_over_the_converted_store_column_equal_the_small_table_twin(
 def _clause(type_name: str) -> str:
     """P2: the regional hint of the success note and the all-fail refusal (not for True/False)."""
     if type_name in ("whole_number", "decimal_number", "date", "datetime"):
-        return " (forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet)"
+        form = "25/01/2026" if type_name.startswith("date") else "1.000,50"  # OI-446
+        return f" (forms that depend on a regional setting, such as {form}, are not converted yet)"
     return ""

@@ -29,7 +29,10 @@ from tests.test_controller_store_remove_column_menu import Window
 
 USED_FIXTURES = (qapp, no_blocking_dialogs)
 
-REGIONAL = " (forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet)"
+# OI-446: each type names a form it still refuses
+CLAUSE = " (forms that depend on a regional setting, such as {}, are not converted yet)"
+REGIONAL = {t: CLAUSE.format("25/01/2026" if t.startswith("date") else "1.000,50")
+            for t in ("whole_number", "decimal_number", "date", "datetime")}
 REGIONAL_TYPES = {"whole_number": "Whole number", "decimal_number": "Decimal number", "date": "Date", "datetime": "Date/time"}
 
 
@@ -45,7 +48,7 @@ def test_the_one_value_refusal_is_singular_and_keeps_the_regional_hint(tmp_path:
         assert convert(controller, sid, "w", type_name) is True
         wait_for_job(controller)
         label = REGIONAL_TYPES[type_name]
-        assert controller.statusMessage == f"The only value in this column cannot be converted to {label}{REGIONAL}."
+        assert controller.statusMessage == f"The only value in this column cannot be converted to {label}{REGIONAL[type_name]}."
         assert "derived" not in controller._project["data_sources"][0]["store"]
     finally:
         controller._close_project_store()
@@ -59,7 +62,7 @@ def test_the_plural_refusal_keeps_the_regional_hint_and_writes_nothing(tmp_path:
         assert convert(controller, sid, "w", type_name) is True
         wait_for_job(controller)
         assert controller.statusMessage == (
-            f"None of the 3 values in this column can be converted to {REGIONAL_TYPES[type_name]}{REGIONAL}."
+            f"None of the 3 values in this column can be converted to {REGIONAL_TYPES[type_name]}{REGIONAL[type_name]}."
         )
         assert store_cells(controller) == before
     finally:
@@ -92,7 +95,7 @@ def test_the_date_success_note_keeps_the_regional_clause(tmp_path: Path) -> None
     try:
         assert convert(controller, sid, "d", "date") is True, controller.statusMessage
         assert controller.statusMessage == (
-            f"Changed the type of 'd' to Date; 2 of 3 values could not be converted and are now empty{REGIONAL}; 3 rows left."
+            f"Changed the type of 'd' to Date; 2 of 3 values could not be converted and are now empty{REGIONAL['date']}; 3 rows left."
         )
     finally:
         controller._close_project_store()

@@ -16909,15 +16909,17 @@ class StudioController(QObject):
 
     # P2: the regional hint, built once for the success note and the all-fail refusal. Only the types where culture
     # forms matter get it (True/False has none).
-    REGIONAL_CLAUSE = (
-        " (forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet)"
-    )
-    REGIONAL_TYPES = ("whole_number", "decimal_number", "date", "datetime")
+    REGIONAL_CLAUSE = " (forms that depend on a regional setting, such as {form}, are not converted yet)"
+    # OI-446: one form each type still refuses (05/01/2026 converts to Date since UX20.B1)
+    REGIONAL_FORMS = {
+        "whole_number": "1.000,50", "decimal_number": "1.000,50", "date": "25/01/2026", "datetime": "25/01/2026",
+    }
 
     @classmethod
     def _regional_clause(cls, type_name: str) -> str:
         """The regional hint for a type id ("" for a type without culture forms)."""
-        return cls.REGIONAL_CLAUSE if type_name in cls.REGIONAL_TYPES else ""
+        form = cls.REGIONAL_FORMS.get(type_name)
+        return cls.REGIONAL_CLAUSE.format(form=form) if form else ""
 
     @classmethod
     def _none_converts_text(cls, values: int, type_name: str) -> str:
