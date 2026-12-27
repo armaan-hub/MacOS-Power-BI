@@ -616,8 +616,10 @@ class ProjectStore:
         headers: Sequence[str],
         physical_types: Sequence[str],
         row_count: int,
+        failed_marks: Optional[dict[str, bool]] = None,
     ) -> None:
-        """Validates that table exists, columns match, and row count matches."""
+        """Validates that table exists, columns match, and row count matches. Every column that ``failed_marks``
+        (``derived.failed_marks`` of the project) says is marked must have its mark column (OI-474)."""
         with self._exclusive() as store:
             if not store.has_table(table):
                 raise StoreError(f"Table '{table}' is missing from the store.")
@@ -650,6 +652,14 @@ class ProjectStore:
                     raise StoreError(
                         f"Columns differ for table '{table}' at position {i}: "
                         f"expected ('{exp[0]}', '{exp[1]}'), found ('{act[0]}', '{act[1]}')."
+                    )
+
+            present = store.failed_marks(table) if failed_marks else {}
+            for column, marked in (failed_marks or {}).items():
+                if marked and column not in present:
+                    raise StoreError(
+                        f"Table '{table}' is missing the hidden column '__failed:{column}' that marks the cells of "
+                        f"'{column}' which could not be converted."
                     )
 
             actual_row_count = store.row_count(table)

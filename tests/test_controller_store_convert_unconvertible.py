@@ -335,9 +335,21 @@ def test_a_later_step_over_the_converted_column_equals_the_engine_with_the_uncon
     try:
         run_step, step = _later_cases(type_name, "v")[label]
         assert convert(controller, sid, "v", type_name) is True, controller.statusMessage
-        assert run_step(controller, sid) is True, controller.statusMessage
         steps = [_step("v", type_name), step]
-        expected = _nulled(_engine(_headers("v"), _rows(_blanked(type_name, values)), steps))
+        if label in ("is_null", "is_not_null", "is_blank", "is_not_blank"):
+            # UX22.A3 OI-474: the engine reports an error for these filters on error cells, so the store refuses
+            with pytest.raises(Exception, match="Cannot evaluate row"):
+                _engine(_headers("v"), _rows(values), steps)
+            before = copy.deepcopy(record(controller))
+            run_step(controller, sid)
+            assert "could not be converted" in controller.statusMessage, controller.statusMessage
+            assert record(controller) == before
+            return
+        assert run_step(controller, sid) is True, controller.statusMessage
+        # UX22.A3 OI-474: in a sort and in Remove duplicates a failed cell is not an empty one (it goes last; each is
+        # its own value), so these two are compared with the engine on the cells as they are
+        cells = values if label.startswith("sort_") or label == "dedupe" else _blanked(type_name, values)
+        expected = _nulled(_engine(_headers("v"), _rows(cells), steps))
         assert _store(controller) == expected
         assert record(controller)["derived"]["steps"] == steps
     finally:

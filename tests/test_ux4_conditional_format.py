@@ -194,7 +194,7 @@ class ControllerTest(unittest.TestCase):
         self.assertTrue(controller._save_to(out), controller.statusMessage)
         document = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(document["format_version"], 100)
-        self.assertEqual(MAX_FORMAT_VERSION, 100)
+        self.assertEqual(MAX_FORMAT_VERSION, 101)  # UX22.A3
         project, _ = load_project(out)
         visual = project["report"]["pages"][0]["visuals"][0]
         self.assertEqual(set(visual["conditional_formats"]["Total"]), {"background", "data_bars"})

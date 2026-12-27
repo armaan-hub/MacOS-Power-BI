@@ -16702,6 +16702,10 @@ class StudioController(QObject):
 
         def fn(store, cancel, progress):
             from analytics_studio.store import stats as store_stats
+            from analytics_studio.store.derived_state import filled_columns
+            from analytics_studio.store.pq_plan import (
+                FAILED_DEDUPE_FILLED_TEXT, FILL_UNKNOWN_FAILURES_TEXT, quote_identifier,
+            )
 
             def report(message: str) -> None:
                 if progress is not None:
@@ -16712,11 +16716,41 @@ class StudioController(QObject):
                 # query that depends on them (same connection and lease as the facts query and the CTAS).
                 self._require_default_text_order(store)
             headers = [name for name, _ in store.columns(previous_table)]
-            planner = plan_step
+            # OI-474: the hidden failed-cell columns go through the step with their columns
+            marks = store.failed_marks(previous_table)
+            derived = store_record.get("derived")
+            derived = derived if isinstance(derived, dict) else {}
+            known_marks = derived.get("failed_marks", {})
+            for name, marked in known_marks.items():
+                if marked and name not in marks:
+                    raise StoreError(
+                        f"The hidden column '__failed:{name}' that marks the cells of {name!r} which could not be "
+                        "converted is missing. The table was not changed."
+                    )
+            if step["op"] in ("fill_down", "fill_up"):
+                converted = self._store_converted_columns(store_record)
+                for name in step["columns"]:
+                    if name not in converted or name in known_marks or name not in headers:
+                        continue
+                    cell = quote_identifier(name)
+                    empty = store.execute(
+                        f"SELECT count(*) FROM {quote_identifier(previous_table)} "
+                        f"WHERE {cell} IS NULL OR CAST({cell} AS VARCHAR) = ''"
+                    )
+                    if empty[0][0]:
+                        raise StoreError(FILL_UNKNOWN_FAILURES_TEXT.format(column=name))
+            if step["op"] == "remove_duplicates":
+                # Copies that Fill made of one failed cell are one value for the engine; the mark cannot tell them apart
+                filled = filled_columns(derived.get("steps", []))
+                for name in step.get("columns") or headers:
+                    if name in marks and name in filled:
+                        raise StoreError(FAILED_DEDUPE_FILLED_TEXT.format(column=name))
+            extra = {"marks": marks} if marks else {}
+            planner = functools.partial(plan_step, **extra) if marks else plan_step
             if step["op"] == "sort_rows" and previous_types.get(column) == "text":
-                planner = functools.partial(plan_step, text_sort=True)  # UX18.1: a text column sorts as text
+                planner = functools.partial(planner, text_sort=True)  # UX18.1: a text column sorts as text
             if step["op"] in ("fill_down", "fill_up") and previous_types.get(column, "text") not in ("text", "any"):
-                planner = functools.partial(plan_step, blank_fill=True)  # OI-036: a typed blank is null in Power BI
+                planner = functools.partial(planner, blank_fill=True)  # OI-036: a typed blank is null in Power BI
             plan = self._plan_store_step(
                 planner, previous_table, headers, step, row_count=store.row_count(previous_table)
             )
@@ -16736,7 +16770,7 @@ class StudioController(QObject):
                     facts = self._read_convert_facts(store, cancel, plan)
                 else:
                     raise StoreError(f"The store does not know the column facts {plan.kind!r}. The table was not changed.")
-                plan = plan_step(previous_table, headers, step, facts=facts)
+                plan = plan_step(previous_table, headers, step, facts=facts, **extra)
                 if not isinstance(plan, PlanRefusal) and step["op"] == "convert_type":
                     values_count = facts.non_empty
                     if facts.non_empty > 0 and facts.safe_ok == 0 and not getattr(facts, "answers", ()):
@@ -16757,6 +16791,7 @@ class StudioController(QObject):
                 physical_types = [stored for _, stored in store.columns(new_table)]
                 model_types = self._store_step_model_types(step, previous_types, list(plan.out_headers))
                 row_count = store.row_count(new_table)
+                marked_columns = list(store.failed_marks(new_table))
                 if step["op"] == "convert_type" and getattr(getattr(plan, "facts", None), "answers", ()):
                     # OI-221: odd cells the engine converts are not lost: count what really became NULL
                     from analytics_studio.store.pq_plan import quote_identifier
@@ -16794,6 +16829,7 @@ class StudioController(QObject):
                 "stats": stats,
                 "lost_cells": lost_cells,
                 "values_count": values_count,
+                "marked_columns": marked_columns,
             }
 
         job = StoreJob(project_store, fn, title=texts["title"])
@@ -17103,6 +17139,11 @@ class StudioController(QObject):
                 new_headers=result["headers"],
                 new_physical_types=result["physical_types"],
                 new_row_count=result["row_count"],
+                marked_columns=result["marked_columns"],
+            )
+            project_store.validate_table(
+                result["table"], result["headers"], result["physical_types"], result["row_count"],
+                failed_marks=new_store["derived"].get("failed_marks"),
             )
             next_project = deepcopy(self._project)
             next_project["data_sources"] = [
@@ -17120,7 +17161,7 @@ class StudioController(QObject):
             elif kind == "convert_type":
                 next_project = self._remap_after_convert(next_project, source_id, column, result["model_types"][column])
             next_project = validate_project(next_project)
-        except DerivedStateError as exc:
+        except (DerivedStateError, StoreError) as exc:
             self._set_status(str(exc))
             return False
         except (ProjectFileError, ValueError, TypeError) as exc:

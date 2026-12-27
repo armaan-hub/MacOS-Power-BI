@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Sequence
 
+from analytics_studio.store.duck_store import FAILED_MARK_PREFIX
+
 MAX_COLUMNS = 512
 MAX_DATA_ROWS = 100_000  # the in-memory engine's own count limit (E0 default; the store path may raise it, see max_count)
 
@@ -150,6 +152,20 @@ NUMERIC_FILTER_CONVERTED_TEXT = (
     "A number comparison on a converted date, date and time or true/false column is not available for large "
     "tables yet; the engine would report an error for it."
 )
+# OI-474: a converted column with cells the conversion could not read has one hidden BOOLEAN column beside it, TRUE at
+# those cells and NULL elsewhere. The visible cell stays NULL. The name starts with "__", which no step can create.
+FAILED_FILTER_TEXT = (
+    "This filter is not available for {column!r}: it holds cells that could not be converted, and the filter reports "
+    "an error for them."
+)
+FAILED_DEDUPE_FILLED_TEXT = (
+    "Removing duplicates is not available for large tables after Fill on {column!r}, which holds cells that could not "
+    "be converted."
+)
+FILL_UNKNOWN_FAILURES_TEXT = (
+    "{column} was converted by an earlier version of the app, which did not keep failed cells apart from empty ones. "
+    "Import the file again and change the type to use Fill."
+)
 # The start of every error cell text the engine writes ("Error: Cannot convert value 'x' in row 3 of column 'c' to date.").
 CONVERT_ERROR_PREFIX = "Error: Cannot convert value"
 # The safe grammars, used with regexp_full_match (never a "$"-style test).
@@ -242,6 +258,16 @@ class PlanNeedsFacts(PlanRefusal):
 def quote_identifier(name: str) -> str:
     """Quote an identifier using doubled quotes."""
     return '"' + name.replace('"', '""') + '"'
+
+
+def failed_mark_name(column: str) -> str:
+    """The name of the hidden column that marks the failed cells of ``column``."""
+    return FAILED_MARK_PREFIX + column
+
+
+def _passengers(columns: Sequence[str], marks: dict[str, str]) -> list[str]:
+    """The quoted mark columns of ``columns``, to be carried through a row step unchanged."""
+    return [quote_identifier(marks[name]) for name in columns if name in marks]
 
 
 def _ascii_lower(s: str) -> str:
@@ -368,7 +394,8 @@ def _decimal_literal(number: Decimal) -> str | None:
 
 
 def _plan_numeric_filter(
-    table_name: str, hdrs: list[str], column: str, operator: str, value: Any, facts: Any
+    table_name: str, hdrs: list[str], column: str, operator: str, value: Any, facts: Any,
+    marks: dict[str, str] | None = None,
 ) -> PlanSql | PlanRefusal:
     """A numeric filter (greater than and so on) on a text cell. Order of rules, as the engine evaluates them:
     (a) the value must be a number (engine text, even on an empty table); header refusals; no facts yet: ask for
@@ -418,7 +445,7 @@ def _plan_numeric_filter(
         f"ELSE CAST(trim({column_q}) AS DECIMAL(38,18)) {NUMERIC_COMPARE_SYMBOL[operator]} "
         f"CAST('{literal}' AS DECIMAL(38,18)) END"
     )
-    all_items = [quote_identifier(h) for h in hdrs]
+    all_items = [*(quote_identifier(h) for h in hdrs), *_passengers(hdrs, marks or {})]
     source = f'(SELECT {", ".join(all_items)}, "__rn" FROM {quote_identifier(table_name)} WHERE {condition})'
     return PlanSql(select_sql=_row_select(all_items, source), out_headers=hdrs, facts=facts)
 
@@ -473,7 +500,8 @@ def _date_facts_ok(facts: Any, table_name: str, column: str) -> bool:
 
 
 def _plan_date_filter(
-    table_name: str, hdrs: list[str], column: str, operator: str, vstep: dict[str, Any], facts: Any
+    table_name: str, hdrs: list[str], column: str, operator: str, vstep: dict[str, Any], facts: Any,
+    marks: dict[str, str] | None = None,
 ) -> PlanSql | PlanRefusal:
     """A date filter (before, after, on or after, on or before a value; earliest; latest) on a text cell.
 
@@ -548,12 +576,14 @@ def _plan_date_filter(
         table_q = quote_identifier(table_name)
         extreme = f"(SELECT {aggregate}(CASE WHEN {ok} THEN CAST(trim({column_q}) AS TIMESTAMP) END) FROM {table_q})"
         condition = f"CASE WHEN {ok} THEN CAST(trim({column_q}) AS TIMESTAMP) = {extreme} ELSE false END"
-    all_items = [quote_identifier(h) for h in hdrs]
+    all_items = [*(quote_identifier(h) for h in hdrs), *_passengers(hdrs, marks or {})]
     source = f'(SELECT {", ".join(all_items)}, "__rn" FROM {quote_identifier(table_name)} WHERE {condition})'
     return PlanSql(select_sql=_row_select(all_items, source), out_headers=hdrs, facts=facts)
 
 
-def _sort_select(hdrs: list[str], table_name: str, column: str, numeric: bool, direction: str) -> str:
+def _sort_select(
+    hdrs: list[str], table_name: str, column: str, numeric: bool, direction: str, marks: dict[str, str]
+) -> str:
     """The SQL of a sort step. Its own template: the new ``__rn`` is the position in the SORTED order, so the window
     orders by (empty flag, key, source ``__rn``), never by the source order alone.
 
@@ -579,9 +609,11 @@ def _sort_select(hdrs: list[str], table_name: str, column: str, numeric: bool, d
     word = "DESC" if direction == "desc" else "ASC"
     empty_flag = "1" if direction == "desc" else "0"  # ascending: empties first (0); descending: last (1)
     other_flag = "0" if direction == "desc" else "1"
-    items = ", ".join(quote_identifier(h) for h in hdrs)
+    items = ", ".join([*(quote_identifier(h) for h in hdrs), *_passengers(hdrs, marks)])
+    # OI-474: a failed cell goes last in both directions, as an error cell does in the engine's sort
+    failed = f"WHEN {quote_identifier(marks[column])} THEN 2 " if column in marks else ""
     return (
-        f"SELECT {items}, CAST(row_number() OVER (ORDER BY (CASE WHEN {empty} THEN {empty_flag} ELSE {other_flag} END) ASC, "
+        f"SELECT {items}, CAST(row_number() OVER (ORDER BY (CASE {failed}WHEN {empty} THEN {empty_flag} ELSE {other_flag} END) ASC, "
         f'{key} {word}, "__rn" ASC) - 1 AS BIGINT) AS "__rn" '
         f'FROM {quote_identifier(table_name)} ORDER BY "__rn" ASC'
     )
@@ -589,7 +621,7 @@ def _sort_select(hdrs: list[str], table_name: str, column: str, numeric: bool, d
 
 def _plan_sort(
     table_name: str, hdrs: list[str], column: str, direction: str, facts: Any,
-    text_sort: bool = False,
+    text_sort: bool = False, marks: dict[str, str] | None = None,
 ) -> PlanSql | PlanRefusal:
     """sort_rows. The engine sorts numerically when EVERY non-empty cell of the column is a number for its own
     ``_parse_number``, else as plain text. Whether that holds is a fact about the whole column: no facts yet: ask for
@@ -598,11 +630,12 @@ def _plan_sort(
     original order). ``text_sort`` (the column's type is text): the TEXT path, no facts needed (UX18.1)."""
     from analytics_studio import transformations as engine
 
+    marks = marks or {}
     header_refusal = _check_out_headers(hdrs)
     if header_refusal is not None:
         return header_refusal
     if text_sort:
-        return PlanSql(select_sql=_sort_select(hdrs, table_name, column, False, direction), out_headers=hdrs)
+        return PlanSql(select_sql=_sort_select(hdrs, table_name, column, False, direction, marks), out_headers=hdrs)
     if facts is None:
         return PlanNeedsFacts(
             f"Sort rows {NEEDS_TYPED_COLUMN_TEXT}", None, table=table_name, column=column
@@ -616,7 +649,8 @@ def _plan_sort(
             engine._parse_number(facts.first_bad_cell)
         except Exception:  # the engine rejects the cell: the column is text
             return PlanSql(
-                select_sql=_sort_select(hdrs, table_name, column, False, direction), out_headers=hdrs, facts=facts
+                select_sql=_sort_select(hdrs, table_name, column, False, direction, marks), out_headers=hdrs,
+                facts=facts,
             )
         return PlanRefusal(FACTS_MISMATCH_TEXT)  # the cell the facts call bad parses: the facts are wrong
     if facts.run_capped:
@@ -626,13 +660,13 @@ def _plan_sort(
     if facts.exotic > 0:
         return PlanRefusal(SORT_EXOTIC_NUMBER_TEXT)
     return PlanSql(
-        select_sql=_sort_select(hdrs, table_name, column, True, direction), out_headers=hdrs, facts=facts
+        select_sql=_sort_select(hdrs, table_name, column, True, direction, marks), out_headers=hdrs, facts=facts
     )
 
 
 def _plan_value_op(
     table_name: str, headers: Sequence[str], step: dict[str, Any], op: str, facts: Any = None,
-    text_sort: bool = False,
+    text_sort: bool = False, marks: dict[str, str] | None = None,
 ) -> PlanSql | PlanRefusal:
     """Plan filter_rows (text operators), remove_duplicates, remove_blank_rows, trim_text, clean_text and
     replace_value. Order of checks follows the engine: step validator, the column limit of the table, the column,
@@ -653,15 +687,19 @@ def _plan_value_op(
         text = f"Column {column!r} does not exist."
         return PlanRefusal(text, expected_error=text)
 
+    marks = marks or {}
     q_table = quote_identifier(table_name)
-    all_items = [quote_identifier(h) for h in hdrs]
+    all_items = [*(quote_identifier(h) for h in hdrs), *_passengers(hdrs, marks)]
     sql: str
 
     if op == "remove_blank_rows":
         header_refusal = _check_out_headers(hdrs)
         if header_refusal is not None:
             return header_refusal
-        keep = " OR ".join(f"({c} IS NOT NULL AND {c} != '')" for c in all_items)
+        cells = [quote_identifier(h) for h in hdrs]
+        keep = " OR ".join(
+            [*(f"({c} IS NOT NULL AND {c} != '')" for c in cells), *_passengers(hdrs, marks)]  # a failed cell is not blank
+        )
         source = f'(SELECT {", ".join(all_items)}, "__rn" FROM {q_table} WHERE {keep})'
         sql = _row_select(all_items, source)
         return PlanSql(select_sql=sql, out_headers=hdrs)
@@ -676,7 +714,11 @@ def _plan_value_op(
         header_refusal = _check_out_headers(hdrs)
         if header_refusal is not None:
             return header_refusal
-        keys = ", ".join(quote_identifier(c) for c in key_columns)
+        # OI-474: each failed cell is its own value (the engine's error cell names its row), never an empty one
+        keys = ", ".join(
+            [*(quote_identifier(c) for c in key_columns),
+             *(f'CASE WHEN {m} THEN "__rn" END' for m in _passengers(key_columns, marks))]
+        )
         first_rows = f'SELECT min("__rn") FROM {q_table} GROUP BY {keys}'
         source = f'(SELECT {", ".join(all_items)}, "__rn" FROM {q_table} WHERE "__rn" IN ({first_rows}))'
         sql = _row_select(all_items, source)
@@ -688,18 +730,20 @@ def _plan_value_op(
     column_q = quote_identifier(column)
 
     if op == "sort_rows":
-        return _plan_sort(table_name, hdrs, column, vstep["direction"], facts, text_sort)
+        return _plan_sort(table_name, hdrs, column, vstep["direction"], facts, text_sort, marks)
 
     if op == "filter_rows":
         if "parameter" in vstep:
             return PlanRefusal(PARAMETER_FILTER_TEXT)
         operator = vstep["operator"]
         if operator in NUMERIC_FILTER_OPERATORS:
-            return _plan_numeric_filter(table_name, hdrs, column, operator, vstep["value"], facts)
+            return _plan_numeric_filter(table_name, hdrs, column, operator, vstep["value"], facts, marks)
         if operator in DATE_FILTER_OPERATORS:
-            return _plan_date_filter(table_name, hdrs, column, operator, vstep, facts)
+            return _plan_date_filter(table_name, hdrs, column, operator, vstep, facts, marks)
         if operator not in TEXT_FILTER_OPERATORS:
             return PlanRefusal(f"Filter operator {operator!r} {NEEDS_TYPED_COLUMN_TEXT}")
+        if column in marks and operator in ("is_blank", "is_not_blank", "is_null", "is_not_null"):
+            return PlanRefusal(FAILED_FILTER_TEXT.format(column=column))
         literal = None
         if operator not in ("is_blank", "is_not_blank", "is_null", "is_not_null"):
             literal = _text_literal(vstep["value"])
@@ -743,6 +787,7 @@ def _plan_value_op(
         if header_refusal is not None:
             return header_refusal
     select_items = [f"{expr} AS {quote_identifier(h)}" if h == column else quote_identifier(h) for h in hdrs]
+    select_items += _passengers(hdrs, marks)
     sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
     return PlanSql(select_sql=sql, out_headers=hdrs)
 
@@ -869,7 +914,8 @@ def _convert_facts_ok(facts: Any, table_name: str, column: str, target: str) -> 
 
 
 def _plan_convert_type(
-    table_name: str, headers: Sequence[str], step: dict[str, Any], facts: Any = None
+    table_name: str, headers: Sequence[str], step: dict[str, Any], facts: Any = None,
+    marks: dict[str, str] | None = None,
 ) -> PlanSql | PlanRefusal:
     """convert_type. Order: the engine's own step validation (missing or extra keys, a missing or non-text column or
     type, an unknown type), the column limit, the column, the store header refusals, then the type.
@@ -877,7 +923,8 @@ def _plan_convert_type(
     * text keeps every cell as it is (the engine's text conversion is the identity on a text cell): a plain row select;
     * date, datetime, whole_number, decimal_number, boolean rewrite the cells: a blank, null or unconvertible cell
       becomes a real NULL (plan 13.11, option B: no error text is written). They need the facts of the column
-      (``PlanNeedsFacts`` of kind "convert_column" first). The plan cannot see the step log, so it does not know
+      (``PlanNeedsFacts`` of kind "convert_column" first). When a non-empty cell cannot be converted, a hidden mark
+      column (``failed_mark_name``) is added that is TRUE at those cells (OI-474). The plan cannot see the step log, so it does not know
       whether the column was converted before (the controller will check that); it does refuse a column that holds
       the engine's error cell texts (``already_error``), a column in unusual forms, and a column over the run cap;
     * every other type (time, any, number) is a named refusal (the engine succeeds on them).
@@ -902,13 +949,16 @@ def _plan_convert_type(
     if header_refusal is not None:
         return header_refusal
     target = engine.canonical_column_type(vstep["type"])
-    select_items = [quote_identifier(h) for h in hdrs]
+    marks = marks or {}
+    select_items = [*(quote_identifier(h) for h in hdrs), *_passengers(hdrs, marks)]
     q_table = quote_identifier(table_name)
     if vstep["type"] == CONVERT_TYPE_TEXT:
         sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
         return PlanSql(select_sql=sql, out_headers=hdrs)
     if vstep["type"] not in CONVERT_PLANNED_TYPES:
         return PlanRefusal(convert_type_refusal_text(target))
+    if column in marks:
+        return PlanRefusal(CONVERT_ALREADY_CONVERTED_TEXT)
     if facts is None:
         return PlanNeedsFacts(
             convert_type_refusal_text(target), None,
@@ -961,12 +1011,27 @@ def _plan_convert_type(
         f"ELSE NULL END AS {column_q}"
     )
     items = [converted if h == column else quote_identifier(h) for h in hdrs]
+    items += _passengers(hdrs, marks)
+    if facts.fails > 0:
+        # OI-474: TRUE exactly where the CASE above reaches its ELSE; NULL elsewhere, never FALSE
+        answered = ""
+        if join:
+            answered = ' AND "__odd"."__odd_cell" IS NULL'
+        elif answers:
+            listed = ", ".join(_text_literal(cell) for cell, _ in answers)
+            answered = f" AND {column_q} NOT IN ({listed})"
+        items.append(
+            f"CASE WHEN {column_q} IS NOT NULL AND NOT {convert_null_sql(target, column_q)} "
+            f"AND NOT {convert_safe_sql(target, column_q)}{answered} "
+            f"THEN TRUE END AS {quote_identifier(failed_mark_name(column))}"
+        )
     sql = f'SELECT {", ".join(items)}, "__rn" FROM {q_table}{join} ORDER BY "__rn"'
     return PlanSql(select_sql=sql, out_headers=hdrs, facts=facts)
 
 
 def _plan_fill(
-    table_name: str, hdrs: list[str], step: dict[str, Any], *, down: bool, blank_fill: bool
+    table_name: str, hdrs: list[str], step: dict[str, Any], *, down: bool, blank_fill: bool,
+    marks: dict[str, str] | None = None,
 ) -> PlanSql | PlanRefusal:
     """fill_down / fill_up: each null cell (and, with ``blank_fill``, each empty one) takes the nearest value above it
     (below it for fill_up) in row order; cells before the first value stay as they are (engine: ``_fill_values``)."""
@@ -982,14 +1047,30 @@ def _plan_fill(
     if header_refusal is not None:
         return header_refusal
     window = f'OVER (ORDER BY "__rn" {"ASC" if down else "DESC"} ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)'
+    marks = marks or {}
     items = []
+    mark_items = []
     for name in hdrs:
         cell = quote_identifier(name)
-        if name in columns:
-            value = f"CASE WHEN CAST({cell} AS VARCHAR) = '' THEN NULL ELSE {cell} END" if blank_fill else cell
+        mark = quote_identifier(marks[name]) if name in marks else None
+        value = f"CASE WHEN CAST({cell} AS VARCHAR) = '' THEN NULL ELSE {cell} END" if blank_fill else cell
+        if name not in columns:
+            items.append(cell)
+            if mark is not None:
+                mark_items.append(mark)
+        elif mark is None:
             items.append(f"coalesce(last_value({value} IGNORE NULLS) {window}, {cell}) AS {cell}")
         else:
-            items.append(cell)
+            # OI-474: a failed cell is a value. An empty cell takes the nearest value, and when that is a failed cell
+            # it stays visibly empty and is marked.
+            source = f"last_value(CASE WHEN {mark} THEN TRUE WHEN {value} IS NOT NULL THEN FALSE END IGNORE NULLS) {window}"
+            empty = f"({mark} IS NOT TRUE AND {value} IS NULL)"
+            items.append(
+                f"CASE WHEN {empty} AND NOT coalesce({source}, TRUE) "
+                f"THEN last_value({value} IGNORE NULLS) {window} ELSE {cell} END AS {cell}"
+            )
+            mark_items.append(f"CASE WHEN {mark} OR ({empty} AND {source}) THEN TRUE END AS {mark}")
+    items += mark_items
     sql = f'SELECT {", ".join(items)}, "__rn" FROM {quote_identifier(table_name)} ORDER BY "__rn"'
     return PlanSql(select_sql=sql, out_headers=hdrs)
 
@@ -1004,11 +1085,15 @@ def plan_step(
     facts: Any = None,
     text_sort: bool = False,
     blank_fill: bool = False,
+    marks: dict[str, str] | None = None,
 ) -> PlanSql | PlanRefusal:
     """Plan a single Power Query transformation step against a store table.
 
     ``blank_fill`` (fill_down / fill_up of a number, date or True/False column): an empty cell is filled like a null
     one; without it only a null cell is filled, so a text column keeps its blank cells.
+
+    ``marks`` ({column: mark column}, from ``DuckStore.failed_marks``) are the hidden failed-cell columns of the
+    table: every step carries them with their columns, and they are never named in ``out_headers``.
 
     Returns PlanSql on success or PlanRefusal on engine error / store refusal.
 
@@ -1031,9 +1116,9 @@ def plan_step(
                            expected_error="Transformation step 1 has an unsupported operation.")
 
     if op in _VALUE_OPS:
-        return _plan_value_op(table_name, headers, step, op, facts, text_sort)
+        return _plan_value_op(table_name, headers, step, op, facts, text_sort, marks)
     if op == "convert_type":
-        return _plan_convert_type(table_name, headers, step, facts)
+        return _plan_convert_type(table_name, headers, step, facts, marks)
 
     expected_fields = _STEP_FIELDS[op]
     if set(step.keys()) != expected_fields:
@@ -1050,7 +1135,7 @@ def plan_step(
         )
 
     if op in ("fill_down", "fill_up"):
-        return _plan_fill(table_name, hdrs, step, down=op == "fill_down", blank_fill=blank_fill)
+        return _plan_fill(table_name, hdrs, step, down=op == "fill_down", blank_fill=blank_fill, marks=marks)
 
     # 1. Op-specific validation and engine-matched errors
     if op == "rename_column":
@@ -1193,6 +1278,8 @@ def plan_step(
 
     # 3. SQL generation
     q_table = quote_identifier(table_name)
+    marks = marks or {}
+    carried = _passengers(hdrs, marks)
 
     if op == "rename_column":
         column = step["column"]
@@ -1201,11 +1288,16 @@ def plan_step(
             f"{quote_identifier(h)} AS {quote_identifier(new_name if h == column else h)}"
             for h in hdrs
         ]
+        if column in marks:
+            carried[carried.index(quote_identifier(marks[column]))] += (
+                f" AS {quote_identifier(failed_mark_name(new_name))}"
+            )
+        select_items += carried
         select_sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
 
     elif op == "remove_column":
         column = step["column"]
-        select_items = [quote_identifier(h) for h in hdrs if h != column]
+        select_items = [quote_identifier(h) for h in hdrs if h != column] + _passengers(out_headers, marks)
         select_sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
 
     elif op == "duplicate_column":
@@ -1213,19 +1305,22 @@ def plan_step(
         new_name = step["new_name"].strip()
         select_items = [quote_identifier(h) for h in hdrs]
         select_items.append(f"{quote_identifier(column)} AS {quote_identifier(new_name)}")
+        select_items += carried
+        if column in marks:
+            select_items.append(f"{quote_identifier(marks[column])} AS {quote_identifier(failed_mark_name(new_name))}")
         select_sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
 
     elif op == "keep_columns":
-        select_items = [quote_identifier(h) for h in out_headers]
+        select_items = [quote_identifier(h) for h in out_headers] + _passengers(out_headers, marks)
         select_sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
 
     elif op == "reorder_columns":
-        select_items = [quote_identifier(h) for h in out_headers]
+        select_items = [quote_identifier(h) for h in out_headers] + _passengers(out_headers, marks)
         select_sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
 
     elif op == "keep_top_rows":
         k = step["count"]
-        select_items = [quote_identifier(h) for h in hdrs]
+        select_items = [quote_identifier(h) for h in hdrs] + carried
         select_sql = (
             f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} '
             f'WHERE "__rn" < {k} ORDER BY "__rn"'
@@ -1233,7 +1328,7 @@ def plan_step(
 
     elif op == "remove_top_rows":
         k = step["count"]
-        select_items = [quote_identifier(h) for h in hdrs]
+        select_items = [quote_identifier(h) for h in hdrs] + carried
         select_sql = (
             f'SELECT {", ".join(select_items)}, "__rn" - {k} AS "__rn" FROM {q_table} '
             f'WHERE "__rn" >= {k} ORDER BY "__rn"'

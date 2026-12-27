@@ -92,6 +92,7 @@ def build_derived_record(
     new_headers: Sequence[str],
     new_physical_types: Sequence[str],
     new_row_count: int,
+    marked_columns: Collection[str] = (),
 ) -> dict[str, Any]:
     """Return a new ``store`` dict that reads ``new_table`` and records the step.
 
@@ -134,7 +135,31 @@ def build_derived_record(
     record["physical_types"] = list(new_physical_types)
     record["row_count"] = new_row_count
     record["derived"] = derived
+    _track_failed_marks(derived, step, marked_columns)
     return record
+
+
+def _track_failed_marks(derived: dict[str, Any], step: dict[str, Any], marked_columns: Collection[str]) -> None:
+    """Keep ``derived.failed_marks`` ({column: has a mark column}) for every column converted by this build (OI-474).
+
+    A column converted by an older build is not listed: whether cells of it failed is not known.
+    """
+    marks = dict(derived.get("failed_marks", {}))
+    op = step.get("op")
+    column = step.get("column")
+    if op == "convert_type" and step.get("type") != "text":
+        marks[column] = column in set(marked_columns)
+    elif op in ("rename_column", "duplicate_column") and column in marks:
+        value = marks.pop(column) if op == "rename_column" else marks[column]
+        marks[str(step.get("new_name")).strip()] = value
+    elif op == "remove_column":
+        marks.pop(column, None)
+    elif op == "keep_columns":
+        marks = {name: value for name, value in marks.items() if name in step.get("columns", [])}
+    if marks:
+        derived["failed_marks"] = marks
+    else:
+        derived.pop("failed_marks", None)
 
 
 def keep_tables(project: dict[str, Any]) -> list[str]:
@@ -606,6 +631,25 @@ def remap_after_duplicate(project: dict[str, Any], table_id: str, column: str, n
 
 
 # --------------------------------------------------------------------------- converted columns
+
+
+def filled_columns(steps: Sequence[Any]) -> set[str]:
+    """The columns (by their name now) that a Fill down or Fill up wrote, or that are copies of such a column."""
+    filled: set[str] = set()
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        op = step.get("op")
+        column = step.get("column")
+        if op in ("fill_down", "fill_up"):
+            filled.update(name for name in step.get("columns", []) if isinstance(name, str))
+        elif op in ("rename_column", "duplicate_column") and isinstance(column, str) and column in filled:
+            new_name = str(step.get("new_name", "")).strip()
+            if new_name:
+                filled.add(new_name)
+                if op == "rename_column":
+                    filled.discard(column)
+    return filled
 
 
 def converted_columns(steps: Sequence[Any]) -> dict[str, str]:

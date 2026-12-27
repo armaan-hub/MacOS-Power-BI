@@ -227,7 +227,7 @@ class ImportRulesTests(unittest.TestCase):
         self.assertTrue(controller._save_to(out), controller.statusMessage)
         document = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(document["format_version"], 99)
-        self.assertEqual(MAX_FORMAT_VERSION, 100)  # UX4.7 raised the newest readable version
+        self.assertEqual(MAX_FORMAT_VERSION, 101)  # UX22.A3 raised the newest readable version
         self.assertEqual(document["data_sources"][0]["import_rules"], 2)
 
     def test_an_older_build_refuses_a_rules_2_project_with_its_newer_version_message(self) -> None:

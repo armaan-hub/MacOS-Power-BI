@@ -44,6 +44,9 @@ _MIN_FIXED = -_MAX_FIXED
 _FIXED_LIMIT_INT = 10**15
 # Wide local context so quantize never overflows the default 28-digit context.
 _FIXED_CTX = decimal.Context(prec=60)
+# OI-474: the name of a hidden failed-cell column is this prefix and the name of its column (pq_plan writes them).
+FAILED_MARK_PREFIX = "__failed:"
+
 _BATCH_NAME = "__store_batch__"
 _ARROW_TARGET_TYPES = {
     "boolean": pa.bool_(),
@@ -776,8 +779,29 @@ class DuckStore:
         conn = self._check_open()
         return self._get_raw_tables(conn)
 
-    @_thread_locked
     def columns(self, name: str) -> List[Tuple[str, str]]:
+        """The (name, logical type) pairs of ``name``, without ``__rn`` and without the failed-cell mark columns."""
+        everything = self._all_columns(name)
+        hidden = set(self._mark_columns(everything).values())
+        return [pair for pair in everything if pair[0] not in hidden]
+
+    def failed_marks(self, name: str) -> dict[str, str]:
+        """OI-474: {column: hidden mark column} of ``name``; the only way to see the mark columns."""
+        return self._mark_columns(self._all_columns(name))
+
+    @staticmethod
+    def _mark_columns(columns: List[Tuple[str, str]]) -> dict[str, str]:
+        """A BOOLEAN column named ``__failed:X`` beside a column X is a mark; any other shape is the user's own."""
+        booleans = {_ascii_lower(c): c for c, kind in columns if kind == "boolean"}
+        found: dict[str, str] = {}
+        for column, _kind in columns:
+            mark = booleans.get(_ascii_lower(FAILED_MARK_PREFIX + column))
+            if mark is not None:
+                found[column] = mark
+        return found
+
+    @_thread_locked
+    def _all_columns(self, name: str) -> List[Tuple[str, str]]:
         conn = self._check_open()
         resolved_name = self._resolve_table_name(name, conn)
 

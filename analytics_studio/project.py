@@ -18,7 +18,7 @@ from analytics_studio import analytics_lines, bookmarks, drill_through, report_b
 
 FORMAT_ID = "com.analytics-studio.project"
 FORMAT_VERSION = 95  # the version new and unformatted projects are written at
-MAX_FORMAT_VERSION = 100  # the newest version this build reads (UX4.1: import rules 2 is 99; UX4.7: conditional formats is 100)
+MAX_FORMAT_VERSION = 101  # the newest version this build reads (99: import rules 2; 100: conditional formats; 101: failed marks)
 MAX_IMPORT_RULES = 2  # UX4.1: the newest import-rules version a source may carry (a source without the key is rules 1)
 IMPORT_RULES_SOURCE_KINDS = {"csv", "excel", "json", "xml", "parquet", "sqlite"}
 MAX_M_SCRIPT_LENGTH = 32_000
@@ -510,12 +510,17 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
     if not isinstance(derived, dict):
         raise fail("need derived to be a JSON object.")
     for key in derived:
-        if key not in STORE_DERIVED_KEYS:
+        if key not in STORE_DERIVED_KEYS and key != "failed_marks":
             raise fail(f"contain an unknown derived key {key!r}.")
     for key in sorted(STORE_DERIVED_KEYS):
         if key not in derived:
             raise fail(f"need the derived {key!r} field.")
 
+    marks = derived.get("failed_marks", {})
+    if not isinstance(marks, dict) or any(
+        not isinstance(name, str) or not name or not isinstance(value, bool) for name, value in marks.items()
+    ):
+        raise fail("need derived failed_marks to map column names to true or false.")
     raw_table = derived["raw_table"]
     if (
         not isinstance(raw_table, str)
@@ -896,6 +901,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v98_to_v99(value)
         elif version == 99:
             value = _migrate_v99_to_v100(value)
+        elif version == 100:
+            value = _migrate_v100_to_v101(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -1916,6 +1923,14 @@ def validate_project(value: Any) -> dict[str, Any]:
         for visual in page.get("visuals", []) if isinstance(page.get("visuals"), list)
     ):
         value["format_version"] = 100
+    # OI-474: a derived record with failed_marks is written at 101, so an older build refuses it with its normal
+    # "newer version" message instead of reading marked cells as empty ones; every other project keeps its version.
+    if any(
+        isinstance(source, dict) and isinstance(source.get("store"), dict)
+        and isinstance(source["store"].get("derived"), dict) and "failed_marks" in source["store"]["derived"]
+        for source in value.get("data_sources", [])
+    ):
+        value["format_version"] = 101
     return deepcopy(value)
 
 
@@ -2939,6 +2954,14 @@ def _migrate_v99_to_v100(value: dict[str, Any]) -> dict[str, Any]:
     font colour and data bars. A visual without the key draws as before, so only the version moves."""
     migrated = deepcopy(value)
     migrated["format_version"] = 100
+    return migrated
+
+
+def _migrate_v100_to_v101(value: dict[str, Any]) -> dict[str, Any]:
+    """Version 101 lets a derived store record carry ``failed_marks`` (OI-474). A record without the key reads as
+    before, so only the version moves."""
+    migrated = deepcopy(value)
+    migrated["format_version"] = 101
     return migrated
 
 
