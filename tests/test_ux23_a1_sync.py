@@ -235,6 +235,29 @@ def test_values_that_cannot_be_listed_are_said_and_leave_the_earlier_filter(numb
         return None
 
     monkeypatch.setattr(c, "_store_distinct_values", refused)
+    monkeypatch.setattr(c, "visualSeries", lambda _title: [])  # no values on screen: the list is asked
     assert not c.set_slicer_range("b", "8", "9")
-    assert c.statusMessage == "N cannot be listed just now."
+    assert c.statusMessage == "The range was not applied: N cannot be listed just now."
     assert c._cross_filters == before and c._slicer_visual("b")["slicerRange"] == {"min": "2", "max": "3"}
+
+
+# ---- OI-487: under a page filter the slicer ranges over the filtered values, also on a large table ----------------------
+WIDE = [[f"R{i % 3}", str(i % 1500), "1", "1"] for i in range(3000)]  # more than 1,000 values of N, 500 under R0
+
+
+@pytest.fixture(scope="module")
+def wide(tmp_path_factory):
+    return pair(tmp_path_factory, ["Region", "N", "Amount", "Qty"], WIDE, convert=[("N", "whole_number")])
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_a_range_under_a_page_filter_uses_the_filtered_values(wide, size):
+    app, c = wide[0], wide[size]
+    _range_page(c)
+    assert c.addPageFilter(c._active_model_table_id(), "Region", "R0"), c.statusMessage
+    sweep.settle(app, c, lambda x: x.visualSeries("b"))
+    r0 = [int(r[1]) for r in WIDE if r[0] == "R0"]
+    bounds = c.slicerSettings("b")
+    assert (bounds["boundLow"], bounds["boundHigh"]) == (min(r0), max(r0))
+    assert c.set_slicer_range("b", "0", "299"), c.statusMessage
+    assert _bars(app, c, "t")["R0"] == sum(1 for n in r0 if 0 <= n <= 299), c.statusMessage  # 200

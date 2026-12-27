@@ -30975,8 +30975,12 @@ class StudioController(QObject):
         return str(int(number)) if float(number).is_integer() else repr(float(number))
 
     def _slicer_labels(self, title: str) -> list[str] | None:
-        """The values a Between slicer ranges over. OI-487: on a large table they are read now, as the filter lists do (the
-        visual's series is empty while the store calculates). None: they could not be read (the list has said why)."""
+        """The values a Between slicer ranges over: those of its series (page filters apply). OI-487: on a large table the
+        series is empty while the store calculates, then the values are read now, as the filter lists do. None: they could
+        not be read (the list has said why)."""
+        shown = [str(item.get("label", "")) for item in self.visualSeries(title)]
+        if shown:
+            return shown
         visual = self._slicer_visual(title)
         if visual is not None and self._store_tables_loaded():
             binding = _visual_well_binding(
@@ -30985,7 +30989,7 @@ class StudioController(QObject):
                 binding = self._store_category_binding(visual)
             if binding is not None:
                 return self._store_distinct_values(*binding)
-        return [str(item.get("label", "")) for item in self.visualSeries(title)]
+        return shown
 
     def _set_slicer_property(self, page: dict[str, Any], visual: dict[str, Any], key: str, value: object) -> bool:
         title = str(visual.get("title", ""))
@@ -31113,8 +31117,8 @@ class StudioController(QObject):
         said, self._silent_refusal_notice_shown = self._silent_refusal_notice_shown, False  # a user's action: say why
         labels = self._slicer_labels(title)
         if labels is None:  # the earlier range and filter stay: values that were not read are not "no value in range"
-            if not self._silent_refusal_notice_shown:
-                self._set_status("The range was not applied: the values of the field could not be listed.")
+            why = self._status_message if self._silent_refusal_notice_shown else "the values of the field could not be listed."
+            self._set_status(f"The range was not applied: {why}")
             return False
         self._silent_refusal_notice_shown = said
         keyed = [(self._slicer_parse(kind, label), label) for label in labels]
