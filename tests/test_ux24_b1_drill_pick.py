@@ -262,3 +262,50 @@ def test_undo_after_the_step_leaves_no_pick_on_a_label_that_is_not_drawn(built, 
     picked = c._cross_filters.get("s") or []
     assert set(picked) <= set(_labels(app, c))
     assert _card(app, c) == (_count(picked[0], _columns(picked[0])) if picked else 900)
+
+
+def _change_axis(c, removed, added):
+    c.selectVisual("s")
+    for name in removed:
+        c.remove_field_from_well("X-axis", name)
+    for name in added:
+        c.add_field_to_well("X-axis", name)
+    c.selectVisual("")
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("removed,added", [
+    (("City",), ()),
+    (("Region",), ("Region",)),
+    (("Region", "City"), ("Shop",)),
+], ids=["removed", "reordered", "replaced"])
+def test_a_bookmark_applied_after_the_fields_changed_keeps_no_undrawn_pick(built, size, removed, added):
+    app, c = _setup(built, size, "column", 2)
+    _step(c, "drillExpandAll")
+    assert _pick_first(app, c) == "R0 C0"
+    bookmark = c.addBookmark()
+    _step(c, "drillUp")
+    _change_axis(c, removed, added)
+    drawn = _labels(app, c)
+    assert drawn and "R0 C0" not in drawn
+    assert c.applyBookmark(bookmark), c.statusMessage
+    assert c._cross_filters.get("s") is None, (_labels(app, c), _card(app, c))
+    assert c.statusMessage.endswith(CLEARED)
+    assert _card(app, c) == 900
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("column", ["Region", "Qty"])
+def test_a_bookmark_keeps_a_drawn_pick_of_a_one_field_chart(built, size, column):
+    app, c = _setup(built, size, "column", 1)
+    if column != "Region":
+        _change_axis(c, ("Region",), (column,))
+    label = sorted(_labels(app, c))[0]
+    c.toggle_cross_filter("s", label)
+    assert c._cross_filters.get("s") == [label], c.statusMessage
+    number = _card(app, c)
+    bookmark = c.addBookmark()
+    c.toggle_cross_filter("s", label)
+    assert c.applyBookmark(bookmark), c.statusMessage
+    assert c._cross_filters.get("s") == [label], c.statusMessage
+    assert _card(app, c) == number

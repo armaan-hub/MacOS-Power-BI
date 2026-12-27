@@ -12559,8 +12559,8 @@ class StudioController(QObject):
         }
 
     def _restore_bookmark_drills(self, picks: dict[str, list[str]], by_id: dict[str, dict[str, Any]]) -> bool:
-        """OI-600: put back the drill state of each picked chart; for a bookmark saved without one, drop a pick whose
-        label the chart does not draw now. True when a pick was dropped."""
+        """OI-600: put back the drill state of each picked chart, then drop a pick whose label the chart does not draw
+        now (its fields may have changed since the bookmark was taken). True when a pick was dropped."""
         dropped = False
         for visual_id in picks:
             visual = by_id.get(visual_id)
@@ -12576,7 +12576,6 @@ class StudioController(QObject):
                     for key in self._BOOKMARK_DRILL_KEYS:
                         visual.pop(key, None)
                     visual.update({k: v for k, v in state.items() if k in self._BOOKMARK_DRILL_KEYS})
-                    continue
             title = str(visual["title"])
             if not self._bookmark_pick_is_drawn(visual, self._cross_filters.get(title, [])):
                 self._cross_filters.pop(title, None)
@@ -12585,9 +12584,21 @@ class StudioController(QObject):
             self._report_filter_context_cache.clear()
         return dropped
 
+    def _bookmark_one_level(self, visual: dict[str, Any]) -> tuple[list[dict[str, Any]], None] | None:
+        """OI-600: the single axis column of a chart without a hierarchy, as one level (None when not known)."""
+        if visual.get("type") not in _DRILL_TYPES:
+            return None
+        table_id = str(visual.get("table_id") or self._active_model_table_id())
+        axis_well = "Legend" if visual.get("type") in {"pie", "donut"} else "X-axis"
+        bindings = visual.get("fields", {}).get(axis_well) or []
+        binding = _visual_well_binding(bindings, table_id)
+        if len(bindings) != 1 or binding is None or binding[0] != table_id or _visual_measure_name(binding[1]):
+            return None
+        return drill.field_levels([binding[1]]), None
+
     def _bookmark_pick_is_drawn(self, visual: dict[str, Any], picked: list[str]) -> bool:
-        """OI-600: False when a chart with a hierarchy draws no point of one of these labels (True when not known)."""
-        found = self._drill_levels(visual)
+        """OI-600: False when a chart draws no point of one of these labels (True when not known)."""
+        found = self._drill_levels(visual) or self._bookmark_one_level(visual)
         if found is None or not picked:
             return True
         levels, years = found
