@@ -10551,7 +10551,7 @@ class StudioController(QObject):
         ), None)
         page_changed = target != current
         if page_changed:  # as setActivePage leaves a page
-            self._sync_push_all()
+            self._leave_slicer_page()  # OI-550
             self._previous_page_id = current
             self._drill_through = None
             self._cross_filters.clear()
@@ -10579,8 +10579,7 @@ class StudioController(QObject):
         self._blank_member_passes = {}
         self._blank_member_visuals = set()
         if page_changed:
-            self._restore_slicer_ranges()
-            self._restore_synced_picks()
+            self._show_slicer_page()
         shown = {visual.get("title") for visual in visuals.values()}
         for title in [title for title in self._cross_filters if title not in shown]:
             self._cross_filters.pop(title)
@@ -12044,8 +12043,7 @@ class StudioController(QObject):
             return
         self._previous_page_id = str(self._active_page_id or "")  # UX9.5: the page a Back button returns to when there is no drill-through
         self._current_bookmark_id = ""  # UX9.5: leaving the page ends "the current bookmark" of a Bookmark navigator
-        self._sync_push_all()  # UX9.6: the synced slicers of the page that is left hand their picks to their group
-        self._keep_slicer_picks()
+        self._leave_slicer_page()
         self._active_page_id = page_id
         self._project["report"]["active_page_id"] = page_id
         self._drill_through = None  # UX7.7: leaving a page by its tab ends the drill-through (no stale filter)
@@ -12054,9 +12052,7 @@ class StudioController(QObject):
         self._selected_visual_ids.clear()
         self._creating_visual = False
         self._dirty = True
-        self._restore_slicer_ranges()  # UX6.5: a Between slicer keeps its saved range when its page is shown again
-        self._restore_slicer_picks()  # OI-546: and a list / tile / dropdown slicer its picks
-        self._restore_synced_picks()  # UX9.6: a synced slicer shows the group's picks again
+        self._show_slicer_page()
         self._report_view_refusal_for_user_action()
         self._refresh_report()
         self.stateChanged.emit()
@@ -26711,6 +26707,7 @@ class StudioController(QObject):
             "visual_interactions": [],
             "hidden": False,
         }
+        self._leave_slicer_page()  # OI-548
         pages.append(page)
         self._active_page_id = page["id"]
         self._project["report"]["active_page_id"] = page["id"]
@@ -26719,6 +26716,7 @@ class StudioController(QObject):
         self._selected_visual_ids.clear()
         self._creating_visual = False
         self._dirty = True
+        self._show_slicer_page()
         self._refresh_report()
         self.stateChanged.emit()
         self._set_status(f"Added {page['name']}")
@@ -26764,6 +26762,7 @@ class StudioController(QObject):
                 self._selected_visual = ""
                 self._selected_visual_ids.clear()
                 self._creating_visual = False
+                self._show_slicer_page()  # OI-549
             self._dirty = True
             self._refresh_report()
             self.stateChanged.emit()
@@ -27892,6 +27891,7 @@ class StudioController(QObject):
         if not source_page:
             return
             
+        self._leave_slicer_page()  # OI-548: before the copy, which drops the picks
         import copy
         new_page = copy.deepcopy(source_page)
         new_page["id"] = str(uuid4())
@@ -27912,6 +27912,7 @@ class StudioController(QObject):
         self._selected_visual_ids.clear()
         self._creating_visual = False
         self._dirty = True
+        self._show_slicer_page()  # the copy's Between ranges filter it
         self._refresh_report()
         self.stateChanged.emit()
         self._set_status(f"Duplicated {source_page['name']}")
@@ -31384,6 +31385,17 @@ class StudioController(QObject):
                 saved = visual.get("slicerRange") if isinstance(visual, dict) and visual.get("type") == "slicer" else None
                 if isinstance(saved, dict) and visual.get("slicerStyle") == "between" and str(visual.get("title", "")) not in keep:
                     self.set_slicer_range(str(visual.get("title", "")), str(saved.get("min", "")), str(saved.get("max", "")))
+
+    def _leave_slicer_page(self) -> None:
+        """Call before the shown page changes, by any path: its slicers' picks are stored on it."""
+        self._sync_push_all()  # UX9.6: the synced slicers hand their picks to their group
+        self._keep_slicer_picks()
+
+    def _show_slicer_page(self) -> None:
+        """Call after the shown page changed (and the live picks of the old one were cleared): its slicers filter again."""
+        self._restore_slicer_ranges()  # UX6.5: a Between slicer keeps its saved range
+        self._restore_slicer_picks()  # OI-546: and a list / tile / dropdown slicer its picks
+        self._restore_synced_picks()  # UX9.6: a synced slicer shows the group's picks again
 
     def _keep_slicer_picks(self) -> None:
         """OI-546: the page about to be left stores the picks of its slicers that are not synced on the slicers."""
