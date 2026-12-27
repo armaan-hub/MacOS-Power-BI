@@ -46,3 +46,18 @@ def test_three_legend_values_are_three_series(table, size):
         assert counts == [10, 10, 10]
     finally:
         view.close()
+
+
+def test_a_blank_point_name_and_a_blank_map_legend_read_blank():
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication(["a3 blank names"])
+    points = [{"id": f"m{i}", "label": label, "group": group, "latitude": lat, "longitude": lon, "size": 1}
+              for i, (label, group, lat, lon) in enumerate([("", "North", 10, 10), ("Cairo", "", 30, 31)])]
+    view, root = _open(QML_FILE, "map", {"mapPoints": points, "showLegend": True}, 640, 360)
+    try:
+        assert [t for t, _ in _legend(root)] == ["(Blank)", "North"]
+        drawn = root.property("lastMapLabels")
+        drawn = drawn.toVariant() if hasattr(drawn, "toVariant") else drawn
+        assert sorted(d["text"] for d in drawn) == ["(Blank)", "Cairo"]
+    finally:
+        view.close()

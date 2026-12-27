@@ -3264,7 +3264,7 @@ Rectangle {
                     ctx.fillText(root.noteLabel(root.labelFor(data.value, { value: data.value, text: data.value_text })), plotLeft, 6)
                     ctx.fillStyle = "#647382"
                     ctx.font = "10px sans-serif"
-                    ctx.fillText(String(data.field || "Indicator") + " · " + String(data.label || ""), plotLeft, 39)
+                    ctx.fillText(String(data.field || "Indicator") + " · " + (data.label === "" && (data.trend || []).length ? "(Blank)" : String(data.label || "")), plotLeft, 39)
                     if (data.target !== null && data.target !== undefined) {
                         ctx.fillStyle = Number(data.value) >= Number(data.target) ? "#21835b" : "#a33b3b"
                         ctx.fillText("Target " + root.noteLabel(root.labelFor(data.target, { value: data.target, text: data.target_text })), plotLeft, 55)
@@ -3362,7 +3362,7 @@ Rectangle {
                             minimum = Math.min(minimum, region.value)
                             maximum = Math.max(maximum, region.value)
                         }
-                        if (region.group && groupNames.indexOf(region.group) < 0)
+                        if ((region.group || regions.some(function(item) { return Boolean(item.group) })) && groupNames.indexOf(region.group) < 0)
                             groupNames.push(region.group)
                     }
                     groupNames.sort()
@@ -3410,9 +3410,9 @@ Rectangle {
                         for (let i = 0; i < Math.min(groupNames.length, 6); ++i) {
                             ctx.fillStyle = root.pieColor(i)
                             ctx.fillRect(layout.plotLeft + 5, legendY, 8, 8)
-                            root.noteLegend(groupNames[i], root.pieColor(i))
+                            root.noteLegend(root.blankName(groupNames[i]), root.pieColor(i))
                             ctx.fillStyle = "#354452"
-                            ctx.fillText(groupNames[i], layout.plotLeft + 17, legendY + 4, Math.max(24, layout.plotWidth * 0.35))
+                            ctx.fillText(root.blankName(groupNames[i]), layout.plotLeft + 17, legendY + 4, Math.max(24, layout.plotWidth * 0.35))
                             legendY += 13
                         }
                     }
@@ -3429,7 +3429,8 @@ Rectangle {
                         highlightIds.push(String(highlights[i].id || ""))
                     for (let i = 0; i < plotted.length; ++i) {
                         const group = String(plotted[i].group || "")
-                        if (group && groupNames.indexOf(group) < 0) groupNames.push(group)
+                        if ((group || plotted.some(function(item) { return Boolean(item.group) })) && groupNames.indexOf(group) < 0)
+                            groupNames.push(group)
                         maxSize = Math.max(maxSize, Number(plotted[i].size) || 0)
                     }
                     groupNames.sort()
@@ -3464,14 +3465,15 @@ Rectangle {
                             ctx.font = "9px sans-serif"
                             ctx.textAlign = "left"
                             ctx.textBaseline = "middle"
-                            const nameWidth = ctx.measureText(point.label).width
+                            const pointName = root.blankName(point.label)  // OI-509
+                            const nameWidth = ctx.measureText(pointName).width
                             let nameLeft = point.x + point.radius + 2
                             // OI-345: a name without room on the right is written left of its point; without room on either side it is left out
                             if (nameLeft + nameWidth > width - 2)
                                 nameLeft = point.x - point.radius - 2 - nameWidth
                             if (nameLeft >= 0) {
-                                ctx.fillText(point.label, nameLeft, point.y)
-                                root.lastMapLabels.push({ text: String(point.label), left: nameLeft, right: nameLeft + nameWidth, canvas: width })
+                                ctx.fillText(pointName, nameLeft, point.y)
+                                root.lastMapLabels.push({ text: pointName, left: nameLeft, right: nameLeft + nameWidth, canvas: width })
                             }
                         }
                     }
@@ -3484,10 +3486,11 @@ Rectangle {
                             if (legendX > width - 60) break
                             ctx.fillStyle = root.pieColor(i)
                             ctx.beginPath(); ctx.arc(legendX + 4, 16, 4, 0, Math.PI * 2); ctx.fill()
-                            root.noteLegend(groupNames[i], root.pieColor(i))
+                            const groupName = root.blankName(groupNames[i])  // OI-509
+                            root.noteLegend(groupName, root.pieColor(i))
                             ctx.fillStyle = "#647382"
-                            ctx.fillText(groupNames[i], legendX + 11, 11, 58)
-                            legendX += Math.min(82, ctx.measureText(groupNames[i]).width + 21)
+                            ctx.fillText(groupName, legendX + 11, 11, 58)
+                            legendX += Math.min(82, ctx.measureText(groupName).width + 21)
                         }
                     }
                     ctx.fillStyle = "#647382"
@@ -3590,8 +3593,9 @@ Rectangle {
                             ctx.font = "9px sans-serif"
                             ctx.textAlign = "left"
                             ctx.textBaseline = "bottom"
-                            if (root.claimText(ctx, point.label, point.x + 5, point.y - 4, 9))
-                                ctx.fillText(point.label, point.x + 5, point.y - 4, 68)
+                            const pointName = root.blankName(point.label)  // OI-509
+                            if (root.claimText(ctx, pointName, point.x + 5, point.y - 4, 9))
+                                ctx.fillText(pointName, point.x + 5, point.y - 4, 68)
                         }
                     }
                 } else if (root.chartType === "treemap") {
