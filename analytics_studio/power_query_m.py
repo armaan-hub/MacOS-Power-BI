@@ -1195,6 +1195,7 @@ def _canonical_m_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
             )
             continue
         step = dict(source)
+        step.pop("cells", None)  # UX24.B4: M text cannot carry the editor's read-the-text-cells mark
         if step["op"] == "sort_rows":
             direction = {"asc": "asc", "desc": "desc"}[step["direction"]]
             step = {

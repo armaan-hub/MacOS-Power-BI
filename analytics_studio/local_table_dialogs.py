@@ -177,6 +177,7 @@ from analytics_studio.transformations import (
     canonical_column_type,
     column_types_after_steps,
     count_conversion_errors,
+    TYPED_CELL_OPS,
     source_column_types as source_types_of_candidate,
     CalculatedInputTypeNotice,
     validate_applied_step_metadata,
@@ -222,6 +223,11 @@ def _m_field_reference(name: str) -> str:
 
 
 _AUTO_CLOSE_PAIRS = {'"': '"', "(": ")", "[": "]", "{": "}"}
+
+
+def _keep_typed_cells(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """UX24.B4: an edited step that replaces one reading the import's text cells still reads them."""
+    return {**new, "cells": "typed"} if old.get("cells") == "typed" and new["op"] in TYPED_CELL_OPS else new
 
 
 def _formula_placeholder(columns: Sequence[str], column_types: dict[str, str] | None = None) -> str:
@@ -13938,6 +13944,10 @@ class TransformDataDialog(QDialog):
         at = self._insert_position()
         try:
             new_step = step if step is not None else self._create_step()
+            if new_step.get("op") in TYPED_CELL_OPS and any(
+                earlier.get("op") == "transform_column_types" and earlier.get("retag") for earlier in self._steps[:at]
+            ):
+                new_step = {**new_step, "cells": "typed"}  # UX24.B4: the step reads the import's text cells
             next_steps = validate_steps(
                 [*self._steps[:at], new_step, *self._steps[at:]]
             )
@@ -14217,7 +14227,7 @@ class TransformDataDialog(QDialog):
             return False
         next_steps = deepcopy(self._steps)
         try:
-            next_steps[index] = self._create_step()
+            next_steps[index] = _keep_typed_cells(self._steps[index], self._create_step())
             next_steps = validate_steps(next_steps)
             volatile_before = volatile_call_count()
             transformed = self._replay(next_steps)
@@ -15359,6 +15369,12 @@ class TransformDataDialog(QDialog):
                     parsed_table_positions[selected_table_index]:
                 ]
                 edited_steps = carry_keep_spaces(self._steps[index:], edited_steps)
+                # UX24.B4: M has no word for the mark: the edited step and each step after it keep their own
+                head = len(edited_steps) - (len(self._steps) - index - 1)
+                edited_steps = [
+                    _keep_typed_cells(old, new)
+                    for old, new in zip([self._steps[index]] * head + self._steps[index + 1:], edited_steps)
+                ]
             next_steps = [
                 *self._steps[:index], *edited_steps, *self._steps[index + 1:]
             ]
