@@ -2291,7 +2291,7 @@ class ReplaceValuesDialog(QDialog):
     def _load_initial_step(self, step: dict[str, Any]) -> None:
         v = step.get("value")
         r = step.get("replacement")
-        if self._column_type in {"whole_number", "decimal_number", "boolean"}:
+        if self._column_type in {"whole_number", "decimal_number", "boolean", "date", "datetime"}:
             # "" is the blank of an imported typed column, as _on_the_columns_cells wrote it
             v, r = (None if part == "" else part for part in (v, r))
         self.find_edit.setText("null" if v is None else str(v))
@@ -2377,7 +2377,7 @@ class ReplaceValuesDialog(QDialog):
         else:
             find_val = self._parse_field_value(find_raw, "Value To Find")
             replace_val = self._parse_field_value(replace_raw, "Replace With")
-            if self._column_type in {"whole_number", "decimal_number", "boolean"}:
+            if self._column_type in {"whole_number", "decimal_number", "boolean", "date", "datetime"}:
                 find_val, replace_val = self._on_the_columns_cells(find_val, replace_val)
             elif self._column_type == "any":
                 self._refuse_a_number_among_text(find_val)
@@ -2414,7 +2414,7 @@ class ReplaceValuesDialog(QDialog):
                     )
 
     def _on_the_columns_cells(self, find_val: Any, replace_val: Any) -> tuple[Any, Any]:
-        """OI-607: a typed column of an imported file holds the file's text, which a number or true/false never
+        """OI-607: a typed column of an imported file holds the file's text, which a number, date or true/false never
         matches. The step is then written with that text. Cells that already are values keep the typed step."""
         texts = {cell for cell in self._cells if isinstance(cell, str)}
         if not texts:
@@ -2428,10 +2428,22 @@ class ReplaceValuesDialog(QDialog):
             except TransformationError:
                 return text
 
-        values = {text: read(text) for text in texts}
-        found = sorted(text for text, value in values.items() if value == find_val)
+        def key(value: Any) -> Any:
+            """What two spellings of one value share: a float 2.1 and the cell 2.10 are one number."""
+            if self._column_type in {"date", "datetime"}:
+                parsed = _parse_row_date_or_datetime(value)
+                if parsed is None:
+                    return value
+                return parsed if isinstance(parsed, datetime) else datetime.combine(parsed, datetime.min.time())
+            if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
+                return Decimal(str(value))
+            return value
+
+        wanted, new = key(find_val), key(replace_val)
+        values = {text: key(read(text)) for text in texts}
+        found = sorted(text for text, value in values.items() if value == wanted)
         typed = any(
-            not isinstance(cell, str) and not is_cell_error(cell) and cell == find_val for cell in self._cells
+            not isinstance(cell, str) and not is_cell_error(cell) and key(cell) == wanted for cell in self._cells
         )
         if typed and not found:
             return find_val, replace_val
@@ -2443,7 +2455,7 @@ class ReplaceValuesDialog(QDialog):
                 "available yet; use Change Type on the column first, then replace."
             )
         old = found[0] if found else None if find_val is None else self.find_edit.text().strip()
-        same = sorted(text for text, value in values.items() if value == replace_val)  # the column's own spelling
+        same = sorted(text for text, value in values.items() if value == new)  # the column's own spelling
         if same:
             return old, same[0]
         return old, None if replace_val is None else self.replace_edit.text().strip()
