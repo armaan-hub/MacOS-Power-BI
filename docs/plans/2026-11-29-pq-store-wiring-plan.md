@@ -1908,3 +1908,6 @@ Task check: fast + sample.
 
 ## 13.351b UX22.B3 Append and Merge limits, three unsafe tests (2026-12-27, iteration 654b)
 OI-477, OI-461, OI-462 FIXED; OI-460 CLOSED by re-check; OI-516, OI-517 opened (rank 5). OPEN 53 -> 51. Task check: fast.
+
+## 13.349 UX22.A1 (Blank) and hidden picks (2026-12-27, iteration 652)
+Not merged: branch ux22-a1-family, review NOT PASS on one label line after the one fix round; OI-476 stays OPEN. New OI-480 (rank 2), OI-481 (rank 5).
