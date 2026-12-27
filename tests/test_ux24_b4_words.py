@@ -6,12 +6,13 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QPointF, Qt, QUrl
+from PySide6.QtCore import QPointF, QSettings, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView
 from PySide6.QtTest import QTest
 
 import test_ux6_analytics as ux6
+from analytics_studio.controller import StudioController
 from tests import test_ux20_b3_interactions as interactions
 from test_ux7_drill_through import _build_report, _controller
 
@@ -95,3 +96,42 @@ def test_titles_that_differ_only_in_the_middle_read_differently(tmp_path: Path) 
         assert title.mapToScene(QPointF(0, title.height())).y() <= mode.mapToScene(QPointF(0, 0)).y()
     _grab_both(window, "b4_467")
     interactions._close(controller, component, window)
+
+
+# ---- OI-475: a copy of a shape keeps its outline ------------------------------------------------------------------
+
+def _glyph(name: str):
+    view = QQuickView()
+    view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
+    view.setSource(QUrl.fromLocalFile(str(QML / "ShapeGlyph.qml")))
+    view.rootObject().setProperty("shapeName", name)
+    view.resize(120, 100)
+    view.show()
+    QTest.qWait(150)
+    image = view.grabWindow()
+    view.close()
+    return image
+
+
+def test_a_pasted_duplicated_and_reopened_oval_is_drawn_as_an_oval(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    controller.add_visual("shape", "Oval", 100, 100, 100, 100)
+    controller.selectVisual("Oval")
+    controller.copy_selected_visual()
+    controller.paste_visual()
+    controller.paste_visual()
+    controller.duplicate_page(controller._active_page_id)
+    saved = tmp_path / "shapes.npa"
+    assert controller._save_to(saved), controller.statusMessage
+    other = StudioController(ux6._app(), QSettings(str(tmp_path / "o.ini"), QSettings.Format.IniFormat))
+    assert other.open_project_path(saved), other.statusMessage
+    pages = other._project["report"]["pages"]
+    titles = [str(v["title"]) for page in pages for v in page["visuals"]]
+    assert len(titles) == 6 and "Oval (2)" in titles, titles
+    oval, rectangle = _glyph("Oval"), _glyph("Rectangle")
+    assert oval != rectangle
+    for title in titles:
+        assert _glyph(title) == oval, title
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    for scheme in ("dark", "light"):  # the glyph has its own colours: one picture for both
+        assert _glyph("Oval (2)").save(str(SHOTS / f"b4_475_oval_copy_{scheme}.png"))
