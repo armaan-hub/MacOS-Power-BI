@@ -67,6 +67,12 @@ def _step(column: str, operator: str, value: str) -> dict[str, Any]:
 # ------------------------------------------------------------------ success, save, close, reopen
 
 
+def typed_cells(rows):
+    """The stored cells: a blank cell of a number or date column is null (OI-608), a blank text cell stays."""
+    typed = {HEADERS_M.index("amount"), HEADERS_M.index("when")}
+    return [[None if n in typed and v == "" else v for n, v in enumerate(row)] for row in cells_of(rows)]
+
+
 @pytest.mark.parametrize("operator", NUMERIC_OPERATORS)
 @pytest.mark.parametrize("column,value", [("amount", "5"), ("amount", "4.999999999999999999"), ("code", " 4 "),
                                           ("amount", "-0")])
@@ -84,7 +90,7 @@ def test_numeric_filter_save_close_reopen(tmp_path: Path, operator: str, column:
             f"{count} row{'' if count == 1 else 's'} left."
         )
         assert record(controller)["derived"]["steps"] == [_step(column, operator, value)]
-        assert table_rows(controller) == cells_of(expected)
+        assert table_rows(controller) == typed_cells(expected)
         assert controller._active_store_candidate.row_count == record(controller)["row_count"] == count
         assert controller._measure_values["Rows"] == str(count)
         assert controller._store_table_model._total_rows == count == controller.rowCount
@@ -101,7 +107,7 @@ def test_numeric_filter_save_close_reopen(tmp_path: Path, operator: str, column:
         try:
             assert reopened._active_store_candidate.row_count == count
             assert record(reopened)["derived"]["steps"] == [_step(column, operator, value)]
-            assert table_rows(reopened) == cells_of(expected)
+            assert table_rows(reopened) == typed_cells(expected)
             assert reopened._measure_values["Rows"] == str(count)
             # A reopened derived table takes another numeric filter on top (the facts come from the reopened table).
             if column == "amount":
@@ -201,9 +207,9 @@ def test_two_numeric_filters_in_a_row_each_read_the_table_before_them(tmp_path: 
     try:
         assert numeric(controller, sid, "amount", "greater_than", "0") is True
         first = py_numeric(ROWS_M, "amount", "greater_than", "0")
-        assert table_rows(controller) == cells_of(first)
+        assert table_rows(controller) == typed_cells(first)
         assert numeric(controller, sid, "amount", "less_than", "10") is True
-        assert table_rows(controller) == cells_of(py_numeric(first, "amount", "less_than", "10"))
+        assert table_rows(controller) == typed_cells(py_numeric(first, "amount", "less_than", "10"))
         assert [s["operator"] for s in record(controller)["derived"]["steps"]] == ["greater_than", "less_than"]
     finally:
         controller._close_project_store()
@@ -242,7 +248,7 @@ def test_numeric_operators_are_allowed_on_a_text_column_and_the_content_decides(
         types_before = dict(controller._active_store_candidate.model_types)
         assert types_before["code"] == "text"
         assert numeric(controller, sid, "code", operator, "4") is True, controller.statusMessage
-        assert table_rows(controller) == cells_of(py_numeric(ROWS_M, "code", operator, "4"))
+        assert table_rows(controller) == typed_cells(py_numeric(ROWS_M, "code", operator, "4"))
         assert controller._active_store_candidate.model_types == types_before, "a filter keeps every model type"
     finally:
         controller._close_project_store()

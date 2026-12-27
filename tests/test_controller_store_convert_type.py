@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import threading
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +48,7 @@ from tests.store_convert_step_support import (
     snapshot,
     step,
     store_cells,
+    table_rows,
     tables,
     wait_for_job,
 )
@@ -87,6 +90,31 @@ def _engine_error(steps: list[dict[str, Any]]) -> str:
     return str(value)
 
 
+def _en_us(column: str, cell: str) -> str:
+    """The en-US text of the value of a typed cell (saved answers c0501, c0519, c0537, c0561); a blank stays blank."""
+    if cell == "":
+        return ""
+    if column == "amount":
+        return str(int(cell.strip()))
+    if column == "price":
+        return format(Decimal(cell).normalize(), "f")
+    if column == "day":
+        day = date.fromisoformat(cell)
+        return f"{day.month}/{day.day}/{day.year}"
+    return {"true": "true", "false": "false"}[cell.strip().lower()]
+
+
+def _value_cells(*converted: str) -> list[list[str]]:
+    """The cells of ROWS_C after a change to Text of the named columns, in plain Python."""
+    return [[_en_us(h, v) if h in converted else v for h, v in zip(HEADERS_C, row)] for row in cells_of(ROWS_C)]
+
+
+def _assert_blank_typed_cells_are_null(controller: StudioController) -> None:
+    """OI-608: the fourth row has a blank number and price; they are stored as null, not as empty text."""
+    row = table_rows(controller)[3]
+    assert row[HEADERS_C.index("amount")] is None and row[HEADERS_C.index("price")] is None
+
+
 # ------------------------------------------------------------------ the convert itself
 
 
@@ -97,8 +125,9 @@ def test_a_convert_to_text_keeps_every_cell_and_sets_the_model_type_in_every_pla
         assert convert(controller, sid, column) is True, controller.statusMessage
         assert controller.statusMessage == CHANGED_TEXT.format(column=column, rows=len(ROWS_C))
         assert record(controller)["derived"]["steps"] == [step(column)]
-        assert store_cells(controller) == cells_of(ROWS_C), "the cell text never changes"
-        assert store_cells(controller) == _engine_rows([step(column)]), "the engine gives the same rows"
+        assert store_cells(controller) == _value_cells(column), "the cell is the text of its value"
+        assert _engine_rows([step(column)]) == cells_of(ROWS_C), "the in-memory engine still keeps the file text"
+        _assert_blank_typed_cells_are_null(controller)
         expected = {**TYPED, column: "text"}
         for types in _types_everywhere(controller):
             assert types == expected
@@ -120,7 +149,7 @@ def test_the_step_is_recorded_with_the_canonical_text_type_and_nothing_else(tmp_
             {"op": "convert_type", "column": "amount", "type": "text"},
             {"op": "convert_type", "column": "day", "type": "text"},
         ]
-        assert [r for r in store_cells(controller)] == _engine_rows([step("amount"), step("day")])
+        assert [r for r in store_cells(controller)] == _value_cells("amount", "day")
     finally:
         controller._close_project_store()
 
@@ -130,7 +159,8 @@ def test_the_cells_of_a_number_column_keep_their_spaces_plus_signs_and_empties(t
     try:
         assert convert(controller, sid, "amount") is True
         amounts = [row[HEADERS_C.index("amount")] for row in store_cells(controller)]
-        assert amounts == [" 10 ", "+5", "7", "", "3", "12", " 5", "8", "-2", "30"]
+        assert amounts == ["10", "5", "7", "", "3", "12", "5", "8", "-2", "30"]
+        _assert_blank_typed_cells_are_null(controller)
     finally:
         controller._close_project_store()
 
@@ -228,7 +258,23 @@ def test_the_value_steps_are_refused_on_a_number_column_and_work_after_the_conve
         assert_unchanged(controller, before)
         assert convert(controller, sid, "amount") is True
         assert _run_value_step(controller, sid, wanted) is True, controller.statusMessage
-        assert store_cells(controller) == _engine_rows([step("amount"), wanted])
+        index = HEADERS_C.index("amount")
+        rows = _value_cells("amount")
+        if wanted["op"] in ("trim_text", "clean_text"):
+            want = [[v.strip() if n == index else v for n, v in enumerate(row)] for row in rows]
+        elif wanted["op"] == "replace_value":
+            want = [["70" if n == index and v == "7" else v for n, v in enumerate(row)] for row in rows]
+        else:
+            keep = {
+                "equals": lambda v: v == wanted["value"],
+                "not_equals": lambda v: v != wanted["value"],
+                "contains": lambda v: wanted["value"] in v,
+                "begins_with": lambda v: v.startswith(wanted["value"]),
+                "ends_with": lambda v: v.endswith(wanted["value"]),
+                "does_not_contain": lambda v: wanted["value"] not in v,
+            }[wanted["operator"]]
+            want = [row for row in rows if keep(row[index])]
+        assert store_cells(controller) == want
         assert record(controller)["derived"]["steps"] == [step("amount"), wanted]
         assert controller._active_store_candidate.model_types["amount"] == "text"
     finally:
@@ -264,12 +310,12 @@ def test_a_sort_and_a_numeric_filter_after_the_convert_give_the_engines_rows(tmp
     try:
         assert convert(controller, sid, "amount") is True
         assert run(controller, "sortStoreRows", sid, "amount", "asc") is True, controller.statusMessage
-        wanted = [step("amount"), {"op": "sort_rows", "column": "amount", "direction": "asc"}]
-        assert store_cells(controller) == _engine_rows(wanted)
+        index = HEADERS_C.index("amount")
+        ordered = sorted(_value_cells("amount"), key=lambda row: row[index])  # a text column sorts as text
+        assert store_cells(controller) == ordered
         assert controller._active_store_candidate.model_types["amount"] == "text"
         assert run(controller, "filterStoreRows", sid, "amount", "greater_than", "5") is True, controller.statusMessage
-        wanted.append({"op": "filter_rows", "column": "amount", "operator": "greater_than", "value": "5"})
-        assert store_cells(controller) == _engine_rows(wanted)
+        assert store_cells(controller) == [row for row in ordered if row[index] and Decimal(row[index]) > 5]
         assert controller._active_store_candidate.model_types["amount"] == "text"
         for types in _types_everywhere(controller):
             assert types["amount"] == "text"
@@ -483,7 +529,7 @@ def test_a_convert_survives_save_close_reopen_with_the_type_in_every_place(tmp_p
             assert record(reopened)["derived"]["steps"] == [step("amount"), step("day")]
             assert reopened._active_store_candidate.model_types == expected
             assert _types_everywhere(reopened) == [expected, expected, expected]
-            assert store_cells(reopened) == cells_of(ROWS_C)
+            assert store_cells(reopened) == _value_cells("amount", "day")
             assert reopened._measure_values["Rows"] == str(len(ROWS_C))
             # on the reopened table the new type still lifts trim and still refuses a date filter
             assert run(reopened, "trimStoreColumn", sid, "amount") is True, reopened.statusMessage

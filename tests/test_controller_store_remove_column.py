@@ -1077,9 +1077,9 @@ def test_the_new_step_is_planned_on_the_current_table(tmp_path: Path, monkeypatc
         seen: list[tuple[str, list[str], dict[str, Any]]] = []
         real = pq_plan.plan_step
 
-        def spy(table_name, headers, step):
+        def spy(table_name, headers, step, **kwargs):
             seen.append((table_name, list(headers), dict(step)))
-            return real(table_name, headers, step)
+            return real(table_name, headers, step, **kwargs)
 
         monkeypatch.setattr(pq_plan, "plan_step", spy)
         assert remove(controller, sid, "region") is True

@@ -770,9 +770,9 @@ def test_the_new_step_is_planned_on_the_current_table(tmp_path: Path, monkeypatc
         seen: list[tuple[str, list[str], dict[str, Any]]] = []
         real = pq_plan.plan_step
 
-        def spy(table_name: str, headers: Any, step: dict[str, Any]) -> Any:
+        def spy(table_name: str, headers: Any, step: dict[str, Any], **kwargs: Any) -> Any:
             seen.append((table_name, list(headers), dict(step)))
-            return real(table_name, headers, step)
+            return real(table_name, headers, step, **kwargs)
 
         monkeypatch.setattr(pq_plan, "plan_step", spy)
         assert COMMANDS[command]["run"](controller, sid) is True
@@ -973,11 +973,11 @@ def test_a_plan_refusal_in_the_job_changes_nothing(tmp_path: Path, monkeypatch: 
         real = pq_plan.plan_step
         calls = {"n": 0}
 
-        def refusing(table_name: str, headers: Any, step: dict[str, Any]) -> Any:
+        def refusing(table_name: str, headers: Any, step: dict[str, Any], **kwargs: Any) -> Any:
             calls["n"] += 1
             # The pre-check of the command (the first call) passes; the planner of the job (the second call) refuses.
             if calls["n"] == 1:
-                return real(table_name, headers, step)
+                return real(table_name, headers, step, **kwargs)
             return pq_plan.PlanRefusal("The planner says no.")
 
         monkeypatch.setattr(pq_plan, "plan_step", refusing)

@@ -39,11 +39,12 @@ def test_every_row_step_is_planned_with_the_store_limit_and_the_row_count(
     controller, sid = make_controller(tmp_path)
     try:
         seen = _spy(monkeypatch)
+        types = dict(controller._active_store_candidate.model_types)
         assert command(controller, sid, count) is True, controller.statusMessage
         row_calls = [c for c in seen if c["op"] in ("keep_top_rows", "remove_top_rows")]
         assert len(row_calls) == 2, f"expected the pre-check and the job to plan once each, saw {row_calls}"
         for call in row_calls:
-            assert call["kwargs"] == {"max_count": pq_plan.STORE_MAX_ROWS, "row_count": len(ROWS)}, call
+            assert call["kwargs"] == {"max_count": pq_plan.STORE_MAX_ROWS, "row_count": len(ROWS), "types": types}, call
     finally:
         controller._close_project_store()
 
@@ -52,8 +53,9 @@ def test_a_column_step_is_still_planned_with_no_row_keywords(tmp_path: Path, mon
     controller, sid = make_controller(tmp_path)
     try:
         seen = _spy(monkeypatch)
+        types = dict(controller._active_store_candidate.model_types)
         assert remove(controller, sid, HEADERS[-1]) is True, controller.statusMessage
-        assert seen and all(c["kwargs"] == {} for c in seen), seen
+        assert seen and all(c["kwargs"] == {"types": types} for c in seen), seen
     finally:
         controller._close_project_store()
 

@@ -79,8 +79,8 @@ def test_a_date_convert_of_a_time_part_form_writes_null_with_the_status_suffix(t
     controller, sid = _make(tmp_path, _rows([cell, "2026-01-06"]))
     try:
         assert convert(controller, sid, "day", "date") is True, controller.statusMessage
-        assert controller.statusMessage == STATUS_WITH_NULLS.format(lost=1, total=2, rows="2 rows")
-        assert table_rows(controller) == [["r0", None, "2026-01-05"], ["r1", "2026-01-06", "2026-01-05"]]
+        assert controller.statusMessage == "Changed the type of 'day' to Date; 2 rows left."
+        assert table_rows(controller) == [["r0", cell[:10], "2026-01-05"], ["r1", "2026-01-06", "2026-01-05"]]
         assert controller._active_store_candidate.model_types["day"] == "date"
         assert record(controller)["derived"]["steps"] == [_step("day", "date")]
     finally:
@@ -104,15 +104,15 @@ def test_a_mixed_column_with_one_time_part_cell_keeps_the_other_cells_and_writes
     controller, sid = _make(tmp_path, _rows(["2026-01-05", cell, "2026-01-07"]))
     try:
         assert convert(controller, sid, "day", "date") is True, controller.statusMessage
-        assert table_rows(controller) == [["r0", "2026-01-05", "2026-01-05"], ["r1", None, "2026-01-05"],
+        assert table_rows(controller) == [["r0", "2026-01-05", "2026-01-05"], ["r1", cell[:10], "2026-01-05"],
                                           ["r2", "2026-01-07", "2026-01-05"]]
-        assert controller.statusMessage == STATUS_WITH_NULLS.format(lost=1, total=3, rows="3 rows")
+        assert controller.statusMessage == "Changed the type of 'day' to Date; 3 rows left."
     finally:
         controller._close_project_store()
 
 
 def test_after_an_unconvertible_cell_a_clean_date_column_converts_without_the_suffix(tmp_path: Path) -> None:
-    rows = _rows(["2026-01-05 10:00:00", "2026-01-06"], ["2026-01-05", "2026-01-06"])
+    rows = _rows(["2026-1-5 10:00", "2026-01-06"], ["2026-01-05", "2026-01-06"])
     controller, sid = _make(tmp_path, rows)
     try:
         assert convert(controller, sid, "day", "date") is True, controller.statusMessage

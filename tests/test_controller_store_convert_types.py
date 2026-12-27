@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QMessageBox
 
 from analytics_studio.controller import StudioController
 from analytics_studio.store.pq_plan import convert_type_label
+from tests.store_convert_step_support import table_rows
 from tests.store_convert_types_support import (
     ALREADY_CONVERTED,
     CHANGED,
@@ -493,8 +494,15 @@ def test_a_text_operator_trim_clean_and_replace_on_a_converted_column_are_refuse
             ("contains", lambda: controller.filterStoreRows(sid, column, "contains", "1"),
              {"op": "filter_rows", "column": column, "operator": "contains", "value": "1"}),
         ]
+        if type_name == "boolean":
+            attempts.sort(key=lambda a: a[0] == "equals")  # the one answered step runs last
         for label, attempt, later in attempts:
             kind, value = engine_text(ROWS_K, [_step(column, type_name), later])
+            if label == "equals" and type_name == "boolean":
+                # OI-611: answered by value; "1" is neither true nor false, so no row is kept
+                assert run(controller, "filterStoreRows", sid, column, "equals", "1") is True, controller.statusMessage
+                assert table_rows(controller) == []
+                continue
             assert attempt() is False, f"{label} must be refused on a converted {type_name} column"
             if label == "trim":
                 assert controller.statusMessage == (

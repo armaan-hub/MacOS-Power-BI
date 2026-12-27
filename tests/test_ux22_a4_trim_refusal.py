@@ -2,6 +2,7 @@
 Trim says what to do, and Trim after a change to Text gives the plain-Python result."""
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -57,7 +58,13 @@ def test_trim_after_a_change_to_text(tmp_path: Path, column: str) -> None:
         assert controller.trimStoreColumn(sid, column), controller.statusMessage
         wait_for_job(controller)
         index = HEADERS.index(column)
-        want = [[str(v).strip() if n == index else v for n, v in enumerate(row)] for row in ROWS]
+        def cell(v):
+            if column != "day":
+                return str(v).strip()
+            day = date.fromisoformat(v)  # Text of a date is the en-US text (saved answer c0537)
+            return f"{day.month}/{day.day}/{day.year}"
+
+        want = [[cell(v) if n == index else v for n, v in enumerate(row)] for row in ROWS]
         assert table_rows(controller) == want
     finally:
         controller._close_project_store()

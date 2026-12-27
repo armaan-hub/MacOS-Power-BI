@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from tests.store_convert_step_support import table_rows
 from tests.store_convert_types_support import (
     FIXTURES,
     assert_unchanged,
@@ -178,6 +179,14 @@ def test_same_generic_refusal_after_clean_convert_for_non_text_types(
         before_tracked = dict(controller._store_converted_columns(record(controller)))
         before_types = types_everywhere(controller)
 
+        if (operator, type_name) == ("equals", "boolean"):
+            # OI-611: a true/false column compares the value, so the one "true" row stays
+            assert _filter(controller, source_id, operator, value) is True, controller.statusMessage
+            assert [[str(v).lower(), w] for v, w in table_rows(controller)] == [["true", "a"]]
+            assert _derived_steps(controller) == [
+                *before_steps, {"op": "filter_rows", "column": "v", "operator": "equals", "value": "true"}]
+            assert types_everywhere(controller) == before_types
+            return
         assert _filter(controller, source_id, operator, value) is False
         _assert_refusal_leaves_no_trace(
             controller, EXPECTED_REFUSAL[operator], before_snapshot, before_tables, before_steps,

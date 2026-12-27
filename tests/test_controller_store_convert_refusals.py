@@ -7,6 +7,7 @@ engine's own answer is measured in every test, never assumed.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -168,15 +169,10 @@ def test_an_aware_datetime_is_refused_by_the_plans_unusual_form_text_and_the_eng
         kind, out = engine_text(rows, [_step("aware", type_name)], HEADERS_G)
         assert kind == "ok", "the engine succeeds on this column, so a named refusal is allowed"
         if type_name == "date":
-            # Plan 13.11 (option B): the engine fails every time-part cell of a DATE convert; they become NULL.
+            # the engine fails every time-part cell; the store cannot read an aware cell as a date/time: refused in words
             assert all(row[3].startswith("Error: Cannot convert value") for row in out[:4])
             assert out[4][3] == "2026-01-06"
-            assert convert(controller, sid, "aware", type_name) is True, controller.statusMessage
-            assert controller.statusMessage == (
-                "Changed the type of 'aware' to Date; 4 of 5 values could not be converted and are now empty (forms that depend on a regional setting, such as 25/01/2026, are not converted yet); "
-                "5 rows left."
-            )
-            assert _store_column_with_nulls(controller, "aware") == [None, None, None, None, "2026-01-06"]
+            _refused_in_the_job(controller, sid, "aware", type_name, FAILED + UNUSUAL)
             return
         assert not any(row[3].startswith("Error: ") for row in out)
         _refused_in_the_job(controller, sid, "aware", type_name, FAILED + UNUSUAL)
@@ -360,7 +356,14 @@ def test_remove_duplicates_without_the_decimal_column_in_the_key_is_allowed_and_
         later = {"op": "remove_duplicates", "columns": ["k_bool", "tag"]}
         assert controller.removeStoreDuplicates(sid, ["k_bool", "tag"]) is True, controller.statusMessage
         wait_for_job(controller)
-        assert store_cells(controller) == engine_text_rows(ROWS_D, [_step("k_dec", "decimal_number"), later], HEADERS_D)
+        # OI-608: the true/false key is the value ("TRUE" and " True " are one); plain Python, first row per key kept
+        converted = engine_text_rows(ROWS_D, [_step("k_dec", "decimal_number")], HEADERS_D)
+        key_bool, key_tag = HEADERS_D.index("k_bool"), HEADERS_D.index("tag")
+        first: dict[tuple[str, str], list[str]] = {}
+        for row in converted:
+            first.setdefault((row[key_bool].strip().lower(), row[key_tag]), row)
+        assert len(first) < len(converted)
+        assert store_cells(controller) == list(first.values())
     finally:
         controller._close_project_store()
 
@@ -385,11 +388,11 @@ def test_a_renamed_or_duplicated_decimal_column_keeps_the_dedupe_refusal(tmp_pat
         controller._close_project_store()
 
 
-def test_a_decimal_column_that_was_never_converted_keeps_the_text_dedupe(tmp_path: Path) -> None:
+def test_a_decimal_column_that_was_never_converted_dedupes_by_value(tmp_path: Path) -> None:
     controller, sid = _make_d(tmp_path)
     try:
         assert run(controller, "removeStoreDuplicates", sid, ["k_dec"]) is True, controller.statusMessage
-        assert len(store_cells(controller)) == len({r[3] for r in ROWS_D})
+        assert len(store_cells(controller)) == len({Decimal(r[3].strip()) for r in ROWS_D}) == 2
     finally:
         controller._close_project_store()
 
