@@ -261,3 +261,17 @@ def test_a_range_under_a_page_filter_uses_the_filtered_values(wide, size):
     assert (bounds["boundLow"], bounds["boundHigh"]) == (min(r0), max(r0))
     assert c.set_slicer_range("b", "0", "299"), c.statusMessage
     assert _bars(app, c, "t")["R0"] == sum(1 for n in r0 if 0 <= n <= 299), c.statusMessage  # 200
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_a_saved_range_under_a_page_filter_opens_with_the_same_rows(wide, tmp_path, size):
+    app, c = wide[0], wide[size]
+    _range_page(c)
+    assert c.addPageFilter(c._active_model_table_id(), "Region", "R0"), c.statusMessage
+    sweep.settle(app, c, lambda x: x.visualSeries("b"))
+    assert c.set_slicer_range("b", "0", "299"), c.statusMessage
+    out = tmp_path / "filtered.npa"
+    assert c._save_to(out), c.statusMessage
+    assert c.open_project_path(out), c.statusMessage
+    expected = sum(1 for r in WIDE if r[0] == "R0" and 0 <= int(r[1]) <= 299)  # 200
+    assert _bars(app, c, "t")["R0"] == expected, c.statusMessage

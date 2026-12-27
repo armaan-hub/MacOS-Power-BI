@@ -30987,6 +30987,34 @@ class StudioController(QObject):
                 visual.get("fields", {}).get("Fields", []), str(visual.get("table_id") or self._active_model_table_id()))
             if binding is not None and binding[0] not in self._small_table_ids():
                 binding = self._store_category_binding(visual)
+                spec = self._store_visual_spec(title, include_highlights=False, value_well="Fields")[0] if binding else None
+                if spec and spec["context"]:  # OI-487: on open too, only the values the filters keep
+                    route = self._dax_route()
+                    key = (self._store_key_base(), spec["column"], "", spec["context"])
+                    cache = self.__dict__.setdefault("_store_list_cache", {})
+                    values = cache.get(key)
+                    if values is None:
+                        try:
+                            values = route.route_distinct_values(
+                                self._project, spec["table_name"], spec["column"], project_store=self._project_store,
+                                filter_context=spec["context"], budget_s=route.GUI_LIST_BUDGET_S,
+                                deadline=route.refresh_deadline(route.GUI_LIST_BUDGET_S), candidates=self._loaded_candidates,
+                            )
+                        except Exception as exc:
+                            self._notice_silent_message(f"The values could not be listed ({type(exc).__name__}).")
+                            return None
+                        if isinstance(values, route.RouteRefusal):
+                            if values.code != route.CODE_TOO_MANY:
+                                self._notice_silent_message(values.message)
+                                return None
+                            values = values.message
+                        if len(cache) >= 32:
+                            cache.clear()
+                        cache[key] = values = values if isinstance(values, str) else tuple(values)
+                    if isinstance(values, str):
+                        self._notice_silent_message(values)
+                        return None
+                    return list(values)
             if binding is not None:
                 return self._store_distinct_values(*binding)
         return shown
