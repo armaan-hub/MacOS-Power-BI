@@ -79,8 +79,6 @@ def canon(value, type_name):
         return ERR
     if type_name == "text":
         return value if isinstance(value, str) else text_of(value)
-    if value == "":
-        return None
     if type_name == "any":
         text = text_of(value)
         try:
@@ -575,9 +573,11 @@ OPEN: dict[tuple[str, str, str], str] = {
        for kind in ("whole_number", "decimal_number", "boolean", "nulls")},
     ("retag", "change_type", "datetime"): "OI-609: date/time to date on imported text cells gives an error in every cell",
     ("retag", "change_type", "boolean"): "OI-604: imported true/false text cells to a number give an error in every cell",
-    **{case: 'OI-608: a blank of an imported typed column stays "" (Fill Down, Unpivot, Change Type to Text)'
+    **{case: 'OI-608: a blank of an imported typed column stays "" (Fill Down, Unpivot, Change Type to Text, '
+             'Remove Duplicates, Remove Blank Rows)'
        for case in (("retag", "fill", "nulls"), ("retag", "unpivot", "nulls"), ("retag", "change_type", "nulls"),
-                    ("large", "change_type", "nulls"))},
+                    ("large", "change_type", "nulls"), ("large", "remove_duplicates", "nulls"),
+                    ("large", "remove_blank_rows", "nulls"))},
 }
 
 
