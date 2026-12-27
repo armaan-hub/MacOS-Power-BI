@@ -582,6 +582,11 @@ def power_bi_text(value: Any) -> str:
     return cell_to_text(value)
 
 
+def _column_text(value: Any, power_bi: bool) -> str:
+    """The text a text filter or Merge Columns sees: a true/false of a ``power_bi`` table is true / false (c0561)."""
+    return power_bi_text(value) if power_bi and isinstance(value, bool) else cell_to_text(value)
+
+
 def _values_before_change_type(rows: list[dict[str, Any]], column: str, type_name: str) -> None:
     """``power_bi`` cells only: Change Type takes a true/false as 1 / 0 (c0603) and writes the en-US text of a value."""
     target = canonical_column_type(type_name)
@@ -1967,6 +1972,7 @@ def _apply_transformations(
                 if result.options.get("power_bi_merge")
                 and next((s["op"] for s in reversed(validated_steps[:step_index])
                           if s["op"] in {"demote_headers", "promote_headers"}), None) == "demote_headers" else None,
+                power_bi=mode == "power_bi",
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
@@ -2078,7 +2084,7 @@ def _apply_transformations(
             continue
         if op == "filter_rows_advanced":
             result.rows = _filter_rows_advanced(
-                result.rows, result.headers, step["clauses"]
+                result.rows, result.headers, step["clauses"], power_bi=mode == "power_bi"
             )
             result.rows = [loaded_of.get(id(row), row) for row in result.rows]
             _check_candidate_limits(result.headers, result.rows)
@@ -2128,7 +2134,8 @@ def _apply_transformations(
             for row in result.rows:
                 del row[column]
         elif op == "filter_rows":
-            result.rows = _filter_rows(result.rows, column, step["operator"], step["value"])
+            result.rows = _filter_rows(
+                result.rows, column, step["operator"], step["value"], power_bi=mode == "power_bi")
             result.rows = [loaded_of.get(id(row), row) for row in result.rows]
         elif op == "sort_rows":
             result.rows = _sort_rows(
@@ -2868,6 +2875,8 @@ def _merge_columns(
     separator: str,
     new_name: str,
     untyped: set[str] | None = None,
+    *,
+    power_bi: bool = False,
 ) -> ImportCandidate:
     """Combine selected text columns, preserving their displayed order."""
     positions = [_column_index(candidate.headers, column) for column in columns]
@@ -2904,7 +2913,7 @@ def _merge_columns(
                 if isinstance(v, _NonTextCell) or (c in untyped and isinstance(v, (bool, int, float, Decimal, date)))
             ), None)
         text_values = [
-            "" if value is None or value == "" else cell_to_text(value)
+            "" if value is None or value == "" else _column_text(value, power_bi)
             for value in values
             if not is_cell_error(value)
         ]
@@ -4686,7 +4695,9 @@ def _to_comparable_datetime(val: date | datetime) -> datetime:
     return datetime.combine(val, datetime.min.time())
 
 
-def _filter_rows(rows: list[dict[str, str]], column: str, operator: str, expected: str) -> list[dict[str, str]]:
+def _filter_rows(
+    rows: list[dict[str, str]], column: str, operator: str, expected: str, *, power_bi: bool = False
+) -> list[dict[str, str]]:
     if operator in {"is_earliest", "is_latest"}:
         parsed_items: list[tuple[datetime, dict[str, str]]] = []
         for row in rows:
@@ -4716,7 +4727,7 @@ def _filter_rows(rows: list[dict[str, str]], column: str, operator: str, expecte
         row
         for row_index, row in enumerate(rows, 1)
         if _filter_value_matches(
-            row[column], column, operator, prepared_expected, row_index
+            row[column], column, operator, prepared_expected, row_index, power_bi
         )
     ]
 
@@ -4725,6 +4736,8 @@ def _filter_rows_advanced(
     rows: list[dict[str, str]],
     headers: list[str],
     clauses: list[dict[str, str]],
+    *,
+    power_bi: bool = False,
 ) -> list[dict[str, str]]:
     prepared_clauses: list[tuple[str, str, Any, str]] = []
     for clause in clauses:
@@ -4747,7 +4760,7 @@ def _filter_rows_advanced(
         current_and_group: list[bool] = []
         for clause_index, (column, operator, expected, join) in enumerate(prepared_clauses):
             matched = _filter_value_matches(
-                row[column], column, operator, expected, row_index
+                row[column], column, operator, expected, row_index, power_bi
             )
             if clause_index == 0 or join == "and":
                 current_and_group.append(matched)
@@ -4766,6 +4779,7 @@ def _filter_value_matches(
     operator: str,
     expected: Any,
     row_index: int,
+    power_bi: bool = False,
 ) -> bool:
     if is_cell_error(value):
         if operator in _DATE_FILTER_OPERATORS:
@@ -4815,17 +4829,17 @@ def _filter_value_matches(
     elif operator == "is_not_blank":
         return value is not None and value != ""
     elif operator == "contains":
-        return str(expected) in cell_to_text(value)
+        return str(expected) in _column_text(value, power_bi)
     elif operator == "does_not_contain":
-        return str(expected) not in cell_to_text(value)
+        return str(expected) not in _column_text(value, power_bi)
     elif operator == "begins_with":
-        return cell_to_text(value).startswith(str(expected))
+        return _column_text(value, power_bi).startswith(str(expected))
     elif operator == "does_not_begin_with":
-        return not cell_to_text(value).startswith(str(expected))
+        return not _column_text(value, power_bi).startswith(str(expected))
     elif operator == "ends_with":
-        return cell_to_text(value).endswith(str(expected))
+        return _column_text(value, power_bi).endswith(str(expected))
     elif operator == "does_not_end_with":
-        return not cell_to_text(value).endswith(str(expected))
+        return not _column_text(value, power_bi).endswith(str(expected))
     raise TransformationError(f"Unsupported filter operator {operator!r}.")
 
 
