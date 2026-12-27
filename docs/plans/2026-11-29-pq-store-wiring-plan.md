@@ -1901,3 +1901,7 @@ No app code change.
 
 ## 13.349b UX22.B1 DAX loop and the waiting rows (2026-12-27, iteration 652b)
 OI-031 loop part closed by re-check (pin test 7bc44cf0, no app code); OI-031 stays OPEN for the FORMAT sixth decimal. OI-374, OI-512, OI-513 wait for Power BI (briefs/UX22_pbi_questions.md); OI-514 opened. Task check: fast + sample.
+
+## 13.350b UX22.B2 SUMX / AVERAGEX speed (2026-12-27, iteration 653b)
+OI-503 FIXED (app, 75c8cfd5): types walked once per loop; 100,000 rows SUMX and AVERAGEX 4.44 -> 1.89 CPU s. New OI-515 (rank 5).
+Task check: fast + sample.
