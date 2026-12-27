@@ -11528,6 +11528,7 @@ class StudioController(QObject):
                 output_headers=source_candidate.headers,
                 initial_types=table_record["column_types"],
                 source_candidate=parsed,
+                unpivot_sources=getattr(source_candidate, "unpivot_sources", None),
             )
             source_table = self._model_table_for_source(next_project, source_id)
             if source_table is not None:
@@ -11680,6 +11681,7 @@ class StudioController(QObject):
                 output_headers=source_candidate.headers,
                 initial_types=table_record["column_types"],
                 source_candidate=parsed,
+                unpivot_sources=getattr(source_candidate, "unpivot_sources", None),
             )
             source_table = self._model_table_for_source(next_project, source_id)
             if source_table is not None:
@@ -11875,6 +11877,7 @@ class StudioController(QObject):
                 output_headers=source_candidate.headers,
                 initial_types=table_record["column_types"],
                 source_candidate=parsed,
+                unpivot_sources=getattr(source_candidate, "unpivot_sources", None),
             )
             source_table = self._model_table_for_source(next_project, source_id)
             if source_table is not None:
@@ -14087,6 +14090,7 @@ class StudioController(QObject):
                     output_headers=query_candidate.headers,
                     initial_types=initial_types,
                     source_candidate=raw,
+                    unpivot_sources=getattr(query_candidate, "unpivot_sources", None),
                 )
                 loaded_type_maps[source_id] = dict(type_map)
                 model_candidate, type_map = self._load_into_model(candidate, source_id, query_candidate, type_map)
@@ -15051,6 +15055,7 @@ class StudioController(QObject):
                 output_headers=source_candidate.headers,
                 initial_types=table_record["column_types"],
                 source_candidate=parsed,
+                unpivot_sources=getattr(source_candidate, "unpivot_sources", None),
             )
             source_table = self._model_table_for_source(next_project, source_id)
             if source_table is not None:
@@ -18385,6 +18390,7 @@ class StudioController(QObject):
                 type_map = column_types_after_steps(
                     raw.headers, steps, output_headers=transformed.headers,
                     initial_types=input_types, source_candidate=raw,
+                    unpivot_sources=getattr(transformed, "unpivot_sources", None),
                 )
                 return transformed, type_map
 
@@ -18703,6 +18709,7 @@ class StudioController(QObject):
                     validated_steps,
                     output_headers=transformed.headers,
                     source_candidate=candidate,
+                    unpivot_sources=getattr(transformed, "unpivot_sources", None),
                 ),
             }
             if definition.get("operation") in {"calendar", "calendar_auto"}:
@@ -19025,6 +19032,7 @@ class StudioController(QObject):
                         output_headers=transformed.headers,
                         initial_types=source_column_types,
                         source_candidate=query_candidate,
+                        unpivot_sources=getattr(transformed, "unpivot_sources", None),
                     )
                     session_type_maps[query_id] = dict(type_map)
                     if frozen_query:
@@ -19820,6 +19828,7 @@ class StudioController(QObject):
             initial_types=initial_types,
             output_headers=query_candidate.headers,
             source_candidate=raw_candidate,
+            unpivot_sources=getattr(query_candidate, "unpivot_sources", None),
         )
         model_candidate, base_types = self._load_into_model(
             next_project, source_id, query_candidate, base_types, record=False,
@@ -20014,6 +20023,7 @@ class StudioController(QObject):
             output_headers=query_candidate.headers,
             initial_types=input_types,
             source_candidate=raw,
+            unpivot_sources=getattr(query_candidate, "unpivot_sources", None),
         )
         model_candidate, type_map = self._load_into_model(project, source_id, query_candidate, type_map)
         transformed, calculated_types = self._apply_calculated_columns(
@@ -22508,6 +22518,7 @@ class StudioController(QObject):
                     output_headers=query_candidate.headers,
                     initial_types=input_types,
                     source_candidate=raw,
+                    unpivot_sources=getattr(query_candidate, "unpivot_sources", None),
                 )
                 memo[other_id] = (query_candidate, type_map)
                 return memo[other_id]
@@ -22650,6 +22661,7 @@ class StudioController(QObject):
             types = column_types_after_steps(
                 raw.headers, candidate_steps, output_headers=checked.headers,
                 initial_types=raw_types, source_candidate=raw,
+                unpivot_sources=getattr(checked, "unpivot_sources", None),
             )
             return (
                 checked.headers == parsed.headers
@@ -23114,7 +23126,7 @@ class StudioController(QObject):
                     item_steps = validate_steps(state.get("steps", []))
                 item_types = dict(state.get("source_column_types", {})) or source_types_of_candidate(raw_item)
                 item_out = apply_transformations(raw_item, item_steps, parameters=parameters, initial_types=item_types)
-                item_map = column_types_after_steps(raw_item.headers, item_steps, output_headers=item_out.headers, initial_types=item_types, source_candidate=raw_item)
+                item_map = column_types_after_steps(raw_item.headers, item_steps, output_headers=item_out.headers, initial_types=item_types, source_candidate=raw_item, unpivot_sources=getattr(item_out, "unpivot_sources", None))
                 refreshed_outputs[parent_id] = self._apply_calculated_columns(parent_id, item_out, project=self._project, column_types=item_map)[0]
                 refreshed_models[parent_id] = self._model_candidate_of_query(parent_id, item_out, project=self._project, column_types=item_map)
                 refreshed_query_candidates[parent_id] = item_out
@@ -23155,6 +23167,7 @@ class StudioController(QObject):
                         output_headers=preview.headers,
                         initial_types=initial_types,
                         source_candidate=raw_cached,
+                        unpivot_sources=getattr(preview, "unpivot_sources", None),
                     )
                     cached_output, _calculated_types = self._apply_calculated_columns(
                         source_id,
@@ -23249,6 +23262,7 @@ class StudioController(QObject):
                 output_headers=transformed.headers,
                 initial_types=source_types,
                 source_candidate=raw,
+                unpivot_sources=getattr(transformed, "unpivot_sources", None),
             )
             refreshed_session_queries[source_id] = (
                 raw, transformed, source_types, type_map
@@ -24073,6 +24087,7 @@ class StudioController(QObject):
                     output_headers=query_candidate.headers,
                     initial_types=input_types,
                     source_candidate=raw,
+                    unpivot_sources=getattr(query_candidate, "unpivot_sources", None),
                 )
                 model_candidate, type_map = self._load_into_model(project, source_id, query_candidate, type_map)
                 transformed, calculated_types = self._apply_calculated_columns(
@@ -24194,6 +24209,7 @@ class StudioController(QObject):
                     output_headers=query_candidate.headers,
                     initial_types=input_types,
                     source_candidate=raw,
+                    unpivot_sources=getattr(query_candidate, "unpivot_sources", None),
                 )
                 model_candidate, type_map = self._load_into_model(project, source_id, query_candidate, type_map)
                 transformed, calculated_types = self._apply_calculated_columns(
@@ -24405,6 +24421,7 @@ class StudioController(QObject):
                 output_headers=confirmed.headers,
                 initial_types=source_column_types,
                 source_candidate=raw_candidate,
+                unpivot_sources=getattr(confirmed, "unpivot_sources", None),
             )
             model_candidate, type_map = self._load_into_model(next_project, source_id, confirmed, type_map)
             calculated_candidate, calculated_types = self._apply_calculated_columns(
@@ -25419,6 +25436,7 @@ class StudioController(QObject):
                     output_headers=transformed.headers,
                     initial_types=initial_types,
                     source_candidate=raw_candidate,
+                    unpivot_sources=getattr(transformed, "unpivot_sources", None),
                 )
                 if source_id in source_settings_affected_ids and source_id not in self._import_step_edit_ids:
                     # UX3.1: a query whose own import step the user deleted, moved or edited is stored as raw rows plus its
@@ -25512,6 +25530,7 @@ class StudioController(QObject):
                         output_headers=baseline_transformed.headers,
                         initial_types=initial_types,
                         source_candidate=raw_candidate,
+                        unpivot_sources=getattr(baseline_transformed, "unpivot_sources", None),
                     )
                     baseline_output, _baseline_calculated_types = self._apply_calculated_columns(
                         source_id,
@@ -25778,6 +25797,20 @@ class StudioController(QObject):
                     and source_id in session_type_maps
                 ):
                     accepted_type_map = session_type_maps[source_id]
+                if isinstance(accepted_type_map, dict) and getattr(transformed, "unpivot_sources", None):
+                    # UX23.B1 OI-518: the editor types the value column without the data, so it can only say any.
+                    replayed = column_types_after_steps(
+                        raw_candidate.headers,
+                        steps,
+                        output_headers=transformed.headers,
+                        initial_types=result.get("source_column_types"),
+                        source_candidate=raw_candidate,
+                        unpivot_sources=transformed.unpivot_sources,
+                    )
+                    accepted_type_map = {
+                        column: replayed.get(column, kind) if kind == "any" else kind
+                        for column, kind in accepted_type_map.items()
+                    }
                 type_map = (
                     dict(accepted_type_map)
                     if isinstance(accepted_type_map, dict)
@@ -25786,6 +25819,7 @@ class StudioController(QObject):
                         steps,
                         output_headers=transformed.headers,
                         source_candidate=raw_candidate,
+                        unpivot_sources=getattr(transformed, "unpivot_sources", None),
                     )
                 )
                 model_candidate, type_map = self._load_into_model(next_project, source_id, transformed, type_map)
@@ -26476,6 +26510,7 @@ class StudioController(QObject):
                     output_headers=query_candidate.headers,
                     initial_types=input_types,
                     source_candidate=raw,
+                    unpivot_sources=getattr(query_candidate, "unpivot_sources", None),
                 )
                 query_type_maps[source_id] = base_types
                 query_candidates[source_id] = query_candidate

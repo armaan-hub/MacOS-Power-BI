@@ -1,0 +1,132 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 95,
+  "project_id": "24d69589-9daa-47d4-bbc0-9b2e05e2b427",
+  "name": "ux23_b1_fix37_whole_number",
+  "created_at": "2026-12-27T08:09:36Z",
+  "modified_at": "2026-12-27T08:09:37Z",
+  "active_view": "Report",
+  "active_source_id": "b97f8bea-88f7-4941-88c6-59cf626bfb53",
+  "data_sources": [
+    {
+      "id": "b97f8bea-88f7-4941-88c6-59cf626bfb53",
+      "name": "n.csv",
+      "kind": "csv",
+      "path": "/private/var/folders/s2/9xdl2vd14nj2jlfypqbkz4th0000gn/T/tmp4pvr0v_m/n.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": [
+        {
+          "op": "transpose_table"
+        },
+        {
+          "op": "transform_column_types",
+          "columns": [
+            [
+              "Column1",
+              "whole_number"
+            ],
+            [
+              "Column2",
+              "whole_number"
+            ],
+            [
+              "Column3",
+              "whole_number"
+            ]
+          ]
+        },
+        {
+          "op": "unpivot_other_columns",
+          "columns": [
+            "Column1"
+          ],
+          "attribute_name": "k",
+          "value_name": "v"
+        }
+      ],
+      "query_name": "n"
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "bfe84d3d-746b-4f31-87b7-7dc797ebe862",
+        "name": "Overview",
+        "visuals": [
+          {
+            "id": "1e609ec2-13d6-4652-9cb8-aac14c93287e",
+            "type": "card",
+            "title": "f1",
+            "x": 10,
+            "y": 10,
+            "width": 200,
+            "height": 100,
+            "show_data_labels": false,
+            "show_legend": false,
+            "fields": {
+              "Fields": [
+                "v"
+              ]
+            },
+            "table_id": "b97f8bea-88f7-4941-88c6-59cf626bfb53",
+            "field_aggregations": {
+              "v": "sum"
+            }
+          }
+        ],
+        "filters": [],
+        "visual_filters": [
+          {
+            "table_id": "b97f8bea-88f7-4941-88c6-59cf626bfb53",
+            "column": "v",
+            "clauses": [
+              {
+                "operator": "greater_than",
+                "value": "25"
+              }
+            ],
+            "logic": "and",
+            "visual_name": "f1"
+          }
+        ],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "bfe84d3d-746b-4f31-87b7-7dc797ebe862",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "b97f8bea-88f7-4941-88c6-59cf626bfb53",
+        "name": "n",
+        "source_id": "b97f8bea-88f7-4941-88c6-59cf626bfb53",
+        "column_types": {
+          "Column1": "whole_number",
+          "k": "text",
+          "v": "whole_number"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}

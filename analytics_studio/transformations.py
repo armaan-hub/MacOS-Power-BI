@@ -2098,6 +2098,8 @@ def _apply_transformations(
             _convert_column(result.rows, column, target_type)
     if input_type_notice is not None:
         result.notices.append(input_type_notice)
+    # UX23.B1 OI-518: the model's type callers pass these to column_types_after_steps, which cannot read the data itself.
+    result.unpivot_sources = unpivot_sources
     return result
 
 

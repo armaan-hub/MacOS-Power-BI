@@ -191,8 +191,8 @@ def test_promoted_headers_then_unpivot_keeps_the_text(tmp_path: Path, studio) ->
 
 @pytest.mark.parametrize("reshape", ["transpose_table", "promote_headers"])
 def test_unpivot_other_of_number_columns_after_a_reshape_stays_a_number(reshape, tmp_path: Path) -> None:
-    """Every unpivoted column is typed Whole Number after the headers changed: the replay, which has the data, converts
-    the value column. A caller that cannot know the column count after Transpose gets any, never a number."""
+    """Every unpivoted column is typed Whole Number after the headers changed: the value column is one too, for the
+    replay and for a caller that gives the type function the names the replay read."""
     path = tmp_path / "a.csv"
     path.write_text("x,y,z\n1,2,3\n4,5,6\n", encoding="utf-8")
     candidate = parse_file(path)
@@ -203,12 +203,13 @@ def test_unpivot_other_of_number_columns_after_a_reshape_stays_a_number(reshape,
         {"op": "unpivot_other_columns", "columns": [names[0]], "attribute_name": "a", "value_name": "c"},
     ]
 
-    values = [row["c"] for row in apply_transformations(candidate, steps).rows]
+    replayed = apply_transformations(candidate, steps)
+    values = [row["c"] for row in replayed.rows]
 
     assert values == ([4, 5, 6] if reshape == "transpose_table" else [5, 6])
     assert all(type(value) is int for value in values)
-    expected_type = "any" if reshape == "transpose_table" else "whole_number"
-    assert column_types_after_steps(candidate.headers, steps)["c"] == expected_type
+    types = column_types_after_steps(candidate.headers, steps, unpivot_sources=replayed.unpivot_sources)
+    assert types["c"] == "whole_number"
 
 
 def test_transposed_then_unpivot_selected_keeps_the_text(tmp_path: Path, studio) -> None:
@@ -259,3 +260,29 @@ def test_split_by_each_delimiter_then_unpivot_other_keeps_the_text(tmp_path: Pat
 
     assert shown["c"] == ["apple", "5", "pear", "9"]
     assert _model(controller, source_id)["c"] == ["apple", "5", "pear", "9"]
+
+
+@pytest.mark.parametrize("kind, shown", [("whole_number", "61"), ("decimal_number", "62")])
+def test_fix37_project_filtered_on_the_value_column_keeps_its_type(kind, shown, tmp_path: Path, studio) -> None:
+    """Saved by fix37: Transpose of x,y over three rows, all typed, Unpivot Other keeping Column1, card v, v > 25.
+    The values over 25 are 30 and 31 (decimal: 30.5 and 31.5), so the card shows 61 (62)."""
+    path = tmp_path / "p.npa"
+    path.write_bytes((Path(__file__).parent / "fixtures" / f"ux23_b1_fix37_{kind}.npa").read_bytes())
+    controller = studio()
+    assert controller.open_project_path(path), controller.statusMessage
+    source_id = controller.activeTableId
+
+    def check() -> None:
+        assert controller._model_table_for_source(controller._project, source_id)["column_types"]["v"] == kind
+        assert controller.visualCardData("f1")["value"] == shown
+
+    check()
+
+    def accept(dialog):
+        dialog._accept_candidate()
+        return QDialog.DialogCode.Accepted
+
+    with patch.object(TransformDataDialog, "exec", new=accept):
+        assert controller.transform_data_dialog(), controller.statusMessage
+    check()
+    assert controller.addVisualFilterRule("f1", source_id, "v", "greater_than", "25", "", "", "and")
