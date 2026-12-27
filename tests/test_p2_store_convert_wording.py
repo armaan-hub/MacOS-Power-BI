@@ -108,10 +108,8 @@ def test_replace_and_trim_refusals_on_a_non_text_column_use_the_filter_sentence(
         assert controller.statusMessage == (
             "Trim text works on text. Power BI gives an error for every value of column 'day', which is not a text "
             "column. Change its type to Text first.")
-        assert controller.replaceStoreValue(sid, "day", "a", "b") is False
-        assert controller.statusMessage == (
-            "Replace values on a column that is not text is coming later. Column 'day' is not a text column."
-        )
+        assert controller.replaceStoreValue(sid, "day", "a", "b") is False  # OI-627: text that is no date
+        assert controller.statusMessage == "Value To Find must be a valid date or datetime."
     finally:
         controller._close_project_store()
 

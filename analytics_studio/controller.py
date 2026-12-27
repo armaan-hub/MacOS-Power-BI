@@ -16612,7 +16612,9 @@ class StudioController(QObject):
                 kind == "filter_rows" and operator == "equals" and candidate.model_types.get(column) == "boolean"
                 and tracked_type in (None, "boolean")
             )
-            type_refusal = "" if boolean_equals else self._store_value_step_type_refusal(
+            # OI-627: Replace Values on a number, date or true/false column compares values (the plan writes it)
+            typed_replace = kind == "replace_value" and candidate.model_types.get(column) in pq_plan.CONVERT_PLANNED_TYPES
+            type_refusal = "" if boolean_equals or typed_replace else self._store_value_step_type_refusal(
                 kind, column, candidate, operator, value, tracked_type=tracked_type
             )
             if type_refusal:

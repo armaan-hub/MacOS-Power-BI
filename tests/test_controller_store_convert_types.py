@@ -476,7 +476,7 @@ def test_every_allowed_later_step_equals_the_engines_one_call_answer(tmp_path: P
 
 
 @pytest.mark.parametrize("type_name", FIVE)
-def test_a_text_operator_trim_clean_and_replace_on_a_converted_column_are_refused_by_name_and_the_engine_succeeds(
+def test_a_text_operator_trim_and_clean_on_a_converted_column_are_refused_by_name_and_the_engine_succeeds(
     tmp_path: Path, type_name: str
 ) -> None:
     column = COLUMN_OF[type_name]
@@ -487,8 +487,6 @@ def test_a_text_operator_trim_clean_and_replace_on_a_converted_column_are_refuse
         attempts = [
             ("trim", lambda: controller.trimStoreColumn(sid, column), {"op": "trim_text", "column": column}),
             ("clean", lambda: controller.cleanStoreColumn(sid, column), {"op": "clean_text", "column": column}),
-            ("replace", lambda: controller.replaceStoreValue(sid, column, "1", "2"),
-             {"op": "replace_value", "column": column, "value": "1", "replacement": "2"}),
             ("equals", lambda: controller.filterStoreRows(sid, column, "equals", "1"),
              {"op": "filter_rows", "column": column, "operator": "equals", "value": "1"}),
             ("contains", lambda: controller.filterStoreRows(sid, column, "contains", "1"),

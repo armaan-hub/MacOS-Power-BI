@@ -473,14 +473,10 @@ def large_column(controller, name):
         return [r[0] for r in store.execute(f'SELECT "{name}" FROM "{table}" ORDER BY "__rn"')]
 
 
-def replace_refusal():
-    return "Replace values on a column that is not text is coming later. Column 'V' is not a text column."
-
-
 def pinned_refusals():
     trim = ("Trim text works on text. Power BI gives an error for every value of column 'V', which is not a "
             "text column. Change its type to Text first.")
-    return {"trim": [trim], "clean": ["Clean Text requires a text-typed column"], "replace": [replace_refusal()],
+    return {"trim": [trim], "clean": ["Clean Text requires a text-typed column"],
             "filter": [pq_plan.FAILED_FILTER_TEXT.format(column="V"),
                        # tests/test_controller_store_convert_decimal_equals.py
                        "Filter rows with the operator 'equals' on a column that is not text is coming later. "

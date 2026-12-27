@@ -367,8 +367,10 @@ def test_trim_and_replace_on_a_column_that_is_not_text_are_refused_by_name(tmp_p
             text = TRIM_TEXT.format(column=column)
             refuse(controller, lambda: controller.trimStoreColumn(sid, column), text)
         else:
-            text = BY_NAME_TEXT.format(command="Replace values", column=column)
-            refuse(controller, lambda: controller.replaceStoreValue(sid, column, "1", "2"), text)
+            # OI-627: Replace Values is lifted on typed columns; only text that is no value of the type is refused
+            text = ("Value To Find must be a valid number." if column == "num"
+                    else "Value To Find must be a valid date or datetime.")
+            refuse(controller, lambda: controller.replaceStoreValue(sid, column, "x", "2"), text)
         assert record(controller).get("derived") is None
     finally:
         controller._close_project_store()

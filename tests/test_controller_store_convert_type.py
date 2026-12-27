@@ -246,16 +246,17 @@ def test_the_value_steps_are_refused_on_a_number_column_and_work_after_the_conve
 ) -> None:
     controller, sid = _make(tmp_path)
     try:
-        before = snapshot(controller)
-        assert _run_value_step(controller, sid, wanted) is False, f"{label} must be refused on a number column"
-        # the new sentence; the one case where the engine answers Clean Text (its own text) is accepted by name only
-        if wanted["op"] == "trim_text":
-            assert controller.statusMessage == _trim_refusal("amount")
-        else:
-            assert "column that is not text" in controller.statusMessage or controller.statusMessage.startswith(
-                "Clean Text requires a text-typed column."
-            )
-        assert_unchanged(controller, before)
+        if wanted["op"] != "replace_value":  # OI-627: Replace Values works on a number column
+            before = snapshot(controller)
+            assert _run_value_step(controller, sid, wanted) is False, f"{label} must be refused on a number column"
+            # the new sentence; the one case where the engine answers Clean Text (its own text) is accepted by name only
+            if wanted["op"] == "trim_text":
+                assert controller.statusMessage == _trim_refusal("amount")
+            else:
+                assert "column that is not text" in controller.statusMessage or controller.statusMessage.startswith(
+                    "Clean Text requires a text-typed column."
+                )
+            assert_unchanged(controller, before)
         assert convert(controller, sid, "amount") is True
         assert _run_value_step(controller, sid, wanted) is True, controller.statusMessage
         index = HEADERS_C.index("amount")

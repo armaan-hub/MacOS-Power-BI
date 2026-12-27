@@ -50,7 +50,7 @@ LABELS = ["equals", "does not equal", "contains", "does not contain", "begins wi
 NO_VALUE = ["is_blank", "is_not_blank", "is_null", "is_not_null"]
 FILTER_REFUSAL_EQUALS_QTY = ("Filter rows with the operator 'equals' on a column that is not text is coming later. "
                              "Column 'qty' is not a text column.")
-REPLACE_REFUSAL_QTY = "Replace values on a column that is not text is coming later. Column 'qty' is not a text column."
+REPLACE_REFUSAL_QTY = "Value To Find must be a valid number."  # OI-627: a number column replaces by value
 
 
 def _open_filter(window: Window, index: int) -> None:
@@ -378,7 +378,7 @@ def test_a_refusal_keeps_the_replace_dialog_open_with_the_exact_text_and_typing_
     try:
         for field in ("dataViewReplaceValueFind", "dataViewReplaceValueWith"):
             _open_replace(window, 1)
-            type_into(window, "dataViewReplaceValueFind", "10")
+            type_into(window, "dataViewReplaceValueFind", "x")
             type_into(window, "dataViewReplaceValueWith", "11")
             click(window, "dataViewReplaceValueOk")
             window.process()

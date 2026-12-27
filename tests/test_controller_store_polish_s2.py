@@ -49,7 +49,7 @@ GRID_FILTER_NOTE = "A grid filter is still on; use Clear filter on the filtered 
 @pytest.mark.parametrize("kind,call,menu_key,menu_text,command", [
     ("trim_text", lambda c, sid: c.trimStoreColumn(sid, "qty"), "trim", "Trim text", "Trim text"),
     ("clean_text", lambda c, sid: c.cleanStoreColumn(sid, "qty"), "clean", "Clean text", "Clean text"),
-    ("replace_value", lambda c, sid: c.replaceStoreValue(sid, "qty", "1", "2"), "replace", "Replace values…",
+    ("replace_value", lambda c, sid: c.replaceStoreValue(sid, "qty", "x", "2"), "replace", "Replace values…",
      "Replace values"),
 ])
 def test_the_refusal_text_names_the_command_as_the_menu_does(tmp_path: Path, kind, call, menu_key, menu_text, command) -> None:
@@ -68,7 +68,7 @@ def test_the_refusal_text_names_the_command_as_the_menu_does(tmp_path: Path, kin
                 "column. Change its type to Text first.")
         else:
             assert controller.statusMessage == (
-                f"{command} on a column that is not text is coming later. Column 'qty' is not a text column.")
+                "Value To Find must be a valid number.")  # OI-627: a number column replaces by value
     finally:
         finish(window, controller)
 

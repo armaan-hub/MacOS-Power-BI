@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any, Collection, Sequence
 
 from analytics_studio.store.duck_store import FAILED_MARK_PREFIX
@@ -106,6 +108,9 @@ NULL_REPLACEMENT_TEXT = (
 TYPED_REPLACEMENT_TEXT = (
     "A number, boolean or decimal replacement keeps its type in the engine; large-table cells are text."
 )
+REPLACE_DIGITS_TEXT = "The value has more digits than the store compares exactly yet."
+REPLACE_ZONE_TEXT = "A date and time with a time zone cannot be written into this column."
+REPLACE_DATE_TIME_TEXT = "Replace With has a time of day, which a date column cannot hold."
 EXOTIC_NUMBER_TEXT = "The column holds numbers in a form the store cannot compare exactly yet."
 SORT_EXOTIC_NUMBER_TEXT = "The column holds numbers in a form the store cannot order exactly yet."
 VALUE_DIGITS_TEXT = "The filter value has more digits than the store compares exactly yet."
@@ -824,7 +829,10 @@ def _plan_value_op(
         else:
             expr = f"regexp_replace({column_q}, '{CLEAN_CC_REGEX}', '', 'g')"
     else:  # replace_value
+        kind = (types or {}).get(column, "text")
         old, new = vstep["value"], vstep["replacement"]
+        if kind in CONVERT_PLANNED_TYPES and isinstance(old, str) and vstep.get("replacer") != "text":
+            return _plan_typed_replace(table_name, hdrs, column, kind, old, new, facts, marks, types)
         if new is None or old is None:
             return PlanRefusal(NULL_REPLACEMENT_TEXT)
         if vstep.get("replacer") == "text":
@@ -847,6 +855,103 @@ def _plan_value_op(
     select_items += _passengers(hdrs, marks)
     sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
     return PlanSql(select_sql=sql, out_headers=hdrs)
+
+
+def _replace_value_of(raw: str, kind: str, field_name: str) -> Any:
+    """``raw`` as a value of the type ``kind``, by the rules and sentences of the in-memory Replace Values dialog."""
+    from analytics_studio.local_table_dialogs import ReplaceValuesDialog
+
+    return ReplaceValuesDialog._parse_field_value(SimpleNamespace(_column_type=kind), raw, field_name)
+
+
+def _plan_typed_replace(
+    table_name: str, hdrs: list[str], column: str, kind: str, search: str, replacement: str, facts: Any,
+    marks: dict[str, str], types: dict[str, str] | None,
+) -> PlanSql | PlanRefusal:
+    """replace_value on a number, date or true/false column: a cell matches when its VALUE equals the search value and
+    the new cell is written in the stored form of the type. A failed cell never matches and stays. The facts are those
+    of the column's own type (a cell in a form only the engine reads takes the engine's answer, or the step is refused).
+    """
+    from analytics_studio import transformations as engine
+
+    try:
+        old = _replace_value_of(search, kind, "Value To Find")
+        new = _replace_value_of(replacement, kind, "Replace With")
+    except engine.TransformationError as exc:
+        return PlanRefusal(str(exc), expected_error=str(exc))
+
+    number = kind in ("whole_number", "decimal_number")
+    wanted = written = None
+    if old is not None:
+        if number:
+            wanted = _decimal_literal(Decimal(search.strip()))
+            if wanted is None:
+                return PlanRefusal(REPLACE_DIGITS_TEXT)
+        elif kind == "boolean":
+            wanted = "TRUE" if old else "FALSE"
+        else:
+            wanted = engine._to_comparable_datetime(engine._parse_row_date_or_datetime(old))
+    if new is not None:
+        if kind == "whole_number":
+            if not -(2 ** 63) <= new < 2 ** 63:
+                return PlanRefusal("Replace With must be a valid number.")
+            written = str(new)
+        elif kind == "decimal_number":
+            exact = Decimal(replacement.strip())
+            if _decimal_literal(exact) is None:
+                return PlanRefusal(REPLACE_DIGITS_TEXT)
+            written = format(exact, "f")
+        elif kind == "boolean":
+            written = "TRUE" if new else "FALSE"
+        else:
+            moment = engine._to_comparable_datetime(engine._parse_row_date_or_datetime(new))
+            if moment.tzinfo is not None:
+                return PlanRefusal(REPLACE_ZONE_TEXT)
+            if kind == "date":
+                if moment.time() != datetime.min.time():
+                    return PlanRefusal(REPLACE_DATE_TIME_TEXT)
+                written = moment.date().isoformat()
+            else:
+                written = moment.isoformat()
+
+    header_refusal = _check_out_headers(hdrs)
+    if header_refusal is not None:
+        return header_refusal
+    if facts is None:
+        return PlanNeedsFacts(
+            f"Replace values {NEEDS_TYPED_COLUMN_TEXT}", None,
+            table=table_name, column=column, kind="convert_column", target=kind,
+        )
+    if not _convert_facts_ok(facts, table_name, column, kind):
+        return PlanRefusal(FACTS_MISMATCH_TEXT)
+    if facts.capped:
+        return PlanRefusal(CONVERT_RUN_CAP_TEXT)
+    column_q = quote_identifier(column)
+    built = _converted_cell_sql(column_q, kind, facts)
+    if isinstance(built, PlanRefusal):
+        return built
+    value, join, _ = built
+    cell = cell_sql(column, types)
+    if old is None:
+        matches = f"{cell} IS NULL"
+    elif number:  # the digits of the value: 1.50 is 1.5, -0 is 0
+        key = f"CASE WHEN contains({value}, '.') THEN rtrim(rtrim({value}, '0'), '.') ELSE {value} END"
+        matches = f"CASE WHEN ({key}) = '-0' THEN '0' ELSE ({key}) END = '{wanted}'"
+    elif kind == "boolean":
+        matches = f"({value}) = '{wanted}'"
+    elif wanted.tzinfo is not None:
+        matches = "false"  # a time with a zone equals no time without one
+    else:
+        literal = wanted.isoformat(sep=" ", timespec="microseconds")
+        matches = f"CAST(({value}) AS TIMESTAMP) = CAST('{literal}' AS TIMESTAMP)"
+    if column in marks:
+        matches = f"({matches}) AND {quote_identifier(marks[column])} IS NOT TRUE"
+    out = "NULL" if written is None else _text_literal(written)
+    replaced = f"CASE WHEN {matches} THEN {out} ELSE {cell} END AS {column_q}"
+    items = [replaced if h == column else _cell_item(h, types) for h in hdrs]
+    items += _passengers(hdrs, marks)
+    sql = f'SELECT {", ".join(items)}, "__rn" FROM {quote_identifier(table_name)}{join} ORDER BY "__rn"'
+    return PlanSql(select_sql=sql, out_headers=hdrs, facts=facts)
 
 
 # Slice F2-2: the whitespace that Power BI turns into null for whole and decimal numbers (the engine's

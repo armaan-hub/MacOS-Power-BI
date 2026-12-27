@@ -1,4 +1,4 @@
-"""UX22.A4 OI-317: Trim, Clean and Replace on a large number / date / true-false column stay refused (no cell, no step),
+"""UX22.A4 OI-317: Trim and Clean on a large number / date / true-false column stay refused (no cell, no step),
 Trim says what to do, and Trim after a change to Text gives the plain-Python result."""
 from __future__ import annotations
 
@@ -34,15 +34,6 @@ def test_refused_at_the_menu_and_the_dialog_with_no_cell_changed_and_no_step(tmp
             trigger(window, index, key)
             window.process()
             assert controller.statusMessage.startswith(want), controller.statusMessage
-        window.right_click_header(index)
-        trigger(window, index, "replace")
-        type_into(window, "dataViewReplaceValueFind", ROWS[0][index])
-        type_into(window, "dataViewReplaceValueWith", "1")
-        click(window, "dataViewReplaceValueOk")
-        window.process()
-        assert text_of(window, "dataViewReplaceValueRefusal") == (
-            f"Replace values on a column that is not text is coming later. Column {column!r} is not a text column.")
-        click(window, "dataViewReplaceValueCancel")
         assert "derived" not in record(controller) and table_rows(controller) == before
         assert controller._large_import_job is None
     finally:
@@ -68,3 +59,29 @@ def test_trim_after_a_change_to_text(tmp_path: Path, column: str) -> None:
         assert table_rows(controller) == want
     finally:
         controller._close_project_store()
+
+
+@pytest.mark.parametrize("column,search,new,cell", [
+    ("qty", "3", "1", "1"), ("day", "2026-01-02", "2026-03-04", "2026-03-04"), ("flag", "false", "true", "TRUE"),
+])
+def test_replace_on_a_typed_column_replaces_the_values(tmp_path: Path, column: str, search, new, cell) -> None:
+    """Plan section 36.4 (UX25.A2 OI-627): lifted; the expected rows are plain Python."""
+    controller, _sid = make_controller(tmp_path, HEADERS, ROWS)
+    index = HEADERS.index(column)
+    window = Window(controller)
+    try:
+        window.right_click_header(index)
+        trigger(window, index, "replace")
+        type_into(window, "dataViewReplaceValueFind", search)
+        type_into(window, "dataViewReplaceValueWith", new)
+        click(window, "dataViewReplaceValueOk")
+        wait_for_job(controller)
+        window.process()
+        want = [[cell if n == index and v.lower() == search.lower() else v for n, v in enumerate(row)] for row in ROWS]
+        got = [[str(v).upper() if column == "flag" and n == index else v for n, v in enumerate(row)]
+               for row in table_rows(controller)]
+        if column == "flag":
+            want = [[v.upper() if n == index else v for n, v in enumerate(row)] for row in want]
+        assert got == want
+    finally:
+        finish(window, controller)
