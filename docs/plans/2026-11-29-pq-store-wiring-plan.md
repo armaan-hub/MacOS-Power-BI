@@ -2009,3 +2009,6 @@ Task check: fast + sample. OPEN 65 -> 65.
 ## 13.366 UX24.A5 chapter close: open items after UX24 (2026-12-28, iteration 667)
 Full gate run 1 FAILED (fixture path, 132b0539), run 2 PASSED, 35 min. .dmg built; journeys on the frozen app all PASS; store sweep 104 SAME, cleaning 667/0/0, charts 2082 PASS, 1 GAP (test script, OI-596).
 OPEN 61 -> 66 (rank 2: 15, rank 3: 0, rank 4: 15, rank 5: 36). Parked: ux24-b6-cleandialogs. REPLAN.
+
+## 13.368b UX24.B6 Replace Values on imported typed columns (2026-12-27, track B, PARKED on ux24-b6-cleandialogs)
+FIXED on the branch OI-605, OI-607; OI-606 open (transformations.py). OI-620 to OI-625 opened. Task check: fast + sample.
