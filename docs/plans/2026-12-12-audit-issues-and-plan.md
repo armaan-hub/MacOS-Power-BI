@@ -1822,3 +1822,65 @@ Rank 1-2 with a fixable part: 0. OPEN total not above S0. Family table 108 of 10
 - Three serious rows of UX21 were found by review in code nobody had planned to test. That can happen again; they go to briefs/UX22_late_rank2.md.
 - The Power BI questions (OI-417, 432, 322, 374 and the waiting parts) need the user to resume the VM; the two date questions only after 2027-01-01.
 - Not measured in this chapter either: Linux, the real screen, the 60 rows only the Power BI window can answer.
+
+## 34. Stage UX23: Serious rows to zero, then family tables where the reviews keep finding rows, two tracks (plan 13.353, Team-Planner, 2026-12-27)
+Input: briefs/PLAN_UX23_planner_brief.md. User decisions that stand: one full gate per chapter; the Sonnet fixer codes round 1 until 2027-01-02; two tracks (2026-12-25); the headless Power BI answer check is approved while the VM runs; driving the Power BI window, on-screen runs of our app and starting the VM are not. Rules: briefs/UX23_RUNBLOCK.md (track A), briefs/UX23_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+Start: 59 OPEN on fix37 0b04f5f2 (counted 2026-12-27 09:15, before the UX22 close and before UX22.B7 was recorded). Rank 1: 0, rank 2: 7 (4 not blocked: OI-031, OI-138, OI-487, OI-520; 3 wait for the VM: OI-322, OI-417, OI-432), rank 3: 1 (OI-518), rank 4: 19, rank 5: 32. The first UX23 task writes S0.
+
+### 34.1 The head's decisions
+1. TARGET: at the close zero OPEN rows of rank 1 to 3 that have a part fixable without the VM or the window; rank 4 not above its start value; no re-ranking. The close prints OPEN by rank at start and close.
+2. EQUAL TRACKS: four fix tasks each, of the same budgets. controller.py is shared by FUNCTION LISTS, not owned by a track. On a conflict in one function the later task rebases and redoes its change; parked only if that fails.
+3. THIRD ROUND RULE: exactly one MUST left after review 2, with its fix named: one more fixer round of 20 min on that point, one Thinker check of 10 min, the task check; +40 min.
+4. Serious rows first, then one family table per track, then rank 4 by function.
+5. No task waits for a Power BI answer. The full gate runs once, in the close.
+
+### 34.2 What the Planner found (read in the code and records, nothing run except the counts)
+1. OI-031 CANNOT BE FIXED INSIDE FORMAT. FORMAT receives an average that is an exact tie, 0.1506025, and rounds it up to 0.150603. The nearest double of 0.1506025 lies above the tie, so passing it through a double gives 0.150603 too. Power BI's 0.150602 comes from the SUM before it: added row by row in doubles, 12,000 rows give 0.1506024999999968 (measured in UX16.2). Several orders of adding fit the one saved answer, so the rule is not known. Size: one unit in the sixth decimal, one saved answer.
+2. OI-520 IS PROBABLY BUILT AND NOT MERGED. UX22.B7 had a second review PASS while the UX22 close was already running, and the close stops track B's merges. UX23.B1 merges that branch before anything else.
+3. OI-138 AND OI-487 HAVE ONE CAUSE: about five places ask "is there a slicer of this field on the page" and forget that a Between slicer holds no pick. One helper answers it for all. A second defect sits beside it: on a large table a range is applied to a value list that may not be read yet, and every row is then filtered out.
+4. OI-523: a scatter on a large table offers no drill through because the lookup for large tables does not know the Details field; the one for small tables does.
+5. OI-507 IS PROBABLY RIGHT AS IT IS: Power BI drops trailing spaces when a model loads (measured, noted in the code), so '' and ' ' are one value. UX23.A4 names the saved answer.
+6. OI-416 failed on one hole: a branch of unknown type was ignored. About 11,000 saved answers wait behind it, the largest number any rank 4 row can win.
+7. OI-375 was parked only because its track did not own controller.py. That rule is gone.
+
+### 34.3 Tasks
+| Task | What the user will see | Rows | Code |
+|---|---|---|---|
+| UX23.A1 synced slicers | a synced pick and a Between range hold through drill through and Back | OI-138, OI-487 | controller: slicer functions |
+| UX23.A2 family table, slicers | the same for every slicer style, page change and bookmark | 180 cases | controller: slicer functions |
+| UX23.A3 large groups | less memory for Top N and Tables with very many groups | OI-266, OI-182 | store/dax_route, controller: 4 store functions |
+| UX23.A4 small rows and decisions | a scatter legend keeps two blank-looking values apart | OI-508, 454, 514, 526; records of 34.4 | controller: scatter and value list functions, two tools |
+| UX23.A5 CHAPTER CLOSE | fresh .dmg, UX23_USER_CHECKLIST.md | the only full gate | gate fixes only |
+| UX23.B1 preview, parked cross-filter | a clicked two-field bar filters by both fields; no false error cells after Unpivot | OI-520, OI-518 | controller: preview functions, transformations |
+| UX23.B2 family table, clicked point | drill through works from a scatter point, a next-level bar and a date and time axis on large tables | OI-521 to OI-524, 174 cases | controller: point functions, drill_through, tooltip_pages, Main.qml |
+| UX23.B3 type tests in DAX | measures with ISINTEGER and its kind over IF or SWITCH answer | OI-416 | measures |
+| UX23.B4 dates | 24:00 and 20260105 are errors in new imports, as in Power BI | OI-375 | transformations, file_import, import_preview_dialog, controller: 1 function |
+
+PAIRS AT THE SAME TIME: planned A1 + B1, A2 + B2, A3 + B3, A4 + B4. Every A task is disjoint from every B task, so an early or late track does not matter. One function is shared: `drillThrough`. A1 adds lines around it, B1 and B2 change only its refusal part. The full lists are in the run blocks.
+The rank 4 work is four tasks and not two, so that both tracks have four tasks of equal size.
+
+### 34.4 Decisions on rows (the user may overrule any)
+Without a code fix these rows leave OPEN; the close counts them apart from FIXED:
+1. OI-031 to NEEDS-PBI-CHECK (written by UX23.A1). Question: SUM and AVERAGE of a decimal column of 12,000 rows, three more averages that tie at the last shown decimal: which order of adding does Power BI use?
+2. OI-482 DECIDED-KEEP: a filter on a column with failed cells is refused on a large table; the small table gives an error for the same step. Nothing is answered wrongly.
+3. OI-484 DECIDED-KEEP: Fill on a column converted by an older build is refused, because nobody can tell its failed cells from empty ones. The words say what to do.
+4. OI-404 DECIDED-KEEP: the formula bar asks for a change to Text before splitting a column that may hold numbers. A first fix broke that pinned rule.
+5. OI-521 DECIDED-KEEP: two picked bars that one filter per field would cross are refused in words.
+6. OI-483 to NEEDS-PBI-CHECK: does Remove duplicates on a column with error cells answer in Power BI, or give an error? The saved answers for this shape are marked unreadable (tests/pq_error_cells_answers.json, ep1_10 and ep1_11). If it gives an error, the refusal is right.
+7. OI-403 to LATER: Change type on a large Parquet table. No cleaning step of this route was ever built for Parquet; the app refuses in words, and the raw error of the row cannot be reached.
+8. OI-507: CLOSED by re-check when the saved answer is named, else NEEDS-PBI-CHECK.
+Design decisions: a Between slicer is never part of a sync group; a click on a stacked segment or in a small multiples panel filters by the axis field only, as today (one new question for Power BI); OI-375 keeps 7 or more fraction digits, zone offsets, Z, GMT and time only as they are (Python holds 6 digits; the rest depends on the machine that answered).
+Not planned, they stay OPEN at rank 4: OI-092 (drill on a related axis) and OI-192 (one measure over a small and a large table). Both are refusals that need new building, not a repair.
+
+### 34.5 Targets (each printed as met or missed in UX23.A5)
+Rank 1 to 3 with a fixable part: 0. Rank 4 not above its start value (19 at 09:15). Slicer table 180 of 180, point table 174 of 174, or each miss named. Full gate PASSED in 45 min or less (33 at the UX21 close). UX22 times kept (50,000-row Sort 5 s, load of 1,000,000 rows 5 s).
+
+### 34.6 Risks
+- The family tables will find new rows; that is their purpose. What does not fit the budget stays OPEN with its rank, so the rank 1 to 3 target can be missed by an honest count (guess: one chance in three).
+- Up to eight rows leave rank 1 to 4 by decision or by a question, not by a fix. A lower rank 4 count at the close is therefore NOT the same as fewer defects: read FIXED for that.
+- Two tasks may now change controller.py at once. Git sees only text conflicts: two changes can merge cleanly and still disagree. The guard is the fast check after every sync and the full gate at the close.
+- OI-416 may win few answers once the hole is closed; then it is not merged (floor: 500 answers).
+- OI-182 may be blocked by a merge of spellings in Python; then only Top N is done.
+- The parked branches are 1 to 8 days old. measures.py has moved since OI-416 was built, so porting it is the least certain time estimate.
+- Not measured in this chapter either: Linux, the real screen, the 60 rows only the Power BI window can answer, and every question in briefs/UX22_pbi_questions.md until the user resumes the VM.
