@@ -100,6 +100,7 @@ CLASSIFIED: dict[str, str] = {
     "_visual_matrix_data_core": "refuse",
     "_drill_click": "housekeeping",  # UX11.5: drill works on a large table; the click reads the store's rows
     "_drill_levels": "housekeeping",  # UX11.5: the years of a Date axis come from the store
+    "_bookmark_pick_is_drawn": "housekeeping",  # UX24.B3 OI-600: an old bookmark's pick is checked against the store's rows
     "_nan_visual_refusal": "housekeeping",  # OI-051: a large table holds no NaN cell
     "_visual_cycle_message": "housekeeping",  # OI-209: a large table has no DAX measures to be in a cycle
     "visualScatterData": "refuse",
@@ -283,6 +284,7 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "_visual_matrix_data_core": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_drill_click": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_drill_levels": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_bookmark_pick_is_drawn": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_nan_visual_refusal": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualScatterData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualShapeMapData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
