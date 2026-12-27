@@ -309,6 +309,12 @@ def test_a_range_on_a_long_field_is_applied_and_reopened(long_values, tmp_path, 
     cases.append(((3000, 4000), 0))  # no value inside: no rows, not all rows
     if n <= 2000 or size == 1:
         cases.append(((1400, None), want(1400, n)))  # only the lower box
+    assert c.set_slicer_range("b", text(100), text(299)), c.statusMessage
+    made = c.addBookmark()
+    assert c.set_slicer_range("b", "", ""), c.statusMessage
+    assert c.applyBookmark(made), c.statusMessage
+    found = sweep.settle(app, c, lambda x: x.visualCardData("k"))
+    assert int(float(str(found["value"]).replace(",", ""))) == want(100, 299), c.statusMessage
     for (low, high), expected in cases:
         assert c.set_slicer_range("b", text(low), "" if high is None else text(high)), c.statusMessage
         found = sweep.settle(app, c, lambda x: x.visualCardData("k"))
