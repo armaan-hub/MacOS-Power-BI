@@ -16536,6 +16536,7 @@ class StudioController(QObject):
         ):
             return None, None, "The large-data store is busy. Try again in a moment."
         headers = [str(h) for h in store_record.get("headers", [])]
+        plan_step = functools.partial(plan_step, types=dict(candidate.model_types))  # the typed-cell reader
         removed_columns = [column]
         step: dict[str, Any]
         if kind in ("keep_top_rows", "remove_top_rows"):
@@ -16587,8 +16588,9 @@ class StudioController(QObject):
         elif column not in headers:
             return None, None, f"Column {column!r} does not exist."
         elif kind in ("filter_rows", "trim_text", "clean_text", "replace_value", "sort_rows"):
+            tracked_type = self._store_converted_columns(store_record).get(column)
             type_refusal = self._store_value_step_type_refusal(
-                kind, column, candidate, operator, value, tracked_type=self._store_converted_columns(store_record).get(column)
+                kind, column, candidate, operator, value, tracked_type=tracked_type
             )
             if type_refusal:
                 return None, None, type_refusal
@@ -17142,8 +17144,10 @@ class StudioController(QObject):
                 for name in step.get("columns") or headers:
                     if name in failed and name in filled:
                         raise StoreError(FAILED_DEDUPE_FILLED_TEXT.format(column=name))
-            extra = {"marks": marks, "failed": failed} if marks else {}
-            planner = functools.partial(plan_step, **extra) if marks else plan_step
+            extra: dict[str, Any] = {"types": previous_types}  # the typed-cell reader
+            if marks:
+                extra.update(marks=marks, failed=failed)
+            planner = functools.partial(plan_step, **extra)
             if step["op"] == "sort_rows" and previous_types.get(column) == "text":
                 planner = functools.partial(planner, text_sort=True)  # UX18.1: a text column sorts as text
             if step["op"] in ("fill_down", "fill_up") and previous_types.get(column, "text") not in ("text", "any"):

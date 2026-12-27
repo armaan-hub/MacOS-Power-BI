@@ -601,10 +601,6 @@ OPEN: dict[tuple[str, str, str], str] = {
     **{("large", "change_type", kind):
        "UX24.B6 new row (rank 4): a large table refuses a Change Type that the small table answers"
        for kind in ("decimal_number", "datetime", "boolean")},
-    **{case: 'OI-608: a large table keeps "" for a blank of a typed column (Change Type to Text, Remove Duplicates, '
-             'Remove Blank Rows); a marked store step needs store/derived_state.py'
-       for case in (("large", "change_type", "nulls"), ("large", "remove_duplicates", "nulls"),
-                    ("large", "remove_blank_rows", "nulls"))},
 }
 
 
