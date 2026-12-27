@@ -1948,3 +1948,84 @@ Rank 1 to 3 with a fixable part: 0. Rank 4: at least 6 below S0. OPEN total: not
 - OI-541 and OI-540 were changed by UX23.A4 after this plan was written; the first step of A1 checks what is left.
 - The audit may find a WRONG expectation late, when only the close is left. Such a row stays OPEN with its rank, and the rank 1 to 3 target is then missed honestly.
 - Not measured in this chapter either: Linux, the real screen, the 60 rows only the Power BI window can answer, and every question in briefs/UX22_pbi_questions.md until the user resumes the VM.
+
+## 36. Stage UX25: Imported columns clean like Power BI: one typed-cell path, then the leftovers, two tracks (plan 13.367, Team-Planner, 2026-12-27)
+Input: briefs/PLAN_UX25_planner_brief.md. User decisions that stand: one full gate per chapter; the Sonnet fixer writes all code until 2027-01-02; two tracks (2026-12-25); the VM is suspended and only the user resumes it; driving the Power BI window and on-screen runs of our app are not approved. Rules: briefs/UX25_RUNBLOCK.md (track A), briefs/UX25_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+Start: 65 OPEN in the second clone after UX24.B5 (its RESULT line, 2026-12-27 22:20; 61 before it). Rank 1: 0, rank 2: 13 (10 not blocked: OI-540, 587, 604, 605, 606, 607, 608, 609, 615, 616; 3 wait for the VM or a date: OI-322, 417, 432), rank 3: 1 (OI-591), rank 4: 16, rank 5: 35. UX24.A4 (OI-587, 589 and 591 coded, not merged at 22:00), UX24.B6 and the UX24 close come before this stage. The first UX25 task writes S0.
+
+### 36.1 The head's decisions
+1. TARGET at the close: zero OPEN rows of rank 1 to 3 with a part fixable without the VM or the window; cleaning table 0 FAIL and CANNOT-ASK at most 20 of 178; chart option table all PASS; OPEN total not above the start. Moved rows are printed as moved, never as fixed.
+2. ONE TYPED-CELL PATH instead of one patch per reader (36.3).
+3. The CANNOT-ASK cases become askable, each from a named source, or stay with one line why.
+4. One task per track for the other serious rows; the WRONG and DOUBT verdicts of the UX24 audit are rows of this chapter.
+5. Equal tracks, four fix tasks each; controller.py is shared by function lists; THIRD ROUND RULE; budgets as UX24.
+6. The close is as UX24.A5; its check list starts with "Cleaning an imported CSV", 10 minutes in the installed app.
+
+### 36.2 What the Planner found (read in the code and the saved answers; nothing was run except the counts)
+1. WHERE THE TEXT CELLS COME FROM. An import keeps the file's text in the rows and gives the types apart. The editor shows them with a Changed Type step marked `retag`, which labels the types and leaves the cells alone. Every later command then meets text in a typed column. Replace finds no number, Change Type of true/false gives blanks, a blank is "" and not null.
+2. TYPED CELLS AT IMPORT COMMIT WOULD BREAK SAVED PROJECTS. The shown import steps are accepted only when their replay equals the plain parse row by row (`_import_steps_matching_plain_parse`), and Apply compares snapshots. Loading must stay as it is.
+3. ALL IN-MEMORY READERS PASS ONE FUNCTION, `apply_transformations`: editor, formula bar, Advanced Editor, report view Change Type, Refresh, open, inputs of Append and Merge. That is the one place.
+4. WHY EACH TASK LEFT A READER BEHIND. UX24.B4 put a reader in that function, but switched it on by a mark on the STEP. So every place that writes a step had to set the mark, and two did not (report view, edited Advanced Editor step); M text cannot carry it at all. A switch on the TABLE has no such gap.
+5. THE SWITCH ALREADY HAS A PATTERN: `power_bi_cells`, `power_bi_merge` and `power_bi_dates` are import options that only a new import gets. A project saved before does not have them and replays as before.
+6. THE LARGE TABLE NEEDS NO MARK AND NO CHANGE IN store/derived_state.py, against what row OI-608 says. A large step runs once and its result is a stored table; saved steps are never replayed. The plan (`plan_step`) only lacks the column types; the controller has them.
+7. PINNED TESTS. The CALC2 guard imports with `parse_file(path)` without options, so it is an old import and must not change. The date errors that the UX24.B2 attempt broke are the same kind. No expectation of these two is changed.
+8. ANSWERS FOR MANY CANNOT-ASK CASES ARE ALREADY SAVED: Trim, Clean and case on number, date and true/false (briefs UX19_B2, keys oi317_* and cl004_*): an Error cell. The app does it already for new imports; the table's sources had no import options, so it could not see it. Error cells: tests/pq_error_cells_answers.json. Text of a value: c0501 to c0573 of tests/pq_change_type_answers.json.
+9. THE AUDIT (75 changed expectations: RIGHT 66, DOUBT 7, WRONG 2) gives one serious row: OI-616. Sort and Remove Duplicates on a column with failed conversions show rows where Power BI gives an error. The other WRONG is a sweep case that compares nothing (OI-617). Five DOUBTs wait for Power BI.
+10. OI-588 is not in `_store_rows_spec`: `lineStackedColumn` is missing in the two type lists where its sister `lineClusteredColumn` stands.
+
+### 36.3 THE TYPED-CELL CONTRACT (decided; the coder does not choose)
+| Reader of imported cells | How it reads after UX25 | Task |
+|---|---|---|
+| import commit, preview grid, model load, DAX column read, visuals | unchanged: text cells with a type beside them (a table without cleaning steps stays as it is) | none |
+| step replay `apply_transformations` (`_read_imported_cells`) | THE ONE reader in memory. On when the table has the import option `power_bi_typed`, or the step has `cells: power_bi`. Reads only the columns the step reads, once | B1 |
+| editor, formula bar, Advanced Editor, Refresh, open | through the replay, no code of their own | B1 (tests) |
+| report view Change Type (`setColumnType`) | through the replay on a new import; on an old import it adds the mark | B1 (test), B2 |
+| Append, Merge, reference | the option goes along when every input has it | B1 |
+| writers of steps on OLD imports | one helper marks steps that are new or changed; saved steps stay unmarked | B2 |
+| large table: every step (`store/pq_plan.py`) | THE ONE cell expression; a blank of a typed column is null, Change Type reads the value | A1 |
+| large Replace on a typed column | by value, same expression | A2 |
+| `store/derived_state.py`, project format | unchanged | none |
+
+- NEW IMPORTS: option `power_bi_typed`, written where the three others are written. The cells stay text until a step reads them, so a table without steps is the same as today.
+- OLD PROJECTS: no option, no mark = the result of fix37. `cells: typed` (UX24.B4) keeps its meaning. A step added to an old import after UX25 has `cells: power_bi`.
+- LARGE TABLES: tables stored before keep their cells; the next step on them reads the values.
+- STEPS THAT READ VALUES: Change Type (all kinds), Replace, Replace Errors, both Unpivots, Fill, Remove and Keep Duplicates, Remove Blank Rows, Filter, Sort, Group By. Steps that only move rows or columns read nothing. Split, Merge, Extract and custom columns keep today's cells until UX25.B3 has a source for them.
+- TEXT OF A VALUE is Power BI's en-US text (1/5/2024; 1/5/2024 1:45:30 PM; true; 1234.5), only on this path. `cell_to_text` is not changed: about 100 places use it.
+
+### 36.4 Decisions on rows (the user may overrule any)
+1. On a table imported with UX25, Change Type to Text of a date gives `1/5/2024`, not `2024-01-05`, and of true gives `true`, not `TRUE` (saved answers c0537, c0561). The user will see this change. Steps saved before keep their text.
+2. Replace Values on a large number, date or true/false column is built. UX22.A4 had pinned the refusal "is coming later"; that test changes, reason: this section and plain Python. Trim and Clean on such columns stay refused in words.
+3. Replace on a column that mixes numbers and text says so when the step is ADDED. A saved step that changed nothing still changes nothing and the table still loads.
+4. OI-616: Sort and Remove Duplicates on a column that holds failed cells are refused in words when the step is added, on both sizes; the user is told to replace or remove the errors first. A saved step replays as before.
+5. Fixed decimal and percentage are numbers for a Between range. Large tables still cannot have these two types.
+6. The row limit of an Append or Merge RESULT is raised apart from the import limit; the number is the largest of 1,000,000, 500,000 and 200,000 rows that keeps the step limits. The 2,000,000-cell limit stays.
+7. JSON, XML, web and folder imports are only checked. The same defect there = one OPEN row.
+8. OI-610 keeps only the questions that are left after UX25.B3. It stays NEEDS-PBI-CHECK.
+
+### 36.5 Tasks
+| Task | What the user will see | Rows | Code |
+|---|---|---|---|
+| UX25.A1 large cells | on a large table blanks count as blanks; true/false to number and date/time to date work | OI-608, 611, 606, 615 (large) | store/pq_plan, pq_facts, controller: store step list |
+| UX25.A2 large Replace | Replace works on number, date and true/false columns of a large table | new row, OI-616 (large), large CANNOT-ASK cases | same files + replaceStoreValue |
+| UX25.A3 filters | a range on a currency or percentage column follows the other filters; the Total fits the Top N | late rows, OI-540, one unproved find of UX24.A4 | controller: filter list |
+| UX25.A4 visuals | Line and stacked column chart and map Highlight on large tables | OI-617, late rows, OI-588, 562, 583 | controller: large visual list, ChartCard.qml |
+| UX25.A5 CHAPTER CLOSE | fresh .dmg, UX25_USER_CHECKLIST.md | the only full gate | gate fixes only |
+| UX25.B1 typed cells | cleaning commands work on every column of a new CSV or Excel import | OI-604, 607, 608, 609, 606, 615 (small) | transformations, file_import, import_preview_dialog, query_engine, controller: 2 functions |
+| UX25.B2 writers | the same for a new step in a project the user already has | OI-604, 607, 608, 609 (old imports), 605, 616 (in memory), 612 | local_table_dialogs, power_query_m, transformations, controller: setColumnType |
+| UX25.B3 cannot ask | right cells where nobody had checked | 61 cases, OI-610 | the table, transformations, pq_column_commands |
+| UX25.B4 limits | two 60,000-row files can be appended | late rows, OI-488, 529, 528 | query_engine, transformations, controller: pick list, one class of dax_route |
+
+PAIRS: planned A1 + B1, A2 + B2, A3 + B3, A4 + B4. Every A task is disjoint from every B task by file and function, so an early or late track does not matter. One test file is shared, tests/test_ux24_b2_cleaning.py: track A its large part, track B the rest. B1 first merges the branch ux24-b6-cleandialogs if it was parked.
+
+### 36.6 Targets (each printed as met or missed in UX25.A5)
+Rank 1 to 3 with a fixable part: 0. Cleaning table: FAIL 0, CANNOT-ASK at most 20 of 178. Import-source cases: FAIL 0 of 24. Chart options 166 of 166. OPEN total not above S0. Full gate PASSED in 45 min or less. 50,000-row Sort 5 s, load of 1,000,000 rows 5 s.
+
+### 36.7 Risks
+- UX25.B1 is the chapter. If it is not merged, B2 does its leftovers first and B3 loses part of its cases. It touches the function every in-memory step passes; the full gate runs only at the close, so B1 runs the clean sweep, the store sweep and the sampled replay itself.
+- Speed: reading a column costs time in every replay. It is done per column, once, and measured at 50,000 rows.
+- CANNOT-ASK at most 20 depends on the 26 Split, Merge and Extract cases: they need the M our app writes to be made of steps with saved answers. Date/time has fewer answers than the other kinds (guess: about even odds for 20).
+- UX24.B6 is not read here: its coder was at work. If it put its own mark on Replace steps, that mark stays valid beside the new one.
+- A3, A4 and B4 have at most 3 or 4 places each for late rows of rank 1 to 3. More than that would miss the target, named one by one.
+- OPEN total not above S0: B3 finds defects on purpose. One row per cause.
+- Not measured in this chapter: Linux, the real screen, the 60 rows only the Power BI window can answer, every question of briefs/UX22_pbi_questions.md.
