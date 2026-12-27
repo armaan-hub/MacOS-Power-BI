@@ -1988,3 +1988,6 @@ Slicer picks follow their page on every page change; a Between range is its two 
 
 ## 13.364b UX24.B2 cleaning by column type (2026-12-27, track B)
 Table 178 cases: PASS 112, FAIL 5 (OI-605, 606, 608), CANNOT-ASK 61 (OI-610); one app change (true/false to number). Imported typed columns keep text cells: OI-604, 607, 608, 609 open. Task check: fast + sample.
+
+## 13.365b UX24.B3 bookmark drill state, editor types, words (2026-12-27, track B)
+FIXED OI-600, 561, 478, 446; OI-404 words. OI-488 open (needs transformations.py), OI-560 open. Task check: fast + sample.
