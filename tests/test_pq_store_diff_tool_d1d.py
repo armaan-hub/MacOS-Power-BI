@@ -314,7 +314,7 @@ def test_raised_engine_limits_raises_every_copy_and_restores_all_on_every_exit()
     from tools.pq_store_diff import raised_engine_limits
 
     before = _limit_constants()
-    assert before["analytics_studio.query_engine.MAX_CELLS"] == 500_000
+    assert before["analytics_studio.query_engine.MAX_CELLS"] == 2_000_000  # OI-477
     with raised_engine_limits():
         inside = _limit_constants()
         assert inside["analytics_studio.query_engine.MAX_CELLS"] == 100_000_000
