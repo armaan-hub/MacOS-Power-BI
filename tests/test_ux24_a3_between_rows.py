@@ -53,3 +53,12 @@ def test_oi582_an_own_filter_added_after_the_range_applies_at_once(field, size):
     c.add_page()
     c.setActivePage(0)
     assert _card(app, c, "k") == _count(100, 299, "R0"), c.statusMessage
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_oi580_only_the_lower_box_on_a_long_field(field, size):
+    app, c = field[0], field[size]
+    _slicer(app, c)
+    assert c.set_slicer_range("b", "1400", ""), c.statusMessage
+    assert _card(app, c, "k") == _count(1400, 2499), c.statusMessage
+    assert c.slicerSettings("b")["rangeMax"] == ""
