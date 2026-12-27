@@ -177,6 +177,7 @@ from analytics_studio.transformations import (
     canonical_column_type,
     column_types_after_steps,
     count_conversion_errors,
+    TYPED_CELL_OPS,
     source_column_types as source_types_of_candidate,
     CalculatedInputTypeNotice,
     validate_applied_step_metadata,
@@ -13938,6 +13939,10 @@ class TransformDataDialog(QDialog):
         at = self._insert_position()
         try:
             new_step = step if step is not None else self._create_step()
+            if new_step.get("op") in TYPED_CELL_OPS and any(
+                earlier.get("op") == "transform_column_types" and earlier.get("retag") for earlier in self._steps[:at]
+            ):
+                new_step = {**new_step, "cells": "typed"}  # UX24.B4: the step reads the import's text cells
             next_steps = validate_steps(
                 [*self._steps[:at], new_step, *self._steps[at:]]
             )
