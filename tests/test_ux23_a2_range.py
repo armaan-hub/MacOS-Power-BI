@@ -117,3 +117,79 @@ def test_a_project_written_by_the_old_code_opens_with_the_same_rows(tmp_path):
     made = c.bookmarks[0]["id"]
     assert c.applyBookmark(made), c.statusMessage
     assert _card(app, c) == sum(1 for _r, n in rows if 3 <= n <= 4)  # 12
+
+
+# Above 2,000 different values the range is read from the values the filters show, so it must be read after the filters are back.
+MANY = [["A" if i < 500 else "B" if i < 1000 else "C", str(i), f"G{i % 2}", "1", "1"] for i in range(6000)]
+
+
+def _many(*regions):
+    return sum(1 for r in MANY if r[0] in regions and 0 <= int(r[1]) <= 999)
+
+
+@pytest.fixture(scope="module")
+def many(tmp_path_factory):
+    return pair(tmp_path_factory, ["Region", "N", "G", "Amount", "Qty"], MANY, convert=[("N", "whole_number")])
+
+
+def _many_between(app, c):
+    sweep.reset(c)
+    c._project["report"].pop("bookmarks", None)
+    sweep.add(c, "card", [("Fields", "Amount")], title="k")
+    sweep.add(c, "slicer", [("Fields", "N")], title="b")
+    c.selectVisual("b")
+    c.set_visual_property("slicerStyle", "Between")
+
+
+def _set_range(app, c):
+    sweep.settle(app, c, lambda x: x.visualSeries("b"))
+    assert c.set_slicer_range("b", "0", "999"), c.statusMessage
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_a_bookmark_reads_its_range_under_its_own_filters(many, size):
+    app, c = many[0], many[size]
+    _many_between(app, c)
+    table = c._active_model_table_id()
+    assert c.addPageFilter(table, "Region", "A"), c.statusMessage
+    _set_range(app, c)
+    made = c.addBookmark()
+    assert c.removePageFilter(0) and c.addPageFilter(table, "Region", "B"), c.statusMessage
+    assert c.applyBookmark(made), c.statusMessage
+    assert _card(app, c) == _many("A"), c.statusMessage  # 500
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_back_reads_the_range_after_the_synced_pick_changed_on_the_target(many, size):
+    app, c = many[0], many[size]
+    _many_between(app, c)
+    sweep.add(c, "column", [("X-axis", "G"), ("Y-axis", "Amount")], title="r")
+    sweep.add(c, "slicer", [("Fields", "Region")], title="g")
+    c.add_page()
+    target = c._active_page_id
+    sweep.add(c, "card", [("Fields", "Amount")], title="t")
+    c.setActivePage(0)
+    c.setActivePage(1)
+    assert c.addDrillThroughField("G"), c.statusMessage
+    c.setActivePage(0)
+    sweep.settle(app, c, lambda x: x.visualSeries("g"))
+    assert c.setSlicerVisibleOn("g", target, True), c.statusMessage
+    c.toggle_cross_filter("g", "A")
+    _set_range(app, c)
+    assert _card(app, c) == _many("A")  # 500
+    sweep.settle(app, c, lambda x: x.visualSeries("r"))
+    assert c.drillThrough("r", "G0", target), c.statusMessage
+    sweep.settle(app, c, lambda x: x.visualSeries("g"))
+    c.toggle_cross_filter("g", "A")
+    c.toggle_cross_filter("g", "B")
+    assert c.drillThroughBack(), c.statusMessage
+    assert _card(app, c) == _many("B"), c.statusMessage  # 500
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_a_visual_filter_on_the_slicer_still_limits_its_range(many, size):
+    app, c = many[0], many[size]
+    _many_between(app, c)
+    assert c.addVisualFilter("b", c._active_model_table_id(), "N", "7"), c.statusMessage
+    _set_range(app, c)
+    assert _card(app, c) == 1, c.statusMessage  # the one row with N = 7, as fix37

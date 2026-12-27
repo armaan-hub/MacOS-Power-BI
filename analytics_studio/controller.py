@@ -12470,12 +12470,12 @@ class StudioController(QObject):
         self._selected_visual = ""
         self._selected_visual_ids.clear()
         self._creating_visual = False
-        self._restore_slicer_ranges()
         for visual in (self._active_page() or {}).get("visuals", []):  # OI-138: the group's pick wins over the saved one
             if self._can_sync(visual) and self._sync_list(visual):
                 self._cross_filters.pop(str(visual.get("title", "")), None)
                 self._cross_filter_sources.pop(str(visual.get("title", "")), None)
         self._restore_synced_picks()
+        self._restore_slicer_ranges()  # after the group's picks: a range is never read under the pick saved at drill time
         self._report_view_refusal_for_user_action()
         self._refresh_report()
         saved = str(state["saved_selected_visual"])
@@ -12659,7 +12659,6 @@ class StudioController(QObject):
             visual = by_id.get(visual_id)
             if visual is not None:
                 self._cross_filters[str(visual["title"])] = list(picked)
-        self._restore_slicer_ranges()  # OI-540: a range is its bounds; a list an older bookmark captured is read again
         self._sync_push_all()  # UX9.6: a synced slicer is captured once (on its page); applying hands its picks to the group
         page["filters"] = deepcopy(current["page_filters"])
         page["visual_filters"] = []
@@ -12675,6 +12674,7 @@ class StudioController(QObject):
         self._selected_visual_ids.clear()
         self._dirty = True
         self._report_filter_context_cache.clear()
+        self._restore_slicer_ranges()  # OI-540: read again, under the bookmark's own filters (restored above)
         self._report_view_refusal_for_user_action()
         self._refresh_report()
         self._current_bookmark_id = str(bookmark_id)
@@ -31085,6 +31085,8 @@ class StudioController(QObject):
         visual = self._slicer_visual(title)
         if visual is None:
             return None
+        if any(f.get("visual_name") == title for f in (self._active_page() or {}).get("visual_filters", [])):
+            return None  # the slicer's own visual filter limits its range: only the shown values carry it
         binding = _visual_well_binding(
             visual.get("fields", {}).get("Fields", []), str(visual.get("table_id") or self._active_model_table_id()))
         if binding is None:
