@@ -205,15 +205,12 @@ def small_source(kind, repeat=1, blank=False, retag=False):
     prefix = [] if kind in ("any", "text") else [{"op": "convert_type", "column": "V", "type": MODEL[kind]}]
     if retag:  # the Changed Type step an import writes: the column is typed, its cells stay the text of the file
         prefix = [{"op": "transform_column_types", "columns": [["V", MODEL[kind]]], "retag": True}]
-    options = {"power_bi_cells": True} if retag else {}
-    return ImportCandidate(kind="csv", headers=headers, rows=rows, options=options, notices=[]), prefix, initial
+    return ImportCandidate(kind="csv", headers=headers, rows=rows, options={}, notices=[]), prefix, initial
 
 
 def small_run(kind, steps, repeat=1, blank=False, retag=False):
     """(headers, rows, types) after ``steps``, or (None, the refusal sentence, None)."""
     candidate, prefix, initial = small_source(kind, repeat, blank, retag)
-    if retag:  # the mark the editor puts on a step it adds to an imported table (UX24.B4)
-        steps = [{**s, "cells": "typed"} if s["op"] in transformations.TYPED_CELL_OPS else s for s in steps]
     try:
         result = transformations.apply_transformations(candidate, prefix + steps, initial_types=initial)
         types = transformations.column_types_after_steps(
@@ -574,9 +571,12 @@ OPEN: dict[tuple[str, str, str], str] = {
        "OI-607: Replace of a number or true/false value does not match the text cells of an imported column; matching "
        "them changes what a saved step gives, so it needs a mark on new Replace steps (local_table_dialogs.py)"
        for kind in ("whole_number", "decimal_number", "boolean", "nulls")},
-    **{case: 'OI-608: a large table keeps "" for a blank of a typed column (Change Type to Text, Remove Duplicates, '
-             'Remove Blank Rows); a marked store step needs store/derived_state.py'
-       for case in (("large", "change_type", "nulls"), ("large", "remove_duplicates", "nulls"),
+    ("retag", "change_type", "datetime"): "OI-609: date/time to date on imported text cells gives an error in every cell",
+    ("retag", "change_type", "boolean"): "OI-604: imported true/false text cells to a number give an error in every cell",
+    **{case: 'OI-608: a blank of an imported typed column stays "" (Fill Down, Unpivot, Change Type to Text, '
+             'Remove Duplicates, Remove Blank Rows)'
+       for case in (("retag", "fill", "nulls"), ("retag", "unpivot", "nulls"), ("retag", "change_type", "nulls"),
+                    ("large", "change_type", "nulls"), ("large", "remove_duplicates", "nulls"),
                     ("large", "remove_blank_rows", "nulls"))},
 }
 
