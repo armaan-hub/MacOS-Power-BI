@@ -1971,9 +1971,13 @@ def _apply_transformations(
                     row[column] = cell.replace(old_value, replacement_str)
             else:
                 # OI-009: typed text against a number in an Any custom column would change nothing and say nothing
-                mixed = isinstance(old_value, str) and any(
-                    s.get("output_type") == "any" for s in validated_steps[:step_index] if s["op"] == "add_custom_column"
-                ) and column_types_before(step_index).get(column) == "any"
+                # The type, not this query's steps: a query over a mixed query inherits the column as any. An append of
+                # any with text is typed text and still holds the numbers: refused there if nothing else would change
+                kind = column_types_before(step_index).get(column) if isinstance(old_value, str) else None
+                mixed = kind == "any" or (kind == "text" and not any(
+                    _replace_cell_matches_value(row[column], old_value)
+                    for row in result.rows if not is_cell_error(row[column])
+                ))
                 for row in result.rows:
                     cell = row[column]
                     if is_cell_error(cell):

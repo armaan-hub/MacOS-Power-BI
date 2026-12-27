@@ -293,3 +293,64 @@ def test_one_way_into_the_model() -> None:
     outside = text.replace(body.group(0), "")
     calls = re.findall(r"(?<!def )_model_candidate_with_format_errors_as_blank\(", outside)
     assert not calls, len(calls)
+
+
+@pytest.mark.parametrize("kind", ["reference", "append", "merge", "merge_right"])
+def test_replace_of_the_number_is_refused_over_a_mixed_query(kind, tmp_path: Path, studio) -> None:
+    """An inherited mixed column answers Replace Values as in its own query: refused in words, never a silent no-op."""
+    controller = studio()
+    source_id = _source(tmp_path, controller)
+    _edit(controller, [MIXED])
+    before = set(controller._loaded_candidates)
+    if kind == "reference":
+        assert controller._create_saved_query(
+            "Ref", [source_id], controller._loaded_candidates[source_id],
+            {"operation": "reference", "source_ids": [source_id]},
+            _types(controller, source_id)), controller.statusMessage
+    else:
+        other = tmp_path / "other.csv"
+        other.write_text("a,n,k,c\n20,1,k,y\n" if kind == "append" else "a,z\n1,7\n5,8\n10,9\n", encoding="utf-8")
+        other_id = _import(controller, other)
+        before.add(other_id)
+        if kind == "merge_right":
+            controller.selectTable(other_id)  # the mixed query is the right side: c is an expanded column
+        else:
+            controller.selectTable(source_id)
+        dialog_class = AppendQueriesDialog if kind == "append" else MergeQueriesDialog
+
+        def accept(dialog):
+            if kind == "merge_right":
+                dialog.left_combo.setCurrentIndex(dialog.left_combo.findData(other_id))
+                dialog.right_combo.setCurrentIndex(dialog.right_combo.findData(source_id))
+            dialog._accept_query()
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(dialog_class, "exec", new=accept):
+            opened = controller.append_queries_dialog() if kind == "append" else controller.merge_queries_dialog()
+            assert opened, controller.statusMessage
+    child = next(key for key in controller._loaded_candidates if key not in before)
+    column = next(h for h in controller._loaded_candidates[child].headers if h == "c" or h.endswith(".c"))
+    held = _columns(controller, child)[column]
+    assert held == ([*C, "y"] if kind == "append" else C), held
+    replace = {"op": "replace_value", "column": column, "value": "2", "replacement": "z"}
+
+    def refused(dialog):
+        assert not dialog._add_step(dict(replace)), [row[column] for row in dialog._preview_candidate.rows]
+        assert "holds numbers and text" in dialog.error_label.text(), dialog.error_label.text()
+
+    def check(current):
+        current.selectTable(child)
+        _edit(current, [], check=refused)
+        assert _columns(current, child)[column] == held
+
+    check(controller)
+    controller.refresh_all_sources()
+    check(controller)
+    path = tmp_path / "p.npa"
+    assert controller._save_to(path), controller.statusMessage
+    reopened = studio("reopened")
+    assert reopened.open_project_path(path), reopened.statusMessage
+    check(reopened)
+    # a text cell is still replaced
+    _edit(reopened, [{"op": "replace_value", "column": column, "value": "x", "replacement": "w"}])
+    assert _columns(reopened, child)[column] == ["w" if v == "x" else v for v in held]
