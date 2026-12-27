@@ -159,3 +159,23 @@ def test_replace_on_a_column_converted_by_a_step(tmp_path: Path, cells, type_nam
         assert large_values(controller, "V", lambda t: t or None) == want, controller.statusMessage
     finally:
         controller._close_project_store()
+
+
+def test_save_close_and_reopen_keeps_the_replaced_cells(tmp_path: Path) -> None:
+    from analytics_studio.controller import StudioController
+
+    controller, sid = start(tmp_path, "boolean", KINDS["boolean"][1])
+    replace(controller, sid, "false", "true")
+    path = tmp_path / "a2.npa"
+    assert controller._save_to(path), controller.statusMessage
+    saved = large_values(controller, "V", boolean)
+    controller._close_project_store()
+    reopened = StudioController()
+    reopened._store_async = False
+    reopened._effective_app_data_dir = controller._effective_app_data_dir
+    try:
+        assert reopened.open_project_path(path), reopened.statusMessage
+        assert large_values(reopened, "V", boolean) == saved == [True, True, True, None, True, True]
+        assert record(reopened)["derived"]["steps"][-1]["op"] == "replace_value"
+    finally:
+        reopened._close_project_store()
