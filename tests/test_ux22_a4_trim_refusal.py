@@ -52,13 +52,12 @@ def test_refused_at_the_menu_and_the_dialog_with_no_cell_changed_and_no_step(tmp
 def test_trim_after_a_change_to_text(tmp_path: Path, column: str) -> None:
     controller, sid = make_controller(tmp_path, HEADERS, ROWS)
     try:
-        before = table_rows(controller)
         assert controller.convertStoreColumnType(sid, column, "text"), controller.statusMessage
         wait_for_job(controller)
         assert controller.trimStoreColumn(sid, column), controller.statusMessage
         wait_for_job(controller)
         index = HEADERS.index(column)
-        want = [[str(v).strip() if n == index else v for n, v in enumerate(row)] for row in before]
+        want = [[str(v).strip() if n == index else v for n, v in enumerate(row)] for row in ROWS]
         assert table_rows(controller) == want
     finally:
         controller._close_project_store()
