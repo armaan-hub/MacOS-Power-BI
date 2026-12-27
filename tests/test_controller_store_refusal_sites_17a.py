@@ -50,6 +50,7 @@ CLASSIFIED: dict[str, str] = {
     "_report_filter_context": "refuse",
     "_synced_slicer_filters": "refuse",  # UX9.6: synced slicer picks filter a page without a copy; a large table answers through the store binding
     "_slicer_labels": "refuse",  # UX23.A1 OI-487: a large table reads a range slicer's values as the filter lists do
+    "_slicer_range_labels": "refuse",  # UX23.A2 OI-540: a large table lists every value of a range slicer's field
     "_report_view_refusal_for_user_action": "refuse",
     "_run_relationship_dialog": "refuse",
     "_validate_loaded_relationship_candidates": "refuse",
@@ -214,6 +215,7 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "_pick_filter": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_pick_level_values": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_slicer_labels": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_slicer_range_labels": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_generate_dynamic_visual_series_unsorted": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_generate_dynamic_visual_series": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_field_has_numbers": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
