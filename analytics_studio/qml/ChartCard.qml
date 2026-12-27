@@ -3355,6 +3355,7 @@ Rectangle {
                             hasHighlights = true
                         }
                     }
+                    const grouped = regions.some(function(item) { return Boolean(item.group) })
                     for (let i = 0; i < regions.length; ++i) {
                         const region = regions[i]
                         if (!region.matched) continue
@@ -3362,7 +3363,7 @@ Rectangle {
                             minimum = Math.min(minimum, region.value)
                             maximum = Math.max(maximum, region.value)
                         }
-                        if ((region.group || regions.some(function(item) { return Boolean(item.group) })) && groupNames.indexOf(region.group) < 0)
+                        if (grouped && groupNames.indexOf(region.group) < 0)
                             groupNames.push(region.group)
                     }
                     groupNames.sort()
@@ -3427,9 +3428,10 @@ Rectangle {
                     let maxSize = 0
                     for (let i = 0; i < highlights.length; ++i)
                         highlightIds.push(String(highlights[i].id || ""))
+                    const grouped = plotted.some(function(item) { return Boolean(item.group) })
                     for (let i = 0; i < plotted.length; ++i) {
                         const group = String(plotted[i].group || "")
-                        if ((group || plotted.some(function(item) { return Boolean(item.group) })) && groupNames.indexOf(group) < 0)
+                        if (grouped && groupNames.indexOf(group) < 0)
                             groupNames.push(group)
                         maxSize = Math.max(maxSize, Number(plotted[i].size) || 0)
                     }
