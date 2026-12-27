@@ -1997,11 +1997,18 @@ def _apply_transformations(
                     _replace_cell_matches_value(row[column], old_value)
                     for row in result.rows if not is_cell_error(row[column])
                 ))
+                # UX24.B2 OI-605: an Any column also holds plain numbers (after Unpivot), not only marked ones; when no
+                # other cell matches, the typed text would change nothing and say nothing
+                silent = kind == "any" and not any(
+                    _replace_cell_matches_value(row[column], old_value)
+                    for row in result.rows if not is_cell_error(row[column]))
                 for row in result.rows:
                     cell = row[column]
                     if is_cell_error(cell):
                         continue
-                    if mixed and isinstance(cell, MixedNumber) and _text_is_number(old_value, cell):
+                    number_cell = isinstance(cell, MixedNumber) or (
+                        silent and isinstance(cell, (int, float, Decimal)) and not isinstance(cell, bool))
+                    if mixed and number_cell and _text_is_number(old_value, cell):
                         raise TransformationError(
                             f"Column {column!r} holds numbers and text. Replacing the number {old_value} in it is not "
                             "available yet; use Change Type to Text first."
