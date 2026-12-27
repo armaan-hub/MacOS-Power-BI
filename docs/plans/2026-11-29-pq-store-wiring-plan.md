@@ -1898,3 +1898,6 @@ Task check: fast + sample.
 ## 13.347 UX21.A5 chapter close of UX21 (2026-12-27, iteration 650)
 Full gate PASSED, first run, 33 min; frozen core-N 94/94; .dmg built. OPEN 54 -> 53; rank 1-2 not blocked 12 -> 8 (target 0 missed).
 No app code change.
+
+## 13.349b UX22.B1 DAX loop and the waiting rows (2026-12-27, iteration 652b)
+OI-031 loop part closed by re-check (pin test 7bc44cf0, no app code); OI-031 stays OPEN for the FORMAT sixth decimal. OI-374, OI-512, OI-513 wait for Power BI (briefs/UX22_pbi_questions.md); OI-514 opened. Task check: fast + sample.
