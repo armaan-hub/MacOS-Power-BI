@@ -12,7 +12,7 @@
       "id": "b97f8bea-88f7-4941-88c6-59cf626bfb53",
       "name": "n.csv",
       "kind": "csv",
-      "path": "/private/var/folders/s2/9xdl2vd14nj2jlfypqbkz4th0000gn/T/tmp4pvr0v_m/n.csv",
+      "path": "n.csv",
       "parser_options": {
         "delimiter": ",",
         "encoding": "utf-8-sig",

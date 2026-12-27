@@ -6,6 +6,7 @@ column w = [n] has a type of its own; the text column tx keeps the text "q"."""
 from __future__ import annotations
 
 import os
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -266,8 +267,13 @@ def test_split_by_each_delimiter_then_unpivot_other_keeps_the_text(tmp_path: Pat
 def test_fix37_project_filtered_on_the_value_column_keeps_its_type(kind, shown, tmp_path: Path, studio) -> None:
     """Saved by fix37: Transpose of x,y over three rows, all typed, Unpivot Other keeping Column1, card v, v > 25.
     The values over 25 are 30 and 31 (decimal: 30.5 and 31.5), so the card shows 61 (62)."""
+    rows = {"whole_number": "x,y\n10,11\n20,21\n30,31\n", "decimal_number": "x,y\n10.5,11.5\n20.5,21.5\n30.5,31.5\n"}
+    data = tmp_path / "n.csv"
+    data.write_text(rows[kind], encoding="utf-8")
+    document = json.loads((Path(__file__).parent / "fixtures" / f"ux23_b1_fix37_{kind}.npa").read_text(encoding="utf-8"))
+    document["data_sources"][0]["path"] = str(data)
     path = tmp_path / "p.npa"
-    path.write_bytes((Path(__file__).parent / "fixtures" / f"ux23_b1_fix37_{kind}.npa").read_bytes())
+    path.write_text(json.dumps(document), encoding="utf-8")
     controller = studio()
     assert controller.open_project_path(path), controller.statusMessage
     source_id = controller.activeTableId
