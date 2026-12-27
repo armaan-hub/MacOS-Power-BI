@@ -453,7 +453,8 @@ def _read_imported_cells(rows: list[dict[str, Any]], step: dict[str, Any], types
     column = step["column"]
     source = types.get(column, "text")
     target = canonical_column_type(step["type"])
-    if not (source == "boolean" and target in {"whole_number", "decimal_number"}):
+    number_of_boolean = source == "boolean" and target in {"whole_number", "decimal_number"}
+    if not (number_of_boolean or (source == "datetime" and target == "date")):
         return
     for row_index, row in enumerate(rows, 1):
         value = row.get(column)
