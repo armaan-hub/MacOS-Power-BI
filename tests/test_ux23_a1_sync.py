@@ -181,3 +181,60 @@ def test_an_old_between_slicer_with_a_sync_key_is_not_synced_and_loses_the_key_o
         assert c._slicer_visual("b").get("slicerStyle") == "list", c.statusMessage
     saved = _saved_between(c, tmp_path / "changed.npa")
     assert "sync" not in saved and "slicerPicked" not in saved, saved
+
+
+# ---- OI-487, second part: a range set on a large table before the slicer's values are loaded ----------------------------
+def _range_page(c):
+    sweep.reset(c)
+    sweep.add(c, "column", [("X-axis", "Region"), ("Y-axis", "Amount")], title="t")
+    sweep.add(c, "slicer", [("Fields", "N")], title="b")
+    _between(c, "b")
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_a_range_set_before_the_values_are_loaded_keeps_its_rows(numbers, size):
+    app, c = numbers[0], numbers[size]
+    _range_page(c)
+    c.__dict__.pop("_store_list_cache", None)
+    assert c.set_slicer_range("b", "2", "3"), c.statusMessage  # nothing settled in between
+    assert _bars(app, c, "t")["R0"] == _count(lambda n: 2 <= n <= 3)  # 60
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_a_project_saved_with_a_range_opens_and_changes_page_with_the_same_rows(numbers, tmp_path, size):
+    app, c = numbers[0], numbers[size]
+    _range_page(c)
+    sweep.settle(app, c, lambda x: x.visualSeries("b"))
+    assert c.set_slicer_range("b", "2", "3"), c.statusMessage
+    c.add_page()
+    c.setActivePage(0)
+    out = tmp_path / "range.npa"
+    assert c._save_to(out), c.statusMessage
+    assert c.open_project_path(out), c.statusMessage
+    c.setActivePage(1)
+    c.setActivePage(0)  # no wait for the first values
+    assert _bars(app, c, "t")["R0"] == _count(lambda n: 2 <= n <= 3), c._cross_filters  # 60
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_a_range_that_holds_no_value_still_shows_nothing(numbers, size):
+    app, c = numbers[0], numbers[size]
+    _range_page(c)
+    assert c.set_slicer_range("b", "20", "30"), c.statusMessage
+    assert _bars(app, c, "t") == {}
+
+
+def test_values_that_cannot_be_listed_are_said_and_leave_the_earlier_filter(numbers, monkeypatch):
+    app, c = numbers[0], numbers[2]
+    _range_page(c)
+    assert c.set_slicer_range("b", "2", "3"), c.statusMessage
+    before = dict(c._cross_filters)
+
+    def refused(*_args, **_kwargs):
+        c._notice_silent_message("N cannot be listed just now.")
+        return None
+
+    monkeypatch.setattr(c, "_store_distinct_values", refused)
+    assert not c.set_slicer_range("b", "8", "9")
+    assert c.statusMessage == "N cannot be listed just now."
+    assert c._cross_filters == before and c._slicer_visual("b")["slicerRange"] == {"min": "2", "max": "3"}

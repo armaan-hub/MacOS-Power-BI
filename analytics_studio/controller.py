@@ -30974,7 +30974,17 @@ class StudioController(QObject):
             return date.fromordinal(int(round(number))).isoformat()
         return str(int(number)) if float(number).is_integer() else repr(float(number))
 
-    def _slicer_labels(self, title: str) -> list[str]:
+    def _slicer_labels(self, title: str) -> list[str] | None:
+        """The values a Between slicer ranges over. OI-487: on a large table they are read now, as the filter lists do (the
+        visual's series is empty while the store calculates). None: they could not be read (the list has said why)."""
+        visual = self._slicer_visual(title)
+        if visual is not None and self._store_tables_loaded():
+            binding = _visual_well_binding(
+                visual.get("fields", {}).get("Fields", []), str(visual.get("table_id") or self._active_model_table_id()))
+            if binding is not None and binding[0] not in self._small_table_ids():
+                binding = self._store_category_binding(visual)
+            if binding is not None:
+                return self._store_distinct_values(*binding)
         return [str(item.get("label", "")) for item in self.visualSeries(title)]
 
     def _set_slicer_property(self, page: dict[str, Any], visual: dict[str, Any], key: str, value: object) -> bool:
@@ -31029,7 +31039,7 @@ class StudioController(QObject):
         kind = self._slicer_kind(visual) if style == "between" else "text"
         selected = [str(item) for item in self._cross_filters.get(title, [])]
         saved = visual.get("slicerRange") if isinstance(visual.get("slicerRange"), dict) else {}
-        numbers = [n for n in (self._slicer_parse(kind, label) for label in self._slicer_labels(title)) if n is not None] if kind != "text" else []
+        numbers = [n for n in (self._slicer_parse(kind, label) for label in self._slicer_labels(title) or []) if n is not None] if kind != "text" else []
         low_bound, high_bound = (min(numbers), max(numbers)) if numbers else (0.0, 0.0)
         low = self._slicer_parse(kind, saved.get("min", "")) if saved else None
         high = self._slicer_parse(kind, saved.get("max", "")) if saved else None
@@ -31100,7 +31110,13 @@ class StudioController(QObject):
             self._refresh_report_async()
             self.stateChanged.emit()
             return True
+        said, self._silent_refusal_notice_shown = self._silent_refusal_notice_shown, False  # a user's action: say why
         labels = self._slicer_labels(title)
+        if labels is None:  # the earlier range and filter stay: values that were not read are not "no value in range"
+            if not self._silent_refusal_notice_shown:
+                self._set_status("The range was not applied: the values of the field could not be listed.")
+            return False
+        self._silent_refusal_notice_shown = said
         keyed = [(self._slicer_parse(kind, label), label) for label in labels]
         keyed = [(number, label) for number, label in keyed if number is not None]
         low = self._slicer_parse(kind, low_text) if str(low_text).strip() else (min(n for n, _ in keyed) if keyed else None)
