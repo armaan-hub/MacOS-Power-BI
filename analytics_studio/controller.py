@@ -9339,7 +9339,16 @@ class StudioController(QObject):
             return {"columns": [], "rows": [], "total_rows": 0}
 
         rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
-        source_rows = self._apply_visual_top_n_rows(visual_name, rows_by_table.get(bound_table_id, []), bound_table_id)  # OI-589
+        all_rows = rows_by_table.get(bound_table_id, [])
+        source_rows = self._apply_visual_top_n_rows(visual_name, all_rows, bound_table_id)  # OI-589
+        kept: dict[str, set[Any]] = {}  # OI-589: the Top N dropped rows, so every measure cell and total sees the kept members only
+        if len(source_rows) < len(all_rows):
+            top_column = next(
+                str(item.get("column", "")) for item in page.get("visual_filters", [])
+                if item.get("visual_name") == visual_name
+                and any(clause.get("operator") == _REPORT_FILTER_TOP_N for clause in item.get("clauses", []))
+            )
+            kept[top_column] = {row.get(top_column) for row in source_rows}
         related_axes: dict[str, str] = {}  # joined column name -> its dimension table (a measure cell filters it there)
         for related_binding in (row_binding, column_binding):  # UX9.2 D60: a Rows / Columns field of a related table joins in over the relationship
             if related_binding and related_binding[0] != bound_table_id and _visual_measure_name(related_binding[1]) is None:
@@ -9479,6 +9488,8 @@ class StudioController(QObject):
                     filters = {} if key[0] == _MATRIX_TOTAL_KEY else {row_field: row_raw_values}
                     if column_field and key[1] != _MATRIX_TOTAL_KEY:
                         filters[column_field] = column_raw_values
+                    for column, members in kept.items():
+                        filters.setdefault(column, members)
                     dimension_filters: defaultdict[str, dict[str, set[Any]]] = defaultdict(dict)
                     for name in [name for name in filters if name in related_axes]:
                         dimension_filters[related_axes[name]][name.split("\u2063")[0]] = filters.pop(name)
