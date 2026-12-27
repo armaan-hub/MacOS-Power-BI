@@ -32617,13 +32617,24 @@ class StudioController(QObject):
         ), None)
         if visual is None or not selected:
             return False
-        try:
-            self._pick_level_values(visual, [str(value) for value in selected], exact=True)
-        except _UnreadPick:
-            return False  # not known to be crossed: keep it; the filter list refuses in words
-        except _CrossedPick:
-            return True
-        return False
+        # OI-528: a hierarchy chart's pick is built from a list that holds this one, so left in it can make this query
+        # unreadable: the first crossed pick checked was kept and one refusal wrapped in another. So they are left out
+        # first; when the rows cannot be read without them (they narrow a large axis), asked again with them in
+        hierarchies = {str(item.get("title")) for item in page.get("visuals", [])
+                       if isinstance(item, dict) and item.get("type") != "slicer" and drill.has_drill_state(item)}
+        others = (set(self._cross_filters) & hierarchies) - {visual_title} - self._pick_levels_busy
+        for left_out in (others, set()) if others else (others,):
+            self._pick_levels_busy |= left_out
+            try:
+                self._pick_level_values(visual, [str(value) for value in selected], exact=True)
+            except _UnreadPick:
+                continue
+            except _CrossedPick:
+                return True
+            finally:
+                self._pick_levels_busy -= left_out
+            return False
+        return False  # not known to be crossed: keep it; the filter list refuses in words
 
     def _drop_stale_cross_filters(self) -> bool:
         """XFILTER1: clear a click selection when the visual it was made on is gone, changed type, or filters by another column,
