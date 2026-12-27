@@ -1166,6 +1166,8 @@ class _FirstGroups:
     of first appearance), the others are limited to those keys, and with the last the groups of all values are counted.
     """
 
+    first = ""  # the SQL of the first value's groups, when it is not its first `keep`
+
     def __init__(self, keep: int, values: int) -> None:
         self.keep, self.values = keep, values
         self.queries: list[str] = []
@@ -1177,7 +1179,7 @@ class _FirstGroups:
             self.gave_up = True
             return Refusal("this value needs every group")  # never shown: route_rows asks again without the cut
         self.queries.append(plan.sql)
-        first = f"{self.queries[0]} LIMIT {self.keep}"
+        first = self.first or f"{self.queries[0]} LIMIT {self.keep}"
         sql = first if len(self.queries) == 1 else (
             f"SELECT * FROM ({plan.sql}) AS q WHERE k IN (SELECT k FROM ({first}) AS f)")
         if len(self.queries) == self.values:
@@ -1186,8 +1188,57 @@ class _FirstGroups:
         return dataclasses.replace(plan, sql=sql)
 
 
+class SortedKeep(int):
+    """OI-547: the `keep` of a Table sorted by its first value. As a number it keeps every group (the fallback); the store
+    may first drop the groups that cannot be in the first `shown` rows of the sort."""
+
+    def __new__(cls, shown: int, descending: bool) -> "SortedKeep":
+        made = super().__new__(cls, sys.maxsize)
+        made.shown, made.descending = shown, descending
+        return made
+
+    def __getnewargs__(self) -> tuple[int, bool]:
+        return (self.shown, self.descending)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, SortedKeep) and (self.shown, self.descending) == (other.shown, other.descending)
+
+    def __ne__(self, other: object) -> bool:  # int has its own, which would not ask __eq__
+        return not self == other
+
+    def __hash__(self) -> int:
+        return hash(("sorted", self.shown, self.descending))
+
+
+class _SortedGroups(_FirstGroups):
+    """OI-547: as `_FirstGroups`, but the first value is cut to the first `keep` groups of the sort (blank last, equal
+    values in order of first appearance, compared as the floats Python sorts by). The rows stay in order of first
+    appearance, so Python sorts them as it sorts all. Only an exact whole-number sum is cut."""
+
+    def __init__(self, keep: int, values: int, descending: bool) -> None:
+        super().__init__(keep, values)
+        self.order = "DESC" if descending else "ASC"
+
+    def shape(self, plan: Any, reader: Any) -> Any:
+        if self.queries:
+            return super().shape(plan, reader)
+        if not (isinstance(plan, dax_sql.GroupByPlan) and plan.kind == "whole_sum" and not plan.refuse_fold_keys):
+            self.gave_up = True
+            return Refusal("this sort needs every group")
+        numbered = f"SELECT k, v, row_number() OVER () AS n FROM ({plan.sql}) AS q(k, v)"
+        cut = (f"WITH r AS MATERIALIZED ({numbered}) SELECT k, v FROM r WHERE n IN (SELECT n FROM r ORDER BY "
+               f"CAST(v AS DOUBLE) {self.order} NULLS LAST, n LIMIT {self.keep}) ORDER BY n")
+        self.queries.append(plan.sql)
+        self.first = cut
+        if self.values == 1:
+            self.total = int(reader.execute(f"SELECT COUNT(*) FROM ({plan.sql}) AS a")[0][0])
+        return dataclasses.replace(plan, sql=cut)
+
+
 def _first_groups(keep: int | None, items: Sequence[Any], values: int) -> _FirstGroups | None:
     """None where every group is needed: no cut asked (or a sort, which asks for more than MAX_ROWS), or a total row."""
+    if isinstance(keep, SortedKeep) and items:
+        return _SortedGroups(keep.shown, values, keep.descending)
     if keep is None or not (0 < keep <= MAX_ROWS) or not items:
         return None
     return _FirstGroups(keep, values)

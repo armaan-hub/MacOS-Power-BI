@@ -4293,6 +4293,9 @@ class StudioController(QObject):
             values.append((field, f"{function}({route._dax_column(table_name, field)})"))
         if not values:
             values.append((self._STORE_ROW_COUNT, f"COUNTROWS({route._dax_name(table_name)})"))
+        sort = self._table_sort_of(visual_name) if vtype == "table" else None
+        if sort and values[0][0] == sort[0]:  # OI-547: sorted by its first value: the store drops what cannot be shown
+            keep = route.SortedKeep(51, sort[1] == "desc")
         if self._project_store is None:
             return None, ""
         context, refusal = self._store_filter_context(visual_name, include_highlights=include_highlights)
