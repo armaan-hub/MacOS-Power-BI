@@ -144,3 +144,50 @@ def test_a_project_saved_before_the_typed_cell_path_merges_as_before(studio, tmp
     rows = [dict(row) for row in controller._loaded_candidates[str(source["id"])].rows]
     assert rows == [{"num": 1, "name": "a", "right.num": 1, "qty": 10}, {"num": 2, "name": "b", "right.num": 2, "qty": 20},
                     {"num": 3, "name": "c", "right.num": None, "qty": None}]
+
+
+UNPIVOT_PAIRS = {"whole and decimal": ("10.5", "20.5", "40.5"), "whole and text": ("x", "y", "z"),
+                 "whole and date": ("2026-01-05", "2026-01-06", "2026-01-07")}
+
+
+@pytest.mark.parametrize("case", list(UNPIVOT_PAIRS))
+def test_merge_after_unpivoting_two_kinds_into_the_key_matches(studio, tmp_path, monkeypatch, case) -> None:
+    controller = studio()
+    load(controller, tmp_path, "left", LEFT)
+    extra = UNPIVOT_PAIRS[case]
+    load(controller, tmp_path, "right", f"num,extra,qty\n1,{extra[0]},10\n2,{extra[1]},20\n4,{extra[2]},40\n")
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", accept)
+
+    def then(dialog):
+        select(dialog, "right")
+        add(dialog, {"op": "unpivot_columns", "columns": ["num", "extra"], "attribute_name": "A", "value_name": "num"})
+        select(dialog, "left")
+        dialog._merge_queries()
+        assert not dialog.error_label.text(), dialog.error_label.text()
+
+    edit(controller, then)
+    source = next(s for s in controller._project["data_sources"] if s.get("kind") == "query")
+    rows = controller._loaded_candidates[str(source["id"])].rows
+    qty = next(h for h in rows[0] if h.endswith("qty"))
+    assert {number(row["num"]): number(row[qty]) for row in rows} == {1: 10, 2: 20, 3: None}
+
+
+@pytest.mark.parametrize("column_type,values", [("decimal_number", ("1", "2")),
+                                                ("datetime", ("2026-01-05", "2026-01-06"))])
+def test_append_of_a_column_and_its_changed_type_holds_no_text(studio, tmp_path, monkeypatch, column_type, values):
+    controller = studio()
+    text = "v\n" + "\n".join(values) + "\n"
+    load(controller, tmp_path, "left", text)
+    load(controller, tmp_path, "right", text)
+
+    def then(dialog):
+        select(dialog, "right")
+        add(dialog, {"op": "convert_type", "column": "v", "type": column_type})
+
+    edit(controller, then)
+    monkeypatch.setattr(local_table_dialogs.AppendQueriesDialog, "exec", accept)
+    assert controller.append_queries_dialog(), controller.statusMessage
+    source = next(s for s in controller._project["data_sources"] if s.get("kind") == "query")
+    rows = controller._loaded_candidates[str(source["id"])].rows
+    cells = [row["v"] for row in rows]
+    assert len(cells) == 4 and not any(isinstance(cell, str) for cell in cells), cells
