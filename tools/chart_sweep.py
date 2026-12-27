@@ -764,6 +764,26 @@ def check_case_inprocess(env: Env, case: Case, r: Report, messages: list[str], c
         check_slicer_filter(env, case, r, title)
 
 
+def drawn_category_names(env: Env, title: str, type_id: str) -> list[str]:
+    """The category names the card draws (the chart_readout properties of tests/test_ux21_b4_chart_text.py)."""
+    card = env.card(title)
+    if card is None:
+        return []
+    env.measure(card)  # grabbing the window paints the card
+
+    def plain(name: str) -> list[Any]:
+        value = card.property(name)
+        return list((value.toVariant() if hasattr(value, "toVariant") else value) or [])
+
+    if type_id in PIE_TYPES:
+        return [str(x["text"]) for x in plain("legendEntries")]
+    if type_id == "funnel":
+        return [str(x).split("  ")[0] for x in plain("lastDrawnFunnelLabels")]
+    if type_id == "treemap":
+        return [str(x.get("full", "")) for x in plain("lastTreemapLabels")]
+    return [str(x) for x in plain("lastDrawnAxisLabels")]
+
+
 def check_values(env: Env, case: Case, r: Report, data: dict[str, Any], title: str) -> None:
     t, ex, rows = case.type_id, case.expect, env.rows
     if t in CAT_TYPES or t in PIE_TYPES or t in COMBO_TYPES:
@@ -807,7 +827,9 @@ def check_values(env: Env, case: Case, r: Report, data: dict[str, Any], title: s
             r.check("values", same_totals(app, want), f"plotted {fmt_pairs(app)} vs expected {fmt_pairs(want)}",
                     "each category plots the sum of its value field")
         if "(Blank)" in want and case.shape == "S05":
-            r.check("blank_label", any(k in ("(Blank)",) for k in app), f"category labels {list(app)[:6]}",
+            # the raw value stays '' (a click filters by it); what counts is the name the card draws
+            names = drawn_category_names(env, title, t)
+            r.check("blank_label", "(Blank)" in names and not any(not n.strip() for n in names), f"drawn names {names[:6]}",
                     "a blank category is labelled (Blank)")
         if t in PERCENT_TYPES and ex.get("legend"):
             segs = [sum(s["value"] for s in item.get("segments", [])) for item in data["raw"] if isinstance(item, dict)]
