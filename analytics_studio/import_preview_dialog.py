@@ -61,7 +61,7 @@ from analytics_studio.file_import import (
 )
 from analytics_studio.app_theme import LIGHT_TOKENS
 from analytics_studio.power_query_values import cell_to_text, is_nested_cell, nested_cell_text
-from analytics_studio.transformations import infer_column_types
+from analytics_studio.transformations import date_rules, infer_column_types
 
 
 PREVIEW_ROW_LIMIT = 100
@@ -283,9 +283,10 @@ class ImportPreviewTableModel(QAbstractTableModel):
             self._headers = list(candidate.headers)
             self._rows = list(candidate.rows[:row_limit])
             try:
-                self._column_types = infer_column_types(
-                    self._headers, self._rows, import_rules=getattr(candidate, "import_rules", 1),
-                )
+                with date_rules(getattr(candidate, "options", None) or {}):  # OI-568
+                    self._column_types = infer_column_types(
+                        self._headers, self._rows, import_rules=getattr(candidate, "import_rules", 1),
+                    )
             except Exception:
                 self._column_types = {}
         self.endResetModel()

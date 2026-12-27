@@ -15081,11 +15081,13 @@ class StudioController(QObject):
         next_project["active_source_id"] = source_id
         model = next_project.setdefault("model", {"tables": [], "relationships": []})
         tables = list(model.get("tables", []))
+        with date_rules(parsed.options):  # OI-568: a value Change type calls an error keeps the column text
+            column_types = infer_column_types(parsed.headers, parsed.rows, import_rules=parsed.import_rules)
         table_record = {
             "id": source_id,
             "name": table_name,
             "source_id": source_id,
-            "column_types": infer_column_types(parsed.headers, parsed.rows, import_rules=parsed.import_rules),
+            "column_types": column_types,
         }
         table_replaced = False
         for index, table in enumerate(tables):

@@ -39,8 +39,6 @@ FAMILY = {
 }
 BAD = [("date", "2026-01-05 24:00"), ("datetime", "2026-01-05 24:00"), ("datetime", "20260105"),
        ("whole", "2026-01-05"), ("decimal", "2026-01-05"), ("logical", "yes")]
-# the cases that fail today: _commit_import and the large type detection check the column without the import's date rules
-FAILS_TODAY = {("date", "2026-01-05 24:00"), ("datetime", "2026-01-05 24:00"), ("datetime", "20260105")}
 
 
 def _import_excel(controller, path):
@@ -95,10 +93,7 @@ def _card(controller, function, table):
 
 
 @pytest.mark.parametrize("fmt, large", SOURCES, ids=SOURCE_IDS)
-@pytest.mark.parametrize("family, bad", [
-    pytest.param(*case, marks=[pytest.mark.xfail(strict=True, reason="OI-568")] if case in FAILS_TODAY else [])
-    for case in BAD
-])
+@pytest.mark.parametrize("family, bad", BAD)
 def test_one_value_change_type_rejects_keeps_the_column_text(studio, tmp_path, family, bad, fmt, large):  # noqa: F811
     target, model_type, good, _ = FAMILY[family]
     assert ANSWERS[(target, bad)] == "error"
@@ -128,3 +123,22 @@ def test_a_column_of_good_values_keeps_its_type(studio, tmp_path, family, fmt, l
             assert _card(controller, "MAX", table) == maximum
     finally:
         controller._close_project_store()
+
+
+@pytest.mark.parametrize("fmt", ["csv", "xlsx"])
+def test_the_text_column_stays_text_after_reopen_and_refresh(studio, tmp_path, fmt):  # noqa: F811
+    texts = [*FAMILY["datetime"][2], "2026-01-05 24:00"]
+    controller, table, _, _, _ = _load(studio, tmp_path, texts, fmt, False)
+    path = tmp_path / "p.npa"
+    assert controller._save_to(path), controller.statusMessage
+    controller._close_project_store()
+    again = studio("again")
+    assert again.open_project_path(path), again.statusMessage
+    try:
+        for step in (lambda: None, again.refresh_source):
+            step()
+            assert again._project["model"]["tables"][0]["column_types"]["d"] == "text", again.statusMessage
+            assert [row["d"] for row in again._loaded_candidates[again.activeTableId].rows] == texts
+            assert _card(again, "COUNTA", table) == str(len(texts))
+    finally:
+        again._close_project_store()

@@ -12,6 +12,7 @@ from analytics_studio.file_import import ImportCandidate
 from analytics_studio.transformations import (
     TransformationError,
     apply_transformations,
+    date_rules,
     infer_column_types,
     source_column_types,
 )
@@ -47,7 +48,8 @@ def default_import_steps(raw: ImportCandidate) -> list[dict[str, Any]]:
     steps: list[dict[str, Any]] = [{"op": "promote_headers"}]
     if not promoted.headers:
         return steps
-    inferred = infer_column_types(promoted.headers, promoted.rows, import_rules=raw.import_rules)
+    with date_rules(raw.options):  # OI-568
+        inferred = infer_column_types(promoted.headers, promoted.rows, import_rules=raw.import_rules)
     pairs = [
         [
             header,

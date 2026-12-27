@@ -2159,9 +2159,10 @@ def source_column_types(candidate: Any) -> dict[str, str]:
     column_types = getattr(candidate, "column_types", None)
     if column_types is not None:
         return dict(column_types)
-    return infer_column_types(
-        candidate.headers, candidate.rows, import_rules=int(getattr(candidate, "import_rules", 1) or 1)
-    )
+    with date_rules(getattr(candidate, "options", None) or {}):  # OI-568: open and Refresh type as the import did
+        return infer_column_types(
+            candidate.headers, candidate.rows, import_rules=int(getattr(candidate, "import_rules", 1) or 1)
+        )
 
 
 def infer_column_types(

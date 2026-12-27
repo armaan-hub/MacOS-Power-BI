@@ -25,6 +25,7 @@ from analytics_studio.store.session import ProjectStore
 from analytics_studio.store.stats import TableStats, compute_table_stats
 from analytics_studio.store.table_model import _STORE_TO_APP_TYPE
 from analytics_studio.store.type_detect import detect_column_types
+from analytics_studio.transformations import date_rules
 
 _ONE_MIB = 1024 * 1024
 _TWO_MIB = 2 * _ONE_MIB
@@ -150,13 +151,14 @@ def run_large_import(
             took("read_and_write")  # one stream: the file is parsed and written to the store together
 
             # Detect model types for CSV
-            model_types = detect_column_types(
-                store,
-                target_table,
-                cancel_event=cancel_event,
-                progress=progress,
-                import_rules=import_rules,
-            )
+            with date_rules(opts):  # OI-568
+                model_types = detect_column_types(
+                    store,
+                    target_table,
+                    cancel_event=cancel_event,
+                    progress=progress,
+                    import_rules=import_rules,
+                )
             source_arrow_types: list[str] = []
             took("type_detection")
 
