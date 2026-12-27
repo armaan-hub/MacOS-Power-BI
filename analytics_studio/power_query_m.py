@@ -4134,7 +4134,7 @@ def _validate_m_text_inputs(
                         "trim_text", "clean_text", "lowercase_text", "uppercase_text", "proper_case_text", "reverse_text"}:
                     raise PowerQueryMScriptError(
                         f"M text operation {op!r} after a schema reshaping step requires an "
-                        f"explicit text conversion for {column!r}."
+                        f"explicit text conversion for {column!r}: change the type of {column!r} to Text first."
                     )
                 if column in nontext_unpivot_values or types.get(column, "text") != "text":
                     raise PowerQueryMScriptError(
