@@ -31408,7 +31408,7 @@ class StudioController(QObject):
         if binding is None or not str(low_text).strip() or not str(high_text).strip():
             return False
         typed = {**visual, "slicerRange": {"min": str(low_text), "max": str(high_text)}}
-        return self._between_pick_filters(self._active_page(), typed, binding) is not None
+        return self._between_pick_filters(self._active_page(), typed, binding, no_list=True) is not None
 
     def _restore_slicer_ranges(self, keep: frozenset[str] | set[str] = frozenset()) -> None:
         """A project opened with Between slicers applies their saved ranges again (the picked values are not saved)."""
@@ -31444,11 +31444,13 @@ class StudioController(QObject):
                 visual["slicerPicked"] = [str(item) for item in picked]
 
     def _between_pick_filters(
-        self, page: dict[str, Any] | None, visual: dict[str, Any], binding: tuple[str, str]
+        self, page: dict[str, Any] | None, visual: dict[str, Any], binding: tuple[str, str], no_list: bool = False
     ) -> list[dict[str, Any]] | None:
         """OI-540: the filters behind a Between slicer: its two bounds as comparisons (the whole last day of a date/time).
         OI-553: the slicer's own visual filters are read now, not stored with the range, and follow the bounds. None: use the
-        list of picked values (another visual or column type, or an own filter on another column or a Top N)."""
+        list of picked values (another visual or column type, or an own filter on another column or a Top N). OI-541: with
+        no list to pick from (`no_list` while a range is being set, the range-only pick afterwards) an own filter on another
+        column follows the bounds too; a Top N is still refused."""
         saved = visual.get("slicerRange")
         if visual.get("type") != "slicer" or self._slicer_style(visual) != "between" or not isinstance(saved, dict):
             return None
@@ -31462,9 +31464,9 @@ class StudioController(QObject):
         own = [{key: value for key, value in item.items() if key != "visual_name"}
                for item in (page or {}).get("visual_filters", []) if item.get("visual_name") == visual.get("title")]
         if own and not self._own_filters_on_field(own, binding):
-            if self._cross_filters.get(str(visual.get("title", ""))) != [_RANGE_ONLY_PICK]:
+            no_list = no_list or self._cross_filters.get(str(visual.get("title", ""))) == [_RANGE_ONLY_PICK]
+            if not no_list or any(c.get("operator") == _REPORT_FILTER_TOP_N for f in own for c in f.get("clauses", [])):
                 return None
-            own = []  # OI-541: there is no list to fall back on
         low, high, end = str(saved.get("min", "")), str(saved.get("max", "")), "less_than_or_equal"
         if column_type == "datetime":
             try:
