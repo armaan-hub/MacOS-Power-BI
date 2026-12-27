@@ -4,6 +4,8 @@ from __future__ import annotations
 import pytest
 from PySide6.QtCore import QSettings
 
+from analytics_studio import file_import
+from analytics_studio.relationships import RELATIONSHIP_VERSION
 from test_ux19_a3_large import pair, sweep
 from test_ux22_a1_pick_family import _detail_page, _number
 
@@ -308,4 +310,74 @@ def test_a_bookmark_keeps_a_drawn_pick_of_a_one_field_chart(built, size, column)
     c.toggle_cross_filter("s", label)
     assert c.applyBookmark(bookmark), c.statusMessage
     assert c._cross_filters.get("s") == [label], c.statusMessage
+    assert _card(app, c) == number
+
+
+AREAS = [["Region", "Zone"], ["R0", "Z0"], ["R1", "Z0"], ["R2", "Z1"]]
+
+
+@pytest.fixture(scope="module")
+def related(tmp_path_factory):
+    """The same pair with Areas(Region, Zone) one-to-many to the fact table on Region."""
+    both = pair(tmp_path_factory, HEADERS, ROWS)
+    path = tmp_path_factory.mktemp("areas") / "areas.csv"
+    path.write_text("".join(",".join(row) + "\n" for row in AREAS), encoding="utf-8")
+    for c in both[1:]:
+        fact = c._active_model_table_id()
+        fact_source = next(t["sourceId"] for t in c._table_catalog if t["name"] == "sales")
+        assert c._commit_import(path, file_import.parse_file(path)), c.statusMessage
+        areas = next(t["id"] for t in c._project["model"]["tables"] if t["name"] == "areas")
+        c.selectTable(fact_source)
+        link = {"id": "link-1", "from_table_id": fact, "from_column": "Region", "to_table_id": areas, "to_column": "Region",
+                "from": "sales[Region]", "to": "areas[Region]", "relationship_version": RELATIONSHIP_VERSION,
+                "cardinality": "many_to_one", "cross_filter_direction": "single", "is_active": True}
+        assert c._save_validated_relationships(c._validate_relationship_candidate([link])), c.statusMessage
+    return both
+
+
+def _axis_from(c, table, column):
+    """Swap the chart's axis for a column of another table of the model."""
+    fact_source = next(t["sourceId"] for t in c._table_catalog if t["name"] == "sales")
+    c.selectVisual("s")
+    visual = c._active_page()["visuals"][0]
+    for name in [str(b) if isinstance(b, str) else str(b.get("column")) for b in list(visual["fields"]["X-axis"])]:
+        c.remove_field_from_well("X-axis", name)
+    c.selectTable(next(t["sourceId"] for t in c._table_catalog if t["name"] == table))
+    c.add_field_to_well("X-axis", column)
+    c.selectTable(fact_source)
+    c.selectVisual("")
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("fields", [1, 2], ids=["one-level", "two-level"])
+def test_a_bookmark_applied_after_the_axis_moved_to_a_related_table_keeps_no_undrawn_pick(related, size, fields):
+    app, c = _setup(related, size, "column", fields)
+    if fields == 2:
+        _step(c, "drillExpandAll")
+    assert _pick_first(app, c) == ("R0" if fields == 1 else "R0 C0")
+    bookmark = c.addBookmark()
+    if fields == 2:
+        _step(c, "drillUp")
+    _axis_from(c, "areas", "Zone")
+    assert sorted(_labels(app, c)) == ["Z0", "Z1"], c.statusMessage
+    assert c.applyBookmark(bookmark), c.statusMessage
+    assert c._cross_filters.get("s") is None, (_labels(app, c), _card(app, c))
+    assert c.statusMessage.endswith(CLEARED)
+    assert _card(app, c) == 900
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_bookmark_keeps_a_drawn_pick_of_a_related_axis(related, size):
+    app, c = _setup(related, size, "column", 1)
+    _axis_from(c, "areas", "Zone")
+    assert sorted(_labels(app, c)) == ["Z0", "Z1"], c.statusMessage
+    c.toggle_cross_filter("s", "Z0")
+    assert c._cross_filters.get("s") == ["Z0"], c.statusMessage
+    number = sum(1 for r in ROWS if dict(AREAS[1:])[r[0]] == "Z0")
+    assert _card(app, c) == number
+    bookmark = c.addBookmark()
+    c.toggle_cross_filter("s", "Z0")
+    assert _card(app, c) == 900
+    assert c.applyBookmark(bookmark), c.statusMessage
+    assert c._cross_filters.get("s") == ["Z0"], c.statusMessage
     assert _card(app, c) == number

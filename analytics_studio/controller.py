@@ -12584,17 +12584,18 @@ class StudioController(QObject):
             self._report_filter_context_cache.clear()
         return dropped
 
-    def _bookmark_one_level(self, visual: dict[str, Any]) -> tuple[list[dict[str, Any]], None] | None:
-        """OI-600: the single axis column of a chart without a hierarchy, as one level (None when not known)."""
+    def _bookmark_one_level(self, visual: dict[str, Any]) -> tuple[list[dict[str, Any]] | None, None] | None:
+        """OI-600: the single axis column of a chart without a hierarchy, as one level (None when not known).
+        The levels are None for a column of another table: only the drawn series says what that chart draws."""
         if visual.get("type") not in _DRILL_TYPES:
             return None
         table_id = str(visual.get("table_id") or self._active_model_table_id())
         axis_well = "Legend" if visual.get("type") in {"pie", "donut"} else "X-axis"
         bindings = visual.get("fields", {}).get(axis_well) or []
         binding = _visual_well_binding(bindings, table_id)
-        if len(bindings) != 1 or binding is None or binding[0] != table_id or _visual_measure_name(binding[1]):
+        if len(bindings) != 1 or binding is None or _visual_measure_name(binding[1]):
             return None
-        return drill.field_levels([binding[1]]), None
+        return (drill.field_levels([binding[1]]) if binding[0] == table_id else None), None
 
     def _bookmark_pick_is_drawn(self, visual: dict[str, Any], picked: list[str]) -> bool:
         """OI-600: False when a chart draws no point of one of these labels (True when not known)."""
@@ -12607,12 +12608,16 @@ class StudioController(QObject):
             self._store_visual_batch_deadline = None
             background, self._store_async = self._store_async, False
             try:
+                if levels is None:
+                    return self._bookmark_pick_is_in_series(title, picked)
                 answer = self._store_rows_for(title)
             finally:
                 self._store_async = background
             if not answer:
                 return True
             rows = answer["rows"]
+        elif levels is None:
+            return self._bookmark_pick_is_in_series(title, picked)
         else:
             rows = self._report_filter_context(title)[0].get(str(visual.get("table_id") or self._active_model_table_id()), [])
         state = drill.state_of(visual, levels, years)
@@ -12621,6 +12626,11 @@ class StudioController(QObject):
                                _iso_day, _report_cell_text, cell_key) is not None
             for label in picked
         )
+
+    def _bookmark_pick_is_in_series(self, title: str, picked: list[str]) -> bool:
+        """OI-600: False when the drawn series lacks one of these labels (True when nothing is drawn: not known)."""
+        drawn = {str(point.get("label")) for point in self.visualSeries(title)}
+        return not drawn or set(picked) <= drawn
 
     def _capture_bookmark(self, bookmark_id: str, name: str) -> dict[str, Any] | None:
         page = self._active_page()
