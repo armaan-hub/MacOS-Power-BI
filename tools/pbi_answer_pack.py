@@ -581,6 +581,9 @@ ITEMS: dict[str, dict] = {
     "OI-586": _ui("sales.csv", [_load("sales.csv"), "Slicer on Amount, style Between, and a card of SUM(Amount). Set a range, then add a visual level filter on the slicer on Region (one region).",
                                 "Then set another range."],
                   "The card before the filter, after adding it, and after the second range.", "whether a Between slicer's own visual filter limits the other visuals; OPEN_ITEMS OI-586."),
+    "OI-610": _ui("text_types.csv", [_load("text_types.csv"), "In Power Query set Amount to Whole Number, When to Date and Flag to True/False.",
+                                   "On each of those three columns apply Trim, Split by delimiter, Merge with Code, UPPERCASE, Extract first 2 characters; then Unpivot Amount and Flag, and Remove Duplicates and a filter on a column holding errors."],
+                  "Each step's result cells, the column type after it, and any error message.", "what a text command does on a typed column; OPEN_ITEMS OI-610."),
 }
 
 

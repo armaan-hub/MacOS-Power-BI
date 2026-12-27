@@ -1985,3 +1985,6 @@ Slicer picks follow their page on every page change; a Between range is its two 
 
 ## 13.363 UX24.A2 family table, chart options (2026-12-27, iteration 664)
 166 cases: 157 pass, 9 strict xfail (OI-587 to OI-589); visual Top N works on six more chart types. Task check: fast.
+
+## 13.364b UX24.B2 cleaning by column type (2026-12-27, track B)
+Table 178 cases: PASS 112, FAIL 5 (OI-605, 606, 608), CANNOT-ASK 61 (OI-610); one app change (true/false to number). Imported typed columns keep text cells: OI-604, 607, 608, 609 open. Task check: fast + sample.
