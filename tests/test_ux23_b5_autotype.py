@@ -20,6 +20,7 @@ from openpyxl import Workbook
 from PySide6.QtWidgets import QApplication, QDialog
 
 from analytics_studio import transformations as T
+from analytics_studio.local_table_dialogs import TransformDataDialog
 from analytics_studio.import_preview_dialog import FileImportPreviewDialog
 from tests.test_ux22_a2_mixed import _import, studio  # noqa: F401
 from tests.test_ux23_b4_dates import _large
@@ -142,3 +143,42 @@ def test_the_text_column_stays_text_after_reopen_and_refresh(studio, tmp_path, f
             assert _card(again, "COUNTA", table) == str(len(texts))
     finally:
         again._close_project_store()
+
+
+def _close_and_apply(controller):
+    """Open Power Query and Close and Apply with no change; the ops of the steps it showed."""
+    ops = []
+
+    def accept(dialog):
+        ops.extend(step.get("op") for step in dialog._steps)
+        dialog._accept_candidate()
+        return QDialog.DialogCode.Accepted
+
+    with patch.object(TransformDataDialog, "exec", new=accept):
+        assert controller.transform_data_dialog(), controller.statusMessage
+    return ops
+
+
+@pytest.mark.parametrize("fmt", ["csv", "xlsx"])
+def test_close_and_apply_with_no_change_keeps_the_column_text(studio, tmp_path, fmt):  # noqa: F811
+    texts = [*FAMILY["datetime"][2], "2026-01-05 24:00"]
+    controller, table, _, _, _ = _load(studio, tmp_path, texts, fmt, False)
+    try:
+        ops = _close_and_apply(controller)
+        assert "transform_column_types" in ops  # the import steps are still shown
+        assert controller._project["model"]["tables"][0]["column_types"]["d"] == "text"
+        assert [row["d"] for row in controller._loaded_candidates[controller.activeTableId].rows] == texts
+        assert _card(controller, "COUNTA", table) == str(len(texts))
+    finally:
+        controller._close_project_store()
+
+
+def test_a_large_table_is_refused_by_power_query_and_stays_text(studio, tmp_path):  # noqa: F811
+    texts = [*FAMILY["datetime"][2], "2026-01-05 24:00"]
+    controller, _, _, _, _ = _load(studio, tmp_path, texts, "csv", True)
+    try:
+        assert not controller.transform_data_dialog()
+        assert "Power Query transformations" in controller.statusMessage
+        assert controller._project["model"]["tables"][0]["column_types"]["d"] == "text"
+    finally:
+        controller._close_project_store()

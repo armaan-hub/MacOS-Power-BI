@@ -22702,7 +22702,10 @@ class StudioController(QObject):
                 or not isinstance(sheet, str) or not sheet or options.get("range_ref")
             ):
                 return None  # a Table or defined name reads its own range (UX6.4)
-            return {"sheet_name": sheet, "raw_rows": True, "header_row": None}
+            raw_options = {"sheet_name": sheet, "raw_rows": True, "header_row": None}
+            if options.get("power_bi_dates"):  # OI-568: the raw rows are read under the import's date rules
+                raw_options["power_bi_dates"] = True
+            return raw_options
         if source.get("kind") == "csv" and options.get("has_header") is True:
             return {**options, "has_header": False}
         return None
@@ -22716,7 +22719,8 @@ class StudioController(QObject):
         """The import steps to show for ``raw`` when they run to exactly the plain parse's headers, rows and column types:
         ``steps`` as given, else with the Changed Type as a retag (it labels the types and leaves the cells as parsed,
         UX2.4), else a retag that lists the plain parse's types. None when none of them does."""
-        wanted_types = infer_column_types(parsed.headers, parsed.rows, import_rules=parsed.import_rules)
+        with date_rules(parsed.options):  # OI-568: the types the import itself gave
+            wanted_types = infer_column_types(parsed.headers, parsed.rows, import_rules=parsed.import_rules)
 
         def run(candidate_steps: list[dict[str, Any]]) -> bool:
             raw_types = source_types_of_candidate(raw)
