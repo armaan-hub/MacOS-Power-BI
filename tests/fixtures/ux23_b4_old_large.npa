@@ -1,0 +1,96 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 99,
+  "project_id": "58a67e3c-e515-4be2-a8fe-89db0f692b1c",
+  "name": "ux23_b4_old_large",
+  "created_at": "2026-12-27T10:30:34Z",
+  "modified_at": "2026-12-27T10:30:34Z",
+  "active_view": "Report",
+  "active_source_id": "45904cbb-a62c-4243-b82d-0c2ea96ee33c",
+  "data_sources": [
+    {
+      "id": "45904cbb-a62c-4243-b82d-0c2ea96ee33c",
+      "name": "ux23_b4_old_large.csv",
+      "kind": "csv",
+      "path": "ux23_b4_old_large.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true,
+        "power_bi_cells": true,
+        "power_bi_merge": true
+      },
+      "transform_steps": [],
+      "store": {
+        "table": "src_45904cbb_a62c_4243_b82d_0c2ea96ee33c_g1",
+        "row_count": 12,
+        "headers": [
+          "d",
+          "n"
+        ],
+        "physical_types": [
+          "text",
+          "text"
+        ],
+        "source_id": "45904cbb-a62c-4243-b82d-0c2ea96ee33c",
+        "data_file": "ux23_b4_old_large.npa.data",
+        "fingerprint": {
+          "size": 209,
+          "mtime_ns": 1798367434610153727,
+          "head_tail_sha256": "1b709e82a7e959531aa1d19529dd51dfe997faaf4b2ec4413de98a6c4e82efcf"
+        },
+        "generation": 1,
+        "duckdb_version": "1.5.5",
+        "column_types": {
+          "d": "text",
+          "n": "whole_number"
+        },
+        "notices": []
+      },
+      "import_rules": 2
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "f0cf035d-7ecf-470b-9741-07c83a44ac46",
+        "name": "Overview",
+        "visuals": [],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "f0cf035d-7ecf-470b-9741-07c83a44ac46",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "45904cbb-a62c-4243-b82d-0c2ea96ee33c",
+        "name": "ux23_b4_old_large",
+        "source_id": "45904cbb-a62c-4243-b82d-0c2ea96ee33c",
+        "column_types": {
+          "d": "text",
+          "n": "whole_number"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}
