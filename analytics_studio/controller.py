@@ -3620,6 +3620,10 @@ class StudioController(QObject):
             binding = self._store_category_binding(source)
             if binding is None:
                 return [], f"A selection in {source_title} cannot be used on a large table yet."
+            bounds = self._between_pick_filters(page, source, binding)
+            if bounds is not None:  # OI-540
+                filters.extend(bounds)
+                continue
             try:
                 levels = self._pick_level_values(source, [str(value) for value in selected], exact=True)
             except _UnreadPick as unread:
@@ -12367,7 +12371,9 @@ class StudioController(QObject):
             visual = next(v for v in source_page.get("visuals", []) if isinstance(v, dict) and v.get("title") == title)
             if visual.get("type") == "slicer" and self._sync_copy_on(source_page, visual, target):
                 continue  # OI-138: the copy on the target holds the pick; a carried one would fight a new pick there
-            carried.extend(self._pick_filters(visual, binding, [str(value) for value in selected]))
+            bounds = self._between_pick_filters(source_page, visual, binding)  # OI-540
+            carried.extend(bounds if bounds is not None
+                           else self._pick_filters(visual, binding, [str(value) for value in selected]))
         return [*carried, *self._synced_slicer_filters(target)]  # OI-138: and the picks of synced slicers hidden on that page
 
     def _drill_through_refusal(self, filters: list[dict[str, Any]]) -> str:
@@ -12684,8 +12690,10 @@ class StudioController(QObject):
         self._dirty = True
         self._report_filter_context_cache.clear()
         # OI-540: read again, under the bookmark's own filters (restored above); a range that cannot be read in full keeps its list
+        filtered = {f.get("visual_name") for f in page["visual_filters"]}  # its captured list is what it could select
         kept = {str(by_id[v]["title"]) for v in current["cross_filters"]
-                if v in by_id and by_id[v].get("slicerStyle") == "between" and self._slicer_range_labels(str(by_id[v]["title"])) is None}
+                if v in by_id and by_id[v].get("slicerStyle") == "between" and (
+                    by_id[v]["title"] in filtered or self._slicer_range_labels(str(by_id[v]["title"])) is None)}
         self._restore_slicer_ranges(keep=kept)
         self._report_view_refusal_for_user_action()
         self._refresh_report()
@@ -12964,7 +12972,9 @@ class StudioController(QObject):
             binding = found[1] if found else None
             if binding is not None:
                 visual = next(v for v in source_page.get("visuals", []) if isinstance(v, dict) and v.get("title") == title)
-                carried.extend(self._pick_filters(visual, binding, [str(value) for value in selected]))
+                bounds = self._between_pick_filters(source_page, visual, binding)  # OI-540
+                carried.extend(bounds if bounds is not None
+                               else self._pick_filters(visual, binding, [str(value) for value in selected]))
         return [*carried, *self._synced_slicer_filters()]  # OI-472: and the picks of synced slicers hidden on that page
 
     @Slot(str, str, result="QVariantMap")
@@ -22097,6 +22107,11 @@ class StudioController(QObject):
             if binding is None:
                 continue
             table_id, column = binding
+            bounds = self._between_pick_filters(page, source_visual, binding)
+            if bounds is not None:  # OI-540
+                for item in bounds:
+                    conditions[str(item["table_id"])].append((str(item["column"]), item))
+                continue
             try:  # OI-520: a bar of an expanded or drilled hierarchy filters by each of its fields, as drill through does
                 levels = self._pick_level_values(source_visual, [str(value) for value in selected_values], exact=True)
             except _UnreadPick as unread:  # only with a large table loaded
@@ -31099,12 +31114,30 @@ class StudioController(QObject):
         visual = self._slicer_visual(title)
         if visual is None:
             return None
-        if any(f.get("visual_name") == title for f in (self._active_page() or {}).get("visual_filters", [])):
-            return None  # the slicer's own visual filter limits its range: only the shown values carry it
         binding = _visual_well_binding(
             visual.get("fields", {}).get("Fields", []), str(visual.get("table_id") or self._active_model_table_id()))
         if binding is None:
             return None
+        own = [f for f in (self._active_page() or {}).get("visual_filters", []) if f.get("visual_name") == title]
+        if any(str(f.get("column", "")) != binding[1] or any(
+                c.get("operator") == _REPORT_FILTER_TOP_N for c in f.get("clauses", [])) for f in own):
+            return None  # an own filter on another column or a Top N limits the range: only the shown values carry it
+        if own:
+            model = next((t for t in self._project.get("model", {}).get("tables", [])
+                          if binding[0] in {str(t.get("id", "")), str(t.get("source_id", ""))}), {})
+            column_type = str(model.get("column_types", {}).get(binding[1], "text"))
+            every = self._every_slicer_value(title, visual, binding)
+            try:
+                tests = [_compile_report_filter(
+                    f, column_type, self._relative_filter_anchor_date, self._relative_filter_anchor_time) for f in own]
+                return None if every is None else [
+                    v for v in every if all(_report_filter_matches(v, t, column_type) for t in tests)]
+            except (ValueError, TypeError, KeyError, ArithmeticError):
+                return None
+        return self._every_slicer_value(title, visual, binding)
+
+    def _every_slicer_value(self, title: str, visual: dict[str, Any], binding: tuple[str, str]) -> list[str] | None:
+        """Every value of the slicer's field with no filter applied, or None when they cannot be read."""
         if not self._store_tables_loaded():
             table = next((t for t in self._measure_table_context() if str(t["id"]) == binding[0]), None)
             if table is None or binding[1] not in table["headers"]:
@@ -31331,6 +31364,34 @@ class StudioController(QObject):
             picked = self._cross_filters.get(str(visual.get("title", "")))
             if picked and visual.get("slicerStyle") != "between":
                 visual["slicerPicked"] = [str(item) for item in picked]
+
+    def _between_pick_filters(
+        self, page: dict[str, Any] | None, visual: dict[str, Any], binding: tuple[str, str]
+    ) -> list[dict[str, Any]] | None:
+        """OI-540: the filters behind a Between slicer: its two bounds as comparisons (the whole last day of a date/time).
+        None: use the list of picked values (another visual or column type, or a slicer with its own visual filter, which
+        limits what it can select: see _slicer_range_labels)."""
+        saved = visual.get("slicerRange")
+        if visual.get("type") != "slicer" or self._slicer_style(visual) != "between" or not isinstance(saved, dict):
+            return None
+        table = next((
+            item for item in self._project.get("model", {}).get("tables", [])
+            if isinstance(item, dict) and binding[0] in {str(item.get("id", "")), str(item.get("source_id", ""))}
+        ), None)
+        column_type = str((table or {}).get("column_types", {}).get(binding[1], ""))
+        if column_type not in _REPORT_FILTER_NUMERIC_TYPES | {"date", "datetime"}:
+            return None
+        if any(item.get("visual_name") == visual.get("title") for item in (page or {}).get("visual_filters", [])):
+            return None
+        low, high, end = str(saved.get("min", "")), str(saved.get("max", "")), "less_than_or_equal"
+        if column_type == "datetime":
+            try:
+                high, end = (date.fromisoformat(high) + timedelta(days=1)).isoformat(), "less_than"
+            except (ValueError, OverflowError):
+                return None
+        bounds = {"table_id": binding[0], "column": binding[1], "logic": "and", "clauses": [
+            {"operator": "greater_than_or_equal", "value": low}, {"operator": end, "value": high}]}
+        return [bounds]
 
     def _restore_slicer_picks(self) -> None:
         """UX9.2 (D64): a project opened with list / dropdown slicers applies their saved picked values again."""

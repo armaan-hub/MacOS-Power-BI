@@ -1,12 +1,13 @@
-"""UX23.A4: OI-546 (a slicer that is not synced keeps its pick across pages).
+"""UX23.A4: OI-546 (a slicer that is not synced keeps its pick across pages) and OI-540 (a Between range is its two bounds).
 
-Expected values: plain Python on the synthetic rows. OI-546: the 900 rows of the A2 table, k = (i // 3) % 10."""
+Expected values: plain Python on the synthetic rows. OI-546: the 900 rows of the A2 table, k = (i // 3) % 10.
+OI-540: 6,000 rows i = 0..5999, N = i, Region = R{i % 6} (1,000 values each, the most a large slicer shows)."""
 from __future__ import annotations
 
 import pytest
 
-from test_ux19_a3_large import sweep
-from test_ux23_a2_table import _build, _card, _count, _drill, _marked, _style, numbers  # noqa: F401
+from test_ux19_a3_large import pair, sweep
+from test_ux23_a2_table import _build, _card, _count, _drill, _marked, _reset, _style, numbers  # noqa: F401
 
 SIZES = [1, 2]
 IDS = ["memory", "large"]
@@ -97,3 +98,89 @@ def test_a_report_saved_from_another_page_keeps_the_pick(numbers, tmp_path, size
     assert c.open_project_path(out), c.statusMessage
     c.setActivePage(0)
     _shows(app, c, ["8"])
+
+
+# ---- OI-540 ---------------------------------------------------------------------------------------------------------------
+BIG = [[f"R{i % 6}", str(i), "1", "1"] for i in range(6000)]
+
+
+def _big(low, high, region=None):
+    return sum(1 for r in BIG if low <= int(r[1]) <= high and (region is None or r[0] == region))
+
+
+@pytest.fixture(scope="module")
+def big(tmp_path_factory):
+    return pair(tmp_path_factory, ["Region", "N", "Amount", "Qty"], BIG, convert=[("N", "whole_number")])
+
+
+def _ranged_under_r0(app, c, own_filter=False):
+    _reset(c)
+    sweep.add(c, "card", [("Fields", "Amount")], title="k")
+    sweep.add(c, "slicer", [("Fields", "N")], title="b")
+    _style(c, "b", "Between")
+    table = c._active_model_table_id()
+    if own_filter:
+        assert c.addVisualFilterRule("b", table, "N", "less_than", "5000", "", "", "and"), c.statusMessage
+    assert c.addPageFilter(table, "Region", "R0"), c.statusMessage
+    sweep.settle(app, c, lambda x: x.visualSeries("b"))
+    assert c.set_slicer_range("b", "0", "2999"), c.statusMessage
+    assert _card(app, c, "k") == _big(0, 2999, "R0")  # 500
+
+
+@pytest.mark.parametrize("size", SIZES, ids=IDS)
+@pytest.mark.parametrize("case", ["removed_filter", "own_visual_filter", "bookmark"])
+def test_a_large_range_is_its_bounds(request, big, case, size):
+    if case == "own_visual_filter" and size == 2:  # the pinned A2 test keeps the list under a LATER own filter
+        request.node.add_marker(pytest.mark.xfail(strict=True, reason="OI-540"))
+    app, c = big[0], big[size]
+    _ranged_under_r0(app, c, own_filter=case == "own_visual_filter")
+    if case == "bookmark":
+        made = c.addBookmark()
+        assert c.set_slicer_range("b", "", "")
+        assert c.applyBookmark(made), c.statusMessage
+        assert _card(app, c, "k") == _big(0, 2999, "R0")
+    assert c.removePageFilter(0), c.statusMessage
+    assert _card(app, c, "k") == _big(0, 2999), c.statusMessage  # 3,000
+
+
+@pytest.mark.parametrize("size", SIZES, ids=IDS)
+def test_a_large_range_is_carried_by_drill_through(big, size):
+    app, c = big[0], big[size]
+    _reset(c)
+    sweep.add(c, "column", [("X-axis", "Region"), ("Y-axis", "Amount")], title="r")
+    c.add_page()
+    target = str(c._active_page_id)
+    sweep.add(c, "card", [("Fields", "Amount")], title="k")
+    c.setActivePage(0)
+    c.setActivePage(1)
+    assert c.addDrillThroughField("Region"), c.statusMessage
+    c.setActivePage(0)
+    sweep.add(c, "slicer", [("Fields", "N")], title="b")
+    _style(c, "b", "Between")
+    table = c._active_model_table_id()
+    assert c.addPageFilter(table, "Region", "R1"), c.statusMessage
+    sweep.settle(app, c, lambda x: x.visualSeries("b"))
+    assert c.set_slicer_range("b", "0", "2999"), c.statusMessage
+    assert c.removePageFilter(0), c.statusMessage
+    _drill(app, c, target)
+    assert _card(app, c, "k") == _big(0, 2999, "R0"), c.statusMessage  # 500
+
+
+STAMPS = [[f"R{i % 3}", f"2026-01-0{1 + i % 4} 10:30:00", "1", "1"] for i in range(400)]
+
+
+@pytest.fixture(scope="module")
+def stamps(tmp_path_factory):
+    return pair(tmp_path_factory, ["Region", "D", "Amount", "Qty"], STAMPS, convert=[("D", "datetime")])
+
+
+@pytest.mark.parametrize("size", SIZES, ids=IDS)
+def test_a_range_on_date_time_keeps_the_whole_last_day(stamps, size):
+    app, c = stamps[0], stamps[size]
+    _reset(c)
+    sweep.add(c, "card", [("Fields", "Amount")], title="k")
+    sweep.add(c, "slicer", [("Fields", "D")], title="b")
+    _style(c, "b", "Between")
+    sweep.settle(app, c, lambda x: x.visualSeries("b"))
+    assert c.set_slicer_range("b", "2026-01-02", "2026-01-03"), c.statusMessage
+    assert _card(app, c, "k") == sum(1 for r in STAMPS if "2026-01-02" <= r[1][:10] <= "2026-01-03"), c.statusMessage  # 200
