@@ -1884,3 +1884,67 @@ Rank 1 to 3 with a fixable part: 0. Rank 4 not above its start value (19 at 09:1
 - OI-182 may be blocked by a merge of spellings in Python; then only Top N is done.
 - The parked branches are 1 to 8 days old. measures.py has moved since OI-416 was built, so porting it is the least certain time estimate.
 - Not measured in this chapter either: Linux, the real screen, the 60 rows only the Power BI window can answer, and every question in briefs/UX22_pbi_questions.md until the user resumes the VM.
+
+## 35. Stage UX24: Last serious rows, two family tables in cleaning and chart options, rank 4 down, two tracks (plan 13.361, Team-Planner, 2026-12-27)
+Input: briefs/PLAN_UX24_planner_brief.md. User decisions that stand: one full gate per chapter; the Sonnet fixer codes round 1 until 2027-01-02; two tracks (2026-12-25); the headless Power BI answer check is approved while the VM runs; driving the Power BI window, on-screen runs of our app and starting the VM are not. Rules: briefs/UX24_RUNBLOCK.md (track A), briefs/UX24_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+Start: 65 OPEN on fix37 d4bcb190 (counted 2026-12-27 14:30, track A; 64 on track B after UX23.B3, which fixed OI-416; UX23.A4, UX23.B4 and the UX23 close were not recorded yet). Rank 1: 0, rank 2: 6 (3 not blocked: OI-527, OI-540, OI-546; 3 wait for the VM or a date: OI-322, OI-417, OI-432), rank 3: 1 (OI-541), rank 4: 20, rank 5: 38. The first UX24 task writes S0.
+
+### 35.1 The head's decisions
+1. TARGET: at the close zero OPEN rows of rank 1 to 3 that have a part fixable without the VM or the window; rank 4 at least 6 below its start value; OPEN total not above its start value. No re-ranking. Rows moved to NEEDS-PBI-CHECK, LATER or DECIDED-KEEP are printed as moved, never as fixed.
+2. EQUAL TRACKS: four fix tasks each, of the same budgets, with controller.py shared by function lists. Track B also has a read-only audit, track A the close.
+3. The first task of each track takes the rank 1 to 3 rows, split by function.
+4. TWO FAMILY TABLES: chart option by chart type (track A), cleaning command by column type (track B).
+5. RANK 4 BY FUNCTION: one task per track.
+6. EXPECTATION AUDIT: every expectation change of UX21 to UX23 is read by a Thinker; DOUBT and WRONG become rows.
+7. Budgets: 1 h 15, family tables 1 h 45, audit 45 min; cut line 75 %; no other hunting. The full gate and the whole sweeps run once, in the close.
+8. The close prints PASS / total for EVERY family table by test file name.
+
+### 35.2 What the Planner found (read in the code and records; nothing was run except the counts)
+1. 18 OF THE 19 CHART SWEEP GAPS ARE A TOOL FAULT, NOT AN APP FAULT. The sweep reads the raw label '' of a blank category; the chart draws "(Blank)" (ChartCard.qml, function at line 602; tests/test_ux21_b4_chart_text.py). The raw value must stay '', because a click filters by it. The tool has to read the name that is drawn.
+2. The 19th gap (slicer on a date column) is a default, not a defect: our date slicer opens as a list, and the expected Between style rests on documents, not on a measurement.
+3. 21 OF THE 33 "NOT DRAWABLE" POINT CASES HAVE ONE CAUSE, OI-562: four functions refuse Highlight on a large table. The filter list already knows how to include highlight picks (`include_highlights`), so the refusal may be all that is left (guess). The other 12 are report page tooltips on a matrix, scatter and treemap, which the app does not offer.
+4. OI-563 (wrong status line beside a large scatter) looks like the same cause: Main.qml asks the scatter for its highlight data and gets that refusal (read, not run).
+5. OI-527: `_drop_stale_cross_filters` clears a pick when the chart is gone, changed type or filters by another column. After a drill up the type and the first column are the same, so the pick of "North Ajman" stays.
+6. OI-508 is in ChartCard.qml (`scatterGroup` turns '' into "(Blank)" before the colours are given); the data keeps the two apart (UX23.A4 drove it).
+7. OI-488: Append refuses above 100,000 rows because query_engine.py uses the import limit for a RESULT. UX22 raised only the cell limit.
+8. The large-table commands of the app are fewer than the editor's: Split, Merge Columns, Upper/lower case, Extract and Unpivot have none. The cleaning table therefore tests those on 50,000 rows in memory.
+
+### 35.3 Tasks
+| Task | What the user will see | Rows | Code |
+|---|---|---|---|
+| UX24.A1 last slicer rows | a Between range and a pick hold on large tables, after a new page and after reopening | OI-541, what is left of OI-540 and OI-546, OI-542, OI-543 | controller: slicer list |
+| UX24.A2 family table, chart options | sort, Top N, labels, legend, colour rules give the same numbers on every chart type | 166 cases, the 19 sweep gaps, 12 tooltip cases | controller: option list, conditional_format, ChartCard.qml, tools/chart_sweep |
+| UX24.A3 large visuals | Highlight works on large tables; scatter legend keeps two blank-looking values apart | OI-562, OI-563, OI-508, OI-471, OI-509 | controller: large visual list, ChartCard.qml |
+| UX24.A4 late serious rows, large groups | less memory for sorted tables and more kinds of Top N | late rank 1 to 3, A2 leftovers, OI-547 | store/dax_route, controller: 5 store functions |
+| UX24.A5 CHAPTER CLOSE | fresh .dmg, UX24_USER_CHECKLIST.md | the only full gate | gate fixes only |
+| UX24.B1 picks and drill | a clicked bar never leaves an invisible filter after drill up | OI-527, OI-528, OI-529 | controller: pick list |
+| UX24.B2 family table, cleaning | every cleaning command gives right cells and type on every column type, or says why not | 178 cases | transformations, pq_column_commands, store/pq_plan, controller: 3 step functions |
+| UX24.B3 cleaning rows | Append of two large files; right column type in the editor; clearer words | OI-488, OI-561, OI-404, OI-560, OI-478, OI-446 | query_engine, local_table_dialogs, power_query_m, controller: 2 functions |
+| UX24.B4 late serious rows, words and look | right words on the drill page, titles that can be told apart | late rank 1 to 3, B2 leftovers, OI-564, OI-439, OI-467, OI-475 | Main.qml, TableCard.qml, ShapeGlyph.qml, controller: 1 function |
+| UX24.B5 expectation audit | nothing; it checks our own tests | all expectation changes of UX21 to UX23 | none |
+
+PAIRS AT THE SAME TIME: planned A1 + B1, A2 + B2, A3 + B3, A4 + B4, then B5 beside the wait of A5. Every A task is disjoint from every B task by file and function (run blocks), so an early or late track does not matter.
+A4 and B4 start with the serious rows that UX24 itself opens. Without that slot the rank 1 to 3 target would depend on luck: UX23.A1 alone opened two such rows.
+
+### 35.4 Decisions on rows (the user may overrule any)
+1. A blank category keeps the raw value '' and is drawn as "(Blank)". The sweep reads the drawn name: a test-tool fix, 18 cases.
+2. A slicer on a date column keeps opening as a list. Changing the default would change what old reports show, and Power BI was not asked. The sweep case becomes UNCHECKED with its question.
+3. Report page tooltips on a matrix, a scatter and a treemap are not offered: the app says "This visual has no tooltip setting yet." The sentence is tested; one LATER row holds the feature. This is a missing feature, not a defect.
+4. AXIS RANGE has no setting in our Format pane and COLOUR BY RULE exists only for tables and matrices. Neither is built here. The table checks colour rules on those two and names the rest as missing.
+5. A PICK LIVES ONLY WHILE THE CHART STILL DRAWS ITS LABEL. When a drill step takes the label away, the pick is cleared (OI-527). It is the rule the app already keeps for a removed or changed chart. Not measured in Power BI: one question.
+6. OI-488: the row limit of a RESULT of Append and Merge is raised apart from the import limit; the 2,000,000-cell limit stays. The number is the largest of 1,000,000, 500,000 and 200,000 rows that opens, saves and reopens within the step limits.
+7. OI-404 stays DECIDED-KEEP (UX23). Only its words change: they must say to change the type to Text first.
+8. OI-092 and OI-192 stay OPEN at rank 4. Both need new building, not a repair or a decision.
+
+### 35.5 Targets (each printed as met or missed in UX24.A5)
+Rank 1 to 3 with a fixable part: 0. Rank 4: at least 6 below S0. OPEN total: not above S0. Tables: chart options 166 of 166, cleaning 178 of 178, points 174 with 0 left "not drawable", or each miss named. Chart sweep GAP 0. Full gate PASSED in 45 min or less. UX22 times kept (50,000-row Sort 5 s, load of 1,000,000 rows 5 s).
+
+### 35.6 Risks
+- The rank 4 target leans on eight named rows (OI-488, 508, 528, 529, 542, 547, 561, 562). New rank 4 rows count against it. In UX23 the fix tasks opened 0 to 6 rows each, so this target is the most likely one to be missed (guess: even odds).
+- OPEN total not above S0 needs the tables to find causes, not cases: one row per cause.
+- OI-562 may need more than taking the refusal away (Top N and Highlight together, totals). Then the types that work are merged and the rest is named.
+- The cleaning table meets commands on column types nobody asked Power BI about (Trim on a number, for example). Those cases use a named saved answer or are CANNOT-ASK; they are never expected to equal what the app does today.
+- OI-541 and OI-540 were changed by UX23.A4 after this plan was written; the first step of A1 checks what is left.
+- The audit may find a WRONG expectation late, when only the close is left. Such a row stays OPEN with its rank, and the rank 1 to 3 target is then missed honestly.
+- Not measured in this chapter either: Linux, the real screen, the 60 rows only the Power BI window can answer, and every question in briefs/UX22_pbi_questions.md until the user resumes the VM.
