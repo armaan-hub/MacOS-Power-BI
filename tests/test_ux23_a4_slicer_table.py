@@ -193,6 +193,34 @@ def test_a_range_keeps_the_own_filter_it_was_set_under(big, tmp_path, after, siz
     assert _card(app, c, "k") == _big(0, 1999), c.statusMessage  # 2,000
 
 
+# N repeats: the rows 2n and 2n+1 share N = n and sit in two regions.
+TWICE = [[f"R{i % 6}", str(i // 2), "1", "1"] for i in range(6000)]
+
+
+@pytest.fixture(scope="module")
+def twice(tmp_path_factory):
+    return pair(tmp_path_factory, ["Region", "N", "Amount", "Qty"], TWICE, convert=[("N", "whole_number")])
+
+
+@pytest.mark.parametrize("size", SIZES, ids=IDS)
+@pytest.mark.parametrize("below", [None, 2000], ids=["region", "n_and_region"])
+def test_an_own_filter_on_another_column_keeps_the_picked_values(twice, below, size):
+    """OI-540: the slicer's own Region filter limits the values it picks, not the rows of the other visuals."""
+    app, c = twice[0], twice[size]
+    _reset(c)
+    sweep.add(c, "card", [("Fields", "Amount")], title="k")
+    sweep.add(c, "slicer", [("Fields", "N")], title="b")
+    _style(c, "b", "Between")
+    table = c._active_model_table_id()
+    if below:
+        assert c.addVisualFilterRule("b", table, "N", "less_than", str(below), "", "", "and"), c.statusMessage
+    assert c.addVisualFilterRule("b", table, "Region", "equals", "R0", "", "", "and"), c.statusMessage
+    sweep.settle(app, c, lambda x: x.visualSeries("b"))
+    assert c.set_slicer_range("b", "0", "2999"), c.statusMessage
+    values = {r[1] for r in TWICE if r[0] == "R0" and int(r[1]) < (below or 3000)}
+    assert _card(app, c, "k") == sum(1 for r in TWICE if r[1] in values), c.statusMessage  # 2,000 / 1,334
+
+
 STAMPS = [[f"R{i % 3}", f"2026-01-0{1 + i % 4} 10:30:00", "1", "1"] for i in range(400)]
 
 

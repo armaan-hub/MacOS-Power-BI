@@ -31126,8 +31126,7 @@ class StudioController(QObject):
         if binding is None:
             return None
         own = [f for f in (self._active_page() or {}).get("visual_filters", []) if f.get("visual_name") == title]
-        if any(str(f.get("column", "")) != binding[1] or any(
-                c.get("operator") == _REPORT_FILTER_TOP_N for c in f.get("clauses", [])) for f in own):
+        if not self._own_filters_on_field(own, binding):
             return None  # an own filter on another column or a Top N limits the range: only the shown values carry it
         if own:
             model = next((t for t in self._project.get("model", {}).get("tables", [])
@@ -31142,6 +31141,16 @@ class StudioController(QObject):
             except (ValueError, TypeError, KeyError, ArithmeticError):
                 return None
         return self._every_slicer_value(title, visual, binding)
+
+    def _own_filters_on_field(self, own: list[dict[str, Any]], binding: tuple[str, str]) -> bool:
+        """OI-540: True when every one of a slicer's own visual filters is on its bound table and column and is not a Top N."""
+        names = {binding[0]}
+        for table in self._project.get("model", {}).get("tables", []):
+            ids = {str(table.get("id", "")), str(table.get("source_id", ""))}
+            if binding[0] in ids:
+                names |= ids
+        return all(str(f.get("table_id", "")) in names and str(f.get("column", "")) == binding[1] and not any(
+            c.get("operator") == _REPORT_FILTER_TOP_N for c in f.get("clauses", [])) for f in own)
 
     def _every_slicer_value(self, title: str, visual: dict[str, Any], binding: tuple[str, str]) -> list[str] | None:
         """Every value of the slicer's field with no filter applied, or None when they cannot be read."""
@@ -31334,7 +31343,9 @@ class StudioController(QObject):
             self._drop_between_sync(visual)
             own = [{key: deepcopy(value) for key, value in item.items() if key != "visual_name"}
                    for item in (self._active_page() or {}).get("visual_filters", []) if item.get("visual_name") == title]
-            if own and not any(c.get("operator") == _REPORT_FILTER_TOP_N for f in own for c in f.get("clauses", [])):
+            binding = _visual_well_binding(
+                visual.get("fields", {}).get("Fields", []), str(visual.get("table_id") or self._active_model_table_id()))
+            if own and binding is not None and self._own_filters_on_field(own, binding):  # else the list carries them
                 saved_range["filters"] = own  # OI-540: the range was picked under these; a later change must not move it
             visual["slicerRange"] = saved_range
         self._cross_filters[title] = inside or ["(no value in range)"]  # a range with no value must filter every row out
