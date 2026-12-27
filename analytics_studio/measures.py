@@ -23075,23 +23075,45 @@ def _evaluate_measures_once(
             static_type_of_nodes[id(node)] = _static_numeric_type(node, *static_scope())
         return static_type_of_nodes[id(node)]
 
+    row_type_memo: list[dict[Any, Any] | None] = [None]  # OI-503: the types walked for the rows of the running SUMX / AVERAGEX loop; None outside one
+
     def _row_static_type(node: tuple[Any, ...], row_context: Any) -> str | None:
-        """Task 45 Part A: the static type of an expression read through the columns of one row (a derived table's columns are typed by that row)."""
-        cols = {**static_scope()[0], "": row_columns(row_context)}
-        scope: dict[str, str | None] = {}
-        for name, bound in variable_nodes.items():
-            scope[str(name)] = _static_numeric_type(bound, cols, scope)
-        return _static_numeric_type(node, cols, scope)
+        """Task 45 Part A: the static type of an expression read through the columns of one row (a derived table's columns are typed by that row).
+
+        No cell value enters the answer, so inside an iterator loop it is walked once per node and per set of enclosing tables and variables."""
+        memo = None if _VARIANT_FOLD[0] else row_type_memo[0]  # Task 241: a Variant is typed by the branch the data takes on this row
+        entry = None
+        if memo is not None:
+            frames = (*row_stack, row_context)
+            key = (tuple((id(f[0]), id(f[0].get("column_types")), id(f[0].get("headers")), len(f[0].get("headers", ()))) for f in frames),
+                   tuple((name, id(bound)) for name, bound in variable_nodes.items()))
+            entry = memo.get(key)
+            if entry is not None:
+                known = entry[1].get(id(node))
+                if known is not None:
+                    return known[1]
+        if entry is None:
+            cols = {**static_scope()[0], "": row_columns(row_context)}
+            scope: dict[str, str | None] = {}
+            for name, bound in variable_nodes.items():
+                scope[str(name)] = _static_numeric_type(bound, cols, scope)
+            if memo is not None:
+                if len(memo) >= 64:  # a body that makes a new table or VAR on every row: keep the memory flat
+                    memo.clear()
+                pinned = [(f[0], f[0].get("column_types"), f[0].get("headers")) for f in frames], list(variable_nodes.values())  # keeps the ids of the key unique
+                entry = memo[key] = (pinned, {}, cols, scope)
+        else:
+            cols, scope = entry[2], entry[3]
+        result = _static_numeric_type(node, cols, scope)
+        if entry is not None:
+            entry[1][id(node)] = (node, result)
+        return result
 
     def currency_typed(node: tuple[Any, ...], row_context: Any = None) -> bool:
         if isinstance(node, tuple) and node[:2] == ("call", "RELATED") and len(node[2]) == 1 and isinstance(node[2][0], tuple) and node[2][0][:1] == ("reference",):
             node = node[2][0]  # RP-032/033/034 measured: RELATED(Table[Currency column]) is a Currency, so the iterator rounding applies
         if row_context is not None and isinstance(row_context, tuple) and row_context and isinstance(row_context[0], dict):
-            cols = {**static_scope()[0], "": row_columns(row_context)}
-            scope: dict[str, str | None] = {}
-            for name, bound in variable_nodes.items():
-                scope[str(name)] = _static_numeric_type(bound, cols, scope)
-            return _static_numeric_type(node, cols, scope) == "currency"
+            return _row_static_type(node, row_context) == "currency"
         return static_type_of(node) == "currency"
 
     def int64_operands(node: tuple[Any, ...], row_context: Any = None) -> bool:
@@ -23183,11 +23205,7 @@ def _evaluate_measures_once(
     def left_static_type(node: tuple[Any, ...], row_context: Any = None) -> str | None:
         """The static type of the left operand of a - with a date on the right, with the row's columns when a row is in scope."""
         if row_context is not None and isinstance(row_context, tuple) and row_context and isinstance(row_context[0], dict):
-            cols = {**static_scope()[0], "": row_columns(row_context)}
-            scope: dict[str, str | None] = {}
-            for name, bound in variable_nodes.items():
-                scope[str(name)] = _static_numeric_type(bound, cols, scope)
-            return _static_numeric_type(node, cols, scope)
+            return _row_static_type(node, row_context)
         return static_type_of(node)
 
     def mod_reads_double(node_args: list, row_context: Any = None) -> bool:
@@ -24604,34 +24622,39 @@ def _evaluate_measures_once(
             keep_frames = function[:4] in {"VARX", "STDE"} and _has_division(arguments[1])
             blank_results = 0
             product_has_dates = function == "PRODUCTX" and _mentions_date(arguments[1], static_scope()[0])
-            for position, frame in enumerate(iterate_rows(context, iteration_rows, "install")):
-                result = in_row_expression(lambda frame=frame: evaluate(arguments[1], frame, allow_text=text_extreme or variant_body or result_category == "variant"))
-                if (variant_body or result_category == "variant") and isinstance(result, (bool, str)):
-                    continue
-                if isinstance(result, dax_dates.DaxDateTime):
-                    product_has_dates = True
-                if (number_dates or (variant_body and function == "PRODUCTX")) and isinstance(result, dax_dates.DaxDateTime):
-                    result = Decimal(result)
-                elif variant_body and function == "MEDIANX" and isinstance(result, dax_dates.DaxDateTime):
-                    continue
-                if isinstance(result, bool) and function not in {"MAXX", "MINX"}:
-                    raise MeasureError(f"The function {function} cannot work with values of type Boolean.")
-                if isinstance(result, str) and arguments[1][0] == "reference" and function not in {"MAXX", "MINX"}:
-                    raise MeasureError(f"The function {function} cannot work with values of type String.")  # a text column, even of digits
-                if isinstance(result, str) and mixed_branches:
-                    raise MeasureError(f"{function} over text from an expression whose branches have different types is not supported in the local engine.")
-                if isinstance(result, str) and function in dax_math.STAT_ITERATORS and iterator_body_kind(arguments[1], frame) in {"variant", "variant_dates"}:
-                    raise MeasureError(f"{function} over a Variant that returns text is not modelled by the local engine.")  # live Power BI (Task 12 review): BLANK, the text never read as the number it spells
-                if result is not None:
-                    values.append(result if text_extreme and isinstance(result, str) else as_number(result))
-                    blank_flags.append(False)
-                    value_positions.append(position)
-                    if keep_frames:
-                        value_frames.append(frame)
-                elif function in {"MEDIANX", "PERCENTILEX.INC", "PERCENTILEX.EXC"}:
-                    values.append(Decimal(0))  # these three count a blank result as zero, and Task 79 places it by the rule in dax_math
-                    blank_flags.append(True)
-                    blank_results += 1
+            held_memo = row_type_memo[0]
+            row_type_memo[0] = {} if held_memo is None else held_memo
+            try:
+                for position, frame in enumerate(iterate_rows(context, iteration_rows, "install")):
+                    result = in_row_expression(lambda frame=frame: evaluate(arguments[1], frame, allow_text=text_extreme or variant_body or result_category == "variant"))
+                    if (variant_body or result_category == "variant") and isinstance(result, (bool, str)):
+                        continue
+                    if isinstance(result, dax_dates.DaxDateTime):
+                        product_has_dates = True
+                    if (number_dates or (variant_body and function == "PRODUCTX")) and isinstance(result, dax_dates.DaxDateTime):
+                        result = Decimal(result)
+                    elif variant_body and function == "MEDIANX" and isinstance(result, dax_dates.DaxDateTime):
+                        continue
+                    if isinstance(result, bool) and function not in {"MAXX", "MINX"}:
+                        raise MeasureError(f"The function {function} cannot work with values of type Boolean.")
+                    if isinstance(result, str) and arguments[1][0] == "reference" and function not in {"MAXX", "MINX"}:
+                        raise MeasureError(f"The function {function} cannot work with values of type String.")  # a text column, even of digits
+                    if isinstance(result, str) and mixed_branches:
+                        raise MeasureError(f"{function} over text from an expression whose branches have different types is not supported in the local engine.")
+                    if isinstance(result, str) and function in dax_math.STAT_ITERATORS and iterator_body_kind(arguments[1], frame) in {"variant", "variant_dates"}:
+                        raise MeasureError(f"{function} over a Variant that returns text is not modelled by the local engine.")  # live Power BI (Task 12 review): BLANK, the text never read as the number it spells
+                    if result is not None:
+                        values.append(result if text_extreme and isinstance(result, str) else as_number(result))
+                        blank_flags.append(False)
+                        value_positions.append(position)
+                        if keep_frames:
+                            value_frames.append(frame)
+                    elif function in {"MEDIANX", "PERCENTILEX.INC", "PERCENTILEX.EXC"}:
+                        values.append(Decimal(0))  # these three count a blank result as zero, and Task 79 places it by the rule in dax_math
+                        blank_flags.append(True)
+                        blank_results += 1
+            finally:
+                row_type_memo[0] = held_memo
             if function not in {"MAXX", "MINX"} and _risky_zero_product(arguments[1], arguments[0][0] == "tableconstructor") and any(value.is_nan() for value in values if isinstance(value, Decimal)):
                 raise MeasureError(f"{function} over a NaN beside a product with a constant zero is not supported in the local engine (Power BI may fold it to 0).")
             if function == "GEOMEANX" and variant_body and _calls_function(arguments[1], "CURRENCY") and values:

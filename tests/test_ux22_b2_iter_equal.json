@@ -1,0 +1,202 @@
+{
+ "SUMX(Sales, Sales[qty] * Sales[price])": [
+  "value",
+  "Decimal",
+  "92363.1800"
+ ],
+ "SUMX(Sales, Sales[qty] * Sales[amount])": [
+  "value",
+  "Decimal",
+  "486840.799999999697320163249969482421875"
+ ],
+ "SUMX(Sales, Sales[price] * Sales[price])": [
+  "value",
+  "Decimal",
+  "1341368.32589999935589730739593505859375"
+ ],
+ "SUMX(Sales, Sales[price] / Sales[qty])": [
+  "error",
+  "_HardError",
+  "A division by zero has been encountered."
+ ],
+ "SUMX(Sales, Sales[amount] / Sales[price])": [
+  "value",
+  "Decimal",
+  "Infinity"
+ ],
+ "SUMX(Sales, Sales[price] * Sales[amount])": [
+  "value",
+  "Decimal",
+  "5438817.2788"
+ ],
+ "SUMX(Sales, Sales[amount] - Sales[price])": [
+  "value",
+  "Decimal",
+  "98601.2699999999604187905788421630859375"
+ ],
+ "SUMX(Sales, Sales[qty] + Sales[id])": [
+  "value",
+  "Decimal",
+  "127318"
+ ],
+ "SUMX(Sales, Sales[qty] * Sales[id] - 3)": [
+  "value",
+  "Decimal",
+  "511666"
+ ],
+ "SUMX(Sales, Sales[price])": [
+  "value",
+  "Decimal",
+  "22371.2300"
+ ],
+ "SUMX(Sales, MOD(Sales[amount], 0.7))": [
+  "value",
+  "Decimal",
+  "167.200000000007918288247310556471347808837890625"
+ ],
+ "SUMX(Sales, MOD(Sales[price], 3))": [
+  "value",
+  "Decimal",
+  "759.2300"
+ ],
+ "SUMX(Sales, ROUND(Sales[price] * 1.05, 2))": [
+  "value",
+  "Decimal",
+  "23489.88"
+ ],
+ "SUMX(Sales, IF(Sales[is_paid], Sales[price], Sales[amount]))": [
+  "value",
+  "Decimal",
+  "72154.55000000004656612873077392578125"
+ ],
+ "SUMX(Sales, IF(Sales[qty] > 4, Sales[price]))": [
+  "value",
+  "Decimal",
+  "10009.9600"
+ ],
+ "SUMX(Sales, DIVIDE(Sales[amount], Sales[qty]))": [
+  "value",
+  "Decimal",
+  "35407.188142857150523923337459564208984375"
+ ],
+ "SUMX(Sales, LEN(Sales[region] & Sales[note]))": [
+  "value",
+  "Decimal",
+  "2150"
+ ],
+ "SUMX(Sales, Sales[note])": [
+  "error",
+  "MeasureError",
+  "The function SUMX cannot work with values of type String."
+ ],
+ "SUMX(Sales, Sales[bad] * 2)": [
+  "error",
+  "_HardError",
+  "Column 'bad' contains a non-numeric value at row 317; convert it to a number first."
+ ],
+ "SUMX(Sales, VALUE(Sales[bad]) * Sales[price])": [
+  "error",
+  "_HardError",
+  "Cannot convert value 'oops' of type Text to type Number."
+ ],
+ "SUMX(Sales, 1 / (Sales[id] - 200))": [
+  "value",
+  "Decimal",
+  "Infinity"
+ ],
+ "SUMX(Sales, VAR a = Sales[price] * 2 RETURN a * Sales[qty])": [
+  "value",
+  "Decimal",
+  "184726.3600"
+ ],
+ "SUMX(Sales, VAR a = Sales[amount] VAR b = Sales[price] RETURN a * b)": [
+  "value",
+  "Decimal",
+  "5438817.2788"
+ ],
+ "SUMX(Sales, RELATED(Product[cost]) * Sales[qty])": [
+  "value",
+  "Decimal",
+  "67830.24"
+ ],
+ "SUMX(Sales, RELATED(Product[weight]) * Sales[price])": [
+  "value",
+  "Decimal",
+  "1375577.1392638500"
+ ],
+ "SUMX(Sales, CALCULATE(SUM(Sales[price])) * 2)": [
+  "value",
+  "Decimal",
+  "44742.4600"
+ ],
+ "SUMX(Sales, CALCULATE(COUNTROWS(Sales)) + Sales[qty])": [
+  "value",
+  "Decimal",
+  "2568"
+ ],
+ "SUMX(Sales, SUMX(FILTER(Product, Product[product_id] = Sales[product_id]), Product[cost] * Sales[qty]))": [
+  "value",
+  "Decimal",
+  "67830.2400"
+ ],
+ "SUMX(Sales, SUMX(Product, Product[weight] * Sales[price]))": [
+  "value",
+  "Decimal",
+  "9347978.2536"
+ ],
+ "SUMX(Sales, CURRENCY(Sales[amount]) * Sales[price])": [
+  "value",
+  "Decimal",
+  "5438817.27880000"
+ ],
+ "SUMX(Sales, YEAR(Sales[order_date]) * Sales[price])": [
+  "value",
+  "Decimal",
+  "45279369.5200"
+ ],
+ "SUMX(Sales, Sales[order_date] + Sales[qty])": [
+  "value",
+  "DaxDateTime",
+  "2958465.999988425925925925926"
+ ],
+ "AVERAGEX(Sales, Sales[qty] * Sales[price])": [
+  "value",
+  "Decimal",
+  "189.2688"
+ ],
+ "AVERAGEX(Sales, Sales[qty] * Sales[amount])": [
+  "value",
+  "Decimal",
+  "999.6731006160158585771569050848484039306640625"
+ ],
+ "AVERAGEX(Sales, RELATED(Product[cost]) * Sales[amount])": [
+  "value",
+  "Decimal",
+  "8246.602779260780287474332649"
+ ],
+ "AVERAGEX(Sales, Sales[bad] * Sales[price])": [
+  "error",
+  "_HardError",
+  "Column 'bad' contains a non-numeric value at row 317; convert it to a number first."
+ ],
+ "SUMX(Sales, Sales[price]) & \" \" & AVERAGEX(Sales, Sales[price] * Sales[qty])": [
+  "value",
+  "str",
+  "22371.23 189.2688"
+ ],
+ "VAR k = 2 RETURN SUMX(Sales, Sales[price] * k)": [
+  "value",
+  "Decimal",
+  "44742.4600"
+ ],
+ "SUMX(Product, SUMX(Sales, Sales[price] * Product[cost]))": [
+  "value",
+  "Decimal",
+  "5228380.163300000131130218505859375"
+ ],
+ "MAXX(Sales, Sales[qty] * Sales[price]) - MINX(Sales, Sales[qty] * Sales[amount])": [
+  "value",
+  "Decimal",
+  "703.44000000000005456968210637569427490234375"
+ ]
+}
