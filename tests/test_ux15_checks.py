@@ -135,7 +135,9 @@ def test_a_marker_or_line_piece_at_no_real_point_is_not_a_mark():
     card.setProperty("chartType", "line")
     card.setProperty("series", FLAT)
     view.show()
-    QTest.qWait(300)
+    deadline = time.monotonic() + 15
+    while card.property("paintCount") < 1 and time.monotonic() < deadline:  # OI-460: wait for the finished paint, as OI-358 does
+        QTest.qWait(10)
 
     def marks(call: str) -> int:
         before = int(card.property("lastMarkCount"))
@@ -145,6 +147,7 @@ def test_a_marker_or_line_piece_at_no_real_point_is_not_a_mark():
         return int(card.property("lastMarkCount")) - before
 
     try:
+        assert card.property("paintCount") >= 1
         assert marks("noteDot(10, 10, 3)") == 1 and marks("noteDot(10, NaN, 3)") == 0
         assert marks("noteLine(0, 5, 10, 5, 2.5)") == 1
         assert marks("noteLine(0, 5, 0, 5, 2.5)") == 0 and marks("noteLine(0, NaN, 10, 5, 2.5)") == 0
