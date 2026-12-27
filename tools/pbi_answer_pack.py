@@ -569,6 +569,10 @@ ITEMS: dict[str, dict] = {
     "OI-566": _ui("sales.csv", [_load("sales.csv"), "Page 2: put Product in the Drill through well. Page 1: clustered column chart with Region on the axis (no Product), Amount on values.",
                                 "Right-click one bar and open the menu."],
                   "Screenshot of the menu and any message about drill through.", "the wording when no page takes the point; OPEN_ITEMS OI-566."),
+    "OI-567": _ui("sales.csv", [_load("sales.csv"), "New measure A = ISINTEGER(IF(TRUE(),1,ERROR(\"c\"))), show it in a card.",
+                                "New measure B = IF(TRUE(),1,2+IF(\"abc\",4,3)), show it in a card.",
+                                "New measure C = ISINTEGER(IF(TRUE(),1,IF(TRUE(),CONTAINSSTRING(\"a\",\"a\"),\"t\"))), show it in a card."],
+                  "The value or the error message of each card.", "whether a part that is not taken can still fail the measure; OPEN_ITEMS OI-567."),
 }
 
 

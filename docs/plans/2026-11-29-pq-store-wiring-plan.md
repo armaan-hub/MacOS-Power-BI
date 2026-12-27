@@ -1953,3 +1953,7 @@ Merged; OI-540 stays open above that size, OI-546 opened (unsynced pick lost on 
 ## 13.358 UX23.A3 large tables: groups ranked and cut in the store (2026-12-27, iteration 660)
 Top N (whole-number order) and unsorted Tables no longer read every group into Python; 600,000 values: 33 and 104 rows.
 Merged; OI-266 and OI-182 fixed, OI-547 opened for the shapes still not cut. Task check: fast + sample.
+
+## 13.359b UX23.B3 number-type tests answered by the taken branch (2026-12-27, track B)
+OI-416 FIXED; 7,373 saved answers won, different 0, crashed 0; third round used; task check: fast + sample.
+New NEEDS-PBI-CHECK OI-567: parts of a conditional that are not taken.
