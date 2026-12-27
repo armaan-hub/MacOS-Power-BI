@@ -12243,7 +12243,9 @@ class StudioController(QObject):
             return []
         pages = self._project["report"]["pages"]
         targets = drill_through.target_pages(pages, self._active_page_id, point[0], point[1])
-        if not targets and any(drill_through.fields_of(page) for page in pages):
+        # UX24.B4 OI-564: the page shown may be the one that takes the field (the empty id leaves out no page)
+        if not targets and not drill_through.target_pages(pages, "", point[0], point[1]) and any(
+                drill_through.fields_of(page) for page in pages):
             self._set_status(f"No drill-through page takes {point[1]}.")  # OI-523: the menu stays shut, so say why
         return targets
 
