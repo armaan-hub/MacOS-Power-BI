@@ -229,9 +229,8 @@ def test_values_that_cannot_be_listed_are_said_and_leave_the_earlier_filter(numb
     _range_page(c)
     assert c.set_slicer_range("b", "2", "3"), c.statusMessage
     before = dict(c._cross_filters)
-    c._active_page().setdefault("visual_filters", []).append({  # UX24.A3: only a Top N own filter still needs the list
-        "visual_name": "b", "table_id": c._active_model_table_id(), "column": "N", "logic": "and",
-        "clauses": [{"operator": "top_n", "value": "1"}]})
+    # UX25.A3 OI-540: no number or date field needs the list any more (a Top N own filter did), so the list path is forced
+    monkeypatch.setattr(c, "_between_pick_filters", lambda *_args: None)
 
     def refused(*_args, **_kwargs):
         c._notice_silent_message("N cannot be listed just now.")

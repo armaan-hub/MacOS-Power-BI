@@ -31621,7 +31621,7 @@ class StudioController(QObject):
         """Between style: keep the rows from `low_text` to `high_text` (both ends included; either box may be empty).
         Two empty texts remove the range. The two bounds are saved on the visual and filter as comparisons
         (_between_pick_filters), in memory and on a large table, so no list of values is read and no length limit applies.
-        Only a range that comparisons cannot express (_range_needs_no_list) still picks from the listed values."""
+        Only a range that _between_pick_filters cannot express still picks from the listed values."""
         visual = self._slicer_visual(title)
         if visual is None or self._slicer_style(visual) != "between":
             self._set_status("Set the slicer style to Between first.")
@@ -31653,7 +31653,10 @@ class StudioController(QObject):
             return False
         saved_range = {"min": "" if low is None else self._slicer_text(kind, low),
                        "max": "" if high is None else self._slicer_text(kind, high)}
-        if self._range_needs_no_list(visual, saved_range["min"], saved_range["max"]):
+        binding = _visual_well_binding(
+            visual.get("fields", {}).get("Fields", []), str(visual.get("table_id") or self._active_model_table_id()))
+        typed = {**visual, "slicerRange": saved_range}
+        if binding is not None and self._between_pick_filters(self._active_page(), typed, binding) is not None:
             inside = [_RANGE_ONLY_PICK]  # the filter is the two bounds (_between_pick_filters)
         else:
             inside = self._listed_range_picks(title, kind, low, high)
@@ -31765,9 +31768,9 @@ class StudioController(QObject):
         self, page: dict[str, Any] | None, visual: dict[str, Any], binding: tuple[str, str]
     ) -> list[dict[str, Any]] | None:
         """The one function behind a Between range, in memory and on a large table: its bounds (either may be empty) as
-        comparisons (the whole last day of a date/time), then the slicer's own visual filters as they are now. None: use
-        the list of picked values (another visual, a type no filter compares, or a Top N own filter: a Top N added after
-        the range was set is read on the next page change, as the listed values are)."""
+        comparisons (the whole last day of a date/time), then the slicer's own visual filters as they are now. A Top N own
+        filter limits the slicer's own list only, so it is not one of them (OI-540). None: use the list of picked values
+        (another visual, or a type no filter compares)."""
         saved = visual.get("slicerRange")
         if visual.get("type") != "slicer" or self._slicer_style(visual) != "between" or not isinstance(saved, dict):
             return None
@@ -31777,8 +31780,6 @@ class StudioController(QObject):
         ), None)
         column_type = str((table or {}).get("column_types", {}).get(binding[1], ""))
         if column_type not in _REPORT_FILTER_NUMERIC_TYPES | _BETWEEN_BOUND_ONLY_TYPES | {"date", "datetime"}:
-            return None
-        if self._has_top_n_filter(page, visual) and self._cross_filters.get(str(visual.get("title", ""))) != [_RANGE_ONLY_PICK]:
             return None
         own = [{key: value for key, value in item.items() if key != "visual_name"}
                for item in (page or {}).get("visual_filters", []) if item.get("visual_name") == visual.get("title")
