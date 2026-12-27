@@ -32119,6 +32119,8 @@ class StudioController(QObject):
 
     @Slot(str, str)
     def toggle_cross_filter(self, visual_title: str, label: str) -> None:
+        if self.statusMessage == _CROSSED_PICK_REFUSAL:  # OI-528: a click that works clears it; a refused one says it again
+            self._set_status("")
         if self._drill_click(visual_title, label):  # UX6.6: Drill down mode: a click drills into the member
             return
         if label == BLANK_MEMBER_LABEL and visual_title in self._blank_member_visuals:
@@ -32353,12 +32355,18 @@ class StudioController(QObject):
         ), None)
         if visual is None or not selected:
             return False
+        # OI-528: whether these labels are crossed does not depend on the other charts' picks; left in, a second crossed
+        # pick made this query unreadable, so the first one checked was kept and one refusal was wrapped in another
+        others = set(self._cross_filters) - {visual_title} - self._pick_levels_busy
+        self._pick_levels_busy |= others
         try:
             self._pick_level_values(visual, [str(value) for value in selected], exact=True)
         except _UnreadPick:
             return False  # not known to be crossed: keep it; the filter list refuses in words
         except _CrossedPick:
             return True
+        finally:
+            self._pick_levels_busy -= others
         return False
 
     def _drop_stale_cross_filters(self) -> bool:
