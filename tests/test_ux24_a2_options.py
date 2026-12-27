@@ -94,12 +94,10 @@ def _number(value):
 # Failing cases that need a function outside UX24.A2's list; the Runner gives each its OPEN row (coder report, a to c).
 COMBO_LARGE = "OI-588: large lineStackedColumn without a line is refused (needs _store_rows_spec)"
 NO_TOP_N = "OI-589: no visual Top N on a matrix or scatter (needs _visual_matrix_data_core, _scatter_data)"
-PLAIN_TOTAL = "OI-587: the Total row of a table without a measure ignores its Top N (needs _table_plain_totals)"
 OPEN_CASES = {
     **{key: COMBO_LARGE for key in ("g1-lineStackedColumn-value-large", "g1-lineStackedColumn-category-large",
                                     "g2-lineStackedColumn-large", "g3-lineStackedColumn-large")},
     **{f"g2-{vtype}-{size}": NO_TOP_N for vtype in ("matrix", "scatter") for size in SIZES},
-    "g2-table-memory": PLAIN_TOTAL,
 }
 
 

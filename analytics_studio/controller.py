@@ -9261,6 +9261,7 @@ class StudioController(QObject):
         source_rows = rows_by_table.get(bound_table_id, [])
         if self._store_rows is not None:  # the shown rows are the first groups only: the total is its own grain
             source_rows = self._store_rows["grains"].get(frozenset(), source_rows)
+        source_rows = self._apply_visual_top_n_rows(visual_name, source_rows, bound_table_id)  # OI-587
         if not source_rows:
             return {}
         model_types = next((
