@@ -137,3 +137,25 @@ def test_converted_and_filled_columns(tmp_path: Path) -> None:
         assert [None if not v else Decimal(v) for v in large_values(controller, "V", str)] == [3, 3, 3, None]  # the failed cell is kept
     finally:
         controller._close_project_store()
+
+
+@pytest.mark.parametrize("cells,type_name,search,new,want", [
+    # a column converted by a step before: the value is compared, whatever text the conversion wrote
+    (["1,000", "x", "1000", "5"], "whole_number", "1000", "2", ["2", None, "2", "5"]),
+    (["TRUE", "no", "true", "False"], "boolean", "true", "false", ["FALSE", None, "FALSE", "FALSE"]),
+    (["2026-01-05", "x", "2026-01-06", ""], "date", "2026-01-05", "2026-03-01", ["2026-03-01", None, "2026-01-06", None]),
+    # a duration is a number of days
+    (["12:00:00", "1.00:00:00", "", "12:00:00"], "duration", "0.5", "2", ["2", "1.0", None, "2"]),
+])
+def test_replace_on_a_column_converted_by_a_step(tmp_path: Path, cells, type_name, search, new, want) -> None:
+    controller, sid = make_controller(tmp_path, ["Id", "V"], [[str(i), c] for i, c in enumerate(cells)])
+    try:
+        if controller._active_store_candidate.model_types["V"] != "text":
+            assert controller.convertStoreColumnType(sid, "V", "text"), controller.statusMessage
+            wait_for_job(controller)
+        assert controller.convertStoreColumnType(sid, "V", type_name), controller.statusMessage
+        wait_for_job(controller)
+        replace(controller, sid, search, new)
+        assert large_values(controller, "V", lambda t: t or None) == want, controller.statusMessage
+    finally:
+        controller._close_project_store()
