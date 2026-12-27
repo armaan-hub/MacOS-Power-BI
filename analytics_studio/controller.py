@@ -32122,7 +32122,7 @@ class StudioController(QObject):
 
     @Slot(str, str)
     def toggle_cross_filter(self, visual_title: str, label: str) -> None:
-        if self.statusMessage == _CROSSED_PICK_REFUSAL:  # OI-528: a click that works clears it; a refused one says it again
+        if self.statusMessage in (_CROSSED_PICK_REFUSAL, _DRILLED_PICK_CLEARED):  # OI-527/528: a click that works clears it
             self._set_status("")
         if self._drill_click(visual_title, label):  # UX6.6: Drill down mode: a click drills into the member
             return

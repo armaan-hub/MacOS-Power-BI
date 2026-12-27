@@ -117,6 +117,7 @@ def test_a_drill_step_clears_a_pick_the_chart_no_longer_draws(built, start, step
         c.selectVisual("")
     if step != "click":
         _pick_first(app, c)  # a new pick works
+        assert c.statusMessage != CLEARED
 
 
 @pytest.mark.parametrize("size", SIZES)
@@ -171,7 +172,7 @@ def test_a_bookmark_and_a_drill_through_taken_before_the_step_keep_their_numbers
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="needs applyBookmark: a bookmark holds no drill state, so its pick is on a label not drawn")
+                   reason="OI-600: needs applyBookmark: a bookmark holds no drill state, so its pick is on a label not drawn")
 @pytest.mark.parametrize("size", SIZES)
 def test_a_bookmark_applied_after_the_drill_up_still_gives_its_number(built, size):
     app, c = _setup(built, size, "column", 2)

@@ -30,16 +30,22 @@ def test_axis_rows_that_cannot_be_read_are_asked_once_per_data_and_filters(built
 
     c._pick_rows_cache.clear()
     visual = c._active_page()["visuals"][0]
-    with patch.object(c, "_store_all_grains", new=stub):
-        for _ in range(5):
-            c._refresh_report()
-        assert len(asked) == 1, asked
-        c._project["report"].setdefault("filters", []).append(
-            {"table_id": c._active_model_table_id(), "column": "Region", "logic": "and",
-             "clauses": [{"operator": "is_any_of", "values": ["R0"]}]})
-        for _ in range(5):
-            c._refresh_report()
-        assert len(asked) == 3, asked  # a changed filter: all rows, then the filtered rows, each once
+    filters = c._project["report"].setdefault("filters", [])
+    before = len(filters)
+    try:
+        with patch.object(c, "_store_all_grains", new=stub):
+            for _ in range(5):
+                c._refresh_report()
+            assert len(asked) == 1, asked
+            filters.append(
+                {"table_id": c._active_model_table_id(), "column": "Region", "logic": "and",
+                 "clauses": [{"operator": "is_any_of", "values": ["R0"]}]})
+            for _ in range(5):
+                c._refresh_report()
+            assert len(asked) == 3, asked  # a changed filter: all rows, then the filtered rows, each once
+    finally:
+        del filters[before:]  # sweep.reset keeps report filters and the kept refusal; the fixture is shared
+        c._pick_rows_cache.clear()
     assert visual["title"] == "s"
 
 
