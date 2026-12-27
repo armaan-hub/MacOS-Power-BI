@@ -2527,6 +2527,14 @@ def column_types_after_steps(
                 retained = [header for header in types if header in selected]
                 unpivoted = [header for header in types if header not in selected]
             unpivoted_types = {types[header] for header in unpivoted}
+            # UX23.B1 OI-518: the value column takes a type only when every source column is known to have it. A source
+            # with no entry (after Promoted Headers, the pass over the final values lists none) is unknown, never skipped.
+            # Unpivot Other after Transpose, Pivot or a split: the column count is unknown, so only listed types count.
+            if (
+                selected - set(types) if op == "unpivot_columns"
+                else header_count is not None and len(unpivoted) < header_count - len(selected)
+            ):
+                unpivoted_types.add("any")
             types = {header: types[header] for header in retained}
             types[step["attribute_name"]] = "text"
             types[step["value_name"]] = (
