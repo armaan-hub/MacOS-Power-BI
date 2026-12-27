@@ -7726,6 +7726,7 @@ class StudioController(QObject):
         rows = rows_by_table.get(bound_table_id, [])
         if self._visual_has_cell_errors(visual, rows_by_table):
             return []
+        rows = self._apply_visual_top_n_rows(visual_name, rows, bound_table_id)  # OI-589
         if small_value is not None:  # UX6.2: one panel of a Small multiples scatter draws only its rows
             small_column = self._small_multiples_column(visual, bound_table_id)
             if small_column:
@@ -9325,7 +9326,7 @@ class StudioController(QObject):
             return {"columns": [], "rows": [], "total_rows": 0}
 
         rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
-        source_rows = rows_by_table.get(bound_table_id, [])
+        source_rows = self._apply_visual_top_n_rows(visual_name, rows_by_table.get(bound_table_id, []), bound_table_id)  # OI-589
         related_axes: dict[str, str] = {}  # joined column name -> its dimension table (a measure cell filters it there)
         for related_binding in (row_binding, column_binding):  # UX9.2 D60: a Rows / Columns field of a related table joins in over the relationship
             if related_binding and related_binding[0] != bound_table_id and _visual_measure_name(related_binding[1]) is None:
@@ -10100,8 +10101,9 @@ class StudioController(QObject):
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == visual_name
         ), None)
-        # UX24.A2: these charts read their rows through _apply_visual_top_n_rows too (a matrix and a scatter do not)
-        more = {"table", "ribbon", "waterfall", "funnel", "treemap", "lineStackedColumn", "lineClusteredColumn"}
+        # UX24.A2: these visuals read their rows through _apply_visual_top_n_rows too; UX24.A4 (OI-589): matrix and scatter
+        more = {"table", "matrix", "scatter", "ribbon", "waterfall", "funnel", "treemap", "lineStackedColumn",
+                "lineClusteredColumn"}
         if visual is None or visual.get("type") not in (more | _RELATED_AXIS_CHART_TYPES):
             return False
         return str(visual.get("table_id") or self._active_model_table_id()) == table_id

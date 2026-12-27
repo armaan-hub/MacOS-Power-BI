@@ -93,11 +93,9 @@ def _number(value):
 
 # Failing cases that need a function outside UX24.A2's list; the Runner gives each its OPEN row (coder report, a to c).
 COMBO_LARGE = "OI-588: large lineStackedColumn without a line is refused (needs _store_rows_spec)"
-NO_TOP_N = "OI-589: no visual Top N on a matrix or scatter (needs _visual_matrix_data_core, _scatter_data)"
 OPEN_CASES = {
     **{key: COMBO_LARGE for key in ("g1-lineStackedColumn-value-large", "g1-lineStackedColumn-category-large",
                                     "g2-lineStackedColumn-large", "g3-lineStackedColumn-large")},
-    **{f"g2-{vtype}-{size}": NO_TOP_N for vtype in ("matrix", "scatter") for size in SIZES},
 }
 
 
@@ -155,9 +153,11 @@ def test_top_two_cities(built, vtype, size):
         sweep.settle(app, c, lambda x: x.visualTableData("v"))
         shown = sweep.settle(app, c, lambda x: x.visualTableTotals("v"))
         assert 1620.0 in _numbers(shown), shown
-    if vtype == "matrix":
+    if vtype == "matrix":  # a matrix has its Total as a row, drawn with Row subtotals on
+        c.selectVisual("v")
+        c.set_visual_property("matrix_row_subtotals", True)
         data = sweep.settle(app, c, lambda x: x.visualMatrixData("v"))
-        assert 1620.0 in _numbers({k: v for k, v in data.items() if k != "rows"}), data
+        assert [_number(row["values"][-1]) for row in data["rows"] if _city(row) == "Total"] == [1620.0], data
     assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == 2700
 
 
