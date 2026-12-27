@@ -241,8 +241,8 @@ def test_user_action_refused_after_commit(qapp: QApplication, tmp_path: Path, mo
     assert ret is True, controller.statusMessage
     assert "Power Query" not in controller.statusMessage
     wait_for_job(controller)
-    # the generated values are in a form the store cannot convert exactly: the job refuses by name, the table is kept
-    assert controller.statusMessage == "The column holds values in a form the store cannot convert exactly yet."
+    # UX25.A2 OI-611: decimal number to Whole number rounds on a large table too
+    assert controller.statusMessage.startswith("Changed the type of 'val_float' to Whole number;"), controller.statusMessage
 
     project_store.close()
 
