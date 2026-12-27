@@ -71,7 +71,9 @@ def run_journey(j: core.Journey, palette: str, out: Path, app: str | None, timeo
     data = Path(tempfile.mkdtemp(prefix=f"daily_{j.id}_"))
     ctx = core.Ctx(jid=j.id, palette=palette, data=data, out=out)
     factory = driver_factory or StudioDriver
-    driver = factory(palette=palette, app=app, out=out / "driver" / j.id, session=out / "driver" / j.id / "session.json")
+    # OI-526: one folder per journey and palette; both palettes run side by side and the app's socket name is read from app.log
+    folder = out / "driver" / f"{j.id}_{palette}"
+    driver = factory(palette=palette, app=app, out=folder, session=folder / "session.json")
     ctx.driver = driver
     state = {"timed_out": False}
 
