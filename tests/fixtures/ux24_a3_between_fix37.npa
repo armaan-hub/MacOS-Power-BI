@@ -12,7 +12,7 @@
       "id": "ff4fa4ab-3d2d-407c-bd21-d2522396df2d",
       "name": "between.csv",
       "kind": "csv",
-      "path": "/private/var/folders/s2/9xdl2vd14nj2jlfypqbkz4th0000gn/T/tmpltkdk35s/between.csv",
+      "path": "between.csv",
       "parser_options": {
         "delimiter": ",",
         "encoding": "utf-8-sig",
