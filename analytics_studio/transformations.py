@@ -176,7 +176,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextvars import ContextVar
 from copy import deepcopy
 from datetime import date, datetime, time, timedelta
@@ -612,28 +612,34 @@ def mark_new_steps(
     old_steps: list[dict[str, Any]], new_steps: list[dict[str, Any]], options: dict[str, Any],
     types_before: Callable[[int, list[dict[str, Any]]], dict[str, str]],
     spellings: Callable[[dict[str, Any]], list[dict[str, Any]]] = lambda step: [step],
+    inserted: Iterable[int] = (),
 ) -> tuple[list[dict[str, Any]], list[int]]:
     """UX25.B2: the one place that marks the steps a writer adds or edits; returns (steps, indexes added or edited).
 
     A step equal to an old one (the key ``cells`` apart, in order) keeps that step's own mark or none. ``spellings``
     gives the units a step is compared as (a step read back from M is spelled another way). On a table without the
     import option ``power_bi_typed``, a new or edited step that reads a typed column is marked ``cells: power_bi``;
-    an edited ``cells: typed`` step (UX24.B4) otherwise keeps that mark.
+    an edited ``cells: typed`` step (UX24.B4) otherwise keeps that mark. ``inserted`` names the indexes of ``new_steps``
+    the writer put in: they are new even when equal to a saved step, and take no part in the matching.
     """
     def bare(step: dict[str, Any]) -> dict[str, Any]:
         return {key: value for key, value in step.items() if key != "cells"}
 
-    def units(steps: list[dict[str, Any]]) -> tuple[list[str], list[int]]:
+    def units(steps: list[dict[str, Any]], skip: set[int]) -> tuple[list[str], list[int]]:
         keys, owners = [], []
         for index, step in enumerate(steps):
+            if index in skip:
+                continue
             for unit in spellings(bare(step)):
                 keys.append(json.dumps(unit, sort_keys=True, default=repr))
                 owners.append(index)
         return keys, owners
 
-    old_keys, old_owners = units(old_steps)
-    new_keys, new_owners = units(new_steps)
-    changed: dict[int, dict[str, Any] | None] = {}  # new index -> the old step it was edited from
+    put_in = set(inserted)
+    old_keys, old_owners = units(old_steps, set())
+    new_keys, new_owners = units(new_steps, put_in)
+    # new index -> the old step it was edited from
+    changed: dict[int, dict[str, Any] | None] = dict.fromkeys(put_in)
     same: dict[int, dict[str, Any]] = {}
     for tag, old_start, old_end, new_start, new_end in SequenceMatcher(
             None, old_keys, new_keys, autojunk=False).get_opcodes():

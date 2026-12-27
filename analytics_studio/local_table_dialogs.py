@@ -13,7 +13,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from string import Template
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from analytics_studio.m_engine.live_source_names import is_gap_message
 from uuid import uuid4
@@ -5218,6 +5218,7 @@ class TransformDataDialog(QDialog):
 
     def _new_steps(
         self, next_steps: list[dict[str, Any]], source: ImportCandidate | None = None,
+        inserted: Iterable[int] = (),
     ) -> list[dict[str, Any]]:
         """UX25.B2: every writer of a step passes its list here: the new steps get their mark, and one that the
         table cannot answer is refused (``TransformationError``). Steps already applied are left as they are."""
@@ -5246,7 +5247,7 @@ class TransformDataDialog(QDialog):
         # a query built from queries is evaluated without its parent's import options, whatever this session shows
         options = {} if self._query_states.get(self._active_query_id, {}).get("query_definition") else source.options
         marked, added = mark_new_steps(
-            self._steps, next_steps, options, types_before, spellings=lambda step: (
+            self._steps, next_steps, options, types_before, inserted=inserted, spellings=lambda step: (
                 [step] if step["op"] == "m_sparse_boundary_helper" else _canonical_m_steps([step])))
         refuse_new_steps(marked, added, lambda index: replay(marked[:index]))
         return marked
@@ -12332,7 +12333,7 @@ class TransformDataDialog(QDialog):
         try:
             next_steps = deepcopy(self._steps)
             next_steps.insert(insert_at, step)
-            next_steps = self._new_steps(validate_steps(next_steps))
+            next_steps = self._new_steps(validate_steps(next_steps), inserted=(insert_at,))
             next_metadata = validate_applied_step_metadata(
                 deepcopy(self._step_metadata), len(self._steps)
             )
@@ -14083,7 +14084,7 @@ class TransformDataDialog(QDialog):
             if at == len(self._steps) and self._step_error is None:
                 # The table the new step starts from is the one already shown "after all steps": no second replay for the form.
                 self._replay_memo[(id(self._source_candidate), repr(self._steps))] = self._preview_candidate
-            next_steps = self._new_steps(next_steps)
+            next_steps = self._new_steps(next_steps, inserted=(at,))
             transformed = self._replay(next_steps)
             next_metadata = validate_applied_step_metadata(
                 deepcopy(self._step_metadata), len(self._steps)
@@ -14167,7 +14168,7 @@ class TransformDataDialog(QDialog):
                 return
             next_steps = self._new_steps(validate_steps(
                 [*self._steps[:at], *detected_steps, *self._steps[at:]]
-            ))
+            ), inserted=range(at, at + len(detected_steps)))
             transformed = self._replay(next_steps)
             next_metadata = (
                 validate_applied_step_metadata(

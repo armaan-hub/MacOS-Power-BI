@@ -10210,16 +10210,29 @@ class StudioController(QObject):
             else:
                 existing_steps.append(new_type_step)
             initial_types = self._source_initial_column_types(source, self._project, raw_candidate)
+            parameters = parameter_values(
+                self._project.get("query_parameters", []), self._project.get("query_functions", []))
+
+            def types_before(index: int, marked: list[dict[str, Any]]) -> dict[str, str]:
+                prefix = marked[:index]
+                return column_types_after_steps(
+                    raw_candidate.headers, prefix,
+                    initial_types=(
+                        initial_types if initial_types is not None else source_types_of_candidate(raw_candidate)),
+                    unpivot_sources=(
+                        getattr(apply_transformations(
+                            raw_candidate, prefix, parameters=parameters, initial_types=initial_types,
+                        ), "unpivot_sources", None)
+                        if any(step["op"].startswith("unpivot") for step in prefix) else None),
+                )
+
             steps, _added = mark_new_steps(  # UX25.B2: the new step reads typed cells as values
                 list(source.get("transform_steps", [])), validate_steps(existing_steps), raw_candidate.options,
-                lambda index, marked: column_types_after_steps(
-                    raw_candidate.headers, marked[:index], initial_types=(
-                        initial_types if initial_types is not None else source_types_of_candidate(raw_candidate))),
+                types_before, inserted=(len(existing_steps) - 1,) if len(existing_steps) > len(
+                    source.get("transform_steps", [])) else (),
             )
             transformed = apply_transformations(
-                raw_candidate, steps,
-                parameters=parameter_values(self._project.get("query_parameters", []), self._project.get("query_functions", [])),
-                initial_types=initial_types,
+                raw_candidate, steps, parameters=parameters, initial_types=initial_types,
             )
         except (OSError, ProjectFileError, TypeError, ValueError) as exc:
             self._set_status(f"Could not set {column} to {type_name.replace('_', ' ')}: {exc}")
