@@ -3700,3 +3700,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-27 (UX22 chapter close): the full test run passed and a new installer was built. Ten listed problems were fixed in this chapter, but new findings mean the open list ends longer (61) than it started (53). Clicking a two-field bar to filter the page is fixed on a side branch only and is not in this installer.
 
 - 2026-12-27: clicking a bar of an expanded two-field axis now filters and highlights the rest of the page by both fields, not only the last one (built and checked on branch ux22-b7-cross, not yet merged).
+- 2026-12-27 (UX23.B1): the two-field axis cross-filter fix is now in the main line.

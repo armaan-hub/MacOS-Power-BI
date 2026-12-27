@@ -1933,3 +1933,6 @@ Full gate PASSED run 1 (43 min), .dmg built, frozen journeys all pass. OPEN 53 -
 ## 13.355b UX22.B7 page cross-filter by every axis field, parked on branch (2026-12-27, iteration 658b)
 OI-520 fixed on ux22-b7-cross (7829820f, d874d36d): cross-filter, highlight and the click check use the drill-through per-field filters; unreadable or crossed picks are refused in words.
 Task check: fast + sample passed. Not merged or pushed (track A chapter close-out running).
+
+## 13.356b UX23.B1 part 1: OI-520 merged (2026-12-27, track B)
+Parked branch ux22-b7-cross rebased on b02da743, task check: fast, store sweep 104 SAME. OI-518 follows on ux23-b1-preview.
