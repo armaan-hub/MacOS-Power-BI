@@ -2016,3 +2016,7 @@ FIXED on the branch OI-605, OI-607; OI-606 open (transformations.py). OI-620 to 
 ## 13.369b UX25.B1 typed cells for new imports, one reader (2026-12-28, track B, iteration 668)
 FIXED OI-606, OI-609; OI-604, 608, 615 narrowed. New OI-640 to 643. Task check: fast + sample.
 Left: reference/append/merge option; merge key value/text (OI-640, rank 1).
+
+## 13.368 UX25.A1 large tables read typed cells as values (2026-12-28, track A, iteration 668)
+FIXED OI-608, OI-615; OI-611 narrowed. New OI-626 (NEEDS-PBI-CHECK). Task check: fast + sample.
+One reader `pq_plan.cell_sql`; `plan_step(types=None)` keeps the old SQL.

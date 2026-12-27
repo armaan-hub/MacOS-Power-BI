@@ -588,6 +588,8 @@ ITEMS: dict[str, dict] = {
     "OI-595": _ui("sales.csv", [_load("sales.csv"), "Column chart of SUM(Amount) by Region then Product (a hierarchy) with a visual level Top 2 on Product by SUM(Amount); drill into one region.",
                                 "Matrix with Rows Product, the same Top 2, and a measure CALCULATE(SUM(sales[Amount]), ALL(sales[Product])), row subtotals on."],
                   "The products shown after the drill, and every cell and total of the matrix.", "whether Top N ranks the drilled rows and whether ALL() ignores a visual Top N; OPEN_ITEMS OI-595."),
+    "OI-626": _ui("sales.csv", [_load("sales.csv"), "In Power Query, add a column holding 1234567890123456789, 0.0000001234 and 0.12345678901234567 typed as Decimal Number and a date/time 2026-01-05 08:30:00.250, then change both columns to Text."],
+                  "The text of every cell.", "Power BI's text form of extreme numbers and fractional seconds; OPEN_ITEMS OI-626."),
 }
 
 
