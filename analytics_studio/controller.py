@@ -12445,7 +12445,7 @@ class StudioController(QObject):
         self._creating_visual = False
         self._restore_slicer_ranges()
         for visual in (self._active_page() or {}).get("visuals", []):  # OI-138: the group's pick wins over the saved one
-            if visual.get("type") == "slicer" and self._sync_list(visual) and self._slicer_style(visual) != "between":
+            if self._can_sync(visual) and self._sync_list(visual):
                 self._cross_filters.pop(str(visual.get("title", "")), None)
                 self._cross_filter_sources.pop(str(visual.get("title", "")), None)
         self._restore_synced_picks()
@@ -30989,6 +30989,7 @@ class StudioController(QObject):
                 return False
             if style == self._slicer_style(visual):
                 return True
+            self._drop_between_sync(visual)
             self._cross_filters.pop(title, None)  # the other style starts without a pick
             self._cross_filter_sources.pop(title, None)
             visual.pop("slicerRange", None)
@@ -31003,6 +31004,7 @@ class StudioController(QObject):
             if selection is None:
                 self._set_status("Choose Multi-select or Single select.")
                 return False
+            self._drop_between_sync(visual)
             visual["slicerSelection"] = selection
             picked = self._cross_filters.get(title, [])
             if selection == "single" and len(picked) > 1:
@@ -31012,6 +31014,7 @@ class StudioController(QObject):
         if type(value) is not bool:
             self._set_status("Choose whether to show this slicer element.")
             return False
+        self._drop_between_sync(visual)
         visual[key] = value
         return True
 
@@ -31088,7 +31091,8 @@ class StudioController(QObject):
             self._set_status("The Between style needs a number or date field.")
             return False
         if not str(low_text).strip() and not str(high_text).strip():
-            visual.pop("slicerRange", None)
+            if visual.pop("slicerRange", None) is not None:
+                self._drop_between_sync(visual)
             self._cross_filters.pop(title, None)
             self._cross_filter_sources.pop(title, None)
             self._dirty = True
@@ -31117,7 +31121,10 @@ class StudioController(QObject):
             if refusal:
                 self._set_status(refusal)
                 return False
-        visual["slicerRange"] = {"min": self._slicer_text(kind, low), "max": self._slicer_text(kind, high)}
+        saved_range = {"min": self._slicer_text(kind, low), "max": self._slicer_text(kind, high)}
+        if visual.get("slicerRange") != saved_range:  # opening a project applies the saved range again: no change
+            self._drop_between_sync(visual)
+        visual["slicerRange"] = saved_range
         self._cross_filters[title] = inside or ["(no value in range)"]  # a range with no value must filter every row out
         self._cross_filter_sources[title] = self._cross_filter_source_of(title)
         self._dirty = True
@@ -31166,7 +31173,19 @@ class StudioController(QObject):
 
     # ---- UX9.6: View > Sync slicers. A slicer saves `sync`: the page ids (its own included) that share its selection. Absent in an
     # old project = not synced. The group is the slicers of the same field on those pages; every member saves the group's picks in
-    # `slicerPicked`, so a page without a copy still reads them (see _synced_slicer_filters). Between slicers are not synced. ---
+    # `slicerPicked`, so a page without a copy still reads them (see _synced_slicer_filters). Between slicers are not synced
+    # (_can_sync); a `sync` key an older project left on one is ignored, and dropped when that slicer is changed. ---
+    @staticmethod
+    def _can_sync(visual: dict[str, Any]) -> bool:
+        """OI-487: a slicer that is not Between. A Between slicer is never a member of a sync group and never a copy."""
+        return visual.get("type") == "slicer" and StudioController._slicer_style(visual) != "between"
+
+    def _drop_between_sync(self, visual: dict[str, Any]) -> None:
+        """OI-487: a changed Between slicer is not written with the sync keys an older project left on it."""
+        if not self._can_sync(visual):
+            visual.pop("sync", None)
+            visual.pop("slicerPicked", None)
+
     @staticmethod
     def _sync_list(visual: object) -> list[str]:
         value = visual.get("sync") if isinstance(visual, dict) else None
@@ -31185,7 +31204,7 @@ class StudioController(QObject):
 
     def _sync_members(self, page: dict[str, Any], visual: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
         """(page, slicer) of the group of `visual`: its own plus the same-field slicers on the pages of its sync list."""
-        ids = set(self._sync_list(visual))
+        ids = set(self._sync_list(visual)) if self._can_sync(visual) else set()
         if not ids:
             return [(page, visual)]
         key = self._slicer_field_key(visual)
@@ -31194,20 +31213,19 @@ class StudioController(QObject):
             if other is not page and other.get("id") not in ids:
                 continue
             for item in other.get("visuals", []):
-                if isinstance(item, dict) and item.get("type") == "slicer" and (item is visual or self._slicer_field_key(item) == key):
+                if isinstance(item, dict) and self._can_sync(item) and (item is visual or self._slicer_field_key(item) == key):
                     members.append((other, item))
         return members
 
     def _sync_copy_on(self, page: dict[str, Any], visual: dict[str, Any], target: dict[str, Any]) -> bool:
-        """True when a copy of `visual` (on `page`) on `target` holds its pick. A Between slicer neither takes nor gives a list pick."""
-        return self._slicer_style(visual) != "between" and any(
-            other is target and self._slicer_style(item) != "between" for other, item in self._sync_members(page, visual))
+        """True when a copy of `visual` (on `page`) on `target` holds its pick."""
+        return any(other is target for other, _ in self._sync_members(page, visual))
 
     def _sync_push(self, title: str) -> None:
         """A pick of the synced slicer `title` on the active page (its live selection) goes to every member of its group."""
         page = self._active_page()
         visual = self._slicer_visual(title)
-        if page is None or visual is None or not self._sync_list(visual) or self._slicer_style(visual) == "between":
+        if page is None or visual is None or not self._sync_list(visual) or not self._can_sync(visual):
             return
         picked = [str(item) for item in self._cross_filters.get(title, [])]
         for other, member in self._sync_members(page, visual):
@@ -31262,10 +31280,10 @@ class StudioController(QObject):
         """A page shown again: its synced slicers take the group's picks (the live selection is per page and was cleared)."""
         page = self._active_page()
         for visual in (page.get("visuals", []) if page else []):
-            if not isinstance(visual, dict) or visual.get("type") != "slicer" or not self._sync_list(visual):
+            if not isinstance(visual, dict) or not self._can_sync(visual) or not self._sync_list(visual):
                 continue
             picked = visual.get("slicerPicked")
-            if isinstance(picked, list) and picked and self._slicer_style(visual) != "between":
+            if isinstance(picked, list) and picked:
                 title = str(visual.get("title", ""))
                 self._cross_filters[title] = [str(item) for item in picked]
                 self._cross_filter_sources[title] = self._cross_filter_source_of(title)
@@ -31280,19 +31298,18 @@ class StudioController(QObject):
         page_id = str(page.get("id", ""))
         shown = {
             self._slicer_field_key(v) for v in page.get("visuals", [])
-            if isinstance(v, dict) and v.get("type") == "slicer" and page_id in self._sync_list(v)
-            and self._slicer_style(v) != "between"  # OI-138: it holds no pick, so the page takes the group's as a filter
+            if isinstance(v, dict) and self._can_sync(v) and page_id in self._sync_list(v)
         }
         wanted: dict[str, dict[str, Any]] = {}
         for other in pages:
             if other is page:
                 continue
             for visual in other.get("visuals", []):
-                if not isinstance(visual, dict) or visual.get("type") != "slicer" or page_id not in self._sync_list(visual):
+                if not isinstance(visual, dict) or not self._can_sync(visual) or page_id not in self._sync_list(visual):
                     continue
                 picked = visual.get("slicerPicked")
                 key = self._slicer_field_key(visual)
-                if key in shown or key in wanted or not isinstance(picked, list) or not picked or self._slicer_style(visual) == "between":
+                if key in shown or key in wanted or not isinstance(picked, list) or not picked:
                     continue
                 if leaving_for is not None and self._sync_copy_on(other, visual, leaving_for):
                     continue
@@ -31312,13 +31329,13 @@ class StudioController(QObject):
 
     def _sync_page_rows(self, page: dict[str, Any], visual: dict[str, Any]) -> list[dict[str, Any]]:
         """The Sync slicers pane rows of the slicer `visual` on `page`: one per page that is not a tooltip page."""
-        ids = self._sync_list(visual)
+        ids = self._sync_list(visual) if self._can_sync(visual) else []
         key = self._slicer_field_key(visual)
         rows: list[dict[str, Any]] = []
         for other in self._project["report"]["pages"]:
             if tooltip_pages.is_tooltip_page(other):
                 continue
-            has = any(isinstance(item, dict) and item.get("type") == "slicer" and self._slicer_field_key(item) == key
+            has = any(isinstance(item, dict) and self._can_sync(item) and self._slicer_field_key(item) == key
                       for item in other.get("visuals", []))
             own = other is page
             rows.append({
@@ -31359,7 +31376,7 @@ class StudioController(QObject):
             # a same-field slicer already on the target page joins the group
             key = self._slicer_field_key(visual)
             joined = [(target, item) for item in target.get("visuals", [])
-                      if isinstance(item, dict) and item.get("type") == "slicer" and self._slicer_field_key(item) == key]
+                      if isinstance(item, dict) and self._can_sync(item) and self._slicer_field_key(item) == key]
             for _, member in [*members, *joined]:
                 member["sync"] = list(new)
             self._sync_push(title)  # the group's pick replaces a joiner's own
@@ -31417,11 +31434,12 @@ class StudioController(QObject):
             return False
         key = self._slicer_field_key(visual)
         here = [item for item in target.get("visuals", [])
-                if isinstance(item, dict) and item.get("type") == "slicer" and self._slicer_field_key(item) == key]
+                if isinstance(item, dict) and self._can_sync(item) and self._slicer_field_key(item) == key]
         if on:
             if here:
                 return True
-            if page_id not in self._sync_list(visual) and not self.setSlicerSync(title, page_id, True):
+            # setSlicerSync refuses a Between slicer in words, also one with an old `sync` key
+            if (not self._can_sync(visual) or page_id not in self._sync_list(visual)) and not self.setSlicerSync(title, page_id, True):
                 return False
             copy = deepcopy(visual)
             copy["id"] = str(uuid4())
