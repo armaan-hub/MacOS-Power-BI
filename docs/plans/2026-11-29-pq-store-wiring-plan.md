@@ -1994,3 +1994,6 @@ FIXED OI-600, 561, 478, 446; OI-404 words. OI-488 open (needs transformations.py
 
 ## 13.364 UX24.A3 Between slicer as two bounds, Highlight on large tables (2026-12-27, iteration 665)
 Fixed OI-581, 582, 580, 563, 508, 509; OI-540 and OI-562 narrowed; new OI-591. Task check: fast + sample.
+
+## 13.366b UX24.B4 imported typed cells, late rank 5 words and look (2026-12-27, track B)
+FIXED OI-564, 439, 467; OI-475 closed by re-check; OI-604/608/609 fixed on the editor path only, still open. OI-615 opened. Task check: fast.
