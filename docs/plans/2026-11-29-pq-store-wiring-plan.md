@@ -2001,3 +2001,7 @@ FIXED OI-564, 439, 467; OI-475 closed by re-check; OI-604/608/609 fixed on the e
 ## 13.367b UX24.B5 audit of expectation changes (2026-12-27, track B)
 Read-only, 75 of 75 changes of UX21 to UX24: RIGHT 66, DOUBT 7, WRONG 2; report briefs/UX24_expectation_audit.md.
 Opened OI-616 (rank 2), OI-617 to OI-619 (rank 5); no code or test changed. OPEN 61 -> 65.
+
+## 13.365 UX24.A4 late serious rows, large groups cut in the store (2026-12-27, iteration 666)
+FIXED OI-587, 589, 591; OI-547 narrowed; OI-588 and 540 left (need functions outside the list). New OI-592 to 594 (rank 2), OI-595.
+Task check: fast + sample. OPEN 65 -> 65.

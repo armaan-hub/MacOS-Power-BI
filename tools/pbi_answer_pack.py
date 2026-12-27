@@ -584,6 +584,9 @@ ITEMS: dict[str, dict] = {
     "OI-610": _ui("text_types.csv", [_load("text_types.csv"), "In Power Query set Amount to Whole Number, When to Date and Flag to True/False.",
                                    "On each of those three columns apply Trim, Split by delimiter, Merge with Code, UPPERCASE, Extract first 2 characters; then Unpivot Amount and Flag, and Remove Duplicates and a filter on a column holding errors."],
                   "Each step's result cells, the column type after it, and any error message.", "what a text command does on a typed column; OPEN_ITEMS OI-610."),
+    "OI-595": _ui("sales.csv", [_load("sales.csv"), "Column chart of SUM(Amount) by Region then Product (a hierarchy) with a visual level Top 2 on Product by SUM(Amount); drill into one region.",
+                                "Matrix with Rows Product, the same Top 2, and a measure CALCULATE(SUM(sales[Amount]), ALL(sales[Product])), row subtotals on."],
+                  "The products shown after the drill, and every cell and total of the matrix.", "whether Top N ranks the drilled rows and whether ALL() ignores a visual Top N; OPEN_ITEMS OI-595."),
 }
 
 
