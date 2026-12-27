@@ -202,7 +202,7 @@ class TestDateFiltersUI(unittest.TestCase):
 
         self.assertEqual(dialog._steps[-1], {
             "op": "filter_rows", "column": "Day",
-            "operator": "date_before", "value": "2026-01-03",
+            "operator": "date_before", "value": "2026-01-03", "cells": "power_bi",
         })
         # 2026-01-01 and 2026-01-02 kept -> row count is 2
         self.assertEqual(len(dialog._preview_candidate.rows), 2)
@@ -212,7 +212,7 @@ class TestDateFiltersUI(unittest.TestCase):
         dialog._build_preview_column_menu(2).trigger("Date Filters/Is Latest")
         self.assertEqual(dialog._steps[-1], {
             "op": "filter_rows", "column": "Day",
-            "operator": "is_latest", "value": "",
+            "operator": "is_latest", "value": "", "cells": "power_bi",
         })
         # Latest date is 2026-01-05 -> exactly 1 row
         self.assertEqual(len(dialog._preview_candidate.rows), 1)
