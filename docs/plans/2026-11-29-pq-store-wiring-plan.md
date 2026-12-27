@@ -1991,3 +1991,6 @@ Table 178 cases: PASS 112, FAIL 5 (OI-605, 606, 608), CANNOT-ASK 61 (OI-610); on
 
 ## 13.365b UX24.B3 bookmark drill state, editor types, words (2026-12-27, track B)
 FIXED OI-600, 561, 478, 446; OI-404 words. OI-488 open (needs transformations.py), OI-560 open. Task check: fast + sample.
+
+## 13.364 UX24.A3 Between slicer as two bounds, Highlight on large tables (2026-12-27, iteration 665)
+Fixed OI-581, 582, 580, 563, 508, 509; OI-540 and OI-562 narrowed; new OI-591. Task check: fast + sample.
