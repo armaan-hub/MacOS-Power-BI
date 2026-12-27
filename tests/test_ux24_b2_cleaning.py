@@ -16,6 +16,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from analytics_studio import transformations
+from analytics_studio.controller import StudioController
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.local_table_dialogs import ReplaceValuesDialog, TransformDataDialog
 from analytics_studio.power_query_values import is_cell_error
@@ -573,7 +574,9 @@ def check_large(command, kind, tmp_path):
 # ---- the tests -----------------------------------------------------------------------------------------------------
 
 def run_case(size, command, kind, tmp_path=None):
-    if size == "retag":
+    if size == "combine":
+        check_combine(command, kind)
+    elif size == "retag":
         check_small(command, kind, retag=True)
     elif size == "small":
         check_small(command, kind)
@@ -612,6 +615,35 @@ assert len(CASES) == 104 + 64 + 10
 RETAG_CASES = [("retag", c, k) for c in ("replace", "change_type", "fill", "unpivot")
                for k in ("whole_number", "decimal_number", "date", "datetime", "boolean", "nulls")]
 
+# UX25.B3 OI-640: merge, append and reference of two new imports (counted apart from the 178)
+COMBINE_CASES = [("combine", c, k) for c in ("merge", "append", "reference")
+                 for k in ("whole_number", "decimal_number", "date", "datetime", "boolean")]
+
+
+def check_combine(operation, kind):
+    """A Change Type on the right table only: the left key still matches. Plain Python on the base values."""
+    mt = MODEL[kind]
+    candidates, tables = {}, []
+    for side, change in (("l", False), ("r", True)):
+        source, prefix, initial = small_source(kind, retag=True)
+        steps = prefix + ([{"op": "convert_type", "column": "V", "type": mt}] if change else [])
+        candidates[side] = transformations.apply_transformations(source, steps, initial_types=initial)
+        tables.append({"source_id": side, "column_types": {**initial, "V": mt}})
+    ids = ["r"] if operation == "reference" else ["l", "r"]
+    definition = {"operation": operation, "source_ids": ids, "left_keys": ["V"], "right_keys": ["V"],
+                  "join_kind": "inner", "right_name": "r"}
+    result = StudioController._query_candidate(
+        {"id": "q", "name": "q", "query_definition": definition}, candidates, project={"model": {"tables": tables}})
+    assert result.options.get("power_bi_typed"), "the option is lost"
+    base = column(VALUES[kind], mt)
+    if operation == "merge":
+        want = sorted((i, j) for i in range(10) for j in range(10) if base[i] == base[j])
+        assert sorted((int(r["Id"]), int(r["r.Id"])) for r in result.rows) == want, len(result.rows)
+    else:
+        assert [canon(r["V"], mt) for r in result.rows] == base * len(ids)
+        assert len({type(r["V"]) for r in result.rows}) == 1, "one column holds two kinds of value"
+
+
 # rows that stay open: (size, command, kind) -> "OI-NNN: why"
 OPEN: dict[tuple[str, str, str], str] = {}
 
@@ -621,7 +653,7 @@ def _param(case):
     return pytest.param(*case, marks=marks, id="-".join(case))
 
 
-@pytest.mark.parametrize("size,command,kind", [_param(c) for c in CASES + RETAG_CASES])
+@pytest.mark.parametrize("size,command,kind", [_param(c) for c in CASES + RETAG_CASES + COMBINE_CASES])
 def test_cleaning_table(size, command, kind, tmp_path):
     try:
         run_case(size, command, kind, tmp_path)
@@ -631,8 +663,8 @@ def test_cleaning_table(size, command, kind, tmp_path):
 
 def main(argv):
     _app()
-    sizes = argv or ["small", "large", "memory", "retag"]
-    for size, command, kind in CASES + RETAG_CASES:
+    sizes = argv or ["small", "large", "memory", "retag", "combine"]
+    for size, command, kind in CASES + RETAG_CASES + COMBINE_CASES:
         if size not in sizes:
             continue
         with tempfile.TemporaryDirectory() as folder:
