@@ -211,7 +211,7 @@ def test_a_bookmark_keeps_the_captured_list_when_a_page_filter_hides_values(many
 
 
 @pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
-def test_a_bookmark_keeps_the_captured_list_under_a_later_visual_filter(many, size):
+def test_a_bookmark_applies_a_later_visual_filter_of_the_slicer(many, size):
     app, c = many[0], many[size]
     _many_between(app, c)
     table = c._active_model_table_id()
@@ -220,4 +220,4 @@ def test_a_bookmark_keeps_the_captured_list_under_a_later_visual_filter(many, si
     assert c.addVisualFilter("b", table, "N", "7"), c.statusMessage
     made = c.addBookmark()
     assert c.applyBookmark(made), c.statusMessage
-    assert _card(app, c) == _many("A"), c.statusMessage  # 500, as fix37 (0b04f5f2, review 2 run)
+    assert _card(app, c) == 1, c.statusMessage  # OI-553: the own filter is read when the range applies (row N = 7)
