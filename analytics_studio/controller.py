@@ -31328,6 +31328,7 @@ class StudioController(QObject):
             self._cross_filters.pop(title, None)
             self._cross_filter_sources.pop(title, None)
             self._dirty = True
+            self._drop_range_refusal()
             self._report_view_refusal_for_user_action()
             self._refresh_report_async()
             self.stateChanged.emit()
@@ -31378,10 +31379,16 @@ class StudioController(QObject):
         self._cross_filter_sources[title] = self._cross_filter_source_of(title)
         self._dirty = True
         self._report_filter_context_cache.clear()
+        self._drop_range_refusal()
         self._report_view_refusal_for_user_action()
         self._refresh_report_async()
         self.stateChanged.emit()
         return True
+
+    def _drop_range_refusal(self) -> None:
+        """OI-543: a range that worked replaces the status of one that did not."""
+        if self._status_message.startswith("The range was not applied"):
+            self._set_status("Applied the range")
 
     @Slot(str, float, float, result=bool)
     def slicer_range_from_slider(self, title: str, low: float, high: float) -> bool:  # noqa: N802

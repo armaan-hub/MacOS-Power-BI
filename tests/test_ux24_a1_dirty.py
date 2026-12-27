@@ -37,4 +37,18 @@ def test_opening_a_saved_range_does_not_mark_the_project(numbers, tmp_path, wher
     c._dirty = False
     assert c.set_slicer_range("b", "8", "8"), c.statusMessage
     assert c._dirty is True
+    assert _card(app, c, "sc") == _count(lambda k: k == 8, region="R0")  # also lets the refresh finish
 
+
+@pytest.mark.parametrize("size", SIZES, ids=IDS)
+@pytest.mark.parametrize("low", ["8", ""], ids=["set", "cleared"])
+def test_the_next_range_that_works_replaces_the_refusal(numbers, low, size):
+    app, c = numbers[0], numbers[size]
+    _reset(c)
+    sweep.add(c, "slicer", [("Fields", "N")], title="b")
+    _style(c, "b", "Between")
+    sweep.settle(app, c, lambda x: x.visualSeries("b"))
+    c._set_status("The range was not applied: N cannot be listed just now.")
+    assert c.set_slicer_range("b", low, low), c.statusMessage
+    assert not c.statusMessage.startswith("The range was not applied"), c.statusMessage
+    sweep.settle(app, c, lambda x: x.visualSeries("b"))  # let the refresh finish
