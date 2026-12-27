@@ -8589,6 +8589,7 @@ class TransformDataDialog(QDialog):
                 candidate.headers,
                 steps,
                 output_headers=preview.headers,
+                unpivot_sources=getattr(preview, "unpivot_sources", None),
                 initial_types=source_types,
                 source_candidate=candidate,
             )
@@ -10447,6 +10448,7 @@ class TransformDataDialog(QDialog):
             seeded_types = (
                 column_types_after_steps(
                     candidate.headers, seeded_steps, output_headers=seeded_preview.headers,
+                    unpivot_sources=getattr(seeded_preview, "unpivot_sources", None),
                     initial_types=dict(source_types), source_candidate=candidate,
                 )
                 if seeded_steps else dict(source_types)
@@ -10544,6 +10546,7 @@ class TransformDataDialog(QDialog):
             duplicate["source_candidate"].headers,
             duplicate["steps"],
             output_headers=duplicate["preview_candidate"].headers,
+            unpivot_sources=getattr(duplicate["preview_candidate"], "unpivot_sources", None),
             initial_types=duplicate.get("source_column_types", {}),
             source_candidate=duplicate["source_candidate"],
         )
@@ -10709,6 +10712,7 @@ class TransformDataDialog(QDialog):
                 self._source_candidate.headers,
                 self._steps,
                 output_headers=self._preview_candidate.headers,
+                unpivot_sources=getattr(self._preview_candidate, "unpivot_sources", None),
                 initial_types=state.get("source_column_types", {}),
                 source_candidate=self._source_candidate,
             )
@@ -10846,6 +10850,7 @@ class TransformDataDialog(QDialog):
                     raw_candidate.headers,
                     query.get("steps", []),
                     output_headers=preview.headers,
+                    unpivot_sources=getattr(preview, "unpivot_sources", None),
                     initial_types=source_types,
                     source_candidate=raw_candidate,
                 )
@@ -11015,6 +11020,7 @@ class TransformDataDialog(QDialog):
                 candidate.headers,
                 steps,
                 output_headers=preview.headers,
+                unpivot_sources=getattr(preview, "unpivot_sources", None),
                 initial_types=output_types,
                 source_candidate=candidate,
             )
@@ -11116,6 +11122,7 @@ class TransformDataDialog(QDialog):
                 self._source_candidate.headers,
                 self._steps,
                 output_headers=self._preview_candidate.headers,
+                unpivot_sources=getattr(self._preview_candidate, "unpivot_sources", None),
                 initial_types=parent.get("source_column_types", {}),
                 source_candidate=self._source_candidate,
             )
@@ -11316,6 +11323,7 @@ class TransformDataDialog(QDialog):
                     query["source_candidate"].headers,
                     query["steps"],
                     output_headers=preview.headers,
+                    unpivot_sources=getattr(preview, "unpivot_sources", None),
                     initial_types=query.get("source_column_types", {}),
                     source_candidate=query["source_candidate"],
                 )
@@ -11426,6 +11434,7 @@ class TransformDataDialog(QDialog):
                     query["source_candidate"].headers,
                     query["steps"],
                     output_headers=preview.headers,
+                    unpivot_sources=getattr(preview, "unpivot_sources", None),
                     initial_types=query.get("source_column_types", {}),
                     source_candidate=query["source_candidate"],
                 )
@@ -14085,6 +14094,7 @@ class TransformDataDialog(QDialog):
             column_types_after_steps(
                 self._source_candidate.headers, next_steps,
                 output_headers=transformed.headers,
+                unpivot_sources=getattr(transformed, "unpivot_sources", None),
                 initial_types=self._active_source_types(),
                 source_candidate=self._source_candidate,
             )
@@ -14139,6 +14149,7 @@ class TransformDataDialog(QDialog):
                 self._source_candidate.headers,
                 self._steps[:at],
                 output_headers=base.headers,
+                unpivot_sources=getattr(base, "unpivot_sources", None),
                 initial_types=state.get("source_column_types", {}),
                 source_candidate=self._source_candidate,
             )
@@ -15191,6 +15202,7 @@ class TransformDataDialog(QDialog):
                 source_candidate.headers,
                 steps,
                 output_headers=preview_candidate.headers,
+                unpivot_sources=getattr(preview_candidate, "unpivot_sources", None),
                 initial_types=source_types,
                 source_candidate=source_candidate,
             )
@@ -15902,6 +15914,7 @@ class TransformDataDialog(QDialog):
                         query["source_candidate"].headers,
                         query_steps,
                         output_headers=candidate.headers,
+                        unpivot_sources=getattr(candidate, "unpivot_sources", None),
                         initial_types=query.get("source_column_types", {}),
                         source_candidate=query["source_candidate"],
                     ),
@@ -15982,6 +15995,7 @@ class TransformDataDialog(QDialog):
                 )
                 result_types = column_types_after_steps(
                     raw.headers, steps, output_headers=preview.headers, initial_types=source_types,
+                    unpivot_sources=getattr(preview, "unpivot_sources", None),
                     source_candidate=raw,
                 )
             except (TransformationError, QueryError, TypeError, ValueError) as exc:
