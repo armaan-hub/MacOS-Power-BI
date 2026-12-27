@@ -31403,9 +31403,10 @@ class StudioController(QObject):
 
     @Slot(str, str, str, result=bool)
     def set_slicer_range(self, title: str, low_text: str, high_text: str) -> bool:
-        """Between style: keep the values of the field that lie from `low_text` to `high_text` (both ends included).
-        Two empty texts remove the range. The range is saved on the visual; the filter is the list of the values it holds,
-        so every chart, card and table of the page (in memory or on a large table) uses its existing filter path."""
+        """Between style: keep the rows from `low_text` to `high_text` (both ends included; either box may be empty).
+        Two empty texts remove the range. The two bounds are saved on the visual and filter as comparisons
+        (_between_pick_filters), in memory and on a large table, so no list of values is read and no length limit applies.
+        Only a range that comparisons cannot express (_range_needs_no_list) still picks from the listed values."""
         visual = self._slicer_visual(title)
         if visual is None or self._slicer_style(visual) != "between":
             self._set_status("Set the slicer style to Between first.")
@@ -31425,49 +31426,29 @@ class StudioController(QObject):
             self._refresh_report_async()
             self.stateChanged.emit()
             return True
-        said, self._silent_refusal_notice_shown = self._silent_refusal_notice_shown, False  # a user's action: say why
-        before, self._slicer_list_too_long = self._status_message, False
-        labels = self._slicer_labels(title)
-        unlisted = labels is None and self._slicer_list_too_long and self._range_needs_no_list(visual, low_text, high_text)  # OI-541
-        if unlisted:
-            labels = []
-            self._status_message = before
-        if labels is None:  # the earlier range and filter stay: values that were not read are not "no value in range"
-            why = self._status_message if self._silent_refusal_notice_shown else "the values of the field could not be listed."
-            self._set_status(f"The range was not applied: {why}")
-            return False
-        self._silent_refusal_notice_shown = said
-        keyed = [(self._slicer_parse(kind, label), label) for label in labels]
-        keyed = [(number, label) for number, label in keyed if number is not None]
-        low = self._slicer_parse(kind, low_text) if str(low_text).strip() else (min(n for n, _ in keyed) if keyed else None)
-        high = self._slicer_parse(kind, high_text) if str(high_text).strip() else (max(n for n, _ in keyed) if keyed else None)
+        low_text, high_text = str(low_text).strip(), str(high_text).strip()
+        low = self._slicer_parse(kind, low_text) if low_text else None
+        high = self._slicer_parse(kind, high_text) if high_text else None
         what = "date" if kind == "date" else "number"
-        if (str(low_text).strip() and low is None) or (str(high_text).strip() and high is None):
+        if (low_text and low is None) or (high_text and high is None):
             self._set_status(f"Enter a {what} in both range boxes." if kind == "number" else "Enter dates as YYYY-MM-DD.")
             return False
-        if low is None or high is None:
-            self._set_status(f"The slicer has no {what} values to range over.")
-            return False
-        if low > high:
+        if low is not None and high is not None and low > high:
             self._set_status("The start of the range is after its end.")
             return False
-        every = self._slicer_range_labels(title)  # OI-540: not only the values the filters show now
-        inside = [label for label in (labels if every is None else every)
-                  if (number := self._slicer_parse(kind, label)) is not None and low <= number <= high]
-        unlisted = unlisted and every is None
-        if unlisted:  # no list of this field can be read: the filter is the two bounds (_between_pick_filters)
-            inside = [_RANGE_ONLY_PICK]
-        if self._store_s1() and inside and not unlisted:
-            refusal = self._store_selection_refusal(title, inside[0])
-            if refusal:
-                self._set_status(refusal)
+        saved_range = {"min": "" if low is None else self._slicer_text(kind, low),
+                       "max": "" if high is None else self._slicer_text(kind, high)}
+        if self._range_needs_no_list(visual, saved_range["min"], saved_range["max"]):
+            inside = [_RANGE_ONLY_PICK]  # the filter is the two bounds (_between_pick_filters)
+        else:
+            inside = self._listed_range_picks(title, kind, low, high)
+            if inside is None:
                 return False
-        saved_range = {"min": self._slicer_text(kind, low), "max": self._slicer_text(kind, high)}
         old = visual.get("slicerRange") if isinstance(visual.get("slicerRange"), dict) else {}
         if any(old.get(key) != value for key, value in saved_range.items()):  # the same range again (a reopen) changes nothing
             self._drop_between_sync(visual)
             visual["slicerRange"] = saved_range
-        self._cross_filters[title] = inside or ["(no value in range)"]  # a range with no value must filter every row out
+        self._cross_filters[title] = inside
         self._cross_filter_sources[title] = self._cross_filter_source_of(title)
         self._dirty = True
         self._report_filter_context_cache.clear()
@@ -31476,6 +31457,30 @@ class StudioController(QObject):
         self._refresh_report_async()
         self.stateChanged.emit()
         return True
+
+    def _listed_range_picks(self, title: str, kind: str, low: float | None, high: float | None) -> list[str] | None:
+        """The listed values from `low` to `high`, for a range that cannot filter as comparisons (a Top N own filter, or a
+        number type no filter compares). None after a refusal (status set); the earlier range and filter then stay."""
+        said, self._silent_refusal_notice_shown = self._silent_refusal_notice_shown, False  # a user's action: say why
+        labels = self._slicer_labels(title)
+        if labels is None:  # values that were not read are not "no value in range"
+            why = self._status_message if self._silent_refusal_notice_shown else "the values of the field could not be listed."
+            self._set_status(f"The range was not applied: {why}")
+            return None
+        self._silent_refusal_notice_shown = said
+        if not any(self._slicer_parse(kind, label) is not None for label in labels):
+            self._set_status(f"The slicer has no {'date' if kind == 'date' else 'number'} values to range over.")
+            return None
+        every = self._slicer_range_labels(title)  # OI-540: not only the values the filters show now
+        inside = [label for label in (labels if every is None else every)
+                  if (number := self._slicer_parse(kind, label)) is not None
+                  and (low is None or number >= low) and (high is None or number <= high)]
+        if self._store_s1() and inside:
+            refusal = self._store_selection_refusal(title, inside[0])
+            if refusal:
+                self._set_status(refusal)
+                return None
+        return inside or ["(no value in range)"]  # a range with no value must filter every row out
 
     def _drop_range_refusal(self) -> None:
         """OI-543: a range that worked replaces the status of one that did not."""
@@ -31494,13 +31499,19 @@ class StudioController(QObject):
         return self.set_slicer_range(title, self._slicer_text(kind, low), self._slicer_text(kind, high))
 
     def _range_needs_no_list(self, visual: dict[str, Any], low_text: str, high_text: str) -> bool:
-        """OI-541: True when both boxes are typed and the range can filter as two comparisons."""
+        """True when the range can filter as comparisons: an ordered type a filter compares and no Top N own filter."""
         binding = _visual_well_binding(
             visual.get("fields", {}).get("Fields", []), str(visual.get("table_id") or self._active_model_table_id()))
-        if binding is None or not str(low_text).strip() or not str(high_text).strip():
+        if binding is None or self._has_top_n_filter(self._active_page(), visual):
             return False
         typed = {**visual, "slicerRange": {"min": str(low_text), "max": str(high_text)}}
-        return self._between_pick_filters(self._active_page(), typed, binding, no_list=True) is not None
+        return self._between_pick_filters(self._active_page(), typed, binding) is not None
+
+    @staticmethod
+    def _has_top_n_filter(page: dict[str, Any] | None, visual: dict[str, Any]) -> bool:
+        return any(c.get("operator") == _REPORT_FILTER_TOP_N
+                   for f in (page or {}).get("visual_filters", []) if f.get("visual_name") == visual.get("title")
+                   for c in f.get("clauses", []))
 
     def _restore_slicer_ranges(self, keep: frozenset[str] | set[str] = frozenset()) -> None:
         """A project opened with Between slicers applies their saved ranges again (the picked values are not saved)."""
@@ -31536,13 +31547,12 @@ class StudioController(QObject):
                 visual["slicerPicked"] = [str(item) for item in picked]
 
     def _between_pick_filters(
-        self, page: dict[str, Any] | None, visual: dict[str, Any], binding: tuple[str, str], no_list: bool = False
+        self, page: dict[str, Any] | None, visual: dict[str, Any], binding: tuple[str, str]
     ) -> list[dict[str, Any]] | None:
-        """OI-540: the filters behind a Between slicer: its two bounds as comparisons (the whole last day of a date/time).
-        OI-553: the slicer's own visual filters are read now, not stored with the range, and follow the bounds. None: use the
-        list of picked values (another visual or column type, or an own filter on another column or a Top N). OI-541: with
-        no list to pick from (`no_list` while a range is being set, the range-only pick afterwards) an own filter on another
-        column follows the bounds too; a Top N is still refused."""
+        """The one function behind a Between range, in memory and on a large table: its bounds (either may be empty) as
+        comparisons (the whole last day of a date/time), then the slicer's own visual filters as they are now. None: use
+        the list of picked values (another visual, a type no filter compares, or a Top N own filter: a Top N added after
+        the range was set is read on the next page change, as the listed values are)."""
         saved = visual.get("slicerRange")
         if visual.get("type") != "slicer" or self._slicer_style(visual) != "between" or not isinstance(saved, dict):
             return None
@@ -31553,21 +31563,22 @@ class StudioController(QObject):
         column_type = str((table or {}).get("column_types", {}).get(binding[1], ""))
         if column_type not in _REPORT_FILTER_NUMERIC_TYPES | {"date", "datetime"}:
             return None
+        if self._has_top_n_filter(page, visual) and self._cross_filters.get(str(visual.get("title", ""))) != [_RANGE_ONLY_PICK]:
+            return None
         own = [{key: value for key, value in item.items() if key != "visual_name"}
-               for item in (page or {}).get("visual_filters", []) if item.get("visual_name") == visual.get("title")]
-        if own and not self._own_filters_on_field(own, binding):
-            no_list = no_list or self._cross_filters.get(str(visual.get("title", ""))) == [_RANGE_ONLY_PICK]
-            if not no_list or any(c.get("operator") == _REPORT_FILTER_TOP_N for f in own for c in f.get("clauses", [])):
-                return None
+               for item in (page or {}).get("visual_filters", []) if item.get("visual_name") == visual.get("title")
+               and not any(c.get("operator") == _REPORT_FILTER_TOP_N for c in item.get("clauses", []))]
         low, high, end = str(saved.get("min", "")), str(saved.get("max", "")), "less_than_or_equal"
-        if column_type == "datetime":
+        if column_type == "datetime" and high:
             try:
                 high, end = (date.fromisoformat(high) + timedelta(days=1)).isoformat(), "less_than"
             except (ValueError, OverflowError):
                 return None
-        bounds = {"table_id": binding[0], "column": binding[1], "logic": "and", "clauses": [
-            {"operator": "greater_than_or_equal", "value": low}, {"operator": end, "value": high}]}
-        return [bounds, *deepcopy(own)]
+        clauses = [{"operator": operator, "value": value}
+                   for operator, value in (("greater_than_or_equal", low), (end, high)) if value]
+        if not clauses:
+            return None
+        return [{"table_id": binding[0], "column": binding[1], "logic": "and", "clauses": clauses}, *deepcopy(own)]
 
     def _restore_slicer_picks(self) -> None:
         """UX9.2 (D64): a project opened with list / dropdown slicers applies their saved picked values again."""

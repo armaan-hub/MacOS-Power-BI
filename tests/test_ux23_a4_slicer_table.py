@@ -209,8 +209,8 @@ def twice(tmp_path_factory):
 
 @pytest.mark.parametrize("size", SIZES, ids=IDS)
 @pytest.mark.parametrize("below", [None, 2000], ids=["region", "n_and_region"])
-def test_an_own_filter_on_another_column_keeps_the_picked_values(twice, below, size):
-    """OI-540: the slicer's own Region filter limits the values it picks, not the rows of the other visuals."""
+def test_an_own_filter_on_another_column_filters_with_the_bounds(twice, below, size):
+    """UX24.A3 (OI-581): the slicer's own Region filter filters with the bounds, in both sizes. NEEDS-PBI-CHECK."""
     app, c = twice[0], twice[size]
     _reset(c)
     sweep.add(c, "card", [("Fields", "Amount")], title="k")
@@ -222,8 +222,8 @@ def test_an_own_filter_on_another_column_keeps_the_picked_values(twice, below, s
     assert c.addVisualFilterRule("b", table, "Region", "equals", "R0", "", "", "and"), c.statusMessage
     sweep.settle(app, c, lambda x: x.visualSeries("b"))
     assert c.set_slicer_range("b", "0", "2999"), c.statusMessage
-    values = {r[1] for r in TWICE if r[0] == "R0" and int(r[1]) < (below or 3000)}
-    assert _card(app, c, "k") == sum(1 for r in TWICE if r[1] in values), c.statusMessage  # 2,000 / 1,334
+    want = sum(1 for r in TWICE if r[0] == "R0" and int(r[1]) < (below or 3000))  # UX24.A3 OI-581: bounds AND own filter
+    assert _card(app, c, "k") == want, c.statusMessage  # 1,000 / 667
 
 
 STAMPS = [[f"R{i % 3}", f"2026-01-0{1 + i % 4} 10:30:00", "1", "1"] for i in range(400)]
