@@ -1954,6 +1954,7 @@ def _report_cell_text(value: Any) -> str:
 _CROSSED_PICK_REFUSAL = (
     "These picked points cannot be filtered together: a filter on each axis field would also keep "
     "combinations that were not picked.")
+_DRILLED_PICK_CLEARED = "The selection was cleared: the chart no longer shows it."  # OI-527
 
 
 class _CrossedPick(Exception):
@@ -32322,8 +32323,9 @@ class StudioController(QObject):
             )
         return column, sorted(picked)
 
-    def _cross_filter_source_of(self, visual_title: str) -> tuple[str, tuple[str, str] | None] | None:
-        """XFILTER1: (visual type, (table id, column) its click filters by, or None); None when the visual is gone."""
+    def _cross_filter_source_of(self, visual_title: str) -> tuple[tuple[Any, ...], tuple[str, str] | None] | None:
+        """XFILTER1: ((visual type, drill level, path, expanded), (table id, column) its click filters by, or None);
+        None when the visual is gone. OI-527: the drill state says what the labels mean."""
         page = self._active_page()
         visual = next((
             item for item in (page.get("visuals", []) if page else [])
@@ -32338,7 +32340,9 @@ class StudioController(QObject):
             else:
                 contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
                 binding = self._visual_category_binding(visual, contexts_by_id)
-        return str(visual.get("type", "")), binding
+        kind = (str(visual.get("type", "")), visual.get("drillLevel"), tuple(visual.get("drillPath") or ()),
+                bool(visual.get("drillExpanded")))
+        return kind, binding
 
     def _crossed_selection(self, visual_title: str, selected: list[str]) -> bool:
         """OI-520: these picked points of a hierarchy cannot be said as one filter per axis field."""
@@ -32358,14 +32362,18 @@ class StudioController(QObject):
         return False
 
     def _drop_stale_cross_filters(self) -> bool:
-        """XFILTER1: clear a click selection when the visual it was made on is gone, changed type, or filters by another column.
+        """XFILTER1: clear a click selection when the visual it was made on is gone, changed type, or filters by another column,
+        or (OI-527) a drill step took its labels away.
 
         True when one was cleared: a caller that does not recompute the report anyway must then refresh it.
         """
         dropped = False
         for visual_title in list(self._cross_filters):
             current = self._cross_filter_source_of(visual_title)
-            if self._cross_filter_sources.setdefault(visual_title, current) != current:
+            recorded = self._cross_filter_sources.setdefault(visual_title, current)
+            if recorded != current:
+                if recorded and current and recorded[0][0] == current[0][0] and recorded[0][1:] != current[0][1:]:
+                    self._set_status(_DRILLED_PICK_CLEARED)
                 self._cross_filters.pop(visual_title, None)
                 self._cross_filter_sources.pop(visual_title, None)
                 dropped = True
