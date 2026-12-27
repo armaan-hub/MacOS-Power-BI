@@ -98,6 +98,20 @@ def test_titles_that_differ_only_in_the_middle_read_differently(tmp_path: Path) 
     interactions._close(controller, component, window)
 
 
+def test_equal_pairs_of_middle_different_titles_read_differently(tmp_path: Path) -> None:
+    head, tail = "Stacked column chart of net sales by region and product ", " category for the whole year and every store"
+    names = [head + middle + tail for middle in ("LY", "PY", "LY", "PY")]
+    controller, _e, component, window, titles, _modes = interactions._open(tmp_path, ["a", "b", "c", "d"])
+    for visual, name in zip(controller._active_page()["visuals"][1:], names):
+        visual["title"] = name  # set directly: add_visual numbers an equal title
+    controller.stateChanged.emit()
+    QTest.qWait(200)
+    titles = interactions.panes._all_named(window.contentItem(), "visualInteractionTitle")
+    shown = [t.property("text") for t in titles]
+    assert len(shown) == 4 and len(set(shown)) == 4, shown
+    interactions._close(controller, component, window)
+
+
 # ---- OI-475: a copy of a shape keeps its outline ------------------------------------------------------------------
 
 def _glyph(name: str):

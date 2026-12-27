@@ -6647,11 +6647,12 @@ ApplicationWindow {
                                             required property int index
                                             // Visuals with the same full title are numbered in page order,
                                             // skipping a number that another visual's title already shows.
-                                            readonly property string label: {
+                                            readonly property string label: labelAt(index)
+                                            function labelAt(row) {
                                                 const titles = mainWindow.studioController.activeVisualInteractions.map(v => String(v.title))
                                                 const taken = titles.slice()
                                                 let shown = ""
-                                                for (let i = 0; i <= index && i < titles.length; i++) {
+                                                for (let i = 0; i <= row && i < titles.length; i++) {
                                                     shown = titles[i]
                                                     if (titles.indexOf(shown) === titles.lastIndexOf(shown)) continue
                                                     let n = 1
@@ -6700,10 +6701,9 @@ ApplicationWindow {
                                                         }
                                                         interactionTitleProbe.text = full
                                                     }
-                                                    const own = String(interactionRow.modelData.title)
-                                                    whole = shown !== full && mainWindow.studioController.activeVisualInteractions.some(v => {
-                                                        const other = String(v.title)
-                                                        return other !== own && other.startsWith(head) && other.endsWith(tail)
+                                                    whole = shown !== full && mainWindow.studioController.activeVisualInteractions.some((v, i) => {
+                                                        const other = interactionRow.labelAt(i)  // numbered, as that row shows it
+                                                        return i !== interactionRow.index && other.startsWith(head) && other.endsWith(tail)
                                                     })
                                                     text = whole ? full : shown
                                                 }
