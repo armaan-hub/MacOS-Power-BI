@@ -1,6 +1,8 @@
 """UX22.A1 OI-476: a (Blank) or hidden pick keeps its rows in every carried filter. Expected values: plain Python on the rows."""
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from test_ux19_a3_large import pair, sweep
@@ -566,6 +568,67 @@ def test_the_highlight_of_a_clicked_bar_uses_both_fields(b7_built):
     assert _number(data["highlight_value"]) == _b7_sum(r for r in _b7_rows() if r[:2] == ["North", "Ajman"]), data
 
 
+UNREAD = "could not be read from the large table"
+
+
+def _refuse_pick_rows(monkeypatch, c):
+    """Both axis-row queries of a clicked hierarchy bar are refused, as a time-out would be; all other queries run."""
+    real = c._store_all_grains
+    route = c._dax_route()
+
+    def refuse(*args, **kwargs):
+        if sys._getframe(1).f_code.co_name == "_pick_level_values":
+            return route.RouteRefusal("The calculation took too long.", "test", route.CODE_BUSY)
+        return real(*args, **kwargs)
+
+    c._pick_rows_cache.clear()
+    monkeypatch.setattr(c, "_store_all_grains", refuse)
+
+
+@pytest.mark.parametrize("path", ["click", "refresh", "drill", "tooltip"])
+def test_a_hierarchy_bar_whose_rows_cannot_be_read_is_refused_in_words(b7_built, monkeypatch, path):
+    app, c = b7_built[0], b7_built[2]
+    sweep.reset(c)
+    _b7_source(c, 2)
+    _b7_targets(c)
+    if path == "drill":
+        detail = _detail_page(c, "City", True)
+    if path == "tooltip":
+        _tip_page(c)
+        c.selectVisual("s")
+        c.set_visual_property("tooltip_type", "Report page")
+        c.selectVisual("s")
+        c.set_visual_property("tooltip_page", "Tip")
+        c.selectVisual("")
+    before = _b7_read(app, c)
+    _b7_labels(app, c)
+    if path == "refresh":
+        c.toggle_cross_filter("s", "North Ajman")
+        want = _b7_sum(r for r in _b7_rows() if r[:2] == ["North", "Ajman"])
+        assert _b7_read(app, c) == (want, want, want), c.statusMessage
+    _refuse_pick_rows(monkeypatch, c)
+    if path == "click":
+        c.toggle_cross_filter("s", "North Ajman")
+        assert UNREAD in c.statusMessage, c.statusMessage
+        assert "s" not in c._cross_filters
+        assert _b7_read(app, c) == before
+    elif path == "refresh":
+        c._report_filter_context_cache.clear()
+        c._refresh_report_async()
+        card = sweep.settle(app, c, lambda x: x.visualCardData("total"))
+        assert UNREAD in str(card), (card, c.statusMessage)
+        c.toggle_cross_filter("s", "North Ajman")  # clearing is always possible
+        monkeypatch.undo()
+        assert _b7_read(app, c) == before
+    elif path == "drill":
+        page = c._active_page_id
+        assert not c.drillThrough("s", "North Ajman", detail)
+        assert UNREAD in c.statusMessage and c._active_page_id == page, c.statusMessage
+    else:
+        content = sweep.settle(app, c, lambda x: x.tooltipPageContent("s", "North Ajman"))
+        assert not content["ok"] and UNREAD in content["message"], content
+
+
 @pytest.mark.parametrize("size", SIZES)
 def test_a_matrix_row_header_with_two_row_fields(b7_built, size):
     app, c = b7_built[0], b7_built[1 + SIZES.index(size)]
@@ -577,10 +640,8 @@ def test_a_matrix_row_header_with_two_row_fields(b7_built, size):
     label = str(shown["rows"][0]["category"])
     c.toggle_cross_filter("s", label)
     got = _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"])
-    if "s" not in c._cross_filters:
-        assert got == before and "cannot be used" in c.statusMessage, c.statusMessage
-    else:
-        assert got == _b7_sum(r for r in _b7_rows() if r[0] == label), (label, shown["columns"])
+    assert "s" in c._cross_filters, c.statusMessage
+    assert got == _b7_sum(r for r in _b7_rows() if r[0] == label) != before, (label, shown["columns"])
 
 
 def test_a_boolean_level_filters_a_large_table(tmp_path_factory):

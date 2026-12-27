@@ -1959,6 +1959,14 @@ class _CrossedPick(Exception):
     """OI-480: picked points of a field hierarchy that one filter per field cannot say."""
 
 
+class _UnreadPick(_CrossedPick):
+    """OI-520: the axis rows of a picked hierarchy point could not be read; the message is the sentence to show."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__("The picked bar could not be read from the large table, so it cannot filter by every axis "
+                         f"field. {reason}".strip())
+
+
 def _null_pick_values(values: list[Any], selected: list[Any]) -> list[Any]:
     """OI-421: the slicer label `(null)` stands for the Null cells, not only for that text."""
     return [*values, _encode_report_filter_value(None)] if "(null)" in selected else values
@@ -3613,6 +3621,8 @@ class StudioController(QObject):
                 return [], f"A selection in {source_title} cannot be used on a large table yet."
             try:
                 levels = self._pick_level_values(source, [str(value) for value in selected], exact=True)
+            except _UnreadPick as unread:
+                return [], str(unread)  # never the first field alone
             except _CrossedPick:
                 return [], _CROSSED_PICK_REFUSAL
             for column, values in levels or [
@@ -5026,7 +5036,10 @@ class StudioController(QObject):
         if binding is None:
             return f"A selection in {source_title} cannot be used on a large table yet."
         route = self._dax_route()
-        levels = self._pick_level_values(source, [str(label)])  # OI-520: every field of a hierarchy's bar is checked
+        try:
+            levels = self._pick_level_values(source, [str(label)])  # OI-520: every field of a hierarchy's bar is checked
+        except _UnreadPick as unread:
+            return str(unread)
         types = (self._store_table() or {}).get("column_types", {})
         for column, values in levels or [self._store_selection_values(source, binding, [str(label)])]:
             if str(types.get(column, "")) in ("datetime", "time", "any"):
@@ -12171,7 +12184,11 @@ class StudioController(QObject):
             if drilled is not None:  # a date part or a drilled level: the raw values behind the label
                 return table_id, drilled[0]
         else:
-            levels = self._pick_level_values(visual, [label])
+            try:
+                levels = self._pick_level_values(visual, [label])
+            except _UnreadPick as unread:  # drill through and tooltip then refuse in _drill_point_filters
+                self._set_status(str(unread))
+                levels = None
             if levels:  # OI-480: the point's own field is the drilled level's, not the first one
                 column = levels[-1][0]
         # OI-200: a large table reads a related small table's column as its own; the pages name it by its own table
@@ -12243,10 +12260,12 @@ class StudioController(QObject):
                 busy = title in self._pick_levels_busy
                 self._pick_levels_busy.add(title)  # OI-520: the spec builds the filter list, which asks here again
                 try:
-                    spec, _notice = self._store_visual_spec(title, include_highlights=False, value_well=None)
+                    spec, notice = self._store_visual_spec(title, include_highlights=False, value_well=None)
                 finally:
                     if not busy:
                         self._pick_levels_busy.discard(title)
+                if spec is None and notice:
+                    raise _UnreadPick(notice)
                 if spec is None or self._project_store is None:
                     return None
                 route = self._dax_route()
@@ -12269,7 +12288,7 @@ class StudioController(QObject):
                         partial = bool(context)
                         break
                 if isinstance(answer, route.RouteRefusal):
-                    return None
+                    raise _UnreadPick(answer.message)
                 columns = [column for _table, column, _grain in spec["groups"]]
                 rows = [dict(zip(columns, labels)) for labels, _values in answer.rows]
             else:
@@ -12341,6 +12360,9 @@ class StudioController(QObject):
         try:
             *others, own = self._drill_point_filters(visual_title, label)  # OI-480: the point's other axis fields
             kept = self._drill_carry(source) if keep_all else []
+        except _UnreadPick as unread:
+            self._set_status(str(unread))
+            return False
         except _CrossedPick:
             self._set_status(_CROSSED_PICK_REFUSAL)
             return False
@@ -12922,6 +12944,8 @@ class StudioController(QObject):
         try:
             *others, own = self._drill_point_filters(visual_title, label)
             carried = [*others, *self._tooltip_filters(source_page, visual_title)]
+        except _UnreadPick as unread:
+            return {**empty, "message": str(unread), "pageName": str(tooltip_page.get("name", ""))}
         except _CrossedPick:
             return {**empty, "message": _CROSSED_PICK_REFUSAL, "pageName": str(tooltip_page.get("name", ""))}
         values = own["clauses"][0]["values"]
@@ -21966,6 +21990,7 @@ class StudioController(QObject):
             return self._visual_category_binding(source_visual, contexts_by_id)
 
         crossed = False
+        unread_message = ""
         for source_visual_title, selected_values in self._cross_filters.items():
             if (source_visual_title == visual_name or not isinstance(selected_values, list)
                     or source_visual_title in self._pick_levels_busy):
@@ -22015,6 +22040,9 @@ class StudioController(QObject):
             table_id, column = binding
             try:  # OI-520: a bar of an expanded or drilled hierarchy filters by each of its fields, as drill through does
                 levels = self._pick_level_values(source_visual, [str(value) for value in selected_values], exact=True)
+            except _UnreadPick as unread:  # only with a large table loaded
+                unread_message = str(unread)
+                levels = [(column, [])]
             except _CrossedPick:
                 crossed = True  # the click and the refresh refuse this first; never filter by one field alone
                 levels = [(column, [])]
@@ -22127,6 +22155,8 @@ class StudioController(QObject):
             )
         if crossed:
             filter_messages.append(_CROSSED_PICK_REFUSAL)
+        if unread_message:
+            filter_messages.append(unread_message)
         unavailable_message = " ".join(filter_messages)
         filter_table_ids: set[str] = set()
         explicit_rows: dict[str, list[dict[str, Any]]] = {}
@@ -32014,6 +32044,8 @@ class StudioController(QObject):
             return False
         try:
             self._pick_level_values(visual, [str(value) for value in selected], exact=True)
+        except _UnreadPick:
+            return False  # not known to be crossed: keep it; the filter list refuses in words
         except _CrossedPick:
             return True
         return False
