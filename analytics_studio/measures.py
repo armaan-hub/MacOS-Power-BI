@@ -6868,6 +6868,36 @@ def _scalar_nodes(node: Any) -> Iterable[Any]:
             yield from _scalar_nodes(child)
 
 
+def _conditional_parts(node: Any) -> Iterable[Any]:
+    """What has to be free of errors in an IF / SWITCH / COALESCE / IFERROR at any depth outside iterators: every condition, SWITCH subject and case
+    value, and every result that is not itself a conditional (a nested one is not evaluated whole: its types may not mix). A part under CALCULATE keeps
+    the filters of that CALCULATE."""
+    if not (isinstance(node, tuple) and node):
+        return
+    if not isinstance(node[0], str):
+        for child in node:
+            yield from _conditional_parts(child)
+        return
+    if node[0] == "table_call" or (node[0] == "call" and (str(node[1]).upper() in _ITERATOR_BRANCH_CALLS or str(node[1]).upper() in _TABLE_FUNCTION_ARITY)):
+        return
+    if node[0] == "call" and str(node[1]).upper() == "CALCULATE" and node[2]:
+        for part in _conditional_parts(node[2][0]):
+            yield ("call", node[1], (part, *node[2][1:]))
+        return
+    results = _conditional_results(node)
+    if results is not None:
+        name, arguments = str(node[1]).upper(), node[2]
+        if name in {"IF", "IF.EAGER"}:
+            yield arguments[0]
+        elif name == "SWITCH":
+            yield arguments[0]
+            yield from arguments[1:len(arguments) - 1:2]
+        yield from (result for result in results if _conditional_results(result) is None)
+    for child in node[1:]:
+        if isinstance(child, tuple):
+            yield from _conditional_parts(child)
+
+
 def _mixed_below_an_operator(branch: Any, type_of: Callable[[Any], str | None]) -> bool:
     """A conditional under an operator or a scalar function whose results are not of one class: Power BI types it for all branches (measured)."""
     if _conditional_results(branch) is not None:
@@ -23167,10 +23197,11 @@ def _evaluate_measures_once(
     taken_branch_nodes: list[tuple[Any, ...]] = []  # the nodes built below stay alive: static types are remembered by id(node)
 
     def taken_branch_answer(function: str, node: tuple[Any, ...], row_context: Any) -> bool:
-        """A branch that fails, taken or not, is often the whole query's error in Power BI: then the test stays refused."""
-        for branch in _leaf_results(node):
+        """A branch or a condition that fails, taken or not, is often the whole query's error in Power BI: then the test stays refused."""
+        for part in _conditional_parts(node):
+            taken_branch_nodes.append(part)
             try:
-                evaluate(branch, row_context, allow_text=True, allow_boolean=True)
+                evaluate(part, row_context, allow_text=True, allow_boolean=True)
             except (MeasureError, MeasureRuntimeError, _HardError, ArithmeticError) as failure:
                 raise MeasureError(f"Cannot determine static type for function {function}.") from failure
         return taken_branch_test(function, node, row_context)

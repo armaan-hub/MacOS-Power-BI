@@ -107,3 +107,26 @@ NESTINGS = [
 @pytest.mark.parametrize("branch", UNKNOWN_BRANCHES)
 def test_an_unknown_branch_beside_two_number_types_stays_refused(function, shape, branch):
     assert local(f"{function}({shape.format(branch)})").startswith("LOCAL-")
+
+
+# review 1: a failing condition or result of a nested conditional keeps the refusal, at every depth
+FAILING_NESTED_PARTS = [
+    'ISINTEGER(IF(TRUE(),1,IF(ERROR("c")>0,"a",3)))',
+    'ISINTEGER(SWITCH(1,1,1,ERROR("c"),"a",3))',
+    'ISINTEGER(IF(TRUE(),"a",IF(ERROR("c")>0,2,3)))',
+    'ISDOUBLE(IF(TRUE(),"a",IF(TRUE(),1,COALESCE(1,SWITCH(ERROR("c"),1,2,3)))))',
+    'ISINTEGER(IF(TRUE(),"a",CALCULATE(IF(TRUE(),2,IF(ERROR("c")>0,3,4)))))',
+    'CALCULATE(ISINT64(IF(TRUE(),"a",IFERROR(2,IF(ERROR("c")>0,3,4)))),ALL(Facts))',
+    'ISINTEGER(IF(TRUE(),"a",2+IF(TRUE(),3,IF(ERROR("c")>0,4,5))))',
+    'ISINTEGER(IF(TRUE(),"a",2+IF(TRUE(),3,ERROR("c"))))',
+]
+
+
+@pytest.mark.parametrize("expression", FAILING_NESTED_PARTS)
+def test_a_failing_part_of_a_nested_conditional_stays_refused(expression):
+    assert local(expression).startswith("LOCAL-")
+
+
+def test_nested_conditions_that_do_not_fail_are_still_answered():
+    assert local('ISINTEGER(IF(TRUE(),1,CALCULATE(IF(HASONEVALUE(Facts[Region]),2,3),Facts[Region]="East")))') == "True"
+    assert local('ISINTEGER(SWITCH(1,1,1,2,"a",3))') == "True"
