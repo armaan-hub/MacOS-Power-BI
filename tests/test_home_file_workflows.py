@@ -1379,7 +1379,7 @@ in
         dialog._accept_candidate()
         self.assertEqual(
             dialog.steps,
-            [{"op": "convert_type", "column": "Revenue", "type": "whole_number"}],
+            [{"op": "convert_type", "column": "Revenue", "type": "whole_number", "cells": "power_bi"}],
         )
         self.assertEqual(dialog.candidate.rows[0]["Revenue"], 12)
 
@@ -1401,9 +1401,9 @@ in
         detect_button.click()
 
         self.assertEqual(dialog._steps, [
-            {"op": "convert_type", "column": "Date", "type": "date"},
-            {"op": "convert_type", "column": "Quantity", "type": "whole_number"},
-            {"op": "convert_type", "column": "Value", "type": "decimal_number"},
+            {"op": "convert_type", "column": "Date", "type": "date", "cells": "power_bi"},
+            {"op": "convert_type", "column": "Quantity", "type": "whole_number", "cells": "power_bi"},
+            {"op": "convert_type", "column": "Value", "type": "decimal_number", "cells": "power_bi"},
         ])
         self.assertEqual(dialog._preview_candidate.rows[0]["Transaction ID"], "000123")
 

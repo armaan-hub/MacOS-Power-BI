@@ -124,7 +124,7 @@ def test_invoke_function_with_two_parameters(app, function, picks, formula, expe
     m = steps_to_m_script(dialog._steps, "Q", query_functions=dialog._query_functions, initial_column_types=TYPES)
     assert formula in m and query_function_to_m(dialog._query_functions[0 if function == "Join" else 1]) in m
     steps = parse_m_script(m, "Q", query_functions=dialog._query_functions, initial_column_types=TYPES)
-    assert steps == dialog._steps
+    assert steps == [{k: v for k, v in s.items() if k != "cells"} for s in dialog._steps]  # M has no word for the mark
     assert formula in dialog.formula_bar.text()
     dialog.hide()
 

@@ -171,6 +171,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import json
 import math
 import re
 import unicodedata
@@ -179,6 +180,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextvars import ContextVar
 from copy import deepcopy
 from datetime import date, datetime, time, timedelta
+from difflib import SequenceMatcher
 from decimal import (
     MAX_EMAX, MIN_EMIN, Decimal, DecimalException, ROUND_HALF_EVEN, localcontext,
 )
@@ -598,6 +600,64 @@ def _values_before_change_type(rows: list[dict[str, Any]], column: str, type_nam
             row[column] = power_bi_text(value)
         elif isinstance(value, bool) and target in {"whole_number", "decimal_number"}:
             row[column] = int(value) if target == "whole_number" else Decimal(int(value))
+
+
+def mark_new_steps(
+    old_steps: list[dict[str, Any]], new_steps: list[dict[str, Any]], options: dict[str, Any],
+    types_before: Callable[[int, list[dict[str, Any]]], dict[str, str]],
+    spellings: Callable[[dict[str, Any]], list[dict[str, Any]]] = lambda step: [step],
+) -> tuple[list[dict[str, Any]], list[int]]:
+    """UX25.B2: the one place that marks the steps a writer adds or edits; returns (steps, indexes added or edited).
+
+    A step equal to an old one (the key ``cells`` apart, in order) keeps that step's own mark or none. ``spellings``
+    gives the units a step is compared as (a step read back from M is spelled another way). On a table without the
+    import option ``power_bi_typed``, a new or edited step that reads a typed column is marked ``cells: power_bi``;
+    an edited ``cells: typed`` step (UX24.B4) otherwise keeps that mark.
+    """
+    def bare(step: dict[str, Any]) -> dict[str, Any]:
+        return {key: value for key, value in step.items() if key != "cells"}
+
+    def units(steps: list[dict[str, Any]]) -> tuple[list[str], list[int]]:
+        keys, owners = [], []
+        for index, step in enumerate(steps):
+            for unit in spellings(bare(step)):
+                keys.append(json.dumps(unit, sort_keys=True, default=repr))
+                owners.append(index)
+        return keys, owners
+
+    old_keys, old_owners = units(old_steps)
+    new_keys, new_owners = units(new_steps)
+    changed: dict[int, dict[str, Any] | None] = {}  # new index -> the old step it was edited from
+    same: dict[int, dict[str, Any]] = {}
+    for tag, old_start, old_end, new_start, new_end in SequenceMatcher(
+            None, old_keys, new_keys, autojunk=False).get_opcodes():
+        if tag == "equal":
+            for old_unit, new_unit in zip(range(old_start, old_end), range(new_start, new_end)):
+                same.setdefault(new_owners[new_unit], old_steps[old_owners[old_unit]])
+            continue
+        olds = [old_steps[index] for index in dict.fromkeys(old_owners[old_start:old_end])]
+        news = list(dict.fromkeys(new_owners[new_start:new_end]))
+        for position, index in enumerate(news):  # one edited step may come back from M as several
+            changed[index] = olds[max(0, position - max(0, len(news) - len(olds)))] if olds else None
+    marked: list[dict[str, Any]] = []
+    added: list[int] = []
+    for index, new_step in enumerate(new_steps):
+        step = bare(new_step)
+        if index not in changed:
+            mark = same.get(index, new_step).get("cells")
+            marked.append({**step, "cells": mark} if mark else step)
+            continue
+        added.append(index)
+        columns_of = _VALUE_STEP_COLUMNS.get(step["op"])
+        if columns_of is not None and not options.get("power_bi_typed"):
+            types = types_before(index, [*marked, step])
+            if any(types.get(name, "text") not in {"text", "any"} for name in columns_of(step, list(types))):
+                step["cells"] = "power_bi"
+        old = changed[index]
+        if "cells" not in step and old and old.get("cells") == "typed" and step["op"] in TYPED_CELL_OPS:
+            step["cells"] = "typed"
+        marked.append(step)
+    return marked, added
 
 
 def validate_steps(

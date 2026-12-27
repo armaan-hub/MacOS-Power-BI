@@ -220,6 +220,7 @@ from analytics_studio.transformations import (
     column_types_after_steps as _column_types_after_steps_raw,
     count_conversion_errors,
     infer_column_types,
+    mark_new_steps,
     source_column_types as source_types_of_candidate,
     validate_steps,
     _STEP_FIELDS as _KNOWN_STEP_FIELDS,
@@ -10208,13 +10209,17 @@ class StudioController(QObject):
                 existing_steps[-1] = new_type_step
             else:
                 existing_steps.append(new_type_step)
-            steps = validate_steps(existing_steps)
+            initial_types = self._source_initial_column_types(source, self._project, raw_candidate)
+            steps, _added = mark_new_steps(  # UX25.B2: the new step reads typed cells as values
+                list(source.get("transform_steps", [])), validate_steps(existing_steps), raw_candidate.options,
+                lambda index, marked: column_types_after_steps(
+                    raw_candidate.headers, marked[:index], initial_types=(
+                        initial_types if initial_types is not None else source_types_of_candidate(raw_candidate))),
+            )
             transformed = apply_transformations(
                 raw_candidate, steps,
                 parameters=parameter_values(self._project.get("query_parameters", []), self._project.get("query_functions", [])),
-                initial_types=self._source_initial_column_types(
-                    source, self._project, raw_candidate
-                ),
+                initial_types=initial_types,
             )
         except (OSError, ProjectFileError, TypeError, ValueError) as exc:
             self._set_status(f"Could not set {column} to {type_name.replace('_', ' ')}: {exc}")

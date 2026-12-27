@@ -86,7 +86,7 @@ class GroupByLifecycleTests(unittest.TestCase):
             {
                 "Region": "North", "Product": "A", "Total revenue": Decimal("70"),
                 "Average revenue": Decimal("17.5"), "Median revenue": Decimal("15"),
-                "Minimum revenue": "10", "Maximum revenue": "30",
+                "Minimum revenue": 10, "Maximum revenue": 30,
                 "Distinct revenue values": 3, "Transaction count": 4,
                 "Distinct row count": 3,
             },
@@ -100,7 +100,7 @@ class GroupByLifecycleTests(unittest.TestCase):
             {
                 "Region": "South", "Product": "A", "Total revenue": Decimal("4"),
                 "Average revenue": Decimal("4"), "Median revenue": Decimal("4"),
-                "Minimum revenue": "4", "Maximum revenue": "4",
+                "Minimum revenue": 4, "Maximum revenue": 4,
                 "Distinct revenue values": 1, "Transaction count": 1,
                 "Distinct row count": 1,
             },
@@ -124,7 +124,7 @@ class GroupByLifecycleTests(unittest.TestCase):
         self.assertEqual(reopened._rows[0], {
             "Region": "North", "Product": "A", "Total revenue": Decimal("85"),
             "Average revenue": Decimal("17"), "Median revenue": Decimal("15"),
-            "Minimum revenue": "5", "Maximum revenue": "35",
+            "Minimum revenue": 5, "Maximum revenue": 35,
             "Distinct revenue values": 4, "Transaction count": 5,
             "Distinct row count": 4,
         })
@@ -140,14 +140,14 @@ class GroupByLifecycleTests(unittest.TestCase):
             {
                 "Region": "East", "Product": "C", "Total revenue": Decimal("8"),
                 "Average revenue": Decimal("4"), "Median revenue": Decimal("4"),
-                "Minimum revenue": "2", "Maximum revenue": "6",
+                "Minimum revenue": 2, "Maximum revenue": 6,
                 "Distinct revenue values": 2, "Transaction count": 2,
                 "Distinct row count": 2,
             },
             {
                 "Region": "West", "Product": "D", "Total revenue": Decimal("9"),
                 "Average revenue": Decimal("9"), "Median revenue": Decimal("9"),
-                "Minimum revenue": "9", "Maximum revenue": "9",
+                "Minimum revenue": 9, "Maximum revenue": 9,
                 "Distinct revenue values": 1, "Transaction count": 1,
                 "Distinct row count": 1,
             },

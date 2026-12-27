@@ -65,7 +65,7 @@ UNPIVOT = {"op": "unpivot_columns", "columns": ["n"], "attribute_name": "A", "va
     pytest.param(to("n", "text"), "n", ["5", None, "7", "8"], id="608-number-text"),
     pytest.param(to("d", "text"), "d", [None], id="608-date-text"),
     pytest.param(to("flag", "text"), "flag", ["true", "false", None, "true"], id="608-flag-text"),
-    pytest.param(UNPIVOT, "V", ["5", "7", "8"], id="608-unpivot"),
+    pytest.param(UNPIVOT, "V", [5, 7, 8], id="608-unpivot"),
     pytest.param({"op": "fill_down", "columns": ["n"]}, "n", ["5", "5", "7", "8"], id="608-fill"),
 ])
 def test_step_on_an_imported_typed_column(app, tmp_path, monkeypatch, step, column, expected) -> None:
@@ -177,18 +177,18 @@ def test_a_formula_bar_edit_keeps_a_marked_step_reading_the_cells(app, tmp_path,
     expected = [Decimal(1), Decimal(0), None, Decimal(1)] if edited else [1, 0, None, 1]
     assert [row["flag"] for row in rows] == expected
     assert [row["at"] for row in rows] == [date(2026, 1, 5), date(2026, 1, 6), None, date(2026, 1, 8)]
-    assert [step.get("cells") for step in saved if step["op"] == "convert_type"] == ["typed", "typed"]
+    assert [step.get("cells") for step in saved if step["op"] == "convert_type"] == ["power_bi", "power_bi"]
 
 
-def test_a_formula_bar_edit_leaves_an_old_step_unmarked(app, tmp_path, monkeypatch) -> None:
+def test_a_formula_bar_edit_marks_an_old_step_it_changes(app, tmp_path, monkeypatch) -> None:
     def then(dialog):
         dialog._steps = [{key: value for key, value in step.items() if key != "cells"} for step in dialog._steps]
         dialog._render_steps()
         edit_formula(2, "Int64.Type", "type number")(dialog)
 
     rows, saved = drive_editor(tmp_path, monkeypatch, [to("flag", "whole_number")], then)
-    assert [step.get("cells") for step in saved] == [None] * len(saved)
-    assert [None if transformations.is_cell_error(row["flag"]) else row["flag"] for row in rows] == [None] * 4
+    assert [step.get("cells") for step in saved] == [None] * (len(saved) - 1) + ["power_bi"]  # UX25.B2: an edit is a new step
+    assert [row["flag"] for row in rows] == [Decimal(1), Decimal(0), None, Decimal(1)]
 
 
 def test_settings_save_keeps_a_marked_step_reading_the_cells(app, tmp_path, monkeypatch) -> None:
@@ -197,7 +197,7 @@ def test_settings_save_keeps_a_marked_step_reading_the_cells(app, tmp_path, monk
         assert dialog._update_selected_step(), dialog.error_label.text()
 
     rows, saved = drive_editor(tmp_path, monkeypatch, [to("flag", "whole_number")], then)
-    assert saved[2].get("cells") == "typed"
+    assert saved[2].get("cells") == "power_bi"
     assert [row["flag"] for row in rows] == [1, 0, None, 1]
 
 
@@ -217,5 +217,5 @@ def test_advanced_editor_opens_and_accepts_a_marked_step(app, tmp_path, monkeypa
 
     rows, saved = drive_editor(tmp_path, monkeypatch, [to("flag", "whole_number")], then)
     assert len(opened) == 1
-    assert saved[2].get("cells") == "typed"
+    assert saved[2].get("cells") == "power_bi"
     assert [row["flag"] for row in rows] == [1, 0, None, 1]

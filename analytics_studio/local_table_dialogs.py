@@ -113,6 +113,7 @@ from analytics_studio.power_query_step_names import (
 from analytics_studio.power_query_m import (
     PowerQueryMEditorDialog,
     _script_only_steps,
+    _canonical_m_steps,
     PowerQueryMScriptError,
     m_compatibility_issues,
     m_script_matches_steps,
@@ -177,7 +178,7 @@ from analytics_studio.transformations import (
     canonical_column_type,
     column_types_after_steps,
     count_conversion_errors,
-    TYPED_CELL_OPS,
+    mark_new_steps,
     _convert_null_cell,
     _convert_value,
     source_column_types as source_types_of_candidate,
@@ -225,11 +226,6 @@ def _m_field_reference(name: str) -> str:
 
 
 _AUTO_CLOSE_PAIRS = {'"': '"', "(": ")", "[": "]", "{": "}"}
-
-
-def _keep_typed_cells(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
-    """UX24.B4: an edited step that replaces one reading the import's text cells still reads them."""
-    return {**new, "cells": "typed"} if old.get("cells") == "typed" and new["op"] in TYPED_CELL_OPS else new
 
 
 def _formula_placeholder(columns: Sequence[str], column_types: dict[str, str] | None = None) -> str:
@@ -5219,6 +5215,40 @@ class TransformDataDialog(QDialog):
 
     _replay_memo: dict[Any, Any] | None = None
 
+    def _new_steps(
+        self, next_steps: list[dict[str, Any]], source: ImportCandidate | None = None,
+    ) -> list[dict[str, Any]]:
+        """UX25.B2: every writer of a step passes its list here: the new steps get their mark. Steps already
+        applied are left as they are."""
+        source = source or self._source_candidate
+        initial = self._active_source_types()
+
+        def replay(steps: list[dict[str, Any]]) -> ImportCandidate:
+            if source is self._source_candidate:
+                return self._replay(steps)
+            return apply_transformations(
+                source, steps, parameters=self._parameter_values(), **self._known_source_types_kwargs())
+
+        def types_before(index: int, steps: list[dict[str, Any]]) -> dict[str, str]:
+            prefix = steps[:index]
+            try:
+                return column_types_after_steps(
+                    source.headers, prefix,
+                    initial_types=initial if initial is not None else source_types_of_candidate(source),
+                    unpivot_sources=(
+                        getattr(replay(prefix), "unpivot_sources", None)
+                        if any(step["op"].startswith("unpivot") for step in prefix) else None),
+                )
+            except TransformationError:
+                return {}  # the replay of the whole list reports it
+
+        # a query built from queries is evaluated without its parent's import options, whatever this session shows
+        options = {} if self._query_states.get(self._active_query_id, {}).get("query_definition") else source.options
+        marked, _added = mark_new_steps(
+            self._steps, next_steps, options, types_before, spellings=lambda step: (
+                [step] if step["op"] == "m_sparse_boundary_helper" else _canonical_m_steps([step])))
+        return marked
+
     def _replay(self, steps: list[dict[str, Any]]) -> ImportCandidate:
         """The source replayed through ``steps``; see ``_one_replay``."""
         memo = self._replay_memo
@@ -9986,7 +10016,7 @@ class TransformDataDialog(QDialog):
         next_steps = deepcopy(self._steps)
         try:
             next_steps[index] = step
-            next_steps = validate_steps(next_steps)
+            next_steps = self._new_steps(validate_steps(next_steps))
             transformed = self._replay(next_steps)
         except TransformationError as exc:
             self._show_error(str(exc))
@@ -12291,7 +12321,7 @@ class TransformDataDialog(QDialog):
         try:
             next_steps = deepcopy(self._steps)
             next_steps.insert(insert_at, step)
-            next_steps = validate_steps(next_steps)
+            next_steps = self._new_steps(validate_steps(next_steps))
             next_metadata = validate_applied_step_metadata(
                 deepcopy(self._step_metadata), len(self._steps)
             )
@@ -13963,6 +13993,8 @@ class TransformDataDialog(QDialog):
             else:
                 next_steps.append(draft_step)
             next_steps = validate_steps(next_steps)
+            if 0 <= selected_index < len(self._steps):
+                next_steps = self._new_steps(next_steps)
             transformed = apply_transformations(
                 self._source_candidate, next_steps,
                 parameters=self._parameter_values(),
@@ -13996,6 +14028,7 @@ class TransformDataDialog(QDialog):
             next_steps = deepcopy(self._steps)
             next_steps[selected_step]["aggregations"] = next_aggregations
             try:
+                next_steps = self._new_steps(next_steps)
                 transformed = apply_transformations(
                     self._source_candidate, next_steps,
                     parameters=self._parameter_values(),
@@ -14033,16 +14066,13 @@ class TransformDataDialog(QDialog):
         at = self._insert_position()
         try:
             new_step = step if step is not None else self._create_step()
-            if new_step.get("op") in TYPED_CELL_OPS and any(
-                earlier.get("op") == "transform_column_types" and earlier.get("retag") for earlier in self._steps[:at]
-            ):
-                new_step = {**new_step, "cells": "typed"}  # UX24.B4: the step reads the import's text cells
             next_steps = validate_steps(
                 [*self._steps[:at], new_step, *self._steps[at:]]
             )
             if at == len(self._steps) and self._step_error is None:
                 # The table the new step starts from is the one already shown "after all steps": no second replay for the form.
                 self._replay_memo[(id(self._source_candidate), repr(self._steps))] = self._preview_candidate
+            next_steps = self._new_steps(next_steps)
             transformed = self._replay(next_steps)
             next_metadata = validate_applied_step_metadata(
                 deepcopy(self._step_metadata), len(self._steps)
@@ -14122,9 +14152,9 @@ class TransformDataDialog(QDialog):
                 self.error_label.setText("No additional columns have a safe supported type to apply.")
                 self.error_label.setVisible(True)
                 return
-            next_steps = validate_steps(
+            next_steps = self._new_steps(validate_steps(
                 [*self._steps[:at], *detected_steps, *self._steps[at:]]
-            )
+            ))
             transformed = self._replay(next_steps)
             next_metadata = (
                 validate_applied_step_metadata(
@@ -14316,8 +14346,8 @@ class TransformDataDialog(QDialog):
             return False
         next_steps = deepcopy(self._steps)
         try:
-            next_steps[index] = _keep_typed_cells(self._steps[index], self._create_step())
-            next_steps = validate_steps(next_steps)
+            next_steps[index] = self._create_step()
+            next_steps = self._new_steps(validate_steps(next_steps))
             volatile_before = volatile_call_count()
             transformed = self._replay(next_steps)
             if (
@@ -15458,12 +15488,6 @@ class TransformDataDialog(QDialog):
                     parsed_table_positions[selected_table_index]:
                 ]
                 edited_steps = carry_keep_spaces(self._steps[index:], edited_steps)
-                # UX24.B4: M has no word for the mark: the edited step and each step after it keep their own
-                head = len(edited_steps) - (len(self._steps) - index - 1)
-                edited_steps = [
-                    _keep_typed_cells(old, new)
-                    for old, new in zip([self._steps[index]] * head + self._steps[index + 1:], edited_steps)
-                ]
             next_steps = [
                 *self._steps[:index], *edited_steps, *self._steps[index + 1:]
             ]
@@ -15494,7 +15518,7 @@ class TransformDataDialog(QDialog):
                 ]
                 next_steps = [step for step, _metadata in retained]
                 next_metadata = [metadata for _step, metadata in retained]
-            next_steps = validate_steps(next_steps)
+            next_steps = self._new_steps(validate_steps(next_steps))
             next_metadata = validate_applied_step_metadata(
                 next_metadata, len(next_steps)
             )
@@ -16189,7 +16213,17 @@ class TransformDataDialog(QDialog):
             self._source_candidate = source_candidate
         previous_steps = self._steps
         previous_metadata = self._step_metadata
-        self._steps = dialog.steps
+        new_steps, new_candidate = dialog.steps, dialog.candidate
+        try:
+            new_steps = self._new_steps(dialog.steps, dialog.source_candidate)
+            if new_steps != dialog.steps:
+                new_candidate = apply_transformations(
+                    dialog.source_candidate or self._source_candidate, new_steps,
+                    parameters=self._parameter_values(), **self._known_source_types_kwargs())
+        except TransformationError as exc:
+            self._show_error(str(exc))
+            return
+        self._steps = new_steps
         state = self._query_states.get(self._active_query_id)
         if state is not None:
             if dialog.script is None:
@@ -16199,7 +16233,7 @@ class TransformDataDialog(QDialog):
                 state["m_script"] = dialog.script
                 if source_query_names is not None:
                     state["m_script_source_names"] = list(source_query_names)
-            state["preview_candidate"] = dialog.candidate
+            state["preview_candidate"] = new_candidate
         self._step_metadata = carry_metadata_after_edit(
             previous_steps,
             previous_metadata,
@@ -16207,7 +16241,7 @@ class TransformDataDialog(QDialog):
             self._steps,
             dialog.step_bindings or [],
         )
-        self._preview_candidate = dialog.candidate
+        self._preview_candidate = new_candidate
         self._render_steps()
         self._refresh_preview()
         self._configure_editor()

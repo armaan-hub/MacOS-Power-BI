@@ -100,6 +100,7 @@ class UnpivotCommandsTests(unittest.TestCase):
                 "columns": ["Region", "Q3"],
                 "attribute_name": "Attribute",
                 "value_name": "Value",
+                "cells": "power_bi",
             },
         )
         self.assertEqual(dialog.step_list.item(0).text(), "Unpivoted Columns")
@@ -133,6 +134,7 @@ class UnpivotCommandsTests(unittest.TestCase):
                 "columns": ["Region"],
                 "attribute_name": "Attribute",
                 "value_name": "Value",
+                "cells": "power_bi",
             },
         )
         self.assertEqual(dialog.step_list.item(0).text(), "Unpivoted Other Columns")
@@ -160,6 +162,7 @@ class UnpivotCommandsTests(unittest.TestCase):
                 "columns": ["Q1", "Q2"],
                 "attribute_name": "Attribute",
                 "value_name": "Value",
+                "cells": "power_bi",
             },
         )
         self.assertEqual(dialog.step_list.item(0).text(), "Unpivoted Only Selected Columns")
@@ -276,6 +279,7 @@ class UnpivotCommandsTests(unittest.TestCase):
                 "columns": ["Q1", "Q2"],
                 "attribute_name": "Attribute",
                 "value_name": "Value",
+                "cells": "power_bi",
             },
         )
         self.assertEqual(dialog.step_list.item(0).text(), "Unpivoted Only Selected Columns")

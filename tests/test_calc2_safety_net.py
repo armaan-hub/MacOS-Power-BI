@@ -76,7 +76,7 @@ class SafetyNetRouteTests(SafetyNetHelpers):
         self.assertTrue(self.add_calculated_column(controller, source, "copy", "[flag]"))
         self.assertTrue(self.create_calculated_table(controller, source, "copy", "D"))
         table_d = self.source_id(controller, "D")
-        self.assertEqual(self.rows(controller, table_d, "copy"), [None])
+        self.assertEqual(self.rows(controller, table_d, "copy"), [1, 0])  # UX25.B2: true is 1 (c0603)
         controller.selectTable(source)
         self.assertTrue(controller.setColumnType("flag", "boolean"), controller.statusMessage)
         return source, table_d
