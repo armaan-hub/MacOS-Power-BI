@@ -4046,8 +4046,6 @@ class StudioController(QObject):
         x_binding = _visual_well_binding(x_axis, bound_table_id)
         if x_binding is None or _visual_measure_name(x_binding[1]) is not None:
             return None, ""
-        if include_highlights:
-            return None, "Highlight interactions are not available on a large table yet."
         table = self._store_table()
         table_name = str(table.get("name", "")) if table else ""
         if table is None or x_binding[0] != str(table.get("id") or table.get("source_id") or "") or not table_name:
@@ -4081,8 +4079,6 @@ class StudioController(QObject):
         card = vtype == "card"
         if card and len(fields.get("Fields", [])) != 1:
             return None, f"{visual_name}: a card with several fields cannot show a large table yet."
-        if include_highlights:
-            return None, "Highlight interactions are not available on a large table yet."
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         table = self._store_table()
         table_name = str(table.get("name", "")) if table else ""
@@ -4203,8 +4199,6 @@ class StudioController(QObject):
         """
         vtype = str(visual.get("type", ""))
         fields = visual.get("fields", {})
-        if include_highlights:
-            return None, "Highlight interactions are not available on a large table yet."
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         table = self._store_table()
         table_name = str(table.get("name", "")) if table else ""
@@ -4323,8 +4317,6 @@ class StudioController(QObject):
         Longitude and Legend and sums Size. The in-memory builders then draw one point per group."""
         vtype = str(visual.get("type", ""))
         fields = visual.get("fields", {})
-        if include_highlights:
-            return None, "Highlight interactions are not available on a large table yet."
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         table = self._store_table()
         table_name = str(table.get("name", "")) if table else ""
@@ -7676,14 +7668,25 @@ class StudioController(QObject):
         if self._store_tables_loaded():
             if self._store_s1() and not include_highlights:
                 return self._on_store_rows(visual_name, lambda: self._scatter_data(visual_name), [], value_well="points")
-            self._notice_silent_refusal("Report visual data")
-            return []
+            if not self._store_s1():
+                self._notice_silent_refusal("Report visual data")
+                return []
         if include_highlights:  # CH-018: with nothing highlighted, every point wore a second ring
             target = next((item for item in (self._active_page() or {}).get("visuals", [])
                            if isinstance(item, dict) and item.get("title") == visual_name), None)
             if target is None or not self._is_highlighted(target):
                 return []
-        return self._scatter_data(visual_name, include_highlights=include_highlights)
+        if not self._store_tables_loaded():
+            return self._scatter_data(visual_name, include_highlights=include_highlights)
+        store = self._store_rows_for(visual_name, include_highlights=True, value_well="points")  # OI-562 / OI-563
+        if store is None:
+            return []
+        self._store_rows = store
+        try:
+            with self._star_view(target):
+                return self._scatter_data(visual_name, include_highlights=True)
+        finally:
+            self._store_rows = None
 
     def _scatter_data(
         self, visual_name: str, include_highlights: bool = False, small_value: tuple[Any, ...] | None = None,

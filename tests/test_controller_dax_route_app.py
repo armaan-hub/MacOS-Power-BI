@@ -1887,6 +1887,17 @@ def test_a_top_n_visual_filter_is_created_and_keeps_exactly_the_top_items(
     assert _ranked(visual_store, title) == pytest.approx(expected, abs=0.005)
 
 
+def _highlight(controller: StudioController, title: str) -> list[dict[str, Any]]:
+    deadline = time.monotonic() + 60
+    while True:
+        found = controller.visualHighlightSeries(title)
+        QApplication.instance().processEvents()
+        if not controller.storeCalculating:
+            return controller.visualHighlightSeries(title) or found
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+
 def test_interactions_none_and_highlight_and_top_n_on_a_large_table(
     visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController, visual_csv: Path
 ) -> None:
@@ -1906,10 +1917,9 @@ def test_interactions_none_and_highlight_and_top_n_on_a_large_table(
             visual_store.toggle_cross_filter(SLICER, "East")
             visual_twin.toggle_cross_filter(SLICER, "East")
             assert _read(visual_store, title) == base == _read(visual_twin, title)  # the bars are not filtered
-            visual_store._reset_silent_refusal_notice()
             assert visual_twin.visualHighlightSeries(title)  # the in-memory path draws the highlight
-            assert visual_store.visualHighlightSeries(title) == []
-            assert visual_store.statusMessage == "Highlight interactions are not available on a large table yet."
+            assert {p["label"]: p["value"] for p in _highlight(visual_store, title)} == pytest.approx(  # UX24.A3 OI-562
+                {p["label"]: p["value"] for p in visual_twin.visualHighlightSeries(title)}, abs=0.005)
         finally:
             for controller in (visual_store, visual_twin):
                 controller._cross_filters.clear()
