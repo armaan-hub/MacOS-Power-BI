@@ -290,6 +290,13 @@ def check_small(command, kind, repeat=1, retag=False):
             return  # the sentence pinned by tests/test_ux22_a4_trim_refusal.py
         if command == "replace" and kind == "any" and "holds numbers and text" in rows:
             return  # OI-009 / OI-605: typed text against a number in an Any column is refused in words
+        type_name = mt.replace("_", " ")
+        pinned = {  # tests/test_pq_store_diff_tool_d1f.py, tests/test_ux5_clean_commands.py
+            "case": "Uppercase Text requires a text-typed column. Place it before a type conversion.",
+            "extract": f"First Characters needs a text column; column 'V' is {type_name}.",
+        }
+        if mt != "text" and rows == pinned.get(command):
+            return
         if command in ("trim", "clean", "replace", "split", "merge", "case", "extract", "fill", "filter",
                        "remove_duplicates", "unpivot") and mt != "text":
             raise CannotAsk(f"refused: {rows}")
@@ -445,9 +452,17 @@ def pinned_refusals():
     trim = ("Trim text works on text. Power BI gives an error for every value of column 'V', which is not a "
             "text column. Change its type to Text first.")
     return {"trim": [trim], "clean": ["Clean Text requires a text-typed column"], "replace": [replace_refusal()],
-            "filter": [pq_plan.FAILED_FILTER_TEXT.format(column="V")],
+            "filter": [pq_plan.FAILED_FILTER_TEXT.format(column="V"),
+                       # tests/test_controller_store_convert_decimal_equals.py
+                       "Filter rows with the operator 'equals' on a column that is not text is coming later. "
+                       "Column 'V' is not a text column."],
             "remove_duplicates": [pq_plan.FAILED_DEDUPE_FILLED_TEXT.format(column="V")],
-            "change_type": [pq_plan.CONVERT_AGAIN_TEXT]}
+            "change_type": [pq_plan.CONVERT_AGAIN_TEXT,
+                            # tests/store_convert_types_support.py, tests/test_p1_store_convert_polish.py
+                            "The column was already converted; converting it again is not available for large tables "
+                            "yet.",
+                            "None of the 50,000 values in this column can be converted to Whole number (forms that "
+                            "depend on a regional setting, such as 1.000,50"]}
 
 
 def large_calls(controller, sid, command, kind):
@@ -484,8 +499,11 @@ def check_large(command, kind, tmp_path):
             if not started or record(controller)["table"] == state[0] and command != "fill":
                 assert (record(controller)["table"], dict(model_types(controller))) == state, "refused but changed"
                 assert message.strip(), "nothing happened and nothing was said"
-                if any(message.startswith(text) for text in pinned_refusals().get(command, [])):
+                # Power BI's answer is known for these (c0603, c0609; the day of a date and time): a refusal fails
+                answerable = command == "change_type" and kind in ("decimal_number", "datetime", "boolean")
+                if not answerable and any(message.startswith(text) for text in pinned_refusals().get(command, [])):
                     return
+                assert not answerable, f"large refused: {message}"
                 if mt != "text" or command == "change_type":  # a refusal in words against a small answer is allowed
                     raise CannotAsk(f"large refused: {message}")
                 raise AssertionError(f"large refused: {message}")
@@ -573,6 +591,9 @@ OPEN: dict[tuple[str, str, str], str] = {
     ("small", "change_type", "any"):
         "OI-606: a true/false cell changed to Text is written TRUE, Power BI writes true (c0561); the large path keeps "
         "the source text, so the fix needs the store plan too",
+    **{("large", "change_type", kind):
+       "UX24.B6 new row (rank 4): a large table refuses a Change Type that the small table answers"
+       for kind in ("decimal_number", "datetime", "boolean")},
     **{case: 'OI-608: a large table keeps "" for a blank of a typed column (Change Type to Text, Remove Duplicates, '
              'Remove Blank Rows); a marked store step needs store/derived_state.py'
        for case in (("large", "change_type", "nulls"), ("large", "remove_duplicates", "nulls"),
