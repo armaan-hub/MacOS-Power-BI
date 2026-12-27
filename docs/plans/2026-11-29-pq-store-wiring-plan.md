@@ -2027,3 +2027,7 @@ mark_new_steps marks every new or edited step ("cells": "power_bi"); Sort and du
 ## 13.371b UX25.B3 cleaning cases nobody could judge (2026-12-28, track B, iteration 669)
 Test-only merge: CANNOT-ASK 29 -> 27 of 178 (target 20 missed: unpivot 9 has no saved typed answer, split 9 and merge 8 have no M from the app, 1 large).
 OI-640 built and reverted: Apply needs controller._commit_transform_session to pass the session column types; OI-640 is the first row of the next task that may change it.
+
+## 13.369 UX25.A2 large Replace Values and the refusals left in the cleaning table (2026-12-28, track A, iteration 669)
+FIXED OI-611, OI-616, OI-627; new OI-628 to OI-632. Task check: fast + sample.
+Replace compares values of the column's type in store/pq_plan.py; failed cells never match; Sort and Remove Duplicates over failed cells are refused.
