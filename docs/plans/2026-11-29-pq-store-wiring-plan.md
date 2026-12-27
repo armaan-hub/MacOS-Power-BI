@@ -2012,3 +2012,7 @@ OPEN 61 -> 66 (rank 2: 15, rank 3: 0, rank 4: 15, rank 5: 36). Parked: ux24-b6-c
 
 ## 13.368b UX24.B6 Replace Values on imported typed columns (2026-12-27, track B, PARKED on ux24-b6-cleandialogs)
 FIXED on the branch OI-605, OI-607; OI-606 open (transformations.py). OI-620 to OI-625 opened. Task check: fast + sample.
+
+## 13.369b UX25.B1 typed cells for new imports, one reader (2026-12-28, track B, iteration 668)
+FIXED OI-606, OI-609; OI-604, 608, 615 narrowed. New OI-640 to 643. Task check: fast + sample.
+Left: reference/append/merge option; merge key value/text (OI-640, rank 1).
