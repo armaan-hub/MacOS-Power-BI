@@ -2020,3 +2020,6 @@ Left: reference/append/merge option; merge key value/text (OI-640, rank 1).
 ## 13.368 UX25.A1 large tables read typed cells as values (2026-12-28, track A, iteration 668)
 FIXED OI-608, OI-615; OI-611 narrowed. New OI-626 (NEEDS-PBI-CHECK). Task check: fast + sample.
 One reader `pq_plan.cell_sql`; `plan_step(types=None)` keeps the old SQL.
+
+## 13.370b UX25.B2 new steps on tables imported before (2026-12-28, track B, iteration 669)
+mark_new_steps marks every new or edited step ("cells": "power_bi"); Sort and duplicate steps over failed cells are refused when added or edited (in memory); query types follow Unpivot. Task check: fast + sample; FIXED OI-604, OI-612.
