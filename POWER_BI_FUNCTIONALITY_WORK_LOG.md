@@ -3702,3 +3702,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-27: clicking a bar of an expanded two-field axis now filters and highlights the rest of the page by both fields, not only the last one (built and checked on branch ux22-b7-cross, not yet merged).
 - 2026-12-27 (UX23.B1): the two-field axis cross-filter fix is now in the main line.
 - 2026-12-27 (UX23.A1): drill through and Back now keep synced slicers as a page change does, and a Between slicer no longer joins a sync group as a copy. A saved number range on a large table now applies when a page filter is set; without one, on more than 1,000 values, it is still not applied.
+- 2026-12-27 (UX23.B1): after unpivoting text and number columns in Power Query, the preview now shows the text instead of an error, and the loaded data keeps it.

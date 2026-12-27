@@ -1940,3 +1940,4 @@ Parked branch ux22-b7-cross rebased on b02da743, task check: fast, store sweep 1
 ## 13.354 UX23.A1 synced slicers in drill through and Back, merged (2026-12-27, iteration 656)
 OI-138 and OI-487 fixed (helper _can_sync; _slicer_labels reads the series, else the store list under the slicer's filter context); OI-031 moved to NEEDS-PBI-CHECK with a pack entry.
 Task check: fast. New rows OI-540 (rank 2) to OI-545.
+OI-518 fixed (task check: fast + sample), 3 coder rounds, review 3 PASS. Opened OI-560, OI-561.
