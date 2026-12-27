@@ -31405,6 +31405,7 @@ class StudioController(QObject):
 
     def _restore_slicer_ranges(self, keep: frozenset[str] | set[str] = frozenset()) -> None:
         """A project opened with Between slicers applies their saved ranges again (the picked values are not saved)."""
+        dirty = self._dirty
         for page in self._project.get("report", {}).get("pages", []):
             if page.get("id") != self._active_page_id:
                 continue
@@ -31412,6 +31413,7 @@ class StudioController(QObject):
                 saved = visual.get("slicerRange") if isinstance(visual, dict) and visual.get("type") == "slicer" else None
                 if isinstance(saved, dict) and visual.get("slicerStyle") == "between" and str(visual.get("title", "")) not in keep:
                     self.set_slicer_range(str(visual.get("title", "")), str(saved.get("min", "")), str(saved.get("max", "")))
+        self._dirty = dirty  # OI-542: applying a saved range changes nothing to save
 
     def _leave_slicer_page(self) -> None:
         """Call before the shown page changes, by any path: its slicers' picks are stored on it."""
