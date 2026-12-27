@@ -72,6 +72,9 @@ def replace(dialog, column, find, new, *, edit=None):
     QTest.mouseClick(sub.ok_button, Qt.MouseButton.LeftButton)
     said = sub.error_label.text()
     if said:
+        label = sub.error_label
+        QApplication.processEvents()
+        assert label.height() >= label.heightForWidth(label.width()), "the sentence is cut off"
         shoot(sub, f"refused_{column}")
         sub.reject()
     return said

@@ -2272,6 +2272,9 @@ class ReplaceValuesDialog(QDialog):
     def _show_error(self, message: str) -> None:
         self.error_label.setText(message)
         self.error_label.setVisible(True)
+        # the whole sentence shows: a wrapped label does not grow an open dialog by itself
+        self.layout().activate()
+        self.resize(self.width(), max(self.height(), self.layout().totalHeightForWidth(self.width())))
 
     def _unescape_special_tokens(self, text: str) -> str:
         for _label, token in self._SPECIAL_TOKENS:
