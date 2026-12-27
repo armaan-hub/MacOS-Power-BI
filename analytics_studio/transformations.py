@@ -550,14 +550,41 @@ def _date_filter_value(clause: dict[str, Any], types: dict[str, str]) -> dict[st
     return clause if value is None or isinstance(value, str) else {**clause, "value": cell_to_text(value)}
 
 
+def power_bi_text(value: Any) -> str:
+    """Power BI's en-US text of a value (saved answers tests/pq_change_type_answers.json c0501 to c0573). A form no
+    answer covers keeps the text ``cell_to_text`` writes."""
+    if isinstance(value, bool):
+        return "true" if value else "false"  # c0561
+    if isinstance(value, datetime):
+        if value.tzinfo is None and not value.microsecond:  # c0543, c0549
+            return (f"{value.month}/{value.day}/{value.year} {value.hour % 12 or 12}:{value.minute:02}:"
+                    f"{value.second:02} {'AM' if value.hour < 12 else 'PM'}")
+    elif isinstance(value, date):
+        return f"{value.month}/{value.day}/{value.year}"  # c0537
+    elif isinstance(value, time):
+        if value.tzinfo is None and not value.second and not value.microsecond:  # c0555
+            return f"{value.hour % 12 or 12}:{value.minute:02} {'AM' if value.hour < 12 else 'PM'}"
+    elif isinstance(value, (float, Decimal)):
+        number = float(value)
+        if math.isfinite(number) and abs(number) < 1e15:
+            text = format(number, ".15g")
+            if float(text) != number:
+                text = format(number, ".17g")  # c0531
+            if "e" not in text:
+                return text
+    return cell_to_text(value)
+
+
 def _values_before_change_type(rows: list[dict[str, Any]], column: str, type_name: str) -> None:
-    """``power_bi`` cells only: Change Type takes a true/false as 1 / 0 (c0603)."""
+    """``power_bi`` cells only: Change Type takes a true/false as 1 / 0 (c0603) and writes the en-US text of a value."""
     target = canonical_column_type(type_name)
     for row in rows:
         value = row[column]
         if value is None or isinstance(value, str) or is_cell_error(value) or is_nonfinite_cell(value):
             continue
-        if isinstance(value, bool) and target in {"whole_number", "decimal_number"}:
+        if target == "text" and isinstance(value, (bool, date, time, timedelta, int, float, Decimal)):
+            row[column] = power_bi_text(value)
+        elif isinstance(value, bool) and target in {"whole_number", "decimal_number"}:
             row[column] = int(value) if target == "whole_number" else Decimal(int(value))
 
 
