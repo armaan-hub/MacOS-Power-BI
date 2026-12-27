@@ -8696,7 +8696,14 @@ class TransformDataDialog(QDialog):
         else:
             upto = self._insert_position()
         if upto < len(self._steps):
-            return self._replay(self._steps[:upto])
+            try:
+                return self._replay(self._steps[:upto])
+            except TransformationError as exc:  # OI-478: a step before this one is broken
+                if self._step_error is None:
+                    self._show_error(str(exc))
+                    return self._preview_candidate
+                self._show_error(self._step_error_text())
+                return self._step_error_candidate()
         return self._preview_candidate
 
     def _finish_insert(self, added: bool, prior_row: int) -> None:
