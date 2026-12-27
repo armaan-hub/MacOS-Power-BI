@@ -196,6 +196,7 @@ from analytics_studio.file_import import (
     lineaged_row,
     normalize_promoted_headers,
 )
+from analytics_studio.mixed_columns import MixedNumber
 from analytics_studio.power_query_expression import (
     ExpressionError as PowerQueryExpressionError,
     MAX_EXPRESSION_OUTPUT_BYTES,
@@ -1971,7 +1972,7 @@ def _apply_transformations(
                     row[column] = cell.replace(old_value, replacement_str)
             else:
                 # OI-009: typed text against a number in an Any custom column would change nothing and say nothing
-                # The type, not this query's steps: a query over a mixed query inherits the column as any. An append of
+                # Only a number marked by a mixed Custom Column, also when a query inherits it. An append of
                 # any with text is typed text and still holds the numbers: refused there if nothing else would change
                 kind = column_types_before(step_index).get(column) if isinstance(old_value, str) else None
                 mixed = kind == "any" or (kind == "text" and not any(
@@ -1982,7 +1983,7 @@ def _apply_transformations(
                     cell = row[column]
                     if is_cell_error(cell):
                         continue
-                    if mixed and isinstance(cell, Decimal) and _text_is_number(old_value, cell):
+                    if mixed and isinstance(cell, MixedNumber) and _text_is_number(old_value, cell):
                         raise TransformationError(
                             f"Column {column!r} holds numbers and text. Replacing the number {old_value} in it is not "
                             "available yet; use Change Type to Text first."
@@ -3588,6 +3589,8 @@ def _add_custom_column(
                 ),
             )
             continue
+        if output_type == "any" and type(value) is Decimal:
+            value = MixedNumber(value)  # OI-009
         total_output_bytes += len(result_text.encode("utf-8"))
         if total_output_bytes > MAX_EXPRESSION_OUTPUT_BYTES:
             raise TransformationError(

@@ -354,3 +354,32 @@ def test_replace_of_the_number_is_refused_over_a_mixed_query(kind, tmp_path: Pat
     # a text cell is still replaced
     _edit(reopened, [{"op": "replace_value", "column": column, "value": "x", "replacement": "w"}])
     assert _columns(reopened, child)[column] == ["w" if v == "x" else v for v in held]
+
+
+def test_replace_over_an_unpivot_with_no_mixed_column_answers_as_before(tmp_path: Path, studio) -> None:
+    """UX22.B5: unpivot gives type any, but no mixed Custom Column: the text "2" becomes "z", the numbers stay."""
+    controller = studio()
+    path = tmp_path / "base.csv"
+    path.write_text("id,tx,n\n1,q,2\n2,2,3\n", encoding="utf-8")
+    source_id = _import(controller, path)
+    _edit(controller, [
+        {"op": "add_custom_column", "name": "w", "expression": "[n]", "output_type": "whole_number"},
+        {"op": "remove_column", "column": "n"},
+        {"op": "unpivot_columns", "columns": ["tx", "w"], "attribute_name": "f", "value_name": "c"},
+        {"op": "replace_value", "column": "c", "value": "2", "replacement": "z"},
+    ])
+    assert _columns(controller, source_id)["c"] == ["q", 2, "z", 3]  # as fix37: q, number 2, the text 2 as z, 3
+
+
+def test_replace_of_the_number_is_refused_when_unpivot_takes_a_mixed_column_in(tmp_path: Path, studio) -> None:
+    controller = studio()
+    source_id = _source(tmp_path, controller)
+    unpivot = {"op": "unpivot_columns", "columns": ["a", "c"], "attribute_name": "f", "value_name": "v"}
+
+    def refused(dialog):
+        assert not dialog._add_step({"op": "replace_value", "column": "v", "value": "2", "replacement": "z"})
+        assert "holds numbers and text" in dialog.error_label.text(), dialog.error_label.text()
+
+    _edit(controller, [MIXED, unpivot])
+    controller.selectTable(source_id)
+    _edit(controller, [], check=refused)
