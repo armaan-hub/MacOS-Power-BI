@@ -575,6 +575,9 @@ ITEMS: dict[str, dict] = {
                                 "New measure B = IF(TRUE(),1,2+IF(\"abc\",4,3)), show it in a card.",
                                 "New measure C = ISINTEGER(IF(TRUE(),1,IF(TRUE(),CONTAINSSTRING(\"a\",\"a\"),\"t\"))), show it in a card."],
                   "The value or the error message of each card.", "whether a part that is not taken can still fail the measure; OPEN_ITEMS OI-567."),
+    "OI-603": _ui("sales.csv", [_load("sales.csv"), "Clustered column chart with Region and Product on the axis, Amount on values, and a card of SUM(Amount). Expand all, click one bar, then Drill up.",
+                                "Page 2: put only Region in the Drill through well. Page 1, expanded chart: right-click one bar and open the menu."],
+                  "The card after Drill up and whether a bar is still highlighted; a screenshot of the right-click menu.", "whether a drill step clears the pick and whether a Region-only page is offered; OPEN_ITEMS OI-603."),
 }
 
 

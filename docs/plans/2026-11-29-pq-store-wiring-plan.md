@@ -1976,3 +1976,6 @@ OPEN 61 -> 61, rank 4 20 -> 12; target 'rank 1-3 with a fixable part = 0' missed
 ## 13.362b UX23.B6 one converter for auto-type (2026-12-27, track B)
 PARKED on branch ux23-b6-autotype (merge stop); OI-568 stays OPEN for the Power Query Close and Apply path.
 Task check: fast + sample.
+
+## 13.363b UX24.B1 picks and drill (2026-12-27, track B)
+OI-527, OI-529, OI-568 fixed; OI-528 only part (a). New OI-600 to OI-603. Task check: fast; store sweep 104 SAME; journeys 20/20.
