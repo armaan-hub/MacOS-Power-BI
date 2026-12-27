@@ -2005,3 +2005,7 @@ Opened OI-616 (rank 2), OI-617 to OI-619 (rank 5); no code or test changed. OPEN
 ## 13.365 UX24.A4 late serious rows, large groups cut in the store (2026-12-27, iteration 666)
 FIXED OI-587, 589, 591; OI-547 narrowed; OI-588 and 540 left (need functions outside the list). New OI-592 to 594 (rank 2), OI-595.
 Task check: fast + sample. OPEN 65 -> 65.
+
+## 13.366 UX24.A5 chapter close: open items after UX24 (2026-12-28, iteration 667)
+Full gate run 1 FAILED (fixture path, 132b0539), run 2 PASSED, 35 min. .dmg built; journeys on the frozen app all PASS; store sweep 104 SAME, cleaning 667/0/0, charts 2082 PASS, 1 GAP (test script, OI-596).
+OPEN 61 -> 66 (rank 2: 15, rank 3: 0, rank 4: 15, rank 5: 36). Parked: ux24-b6-cleandialogs. REPLAN.
