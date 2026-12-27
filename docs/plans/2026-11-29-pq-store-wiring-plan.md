@@ -1926,3 +1926,6 @@ OI-476 and OI-480 fixed: one function turns picked labels into per-field filters
 
 ## 13.351 UX22.A4 equal titles and the Trim sentence, merged (2026-12-27, iteration 654)
 OI-466 and OI-317 fixed (task check: fast). OI-138 not merged (branch ux22-a4-drill, one point left); OI-486 LATER, OI-487 opened.
+
+## 13.352 UX22.A5 chapter close (2026-12-27, iteration 655)
+Full gate PASSED run 1 (43 min), .dmg built, frozen journeys all pass. OPEN 53 -> 61, rank 1-2 fixable 5: both chapter targets missed; OI-520 fix parked on ux22-b7-cross.
