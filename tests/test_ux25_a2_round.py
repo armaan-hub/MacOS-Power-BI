@@ -63,3 +63,25 @@ def test_the_small_table_gives_the_same_cells() -> None:
         initial_types={"V": "decimal_number"})
     small = ["ERR" if is_cell_error(r["V"]) else None if r["V"] is None else str(r["V"]) for r in result.rows]
     assert small == [expected(c) for c in CELLS]
+
+
+CHANGED = "Changed the type of 'V' to Whole number"
+NOTE = (" values could not be converted and are now empty"
+        " (forms that depend on a regional setting, such as 1.000,50, are not converted yet)")
+
+
+@pytest.mark.parametrize("cells, said", [
+    (["2.5", "99999999999999999999.5", "-3.5"], f"{CHANGED}; 1 of 3{NOTE}; 3 rows left."),
+    (["99999999999999999999.5", "-99999999999999999999.5", ""], f"{CHANGED}; 2 of 2{NOTE}; 3 rows left."),
+    (["2.5", "-3.5", ""], f"{CHANGED}; 3 rows left."),
+])
+def test_the_status_counts_the_out_of_range_cells(tmp_path: Path, cells: list, said: str) -> None:
+    rows = [[str(i), cell] for i, cell in enumerate(cells)]
+    controller, sid = make_controller(tmp_path, ["Id", "V"], rows)
+    try:
+        assert controller.convertStoreColumnType(sid, "V", "whole_number"), controller.statusMessage
+        wait_for_job(controller)
+        assert controller.statusMessage == said
+        assert large_cells(controller, "V") == [expected(c) for c in cells]
+    finally:
+        controller._close_project_store()

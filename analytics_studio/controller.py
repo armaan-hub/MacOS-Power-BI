@@ -17229,6 +17229,16 @@ class StudioController(QObject):
 
                     kept = store.execute(f'SELECT COUNT({quote_identifier(step["column"])}) FROM {quote_identifier(new_table)}')
                     lost_cells = max(0, values_count - int(kept[0][0]))
+                if step["op"] == "convert_type" and previous_types.get(step["column"]) == "decimal_number":
+                    # OI-611: a number too large for a whole number is marked failed, not refused: say how many
+                    mark = store.failed_marks(new_table).get(step["column"])
+                    if mark and model_types[step["column"]] == "whole_number":
+                        from analytics_studio.store.pq_plan import quote_identifier
+
+                        marked = store.execute(
+                            f"SELECT count(*) FROM {quote_identifier(new_table)} WHERE {quote_identifier(mark)}"
+                        )
+                        lost_cells = int(marked[0][0])
                 stats = store_stats.compute_table_stats(
                     store,
                     new_table,
