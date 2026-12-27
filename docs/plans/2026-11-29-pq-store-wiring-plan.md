@@ -1997,3 +1997,7 @@ Fixed OI-581, 582, 580, 563, 508, 509; OI-540 and OI-562 narrowed; new OI-591. T
 
 ## 13.366b UX24.B4 imported typed cells, late rank 5 words and look (2026-12-27, track B)
 FIXED OI-564, 439, 467; OI-475 closed by re-check; OI-604/608/609 fixed on the editor path only, still open. OI-615 opened. Task check: fast.
+
+## 13.367b UX24.B5 audit of expectation changes (2026-12-27, track B)
+Read-only, 75 of 75 changes of UX21 to UX24: RIGHT 66, DOUBT 7, WRONG 2; report briefs/UX24_expectation_audit.md.
+Opened OI-616 (rank 2), OI-617 to OI-619 (rank 5); no code or test changed. OPEN 61 -> 65.
