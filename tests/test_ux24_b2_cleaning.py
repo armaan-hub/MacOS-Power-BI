@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication
 from analytics_studio import transformations
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import ImportCandidate
-from analytics_studio.local_table_dialogs import ReplaceValuesDialog
+from analytics_studio.local_table_dialogs import ReplaceValuesDialog, TransformDataDialog
 from analytics_studio.power_query_values import is_cell_error
 from analytics_studio.store import pq_plan
 from test_controller_store_remove_column import make_controller, record
@@ -278,8 +278,31 @@ def no_loss(kind, got):
     assert got == before, f"cells changed without a word: {got} from {before}"
 
 
+# UX25.B3: steps over the error column itself that Power BI cannot answer (tests/pq_error_cells_answers.json ep1_10,
+# ep1_11, ep1_13 are UNREPRESENTABLE, ep1_55 is an error): the editor refuses them in these words
+ERROR_COLUMN_REFUSALS = {
+    "remove_duplicates": "Removing duplicates is not available for 'V': it holds cells that could not be converted. "
+                         "Replace or remove the errors first.",
+    "filter": "Cannot evaluate row 2 of column 'V': Cannot convert value 'x' in row 2 of column 'V' to whole_number.",
+}
+
+
+def check_refused_in_editor(command, kind):
+    """The step is added the way the editor adds it: the exact sentence, and nothing changes."""
+    candidate, prefix, _initial = small_source(kind)
+    dialog = TransformDataDialog(candidate)
+    for step in prefix:
+        assert dialog._add_step(dict(step)), dialog.error_label.text()
+    before = (list(dialog._steps), [repr(dict(row)) for row in dialog._preview_candidate.rows])
+    assert not dialog._add_step(small_steps(command, kind)[0]), "the step was added"
+    assert dialog.error_label.text() == ERROR_COLUMN_REFUSALS[command]
+    assert (list(dialog._steps), [repr(dict(row)) for row in dialog._preview_candidate.rows]) == before
+
+
 def check_small(command, kind, repeat=1, retag=False):
     """Raises AssertionError (FAIL) or CannotAsk; returns None (PASS)."""
+    if kind == "errors" and command in ERROR_COLUMN_REFUSALS:
+        return check_refused_in_editor(command, kind)
     mt = MODEL[kind]
     blank = command == "remove_blank_rows"
     headers, rows, types = small_run(kind, small_steps(command, kind), repeat, blank, retag, command)
@@ -371,8 +394,6 @@ def check_small(command, kind, repeat=1, retag=False):
         keep = dedupe_plain(before)
         got = [(int(r["Id"]), canon(r["V"], mt)) for r in rows]
         assert got == [(i, before[i]) for i in keep], got
-        if kind == "errors":
-            raise CannotAsk("error cells kept one each")
     elif command == "remove_blank_rows":
         want = [(before[i], W[i % 10]) for i in range(n) if i % 10 not in BLANKED]
         assert [(canon(r["V"], mt), r["W"]) for r in rows] == want
@@ -380,8 +401,6 @@ def check_small(command, kind, repeat=1, retag=False):
         predicate = filter_of(kind)[2]
         want = [i for i, v in enumerate(VALUES[kind] * repeat) if v is not None and v != ERR and predicate(v)]
         assert [int(r["Id"]) for r in rows] == want, [int(r["Id"]) for r in rows]
-        if kind == "errors":
-            raise CannotAsk("filter over error cells answered")
     elif command == "case":
         if mt != "text":
             assert v_cells() == before and types["V"] == mt, f"cells or type changed without a word: {v_cells()[:4]} {types['V']}"
