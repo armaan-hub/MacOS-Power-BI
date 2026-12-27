@@ -9207,6 +9207,19 @@ class StudioController(QObject):
         if any(column not in available_columns for column in dimension_columns):
             return {}
 
+        kept: dict[str, set[Any]] = {}  # OI-592: the Top N dropped rows, so each measure sees the kept members only
+        all_rows = rows_by_table[bound_table_id]
+        top_rows = self._apply_visual_top_n_rows(visual_name, all_rows, bound_table_id)
+        if len(top_rows) < len(all_rows):
+            if not top_rows:
+                return {}
+            top_column = next(
+                str(item.get("column", "")) for item in page.get("visual_filters", [])
+                if item.get("visual_name") == visual_name
+                and any(clause.get("operator") == _REPORT_FILTER_TOP_N for clause in item.get("clauses", []))
+            )
+            kept[top_column] = {row.get(top_column) for row in top_rows}
+
         cells: list[str] = []
         for binding in bindings:
             measure_name = measure_names[binding]
@@ -9215,7 +9228,7 @@ class StudioController(QObject):
                 continue
             try:
                 value = self._measure_value_for_visual_group(
-                    measure_name, measure_context, filter_table_ids, {}, bound_table_id,
+                    measure_name, measure_context, filter_table_ids, dict(kept), bound_table_id,
                 )
             except LargeTableError:
                 return {}

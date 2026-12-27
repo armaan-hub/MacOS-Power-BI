@@ -282,3 +282,45 @@ def test_colour_by_rule(built, vtype, rule, size):
     else:
         assert sorted(city for city, cell in cells.items() if cell.get(rule) == "#ff0000") == ["C2", "C4"], cells
     assert points(app, c, vtype) == before
+
+
+# ---- G11 totals of a measure table with a visual Top N (OI-592) --------------------------------------------------
+N_ROWS = [(f"c{i % 5}", i % 7 + i % 5) for i in range(3000)]
+N_MEASURES = {"Total Amount": ("SUM(sales[Amount])", sum), "Mean Amount": ("AVERAGE(sales[Amount])", lambda v: sum(v) / len(v))}
+
+
+@pytest.fixture(scope="module")
+def measured(tmp_path_factory):
+    from PySide6.QtWidgets import QMessageBox
+
+    both = pair(tmp_path_factory, ["City", "Amount", "Qty"], [[c, str(a), "1"] for c, a in N_ROWS], convert=[("Amount", "whole_number")])
+    assert both[2]._store_tables_loaded()
+    with patch.object(QMessageBox, "warning"):
+        for controller in both[1:]:
+            for name, (formula, _) in N_MEASURES.items():
+                assert controller.create_measure(name, formula), controller.statusMessage
+    return both
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_the_total_of_a_measure_table_follows_the_top_n(measured, size):
+    from analytics_studio.controller import _visual_measure_binding
+
+    by_city: dict[str, int] = {}
+    for city, amount in N_ROWS:
+        by_city[city] = by_city.get(city, 0) + amount
+    top = sorted(by_city, key=lambda c: (-by_city[c], c))[:2]
+    kept = [amount for city, amount in N_ROWS if city in top]
+    assert sum(by_city.values()) == 14994 and sum(kept) == 7800
+    app, c = measured[0], measured[1 + SIZES.index(size)]
+    sweep.reset(c)
+    sweep.add(c, "table", [("Fields", "City")], title="v")
+    page = c._active_page()
+    fields = next(v for v in page["visuals"] if v["title"] == "v")["fields"]["Fields"]
+    fields.extend(_visual_measure_binding(name) for name in N_MEASURES)
+    c.selectVisual("v")
+    c.set_visual_property("table_totals", True)
+    assert c.addVisualTopNFilter("v", c._active_model_table_id(), "City", "top", 2, "Amount"), c.statusMessage
+    sweep.settle(app, c, lambda x: x.visualTableData("v"))
+    cells = sweep.settle(app, c, lambda x: x.visualTableTotals("v"))["cells"]
+    assert [_number(cell) for cell in cells[1:]] == [fold(kept) for _, fold in N_MEASURES.values()], cells
