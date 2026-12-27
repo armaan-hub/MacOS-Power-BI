@@ -297,3 +297,43 @@ def test_a_drill_on_a_very_wide_hierarchy(tmp_path_factory):
     assert c.drillThrough("s", "North C5", detail), c.statusMessage
     want = sum(1 for r in rows if r[:2] == ["North", "C5"])
     assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == want
+
+
+# OI-476 M1: a day beside a text field is named by its own value, not by the joined label
+@pytest.mark.parametrize("size", SIZES)
+def test_a_drill_from_a_text_and_date_bar_names_the_day(tmp_path_factory, size):
+    rows = [[("North", "South")[i % 2], DAYS[(i // 2) % 4], "1", "1"] for i in range(400)]
+    both = pair(tmp_path_factory, ["Region", "K", "Amount", "Qty"], rows, [("K", "date")])
+    app, c = both[0], both[1 + SIZES.index(size)]
+    sweep.reset(c)
+    sweep.add(c, "column", [("X-axis", "Region"), ("X-axis", "K"), ("Y-axis", "Amount")], title="s")
+    detail = _detail_page(c, "K", True)
+    c.selectVisual("s")
+    c.drillExpandAll()
+    c.selectVisual("")
+    labels = [p["label"] for p in sweep.settle(app, c, lambda x: x.visualSeries("s"))]
+    label = next((x for x in labels if x.startswith("North ")), None)
+    assert label, labels
+    assert c.drillThrough("s", label, detail), c.statusMessage
+    day = label.removeprefix("North ")
+    sweep.settle(app, c, lambda x: x.visualCardData("total"))
+    assert c.statusMessage.endswith(f"K is {day}"), c.statusMessage
+    assert [f["displayValue"] for f in c.activeDrillThroughFilters] == [f"is {day}"]
+
+
+# OI-476 M2: a blank level reads (Blank), never an empty list or an internal null token
+@pytest.mark.parametrize("size", SIZES)
+def test_a_drill_from_a_blank_level_reads_blank(axis_built, size):
+    app, c = axis_built[0], axis_built[1 + SIZES.index(size)]
+    sweep.reset(c)
+    sweep.add(c, "column", [("X-axis", "Region"), ("X-axis", "City"), ("Y-axis", "Amount")], title="s")
+    detail = _detail_page(c, "City", False)
+    c.selectVisual("s")
+    c.drillExpandAll()
+    c.selectVisual("")
+    sweep.settle(app, c, lambda x: x.visualSeries("s"))
+    assert c.drillThrough("s", "North ", detail), c.statusMessage
+    assert c.statusMessage.endswith(f"City is {BLANK}"), c.statusMessage
+    assert [f["displayValue"] for f in c.activeDrillThroughFilters] == [f"is {BLANK}"]
+    assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == sum(
+        1 for r in _axis_rows() if r[:2] == ["North", ""])

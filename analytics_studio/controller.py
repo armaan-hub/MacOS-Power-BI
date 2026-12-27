@@ -12308,8 +12308,11 @@ class StudioController(QObject):
             "column": column,
             "values": values,
             # a blank, a year, quarter, month or day is named by the word clicked; else by the cells the filter holds
+            # (with other axis fields the label is all of them joined, so only the cells name this one)
             "shown": [label or BLANK_MEMBER_LABEL] if label in ("", BLANK_MEMBER_LABEL, "(null)")
-            or self._model_column_type(table_id, column) in {"date", "datetime"} else values,
+            or (not others and self._model_column_type(table_id, column) in {"date", "datetime"})
+            else list(dict.fromkeys(
+                BLANK_MEMBER_LABEL if value in ("", _encode_report_filter_value(None)) else value for value in values)),
             "carried": [*others, *(self._drill_carry(source) if keep_all else [])],  # OI-480: the point's own always
             "saved_cross_filters": deepcopy(self._cross_filters),
             "saved_cross_filter_sources": deepcopy(self._cross_filter_sources),
