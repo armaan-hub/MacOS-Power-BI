@@ -2209,8 +2209,9 @@ def _apply_transformations(
             continue
         if op == "filter_rows_advanced":
             result.rows = _filter_rows_advanced(
-                result.rows, result.headers, step["clauses"], power_bi=mode == "power_bi"
-            )
+                result.rows, result.headers, step["clauses"], power_bi=mode == "power_bi",
+                column_types=column_types_before(step_index) if mode == "power_bi" and any(
+                    clause["operator"] in _NUMERIC_FILTER_OPERATORS for clause in step["clauses"]) else None)
             result.rows = [loaded_of.get(id(row), row) for row in result.rows]
             _check_candidate_limits(result.headers, result.rows)
             continue
@@ -2260,7 +2261,9 @@ def _apply_transformations(
                 del row[column]
         elif op == "filter_rows":
             result.rows = _filter_rows(
-                result.rows, column, step["operator"], step["value"], power_bi=mode == "power_bi")
+                result.rows, column, step["operator"], step["value"], power_bi=mode == "power_bi",
+                column_type=column_types_before(step_index).get(column)
+                if mode == "power_bi" and step["operator"] in _NUMERIC_FILTER_OPERATORS else None)
             result.rows = [loaded_of.get(id(row), row) for row in result.rows]
         elif op == "sort_rows":
             result.rows = _sort_rows(
@@ -4820,8 +4823,33 @@ def _to_comparable_datetime(val: date | datetime) -> datetime:
     return datetime.combine(val, datetime.min.time())
 
 
+_TEMPORAL_TYPES = frozenset({"date", "datetime", "time"})
+
+
+def _temporal_key(value: Any, column_type: str) -> datetime | time | None:
+    """What an ordered filter compares on a date, date/time or time column; None for a cell that is no such value."""
+    if isinstance(value, str):
+        value = _read_cell(value, column_type, 1, "")
+    if column_type == "time":
+        return value if isinstance(value, time) else None
+    if isinstance(value, date):
+        value = value if isinstance(value, datetime) else datetime.combine(value, time.min)
+        return _to_comparable_datetime(value)
+    return None
+
+
+def _ordered_expected(value: Any, column_type: str | None) -> Any:
+    """The bound of Greater than / Less than: a date or time on such a ``power_bi`` column (OI-641), else a number."""
+    if column_type in _TEMPORAL_TYPES:
+        key = _temporal_key(value, column_type)
+        if key is not None:
+            return key
+    return _parse_number(value)
+
+
 def _filter_rows(
-    rows: list[dict[str, str]], column: str, operator: str, expected: str, *, power_bi: bool = False
+    rows: list[dict[str, str]], column: str, operator: str, expected: str, *, power_bi: bool = False,
+    column_type: str | None = None,
 ) -> list[dict[str, str]]:
     if operator in {"is_earliest", "is_latest"}:
         parsed_items: list[tuple[datetime, dict[str, str]]] = []
@@ -4844,7 +4872,7 @@ def _filter_rows(
         parsed_expected = _parse_row_date_or_datetime(expected)
         prepared_expected = _to_comparable_datetime(parsed_expected) if parsed_expected is not None else None
     elif operator in _NUMERIC_FILTER_OPERATORS:
-        prepared_expected = _parse_number(expected)
+        prepared_expected = _ordered_expected(expected, column_type)
     else:
         prepared_expected = expected
 
@@ -4863,6 +4891,7 @@ def _filter_rows_advanced(
     clauses: list[dict[str, str]],
     *,
     power_bi: bool = False,
+    column_types: dict[str, str] | None = None,
 ) -> list[dict[str, str]]:
     prepared_clauses: list[tuple[str, str, Any, str]] = []
     for clause in clauses:
@@ -4874,7 +4903,7 @@ def _filter_rows_advanced(
             parsed_dt = _parse_row_date_or_datetime(value)
             expected: Any = _to_comparable_datetime(parsed_dt) if parsed_dt is not None else None
         elif operator in _NUMERIC_FILTER_OPERATORS:
-            expected = _parse_number(value)
+            expected = _ordered_expected(value, (column_types or {}).get(column))
         else:
             expected = value
         prepared_clauses.append((column, operator, expected, clause["join"]))
@@ -4930,8 +4959,15 @@ def _filter_value_matches(
     if operator in _NUMERIC_FILTER_OPERATORS:
         if value is None or value == "":
             return False
-        number = _parse_row_number(value, row_index, column)
-        if not isinstance(expected, Decimal):
+        if isinstance(expected, (datetime, time)):
+            number = _temporal_key(value, "time" if isinstance(expected, time) else "datetime")
+            if number is None:
+                raise TransformationError(
+                    f"Value {value_in_words(value)} in row {row_index} of column {column!r} is not a valid date or time."
+                )
+        else:
+            number = _parse_row_number(value, row_index, column)
+        if not isinstance(expected, (Decimal, datetime, time)):
             raise TransformationError(f"Unsupported filter operator {operator!r}.")
         if operator == "greater_than":
             return number > expected
