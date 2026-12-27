@@ -166,8 +166,8 @@ def test_a_large_range_is_carried_by_drill_through(big, size):
 
 @pytest.mark.parametrize("size", SIZES, ids=IDS)
 @pytest.mark.parametrize("after", ["filter_removed", "reopened", "bookmark"])
-def test_a_range_keeps_the_own_filter_it_was_set_under(big, tmp_path, after, size):
-    """OI-540: the copy stored with the range does not follow a later change of the slicer's own filter."""
+def test_a_range_follows_the_own_filter_of_the_moment(big, tmp_path, after, size):
+    """OI-553: the range is its two bounds; the slicer's own filter is read when the range is applied, never a stored copy."""
     app, c = big[0], big[size]
     _reset(c)
     sweep.add(c, "card", [("Fields", "Amount")], title="k")
@@ -179,8 +179,11 @@ def test_a_range_keeps_the_own_filter_it_was_set_under(big, tmp_path, after, siz
     sweep.settle(app, c, lambda x: x.visualSeries("b"))
     assert c.set_slicer_range("b", "0", "2999"), c.statusMessage
     assert _card(app, c, "k") == _big(0, 1999, "R0")  # 334
-    if after == "bookmark":
+    kept = after == "bookmark"  # the bookmark brings its own filter back
+    if kept:
         made = c.addBookmark()
+        c.selectVisual("b")
+        assert c.removeVisualFilter(0), c.statusMessage
         assert c.applyBookmark(made), c.statusMessage
     else:
         c.selectVisual("b")
@@ -190,7 +193,7 @@ def test_a_range_keeps_the_own_filter_it_was_set_under(big, tmp_path, after, siz
         assert c._save_to(out), c.statusMessage
         assert c.open_project_path(out), c.statusMessage
     assert c.removePageFilter(0), c.statusMessage
-    assert _card(app, c, "k") == _big(0, 1999), c.statusMessage  # 2,000
+    assert _card(app, c, "k") == _big(0, 1999 if kept else 2999), c.statusMessage  # 2,000 / 3,000
 
 
 # N repeats: the rows 2n and 2n+1 share N = n and sit in two regions.
@@ -239,3 +242,38 @@ def test_a_range_on_date_time_keeps_the_whole_last_day(stamps, size):
     sweep.settle(app, c, lambda x: x.visualSeries("b"))
     assert c.set_slicer_range("b", "2026-01-02", "2026-01-03"), c.statusMessage
     assert _card(app, c, "k") == sum(1 for r in STAMPS if "2026-01-02" <= r[1][:10] <= "2026-01-03"), c.statusMessage  # 200
+
+
+# OI-553 / OI-540 (a): 6,000 rows N = i, Region = i % 3; the slicer's own filter N < 1000.
+THIRDS = [[f"R{i % 3}", str(i), "1", "1"] for i in range(6000)]
+
+
+@pytest.fixture(scope="module")
+def thirds(tmp_path_factory):
+    return pair(tmp_path_factory, ["Region", "N", "Amount", "Qty"], THIRDS, convert=[("N", "whole_number")])
+
+
+@pytest.mark.parametrize("size", SIZES, ids=IDS)
+@pytest.mark.parametrize("reopened", [False, True], ids=["live", "reopened"])
+def test_a_removed_own_filter_stops_limiting_the_range(thirds, tmp_path, reopened, size):
+    app, c = thirds[0], thirds[size]
+    _reset(c)
+    sweep.add(c, "card", [("Fields", "Amount")], title="k")
+    sweep.add(c, "slicer", [("Fields", "N")], title="b")
+    _style(c, "b", "Between")
+    table = c._active_model_table_id()
+    assert c.addVisualFilterRule("b", table, "N", "less_than", "1000", "", "", "and"), c.statusMessage
+    sweep.settle(app, c, lambda x: x.visualSeries("b"))
+    assert c.set_slicer_range("b", "0", "2999"), c.statusMessage
+    assert _card(app, c, "k") == 1000
+    assert c.addPageFilter(table, "Region", "R0"), c.statusMessage
+    assert c.removePageFilter(0), c.statusMessage
+    assert _card(app, c, "k") == 1000, c.statusMessage
+    c.selectVisual("b")
+    assert c.removeVisualFilter(0), c.statusMessage
+    assert _card(app, c, "k") == 3000, c.statusMessage
+    if reopened:
+        out = tmp_path / "r.npa"
+        assert c._save_to(out), c.statusMessage
+        assert c.open_project_path(out), c.statusMessage
+        assert _card(app, c, "k") == 3000, c.statusMessage
