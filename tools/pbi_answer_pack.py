@@ -104,7 +104,22 @@ def _scales() -> bytes:
     return _csv(*lines)
 
 
+def _decimal_ties() -> bytes:
+    """Four columns of 12,000 two-decimal values whose exact average ends in a tie at the seventh decimal."""
+    columns = []
+    for step, total in ((37, 180723), (41, 108003), (43, 264009), (47, 144603)):  # totals in cents: 12,000 * average * 100
+        cents = [(i * step) % 31 for i in range(12000)]
+        gap, i = total - sum(cents), 0
+        while gap:  # move one cent at a time, row by row, to the wanted total
+            move = 1 if gap > 0 else (-1 if cents[i % 12000] else 0)
+            cents[i % 12000] += move
+            gap, i = gap - move, i + 1
+        columns.append(cents)
+    return _csv("A,B,C,D", *(",".join(f"{v / 100:.2f}" for v in row) for row in zip(*columns)))
+
+
 DATA = {
+    "decimal_ties.csv": _decimal_ties,
     "scales.csv": _scales,
     "places.csv": lambda: _csv("State,Amount", "California,300", "Florida,500", "New York,100", "Ohio,400", "Texas,200"),
     "sales.csv": _sales,
@@ -155,6 +170,10 @@ CLEAN = "tools/clean_sweep.py"
 CHART = "tools/chart_sweep.py"
 
 ITEMS: dict[str, dict] = {
+    "OI-031": _ui("decimal_ties.csv", [_load("decimal_ties.csv") + " Columns A to D are Decimal Number, 12,000 rows.",
+                                       "For each column X add the measures SUM(decimal_ties[X]) and FORMAT(AVERAGE(decimal_ties[X]), \"0.000000\"), and show all eight on cards.",
+                                       "Also show SUM of each column with 17 significant digits: FORMAT(SUM(decimal_ties[X]), \"0.0000000000000000E+0\")."],
+                  "The text of every card.", "the order Power BI adds decimals in; OPEN_ITEMS OI-031."),
     "CG-015": _ui("ranks.csv", [_load("ranks.csv"), "Add a pie chart: Legend Series, Values Value. Turn Detail labels on, leave all label options at default.",
                                 "Repeat with the pie resized small and large."],
                   "Screenshot; which slices carry a label (value, percent of each) at each size.", f"{CHART} data_labels row of pie_S01 (now UNCHECKED, OI-104)."),

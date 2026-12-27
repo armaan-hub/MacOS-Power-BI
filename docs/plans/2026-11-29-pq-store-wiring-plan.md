@@ -1936,3 +1936,7 @@ Task check: fast + sample passed. Not merged or pushed (track A chapter close-ou
 
 ## 13.356b UX23.B1 part 1: OI-520 merged (2026-12-27, track B)
 Parked branch ux22-b7-cross rebased on b02da743, task check: fast, store sweep 104 SAME. OI-518 follows on ux23-b1-preview.
+
+## 13.354 UX23.A1 synced slicers in drill through and Back, merged (2026-12-27, iteration 656)
+OI-138 and OI-487 fixed (helper _can_sync; _slicer_labels reads the series, else the store list under the slicer's filter context); OI-031 moved to NEEDS-PBI-CHECK with a pack entry.
+Task check: fast. New rows OI-540 (rank 2) to OI-545.
