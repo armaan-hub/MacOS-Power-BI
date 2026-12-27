@@ -3803,13 +3803,15 @@ class StudioController(QObject):
     def _store_category_binding(self, visual: dict[str, Any]) -> tuple[str, str] | None:
         """(table id, column) a visual groups by (its first category field), or None when it has none we can read."""
         vtype = visual.get("type")
-        if vtype not in self._STORE_VISUAL_TYPES | {"matrix", "map", "filledMap", "shapeMap"}:  # UX12.4 (OI-181): a row, bubble, region
+        if vtype not in self._STORE_VISUAL_TYPES | {"matrix", "scatter", "map", "filledMap", "shapeMap"}:  # UX12.4 (OI-181): a row, bubble, region
             return None
         fields = visual.get("fields", {})
         default_table_id = str(visual.get("table_id") or self._active_model_table_id())
         well_order = (
             ("Legend", "X-axis") if vtype in {"pie", "donut"} else ("Rows",) if vtype == "matrix"
-            else ("Location",) if vtype in {"map", "filledMap", "shapeMap"} else ("Fields", "X-axis"))
+            else ("Location",) if vtype in {"map", "filledMap", "shapeMap"}
+            else ("Details", "Legend") if vtype == "scatter"  # OI-523: as in memory; its X-axis is a number, not a category
+            else ("Fields", "X-axis"))
         for well in well_order:
             wells = fields.get(well, [])
             if well == "X-axis" and isinstance(wells, list) and len(wells) > 1 and vtype in _DRILL_TYPES:
@@ -12178,7 +12180,7 @@ class StudioController(QObject):
             binding = (self._active_model_table_id(), self._region_column)  # the default region chart has no saved fields
         if binding is None or visual is None:
             return None
-        if not label and not any(point.get("label") == "" for point in self.visualSeries(visual_title)):
+        if not label and not any(value == "" for value in self._drawn_point_labels(visual)):
             return None  # "" is a data point only where the visual draws it (the bar of empty text)
         table_id, column = binding
         if not self._store_tables_loaded():
@@ -12201,6 +12203,15 @@ class StudioController(QObject):
             table_id, column = next((key for key, name in wide.columns.items() if name == column), (table_id, column))
         return table_id, column
 
+    def _drawn_point_labels(self, visual: dict[str, Any]) -> list[Any]:
+        """OI-523: the labels of the points a visual draws: a scatter and a matrix do not list them in visualSeries."""
+        title = str(visual.get("title"))
+        if visual.get("type") == "scatter":
+            return [point.get("label") for point in self.visualScatterData(title)]
+        if visual.get("type") == "matrix":
+            return [row.get("category") for row in self.visualMatrixData(title).get("rows", [])]
+        return [point.get("label") for point in self.visualSeries(title)]
+
     def _drill_point_filters(self, visual_title: str, label: str) -> list[dict[str, Any]]:
         """The filters behind the data point `label`, its own field last (call only after _drill_point found it)."""
         found = self._cross_filter_source_of(visual_title)
@@ -12215,7 +12226,11 @@ class StudioController(QObject):
         point = self._drill_point(visual_title, label)
         if point is None:
             return []
-        return drill_through.target_pages(self._project["report"]["pages"], self._active_page_id, point[0], point[1])
+        pages = self._project["report"]["pages"]
+        targets = drill_through.target_pages(pages, self._active_page_id, point[0], point[1])
+        if not targets and any(drill_through.fields_of(page) for page in pages):
+            self._set_status(f"No drill-through page takes {point[1]}.")  # OI-523: the menu stays shut, so say why
+        return targets
 
     def _pick_filter(self, visual: dict[str, Any], binding: tuple[str, str], selected: list[str]) -> dict[str, Any]:
         """UX22.A1 (OI-138, OI-476): the filter behind picked labels of `visual` (any page), in memory and on a large table:
