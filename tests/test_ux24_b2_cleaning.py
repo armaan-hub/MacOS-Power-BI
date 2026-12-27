@@ -209,12 +209,15 @@ def small_source(kind, repeat=1, blank=False, retag=False):
     return ImportCandidate(kind="csv", headers=headers, rows=rows, options=options, notices=[]), prefix, initial
 
 
-def small_run(kind, steps, repeat=1, blank=False, retag=False):
+def small_run(kind, steps, repeat=1, blank=False, retag=False, command=""):
     """(headers, rows, types) after ``steps``, or (None, the refusal sentence, None)."""
     candidate, prefix, initial = small_source(kind, repeat, blank, retag)
     if retag:  # the mark the editor puts on a step it adds to an imported table (UX24.B4)
         steps = [{**s, "cells": "typed"} if s["op"] in transformations.TYPED_CELL_OPS else s for s in steps]
     try:
+        if command == "replace":
+            before = transformations.apply_transformations(candidate, prefix, initial_types=initial)
+            steps = [ribbon_replace(kind, [row["V"] for row in before.rows])]
         result = transformations.apply_transformations(candidate, prefix + steps, initial_types=initial)
         types = transformations.column_types_after_steps(
             candidate.headers, transformations.validate_steps(prefix + steps), output_headers=result.headers,
@@ -224,22 +227,23 @@ def small_run(kind, steps, repeat=1, blank=False, retag=False):
     return result.headers, result.rows, types
 
 
-def ribbon_replace(kind):
-    """The step the Replace Values dialog writes."""
-    dialog = ReplaceValuesDialog("V", MODEL[kind])
+def ribbon_replace(kind, cells):
+    """The step the Replace Values dialog writes on a column that holds ``cells``."""
+    dialog = ReplaceValuesDialog("V", MODEL[kind], cells=cells)
     search, new = search_of(kind), replacement_of(kind)[1]
     dialog.find_edit.setText(text_of(search))
     dialog.replace_edit.setText(text_of(new))
     if MODEL[kind] == "text":
         dialog.match_entire_box.setChecked(True)
-    step = dialog.step()
-    dialog.deleteLater()
-    return step
+    try:
+        return dialog.step()
+    finally:
+        dialog.deleteLater()
 
 
 def small_steps(command, kind):
     if command == "replace":
-        return [ribbon_replace(kind)]
+        return []  # written by the dialog from the column's cells, in small_run
     if command == "fill":
         return [{"op": "fill_down", "columns": ["V"]}, {"op": "fill_up", "columns": ["V"]}]
     if command in ("trim", "clean"):
@@ -278,7 +282,7 @@ def check_small(command, kind, repeat=1, retag=False):
     """Raises AssertionError (FAIL) or CannotAsk; returns None (PASS)."""
     mt = MODEL[kind]
     blank = command == "remove_blank_rows"
-    headers, rows, types = small_run(kind, small_steps(command, kind), repeat, blank, retag)
+    headers, rows, types = small_run(kind, small_steps(command, kind), repeat, blank, retag, command)
     n = 10 * repeat
     before = column(VALUES[kind], mt) * repeat
     if headers is None:  # refused in words; a refusal changes nothing
@@ -292,7 +296,9 @@ def check_small(command, kind, repeat=1, retag=False):
         raise AssertionError(f"refused: {rows}")
 
     def v_cells(name="V"):
-        return [canon(r[name], types.get(name, "text")) for r in rows]
+        type_name = types.get(name, "text")
+        # an imported typed column keeps "" for a blank until a marked step reads it (UX24.B4)
+        return [None if retag and r[name] == "" and type_name != "text" else canon(r[name], type_name) for r in rows]
 
     if command == "replace":
         assert kind != "any", "typed text 5 against the number 5 changed nothing and said nothing"
@@ -539,9 +545,7 @@ def run_case(size, command, kind, tmp_path=None):
             assert seconds < 15, f"{command} {kind} took {seconds:.1f} s"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "OI-605: a refusal here also stops a saved step that changed nothing on fix37, and the table is then not loaded on "
-    "reopen; it needs a mark on new Replace steps (local_table_dialogs.py)"))
+@pytest.mark.xfail(strict=True, reason="OI-605: nothing changes and nothing is said")
 def test_replace_after_unpivot_is_refused_not_silent():
     """OI-605: Unpivot of a number and a text column gives an Any column that holds plain numbers."""
     candidate = ImportCandidate(kind="csv", headers=["Id", "V", "W"], rows=[{"Id": "0", "V": "5", "W": "w0"}],
@@ -568,12 +572,7 @@ OPEN: dict[tuple[str, str, str], str] = {
         "OI-606: a true/false cell changed to Text is written TRUE, Power BI writes true (c0561); the large path keeps "
         "the source text, so the fix needs the store plan too",
     ("small", "replace", "any"):
-        "OI-605: typed text against a number cell of an Any column changes nothing and says nothing; refusing it here "
-        "also stops a saved step on reopen, so it needs a mark on new Replace steps (local_table_dialogs.py)",
-    **{("retag", "replace", kind):
-       "OI-607: Replace of a number or true/false value does not match the text cells of an imported column; matching "
-       "them changes what a saved step gives, so it needs a mark on new Replace steps (local_table_dialogs.py)"
-       for kind in ("whole_number", "decimal_number", "boolean", "nulls")},
+        "OI-605: typed text against a number cell of an Any column changes nothing and says nothing",
     **{case: 'OI-608: a large table keeps "" for a blank of a typed column (Change Type to Text, Remove Duplicates, '
              'Remove Blank Rows); a marked store step needs store/derived_state.py'
        for case in (("large", "change_type", "nulls"), ("large", "remove_duplicates", "nulls"),

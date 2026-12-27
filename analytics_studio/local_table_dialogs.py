@@ -178,6 +178,8 @@ from analytics_studio.transformations import (
     column_types_after_steps,
     count_conversion_errors,
     TYPED_CELL_OPS,
+    _convert_null_cell,
+    _convert_value,
     source_column_types as source_types_of_candidate,
     CalculatedInputTypeNotice,
     validate_applied_step_metadata,
@@ -2134,6 +2136,8 @@ class ReplaceValuesDialog(QDialog):
         column_type: str = "text",
         initial_step: dict[str, Any] | None = None,
         parent: QWidget | None = None,
+        *,
+        cells: Sequence[Any] = (),
     ) -> None:
         super().__init__(parent)
         self.setObjectName("powerQueryReplaceValuesDialog")
@@ -2143,6 +2147,7 @@ class ReplaceValuesDialog(QDialog):
 
         self._column = column
         self._column_type = canonical_column_type(column_type)
+        self._cells = cells  # the column's cells before this step (OI-607)
         self._last_focused_edit: QLineEdit | None = None
 
         layout = QVBoxLayout(self)
@@ -2283,6 +2288,9 @@ class ReplaceValuesDialog(QDialog):
     def _load_initial_step(self, step: dict[str, Any]) -> None:
         v = step.get("value")
         r = step.get("replacement")
+        if self._column_type in {"whole_number", "decimal_number", "boolean"}:
+            # "" is the blank of an imported typed column, as _on_the_columns_cells wrote it
+            v, r = (None if part == "" else part for part in (v, r))
         self.find_edit.setText("null" if v is None else str(v))
         self.replace_edit.setText("null" if r is None else str(r))
         replacer = step.get("replacer", "value")
@@ -2364,6 +2372,8 @@ class ReplaceValuesDialog(QDialog):
         else:
             find_val = self._parse_field_value(find_raw, "Value To Find")
             replace_val = self._parse_field_value(replace_raw, "Replace With")
+            if self._column_type in {"whole_number", "decimal_number", "boolean"}:
+                find_val, replace_val = self._on_the_columns_cells(find_val, replace_val)
             return {
                 "op": "replace_value",
                 "column": self._column,
@@ -2371,6 +2381,41 @@ class ReplaceValuesDialog(QDialog):
                 "replacement": replace_val,
                 "replacer": "value",
             }
+
+    def _on_the_columns_cells(self, find_val: Any, replace_val: Any) -> tuple[Any, Any]:
+        """OI-607: a typed column of an imported file holds the file's text, which a number or true/false never
+        matches. The step is then written with that text. Cells that already are values keep the typed step."""
+        texts = {cell for cell in self._cells if isinstance(cell, str)}
+        if not texts:
+            return find_val, replace_val
+
+        def read(text: str) -> Any:
+            if _convert_null_cell(text, self._column_type):
+                return None
+            try:
+                return _convert_value(text, self._column_type, 1, self._column)
+            except TransformationError:
+                return text
+
+        values = {text: read(text) for text in texts}
+        found = sorted(text for text, value in values.items() if value == find_val)
+        typed = any(
+            not isinstance(cell, str) and not is_cell_error(cell) and cell == find_val for cell in self._cells
+        )
+        if typed and not found:
+            return find_val, replace_val
+        shown = "null" if find_val is None else self.find_edit.text()
+        if len(found) > 1 or typed:
+            written = ", ".join(text or "blank" for text in found)
+            raise TransformationError(
+                f"Column {self._column!r} holds {shown} written in more than one way ({written}). Replacing it is not "
+                "available yet; use Change Type on the column first, then replace."
+            )
+        old = found[0] if found else None if find_val is None else self.find_edit.text().strip()
+        same = sorted(text for text, value in values.items() if value == replace_val)  # the column's own spelling
+        if same:
+            return old, same[0]
+        return old, None if replace_val is None else self.replace_edit.text().strip()
 
 
 class ReplaceErrorsDialog(QDialog):
@@ -9485,6 +9530,7 @@ class TransformDataDialog(QDialog):
             column_type=col_type,
             initial_step=existing,
             parent=self,
+            cells=[row.get(target_column) for row in base.rows],
         )
         sub.setWindowModality(Qt.WindowModality.ApplicationModal)
 
