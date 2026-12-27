@@ -12331,7 +12331,7 @@ class StudioController(QObject):
                 out.append((column, values))
             return out
 
-    def _drill_carry(self, source_page: dict[str, Any]) -> list[dict[str, Any]]:
+    def _drill_carry(self, source_page: dict[str, Any], target: dict[str, Any]) -> list[dict[str, Any]]:
         """Keep all filters: the source page's own filters and the selections of its slicers and clicked bars, as filter dicts."""
         carried = [deepcopy(item) for item in source_page.get("filters", []) if isinstance(item, dict)]
         for title, selected in self._cross_filters.items():
@@ -12342,8 +12342,10 @@ class StudioController(QObject):
             if binding is None:
                 continue
             visual = next(v for v in source_page.get("visuals", []) if isinstance(v, dict) and v.get("title") == title)
+            if visual.get("type") == "slicer" and self._sync_copy_on(source_page, visual, target):
+                continue  # OI-138: the copy on the target holds the pick; a carried one would fight a new pick there
             carried.extend(self._pick_filters(visual, binding, [str(value) for value in selected]))
-        return [*carried, *self._synced_slicer_filters()]  # OI-138: and the picks of synced slicers hidden on that page
+        return [*carried, *self._synced_slicer_filters(target)]  # OI-138: and the picks of synced slicers hidden on that page
 
     @Slot(str, str, str, result=bool)
     def drillThrough(self, visual_title: str, label: str, page_id: str) -> bool:  # noqa: N802
@@ -12357,9 +12359,10 @@ class StudioController(QObject):
             return False
         table_id, column = point
         keep_all = drill_through.keep_all_filters(target)
+        self._sync_push_all()  # OI-138: as a page change does (setActivePage), before the picks are read
         try:
             *others, own = self._drill_point_filters(visual_title, label)  # OI-480: the point's other axis fields
-            kept = self._drill_carry(source) if keep_all else []
+            kept = self._drill_carry(source, target) if keep_all else []
         except _UnreadPick as unread:
             self._set_status(str(unread))
             return False
@@ -12411,6 +12414,7 @@ class StudioController(QObject):
         self._selected_visual_ids.clear()
         self._creating_visual = False
         self._restore_slicer_ranges()
+        self._restore_synced_picks()
         self._report_view_refusal_for_user_action()
         self._refresh_report()
         self._set_status(f"Drill through to {target.get('name', '')}: {column} is {', '.join(self._drill_through['shown'])}")
@@ -12429,6 +12433,7 @@ class StudioController(QObject):
             self._drill_through = None
             self.stateChanged.emit()
             return False
+        self._sync_push_all()  # OI-138: a pick changed on the target goes to its group
         self._drill_through = None
         self._active_page_id = state["source_page_id"]
         self._project["report"]["active_page_id"] = state["source_page_id"]
@@ -12439,6 +12444,11 @@ class StudioController(QObject):
         self._selected_visual_ids.clear()
         self._creating_visual = False
         self._restore_slicer_ranges()
+        for visual in (self._active_page() or {}).get("visuals", []):  # OI-138: the group's pick wins over the saved one
+            if visual.get("type") == "slicer" and self._sync_list(visual):
+                self._cross_filters.pop(str(visual.get("title", "")), None)
+                self._cross_filter_sources.pop(str(visual.get("title", "")), None)
+        self._restore_synced_picks()
         self._report_view_refusal_for_user_action()
         self._refresh_report()
         saved = str(state["saved_selected_visual"])
@@ -31188,6 +31198,10 @@ class StudioController(QObject):
                     members.append((other, item))
         return members
 
+    def _sync_copy_on(self, page: dict[str, Any], visual: dict[str, Any], target: dict[str, Any]) -> bool:
+        """True when the group of `visual` (on `page`) has a slicer on `target`."""
+        return any(other is target for other, _ in self._sync_members(page, visual))
+
     def _sync_push(self, title: str) -> None:
         """A pick of the synced slicer `title` on the active page (its live selection) goes to every member of its group."""
         page = self._active_page()
@@ -31256,7 +31270,7 @@ class StudioController(QObject):
                 self._cross_filter_sources[title] = self._cross_filter_source_of(title)
         self._report_filter_context_cache.clear()
 
-    def _synced_slicer_filters(self) -> list[dict[str, Any]]:
+    def _synced_slicer_filters(self, leaving_for: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         """The filters the active page takes from synced slicers that have no copy on it: one "is any of the picked values" per field."""
         pages = self._project["report"]["pages"]
         page = self._active_page()
@@ -31277,6 +31291,8 @@ class StudioController(QObject):
                 picked = visual.get("slicerPicked")
                 key = self._slicer_field_key(visual)
                 if key in shown or key in wanted or not isinstance(picked, list) or not picked or self._slicer_style(visual) == "between":
+                    continue
+                if leaving_for is not None and self._sync_copy_on(other, visual, leaving_for):
                     continue
                 wanted[key] = visual
         filters: list[dict[str, Any]] = []
