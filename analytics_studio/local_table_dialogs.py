@@ -8764,6 +8764,7 @@ class TransformDataDialog(QDialog):
                 types = column_types_after_steps(
                     self._source_candidate.headers, self._steps[: row + 1], output_headers=shown.headers,
                     initial_types=self._active_source_types(), source_candidate=self._source_candidate,
+                    unpivot_sources=getattr(shown, "unpivot_sources", None),
                 )
                 if column in types:
                     return types[column]
@@ -9456,6 +9457,7 @@ class TransformDataDialog(QDialog):
                 output_headers=base.headers,
                 initial_types=self._active_source_types(),
                 source_candidate=self._source_candidate,
+                unpivot_sources=getattr(base, "unpivot_sources", None),
             )
             col_type = type_map.get(target_column, "text")
         except Exception:
@@ -9614,6 +9616,7 @@ class TransformDataDialog(QDialog):
                 output_headers=base.headers,
                 initial_types=self._active_source_types(),
                 source_candidate=self._source_candidate,
+                unpivot_sources=getattr(base, "unpivot_sources", None),
             )
             col_types = {col: type_map.get(col, "text") for col in target_columns}
         except Exception:
@@ -9924,6 +9927,7 @@ class TransformDataDialog(QDialog):
                 output_headers=base.headers,
                 initial_types=self._active_source_types(),
                 source_candidate=self._source_candidate,
+                unpivot_sources=getattr(base, "unpivot_sources", None),
             )
         except Exception:
             return None
@@ -15440,6 +15444,7 @@ class TransformDataDialog(QDialog):
                     self._active_query_id, {}
                 ).get("source_column_types", {}),
                 source_candidate=self._source_candidate,
+                unpivot_sources=getattr(candidate, "unpivot_sources", None),  # OI-561
             )
         except TransformationError:
             type_map = {}
