@@ -1973,3 +1973,6 @@ Task check: fast. New OI-548 to OI-553 (four of rank 2).
 ## 13.360 UX23.A5 chapter close: full gate PASSED, new .dmg (2026-12-27, iteration 662)
 Gate 47 min, 121,311 passed, 831,858 answers with DIFF 0; frozen core-N 94/94; family tables 180/180 and 141/174 (33 not drawable).
 OPEN 61 -> 61, rank 4 20 -> 12; target 'rank 1-3 with a fixable part = 0' missed with 8 rows (see OPEN_ITEMS.md).
+## 13.362b UX23.B6 one converter for auto-type (2026-12-27, track B)
+PARKED on branch ux23-b6-autotype (merge stop); OI-568 stays OPEN for the Power Query Close and Apply path.
+Task check: fast + sample.
