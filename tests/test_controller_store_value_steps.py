@@ -774,11 +774,12 @@ def test_the_four_operators_that_need_no_value_are_allowed_on_every_type_and_equ
         controller._close_project_store()
 
 
-def test_remove_duplicates_on_a_number_column_stays_allowed_and_keeps_5_and_5_0_apart(tmp_path: Path) -> None:
+def test_remove_duplicates_on_a_number_column_stays_allowed_and_keys_on_the_value(tmp_path: Path) -> None:
     controller, sid = _typed_controller(tmp_path)
     try:
         assert run(controller, "removeStoreDuplicates", sid, ["dec"]) is True, controller.statusMessage
-        assert [r[2] for r in table_rows(controller)] == ["5", "5.0", "5.00", "6.5", "7.25"]
+        # OI-608: 5, 5.0 and 5.00 are one value; the first row of each value stays with its own text
+        assert [r[2] for r in table_rows(controller)] == ["5", "6.5", "7.25"]
     finally:
         controller._close_project_store()
 
