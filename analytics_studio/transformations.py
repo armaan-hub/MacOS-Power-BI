@@ -175,7 +175,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextvars import ContextVar
 from copy import deepcopy
 from datetime import date, datetime, time, timedelta
@@ -447,35 +447,118 @@ _STEP_FIELDS: dict[str, set[str]] = {
 # ``cells: typed`` and reads that text first; a step saved without the mark replays as before.
 TYPED_CELL_OPS = frozenset({"convert_type", "unpivot_columns", "unpivot_other_columns"})
 
+# a text filter works on the cell's text, so like the text commands it keeps the text cells
+_TEXT_FILTER_OPERATORS = frozenset({
+    "contains", "does_not_contain", "begins_with", "does_not_begin_with", "ends_with", "does_not_end_with"})
+
+
+def _filtered_columns(step: dict[str, Any], headers: list[str]) -> list[str]:
+    clauses = step["clauses"] if step["op"] == "filter_rows_advanced" else [step]
+    text_filtered = {clause["column"] for clause in clauses if clause["operator"] in _TEXT_FILTER_OPERATORS}
+    return [clause["column"] for clause in clauses if clause["column"] not in text_filtered]
+
+
+# UX25.B1: a new csv / Excel import (option ``power_bi_typed``), or a step marked ``cells: power_bi``, reads the cells
+# of a typed column as values before the step runs. These are the steps that read values, each with the columns it
+# reads; a step that only moves columns or rows, or one that works on text (split, merge, extract, the text commands,
+# custom columns, scripts, joins), is not listed and keeps the text cells.
+_VALUE_STEP_COLUMNS: dict[str, Any] = {
+    "convert_type": lambda step, headers: [step["column"]],
+    "convert_type_using_locale": lambda step, headers: [step["column"]],
+    "transform_column_types": lambda step, headers: (
+        [] if step.get("retag") else [name for name, _ in step["columns"]]),
+    "replace_value": lambda step, headers: [step["column"]],
+    "replace_error_values": lambda step, headers: [column for column, _ in step["replacements"]],
+    "unpivot_columns": lambda step, headers: step["columns"],
+    "unpivot_other_columns": lambda step, headers: [name for name in headers if name not in step["columns"]],
+    "fill_down": lambda step, headers: step["columns"],
+    "fill_up": lambda step, headers: step["columns"],
+    "remove_duplicates": lambda step, headers: step.get("columns") or headers,
+    "keep_duplicates": lambda step, headers: step["columns"],
+    "remove_blank_rows": lambda step, headers: headers,
+    "filter_rows": _filtered_columns,
+    "filter_rows_advanced": _filtered_columns,
+    "sort_rows": lambda step, headers: [step["column"]],
+    "sort_rows_by_columns": lambda step, headers: [sort["column"] for sort in step["sorts"]],
+    "group_by": lambda step, headers: [
+        *step["columns"], *(item["column"] for item in step["aggregations"] if item.get("column"))],
+}
+
+
+def _read_cell(text: str, column_type: str, row_index: int, column: str) -> Any:
+    """The value of one imported text cell of a typed column; text that is no value of the type stays."""
+    if _convert_null_cell(text, column_type) or (column_type == "time" and not text.strip(" ")):
+        return None
+    try:
+        return _convert_value(text, column_type, row_index, column)
+    except TransformationError:
+        return text  # text that is not a value of the type stays; the step reports it as before
+
 
 def _read_imported_cells(
-    headers: list[str], rows: list[dict[str, Any]], step: dict[str, Any], types: dict[str, str]
+    headers: list[str], rows: list[dict[str, Any]], step: dict[str, Any], mode: str,
+    types_before: Callable[[], dict[str, str]],
 ) -> None:
-    """Read the text cells a marked step needs: a blank of a typed column is null, and Change Type takes a true/false
-    or date/time cell as that value."""
+    """The one reader of imported text cells, run before a step.
+
+    ``typed`` (UX24.B4): a blank of a typed column is null, and Change Type takes a true/false or date/time cell as that
+    value. ``power_bi`` (UX25.B1): every text cell of a typed column the step reads becomes its value (a blank is null).
+    """
     op = step["op"]
-    if op == "convert_type":
-        columns, target = [step["column"]], canonical_column_type(step["type"])
-    else:
-        columns = [name for name in headers if (name in step["columns"]) == (op == "unpivot_columns")]
-        target = None
+    columns_of = _VALUE_STEP_COLUMNS.get(op)
+    if columns_of is None or (mode == "typed" and op not in TYPED_CELL_OPS):
+        return
+    present = set(headers)
+    columns = [name for name in columns_of(step, headers) if name in present
+               and any(isinstance(row.get(name), str) for row in rows)]
+    if not columns:
+        return  # no cell can need reading, so the types are not asked
+    types = types_before()
+    target = canonical_column_type(step["type"]) if op == "convert_type" else None
     for column in columns:
         source = types.get(column, "text")
         if source in {"text", "any"}:
             continue
-        read_value = (source == "boolean" and target in {"whole_number", "decimal_number"}) or (
+        read_value = mode == "power_bi" or (
+            source == "boolean" and target in {"whole_number", "decimal_number"}) or (
             source == "datetime" and target == "date")
+        seen: dict[str, Any] = {}  # one conversion for each distinct text (the values are immutable)
         for row_index, row in enumerate(rows, 1):
             value = row.get(column)
             if not isinstance(value, str):
                 continue
-            if _convert_null_cell(value, source):
+            if read_value:
+                if type(value) is not str:  # a marked text (str subclass) is not shared
+                    row[column] = _read_cell(value, source, row_index, column)
+                    continue
+                if value not in seen:
+                    seen[value] = _read_cell(value, source, row_index, column)
+                row[column] = seen[value]
+            elif _convert_null_cell(value, source):
                 row[column] = None
-            elif read_value:
-                try:
-                    row[column] = _convert_value(value, source, row_index, column)
-                except TransformationError:
-                    pass  # text that is not a value of the type stays; the step reports it as before
+
+
+def _date_filter_value(clause: dict[str, Any], types: dict[str, str]) -> dict[str, Any]:
+    """An equals filter on a date, date/time or time column holds the file's text ("2026-01-05 08:30:00"): write it as
+    the read cell compares."""
+    column_type = types.get(clause["column"], "text")
+    if clause["operator"] not in {"equals", "not_equals"} or column_type not in {"date", "datetime", "time"} or (
+        not isinstance(clause["value"], str)
+    ):
+        return clause
+    value = _read_cell(clause["value"], column_type, 1, clause["column"])
+    return clause if value is None or isinstance(value, str) else {**clause, "value": cell_to_text(value)}
+
+
+def _values_before_change_type(rows: list[dict[str, Any]], column: str, type_name: str) -> None:
+    """``power_bi`` cells only: Change Type takes a true/false as 1 / 0 (c0603)."""
+    target = canonical_column_type(type_name)
+    for row in rows:
+        value = row[column]
+        if value is None or isinstance(value, str) or is_cell_error(value) or is_nonfinite_cell(value):
+            continue
+        if isinstance(value, bool) and target in {"whole_number", "decimal_number"}:
+            row[column] = int(value) if target == "whole_number" else Decimal(int(value))
 
 
 def validate_steps(
@@ -501,7 +584,8 @@ def validate_steps(
         if op == "table_pass_through":
             validated.append(dict(step))
             continue
-        marked = op in TYPED_CELL_OPS and step.get("cells") == "typed"
+        mark = step.get("cells")
+        marked = (mark == "typed" and op in TYPED_CELL_OPS) or (mark == "power_bi" and op in _VALUE_STEP_COLUMNS)
         if marked:
             step = {key: value for key, value in step.items() if key != "cells"}
         if op == "remove_duplicates":
@@ -1412,7 +1496,7 @@ def validate_steps(
             except TransformationError as exc:
                 raise TransformationError(f"Transformation step {index}: {exc}") from exc
             step = {**step, "column": step["column"].strip(), "culture": culture}
-        validated.append(deepcopy({**step, "cells": "typed"} if marked else step))
+        validated.append(deepcopy({**step, "cells": mark} if marked else step))
     helper_steps = [
         (index, step) for index, step in enumerate(validated)
         if step["op"] == "m_sparse_boundary_helper"
@@ -1626,12 +1710,21 @@ def _apply_transformations(
             unpivot_sources=unpivot_sources,
         )
 
+    typed_import = bool(candidate.options.get("power_bi_typed"))  # UX25.B1: set by a new import only
     for step_index, step in enumerate(validated_steps):
         op = step["op"]
         if op == "m_sparse_boundary_helper":
             continue
-        if step.get("cells") == "typed":
-            _read_imported_cells(result.headers, result.rows, step, column_types_before(step_index))
+        mode = "power_bi" if typed_import or step.get("cells") == "power_bi" else step.get("cells")
+        if mode:
+            _read_imported_cells(
+                result.headers, result.rows, step, mode, lambda: column_types_before(step_index))
+        if mode == "power_bi" and op in {"filter_rows", "filter_rows_advanced"}:
+            types_now = column_types_before(step_index)
+            if op == "filter_rows":
+                step = _date_filter_value(step, types_now)
+            else:
+                step = {**step, "clauses": [_date_filter_value(clause, types_now) for clause in step["clauses"]]}
         if op == "count_rows":
             result = ImportCandidate(
                 kind=result.kind,
@@ -1955,6 +2048,8 @@ def _apply_transformations(
                 # UX2.4: a Changed Type that Load generated (``retag``) only labels the column types; the cells stay
                 # as the import parsed them, as before the import steps were stored.
                 if step.get("retag") is not True:
+                    if mode == "power_bi":
+                        _values_before_change_type(result.rows, type_column, type_name)
                     _convert_column(result.rows, type_column, type_name)
             _check_candidate_limits(result.headers, result.rows)
             continue
@@ -1964,7 +2059,8 @@ def _apply_transformations(
 
         if op in _TEXT_ONLY_OPS and result.options.get("power_bi_cells"):
             # OI-317: the non-text cells become Error cells here; the text functions below skip those.
-            _refuse_non_text_cells(result, column, column_types_before(step_index).get(column, "text"))
+            _refuse_non_text_cells(
+                result, column, column_types_before(step_index).get(column, "text"), power_bi=typed_import)
 
         if op == "rename_column":
             new_name = step["new_name"].strip()
@@ -2006,8 +2102,12 @@ def _apply_transformations(
                 for row in result.rows:
                     if isinstance(row[column], bool):
                         row[column] = int(row[column]) if target == "whole_number" else Decimal(int(row[column]))
+            if mode == "power_bi":
+                _values_before_change_type(result.rows, column, step["type"])
             _convert_column(result.rows, column, step["type"])
         elif op == "convert_type_using_locale":
+            if mode == "power_bi" and canonical_column_type(step["type"]) != "text":  # text: the culture's own form
+                _values_before_change_type(result.rows, column, step["type"])
             _convert_column_using_locale(
                 result.rows, column, step["type"], step["culture"]
             )
@@ -2015,6 +2115,15 @@ def _apply_transformations(
             old_value = step["value"]
             replacement = step["replacement"]
             replacer = step.get("replacer", "value")
+            if mode == "power_bi" and replacer == "value" and (
+                isinstance(old_value, str) or isinstance(replacement, str)
+            ):
+                # UX25.B1: the step's own text (the dialog writes the cell's spelling) is read as the cells were
+                source = column_types_before(step_index).get(column, "text")
+                if source not in {"text", "any"}:
+                    old_value, replacement = (
+                        _read_cell(part, source, 1, column) if isinstance(part, str) else part
+                        for part in (old_value, replacement))
             if replacer == "text":
                 if not isinstance(old_value, str):
                     raise TransformationError("ReplaceText requires a text search value.")
@@ -4165,8 +4274,12 @@ def _mark_non_text_cells(candidate: ImportCandidate, types: dict[str, str]) -> N
                 row[column].kind = types[column]
 
 
-def _not_text_error(value: Any, column_type: str) -> PowerQueryCellError:
+def _not_text_error(value: Any, column_type: str, power_bi: bool = False) -> PowerQueryCellError:
     shown = cell_to_text(value)
+    if power_bi and isinstance(value, bool):  # UX25.B1: a read cell is quoted as its imported text was
+        shown = value = "true" if value else "false"
+    elif power_bi and isinstance(value, datetime):
+        shown = value = value.isoformat(sep=" ")
     if column_type == "date":  # Power BI writes the M literal (oi317_Trim answer)
         try:
             day = date.fromisoformat(shown)
@@ -4176,7 +4289,9 @@ def _not_text_error(value: Any, column_type: str) -> PowerQueryCellError:
     return PowerQueryCellError("Expression.Error", f"We cannot convert the value {shown} to type Text.", value=str(value))
 
 
-def _refuse_non_text_cells(candidate: ImportCandidate, column: str, column_type: str) -> None:
+def _refuse_non_text_cells(
+    candidate: ImportCandidate, column: str, column_type: str, *, power_bi: bool = False
+) -> None:
     """Power BI (oi317_* answers): a text function gives an Error cell for a number, date or true/false; null stays."""
     typed = column_type not in {"text", "any"}
     for row in candidate.rows:
@@ -4186,7 +4301,8 @@ def _refuse_non_text_cells(candidate: ImportCandidate, column: str, column_type:
         if typed and value == "":
             row[column] = None
         elif typed or not isinstance(value, str) or isinstance(value, _NonTextCell):
-            row[column] = _not_text_error(value, value.kind if isinstance(value, _NonTextCell) else column_type)
+            row[column] = _not_text_error(
+                value, value.kind if isinstance(value, _NonTextCell) else column_type, power_bi)
 
 
 def _name_time_headers(first_row: dict[str, Any], types: dict[str, str]) -> None:

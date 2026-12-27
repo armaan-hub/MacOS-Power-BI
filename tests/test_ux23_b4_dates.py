@@ -238,7 +238,8 @@ def test_change_type_to_date_is_already_as_saved(tmp_path, text):
     path = tmp_path / "one.csv"
     path.write_text(f'd,n\n"{text}",1\n', encoding="utf-8")
     loaded = F.parse_file(path, options=_new_import_options(path), import_rules=2)
-    value = apply_transformations(loaded, [{**STEP, "type": "date"}]).rows[0]["d"]
+    # UX25.B1: the saved answers are for a TEXT column; a typed date/time column is read as its value (OI-609)
+    value = apply_transformations(loaded, [{**STEP, "type": "date"}], initial_types={"d": "text", "n": "text"}).rows[0]["d"]
     if answer["power_bi"] == "value":
         assert str(value)[:10] == answer["value"]
     else:

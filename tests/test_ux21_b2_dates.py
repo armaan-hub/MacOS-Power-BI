@@ -22,7 +22,9 @@ def _convert(tmp_path, text, target, options=None):
     path = tmp_path / "d.csv"
     path.write_text(f'd,n\n"{text}",1\n')
     loaded = F.parse_file(path, options=options or _new_import_options(path), import_rules=2)
-    value = apply_transformations(loaded, [{"op": "convert_type", "column": "d", "type": target}]).rows[0]["d"]
+    # UX25.B1: the saved answers are for a TEXT column; a typed column of a new import is read as its value first
+    value = apply_transformations(loaded, [{"op": "convert_type", "column": "d", "type": target}],
+                                  initial_types={"d": "text", "n": "text"}).rows[0]["d"]
     return "error" if is_cell_error(value) else cell_to_text(value)
 
 

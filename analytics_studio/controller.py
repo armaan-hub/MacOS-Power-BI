@@ -22825,6 +22825,8 @@ class StudioController(QObject):
             raw_options = {"sheet_name": sheet, "raw_rows": True, "header_row": None}
             if options.get("power_bi_dates"):  # OI-568: the raw rows are read under the import's date rules
                 raw_options["power_bi_dates"] = True
+            if options.get("power_bi_typed"):  # UX25.B1: the shown steps read typed cells as the import's table does
+                raw_options["power_bi_typed"] = True
             return raw_options
         if source.get("kind") == "csv" and options.get("has_header") is True:
             return {**options, "has_header": False}

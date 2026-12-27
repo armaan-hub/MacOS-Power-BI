@@ -368,6 +368,7 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
         allowed.add("power_bi_cells")  # OI-407, OI-036, OI-317: set by a new import only, so a saved project reads as before
         allowed.add("power_bi_merge")  # OI-317: apart from power_bi_cells, which projects saved by fix37 already hold
         allowed.add("power_bi_dates")  # OI-375: a new import only, so a saved project keeps "24:00 = the next day"
+        allowed.add("power_bi_typed")  # UX25.B1: a new import only: cleaning steps read typed cells as values
     if kind == "xml":
         allowed.add("root_attributes")  # set by a new import only, so a saved project reads as before
     unknown = sorted(map(str, set(supplied) - allowed))
@@ -400,11 +401,15 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
             raise FileImportError("The CSV Power BI merge option must be true or false.")
         if not isinstance(result.get("power_bi_dates", False), bool):
             raise FileImportError("The CSV Power BI dates option must be true or false.")
+        if not isinstance(result.get("power_bi_typed", False), bool):
+            raise FileImportError("The CSV Power BI typed cells option must be true or false.")
     elif kind == "excel":
         if not isinstance(result.get("power_bi_merge", False), bool):
             raise FileImportError("The Excel Power BI merge option must be true or false.")
         if not isinstance(result.get("power_bi_dates", False), bool):
             raise FileImportError("The Excel Power BI dates option must be true or false.")
+        if not isinstance(result.get("power_bi_typed", False), bool):
+            raise FileImportError("The Excel Power BI typed cells option must be true or false.")
         if not isinstance(result.get("power_bi_cells", False), bool):
             raise FileImportError("The Excel Power BI cells option must be true or false.")
         sheet_name = result["sheet_name"]
@@ -546,7 +551,8 @@ def parse_file(
         _IMPORT_RULES.reset(token)
     candidate.import_rules = int(import_rules)
     if kind == "excel":  # OI-317: the worksheet parsers list their own options
-        candidate.options.update({key: True for key in ("power_bi_cells", "power_bi_merge", "power_bi_dates") if normalized.get(key)})
+        candidate.options.update({key: True for key in ("power_bi_cells", "power_bi_merge", "power_bi_dates", "power_bi_typed")
+                                  if normalized.get(key)})
     source_key = hashlib.sha256(
         f"{kind}\0{source_path.resolve()}\0{json.dumps(normalized, sort_keys=True, default=str)}".encode("utf-8")
     ).hexdigest()[:24]

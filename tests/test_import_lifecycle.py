@@ -276,7 +276,7 @@ class ImportLifecycleTests(unittest.TestCase):
         self.assertEqual(dialog.selected_action, "transform")
         self.assertEqual(
             dialog.candidate.options,
-            {"sheet_name": "VAT 5%", "header_row": None, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True},
+            {"sheet_name": "VAT 5%", "header_row": None, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True, "power_bi_typed": True},
         )
 
     def test_cancel_during_excel_transform_reparse_never_accepts_stale_candidate(self) -> None:
@@ -351,7 +351,7 @@ class ImportLifecycleTests(unittest.TestCase):
             self.assertIn("automatic preview is restored", dialog._last_error)
             self.assertEqual(
                 dialog._preview_candidate.options,
-                {"sheet_name": "VAT 5%", "header_row": 1, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True},
+                {"sheet_name": "VAT 5%", "header_row": 1, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True, "power_bi_typed": True},
             )
             self.assertTrue(dialog.import_button.isEnabled())
             self.assertTrue(dialog.transform_button.isEnabled())
@@ -366,11 +366,11 @@ class ImportLifecycleTests(unittest.TestCase):
         expected_by_action = {
             "load": parse_file(
                 path,
-                options={"sheet_name": "VAT 5%", "header_row": 1, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True},
+                options={"sheet_name": "VAT 5%", "header_row": 1, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True, "power_bi_typed": True},
             ),
             "transform": parse_file(
                 path,
-                options={"sheet_name": "VAT 5%", "header_row": None, "raw_rows": True, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True},
+                options={"sheet_name": "VAT 5%", "header_row": None, "raw_rows": True, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True, "power_bi_typed": True},
             ),
         }
 
@@ -391,7 +391,7 @@ class ImportLifecycleTests(unittest.TestCase):
                     self.wait_for_preview(dialog)
                     self.assertEqual(
                         dialog._preview_candidate.options,
-                        {"sheet_name": "VAT 5%", "header_row": 1, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True},
+                        {"sheet_name": "VAT 5%", "header_row": 1, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True, "power_bi_typed": True},
                     )
                     self.assertTrue(dialog.transform_raw_rows_checkbox.isEnabled())
                     self.assertTrue(dialog.transform_raw_rows_checkbox.isChecked())

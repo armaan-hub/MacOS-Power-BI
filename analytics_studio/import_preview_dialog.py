@@ -709,6 +709,7 @@ class FileImportPreviewDialog(QDialog):
                 options["power_bi_cells"] = True  # new imports only: blank lines and cell kinds as Power BI reads them
                 options["power_bi_merge"] = True  # OI-317: Merge after Demote gives an Error for a non-text cell
                 options["power_bi_dates"] = True  # OI-375: hour 24 and eight digits to Date/Time are Errors
+                options["power_bi_typed"] = True  # UX25.B1: cleaning steps read the cells of a typed column as values
             self._base_options = normalize_options(self._kind, options)
         except Exception as exc:
             self._show_error(str(exc) or "This file cannot be imported.")

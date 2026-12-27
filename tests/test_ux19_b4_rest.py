@@ -78,9 +78,9 @@ def test_oi036_fill_down_fills_a_blank_number_cell(tmp_path):
     path.write_text("n,t\n1,x\n,\n3,z\n,w\n")
     loaded = F.parse_file(path, options=_new_import_options(path), import_rules=2)
     step = [{"op": "fill_down", "columns": ["n", "t"]}]
-    assert _cells(apply_transformations(loaded, step)) == [["1", "x"], ["1", ""], ["3", "z"], ["3", "w"]]
+    assert _cells(apply_transformations(loaded, step)) == [[1, "x"], [1, ""], [3, "z"], [3, "w"]]  # UX25.B1: values
     up = apply_transformations(loaded, [{"op": "fill_up", "columns": ["n"]}])
-    assert [row["n"] for row in up.rows] == ["1", "3", "3", ""]
+    assert [row["n"] for row in up.rows] == [1, 3, 3, None]
 
 
 # OI-392, key UX19_B2 oi392_change: {"", null, " "} to type time -> null, null, null.
