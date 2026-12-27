@@ -21,6 +21,7 @@ from analytics_studio.local_table_dialogs import ReplaceValuesDialog
 from analytics_studio.power_query_values import is_cell_error
 from analytics_studio.store import pq_plan
 from test_controller_store_remove_column import make_controller, record
+from ux25_b1_options import new_import_options
 
 ERR = "ERR"
 TEXT = ["ab-1", " Cd-2", "ab-1", "EF-3", "gh-4", " Cd-2", "x-5", "y-6", "ab-1", "z-7"]
@@ -205,15 +206,13 @@ def small_source(kind, repeat=1, blank=False, retag=False):
     prefix = [] if kind in ("any", "text") else [{"op": "convert_type", "column": "V", "type": MODEL[kind]}]
     if retag:  # the Changed Type step an import writes: the column is typed, its cells stay the text of the file
         prefix = [{"op": "transform_column_types", "columns": [["V", MODEL[kind]]], "retag": True}]
-    options = {"power_bi_cells": True} if retag else {}
+    options = new_import_options()  # UX25.B1: the options a new import really has, small and retag alike
     return ImportCandidate(kind="csv", headers=headers, rows=rows, options=options, notices=[]), prefix, initial
 
 
 def small_run(kind, steps, repeat=1, blank=False, retag=False, command=""):
     """(headers, rows, types) after ``steps``, or (None, the refusal sentence, None)."""
     candidate, prefix, initial = small_source(kind, repeat, blank, retag)
-    if retag:  # the mark the editor puts on a step it adds to an imported table (UX24.B4)
-        steps = [{**s, "cells": "typed"} if s["op"] in transformations.TYPED_CELL_OPS else s for s in steps]
     try:
         if command == "replace":
             before = transformations.apply_transformations(candidate, prefix, initial_types=initial)
@@ -315,6 +314,17 @@ def check_small(command, kind, repeat=1, retag=False):
     elif command == "fill":
         assert types["V"] == mt, types["V"]
         assert v_cells() == fill_plain(fill_plain(before), down=False)
+    elif command == "trim" and mt != "text":
+        # OI-317 (saved key oi317_Trim): on a new import a text command gives an Error cell for a number, date or
+        # true/false; text in an Any column is trimmed and null stays
+        source = VALUES[kind] * repeat
+        for row, value in zip(rows, source):
+            if value is None:
+                assert row["V"] is None, row["V"]
+            elif mt == "any" and isinstance(value, str) and value != ERR:
+                assert row["V"] == value.strip(), row["V"]
+            else:
+                assert is_cell_error(row["V"]), f"{value!r} became {row['V']!r}"
     elif command in ("trim", "clean"):
         if mt != "text":
             assert [canon(r["V"], mt) for r in rows] == before, "cells changed without a word"
@@ -588,9 +598,6 @@ RETAG_CASES = [("retag", c, k) for c in ("replace", "change_type", "fill", "unpi
 
 # rows that stay open: (size, command, kind) -> "OI-NNN: why"
 OPEN: dict[tuple[str, str, str], str] = {
-    ("small", "change_type", "any"):
-        "OI-606: a true/false cell changed to Text is written TRUE, Power BI writes true (c0561); the large path keeps "
-        "the source text, so the fix needs the store plan too",
     **{("large", "change_type", kind):
        "UX24.B6 new row (rank 4): a large table refuses a Change Type that the small table answers"
        for kind in ("decimal_number", "datetime", "boolean")},
