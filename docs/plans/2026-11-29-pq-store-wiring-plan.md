@@ -1945,3 +1945,7 @@ OI-518 fixed (task check: fast + sample), 3 coder rounds, review 3 PASS. Opened 
 ## 13.357b UX23.B2 family table, clicked point (2026-12-27)
 OI-522, OI-523, OI-524 fixed, OI-521 DECIDED-KEEP; 174 cases: 141 PASS, 0 FAIL, 33 not drawable.
 Task check: fast + sample. New rows OI-562 to OI-564, NEEDS-PBI-CHECK OI-565, OI-566.
+
+## 13.357 UX23.A2 slicer family table and Between bounds (2026-12-27, iteration 659)
+180-case table of slicers, sync, drill through, Back and bookmarks passes; a Between range is its two bounds up to 2,000 different values.
+Merged; OI-540 stays open above that size, OI-546 opened (unsynced pick lost on page change). Task check: fast.
