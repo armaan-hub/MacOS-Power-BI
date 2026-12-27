@@ -16939,6 +16939,7 @@ class StudioController(QObject):
         generation = int(store_record.get("generation", 1) or 1)
         previous_types = dict(candidate.model_types)
         collapse = kind == "reorder_columns" and self._move_replaces_last_step(source_id, store_record, column)
+        options = dict(candidate.options)  # OI-375: not the candidate itself, the job's closure must not hold it
 
         def fn(store, cancel, progress):
             from analytics_studio.store import stats as store_stats
@@ -17016,7 +17017,7 @@ class StudioController(QObject):
                 elif plan.kind == "numeric_column":
                     facts = self._read_numeric_facts(store, cancel, plan)
                 elif plan.kind == "convert_column":
-                    with date_rules(candidate.options):  # OI-375
+                    with date_rules(options):  # OI-375
                         facts = self._read_convert_facts(store, cancel, plan)
                 else:
                     raise StoreError(f"The store does not know the column facts {plan.kind!r}. The table was not changed.")
