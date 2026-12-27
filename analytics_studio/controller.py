@@ -12253,7 +12253,9 @@ class StudioController(QObject):
             levels = found[0]
             state = drill.state_of(visual, levels)
             used = set(drill._shown_levels(state)) | {i for i, member in enumerate(state["path"]) if member is not None}
-            if len(used) < 2:
+            # OI-522: "Go to next level" shows one level below the first. In memory _drill_cross_filter_values names its
+            # column; a large table has only this, else the pick filters by the first axis field
+            if len(used) < 2 and not (large and used - {0}):
                 return None
             table_id = str(visual.get("table_id") or self._active_model_table_id())
             contexts_by_id: dict[str, dict[str, Any]] = {}
