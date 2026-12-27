@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import dataclasses
 import itertools
 import contextlib
 import json
@@ -26,7 +27,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from analytics_studio import dax_dates
 from analytics_studio.large_table_error import LargeTableError
@@ -837,6 +838,7 @@ def route_measure(
     cancel: threading.Event | None = None,
     visual_nonblank: bool = False,
     internal: bool = False,
+    shape_plan: Callable[[Any, Any], Any] | None = None,
 ) -> StoreAnswer | RouteRefusal:
     """Answer one measure on the store, or refuse with a plain sentence. Never raises for a bad measure.
 
@@ -932,7 +934,7 @@ def route_measure(
         return _run_on_reader(
             on, project_store, name, expression, effective, started, cancel,
             table_name, physical, kind, column_types, tables, store_tables, text, measure_map, filter_context, group_by,
-            visual_nonblank,
+            visual_nonblank, shape_plan,
         )
 
     if reader is not None:
@@ -951,6 +953,7 @@ def _run_on_reader(
     cancel: threading.Event | None, table_name: str, physical: str, kind: str, column_types: dict[str, str],
     tables: dict[str, dict[str, str]], store_tables: dict[str, str], text: str, measure_map: dict[str, str],
     filter_context: tuple[str, ...], group_by: tuple[str, str] | None, visual_nonblank: bool = False,
+    shape_plan: Callable[[Any, Any], Any] | None = None,
 ) -> StoreAnswer | RouteRefusal:
     """Plan and run one measure on `reader` under the time budget and the cancel event. Nothing escapes as an exception."""
 
@@ -978,6 +981,8 @@ def _run_on_reader(
                 plan: Any = plan_measure(expression, **kwargs)
             else:
                 plan = plan_group_by(expression, group_by=group_by, **kwargs)
+            if shape_plan is not None and not isinstance(plan, Refusal):
+                plan = shape_plan(plan, reader)  # UX23.A3: the store drops the groups that cannot be in the answer
             result = plan if isinstance(plan, Refusal) else plan.execute(reader)
         except StoreBusyError:
             if is_canceled():
@@ -1151,6 +1156,17 @@ class RowsAnswer:
     extra: tuple[tuple[tuple[str, ...], tuple[Any, ...]], ...] = ()  # (columns, rows) of each further grain (totals)
 
 
+def _spelling_book(reader: Any, physical: str, sql: str, members: set[str]) -> dict[str, str]:
+    """(folded member, spelling) of one text column, only for the members on show when they are few (OI-266)."""
+    if len(members) <= _CELL_FILTER_LITERALS:
+        literals = [pq_plan._text_literal(member) for member in sorted(members)]
+        if not literals:
+            return {}
+        if all(literal is not None for literal in literals):
+            sql = f"SELECT * FROM ({sql}) AS d WHERE g IN ({', '.join(literals)})"
+    return dict(dax_sql.table_fact(reader, physical, sql))
+
+
 def route_rows(
     project: Mapping[str, Any] | RouteSnapshot,
     groups: Sequence[tuple[str, str, str | None]],
@@ -1167,6 +1183,7 @@ def route_rows(
     keep: int | None = None,
     plain_sums: tuple[str, ...] = (),
     nonblank: tuple[str, ...] = (),
+    shape_plan: Callable[[Any, Any], Any] | None = None,
 ) -> RowsAnswer | RouteRefusal:
     """Every value of `values` (alias, measure name or expression) grouped by `groups` (table, column, grain).
 
@@ -1181,7 +1198,7 @@ def route_rows(
                 return route_rows(
                     project, groups, values, project_store=project_store, filter_context=filter_context,
                     reader=leased, cancel=cancel, budget_s=budget_s, limit=limit, deadline=deadline, candidates=candidates,
-                    keep=keep, plain_sums=plain_sums, nonblank=nonblank,
+                    keep=keep, plain_sums=plain_sums, nonblank=nonblank, shape_plan=shape_plan,
                 )
         except StoreBusyError:
             return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
@@ -1233,7 +1250,7 @@ def route_rows(
         merged: dict[str, dict[str, Any]] = {}
         for alias, expression in values:
             answer = route_measure(project, expression, group_by=tuple(items) if items else None,
-                                   visual_nonblank=alias in nonblank, **call)
+                                   visual_nonblank=alias in nonblank, shape_plan=shape_plan, **call)
             if isinstance(answer, RouteRefusal):
                 for table, column, _grain in items:
                     answer = _grouped_refusal(answer, (table, column), filter_context)
@@ -1246,21 +1263,24 @@ def route_rows(
                     f"over {limit} groups", CODE_TOO_MANY,
                 )
         column_types = dict(model_table.get("column_types", {}))
+        shown = [(key, found, list(json.loads(key).values()) if items else [])
+                 for key, found in itertools.islice(merged.items(), keep)]
         spellings: list[dict[str, str] | None] = []
-        for _table, column, grain in items:
+        for index, (_table, column, grain) in enumerate(items):
             kind = column_types.get(column, "text")
             spellings.append(
-                dict(dax_sql.table_fact(reader, physical, dax_sql.group_dictionary_sql(physical, column)))
+                _spelling_book(reader, physical, dax_sql.group_dictionary_sql(physical, column),
+                               {members[index] or "" for _key, _found, members in shown})
                 if kind == "text" and grain != "raw" else
                 dict(dax_sql.table_fact(reader, physical, dax_sql.boolean_dictionary_sql(physical, column)))
                 if kind == "boolean" and grain != "raw" else None  # OI-264: a yes/no axis says the cell's own spelling
             )
         empty = [_all_blank(reader, physical, column, own_types.get(column, "text")) for _t, column, _g in items]
         rows = []
-        for key, found in itertools.islice(merged.items(), keep):
+        for _key, found, members in shown:
             labels: list[Any] = []
             if items:
-                for index, member in enumerate(json.loads(key).values()):
+                for index, member in enumerate(members):
                     book = spellings[index]
                     label = book.get(member or "", member) if book is not None else member
                     labels.append(None if empty[index] and label == "" else label)
@@ -1772,6 +1792,43 @@ def _with_column_type(project: Mapping[str, Any], column: str, column_type: str)
     return copy
 
 
+_STRIPPED = "".join(f"\\x{{{code:x}}}" for code in range(0x3001) if chr(code).isspace())  # what str.strip() removes
+
+
+def _top_n_cut(
+    reader: Any, physical: str, column: str, order_type: str, bottom: bool, count: int
+) -> Callable[[Any, Any], Any] | None:
+    """OI-266: the change of the ranking query that lets the store drop groups that cannot be in the Top N.
+
+    The store does not rank: it keeps every group at least as good as the N-th best (ties included), and Python ranks
+    those as before. None (every group is read) unless the sums are exact (a whole number) and each cell is its own
+    label: no outer white space. Blank and "Unknown" cells share one label, so they are always kept and do not set the cut.
+    """
+    if order_type != "whole_number" or count < 1:
+        return None
+    cell = f"CAST({pq_plan.quote_identifier(column)} AS VARCHAR)"
+    spaced = dax_sql.table_fact(
+        reader, physical,
+        f"SELECT 1 FROM {pq_plan.quote_identifier(physical)} "
+        f"WHERE regexp_matches({cell}, '^[{_STRIPPED}]|[{_STRIPPED}]$') LIMIT 1")
+    if spaced:
+        return None
+
+    def shape(plan: Any, _reader: Any) -> Any:
+        if not (isinstance(plan, dax_sql.GroupByPlan) and plan.kind == "whole_sum"):
+            return plan
+        return dataclasses.replace(plan, sql=(
+            f"WITH q AS (SELECT k, x, row_number() OVER () AS o FROM ({plan.sql}) AS s(k, x)), "
+            "r AS (SELECT *, COALESCE(json_extract_string(k, '$.c0'), '') IN ('', 'Unknown') AS blank FROM q), "
+            f"cut AS (SELECT x FROM r WHERE NOT blank AND x IS NOT NULL ORDER BY x {'ASC' if bottom else 'DESC'} "
+            f"LIMIT 1 OFFSET {int(count) - 1}) "
+            "SELECT k, x FROM r WHERE blank OR (x IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM cut) "
+            f"OR x {'<=' if bottom else '>='} (SELECT x FROM cut))) ORDER BY o"
+        ))
+
+    return shape
+
+
 def route_top_n(
     project: Mapping[str, Any] | RouteSnapshot, column: str, order_column: str, bottom: bool, count: int, *,
     project_store: Any, filter_context: tuple[str, ...] = (), candidates: Mapping[str, Any] | None = None,
@@ -1787,10 +1844,17 @@ def route_top_n(
     if str(types.get(column)) in ("datetime", "time"):
         # OI-262: the planner cannot group by these types; their stored cells are text, ranked as the cell texts
         project = _with_column_type(project, column, "text")
+    try:
+        with project_store.read_lease() if reader is None else contextlib.nullcontext(reader) as leased:
+            physical = _store_info_by_source(project, candidates)[
+                str(model_table.get("source_id") or model_table.get("id") or "")][0]
+            cut = _top_n_cut(leased, physical, column, str(types.get(order_column)), bottom, count)
+    except (StoreBusyError, StoreError):
+        cut = None  # route_rows meets the same fault and says it
     answer = route_rows(
         project, ((table, column, "raw"),), (("total", f"SUM({_dax_column(table, order_column)})"),),
         project_store=project_store, filter_context=filter_context, candidates=candidates, limit=sys.maxsize,
-        reader=reader, cancel=cancel, deadline=deadline,
+        reader=reader, cancel=cancel, deadline=deadline, shape_plan=cut,
     )
     if isinstance(answer, RouteRefusal):
         return answer
