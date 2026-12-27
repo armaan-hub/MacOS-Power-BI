@@ -1,38 +1,18 @@
-"""Rewrite the seed rows and the OI rows of OPEN_ITEMS.md, rebuild the J-Dnn rows from a report.json, recount the top lines.
+"""Add the missing seed rows and new J-Dnn rows to OPEN_ITEMS.md and recount the top lines. No row is removed or reworded.
 
 Usage: python3 tools/daily/open_items.py [--seed] [--report <report.json>]
---seed   apply the status fixes and the OI rows (UX7.1 round 2, read from the audits, queue logs, checklists)
---report replace every J- row by one row per FAIL in the report and write the percent line
+--seed   add the seed and OI rows that are missing (UX7.1 round 2, read from the audits, queue logs, checklists)
 --report only adds a J-Dnn row for a new FAIL; every existing row is kept
 Always: recount rows by status and area from the table and rewrite the "By status:" and "By area:" lines, found by their text.
 """
 import json
+import re
 import sys
 from collections import Counter
 
 PATH = "OPEN_ITEMS.md"
 AUD = "docs/audits/"
 
-STATUS_FIX = {
-    "CG-001": ("FIXED bcd21bd7", "`order` (text axis sorted by first value field); UX6.9 final: 104 `order` rows PASS, pie/donut S09/S13 PASS"),
-    "CG-004": ("FIXED b37a736d", "`axis_labels` + `percent_axis`; UX6.9 final: ribbon 11 PASS (tick wording is NEW-UX6-2 = OI row)"),
-    "CG-009": ("FIXED 7dd9fd6f", "`grouping`: table groups its rows; UX6.9 final: 10 rows PASS"),
-    "CG-010": ("FIXED 860459a2", "`values`: scatter and map one point per Details value; UX6.9 final: 12 rows PASS (store path refuses, see OI row)"),
-    "CG-012": ("OPEN", "`values`: slicer_S03 still GAP: the default style of a date slicer is a list of 72 dates (Between style exists since UX6.5, S16 between_date PASS); audit status CHANGED"),
-    "CG-015": ("OPEN", "`data_labels`: pie_S01 draws 0 value labels (pie percent label only on slices of 6 % or more; (guess) a check limit); UX6.9 final OPEN"),
-    "CH-008": ("OPEN", "Small multiples is missing only on the large-table (store) path since UX6.2; audit status CHANGED (UX6.8 `well_missing` 4, was 10)"),
-    "CH-012": ("OPEN", "Value-axis labels of stacked column and waterfall not re-checked after UX6; ribbon labels now drawn (CG-004); audit status CHANGED (held)"),
-    "CL-007": ("OPEN", "Transform > Date: Age, Date Only and the Duration group are still MISSING (Time group, Year, Month, Quarter, Day, Start/End of Month PASS); audit status CHANGED"),
-    "CL-009": ("OPEN", "Transform > Statistics, Standard, Scientific, Trigonometry, Information (5 MISSING groups; Rounding PASS)"),
-    "CL-015": ("OPEN", "Right-click Move > Left, Move > To Beginning; header filter Clear Sort, Clear Filter (4 DISABLED rows; not re-checked where the item applies; if enabled there, not a gap)"),
-    "CL-016": ("FIXED b64a2a83", "Data view: a null cell shows the same in small-table and large-table grid; UX6.9 final: e2e4 and e2e8 `ui_data_view` PASS"),
-    "CL-018": ("NEEDS-PBI-CHECK (Power BI step name of Split Column by Positions; the app now says `Split Column by Position` (4dfed6ee) which is a guess)", "Split Column by Positions, applied step name (sweep p04 PASS against the guess)"),
-    "UI-021": ("OPEN", "Low-contrast label \"This editor evaluates the supported loca...\" (audit status CHANGED, not FIXED; UX6.8 sweep low_contrast 0; check by eye)"),
-    "UI-023": ("OPEN", "Filters pane still stacks four combos (UX4 checklist known open); audit status CHANGED"),
-    "UI-024": ("OPEN", "Menu bar text a little larger than the 11 px body text; UX6.9 review: one File only, no change in UX6; audit status CHANGED (unchanged)"),
-    "UI-026": ("OPEN", "OneLake, Dataverse, Sensitivity, New visual calculation stay greyed; the reason is only a tooltip; audit status CHANGED"),
-    "UI-028": ("OPEN", "The three Model buttons are outlined, unlike the ribbon; audit status CHANGED"),
-}
 ADD_ROWS = [
     ("CG-016", "chart-gaps", "`resize`: table_S13 and matrix_S13 still report clipped cells after a resize in the in-process check (UI check passes)", AUD + "ux5-chart-gaps.md; UX5 checklist", "OPEN"),
     ("DT-006", "data-transfer", "A repeated header is `Name`, `Name_1`, `Name_2` in Load and in Promoted Headers", AUD + "ux3-data-transfer-gaps.md", "FIXED 5ff125bf (measured: tests/pq_promote_headers_answers.json)"),
@@ -82,43 +62,34 @@ OI = [
 ]
 
 
-def parse(lines):
-    rows = []
-    for l in lines:
-        if l.startswith("| ") and not l.startswith("| id ") and not l.startswith("|---"):
-            p = [c.strip() for c in l.strip().strip("|").split(" | ")]
-            if len(p) >= 5:
-                rows.append(p[:5])
-    return rows
+def cells(line):
+    """[id, area, ..., status] of a table row, or [] for any other line. An escaped pipe (\\|) does not split a cell."""
+    if not line.startswith("| ") or line.startswith("| id "):
+        return []
+    found = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+    return found if len(found) >= 5 else []
 
 
 def main():
+    """Every line of the file stays as it is (only the two count lines are written again); new rows go after the last row."""
     args = sys.argv[1:]
     text = open(PATH).read().split("\n")
     head_end = next(i for i, l in enumerate(text) if l.startswith("| id "))
-    rows = parse(text)
+    rows = [r for r in map(cells, text[head_end:]) if r]
+    added = []
+    have = {r[0] for r in rows}
     if "--seed" in args:
-        out = []
-        for r in rows:
-            if r[0] in STATUS_FIX:
-                r[4], r[2] = STATUS_FIX[r[0]]
-            if r[0].startswith("OI-") or r[0].startswith("J-"):
-                continue
-            out.append(r)
-        have = {r[0] for r in out}
         for a in ADD_ROWS:
             if a[0] not in have:
-                out.append(list(a))
-        n = 1
-        for area, what, src, st in OI:
-            out.append(["OI-%03d" % n, area, what, src, st])
-            n += 1
-        rows = out
+                added.append(list(a))
+        for n, (area, what, src, st) in enumerate(OI, 1):
+            if "OI-%03d" % n not in have:
+                added.append(["OI-%03d" % n, area, what, src, st])
+        have.update(r[0] for r in added)
     if "--report" in args:
         rep = json.load(open(args[args.index("--report") + 1]))
         rep = rep["rows"] if isinstance(rep, dict) else rep  # report.json: {"summary": {core_43, core_n}, "rows": [...]}; older runs: a bare list
-        have = {r[0] for r in rows}
-        gap = next((r[0] for r in rows if "Reading chart values" in r[2]), "")
+        gap = next((r[0] for r in rows + added if "Reading chart values" in r[2]), "")
         for j in rep:
             if j["status"] != "FAIL" or "J-" + j["id"] in have:
                 continue
@@ -127,16 +98,17 @@ def main():
             later = ", ".join(j.get("not_reached") or []) or "none"
             what = "%s: step %s: %s (not reached: %s)" % (j["title"], j.get("failing_step"), reason[:400], later)
             see = ", see " + gap if gap and "canvas" in reason else ""
-            rows.append(["J-" + j["id"], "journey", what, "tools/daily_journeys.py report.json", "OPEN (%s%s)" % (kind, see)])
-    st = Counter(r[4].split(" ")[0] for r in rows)
-    ar = Counter(r[1] for r in rows)
-    counts = {"By status:": "By status: " + ", ".join("%s %d" % (k, st[k]) for k in sorted(st)) + " (total %d)." % len(rows),
+            added.append(["J-" + j["id"], "journey", what, "tools/daily_journeys.py report.json", "OPEN (%s%s)" % (kind, see)])
+    st = Counter(r[-1].split(" ")[0] for r in rows + added)
+    ar = Counter(r[1] for r in rows + added)
+    counts = {"By status:": "By status: " + ", ".join("%s %d" % (k, st[k]) for k in sorted(st)) + " (total %d)." % len(rows + added),
               "By area:": "By area: " + ", ".join("%s %d" % (k, ar[k]) for k in sorted(ar)) + "."}
     for start, line in counts.items():
         text[next(i for i, l in enumerate(text[:head_end]) if l.startswith(start))] = line
-    body = ["| id | area | what is missing (one line) | source | status |", "|---|---|---|---|---|"]
-    body += ["| " + " | ".join(r) + " |" for r in rows]
-    open(PATH, "w").write("\n".join(text[:head_end] + body) + "\n")
+    last = max((i for i, l in enumerate(text) if i > head_end and cells(l)), default=head_end + 1)
+    text[last + 1:last + 1] = ["| " + " | ".join(r) + " |" for r in added]
+    open(PATH, "w").write("\n".join(text))
 
 
-main()
+if __name__ == "__main__":
+    main()
