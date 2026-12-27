@@ -1961,3 +1961,7 @@ New NEEDS-PBI-CHECK OI-567: parts of a conditional that are not taken.
 ## 13.360b UX23.B4 Change type to Date/Time: hour 24 and eight digits (2026-12-27, track B)
 OI-375 split: this part FIXED for new imports, rest OI-569 DECIDED-KEEP; task check: fast + sample.
 New OI-568 (rank 2): auto-typed Date/Time still reads hour 24 as the next day.
+
+## 13.361b UX23.B5 auto-type against Change type (2026-12-27, track B)
+OI-568 stays OPEN (needs controller.py `_commit_import`); family table merged as strict xfails (a7efd41d), no app change.
+Task check: fast. New OI-570 (rank 4).

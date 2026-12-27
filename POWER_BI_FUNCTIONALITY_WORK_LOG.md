@@ -3708,3 +3708,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-27 (UX23.A3): on large tables with hundreds of thousands of different values, an unsorted table and a Top N chart ordered by a whole number now draw faster and use far less memory.
 - 2026-12-27 (UX23.B3): measures that ask what kind of number an IF or SWITCH gives (ISINTEGER and the like) now answer from the branch that is taken instead of refusing; they still refuse where the kind cannot be known.
 - 2026-12-27 (UX23.B4): in newly imported CSV and Excel files, changing a column to Date/Time now shows an error for text with hour 24 or eight digits such as 20260105, as Power BI does; saved projects behave as before.
+- 2026-12-27 (UX23.B5): not fixed yet: a newly imported date/time column with an hour-24 or eight-digit value is still typed Date/Time; only tests that record this were added, and the fix needs a file another task was holding.
