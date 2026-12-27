@@ -2023,3 +2023,7 @@ One reader `pq_plan.cell_sql`; `plan_step(types=None)` keeps the old SQL.
 
 ## 13.370b UX25.B2 new steps on tables imported before (2026-12-28, track B, iteration 669)
 mark_new_steps marks every new or edited step ("cells": "power_bi"); Sort and duplicate steps over failed cells are refused when added or edited (in memory); query types follow Unpivot. Task check: fast + sample; FIXED OI-604, OI-612.
+
+## 13.371b UX25.B3 cleaning cases nobody could judge (2026-12-28, track B, iteration 669)
+Test-only merge: CANNOT-ASK 29 -> 27 of 178 (target 20 missed: unpivot 9 has no saved typed answer, split 9 and merge 8 have no M from the app, 1 large).
+OI-640 built and reverted: Apply needs controller._commit_transform_session to pass the session column types; OI-640 is the first row of the next task that may change it.
