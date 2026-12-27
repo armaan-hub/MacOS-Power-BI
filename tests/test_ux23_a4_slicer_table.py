@@ -4,6 +4,8 @@ Expected values: plain Python on the synthetic rows. OI-546: the 900 rows of the
 OI-540: 6,000 rows i = 0..5999, N = i, Region = R{i % 6} (1,000 values each, the most a large slicer shows)."""
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 import pytest
 
 from test_ux19_a3_large import pair, sweep
@@ -277,3 +279,44 @@ def test_a_removed_own_filter_stops_limiting_the_range(thirds, tmp_path, reopene
         assert c._save_to(out), c.statusMessage
         assert c.open_project_path(out), c.statusMessage
         assert _card(app, c, "k") == 3000, c.statusMessage
+
+
+# OI-541: more values than a slicer list shows (1,500) and more than any list holds (2,500).
+def _long(n):
+    return [[f"R{i % 3}", str(i % n), (date(2026, 1, 1) + timedelta(days=i % n)).isoformat(), "1", "1"] for i in range(2 * n)]
+
+
+@pytest.fixture(scope="module", params=[1500, 2500])
+def long_values(request, tmp_path_factory):
+    n = request.param
+    return pair(tmp_path_factory, ["Region", "N", "D", "Amount", "Qty"], _long(n),
+                convert=[("N", "whole_number"), ("D", "date")]), _long(n), n
+
+
+@pytest.mark.parametrize("size", SIZES, ids=IDS)
+@pytest.mark.parametrize("column", ["N", "D"])
+def test_a_range_on_a_long_field_is_applied_and_reopened(long_values, tmp_path, column, size):
+    both, data, n = long_values
+    app, c = both[0], both[size]
+    at = 1 if column == "N" else 2
+    text = str if column == "N" else (lambda k: (date(2026, 1, 1) + timedelta(days=k)).isoformat())
+    want = lambda low, high: sum(1 for r in data if low <= int(r[1]) <= high)  # noqa: E731
+    _reset(c)
+    sweep.add(c, "card", [("Fields", "Amount")], title="k")
+    sweep.add(c, "slicer", [("Fields", column)], title="b")
+    _style(c, "b", "Between")
+    cases = [((100, 299), want(100, 299))]  # 400
+    cases.append(((3000, 4000), 0))  # no value inside: no rows, not all rows
+    if n <= 2000 or size == 1:
+        cases.append(((1400, None), want(1400, n)))  # only the lower box
+    for (low, high), expected in cases:
+        assert c.set_slicer_range("b", text(low), "" if high is None else text(high)), c.statusMessage
+        found = sweep.settle(app, c, lambda x: x.visualCardData("k"))
+        got = str(found["value"]).replace(",", "")
+        assert (0 if got in ("", "(Blank)", "—") else int(float(got))) == expected, (low, high, found)
+        out = tmp_path / "r.npa"
+        assert c._save_to(out), c.statusMessage
+        assert c.open_project_path(out), c.statusMessage
+        found = sweep.settle(app, c, lambda x: x.visualCardData("k"))
+        got = str(found["value"]).replace(",", "")
+        assert (0 if got in ("", "(Blank)", "—") else int(float(got))) == expected, (low, high, c.statusMessage)

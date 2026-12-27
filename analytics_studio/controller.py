@@ -1098,6 +1098,7 @@ _REPORT_FILTER_REQUIRED_VALUE = {
     "less_than", "less_than_or_equal",
 }
 _REPORT_FILTER_NUMERIC_TYPES = {"whole_number", "decimal_number"}
+_RANGE_ONLY_PICK = "(range)"  # OI-541: what a Between slicer picks when its values cannot be listed
 _REPORT_FILTER_TEMPORAL_TYPES = {"date", "datetime", "time"}
 _REPORT_FILTER_NUMERIC_OPERATORS = {
     "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal",
@@ -12031,6 +12032,7 @@ class StudioController(QObject):
             self._flushing_text_edits = False
 
     _flushing_text_edits = False
+    _slicer_list_too_long = False  # OI-541: the last Between value list was refused for its length
 
     @Slot(int)
     def setActivePage(self, index: int) -> None:  # noqa: N802
@@ -31113,11 +31115,24 @@ class StudioController(QObject):
                             cache.clear()
                         cache[key] = values = values if isinstance(values, str) else tuple(values)
                     if isinstance(values, str):
-                        self._notice_silent_message(values)
-                        return None
+                        every = self._every_slicer_value(title, visual, binding) if self._slicer_style(visual) == "between" else None
+                        if every is None:
+                            self._slicer_list_too_long = True
+                            self._notice_silent_message(values)
+                        return every
                     return list(values)
             if binding is not None:
-                return self._store_distinct_values(*binding)
+                between = self._slicer_style(visual) == "between"
+                said = (self._status_message, self._silent_refusal_notice_shown)
+                found = self._store_distinct_values(*binding)
+                key = (self._store_key_base(), binding[1], "")  # a length refusal is kept there as its text
+                if found is None and between and isinstance(self.__dict__.get("_store_list_cache", {}).get(key), str):
+                    found = self._every_slicer_value(title, visual, binding)  # OI-541: the wider limit
+                    if found is None:
+                        self._slicer_list_too_long = True
+                    else:
+                        self._status_message, self._silent_refusal_notice_shown = said
+                return found
         return shown
 
     def _slicer_range_labels(self, title: str) -> list[str] | None:
@@ -31174,6 +31189,8 @@ class StudioController(QObject):
         key = (self._store_key_base(), spec["column"], "every value")
         cache = self.__dict__.setdefault("_store_list_cache", {})
         values = cache.get(key)
+        if values == "too many":
+            return None
         if values is None:
             try:
                 values = route.route_distinct_values(
@@ -31184,6 +31201,8 @@ class StudioController(QObject):
             except Exception:
                 return None
             if isinstance(values, route.RouteRefusal):
+                if values.code == route.CODE_TOO_MANY:
+                    cache[key] = "too many"
                 return None
             if len(cache) >= 32:
                 cache.clear()
@@ -31314,7 +31333,12 @@ class StudioController(QObject):
             self.stateChanged.emit()
             return True
         said, self._silent_refusal_notice_shown = self._silent_refusal_notice_shown, False  # a user's action: say why
+        before, self._slicer_list_too_long = self._status_message, False
         labels = self._slicer_labels(title)
+        unlisted = labels is None and self._slicer_list_too_long and self._range_needs_no_list(visual, low_text, high_text)  # OI-541
+        if unlisted:
+            labels = []
+            self._status_message = before
         if labels is None:  # the earlier range and filter stay: values that were not read are not "no value in range"
             why = self._status_message if self._silent_refusal_notice_shown else "the values of the field could not be listed."
             self._set_status(f"The range was not applied: {why}")
@@ -31337,7 +31361,10 @@ class StudioController(QObject):
         every = self._slicer_range_labels(title)  # OI-540: not only the values the filters show now
         inside = [label for label in (labels if every is None else every)
                   if (number := self._slicer_parse(kind, label)) is not None and low <= number <= high]
-        if self._store_s1() and inside:
+        unlisted = unlisted and every is None
+        if unlisted:  # no list of this field can be read: the filter is the two bounds (_between_pick_filters)
+            inside = [_RANGE_ONLY_PICK]
+        if self._store_s1() and inside and not unlisted:
             refusal = self._store_selection_refusal(title, inside[0])
             if refusal:
                 self._set_status(refusal)
@@ -31366,6 +31393,15 @@ class StudioController(QObject):
         if kind == "text":
             return False
         return self.set_slicer_range(title, self._slicer_text(kind, low), self._slicer_text(kind, high))
+
+    def _range_needs_no_list(self, visual: dict[str, Any], low_text: str, high_text: str) -> bool:
+        """OI-541: True when both boxes are typed and the range can filter as two comparisons."""
+        binding = _visual_well_binding(
+            visual.get("fields", {}).get("Fields", []), str(visual.get("table_id") or self._active_model_table_id()))
+        if binding is None or not str(low_text).strip() or not str(high_text).strip():
+            return False
+        typed = {**visual, "slicerRange": {"min": str(low_text), "max": str(high_text)}}
+        return self._between_pick_filters(self._active_page(), typed, binding) is not None
 
     def _restore_slicer_ranges(self, keep: frozenset[str] | set[str] = frozenset()) -> None:
         """A project opened with Between slicers applies their saved ranges again (the picked values are not saved)."""
@@ -31417,7 +31453,9 @@ class StudioController(QObject):
         own = [{key: value for key, value in item.items() if key != "visual_name"}
                for item in (page or {}).get("visual_filters", []) if item.get("visual_name") == visual.get("title")]
         if own and not self._own_filters_on_field(own, binding):
-            return None
+            if self._cross_filters.get(str(visual.get("title", ""))) != [_RANGE_ONLY_PICK]:
+                return None
+            own = []  # OI-541: there is no list to fall back on
         low, high, end = str(saved.get("min", "")), str(saved.get("max", "")), "less_than_or_equal"
         if column_type == "datetime":
             try:
