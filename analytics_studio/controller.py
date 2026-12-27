@@ -12237,7 +12237,7 @@ class StudioController(QObject):
             "table_id": table_id,
             "column": column,
             "values": values,
-            "shown": [label] if label in (BLANK_MEMBER_LABEL, "(null)") else values,  # the pane says the word, not its cells
+            "shown": [label or BLANK_MEMBER_LABEL],  # the word, year or month clicked, not the cells behind it
             "carried": self._drill_carry(source) if keep_all else [],
             "saved_cross_filters": deepcopy(self._cross_filters),
             "saved_cross_filter_sources": deepcopy(self._cross_filter_sources),

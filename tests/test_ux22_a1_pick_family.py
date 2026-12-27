@@ -154,5 +154,32 @@ def test_a_pick_keeps_its_rows(built, variant, group, kind, route, size):
         assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == want
         shown = c.statusMessage + " " + " ".join(f["displayValue"] for f in c.activeDrillThroughFilters)
         assert "__npa_pqv1__" not in shown, shown  # the pane and the status keep the word, not an encoded null
-        if group == "g2" and label == BLANK:
-            assert BLANK in c.statusMessage and BLANK in shown, shown
+        if group == "g2":
+            assert c.statusMessage.endswith(f"K is {BLANK}"), c.statusMessage
+            assert [f["displayValue"] for f in c.activeDrillThroughFilters] == [f"is {BLANK}"]
+
+
+# the status and the Filters pane name the year or month the user clicked, not every day of it
+DAYS = ("2025-01-05", "2025-01-06", "2025-02-03", "2026-03-04")
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("level", [0, 2], ids=["year", "month"])
+def test_a_drill_from_a_year_or_month_names_what_was_clicked(tmp_path_factory, level, size):
+    rows = [[f"R{i % 3}", DAYS[i % 4], "1", "1"] for i in range(900)]
+    both = pair(tmp_path_factory, ["Region", "K", "Amount", "Qty"], rows, [("K", "date")])
+    app, c = both[0], both[1 + SIZES.index(size)]
+    sweep.reset(c)
+    sweep.add(c, "column", [("X-axis", "K"), ("Y-axis", "Amount")], title="s")
+    detail = _detail_page(c, "K", True)
+    for _ in range(level):
+        c.selectVisual("s")
+        c.drillExpandAll()
+        c.selectVisual("")
+    labels = [p["label"] for p in sweep.settle(app, c, lambda x: x.visualSeries("s"))]
+    label = labels[0]  # the first year, or (two levels down) the first month
+    assert c.drillThrough("s", label, detail), c.statusMessage
+    want = sum(1 for r in rows if r[1].startswith("2025" if level == 0 else "2025-01"))
+    assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == want, labels
+    assert c.statusMessage.endswith(f"K is {label}"), c.statusMessage
+    assert [f["displayValue"] for f in c.activeDrillThroughFilters] == [f"is {label}"]
