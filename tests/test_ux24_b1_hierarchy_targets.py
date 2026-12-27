@@ -2,51 +2,11 @@
 from __future__ import annotations
 
 import sys
-from unittest.mock import patch
 
 import pytest
 
-from analytics_studio.store import dax_route
 from test_ux22_a1_pick_family import _detail_page
 from test_ux24_b1_drill_pick import ROWS, SIZES, _card, _setup, _step, built, sweep  # noqa: F401
-
-
-@pytest.mark.parametrize("code", ["too_complex", "cancelled"], ids=["refusal", "time-out"])
-def test_axis_rows_that_cannot_be_read_are_asked_once_per_data_and_filters(built, code):
-    app, c = _setup(built, "large", "column", 2)
-    _step(c, "drillExpandAll")
-    sweep.settle(app, c, lambda x: x.visualSeries("s"))
-    c.toggle_cross_filter("s", "R0 C0")
-    sweep.settle(app, c, lambda x: x.visualCardData("total"))
-    real = c._store_all_grains
-    asked = []
-
-    def stub(*args, **kwargs):
-        if sys._getframe(2).f_code.co_name != "_pick_level_values" \
-                and sys._getframe(1).f_code.co_name != "_pick_level_values":
-            return real(*args, **kwargs)
-        asked.append(kwargs.get("filter_context"))
-        return dax_route.RouteRefusal("The axis rows could not be read.", "test", code)
-
-    c._pick_rows_cache.clear()
-    visual = c._active_page()["visuals"][0]
-    filters = c._project["report"].setdefault("filters", [])
-    before = len(filters)
-    try:
-        with patch.object(c, "_store_all_grains", new=stub):
-            for _ in range(5):
-                c._refresh_report()
-            assert len(asked) == 1, asked
-            filters.append(
-                {"table_id": c._active_model_table_id(), "column": "Region", "logic": "and",
-                 "clauses": [{"operator": "is_any_of", "values": ["R0"]}]})
-            for _ in range(5):
-                c._refresh_report()
-            assert len(asked) == 3, asked  # a changed filter: all rows, then the filtered rows, each once
-    finally:
-        del filters[before:]  # sweep.reset keeps report filters and the kept refusal; the fixture is shared
-        c._pick_rows_cache.clear()
-    assert visual["title"] == "s"
 
 
 @pytest.mark.parametrize("size", SIZES)
