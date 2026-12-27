@@ -477,6 +477,35 @@ ITEMS: dict[str, dict] = {
     "OI-429": _ui("sales.csv", ['Get data > Text/CSV, leave one cell of a number column empty, Change type on that column, Close & Apply.', 'In the Filters pane pick Advanced filtering, "is", and type (Null) in the box; then try the same value from the Basic filtering list.'],
                   'Screenshot of the filter card and the visual after each of the two.',
                   'a typed (Null) in a number filter; OPEN_ITEMS OI-429.'),
+    "OI-374": _item(M, "types_probe.csv", ["After 2027-01-01 run query_OI-374.m with tools/m_oracle_diff.py."],
+                    "The six answers exactly as returned (date or error text), and the day of asking.",
+                    "the year a year-less date text gets (also OI-322); OPEN_ITEMS OI-374.",
+                    query='// ' + PACK + ' is not read: the query builds its own rows\n'
+                          'List.Transform({"Jan 5", "1.5", "1,5", "5 5", "1/2", "2.5"}, each try Table.TransformColumnTypes(#table({"a"}, {{_}}), '
+                          '{{"a", type date}}){0}[a])'),
+    "OI-512": _item(DAX, "sales.csv", [
+        "Run the expressions of dax_OI-512.json with tools/dax_ask.py. Expressions 1 to 5 use the Facts rows (Sales, Quantity, Region, Note): "
+        "(10.5,2,East,Paid) (20,3,West,Free) (-1.5,1,East,Paid) (3,4,North,Late) (0,0,West,Paid) (2.5,5,East,Free).",
+        "Expression 6 uses the rows (5,1,East,Paid) (5,2,East,Paid) (5,2,East,Paid) (7,3,West,Paid) (7,3,West,Paid) (8,4,North,blank) (2,5,East,Late) (2,5,West,Late).",
+        "Expressions 7 and 8 use the default Facts table of tools/dax_oracle_diff.py."],
+                    "Each expression and its answer exactly as returned (or the error text).",
+                    "other loops beside a cleared group key, CONCATENATEX walk order; OPEN_ITEMS OI-512.",
+                    dax=['CONCATENATEX(SUMMARIZE(Facts,Facts[Note],Facts[Sales],"s",' + f + '(VALUES(Facts[Quantity]),CALCULATE(COUNTROWS(Facts),ALL(Facts[Sales])))),'
+                         'IF(ISBLANK([s]),"b",[s]),"|",Facts[Note],ASC,Facts[Sales],ASC)'
+                         for f in ("COUNTAX", "PRODUCTX", "MEDIANX", "GEOMEANX", "CONCATENATEX")]
+                        + ['CONCATENATEX(SUMMARIZECOLUMNS(Facts[Quantity],"s",CONCATENATEX(VALUES(Facts[Region]),1,"")),Facts[Quantity]&":"&[s],",")',
+                           'CONCATENATEX(SUMMARIZE(Facts,Facts[Note],"s",CONCATENATEX(VALUES(Facts[Note]),CALCULATE(COUNTROWS(Facts)),"-")),Facts[Note]&":"&[s],",")',
+                           'CONCATENATEX(VALUES(Facts[Region]),CONCATENATEX(SUMMARIZE(Facts,Facts[Note],"s",SUMX(VALUES(Facts[Quantity]),CALCULATE(SUM(Facts[Quantity]),'
+                           'ALL(Facts[Note])))),[s],"-",Facts[Note],ASC),"|",Facts[Region],ASC)']),
+    "OI-513": _item(M, "types_probe.csv", ["Run each of the three items of query_OI-513.m with tools/m_oracle_diff.py; read every cell through a try wrapper that returns the error reason and message."],
+                    "Per item: every cell's value or error message, exactly.",
+                    "Split, Demote + Promote + Merge and the error text after Demote headers; OPEN_ITEMS OI-513.",
+                    query='// ' + PACK + ' is not read: the query builds its own rows\n'
+                          'let t = Table.DemoteHeaders(#table(type table [n = Int64.Type, s = text], {{12, "ab cd"}})),\n'
+                          '    split = Table.SplitColumn(t, "Column1", Splitter.SplitTextByDelimiter("1"), {"A", "B"}),\n'
+                          '    merge = Table.CombineColumns(Table.DemoteHeaders(Table.PromoteHeaders(t)), {"Column1", "Column2"}, Combiner.CombineTextByDelimiter("-"), "M"),\n'
+                          '    text = Table.TransformColumns(Table.DemoteHeaders(#table(type table [v = any], {{true}, {#datetime(2024,1,5,13,30,0)}})), {{"Column1", Text.Upper, type text}})\n'
+                          'in {split, merge, text}'),
 }
 
 
