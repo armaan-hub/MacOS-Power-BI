@@ -12659,6 +12659,7 @@ class StudioController(QObject):
             visual = by_id.get(visual_id)
             if visual is not None:
                 self._cross_filters[str(visual["title"])] = list(picked)
+        self._restore_slicer_ranges()  # OI-540: a range is its bounds; a list an older bookmark captured is read again
         self._sync_push_all()  # UX9.6: a synced slicer is captured once (on its page); applying hands its picks to the group
         page["filters"] = deepcopy(current["page_filters"])
         page["visual_filters"] = []
@@ -31078,6 +31079,47 @@ class StudioController(QObject):
                 return self._store_distinct_values(*binding)
         return shown
 
+    def _slicer_range_labels(self, title: str) -> list[str] | None:
+        """OI-540: every value of a Between slicer's field, no filter applied, so the range means its two bounds under any
+        later filter. None when they cannot be read (the caller then keeps the values the filters show now)."""
+        visual = self._slicer_visual(title)
+        if visual is None:
+            return None
+        binding = _visual_well_binding(
+            visual.get("fields", {}).get("Fields", []), str(visual.get("table_id") or self._active_model_table_id()))
+        if binding is None:
+            return None
+        if not self._store_tables_loaded():
+            table = next((t for t in self._measure_table_context() if str(t["id"]) == binding[0]), None)
+            if table is None or binding[1] not in table["headers"]:
+                return None
+            return list(dict.fromkeys(_report_cell_text(row.get(binding[1])) for row in table["rows"]))
+        if binding[0] in self._small_table_ids():
+            return self._small_distinct_values(*binding)
+        spec = self._store_visual_spec(title, include_highlights=False, value_well="Fields")[0] \
+            if self._store_category_binding(visual) else None
+        if not spec:
+            return None
+        route = self._dax_route()
+        key = (self._store_key_base(), spec["column"], "every value")
+        cache = self.__dict__.setdefault("_store_list_cache", {})
+        values = cache.get(key)
+        if values is None:
+            try:
+                values = route.route_distinct_values(
+                    self._project, spec["table_name"], spec["column"], project_store=self._project_store,
+                    limit=route.MAX_GROUPS, budget_s=route.GUI_LIST_BUDGET_S,
+                    deadline=route.refresh_deadline(route.GUI_LIST_BUDGET_S), candidates=self._loaded_candidates,
+                )
+            except Exception:
+                return None
+            if isinstance(values, route.RouteRefusal):
+                return None
+            if len(cache) >= 32:
+                cache.clear()
+            cache[key] = values = tuple(values)
+        return list(values)
+
     def _set_slicer_property(self, page: dict[str, Any], visual: dict[str, Any], key: str, value: object) -> bool:
         title = str(visual.get("title", ""))
         if key == "slicerStyle":
@@ -31222,7 +31264,9 @@ class StudioController(QObject):
         if low > high:
             self._set_status("The start of the range is after its end.")
             return False
-        inside = [label for number, label in keyed if low <= number <= high]
+        every = self._slicer_range_labels(title)  # OI-540: not only the values the filters show now
+        inside = [label for label in (labels if every is None else every)
+                  if (number := self._slicer_parse(kind, label)) is not None and low <= number <= high]
         if self._store_s1() and inside:
             refusal = self._store_selection_refusal(title, inside[0])
             if refusal:
