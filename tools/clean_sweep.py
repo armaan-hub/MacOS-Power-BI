@@ -298,12 +298,15 @@ class Expect:
 
     def __init__(self, headers: list[str] | None = None, cells: dict[str, list[Any]] | None = None, rows: int | None = None,
                  types: dict[str, str] | None = None, rule: str = "rows", full: list[dict[str, Any]] | None = None,
-                 unchecked: str | None = None, robust: bool = False, refused: str | None = None, refusal_measured: bool = False) -> None:
+                 unchecked: str | None = None, robust: bool = False, refused: str | None = None, refusal_measured: bool = False,
+                 refused_unchanged: tuple | None = None) -> None:
         self.headers, self.cells, self.rows, self.types, self.rule, self.full = headers, cells or {}, rows, types or {}, rule, full
         self.unchecked = unchecked
         self.robust = robust
         self.refusal_measured = refusal_measured  # True only when Power BI's refusal itself was measured (w07: plan line 355)
         self.refused = refused  # the editor refuses the command: its error text holds this, the table stays as it was, no step is added
+        # (headers, rows, types, step names) read just before the command: the error text must then be exactly `refused` and all four unchanged
+        self.refused_unchanged = refused_unchanged
 
 
 def compare(exp: Expect, headers: list[str], rows: list[dict[str, Any]], types: dict[str, str]) -> tuple[list[str], list[str]]:
@@ -1094,12 +1097,12 @@ def _fill_group_pivot_cases() -> None:
     case("v02", "pivot", "Unpivot Columns (Jan, Feb, Mar)", "Region / Product / Month wide block", "wide",
          lambda e: (e.select("Jan", "Feb", "Mar"), e.menu("unpivot_columns")),
          lambda: Expect(headers=["Region", "Product", "Attribute", "Value"],
-                        cells={"Attribute": [m for _ in wr for m in ("Jan", "Feb", "Mar")], "Value": [r[m] for r in wr for m in ("Jan", "Feb", "Mar")],
+                        cells={"Attribute": [m for _ in wr for m in ("Jan", "Feb", "Mar")], "Value": [int(r[m]) for r in wr for m in ("Jan", "Feb", "Mar")],
                                "Region": [r["Region"] for r in wr for _ in range(3)]}, rows=12), op="unpivot_columns", m_has="Table.Unpivot", rule="pivot")
     case("v03", "pivot", "Unpivot Other Columns (Region, Product)", "Region / Product / Month wide block", "wide",
          lambda e: (e.select("Region", "Product"), e.menu("unpivot_other_columns")),
          lambda: Expect(headers=["Region", "Product", "Attribute", "Value"],
-                        cells={"Attribute": [m for _ in wr for m in ("Jan", "Feb", "Mar")], "Value": [r[m] for r in wr for m in ("Jan", "Feb", "Mar")]}, rows=12),
+                        cells={"Attribute": [m for _ in wr for m in ("Jan", "Feb", "Mar")], "Value": [int(r[m]) for r in wr for m in ("Jan", "Feb", "Mar")]}, rows=12),
          op="unpivot_other_columns", m_has="Table.UnpivotOtherColumns", rule="pivot")
     case("v04", "pivot", "Transpose", "Region / Product / Month wide block", "wide", lambda e: e.ribbon("transpose_table"),
          lambda: Expect(headers=["Column1", "Column2", "Column3", "Column4"], cells={"Column1": ["North", "A", "10", "20", "30"][:0] or [UNK] * 5}, rows=5),
@@ -1350,10 +1353,26 @@ def _shape_cases() -> None:
         e.select("Value")
         e.datatype("whole_number")
         e.select("Value")
+    # Sort and Remove Duplicates on a column with a failed cell are refused (plan section 36.4; Power BI gives errors,
+    # tests/pq_error_cells_answers.json ep1_8, ep1_11): exact sentence, table and applied steps as they were.
+    before: dict[str, tuple] = {}
+
+    def refused_drive(cid, command):
+        def drive(e):
+            typed(e)
+            before[cid] = (e.headers, [dict(r) for r in e.rows], e.types(), e.step_names())
+            command(e)
+        return drive
+
+    def refused_expect(cid, action):
+        return lambda: Expect(headers=["Id", "Value"], cells={"Value": [1, 2, "#ERROR", 4, 5]}, rows=5,
+                              refused=f"{action} is not available for 'Value': it holds cells that could not be converted. Replace or remove the errors first.",
+                              refusal_measured=True, refused_unchanged=before[cid])
+
     err_ops = [
-        ("w01", "Sort Ascending", lambda e: (typed(e), e.ribbon_sort("asc")), lambda: Expect(rows=5), "sort_rows"),
-        ("w02", "Sort Descending", lambda e: (typed(e), e.ribbon_sort("desc")), lambda: Expect(rows=5), "sort_rows"),
-        ("w03", "Remove Duplicates (error column)", lambda e: (typed(e), e.menu("remove_duplicates")), lambda: Expect(rows=5), "remove_duplicates"),
+        ("w01", "Sort Ascending", refused_drive("w01", lambda e: e.ribbon_sort("asc")), refused_expect("w01", "Sorting"), "sort_rows"),
+        ("w02", "Sort Descending", refused_drive("w02", lambda e: e.ribbon_sort("desc")), refused_expect("w02", "Sorting"), "sort_rows"),
+        ("w03", "Remove Duplicates (error column)", refused_drive("w03", lambda e: e.menu("remove_duplicates")), refused_expect("w03", "Removing duplicates"), "remove_duplicates"),
         ("w04", "Fill Down (error column)", lambda e: (typed(e), e.ribbon("fill_down")), lambda: Expect(rows=5), "fill_down"),
         ("w05", "Duplicate Column (error column)", lambda e: (typed(e), e.ribbon("duplicate_column")), lambda: Expect(cells={"Value - Copy": [1, 2, "#ERROR", 4, 5]}, rows=5), "duplicate_column"),
         ("w06", "Change Type: Text (error column)", lambda e: (typed(e), e.datatype("text")), lambda: Expect(rows=5), "convert_type"),
@@ -2698,6 +2717,16 @@ def _run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, 
             # (no error text, or the table changed) is a finding, and that is a GAP.
             if expected.refused not in err:
                 diff.append(f"the editor did not refuse with '{expected.refused}' (error text: {err!r})")
+            if expected.refused_unchanged is not None:
+                was_headers, was_rows, was_types, was_steps = expected.refused_unchanged
+                if err != expected.refused:
+                    diff.append(f"the refusal is not exactly '{expected.refused}' (error text: {err!r})")
+                if (headers, rows, types) != (was_headers, was_rows, was_types):
+                    diff.append("the refused command changed the table (columns, rows or types)")
+                names = editor.step_names()
+                same_steps = names == was_steps and names[-1:] == ["Changed Type"]
+                report.add("step_name", "PASS" if same_steps else "GAP", f"applied steps {names}",
+                           f"no step added: {was_steps}, last 'Changed Type'", via=editor.via)
             if diff:
                 report.add("table", "GAP", "; ".join(diff)[:500], rule, via=editor.via, error=err)
             elif expected.refusal_measured:
