@@ -4298,6 +4298,8 @@ class StudioController(QObject):
         sort = self._table_sort_of(visual_name) if vtype == "table" else None
         if sort and values[0][0] == sort[0]:  # OI-547: sorted by its first value: the store drops what cannot be shown
             keep = route.SortedKeep(51, sort[1] == "desc")
+        if include_highlights and vtype == "table":
+            keep = sys.maxsize  # OI-594: every picked group, not the first 50 of the picked ones
         if self._project_store is None:
             return None, ""
         context, refusal = self._store_filter_context(visual_name, include_highlights=include_highlights)
@@ -4643,6 +4645,7 @@ class StudioController(QObject):
             "headers": columns + [alias for alias, _ in spec["values"]],
             "measures": dict(spec["measure_aliases"]),
             "column_types": dict((self._store_table() or {}).get("column_types", {})),
+            "include_highlights": bool(spec.get("include_highlights")),
         }
 
     def _store_rows_now(self, visual_name: str) -> tuple[dict[str, Any] | None, str]:
@@ -22247,6 +22250,19 @@ class StudioController(QObject):
             "Role previews and row-level security are unavailable in this release."
         )
 
+    def _store_highlighted_rows(self, visual_name: str | None) -> list[dict[str, Any]] | None:
+        """OI-594: the groups of a large Table or Matrix that the highlighting picks reach, asked of the store on its own
+        (empty until the answer is here); None for another visual, whose rows are left as they are."""
+        visual = next((v for v in (self._active_page() or {}).get("visuals", []) if v.get("title") == visual_name), None)
+        if visual is None or visual.get("type") not in ("table", "matrix"):
+            return None
+        drawn, self._store_rows = self._store_rows, None
+        try:
+            found = self._store_rows_for(visual_name, include_highlights=True, value_well="grid")
+        finally:
+            self._store_rows = drawn
+        return list(found["rows"]) if found else []
+
     def _report_filter_context(
         self,
         visual_name: str | None = None,
@@ -22257,6 +22273,9 @@ class StudioController(QObject):
         store = self._store_rows
         if store is not None:  # UX11.2: the store already filtered and grouped
             rows = list(store["rows"])
+            if include_highlights and not store.get("include_highlights"):
+                picked = self._store_highlighted_rows(visual_name)
+                rows = rows if picked is None else picked
             context = [{
                 "id": store["table_id"], "headers": store["headers"], "rows": rows,
                 "column_types": store["column_types"],

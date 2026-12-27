@@ -359,3 +359,41 @@ def test_each_small_multiples_panel_has_its_own_top_n(panelled, size, direction)
     panels = sweep.settle(app, c, lambda x: x.visualPanels("v"))["panels"]
     got = {p["label"]: {str(s["label"]): float(s["value"]) for s in p["series"]} for p in panels}
     assert got == want, (got, c.statusMessage)
+
+
+# ---- G13 a Highlight slicer flags only the rows the picks reach (OI-594) -----------------------------------------
+H_ROWS = [(f"c{k}", "hi" if k % 2 == 0 and k >= 120 else "lo", i % 7)
+          for i in range(3000) for k in [(i + 110) % 200]]  # c110 is read first, so the first 50 hold picked rows
+
+
+@pytest.fixture(scope="module")
+def highlighting(tmp_path_factory):
+    both = pair(tmp_path_factory, ["City", "Seg", "Amount", "Qty"], [[c, s, str(a), "1"] for c, s, a in H_ROWS],
+                convert=[("Amount", "whole_number")])
+    assert both[2]._store_tables_loaded()
+    return both
+
+
+@pytest.mark.parametrize("shape", ["sorted", "unsorted", "matrix"])
+@pytest.mark.parametrize("size", SIZES)
+def test_a_highlight_slicer_flags_only_the_picked_rows(highlighting, size, shape):
+    app, c = highlighting[0], highlighting[1 + SIZES.index(size)]
+    sweep.reset(c)
+    c._active_page()["visual_interactions"] = []
+    sweep.add(c, "slicer", [("Fields", "Seg")], title="s")
+    if shape == "matrix":
+        sweep.add(c, "matrix", [("Rows", "City"), ("Values", "Amount")], title="v")
+    else:
+        sweep.add(c, "table", [("Fields", "City"), ("Fields", "Amount")], title="v")
+    if shape == "sorted":
+        c.toggleVisualTableSort("v", "City")
+    c.set_visual_interaction("s", "v", "highlight")
+    c.toggle_cross_filter("s", "hi")
+    assert c._cross_filters.get("s") == ["hi"], c.statusMessage
+    read = (lambda x: x.visualMatrixData("v")) if shape == "matrix" else (lambda x: x.visualTableData("v"))
+    picked = {city for city, seg, _ in H_ROWS if seg == "hi"}
+    for _ in range(3):  # a large table answers the highlight request after the rows
+        data = sweep.settle(app, c, read)
+    rows = [row for row in data["rows"] if not row.get("total")]
+    assert rows and any(_city(row) in picked for row in rows), data
+    assert {_city(row) for row in rows if row["highlighted"]} == {_city(row) for row in rows} & picked, c.statusMessage
