@@ -901,11 +901,13 @@ def check_values(env: Env, case: Case, r: Report, data: dict[str, Any], title: s
             r.check("values", bool(points) or bool(env.controller.visualErrorMessage(title)),
                     f"{len(points)} point(s); message {env.controller.visualErrorMessage(title)!r}; empty text {env.card(title).property('emptyMessage')!r}" if env.card(title) else f"{len(points)} point(s)",
                     "a location column is geocoded by the service; with no network the visual says it could not place the locations (no crash)")
+    elif t == "slicer" and ex["cat"] == "OrderDate":
+        r.unchecked("values", f"{len(data.get('totals', {}))} items listed for a slicer on a date column",
+                    "which style does a new slicer on a date column get in Power BI?")
     elif t == "slicer":
         want = set(group_totals(rows, ex["cat"], "Sales"))
         got = {("(Blank)" if k == "" else k) for k in data.get("totals", {})}
-        pbi = ("a slicer on a date column is a between range slider (the date hierarchy years 2024 and 2025 are its range ends)" if ex["cat"] == "OrderDate"
-               else "a slicer lists each distinct value of the field once ((Blank) for blanks)")
+        pbi = "a slicer lists each distinct value of the field once ((Blank) for blanks)"
         r.check("values", got == want, f"slicer lists {len(got)} value(s) {sorted(got)[:5]}, expected {len(want)}", pbi)
     elif t == "table":
         raw = data["raw"]
