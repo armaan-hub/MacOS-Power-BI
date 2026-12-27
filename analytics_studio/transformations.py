@@ -1959,10 +1959,24 @@ def _apply_transformations(
             )
         elif op == "convert_type":
             target = canonical_column_type(step["type"])
+            # UX24.B2 OI-604: a true/false cell is 1/0 as a number (saved Power BI answers
+            # tests/pq_change_type_answers.json c0603, c0621). Only the step itself: the shared converter keeps
+            # refusing it, which the out-of-date calculated-table guard (CALC2) relies on.
+            earlier = (column_types_before(step_index).get(column)
+                       if target in {"whole_number", "decimal_number", "date"} else None)
+            if (earlier == "boolean" and target != "date") or (earlier == "datetime" and target == "date"):
+                # UX24.B2 OI-604: an imported typed column keeps its cells as text (retag); read them as that type
+                # first, a blank as null. A text that does not read stays and errors in the conversion below.
+                for row_index, row in enumerate(result.rows, start=1):
+                    if isinstance(row[column], str) and not is_cell_error(row[column]):
+                        if row[column] == "":
+                            row[column] = None
+                            continue
+                        try:
+                            row[column] = _convert_value(row[column], earlier, row_index, column)
+                        except TransformationError:
+                            pass
             if target in {"whole_number", "decimal_number"}:
-                # UX24.B2 OI-604: a true/false cell is 1/0 as a number (saved Power BI answers
-                # tests/pq_change_type_answers.json c0603, c0621). Only the step itself: the shared converter keeps
-                # refusing it, which the out-of-date calculated-table guard (CALC2) relies on.
                 for row in result.rows:
                     if isinstance(row[column], bool):
                         row[column] = int(row[column]) if target == "whole_number" else Decimal(int(row[column]))
