@@ -12547,6 +12547,70 @@ class StudioController(QObject):
             for item in self._project["report"].get("bookmarks", [])
         ]
 
+    _BOOKMARK_DRILL_KEYS = ("drillLevel", "drillPath", "drillExpanded")
+
+    def _bookmark_drills(self, visuals: list[dict[str, Any]], picks: dict[str, list[str]]) -> dict[str, list[str]]:
+        """OI-600: the drill state behind each picked chart with a hierarchy. It sits in cross_filters under "drill:<id>",
+        a key no visual has: the saved bookmark keeps its old shape, and an older app skips it."""
+        by_id = {str(item.get("id")): item for item in visuals}
+        return {
+            f"drill:{visual_id}": [json.dumps({k: by_id[visual_id][k] for k in self._BOOKMARK_DRILL_KEYS if k in by_id[visual_id]})]
+            for visual_id in picks if self._drill_levels(by_id[visual_id]) is not None
+        }
+
+    def _restore_bookmark_drills(self, picks: dict[str, list[str]], by_id: dict[str, dict[str, Any]]) -> bool:
+        """OI-600: put back the drill state of each picked chart; for a bookmark saved without one, drop a pick whose
+        label the chart does not draw now. True when a pick was dropped."""
+        dropped = False
+        for visual_id in picks:
+            visual = by_id.get(visual_id)
+            if visual is None:
+                continue
+            saved = picks.get(f"drill:{visual_id}")
+            if saved:
+                try:
+                    state = json.loads(saved[0])
+                except ValueError:
+                    state = None
+                if isinstance(state, dict):
+                    for key in self._BOOKMARK_DRILL_KEYS:
+                        visual.pop(key, None)
+                    visual.update({k: v for k, v in state.items() if k in self._BOOKMARK_DRILL_KEYS})
+                    continue
+            title = str(visual["title"])
+            if not self._bookmark_pick_is_drawn(visual, self._cross_filters.get(title, [])):
+                self._cross_filters.pop(title, None)
+                dropped = True
+        if dropped:
+            self._report_filter_context_cache.clear()
+        return dropped
+
+    def _bookmark_pick_is_drawn(self, visual: dict[str, Any], picked: list[str]) -> bool:
+        """OI-600: False when a chart with a hierarchy draws no point of one of these labels (True when not known)."""
+        found = self._drill_levels(visual)
+        if found is None or not picked:
+            return True
+        levels, years = found
+        title = str(visual["title"])
+        if self._store_tables_loaded():
+            self._store_visual_batch_deadline = None
+            background, self._store_async = self._store_async, False
+            try:
+                answer = self._store_rows_for(title)
+            finally:
+                self._store_async = background
+            if not answer:
+                return True
+            rows = answer["rows"]
+        else:
+            rows = self._report_filter_context(title)[0].get(str(visual.get("table_id") or self._active_model_table_id()), [])
+        state = drill.state_of(visual, levels, years)
+        return all(
+            drill.member_parts(None if label == BLANK_MEMBER_LABEL else label, rows, levels, state,
+                               _iso_day, _report_cell_text, cell_key) is not None
+            for label in picked
+        )
+
     def _capture_bookmark(self, bookmark_id: str, name: str) -> dict[str, Any] | None:
         page = self._active_page()
         if page is None:
@@ -12558,14 +12622,15 @@ class StudioController(QObject):
             saved = item.get("slicerRange")
             if item.get("type") == "slicer" and isinstance(saved, dict):
                 ranges[str(item["id"])] = {"min": str(saved.get("min", "")), "max": str(saved.get("max", ""))}
+        picks = {id_of[title]: [str(label) for label in picked]
+                 for title, picked in self._cross_filters.items() if title in id_of}
         return {
             "id": bookmark_id,
             "name": name,
             "page_id": str(page["id"]),
             "visuals": [str(item["id"]) for item in visuals],
             "hidden": [str(item["id"]) for item in visuals if item.get("hidden")],
-            "cross_filters": {id_of[title]: [str(label) for label in picked]
-                              for title, picked in self._cross_filters.items() if title in id_of},
+            "cross_filters": {**picks, **self._bookmark_drills(visuals, picks)},
             "slicer_ranges": ranges,
             "page_filters": deepcopy([item for item in page.get("filters", []) if isinstance(item, dict)]),
             "report_filters": deepcopy([item for item in self._project["report"].get("filters", []) if isinstance(item, dict)]),
@@ -12700,10 +12765,12 @@ class StudioController(QObject):
                 if v in by_id and by_id[v].get("slicerStyle") == "between" and (
                     by_id[v]["title"] in filtered or self._slicer_range_labels(str(by_id[v]["title"])) is None)}
         self._restore_slicer_ranges(keep=kept)
+        dropped = self._restore_bookmark_drills(current["cross_filters"], by_id)  # OI-600
         self._report_view_refusal_for_user_action()
         self._refresh_report()
         self._current_bookmark_id = str(bookmark_id)
-        self._set_status(f"Applied {name}" + (f" (skipped: {', '.join(skipped)})" if skipped else ""))
+        self._set_status(f"Applied {name}" + (f" (skipped: {', '.join(skipped)})" if skipped else "")
+                         + (f". {_DRILLED_PICK_CLEARED}" if dropped else ""))
         self.stateChanged.emit()
         return True
 

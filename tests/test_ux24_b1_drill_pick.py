@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pytest
+from PySide6.QtCore import QSettings
 
 from test_ux19_a3_large import pair, sweep
 from test_ux22_a1_pick_family import _detail_page, _number
@@ -171,17 +172,84 @@ def test_a_bookmark_and_a_drill_through_taken_before_the_step_keep_their_numbers
     assert _card(app, c) == 60
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="OI-600: needs applyBookmark: a bookmark holds no drill state, so its pick is on a label not drawn")
 @pytest.mark.parametrize("size", SIZES)
 def test_a_bookmark_applied_after_the_drill_up_still_gives_its_number(built, size):
     app, c = _setup(built, size, "column", 2)
     _step(c, "drillExpandAll")
-    _pick_first(app, c)
+    label = _pick_first(app, c)
     bookmark = c.addBookmark()
     _step(c, "drillUp")
     assert c.applyBookmark(bookmark), c.statusMessage
+    assert c._cross_filters.get("s") == [label], c.statusMessage
+    assert label in _labels(app, c)
+    assert _card(app, c) == _count(label, _columns(label)) == 60
+    c.toggle_cross_filter("s", label)  # a second click clears it: one pick, not two
+    assert _card(app, c) == 900
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_bookmark_taken_before_a_drill_puts_the_first_level_back(built, size):
+    app, c = _setup(built, size, "column", 2)
+    label = _pick_first(app, c)
+    bookmark = c.addBookmark()
+    _step(c, "drillExpandAll")
+    assert c.applyBookmark(bookmark), c.statusMessage
+    assert c._cross_filters.get("s") == [label], c.statusMessage
+    assert label in _labels(app, c)
+    assert _card(app, c) == _count(label, _columns(label)) == 300
+
+
+def _as_old(c, bookmark):
+    """The bookmark as an app before OI-600 wrote it: no drill state."""
+    picks = c._bookmark(bookmark)["cross_filters"]
+    for key in [k for k in picks if k.startswith("drill:")]:
+        del picks[key]
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("drilled", [False, True], ids=["undrilled", "expanded"])
+def test_an_old_bookmark_drops_a_pick_whose_label_is_not_drawn(built, size, drilled):
+    app, c = _setup(built, size, "column", 2)
+    if drilled:
+        _step(c, "drillExpandAll")
+    label = _pick_first(app, c)
+    bookmark = c.addBookmark()
+    _as_old(c, bookmark)
+    if drilled:
+        _step(c, "drillUp")
+    else:
+        _step(c, "drillExpandAll")
+    assert c.applyBookmark(bookmark), c.statusMessage
+    assert c._cross_filters.get("s") is None, (label, _labels(app, c))
+    assert c.statusMessage.endswith(CLEARED)
+    assert _card(app, c) == 900
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_an_old_bookmark_keeps_a_pick_whose_label_is_drawn(built, size):
+    app, c = _setup(built, size, "column", 2)
+    _step(c, "drillExpandAll")
+    label = _pick_first(app, c)
+    bookmark = c.addBookmark()
+    _as_old(c, bookmark)
+    assert c.applyBookmark(bookmark), c.statusMessage
+    assert c._cross_filters.get("s") == [label], c.statusMessage
     assert _card(app, c) == 60
+
+
+def test_save_and_open_keep_the_drill_state_of_a_bookmark(built, tmp_path):
+    app, c = _setup(built, "memory", "column", 2)
+    _step(c, "drillExpandAll")
+    label = _pick_first(app, c)
+    bookmark = c.addBookmark()
+    _step(c, "drillUp")
+    out = tmp_path / "drill_bookmark.npa"
+    assert c._save_to(out), c.statusMessage
+    reopened = type(c)(app, QSettings(str(tmp_path / "u.ini"), QSettings.Format.IniFormat))
+    assert reopened.open_project_path(out), reopened.statusMessage
+    assert reopened.applyBookmark(bookmark), reopened.statusMessage
+    assert reopened._cross_filters.get("s") == [label], reopened.statusMessage
+    assert _card(app, reopened) == 60
 
 
 @pytest.mark.parametrize("size", SIZES)
