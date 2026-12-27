@@ -1914,3 +1914,6 @@ Not merged: branch ux22-a1-family, review NOT PASS on one label line after the o
 
 ## 13.352b UX22.A2 mixed Custom Column, not merged (2026-12-27, iteration 655b)
 OI-009 stays OPEN on branch ux22-a2-any (b49b3881): review 2 NOT PASS (Replace Values guard refuses every Any column). Next: decide keep as text. OI-518 opened (rank 3). OPEN 53 -> 54. No app code merged.
+
+## 13.353b UX22.B5 mixed Custom Column keeps its numbers, merged (2026-12-27, iteration 656b)
+OI-009 FIXED c508f10f; review PASS, task check: fast + sample. OI-519 (NEEDS-PBI-CHECK) opened; OI-518 reproduces and stays OPEN. OPEN 54 -> 53.

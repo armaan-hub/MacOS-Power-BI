@@ -509,6 +509,36 @@ ITEMS: dict[str, dict] = {
                           '    cells = (t as table) => List.Transform(Table.ToRows(t), (row) => List.Transform({0..List.Count(row) - 1}, (i) =>\n'
                           '        let r = try row{i} in if r[HasError] then r[Error][Message] else r[Value]))\n'
                           'in {try cells(split), try cells(merge), try cells(text)}'),
+    "OI-519_1": _item(M, "types_probe.csv", ["Run query_OI-519_1.m with tools/m_oracle_diff.py; it returns every cell of c or its error message."],
+                    "Every cell of c with its type, or its error message, exactly.",
+                    "Replace Values on an appended mixed column; OPEN_ITEMS OI-519.",
+                    query='// ' + PACK + ' is not read: the query builds its own rows\n'
+                          'let m = Table.AddColumn(#table(type table [a = Int64.Type], {{1}, {5}}), "c", each if [a] > 1 then "x" else 2),\n'
+                          '    o = #table(type table [a = Int64.Type, c = text], {{20, "2"}}),\n'
+                          '    r = Table.ReplaceValue(Table.Combine({m, o}), "2", "z", Replacer.ReplaceValue, {"c"})\n'
+                          'in List.Transform(r[c], each let v = try _ in if v[HasError] then v[Error][Message] else {v[Value], Value.Is(v[Value], type number)})'),
+    "OI-519_2": _item(M, "types_probe.csv", ["Run query_OI-519_2.m with tools/m_oracle_diff.py; it returns every cell of c or its error message."],
+                    "Every cell of c with its type, or its error message, exactly.",
+                    "Uppercase on an appended mixed column; OPEN_ITEMS OI-519.",
+                    query='// ' + PACK + ' is not read: the query builds its own rows\n'
+                          'let m = Table.AddColumn(#table(type table [a = Int64.Type], {{1}, {5}}), "c", each if [a] > 1 then "x" else 2),\n'
+                          '    o = #table(type table [a = Int64.Type, c = text], {{20, "y"}}),\n'
+                          '    r = Table.TransformColumns(Table.Combine({m, o}), {{"c", Text.Upper, type text}})\n'
+                          'in List.Transform(r[c], each let v = try _ in if v[HasError] then v[Error][Message] else {v[Value], Value.Is(v[Value], type number)})'),
+    "OI-519_3": _item(M, "types_probe.csv", ["Run query_OI-519_3.m with tools/m_oracle_diff.py; it returns every cell of c or its error message."],
+                    "Every cell of c with its type, or its error message, exactly.",
+                    "Replace Values after an M script step on a mixed column; OPEN_ITEMS OI-519.",
+                    query='// ' + PACK + ' is not read: the query builds its own rows\n'
+                          'let m = Table.AddColumn(#table(type table [a = Int64.Type, k = text], {{1, "p"}, {5, "q"}}), "c", each if [a] > 1 then "x" else 2),\n'
+                          '    r = Table.ReplaceValue(Table.SelectRows(m, each true), "2", "z", Replacer.ReplaceValue, {"c"})\n'
+                          'in List.Transform(List.Combine(Table.ToRows(Table.RemoveColumns(r, {"a"}, MissingField.Ignore))), each let v = try _ in if v[HasError] then v[Error][Message] else {v[Value], Value.Is(v[Value], type number)})'),
+    "OI-519_4": _item(M, "types_probe.csv", ["Run query_OI-519_4.m with tools/m_oracle_diff.py; it returns every cell of c or its error message."],
+                    "Every cell of c with its type, or its error message, exactly.",
+                    "Replace Values after Pivot with Max over a mixed column; OPEN_ITEMS OI-519.",
+                    query='// ' + PACK + ' is not read: the query builds its own rows\n'
+                          'let m = Table.AddColumn(#table(type table [a = Int64.Type, k = text], {{1, "p"}, {5, "q"}}), "c", each if [a] > 1 then "x" else 2),\n'
+                          '    r = Table.ReplaceValue(Table.Pivot(Table.SelectColumns(m, {"k", "c"}), {"p", "q"}, "k", "c", List.Max), "2", "z", Replacer.ReplaceValue, {"p", "q"})\n'
+                          'in List.Transform(List.Combine(Table.ToRows(Table.RemoveColumns(r, {"a"}, MissingField.Ignore))), each let v = try _ in if v[HasError] then v[Error][Message] else {v[Value], Value.Is(v[Value], type number)})'),
 }
 
 
