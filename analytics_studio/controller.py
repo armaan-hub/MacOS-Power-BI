@@ -12036,6 +12036,7 @@ class StudioController(QObject):
         self._previous_page_id = str(self._active_page_id or "")  # UX9.5: the page a Back button returns to when there is no drill-through
         self._current_bookmark_id = ""  # UX9.5: leaving the page ends "the current bookmark" of a Bookmark navigator
         self._sync_push_all()  # UX9.6: the synced slicers of the page that is left hand their picks to their group
+        self._keep_slicer_picks()
         self._active_page_id = page_id
         self._project["report"]["active_page_id"] = page_id
         self._drill_through = None  # UX7.7: leaving a page by its tab ends the drill-through (no stale filter)
@@ -12045,6 +12046,7 @@ class StudioController(QObject):
         self._creating_visual = False
         self._dirty = True
         self._restore_slicer_ranges()  # UX6.5: a Between slicer keeps its saved range when its page is shown again
+        self._restore_slicer_picks()  # OI-546: and a list / tile / dropdown slicer its picks
         self._restore_synced_picks()  # UX9.6: a synced slicer shows the group's picks again
         self._report_view_refusal_for_user_action()
         self._refresh_report()
@@ -12432,6 +12434,7 @@ class StudioController(QObject):
             "saved_region": self._current_region,
             "saved_selected_visual": self._selected_visual,
         }
+        self._keep_slicer_picks()  # OI-546: the source page may be left for good by a tab
         self._active_page_id = str(page_id)
         self._project["report"]["active_page_id"] = str(page_id)
         self._cross_filters.clear()
@@ -12442,6 +12445,7 @@ class StudioController(QObject):
         self._selected_visual_ids.clear()
         self._creating_visual = False
         self._restore_slicer_ranges()
+        self._restore_slicer_picks()
         self._restore_synced_picks()
         self._report_view_refusal_for_user_action()
         self._refresh_report()
@@ -12462,12 +12466,16 @@ class StudioController(QObject):
             self.stateChanged.emit()
             return False
         self._sync_push_all()  # OI-138: a pick changed on the target goes to its group
+        self._keep_slicer_picks()
         self._drill_through = None
         self._active_page_id = state["source_page_id"]
         self._project["report"]["active_page_id"] = state["source_page_id"]
         self._cross_filters = deepcopy(state["saved_cross_filters"])
         self._cross_filter_sources = deepcopy(state["saved_cross_filter_sources"])
         self._current_region = state["saved_region"]
+        for visual in (self._active_page() or {}).get("visuals", []):  # OI-546: the live picks are back, drop the kept copy
+            if visual.get("type") == "slicer" and not self._sync_list(visual):
+                visual.pop("slicerPicked", None)
         self._selected_visual = ""
         self._selected_visual_ids.clear()
         self._creating_visual = False
@@ -28694,10 +28702,10 @@ class StudioController(QObject):
                 if isinstance(image_path, str) and image_path:
                     visual["image_path"] = self._source_path_for_save(image_path, path)
                 if isinstance(visual, dict) and visual.get("type") == "slicer":
-                    if self._sync_list(visual) and page.get("id") != self._active_page_id:
-                        continue  # UX9.6: a synced slicer of another page keeps the group's picks it was handed
+                    if page.get("id") != self._active_page_id:
+                        continue  # UX9.6 / OI-546: a slicer of another page keeps the picks stored on it
                     visual.pop("slicerPicked", None)
-                    picked = self._cross_filters.get(str(visual.get("title", ""))) if page.get("id") == self._active_page_id else None
+                    picked = self._cross_filters.get(str(visual.get("title", "")))
                     if picked and visual.get("slicerStyle") != "between":  # UX9.2: the picked values of a list / dropdown slicer are saved (D64)
                         visual["slicerPicked"] = [str(item) for item in picked]
 
@@ -31314,6 +31322,16 @@ class StudioController(QObject):
                 if isinstance(saved, dict) and visual.get("slicerStyle") == "between" and str(visual.get("title", "")) not in keep:
                     self.set_slicer_range(str(visual.get("title", "")), str(saved.get("min", "")), str(saved.get("max", "")))
 
+    def _keep_slicer_picks(self) -> None:
+        """OI-546: the page about to be left stores the picks of its slicers that are not synced on the slicers."""
+        for visual in (self._active_page() or {}).get("visuals", []):
+            if not isinstance(visual, dict) or visual.get("type") != "slicer" or self._sync_list(visual):
+                continue
+            visual.pop("slicerPicked", None)
+            picked = self._cross_filters.get(str(visual.get("title", "")))
+            if picked and visual.get("slicerStyle") != "between":
+                visual["slicerPicked"] = [str(item) for item in picked]
+
     def _restore_slicer_picks(self) -> None:
         """UX9.2 (D64): a project opened with list / dropdown slicers applies their saved picked values again."""
         for page in self._project.get("report", {}).get("pages", []):
@@ -31327,6 +31345,8 @@ class StudioController(QObject):
                     title = str(visual.get("title", ""))
                     self._cross_filters[title] = [str(item) for item in picked]
                     self._cross_filter_sources[title] = self._cross_filter_source_of(title)
+                if not self._sync_list(visual):
+                    visual.pop("slicerPicked", None)  # OI-546: the pick is live now; a stored copy could undo a later clear
         if self._cross_filters:
             self._report_filter_context_cache.clear()
 
