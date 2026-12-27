@@ -1,7 +1,7 @@
 """UX25.A1: a large table reads the cells of a typed column as values (OI-608, OI-611, OI-606, OI-615).
 
-Expected cells are plain Python on the synthetic rows; en-US text and ties to even follow the saved Power BI answers
-tests/pq_change_type_answers.json c0501-c0525 (numbers), c0537, c0543, c0549, c0561, c0599, c0603, c0609, c0613."""
+Expected cells are plain Python on the synthetic rows; en-US text follows the saved Power BI answers
+tests/pq_change_type_answers.json c0501-c0525 (numbers), c0537, c0543, c0549, c0561, c0599, c0603, c0621."""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -111,12 +111,6 @@ def test_typed_cells_to_text_are_the_en_us_value(source, cells, want):
     assert one(source, "text", cells) == want
 
 
-def test_decimal_to_whole_number_ties_to_even():
-    cells = ["2.5", "-2.5", "1.5", "0.5", "-0.5", "-0.4", "7.75", "2.5000000000000000000001", "1,000.50", ""]
-    want = ["2", "-2", "2", "0", "0", "0", "8", "3", "1000", None]
-    assert one("decimal_number", "whole_number", cells) == want
-
-
 def test_boolean_to_numbers_and_date_time_to_date():
     for target in ("whole_number", "decimal_number"):
         assert one("boolean", target, ["true", "FALSE", "", "TRUE"]) == ["1", "0", None, "1"]
@@ -126,7 +120,6 @@ def test_boolean_to_numbers_and_date_time_to_date():
 @pytest.mark.parametrize("source,target,cells", [
     ("boolean", "whole_number", ["true", "yes"]),
     ("datetime", "date", ["2024-01-05 13:45:30", "later"]),
-    ("decimal_number", "whole_number", ["1.5", "1e3"]),
 ])
 def test_a_cell_its_own_type_cannot_read_is_refused_in_words(source, target, cells):
     assert one(source, target, cells) == CONVERT_UNUSUAL_TEXT
@@ -167,6 +160,7 @@ def test_large_typed_columns_to_text(tmp_path):
 # The large cases plain Python cannot answer, each with its reason; every other large case must give the Python cells.
 LEFT = {
     ("change_type", "text"): "text that is not a number: refused in words",
+    ("change_type", "decimal_number"): "decimal cells with fractions to Whole number: refused as before",
     ("change_type", "errors"): "a converted column is refused a second convert",
     ("remove_duplicates", "errors"): "each error cell is kept: no saved answer",
 }

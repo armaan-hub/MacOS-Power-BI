@@ -1005,7 +1005,6 @@ def _is_value_convert(source: str, target: str) -> bool:
         target == CONVERT_TYPE_TEXT
         or (source == "boolean" and target in ("whole_number", "decimal_number"))
         or (source == "datetime" and target == "date")
-        or (source == "decimal_number" and target == "whole_number")
     )
 
 
@@ -1016,18 +1015,6 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
         return f"substr({value}, 1, 10)"
     if source == "boolean" and target != CONVERT_TYPE_TEXT:
         return f"CASE {value} WHEN 'TRUE' THEN '1' WHEN 'FALSE' THEN '0' END"
-    if target == "whole_number":
-        # ties to even (saved answers c0609, c0613), on the digits: a fraction without its trailing zeros compares
-        # with '5' as text exactly as the number compares with one half
-        whole = f"split_part(ltrim({value}, '-'), '.', 1)"
-        fraction = f"rtrim(split_part({value}, '.', 2), '0')"
-        number = f"CAST({whole} AS BIGINT)"
-        rounded = f"({number} + CASE WHEN {fraction} > '5' OR ({fraction} = '5' AND {number} % 2 = 1) THEN 1 ELSE 0 END)"
-        return (
-            f"CASE WHEN length({whole}) > 18 THEN error({_text_literal(CONVERT_UNUSUAL_TEXT)}) "
-            f"WHEN {value} LIKE '-%' AND {rounded} != 0 THEN '-' || CAST({rounded} AS VARCHAR) "
-            f"ELSE CAST({rounded} AS VARCHAR) END"
-        )
     # target text: the en-US text of the value (saved answers c0501 to c0561)
     if source == "date":
         return (
@@ -1108,8 +1095,8 @@ def _plan_convert_type(
       the engine's error cell texts (``already_error``), a column in unusual forms, and a column over the run cap;
     * every other type (time, any, number) is a named refusal (the engine succeeds on them).
 
-    With ``types``, a typed source column converted to text, a true/false column converted to a number, a date/time
-    column converted to a date and a decimal column converted to a whole number convert the VALUE of the cell
+    With ``types``, a typed source column converted to text, a true/false column converted to a number and a date/time
+    column converted to a date convert the VALUE of the cell
     (``_plan_typed_convert``).
     """
     from analytics_studio import transformations as engine
