@@ -1569,6 +1569,7 @@ def _apply_transformations(
         source_id=candidate.source_id,
     )
     source_types: dict[str, str] | None = None
+    unpivot_sources: list[list[str]] = []  # the columns each unpivot read, in step order (UX23.B1 OI-518)
 
     def column_types_before(step_index: int) -> dict[str, str]:
         """The column types in effect just before step ``step_index`` (the source types followed through the steps)."""
@@ -1579,7 +1580,8 @@ def _apply_transformations(
                 else source_column_types(candidate)
             )
         return column_types_after_steps(
-            candidate.headers, validated_steps[:step_index], initial_types=source_types
+            candidate.headers, validated_steps[:step_index], initial_types=source_types,
+            unpivot_sources=unpivot_sources,
         )
 
     for step_index, step in enumerate(validated_steps):
@@ -1793,6 +1795,10 @@ def _apply_transformations(
             _check_candidate_limits(result.headers, result.rows)
             continue
         if op in {"unpivot_columns", "unpivot_other_columns"}:
+            unpivot_sources.append([
+                header for header in result.headers
+                if (header in step["columns"]) == (op == "unpivot_columns")
+            ])
             result = _unpivot_columns(
                 result,
                 step["columns"],
@@ -2086,7 +2092,7 @@ def _apply_transformations(
     # A script step reads the column types its earlier steps give, a Load-generated Changed Type included.
     for column, target_type in column_types_after_steps(
         candidate.headers, validated_steps if final_initial_types is not None else final_steps,
-        output_headers=result.headers, initial_types=final_initial_types,
+        output_headers=result.headers, initial_types=final_initial_types, unpivot_sources=unpivot_sources,
     ).items():
         if target_type != "text":
             _convert_column(result.rows, column, target_type)
@@ -2356,11 +2362,15 @@ def column_types_after_steps(
     output_headers: list[str] | None = None,
     initial_types: dict[str, str] | None = None,
     source_candidate: Any = None,
+    unpivot_sources: list[list[str]] | None = None,
 ) -> dict[str, str]:
     """Return the column types produced by a validated transformation sequence.
 
     ``source_candidate`` is the candidate the steps run on; for a calculated table it can change the leading
-    conversion (see calculated_table_steps)."""
+    conversion (see calculated_table_steps).
+
+    ``unpivot_sources`` holds, for each unpivot step in order, the names of the columns it read from the data. Without it,
+    an Unpivot Other on an unknown number of columns gives a value column of type any."""
     supplied_types = initial_types or {}
     types = {
         header: canonical_column_type(supplied_types.get(header, "text"))
@@ -2373,6 +2383,7 @@ def column_types_after_steps(
     header_count: int | None = len(headers)
     header_names_known = True
     known_type_columns = set(supplied_types)
+    unpivot_count = 0
     for step_index, step in enumerate(validated_steps):
         op = step["op"]
         if op == "convert_type":
@@ -2526,14 +2537,23 @@ def column_types_after_steps(
             else:
                 retained = [header for header in types if header in selected]
                 unpivoted = [header for header in types if header not in selected]
+            source_names = None
+            if unpivot_sources is not None and unpivot_count < len(unpivot_sources):
+                source_names = unpivot_sources[unpivot_count]
+            unpivot_count += 1
             unpivoted_types = {types[header] for header in unpivoted}
             # UX23.B1 OI-518: the value column takes a type only when every source column is known to have it. A source
             # with no entry (after Promoted Headers, the pass over the final values lists none) is unknown, never skipped.
-            # Unpivot Other after Transpose, Pivot or a split: the column count is unknown, so only listed types count.
-            if (
-                selected - set(types) if op == "unpivot_columns"
-                else header_count is not None and len(unpivoted) < header_count - len(selected)
-            ):
+            # After Transpose, Pivot or a split by each delimiter the column count is unknown: only the names the replay
+            # read from the data can show that every source has a type; without them the value column is any.
+            if source_names is not None:
+                unknown = bool(set(source_names) - set(types))
+                unpivoted_types = {types[header] for header in source_names if header in types}
+            elif op == "unpivot_columns":
+                unknown = bool(selected - set(types))
+            else:
+                unknown = header_count is None or len(unpivoted) < header_count - len(selected)
+            if unknown:
                 unpivoted_types.add("any")
             types = {header: types[header] for header in retained}
             types[step["attribute_name"]] = "text"

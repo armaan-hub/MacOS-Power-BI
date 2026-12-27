@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QApplication, QDialog
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
 from analytics_studio.local_table_dialogs import AppendQueriesDialog, TransformDataDialog
-from analytics_studio.transformations import cell_to_text, column_types_after_steps
+from analytics_studio.transformations import apply_transformations, cell_to_text, column_types_after_steps
 
 TX = ["q", "2"]
 NUMBERS = {"whole_number": ["2", "3"], "decimal_number": ["2.5", "3.5"], "date": ["2026-01-02", "2026-01-03"]}
@@ -190,16 +190,25 @@ def test_promoted_headers_then_unpivot_keeps_the_text(tmp_path: Path, studio) ->
 
 
 @pytest.mark.parametrize("reshape", ["transpose_table", "promote_headers"])
-def test_unpivot_other_of_number_columns_after_a_reshape_stays_a_number(reshape) -> None:
-    """Every unpivoted column is typed Whole Number after the headers changed: the value column is one too."""
-    names = ["Column1", "Column2"] if reshape == "transpose_table" else ["x", "y"]
+def test_unpivot_other_of_number_columns_after_a_reshape_stays_a_number(reshape, tmp_path: Path) -> None:
+    """Every unpivoted column is typed Whole Number after the headers changed: the replay, which has the data, converts
+    the value column. A caller that cannot know the column count after Transpose gets any, never a number."""
+    path = tmp_path / "a.csv"
+    path.write_text("x,y,z\n1,2,3\n4,5,6\n", encoding="utf-8")
+    candidate = parse_file(path)
+    names = ["Column1", "Column2"] if reshape == "transpose_table" else ["1", "2", "3"]
     steps = [
         {"op": reshape},
         {"op": "transform_column_types", "columns": [[name, "whole_number"] for name in names]},
         {"op": "unpivot_other_columns", "columns": [names[0]], "attribute_name": "a", "value_name": "c"},
     ]
 
-    assert column_types_after_steps(["x", "y"], steps)["c"] == "whole_number"
+    values = [row["c"] for row in apply_transformations(candidate, steps).rows]
+
+    assert values == ([4, 5, 6] if reshape == "transpose_table" else [5, 6])
+    assert all(type(value) is int for value in values)
+    expected_type = "any" if reshape == "transpose_table" else "whole_number"
+    assert column_types_after_steps(candidate.headers, steps)["c"] == expected_type
 
 
 def test_transposed_then_unpivot_selected_keeps_the_text(tmp_path: Path, studio) -> None:
@@ -214,3 +223,39 @@ def test_transposed_then_unpivot_selected_keeps_the_text(tmp_path: Path, studio)
 
     assert shown["c"] == ["q", "2", "2", "3"]
     assert _model(controller, source_id)["c"] == ["q", "2", "2", "3"]
+
+
+UNPIVOT_OTHER = {"op": "unpivot_other_columns", "columns": ["Column1"], "attribute_name": "a", "value_name": "c"}
+
+
+@pytest.mark.parametrize("kind", ["date", "whole_number"])
+def test_transposed_then_unpivot_other_keeps_the_text(kind, tmp_path: Path, studio) -> None:
+    """Transpose hides the column count from the type function: the unlisted text column must still count."""
+    first, second = {"date": ("2026-03-05", "2026-04-09"), "whole_number": ("5", "9")}[kind]
+    expected = ["apple", first, "42", second]
+    controller = studio()
+    source_id = _import(controller, tmp_path / "a.csv", f"x,y\n10,11\napple,42\n{first},{second}\n")
+
+    shown = _edit(controller, [
+        {"op": "transpose_table"},
+        {"op": "transform_column_types", "columns": [["Column3", kind]]},
+        UNPIVOT_OTHER,
+    ])
+
+    assert shown["c"] == expected
+    assert _model(controller, source_id)["c"] == expected
+    assert _reopened_grid(controller)["c"] == expected
+
+
+def test_split_by_each_delimiter_then_unpivot_other_keeps_the_text(tmp_path: Path, studio) -> None:
+    controller = studio()
+    source_id = _import(controller, tmp_path / "a.csv", "id,t\n1,apple;5\n2,pear;9\n")
+
+    shown = _edit(controller, [
+        {"op": "split_column_by_each_delimiter", "column": "t", "delimiter": ";"},
+        {"op": "transform_column_types", "columns": [["t.2", "whole_number"]]},
+        {"op": "unpivot_other_columns", "columns": ["id"], "attribute_name": "a", "value_name": "c"},
+    ])
+
+    assert shown["c"] == ["apple", "5", "pear", "9"]
+    assert _model(controller, source_id)["c"] == ["apple", "5", "pear", "9"]
