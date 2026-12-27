@@ -31199,8 +31199,9 @@ class StudioController(QObject):
         return members
 
     def _sync_copy_on(self, page: dict[str, Any], visual: dict[str, Any], target: dict[str, Any]) -> bool:
-        """True when the group of `visual` (on `page`) has a slicer on `target`."""
-        return any(other is target for other, _ in self._sync_members(page, visual))
+        """True when a copy of `visual` (on `page`) on `target` holds its pick. A Between slicer neither takes nor gives a list pick."""
+        return self._slicer_style(visual) != "between" and any(
+            other is target and self._slicer_style(item) != "between" for other, item in self._sync_members(page, visual))
 
     def _sync_push(self, title: str) -> None:
         """A pick of the synced slicer `title` on the active page (its live selection) goes to every member of its group."""
@@ -31280,6 +31281,7 @@ class StudioController(QObject):
         shown = {
             self._slicer_field_key(v) for v in page.get("visuals", [])
             if isinstance(v, dict) and v.get("type") == "slicer" and page_id in self._sync_list(v)
+            and self._slicer_style(v) != "between"  # OI-138: it holds no pick, so the page takes the group's as a filter
         }
         wanted: dict[str, dict[str, Any]] = {}
         for other in pages:
