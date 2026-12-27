@@ -1929,3 +1929,7 @@ OI-466 and OI-317 fixed (task check: fast). OI-138 not merged (branch ux22-a4-dr
 
 ## 13.352 UX22.A5 chapter close (2026-12-27, iteration 655)
 Full gate PASSED run 1 (43 min), .dmg built, frozen journeys all pass. OPEN 53 -> 61, rank 1-2 fixable 5: both chapter targets missed; OI-520 fix parked on ux22-b7-cross.
+
+## 13.355b UX22.B7 page cross-filter by every axis field, parked on branch (2026-12-27, iteration 658b)
+OI-520 fixed on ux22-b7-cross (7829820f, d874d36d): cross-filter, highlight and the click check use the drill-through per-field filters; unreadable or crossed picks are refused in words.
+Task check: fast + sample passed. Not merged or pushed (track A chapter close-out running).
