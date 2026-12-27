@@ -183,3 +183,22 @@ def test_a_drill_from_a_year_or_month_names_what_was_clicked(tmp_path_factory, l
     assert _number(sweep.settle(app, c, lambda x: x.visualCardData("total"))["value"]) == want, labels
     assert c.statusMessage.endswith(f"K is {label}"), c.statusMessage
     assert [f["displayValue"] for f in c.activeDrillThroughFilters] == [f"is {label}"]
+
+
+# OI-476: a text hierarchy names the value the filter holds, not the joined axis label
+@pytest.mark.parametrize("size", SIZES)
+def test_a_drill_from_a_two_field_bar_names_the_city(tmp_path_factory, size):
+    rows = [[("North", "South")[i % 2], ("Ajman", "Dubai")[(i // 2) % 2], "1", "1"] for i in range(120)]
+    both = pair(tmp_path_factory, ["Region", "City", "Amount", "Qty"], rows)
+    app, c = both[0], both[1 + SIZES.index(size)]
+    sweep.reset(c)
+    sweep.add(c, "column", [("X-axis", "Region"), ("X-axis", "City"), ("Y-axis", "Amount")], title="s")
+    detail = _detail_page(c, "City", True)
+    c.selectVisual("s")
+    c.drillExpandAll()
+    c.selectVisual("")
+    labels = [p["label"] for p in sweep.settle(app, c, lambda x: x.visualSeries("s"))]
+    assert "North Ajman" in labels, labels
+    assert c.drillThrough("s", "North Ajman", detail), c.statusMessage
+    assert c.statusMessage.endswith("City is Ajman"), c.statusMessage
+    assert [f["displayValue"] for f in c.activeDrillThroughFilters] == ["is Ajman"]

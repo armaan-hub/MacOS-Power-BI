@@ -12237,7 +12237,9 @@ class StudioController(QObject):
             "table_id": table_id,
             "column": column,
             "values": values,
-            "shown": [label or BLANK_MEMBER_LABEL],  # the word, year or month clicked, not the cells behind it
+            # a blank, a year, quarter, month or day is named by the word clicked; else by the cells the filter holds
+            "shown": [label or BLANK_MEMBER_LABEL] if label in ("", BLANK_MEMBER_LABEL, "(null)")
+            or self._model_column_type(table_id, column) in {"date", "datetime"} else values,
             "carried": self._drill_carry(source) if keep_all else [],
             "saved_cross_filters": deepcopy(self._cross_filters),
             "saved_cross_filter_sources": deepcopy(self._cross_filter_sources),
