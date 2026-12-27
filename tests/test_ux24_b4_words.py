@@ -6,12 +6,13 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QPointF, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView
 from PySide6.QtTest import QTest
 
 import test_ux6_analytics as ux6
+from tests import test_ux20_b3_interactions as interactions
 from test_ux7_drill_through import _build_report, _controller
 
 
@@ -77,3 +78,20 @@ def test_the_no_rows_text_stands_below_the_header(width, height) -> None:
     assert text_box.top() >= header_box.bottom() and text_box.bottom() <= height, (text_box, header_box)
     _grab_both(view, f"b4_439_{width}x{height}")
     view.close()
+
+
+# ---- OI-467: two long titles that differ only in the middle read differently --------------------------------------
+
+def test_titles_that_differ_only_in_the_middle_read_differently(tmp_path: Path) -> None:
+    head, tail = "Stacked column chart of net sales by region and product ", " category for the whole year and every store"
+    names = [head + "LY" + tail, head + "PY" + tail, "Card"]
+    controller, _e, component, window, titles, modes = interactions._open(tmp_path, names)
+    QTest.qWait(150)
+    shown = [t.property("text") for t in titles]
+    assert shown[0] != shown[1] and "LY" in shown[0] and "PY" in shown[1], shown
+    assert shown[2] == "Card"
+    for title, mode in zip(titles, modes):
+        assert not title.property("truncated"), title.property("text")
+        assert title.mapToScene(QPointF(0, title.height())).y() <= mode.mapToScene(QPointF(0, 0)).y()
+    _grab_both(window, "b4_467")
+    interactions._close(controller, component, window)

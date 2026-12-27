@@ -6673,11 +6673,14 @@ ApplicationWindow {
                                                 color: "#45525b"
                                                 font.pixelSize: ThemeTokens.smallSize
                                                 wrapMode: Text.Wrap
-                                                maximumLineCount: 2
+                                                maximumLineCount: whole ? 1000 : 2
                                                 // Qt elides wrapped text only at the end, so a name longer than
                                                 // two lines is cut in the middle here.
+                                                // UX24.B4 OI-467: the whole name (all lines) when the cut could also be another one
+                                                property bool whole: false
                                                 function fit() {
                                                     const full = interactionRow.label
+                                                    let head = "", tail = ""
                                                     interactionTitleProbe.width = width
                                                     interactionTitleProbe.text = full
                                                     let shown = full
@@ -6691,11 +6694,18 @@ ApplicationWindow {
                                                             high = keep - 1
                                                         } else {
                                                             shown = cut
+                                                            head = full.slice(0, Math.ceil(keep / 2))
+                                                            tail = full.slice(full.length - Math.floor(keep / 2))
                                                             low = keep + 1
                                                         }
                                                         interactionTitleProbe.text = full
                                                     }
-                                                    text = shown
+                                                    const own = String(interactionRow.modelData.title)
+                                                    whole = shown !== full && mainWindow.studioController.activeVisualInteractions.some(v => {
+                                                        const other = String(v.title)
+                                                        return other !== own && other.startsWith(head) && other.endsWith(tail)
+                                                    })
+                                                    text = whole ? full : shown
                                                 }
                                                 onWidthChanged: fit()
                                                 Component.onCompleted: fit()
