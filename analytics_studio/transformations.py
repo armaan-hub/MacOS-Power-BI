@@ -553,21 +553,19 @@ def read_combine_inputs(
     """UX25.B3 OI-640: the inputs of a merge or append with their typed cells read as values by the one reader, when
     one of them is a new import (``power_bi_typed``): a key a step turned into values then matches the other side.
 
-    A merge key pair with a text side, and an appended column whose types differ with a text one among them, stay as
-    they are. A column without a type counts as text; the reader itself skips ``any`` columns.
+    A merge key pair with a text side, and an appended column whose types differ, stay as they are.
     """
     if not any(item.options.get("power_bi_typed") for item in inputs):
         return inputs
     kept: list[set[str]] = [set() for _ in inputs]
     if operation == "merge":
         for left, right in zip(definition.get("left_keys", []), definition.get("right_keys", [])):
-            if "text" in (types[0].get(left, "text"), types[1].get(right, "text")):
+            if {types[0].get(left, "text"), types[1].get(right, "text")} & {"text", "any"}:
                 kept[0].add(left)
                 kept[1].add(right)
     else:
         for name in {header for item in inputs for header in item.headers}:
-            found = {own.get(name, "text") for item, own in zip(inputs, types) if name in item.headers}
-            if len(found) > 1 and "text" in found:
+            if len({own.get(name, "text") for item, own in zip(inputs, types) if name in item.headers}) > 1:
                 for names in kept:
                     names.add(name)
     result = []
