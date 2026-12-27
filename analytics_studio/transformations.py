@@ -445,25 +445,37 @@ _STEP_FIELDS: dict[str, set[str]] = {
 
 # UX24.B4: an imported typed column keeps the text of the file. A step the editor adds to such a table carries
 # ``cells: typed`` and reads that text first; a step saved without the mark replays as before.
-TYPED_CELL_OPS = frozenset({"convert_type"})
+TYPED_CELL_OPS = frozenset({"convert_type", "unpivot_columns", "unpivot_other_columns"})
 
 
-def _read_imported_cells(rows: list[dict[str, Any]], step: dict[str, Any], types: dict[str, str]) -> None:
-    """Read the text cells a marked step needs as values of their column's type."""
-    column = step["column"]
-    source = types.get(column, "text")
-    target = canonical_column_type(step["type"])
-    number_of_boolean = source == "boolean" and target in {"whole_number", "decimal_number"}
-    if not (number_of_boolean or (source == "datetime" and target == "date")):
-        return
-    for row_index, row in enumerate(rows, 1):
-        value = row.get(column)
-        if not isinstance(value, str) or _convert_null_cell(value, source):
+def _read_imported_cells(
+    headers: list[str], rows: list[dict[str, Any]], step: dict[str, Any], types: dict[str, str]
+) -> None:
+    """Read the text cells a marked step needs: a blank of a typed column is null, and Change Type takes a true/false
+    or date/time cell as that value."""
+    op = step["op"]
+    if op == "convert_type":
+        columns, target = [step["column"]], canonical_column_type(step["type"])
+    else:
+        columns = [name for name in headers if (name in step["columns"]) == (op == "unpivot_columns")]
+        target = None
+    for column in columns:
+        source = types.get(column, "text")
+        if source in {"text", "any"}:
             continue
-        try:
-            row[column] = _convert_value(value, source, row_index, column)
-        except TransformationError:
-            pass  # text that is not a value of the type stays; the step reports it as before
+        read_value = (source == "boolean" and target in {"whole_number", "decimal_number"}) or (
+            source == "datetime" and target == "date")
+        for row_index, row in enumerate(rows, 1):
+            value = row.get(column)
+            if not isinstance(value, str):
+                continue
+            if _convert_null_cell(value, source):
+                row[column] = None
+            elif read_value:
+                try:
+                    row[column] = _convert_value(value, source, row_index, column)
+                except TransformationError:
+                    pass  # text that is not a value of the type stays; the step reports it as before
 
 
 def validate_steps(
@@ -1619,7 +1631,7 @@ def _apply_transformations(
         if op == "m_sparse_boundary_helper":
             continue
         if step.get("cells") == "typed":
-            _read_imported_cells(result.rows, step, column_types_before(step_index))
+            _read_imported_cells(result.headers, result.rows, step, column_types_before(step_index))
         if op == "count_rows":
             result = ImportCandidate(
                 kind=result.kind,
