@@ -1861,15 +1861,13 @@ def _parse_table_call(
                     "Custom columns do not support Time output annotations in the local type model."
                 )
             output_type = declared_type
+        elif tree is not None and _mixed_branch_type(tree, dict(input_column_types or {}), None) == "any":
+            output_type = "any"  # OI-009: no type written and branches of different kinds
         conditional = (
-            None if tree is None
+            None if tree is None or output_type != "text"  # a Conditional Column is text; a typed formula stays a custom column
             else _parse_m_conditional_column(name, tree, input_column_types or {})
         )
         if conditional is not None:
-            if output_type != "text":
-                raise PowerQueryMScriptError(
-                    "Conditional columns must use type text in the local model."
-                )
             return [conditional]
         if tree is not None and _m_has_text_predicate(tree):
             raise PowerQueryMScriptError(
@@ -3205,6 +3203,8 @@ def _step_to_m_call(
             # Power BI writes the bare call for the Extract / Date commands (from docs, not measured).
             if pcc.formula_output_type(expression, None) != "text":
                 expression = f"Text.From({expression})"
+        if output_type == "any" and _is_mixed_formula(expression, input_column_types):
+            return f"Table.AddColumn({previous}, {_m_string(step['name'])}, each {expression})"
         return (
             f"Table.AddColumn({previous}, {_m_string(step['name'])}, "
             f"each {expression}, {_m_type(output_type)})"
@@ -4320,7 +4320,10 @@ def _validate_m_text_inputs(
                 output_type = step.get("output_type", "text")
                 # OI-009: a whole-number result is a number; a step saved as decimal_number holds it. A formula with a function
                 # call keeps its old reading (a pasted script with one stays a script step).
-                if inferred_type != output_type and not (
+                if inferred_type is None and formula_tree is not None:
+                    inferred_type = _mixed_branch_type(formula_tree, types, function_map)
+                any_type = output_type == "any" and inferred_type != "invalid"  # OI-009: "any" holds every kind
+                if inferred_type != output_type and not any_type and not (
                     (inferred_type, output_type) == ("whole_number", "decimal_number")
                     and not re.search(r"\b[A-Za-z]+\.[A-Za-z]+\s*\(", step["expression"])
                 ):
@@ -4599,6 +4602,45 @@ def _sample_fits_type(expression: str, column_types: dict[str, str], type_name: 
     return True
 
 
+def _branch_types(
+    tree: tuple[Any, ...], column_types: dict[str, str], functions: dict[str, dict[str, Any]] | None,
+) -> set[str] | None:
+    """The types the branches of an if / ?? formula can give (a null branch gives none); None when one has no known type."""
+    if tree[0] in {"if", "coalesce"}:
+        found: set[str] = set()
+        for branch in tree[2:] if tree[0] == "if" else tree[1:]:
+            kinds = _branch_types(branch, column_types, functions)
+            if kinds is None:
+                return None
+            found |= kinds
+        return found
+    if tree == ("literal", None):
+        return set()
+    kind = _m_expression_type(tree, column_types, set(), False, set(), functions)
+    return None if kind in {None, "invalid"} else {kind}
+
+
+def _mixed_branch_type(
+    tree: tuple[Any, ...], column_types: dict[str, str], functions: dict[str, dict[str, Any]] | None,
+) -> str | None:
+    """OI-009: "any" for branches that give numbers and texts (Power BI, oi009_mixed: the number stays a number). None for
+    every other mix: it was not measured, the single-type rules answer."""
+    # A text predicate needs the Conditional Column shape in this app's M subset, so such a formula stays text, as before.
+    if tree[0] not in {"if", "coalesce"} or _m_has_text_predicate(tree):
+        return None
+    kinds = _branch_types(tree, column_types, functions) or set()
+    numbers = {"whole_number", "decimal_number", "number", "currency"}
+    return "any" if "text" in kinds and kinds & numbers and kinds <= numbers | {"text"} else None
+
+
+def _is_mixed_formula(expression: str, column_types: dict[str, str] | None) -> bool:
+    try:
+        tree = compile_expression(expression)
+    except ExpressionError:
+        return False
+    return _mixed_branch_type(tree, dict(column_types or {}), None) == "any"
+
+
 def infer_custom_column_output_type(
     expression: str,
     column_types: dict[str, str] | None,
@@ -4611,8 +4653,8 @@ def infer_custom_column_output_type(
     Power BI's Custom Column does not turn the result into text: ``each [Qty] * 2`` holds the numbers 2, 4, 6 (no type is written;
     Table.AddColumn page, from docs, not measured). The editor used to store such a step with no output type, which the engine reads as
     text, so a chart that sums the column needed a Change Type first. The type is the one the M check in ``parse_m_script`` already
-    infers for the same formula, so the step stays valid there. A formula whose type cannot be known (unknown or mismatched branches,
-    unknown functions, an error) keeps "text", the old result."""
+    infers for the same formula, so the step stays valid there. A formula whose type cannot be known (an unknown branch,
+    unknown functions, an error) keeps "text", the old result. Number and text branches give "any" (OI-009)."""
     try:
         tree = compile_expression(
             expression,
@@ -4626,6 +4668,8 @@ def infer_custom_column_output_type(
     )
     if inferred in {"whole_number", "decimal_number", "boolean", "date", "datetime", "duration"}:
         return inferred
+    if inferred is None:
+        return _mixed_branch_type(tree, dict(column_types or {}), functions) or "text"
     return "text"
 
 

@@ -6003,7 +6003,7 @@ class TransformDataDialog(QDialog):
         for label, type_name in (
             ("Text", "text"), ("Whole number", "whole_number"),
             ("Decimal number", "decimal_number"), ("True/False", "boolean"),
-            ("Date", "date"), ("DateTime", "datetime"), ("Duration", "duration"),
+            ("Date", "date"), ("DateTime", "datetime"), ("Duration", "duration"), ("Any", "any"),
         ):
             self.custom_output_type_combo.addItem(label, type_name)
         # UX5.3: a new column now shows its inferred type, so the longest entry ("Decimal number") must not clip in the combo.

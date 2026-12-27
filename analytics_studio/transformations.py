@@ -553,7 +553,7 @@ def validate_steps(
                 raise TransformationError(f"Transformation step {index} has an unsupported statistic.")
         if op == "add_custom_column" and "output_type" in step:
             if not isinstance(step["output_type"], str) or step["output_type"] not in {
-                "text", "whole_number", "decimal_number", "boolean", "date", "datetime", "duration"
+                "text", "whole_number", "decimal_number", "boolean", "date", "datetime", "duration", "any"
             }:
                 raise TransformationError(
                     f"Transformation step {index} has an unsupported custom-column output type."
@@ -1970,10 +1970,19 @@ def _apply_transformations(
                         )
                     row[column] = cell.replace(old_value, replacement_str)
             else:
+                # OI-009: typed text against a number in an Any custom column would change nothing and say nothing
+                mixed = isinstance(old_value, str) and any(
+                    s.get("output_type") == "any" for s in validated_steps[:step_index] if s["op"] == "add_custom_column"
+                ) and column_types_before(step_index).get(column) == "any"
                 for row in result.rows:
                     cell = row[column]
                     if is_cell_error(cell):
                         continue
+                    if mixed and isinstance(cell, Decimal) and _text_is_number(old_value, cell):
+                        raise TransformationError(
+                            f"Column {column!r} holds numbers and text. Replacing the number {old_value} in it is not "
+                            "available yet; use Change Type to Text first."
+                        )
                     if _replace_cell_matches_value(cell, old_value):
                         row[column] = replacement
         elif op == "extract_text_by_delimiter":
@@ -3516,7 +3525,7 @@ def _add_custom_column(
                 value = evaluate_expression(
                     formula, typed_rows[row_index - 1], parameter_values, function_map
                 )
-            if output_type != "text" and not is_cell_error(value):
+            if output_type not in ("text", "any") and not is_cell_error(value):  # OI-009: "any" keeps each value as it is
                 from analytics_studio.query_functions import (
                     QueryFunctionError,
                     validate_typed_scalar,
@@ -4565,6 +4574,13 @@ def _filter_value_matches(
     elif operator == "does_not_end_with":
         return not cell_to_text(value).endswith(str(expected))
     raise TransformationError(f"Unsupported filter operator {operator!r}.")
+
+
+def _text_is_number(text: str, number: Decimal) -> bool:
+    try:
+        return _parse_number(text) == number
+    except TransformationError:
+        return False
 
 
 def _replace_cell_matches_value(cell: Any, expected: Any) -> bool:

@@ -139,6 +139,7 @@ from analytics_studio.m_engine.values import volatile_call_count
 from analytics_studio.measure_dialog import MeasureDialog
 from analytics_studio.calculated_column_dialog import CalculatedColumnDialog
 from analytics_studio.formula_bar import FormulaBarController
+from analytics_studio.mixed_columns import load_mixed, uses_mixed_column
 from analytics_studio import dax_dates, dax_format
 from analytics_studio.measures import (
     distinct_value_key,
@@ -2837,6 +2838,7 @@ class StudioController(QObject):
         self._active_parser_options: dict[str, Any] = {}
         self._loaded_candidates: dict[str, ImportCandidate] = {}
         self._query_candidates: dict[str, ImportCandidate] = {}
+        self._mixed_query_types: dict[str, dict[str, str]] = {}
         self._raw_candidates: dict[str, ImportCandidate] = {}
         # UX2.4b: the plain Excel/CSV Load sources the open Transform data session shows with their import steps
         self._presented_imports: dict[str, dict[str, Any]] = {}
@@ -11500,9 +11502,10 @@ class StudioController(QObject):
             if source_table is not None:
                 source_table["column_types"] = base_types
             query_candidate = source_candidate
+            model_candidate, base_types = self._load_into_model(next_project, source_id, query_candidate, base_types)
             source_candidate, calculated_types = self._apply_calculated_columns(
                 source_id,
-                _model_candidate_with_format_errors_as_blank(query_candidate),
+                model_candidate,
                 project=next_project,
                 column_types=base_types,
             )
@@ -11651,9 +11654,10 @@ class StudioController(QObject):
             if source_table is not None:
                 source_table["column_types"] = base_types
             query_candidate = source_candidate
+            model_candidate, base_types = self._load_into_model(next_project, source_id, query_candidate, base_types)
             source_candidate, calculated_types = self._apply_calculated_columns(
                 source_id,
-                _model_candidate_with_format_errors_as_blank(query_candidate),
+                model_candidate,
                 project=next_project,
                 column_types=base_types,
             )
@@ -11845,9 +11849,10 @@ class StudioController(QObject):
             if source_table is not None:
                 source_table["column_types"] = base_types
             query_candidate = source_candidate
+            model_candidate, base_types = self._load_into_model(next_project, source_id, query_candidate, base_types)
             source_candidate, calculated_types = self._apply_calculated_columns(
                 source_id,
-                _model_candidate_with_format_errors_as_blank(query_candidate),
+                model_candidate,
                 project=next_project,
                 column_types=base_types,
             )
@@ -13873,9 +13878,6 @@ class StudioController(QObject):
                     initial_types=initial_types,
                 )
                 query_candidates[source_id] = query_candidate
-                model_candidate = _model_candidate_with_format_errors_as_blank(
-                    query_candidate
-                )
                 type_map = column_types_after_steps(
                     raw.headers,
                     source_steps,
@@ -13884,6 +13886,7 @@ class StudioController(QObject):
                     source_candidate=raw,
                 )
                 loaded_type_maps[source_id] = dict(type_map)
+                model_candidate, type_map = self._load_into_model(candidate, source_id, query_candidate, type_map)
                 loaded_candidates[source_id], calculated_types = self._apply_calculated_columns(
                     source_id, model_candidate, project=candidate,
                     column_types=type_map,
@@ -14850,9 +14853,10 @@ class StudioController(QObject):
             if source_table is not None:
                 source_table["column_types"] = base_types
             query_candidate = source_candidate
+            model_candidate, base_types = self._load_into_model(next_project, source_id, query_candidate, base_types)
             source_candidate, calculated_types = self._apply_calculated_columns(
                 source_id,
-                _model_candidate_with_format_errors_as_blank(query_candidate),
+                model_candidate,
                 project=next_project,
                 column_types=base_types,
             )
@@ -18220,7 +18224,10 @@ class StudioController(QObject):
             self._set_status(f"Could not create query: {exc}")
             return False
 
-        model_candidate = _model_candidate_with_format_errors_as_blank(transformed)
+        model_candidate, loaded_types = self._load_into_model(
+            next_project, source_id, transformed, table_record["column_types"],
+        )
+        self._model_table_for_source(next_project, source_id)["column_types"] = loaded_types
         self._project = next_project
         self._loaded_candidates[source_id] = model_candidate
         self._reset_silent_refusal_notice()
@@ -18455,7 +18462,10 @@ class StudioController(QObject):
             self._set_status(f"Could not create {label}: {exc}")
             return False
 
-        model_candidate = _model_candidate_with_format_errors_as_blank(transformed)
+        model_candidate, loaded_types = self._load_into_model(
+            next_project, source_id, transformed, table_record["column_types"],
+        )
+        self._model_table_for_source(next_project, source_id)["column_types"] = loaded_types
         self._project = next_project
         self._loaded_candidates[source_id] = model_candidate
         self._reset_silent_refusal_notice()
@@ -19555,9 +19565,12 @@ class StudioController(QObject):
             output_headers=query_candidate.headers,
             source_candidate=raw_candidate,
         )
+        model_candidate, base_types = self._load_into_model(
+            next_project, source_id, query_candidate, base_types, record=False,
+        )
         calculated_candidate, calculated_types = self._apply_calculated_columns(
             source_id,
-            _model_candidate_with_format_errors_as_blank(query_candidate),
+            model_candidate,
             project=next_project,
             column_types=base_types,
         )
@@ -19746,9 +19759,10 @@ class StudioController(QObject):
             initial_types=input_types,
             source_candidate=raw,
         )
+        model_candidate, type_map = self._load_into_model(project, source_id, query_candidate, type_map)
         transformed, calculated_types = self._apply_calculated_columns(
             source_id,
-            _model_candidate_with_format_errors_as_blank(query_candidate),
+            model_candidate,
             project=project,
             column_types=type_map,
         )
@@ -21278,9 +21292,8 @@ class StudioController(QObject):
             )
         return types or source_types_of_candidate(raw)
 
-    @classmethod
     def _query_input_column_types(
-        cls,
+        self,
         source: dict[str, Any],
         project: dict[str, Any],
         *,
@@ -21300,6 +21313,15 @@ class StudioController(QObject):
         }
 
         def source_types(source_id: str) -> dict[str, str]:
+            found = model_types(source_id)
+            if found and uses_mixed_column(project, source_id):
+                # OI-009: the model holds a mixed column as text; a query over it reads the query's type, any.
+                loaded = self._mixed_query_types.get(source_id, {})
+                found = {name: "any" if kind == "text" and loaded.get(name) == "any" else kind
+                         for name, kind in found.items()}
+            return found
+
+        def model_types(source_id: str) -> dict[str, str]:
             supplied = (dependency_types or {}).get(source_id)
             table = tables_by_source.get(source_id)
             calculated = {
@@ -21359,6 +21381,26 @@ class StudioController(QObject):
                         )
                 return result
         return {}
+
+    def _load_into_model(
+        self,
+        project: dict[str, Any],
+        source_id: str,
+        candidate: ImportCandidate,
+        types: dict[str, str],
+        *,
+        record: bool = True,
+    ) -> tuple[ImportCandidate, dict[str, str]]:
+        """The one way a query output goes into the model: its model rows and model column types.
+
+        OI-009: a query that can carry a mixed column is converted here and nowhere else. ``record`` is False where
+        ``types`` are saved model types rather than the types of the query's steps."""
+        if not uses_mixed_column(project, source_id):
+            return _model_candidate_with_format_errors_as_blank(candidate), types
+        if record:
+            self._mixed_query_types[source_id] = dict(types)
+        mixed, types = load_mixed(candidate, types)
+        return _model_candidate_with_format_errors_as_blank(mixed), types
 
     def _apply_calculated_columns(
         self,
@@ -21434,11 +21476,16 @@ class StudioController(QObject):
         mod = sys.modules.get("analytics_studio.store.candidate")
         if mod is not None and isinstance(candidate, getattr(mod, "StoreCandidate", ())):
             return candidate
+        table = self._model_table_for_source(project or self._project, source_id) or {}
+        model_candidate, types = self._load_into_model(
+            project or self._project, source_id, candidate,
+            column_types if column_types is not None else dict(table.get("column_types", {})), record=False,
+        )
         model, _types = self._apply_calculated_columns(
             source_id,
-            _model_candidate_with_format_errors_as_blank(candidate),
+            model_candidate,
             project=project,
-            column_types=column_types,
+            column_types=types,
         )
         return model
 
@@ -22147,11 +22194,12 @@ class StudioController(QObject):
                     if (other.get("query_definition") or {}).get("operation") == "calculated_table":
                         for dep_id in dep_ids:
                             dep_cand = dep_candidates[dep_id]
+                            dep_loaded, dep_loaded_types = self._load_into_model(
+                                project, dep_id, dep_cand,
+                                dep_types.get(dep_id) or source_types_of_candidate(dep_cand), record=False,
+                            )
                             dep_model, _ = self._apply_calculated_columns(
-                                dep_id,
-                                _model_candidate_with_format_errors_as_blank(dep_cand),
-                                project=project,
-                                column_types=dep_types.get(dep_id) or source_types_of_candidate(dep_cand),
+                                dep_id, dep_loaded, project=project, column_types=dep_loaded_types,
                             )
                             dep_models[dep_id] = dep_model
                     raw = self._query_candidate(
@@ -23751,9 +23799,10 @@ class StudioController(QObject):
                     initial_types=input_types,
                     source_candidate=raw,
                 )
+                model_candidate, type_map = self._load_into_model(project, source_id, query_candidate, type_map)
                 transformed, calculated_types = self._apply_calculated_columns(
                     source_id,
-                    _model_candidate_with_format_errors_as_blank(query_candidate),
+                    model_candidate,
                     project=project,
                     column_types=type_map,
                 )
@@ -23871,9 +23920,10 @@ class StudioController(QObject):
                     initial_types=input_types,
                     source_candidate=raw,
                 )
+                model_candidate, type_map = self._load_into_model(project, source_id, query_candidate, type_map)
                 transformed, calculated_types = self._apply_calculated_columns(
                     source_id,
-                    _model_candidate_with_format_errors_as_blank(query_candidate),
+                    model_candidate,
                     project=project,
                     column_types=type_map,
                 )
@@ -24081,9 +24131,10 @@ class StudioController(QObject):
                 initial_types=source_column_types,
                 source_candidate=raw_candidate,
             )
+            model_candidate, type_map = self._load_into_model(next_project, source_id, confirmed, type_map)
             calculated_candidate, calculated_types = self._apply_calculated_columns(
                 source_id,
-                _model_candidate_with_format_errors_as_blank(confirmed),
+                model_candidate,
                 project=next_project,
                 column_types=type_map,
             )
@@ -25462,9 +25513,10 @@ class StudioController(QObject):
                         source_candidate=raw_candidate,
                     )
                 )
+                model_candidate, type_map = self._load_into_model(next_project, source_id, transformed, type_map)
                 calculated_candidate, calculated_types = self._apply_calculated_columns(
                     source_id,
-                    _model_candidate_with_format_errors_as_blank(transformed),
+                    model_candidate,
                     project=next_project,
                     column_types=type_map,
                 )
@@ -26051,6 +26103,7 @@ class StudioController(QObject):
             query_candidates: dict[str, ImportCandidate] = {}
             raw_refresh_candidates: dict[str, ImportCandidate] = {}
             calculated_type_maps: dict[str, dict[str, str]] = {}
+            model_type_maps: dict[str, dict[str, str]] = {}
             query_type_maps: dict[str, dict[str, str]] = {}
             for source in ordered:
                 source_id = str(source["id"])
@@ -26152,11 +26205,14 @@ class StudioController(QObject):
                 query_type_maps[source_id] = base_types
                 query_candidates[source_id] = query_candidate
                 raw_refresh_candidates[source_id] = query_candidate
+                model_candidate, model_type_maps[source_id] = self._load_into_model(
+                    self._project, source_id, query_candidate, base_types,
+                )
                 refreshed[source_id], calculated_type_maps[source_id] = (
                     self._apply_calculated_columns(
                         source_id,
-                        _model_candidate_with_format_errors_as_blank(query_candidate),
-                        column_types=base_types,
+                        model_candidate,
+                        column_types=model_type_maps[source_id],
                     )
                 )
 
@@ -26164,7 +26220,7 @@ class StudioController(QObject):
             metadata_changed = False
             for source_id, raw in raw_candidates.items():
                 source = sources_by_id[source_id]
-                type_map = dict(query_type_maps[source_id])
+                type_map = dict(model_type_maps.get(source_id, query_type_maps[source_id]))
                 type_map.update(calculated_type_maps.get(source_id, {}))
                 table = next(
                     (item for item in next_project.get("model", {}).get("tables", [])
@@ -28505,7 +28561,11 @@ class StudioController(QObject):
 
         # FIX23: a query's error cells load as blanks in the model (Data view, export, visuals, measures). This stores
         # only the model copy: the raw output is kept by the caller in _query_candidates (never replaced here)
-        loaded = _model_candidate_with_format_errors_as_blank(parsed) if parsed.kind == "m_query" else parsed
+        loaded = parsed
+        if parsed.kind == "m_query":
+            loaded, _types = self._load_into_model(
+                self._project, source_id, parsed, self._active_column_type_map(source_id), record=False,
+            )
         self._loaded_candidates[source_id] = loaded
         self._reset_silent_refusal_notice()
         self._source_path = path

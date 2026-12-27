@@ -1,0 +1,44 @@
+{
+ "headers": [
+  "a",
+  "c"
+ ],
+ "rows": [
+  {
+   "a": 1,
+   "c": "2"
+  },
+  {
+   "a": 5,
+   "c": "x"
+  }
+ ],
+ "types": {
+  "a": "whole_number",
+  "c": "text"
+ },
+ "steps": [
+  {
+   "op": "promote_headers"
+  },
+  {
+   "op": "transform_column_types",
+   "columns": [
+    [
+     "a",
+     "whole_number"
+    ]
+   ]
+  },
+  {
+   "op": "convert_type",
+   "column": "a",
+   "type": "whole_number"
+  },
+  {
+   "op": "add_custom_column",
+   "name": "c",
+   "expression": "if [a] > 1 then \"x\" else 2"
+  }
+ ]
+}
