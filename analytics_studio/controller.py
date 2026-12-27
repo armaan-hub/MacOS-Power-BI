@@ -16516,6 +16516,9 @@ class StudioController(QObject):
             except engine.TransformationError as exc:
                 return str(exc)
             return "Clean Text requires a text-typed column."  # the engine accepted it: keep the refusal anyway
+        if kind == "trim_text":  # OI-317: Power BI gives an error for every such value (saved answer oi317_Trim)
+            return (f"Trim text works on text. Power BI gives an error for every value of column {column!r}, which is "
+                    "not a text column. Change its type to Text first.")
         command = self._STORE_STEP_KINDS[kind]["command"]
         return f"{command} on a column that is not text is coming later. Column {column!r} is not a text column."
 

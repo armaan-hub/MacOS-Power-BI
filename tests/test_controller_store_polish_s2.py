@@ -62,6 +62,10 @@ def test_the_refusal_text_names_the_command_as_the_menu_does(tmp_path: Path, kin
         assert call(controller, sid) is False
         if kind == "clean_text":
             assert controller.statusMessage == "Clean Text requires a text-typed column. Place it before a type conversion."
+        elif kind == "trim_text":
+            assert controller.statusMessage == (
+                f"{command} works on text. Power BI gives an error for every value of column 'qty', which is not a text "
+                "column. Change its type to Text first.")
         else:
             assert controller.statusMessage == (
                 f"{command} on a column that is not text is coming later. Column 'qty' is not a text column.")

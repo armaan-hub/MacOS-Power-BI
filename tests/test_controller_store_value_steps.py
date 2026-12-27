@@ -332,6 +332,8 @@ def test_replace_values_with_equal_search_and_replacement_changes_nothing(tmp_pa
 TYPE_ROWS = [["a", 1, "2026-01-01"], ["b", 2, "2026-01-02"], ["c", 3, "2026-01-03"]]
 TYPE_HEADERS = ["txt", "num", "dat"]
 BY_NAME_TEXT = "{command} on a column that is not text is coming later. Column '{column}' is not a text column."
+TRIM_TEXT = ("Trim text works on text. Power BI gives an error for every value of column '{column}', which is not a text "
+             "column. Change its type to Text first.")
 
 
 def _clean_engine_text(column_type: str) -> str:
@@ -362,7 +364,7 @@ def test_trim_and_replace_on_a_column_that_is_not_text_are_refused_by_name(tmp_p
     controller, sid = make_controller(tmp_path, TYPE_HEADERS, TYPE_ROWS)
     try:
         if kind == "trim":
-            text = BY_NAME_TEXT.format(command="Trim text", column=column)
+            text = TRIM_TEXT.format(column=column)
             refuse(controller, lambda: controller.trimStoreColumn(sid, column), text)
         else:
             text = BY_NAME_TEXT.format(command="Replace values", column=column)

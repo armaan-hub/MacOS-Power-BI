@@ -3,7 +3,7 @@
 * the all-fail refusal says "The only value ..." for one value, and gets the regional hint for the types where culture
   forms matter (whole number, decimal number, date, date/time); True/False gets none;
 * the success note's regional clause is shown only for those four types (True/False: no clause);
-* Replace and Trim refusals on a non-text column say "on a column that is not text is coming later" (the filter sentence);
+* The Replace refusal on a non-text column says "on a column that is not text is coming later" (the filter sentence); Trim says to change the type to Text (UX22.A4);
 * the status line in the window keeps the full text on hover when it is elided (ToolTip of the status Text).
 """
 
@@ -102,7 +102,9 @@ def test_replace_and_trim_refusals_on_a_non_text_column_use_the_filter_sentence(
     controller, sid = make_controller(tmp_path, HEADERS_K, ROWS_K)
     try:
         assert controller.trimStoreColumn(sid, "day") is False
-        assert controller.statusMessage == "Trim text on a column that is not text is coming later. Column 'day' is not a text column."
+        assert controller.statusMessage == (
+            "Trim text works on text. Power BI gives an error for every value of column 'day', which is not a text "
+            "column. Change its type to Text first.")
         assert controller.replaceStoreValue(sid, "day", "a", "b") is False
         assert controller.statusMessage == (
             "Replace values on a column that is not text is coming later. Column 'day' is not a text column."

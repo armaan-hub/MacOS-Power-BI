@@ -48,7 +48,8 @@ OLD_ITEMS = ["Remove column", "Rename column…", "Duplicate column…", "Move l
              "Keep only this column", "Keep top rows…", "Remove top rows…"]
 NEW_ITEMS = [TEXTS[k] for k in ("filter", "duplicates", "duplicates_by_column", "blank", "trim", "clean", "replace", "sort")]
 CLEAN_REFUSAL = "Clean Text requires a text-typed column. Place it before a type conversion."
-TRIM_REFUSAL = "Trim text on a column that is not text is coming later. Column 'qty' is not a text column."
+TRIM_REFUSAL = ("Trim text works on text. Power BI gives an error for every value of column 'qty', which is not a text "
+                "column. Change its type to Text first.")
 
 
 def _measures(controller: StudioController) -> None:
@@ -223,7 +224,7 @@ def test_remove_blank_rows_through_the_menu_after_trimming_two_columns_through_t
     ("clean", 1, CLEAN_REFUSAL),
     ("clean", 2, CLEAN_REFUSAL),
     ("trim", 1, TRIM_REFUSAL),
-    ("trim", 2, "Trim text on a column that is not text is coming later. Column 'day' is not a text column."),
+    ("trim", 2, TRIM_REFUSAL.replace("'qty'", "'day'")),
 ])
 def test_a_refusal_of_a_dialog_less_entry_shows_in_the_status_line_of_the_window(
         tmp_path: Path, key: str, column: int, text: str) -> None:
