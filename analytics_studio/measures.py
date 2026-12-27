@@ -6888,7 +6888,7 @@ def _conditional_parts(node: Any) -> Iterable[Any]:
     if results is not None:
         name, arguments = str(node[1]).upper(), node[2]
         if name in {"IF", "IF.EAGER"}:
-            yield arguments[0]
+            yield ("call", "IF", (arguments[0], ("number", Decimal(1)), ("number", Decimal(2))))  # asked as IF asks it: a Text condition fails
         elif name == "SWITCH":
             yield arguments[0]
             yield from arguments[1:len(arguments) - 1:2]

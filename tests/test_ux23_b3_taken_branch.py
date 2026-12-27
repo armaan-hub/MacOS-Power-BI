@@ -130,3 +130,18 @@ def test_a_failing_part_of_a_nested_conditional_stays_refused(expression):
 def test_nested_conditions_that_do_not_fail_are_still_answered():
     assert local('ISINTEGER(IF(TRUE(),1,CALCULATE(IF(HASONEVALUE(Facts[Region]),2,3),Facts[Region]="East")))') == "True"
     assert local('ISINTEGER(SWITCH(1,1,1,2,"a",3))') == "True"
+
+
+# review 2: a condition that does not convert to True/False keeps the refusal, as the value of a nested IF or SWITCH(TRUE(),...)
+UNCONVERTIBLE_CONDITIONS = [
+    f"ISINTEGER(IF(TRUE(),1,{inner}))"
+    for condition in ('MAX(Facts[Region])', '"abc"', '{"abc"}')
+    for inner in (f'IF({condition},"a",3)', f'IF.EAGER({condition},"a",3)', f'SWITCH(TRUE(),{condition},"a",3)',
+                  f'IF(TRUE(),3,IF({condition},"a",3))', f'CALCULATE(IF({condition},"a",3))',
+                  f'IF(SWITCH(TRUE(),{condition},TRUE(),FALSE()),"a",3)')
+]
+
+
+@pytest.mark.parametrize("expression", UNCONVERTIBLE_CONDITIONS)
+def test_an_unconvertible_condition_of_a_nested_conditional_stays_refused(expression):
+    assert local(expression).startswith("LOCAL-")
