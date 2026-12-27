@@ -154,19 +154,19 @@ def test_the_mark_follows_rename_duplicate_sort_remove_and_reopen(tmp_path, type
     reopened._close_project_store()
 
 
+def _refused(controller, slot, *args):
+    """UX25.A2 OI-616: Sort and Remove Duplicates on failed cells are refused in words (plan 36.4); nothing changes."""
+    table = record(controller)["table"]
+    assert getattr(controller, slot)(*args) is True, controller.statusMessage
+    wait_for_job(controller)
+    assert record(controller)["table"] == table
+    assert "it holds cells that could not be converted" in controller.statusMessage, controller.statusMessage
+
+
 @pytest.mark.parametrize("direction", ["asc", "desc"])
-def test_sort_puts_failed_cells_last(tmp_path, direction):
+def test_sort_on_failed_cells_is_refused(tmp_path, direction):
     controller, sid = _start(tmp_path, "whole_number")
-    _run(controller, "sortStoreRows", sid, "v", direction)
-    want = _small("whole_number", [{"op": "sort_rows", "column": "v", "direction": direction}])
-    assert want[-2:] == [FAILED, FAILED]
-    got = _large(controller)
-    # the in-memory engine keeps empty cells last in this call; the store follows the measured Sort Rows step
-    empties = [""] * 3
-    values = ["10.0", "20.0"] if direction == "asc" else ["20.0", "10.0"]
-    assert got == (empties + values if direction == "asc" else values + empties) + [FAILED, FAILED]
-    _run(controller, "fillDownStoreColumn", sid, "v")
-    assert _large(controller)[-2:] == [FAILED, FAILED]
+    _refused(controller, "sortStoreRows", sid, "v", direction)
     controller._close_project_store()
 
 
@@ -175,11 +175,9 @@ def test_remove_blank_rows_and_duplicates(tmp_path):
     controller, sid = make_controller(tmp_path, HEADERS, [["1", "a"], ["x", ""], ["", "a"], ["x", ""], ["", "a"]])
     del rows
     _run(controller, "convertStoreColumnType", sid, "v", "whole_number")
-    _run(controller, "removeStoreDuplicates", sid, ["v", "region"])
-    # two failed cells are two cells of the small table (each names its own row); the two empty rows are one
-    assert _large(controller) == ["1.0", FAILED, "", FAILED]
+    _refused(controller, "removeStoreDuplicates", sid, ["v", "region"])
     _run(controller, "removeStoreBlankRows", sid)
-    assert _large(controller) == ["1.0", FAILED, "", FAILED]
+    assert _large(controller) == ["1.0", FAILED, "", FAILED, ""]
     _run(controller, "removeStoreColumn", sid, "region")
     _run(controller, "removeStoreBlankRows", sid)
     assert _large(controller) == ["1.0", FAILED, FAILED]
@@ -266,26 +264,12 @@ def test_a_project_of_the_fix37_build_opens_unchanged_and_refuses_fill(tmp_path)
     controller._close_project_store()
 
 
-def _plain_dedupe(cells):
-    """Each failed cell is its own value (the small table's error names its row)."""
-    seen, out = set(), []
-    for index, cell in enumerate(cells):
-        key = (FAILED, index) if cell == FAILED else cell
-        if key not in seen:
-            seen.add(key)
-            out.append(cell)
-    return out
-
-
 def test_duplicates_after_a_fill_made_before_the_conversion(tmp_path):
     rows = [[t, r] for t, r in zip(_texts("whole_number"), REGIONS)]
     controller, sid = make_controller(tmp_path, HEADERS, rows)
     _run(controller, "fillDownStoreColumn", sid, "v")  # a text column keeps its blank cells
     _run(controller, "convertStoreColumnType", sid, "v", "whole_number")
-    _run(controller, "removeStoreDuplicates", sid, ["v"])
-    want = [_show(c) for c in _plain_dedupe(_plain_converted("whole_number"))]
-    assert want == ["10.0", "", FAILED, "20.0", FAILED]
-    assert _large(controller) == want
+    _refused(controller, "removeStoreDuplicates", sid, ["v"])
     controller._close_project_store()
 
 

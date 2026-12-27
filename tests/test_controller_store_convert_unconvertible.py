@@ -345,10 +345,15 @@ def test_a_later_step_over_the_converted_column_equals_the_engine_with_the_uncon
             assert "could not be converted" in controller.statusMessage, controller.statusMessage
             assert record(controller) == before
             return
+        if label.startswith("sort_") or label == "dedupe":
+            # UX25.A2 OI-616: Power BI gives errors here, so the store refuses in words (plan 36.4)
+            before = copy.deepcopy(record(controller))
+            run_step(controller, sid)
+            assert "it holds cells that could not be converted" in controller.statusMessage, controller.statusMessage
+            assert record(controller) == before
+            return
         assert run_step(controller, sid) is True, controller.statusMessage
-        # UX22.A3 OI-474: in a sort and in Remove duplicates a failed cell is not an empty one (it goes last; each is
-        # its own value), so these two are compared with the engine on the cells as they are
-        cells = values if label.startswith("sort_") or label == "dedupe" else _blanked(type_name, values)
+        cells = _blanked(type_name, values)
         expected = _nulled(_engine(_headers("v"), _rows(cells), steps))
         assert _store(controller) == expected
         assert record(controller)["derived"]["steps"] == steps

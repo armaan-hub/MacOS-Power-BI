@@ -163,6 +163,15 @@ FAILED_FILTER_TEXT = (
     "This filter is not available for {column!r}: it holds cells that could not be converted, and the filter reports "
     "an error for them."
 )
+# OI-616: Power BI gives an error for a sort or a distinct over error cells (ep1_8, ep1_55), so both are refused
+FAILED_SORT_TEXT = (
+    "Sorting is not available for {column!r}: it holds cells that could not be converted. "
+    "Replace or remove the errors first."
+)
+FAILED_DEDUPE_TEXT = (
+    "Removing duplicates is not available for {column!r}: it holds cells that could not be converted. "
+    "Replace or remove the errors first."
+)
 FAILED_DEDUPE_FILLED_TEXT = (
     "Removing duplicates is not available for large tables after Fill on {column!r}, which holds cells that could not "
     "be converted."
@@ -773,7 +782,11 @@ def _plan_value_op(
         header_refusal = _check_out_headers(hdrs)
         if header_refusal is not None:
             return header_refusal
-        # OI-474: each failed cell is its own value (the engine's error cell names its row), never an empty one
+        # OI-616: a key column that holds failed cells is refused (``failed`` None: the caller has not looked yet)
+        for column in key_columns:
+            if failed is not None and column in failed:
+                return PlanRefusal(FAILED_DEDUPE_TEXT.format(column=column))
+        # a mark column can outlive its failed cells; one that is still carried makes no two rows differ
         keys = ", ".join(
             [*(_duplicate_key_sql(c, types) for c in key_columns),
              *(f'CASE WHEN {m} THEN "__rn" END' for m in _passengers(key_columns, marks))]
@@ -787,6 +800,8 @@ def _plan_value_op(
     column_q = quote_identifier(column)
 
     if op == "sort_rows":
+        if failed is not None and column in failed:
+            return PlanRefusal(FAILED_SORT_TEXT.format(column=column))
         return _plan_sort(table_name, hdrs, column, vstep["direction"], facts, text_sort, marks, types)
 
     if op == "filter_rows":

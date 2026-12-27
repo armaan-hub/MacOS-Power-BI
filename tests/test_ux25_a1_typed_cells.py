@@ -158,9 +158,7 @@ def test_large_typed_columns_to_text(tmp_path):
 
 
 # The large cases plain Python cannot answer, each with its reason; every other large case must give the Python cells.
-LEFT = {
-    ("remove_duplicates", "errors"): "each error cell is kept: no saved answer",
-}
+LEFT: dict[tuple[str, str], str] = {}  # UX25.A2 OI-616: remove_duplicates on failed cells is refused by a pinned sentence
 
 
 # Power BI rounds these (c0609, c0613) and the app still refuses: the OPEN row of the cleaning table (OI-611).

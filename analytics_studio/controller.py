@@ -17156,7 +17156,7 @@ class StudioController(QObject):
                         raise StoreError(FILL_UNKNOWN_FAILURES_TEXT.format(column=name))
             # A mark column can outlive its failed cells (rows removed): only a TRUE cell is a reason to refuse
             failed = set()
-            if step["op"] in ("filter_rows", "remove_duplicates"):
+            if step["op"] in ("filter_rows", "remove_duplicates", "sort_rows"):
                 for name, mark in marks.items():
                     found = store.execute(
                         f"SELECT count(*) FROM {quote_identifier(previous_table)} WHERE {quote_identifier(mark)}"

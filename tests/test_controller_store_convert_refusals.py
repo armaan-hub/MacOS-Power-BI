@@ -180,12 +180,14 @@ def test_an_aware_datetime_is_refused_by_the_plans_unusual_form_text_and_the_eng
         controller._close_project_store()
 
 
-def test_a_fraction_of_four_digits_in_a_whole_number_column_is_refused_as_an_unusual_form(tmp_path: Path) -> None:
+def test_a_fraction_of_four_digits_in_a_decimal_column_is_rounded_to_a_whole_number(tmp_path: Path) -> None:
     controller, sid = _make(tmp_path)
     try:
         kind, rows = engine_text(ROWS_G, [_step("frac", "whole_number")], HEADERS_G)
         assert kind == "ok" and rows[1][4] == "6", "the engine rounds 6.1234 to 6"
-        _refused_in_the_job(controller, sid, "frac", "whole_number", FAILED + UNUSUAL)
+        # UX25.A2 OI-611: decimal number to Whole number rounds on a large table too
+        assert convert(controller, sid, "frac", "whole_number") is True, controller.statusMessage
+        assert store_cells(controller) == engine_text_rows(ROWS_G, [_step("frac", "whole_number")], HEADERS_G)
     finally:
         controller._close_project_store()
 
@@ -206,7 +208,7 @@ def test_a_table_over_the_facts_cap_is_refused_by_the_plans_cap_text_and_a_clean
 
 
 @pytest.mark.parametrize("refused_column,type_name", [
-    ("aware", "datetime"), ("frac", "whole_number"),
+    ("aware", "datetime"),
 ])
 def test_after_a_refusal_a_retry_of_a_clean_column_works_and_leaves_no_trace_of_the_refusal(
     tmp_path: Path, refused_column: str, type_name: str
@@ -228,7 +230,7 @@ def test_a_refused_convert_builds_no_table(tmp_path: Path, monkeypatch: pytest.M
     controller, sid = _make(tmp_path)
     try:
         built = count_ctas(monkeypatch)
-        for column, type_name in (("aware", "datetime"), ("frac", "whole_number")):
+        for column, type_name in (("aware", "datetime"),):
             assert controller.convertStoreColumnType(sid, column, type_name) is True
             wait_for_job(controller)
         assert built == [], "a table was built for a refused convert"

@@ -481,7 +481,8 @@ def pinned_refusals():
                        # tests/test_controller_store_convert_decimal_equals.py
                        "Filter rows with the operator 'equals' on a column that is not text is coming later. "
                        "Column 'V' is not a text column."],
-            "remove_duplicates": [pq_plan.FAILED_DEDUPE_FILLED_TEXT.format(column="V")],
+            "remove_duplicates": [pq_plan.FAILED_DEDUPE_FILLED_TEXT.format(column="V"),
+                                  pq_plan.FAILED_DEDUPE_TEXT.format(column="V")],
             "change_type": [pq_plan.CONVERT_AGAIN_TEXT,
                             # tests/store_convert_types_support.py, tests/test_p1_store_convert_polish.py
                             "The column was already converted; converting it again is not available for large tables "
