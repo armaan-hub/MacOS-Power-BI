@@ -1156,6 +1156,43 @@ class RowsAnswer:
     extra: tuple[tuple[tuple[str, ...], tuple[Any, ...]], ...] = ()  # (columns, rows) of each further grain (totals)
 
 
+_ONE_ROW_PER_GROUP = ("scalar", "whole_sum", "average", "decimal_sum", "decimal_average")
+
+
+class _FirstGroups:
+    """OI-182: the first `keep` groups of a Table and the number of all groups, both asked of the store.
+
+    `shape` changes the SQL of each value's plan in turn: the first is cut after `keep` groups (its ORDER BY is the order
+    of first appearance), the others are limited to those keys, and with the last the groups of all values are counted.
+    """
+
+    def __init__(self, keep: int, values: int) -> None:
+        self.keep, self.values = keep, values
+        self.queries: list[str] = []
+        self.total = 0
+        self.gave_up = False
+
+    def shape(self, plan: Any, reader: Any) -> Any:
+        if not (isinstance(plan, dax_sql.GroupByPlan) and plan.kind in _ONE_ROW_PER_GROUP and not plan.refuse_fold_keys):
+            self.gave_up = True
+            return Refusal("this value needs every group")  # never shown: route_rows asks again without the cut
+        self.queries.append(plan.sql)
+        first = f"{self.queries[0]} LIMIT {self.keep}"
+        sql = first if len(self.queries) == 1 else (
+            f"SELECT * FROM ({plan.sql}) AS q WHERE k IN (SELECT k FROM ({first}) AS f)")
+        if len(self.queries) == self.values:
+            every = " UNION ".join(f"SELECT k FROM ({query}) AS g{i}" for i, query in enumerate(self.queries))
+            self.total = int(reader.execute(f"SELECT COUNT(*) FROM ({every}) AS a")[0][0])
+        return dataclasses.replace(plan, sql=sql)
+
+
+def _first_groups(keep: int | None, items: Sequence[Any], values: int) -> _FirstGroups | None:
+    """None where every group is needed: no cut asked (or a sort, which asks for more than MAX_ROWS), or a total row."""
+    if keep is None or not (0 < keep <= MAX_ROWS) or not items:
+        return None
+    return _FirstGroups(keep, values)
+
+
 def _spelling_book(reader: Any, physical: str, sql: str, members: set[str]) -> dict[str, str]:
     """(folded member, spelling) of one text column, only for the members on show when they are few (OI-266)."""
     if len(members) <= _CELL_FILTER_LITERALS:
@@ -1247,21 +1284,33 @@ def route_rows(
                 # OI-451: in memory one blank cell keeps the axis on its own days (when the column has a day at all)
                 grain = "day" if years and blanks.value else "year" if len(set(years)) > 1 else "month"
             items.append((table, column, grain))
-        merged: dict[str, dict[str, Any]] = {}
-        for alias, expression in values:
-            answer = route_measure(project, expression, group_by=tuple(items) if items else None,
-                                   visual_nonblank=alias in nonblank, shape_plan=shape_plan, **call)
-            if isinstance(answer, RouteRefusal):
-                for table, column, _grain in items:
-                    answer = _grouped_refusal(answer, (table, column), filter_context)
-                return answer
-            for key, value in (answer.rows if items else [("", answer.value)]):
-                merged.setdefault(key, {})[alias] = value
-            if keep is None and len(merged) > limit:
-                return RouteRefusal(
-                    f"This visual has more than {limit:,} groups; choose fields with fewer values or filter first.",
-                    f"over {limit} groups", CODE_TOO_MANY,
-                )
+        head = None if shape_plan is not None else _first_groups(keep, items, len(values))
+        while True:
+            merged: dict[str, dict[str, Any]] = {}
+            for alias, expression in values:
+                answer = route_measure(project, expression, group_by=tuple(items) if items else None,
+                                       visual_nonblank=alias in nonblank,
+                                       shape_plan=head.shape if head else shape_plan, **call)
+                if head is not None and head.gave_up:
+                    break
+                if isinstance(answer, RouteRefusal):
+                    for table, column, _grain in items:
+                        answer = _grouped_refusal(answer, (table, column), filter_context)
+                    return answer
+                for key, value in (answer.rows if items else [("", answer.value)]):
+                    merged.setdefault(key, {})[alias] = value
+                if keep is None and len(merged) > limit:
+                    return RouteRefusal(
+                        f"This visual has more than {limit:,} groups; choose fields with fewer values or filter first.",
+                        f"over {limit} groups", CODE_TOO_MANY,
+                    )
+                # fewer first groups than shown: a later value may have groups of its own, so ask for every group
+                if head is not None and len(values) > 1 and len(merged) < head.keep:
+                    head.gave_up = True
+                    break
+            if head is None or not head.gave_up:
+                break
+            head = None
         column_types = dict(model_table.get("column_types", {}))
         shown = [(key, found, list(json.loads(key).values()) if items else [])
                  for key, found in itertools.islice(merged.items(), keep)]
@@ -1302,7 +1351,7 @@ def route_rows(
         if cancel is not None and cancel.is_set():
             return _canceled_refusal()
         return RouteRefusal("The large table could not be read.", str(exc), CODE_PLAN)
-    return RowsAnswer(tuple(rows), tuple(grain for _, _, grain in items), len(merged))
+    return RowsAnswer(tuple(rows), tuple(grain for _, _, grain in items), head.total if head else len(merged))
 
 
 _OPERATOR_LABELS = {
