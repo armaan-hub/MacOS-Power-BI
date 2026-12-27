@@ -3707,3 +3707,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-27 (UX23.A2): a Between slicer range now stays the range you set when other filters change (up to 2,000 different values), also after reopening, a bookmark and drill through.
 - 2026-12-27 (UX23.A3): on large tables with hundreds of thousands of different values, an unsorted table and a Top N chart ordered by a whole number now draw faster and use far less memory.
 - 2026-12-27 (UX23.B3): measures that ask what kind of number an IF or SWITCH gives (ISINTEGER and the like) now answer from the branch that is taken instead of refusing; they still refuse where the kind cannot be known.
+- 2026-12-27 (UX23.B4): in newly imported CSV and Excel files, changing a column to Date/Time now shows an error for text with hour 24 or eight digits such as 20260105, as Power BI does; saved projects behave as before.

@@ -1957,3 +1957,7 @@ Merged; OI-266 and OI-182 fixed, OI-547 opened for the shapes still not cut. Tas
 ## 13.359b UX23.B3 number-type tests answered by the taken branch (2026-12-27, track B)
 OI-416 FIXED; 7,373 saved answers won, different 0, crashed 0; third round used; task check: fast + sample.
 New NEEDS-PBI-CHECK OI-567: parts of a conditional that are not taken.
+
+## 13.360b UX23.B4 Change type to Date/Time: hour 24 and eight digits (2026-12-27, track B)
+OI-375 split: this part FIXED for new imports, rest OI-569 DECIDED-KEEP; task check: fast + sample.
+New OI-568 (rank 2): auto-typed Date/Time still reads hour 24 as the next day.
