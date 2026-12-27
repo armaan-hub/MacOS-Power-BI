@@ -598,9 +598,8 @@ RETAG_CASES = [("retag", c, k) for c in ("replace", "change_type", "fill", "unpi
 
 # rows that stay open: (size, command, kind) -> "OI-NNN: why"
 OPEN: dict[tuple[str, str, str], str] = {
-    **{("large", "change_type", kind):
-       "UX24.B6 new row (rank 4): a large table refuses a Change Type that the small table answers"
-       for kind in ("decimal_number", "datetime", "boolean")},
+    ("large", "change_type", "decimal_number"):
+        "OI-611: a large table still refuses this Change Type, which the small table answers",
 }
 
 
