@@ -107,3 +107,15 @@ def test_the_line_of_a_combo_is_highlighted_in_both_sizes(table, kind):
         found.append((sweep.settle(app, c, lambda x: x.visualHighlightSeries("g")),
                       sweep.settle(app, c, lambda x: x.visualLineHighlightSeries("g"))))
     assert found[0] == found[1] and all(found[0]), c.statusMessage
+
+
+def test_a_large_scatter_with_no_pick_leaves_the_status_line(table):
+    """OI-563: the window also asks for the highlight points; with no pick that is nothing, not a refusal."""
+    app, c = table[0], table[2]
+    _reset(c)
+    sweep.add(c, "scatter", [("Details", "Grp"), ("X-axis", "Amount"), ("Y-axis", "Qty")], title="g")
+    sweep.settle(app, c, lambda x: x.visualScatterData("g", False))
+    c._reset_silent_refusal_notice()
+    c._set_status("Added visual g")
+    assert c.visualScatterData("g", True) == []
+    assert c.statusMessage == "Added visual g"
