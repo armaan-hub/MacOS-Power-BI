@@ -578,6 +578,9 @@ ITEMS: dict[str, dict] = {
     "OI-603": _ui("sales.csv", [_load("sales.csv"), "Clustered column chart with Region and Product on the axis, Amount on values, and a card of SUM(Amount). Expand all, click one bar, then Drill up.",
                                 "Page 2: put only Region in the Drill through well. Page 1, expanded chart: right-click one bar and open the menu."],
                   "The card after Drill up and whether a bar is still highlighted; a screenshot of the right-click menu.", "whether a drill step clears the pick and whether a Region-only page is offered; OPEN_ITEMS OI-603."),
+    "OI-586": _ui("sales.csv", [_load("sales.csv"), "Slicer on Amount, style Between, and a card of SUM(Amount). Set a range, then add a visual level filter on the slicer on Region (one region).",
+                                "Then set another range."],
+                  "The card before the filter, after adding it, and after the second range.", "whether a Between slicer's own visual filter limits the other visuals; OPEN_ITEMS OI-586."),
 }
 
 

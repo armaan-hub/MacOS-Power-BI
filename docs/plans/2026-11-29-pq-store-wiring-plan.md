@@ -1979,3 +1979,6 @@ Task check: fast + sample.
 
 ## 13.363b UX24.B1 picks and drill (2026-12-27, track B)
 OI-527, OI-568 fixed; OI-528 only part (a); OI-529(a) taken back (test failed alone). New OI-600 to OI-603. Task check: fast; store sweep 104 SAME; journeys 20/20.
+
+## 13.362 UX24.A1 last slicer rows (2026-12-27, iteration 663)
+Slicer picks follow their page on every page change; a Between range is its two bounds (OI-541, 542, 543, 548, 549, 550, 553 fixed). Task check: fast; left: OI-540 (one type case), OI-580 to OI-585.
