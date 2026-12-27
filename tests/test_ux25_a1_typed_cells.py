@@ -16,7 +16,7 @@ from analytics_studio.store.pq_plan import (
 )
 from test_controller_store_remove_column import make_controller, record
 from test_ux24_b2_cleaning import (
-    LARGE_COMMANDS, LARGE_KINDS, CannotAsk, check_large, model_types, wait,
+    LARGE_COMMANDS, LARGE_KINDS, OPEN, CannotAsk, check_large, model_types, wait,
 )
 
 
@@ -159,14 +159,15 @@ def test_large_typed_columns_to_text(tmp_path):
 
 # The large cases plain Python cannot answer, each with its reason; every other large case must give the Python cells.
 LEFT = {
-    ("change_type", "text"): "text that is not a number: refused in words",
-    ("change_type", "decimal_number"): "decimal cells with fractions to Whole number: refused as before",
-    ("change_type", "errors"): "a converted column is refused a second convert",
     ("remove_duplicates", "errors"): "each error cell is kept: no saved answer",
 }
 
 
-@pytest.mark.parametrize("command,kind", [(c, k) for c in LARGE_COMMANDS for k in LARGE_KINDS])
+# Power BI rounds these (c0609, c0613) and the app still refuses: the OPEN row of the cleaning table (OI-611).
+@pytest.mark.parametrize("command,kind", [
+    pytest.param(c, k, marks=[pytest.mark.xfail(strict=True, raises=AssertionError, reason=OPEN["large", c, k])]
+                 if ("large", c, k) in OPEN else [])
+    for c in LARGE_COMMANDS for k in LARGE_KINDS])
 def test_large_cells_are_the_plain_python_cells(command, kind, tmp_path):
     try:
         check_large(command, kind, tmp_path)
