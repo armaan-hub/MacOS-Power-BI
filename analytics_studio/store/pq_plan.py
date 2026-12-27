@@ -1002,7 +1002,8 @@ _TEXT_DECIMAL_DIGITS = 15
 def _is_value_convert(source: str, target: str) -> bool:
     """True for the pairs whose conversion reads the value of the source cell, not its text."""
     return (
-        (source == "boolean" and target in ("whole_number", "decimal_number"))
+        target == CONVERT_TYPE_TEXT
+        or (source == "boolean" and target in ("whole_number", "decimal_number"))
         or (source == "datetime" and target == "date")
         or (source == "decimal_number" and target == "whole_number")
     )
