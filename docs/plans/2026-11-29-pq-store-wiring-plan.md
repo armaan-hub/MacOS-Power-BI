@@ -1905,3 +1905,6 @@ OI-031 loop part closed by re-check (pin test 7bc44cf0, no app code); OI-031 sta
 ## 13.350b UX22.B2 SUMX / AVERAGEX speed (2026-12-27, iteration 653b)
 OI-503 FIXED (app, 75c8cfd5): types walked once per loop; 100,000 rows SUMX and AVERAGEX 4.44 -> 1.89 CPU s. New OI-515 (rank 5).
 Task check: fast + sample.
+
+## 13.351b UX22.B3 Append and Merge limits, three unsafe tests (2026-12-27, iteration 654b)
+OI-477, OI-461, OI-462 FIXED; OI-460 CLOSED by re-check; OI-516, OI-517 opened (rank 5). OPEN 53 -> 51. Task check: fast.

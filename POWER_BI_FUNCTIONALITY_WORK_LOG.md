@@ -3690,3 +3690,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - UX21 closed (2026-12-27): the full check passed on the first run and a new installer was built. 53 items remain open; 8 of the serious ones (wrong numbers or text) are still unfixed and not waiting on anything.
 - UX22.B1 (2026-12-27): a DAX measure that was recorded as refused already gives the same answer as Power BI, so no app change was needed; the points that still need Power BI are now listed as their own questions.
 - UX22.B2 (2026-12-27): totals and averages worked out row by row (SUMX, AVERAGEX) now take less than half the computing time on 100,000 rows, with the same answers.
+- UX22.B3 (2026-12-27): Append Queries and Merge Queries now accept results as large as other steps do (2,000,000 cells instead of 500,000), and say so in words when a result is too big.
