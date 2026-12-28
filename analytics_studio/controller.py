@@ -4043,8 +4043,15 @@ class StudioController(QObject):
         if vtype in self._STORE_GRID_TYPES or (vtype == "card" and len(fields.get("Fields", [])) > 1):
             return self._store_grid_spec(visual, visual_name, include_highlights)
         if vtype in self._STORE_POINT_TYPES:
-            return self._store_points_spec(
+            spec, notice = self._store_points_spec(
                 visual, visual_name, include_highlights, str(value_well or "").endswith(self._STORE_PANELS))
+            if spec is not None and include_highlights and not spec["include_highlights"]:
+                # OI-562: a filled or shape map's groups are asked without the highlighting picks; add them here
+                context, refusal = self._store_filter_context(visual_name, include_highlights=True)
+                if refusal:
+                    return None, refusal
+                spec = {**spec, "context": context, "include_highlights": True}
+            return spec, notice
         if vtype not in self._STORE_VISUAL_TYPES and vtype not in self._STORE_ROWS_TYPES:
             return None, f"{visual_name} cannot show a large table yet."
         if drill.has_drill_state(visual) and vtype not in self._STORE_ROWS_TYPES:
@@ -7545,10 +7552,12 @@ class StudioController(QObject):
         self, visual_name: str, include_highlights: bool = False
     ) -> list[dict[str, object]]:  # noqa: N802
         if self._store_rows is None and self._store_tables_loaded():
-            if self._store_s1() and not include_highlights:
-                return self._on_store_rows(visual_name, lambda: self.visualMapData(visual_name), [], value_well="points")
-            self._notice_silent_refusal("Report visual data")
-            return []
+            if not self._store_s1():
+                self._notice_silent_refusal("Report visual data")
+                return []
+            if include_highlights:
+                return self._store_highlighted_map(visual_name, lambda: self.visualMapData(visual_name, True))
+            return self._on_store_rows(visual_name, lambda: self.visualMapData(visual_name), [], value_well="points")
         page = self._active_page()
         visual = next((
             item for item in (page.get("visuals", []) if page else [])
@@ -7637,6 +7646,21 @@ class StudioController(QObject):
             points.append(point)
         return points
 
+    def _store_highlighted_map(self, visual_name: str, build: Callable[[], list[dict[str, object]]]) -> list[dict[str, object]]:
+        """OI-562: the highlighted part of a map of a large table: the store's groups under the picks, drawn as in memory."""
+        visual = next((v for v in (self._active_page() or {}).get("visuals", []) if v.get("title") == visual_name), None)
+        if visual is None or not self._is_highlighted(visual):
+            return []
+        store = self._store_rows_for(visual_name, include_highlights=True, value_well="points")
+        if store is None:
+            return []
+        self._store_rows = store
+        try:
+            with self._star_view(visual):
+                return build()
+        finally:
+            self._store_rows = None
+
     @Slot(str, bool, result="QVariantList")
     @_refused_on_nan
     @_beside_large
@@ -7645,10 +7669,12 @@ class StudioController(QObject):
     ) -> list[dict[str, object]]:  # noqa: N802
         """Join report rows to a local GeoJSON/TopoJSON boundary source."""
         if self._store_rows is None and self._store_tables_loaded():
-            if self._store_s1() and not include_highlights:
-                return self._on_store_rows(visual_name, lambda: self.visualShapeMapData(visual_name), [], value_well="points")
-            self._notice_silent_refusal("Report visual data")
-            return []
+            if not self._store_s1():
+                self._notice_silent_refusal("Report visual data")
+                return []
+            if include_highlights:
+                return self._store_highlighted_map(visual_name, lambda: self.visualShapeMapData(visual_name, True))
+            return self._on_store_rows(visual_name, lambda: self.visualShapeMapData(visual_name), [], value_well="points")
         page = self._active_page()
         visual = next((
             item for item in (page.get("visuals", []) if page else [])
