@@ -3830,12 +3830,16 @@ def check_merge_keys(
     kind of value in common (text against numbers, a date against a number), so every match would be blank.
 
     Only over new imports (``power_bi_typed``): a project saved before them gives what it gave.
+    Anti and full outer joins give real rows without a match, and a null or blank key on both sides matches.
     """
     if len(inputs) != 2 or not any(item.options.get("power_bi_typed") for item in inputs):
         return
+    if definition.get("join_kind") in ("left_anti", "right_anti", "full_outer"):
+        return
     for keys in zip(definition.get("left_keys", []), definition.get("right_keys", [])):
         names = [str(own.get(key, "text")) for own, key in zip(types, keys)]
-        if names[0] == names[1]:
+        if names[0] == names[1] or all(
+                any(row.get(key) in (None, "") for row in item.rows) for item, key in zip(inputs, keys)):
             continue
         kinds = [
             {cell_key(value)[0] for value in (row.get(key) for row in item.rows)

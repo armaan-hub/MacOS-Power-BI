@@ -260,6 +260,87 @@ def test_open_and_refresh_say_it_for_a_merge_saved_blank(studio, tmp_path, monke
     assert len(boxes) == 1 and words in boxes[0], boxes
 
 
+def rows_of(controller):
+    """(left name, right qty) of every row of a merge, None for the side a row does not have."""
+    return sorted(((row["name"] or None, None if row["qty"] in (None, "") else int(row["qty"]))
+                   for row in output(controller).rows), key=str)
+
+
+def reopened(studio, controller, tmp_path):
+    """Save, open and Refresh: the rows come from controller._query_candidate."""
+    saved = tmp_path / "p.npa"
+    assert controller._save_to(saved), controller.statusMessage
+    again = studio("again")
+    assert again.open_project_path(saved), again.statusMessage
+    assert not again._source_load_errors, again._source_load_errors
+    rows = rows_of(again)
+    again.refresh_all_sources()
+    assert not again._source_load_errors, again._source_load_errors
+    assert rows_of(again) == rows
+    return rows
+
+
+@pytest.mark.parametrize("join", ["left_anti", "right_anti", "full_outer"])
+def test_a_join_that_keeps_unmatched_rows_is_not_refused(studio, tmp_path, monkeypatch, join) -> None:
+    controller = studio()
+    then, _words = refused_pair(controller, tmp_path, "whole against text")
+    edit(controller, then)
+    choose(join, monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    # plain Python: the left keys are numbers and the right keys text, so no row has a match
+    left, right = [(1, "a"), (2, "b")], [("1", 10), ("x", 20)]
+    left_only = [(name, None) for key, name in left if key not in [k for k, _q in right]]
+    right_only = [(None, qty) for key, qty in right if key not in [k for k, _n in left]]
+    want = sorted({"left_anti": left_only, "right_anti": right_only, "full_outer": left_only + right_only}[join],
+                  key=str)
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want
+
+
+def typed_blanks(controller, tmp_path, left, right):
+    """A whole number key on the left and a date key on the right; an empty cell of either becomes null."""
+    load(controller, tmp_path, "left", "num,name\n" + "".join(f"{v},{n}\n" for v, n in zip(left, NAMES)))
+    load(controller, tmp_path, "right", "num,qty\n" + "".join(f"{v},{q}\n" for v, q in zip(right, QTYS)))
+
+    def then(dialog):
+        for name, column_type in (("left", "whole_number"), ("right", "date")):
+            select(dialog, name)
+            add(dialog, {"op": "convert_type", "column": "num", "type": column_type})
+
+    edit(controller, then)
+
+
+@pytest.mark.parametrize("join", JOINS)
+def test_null_keys_on_both_sides_still_match(studio, tmp_path, monkeypatch, join) -> None:
+    controller = studio()
+    typed_blanks(controller, tmp_path, ("1", ""), ("2026-01-05", ""))
+    choose(join, monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    left, right = [(1, "a"), (None, "b")], [(date(2026, 1, 5), 10), (None, 20)]
+    want = []
+    for key, name in left:
+        found = [(name, qty) for other, qty in right if other == key]
+        want.extend(found or ([(name, None)] if join == "left_outer" else []))
+    assert rows_of(controller) == sorted(want, key=str)
+    assert reopened(studio, controller, tmp_path) == sorted(want, key=str)
+
+
+@pytest.mark.parametrize("left,right", [(("1", ""), ("2026-01-05", "2026-01-06")),
+                                        (("1", "2"), ("2026-01-05", ""))])
+def test_a_null_key_on_one_side_only_is_still_refused(studio, tmp_path, monkeypatch, left, right) -> None:
+    controller = studio()
+    typed_blanks(controller, tmp_path, left, right)
+    seen = []
+
+    def look(dialog):
+        seen.append((dialog.error_label.text(), dialog.create_button.isEnabled()))
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", look)
+    assert not controller.merge_queries_dialog()
+    assert seen == [(sentence("whole number", "date"), False)]
+
+
 def test_whole_against_decimal_is_comparable(studio, tmp_path, monkeypatch) -> None:
     controller = studio()
     load(controller, tmp_path, "left", "num,name\n1,a\n2,b\n")
