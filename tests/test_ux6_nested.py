@@ -133,13 +133,16 @@ def test_flat_xml_is_unchanged(tmp_path):
     assert [dict(row) for row in candidate.rows] == [{"name": f"n{i + 1}", "qty": str(i + 1)} for i in range(4)]
 
 
-def test_xml_irregular_records_load_and_mixed_content_still_refused(tmp_path):
+def test_xml_irregular_records_load_and_mixed_content_drops_its_text(tmp_path):
     # answers a01_mixed_sibling_names_T: siblings with different child names give one table, null where absent.
     candidate = parse_file(_write(tmp_path, "irregular.xml", "<r><x><a>1</a></x><x><b>2</b></x></r>"))
     assert candidate.headers == ["a", "b"]
     assert [dict(row) for row in candidate.rows] == [{"a": "1", "b": None}, {"a": None, "b": "2"}]
+    # answers a02_mixed_content_T (UX26.B2 OI-683): text beside child elements is dropped.
+    mixed = parse_file(_write(tmp_path, "mixed.xml", "<r><x><a>1</a>tail</x><x><a>2</a></x></r>"))
+    assert [dict(row) for row in mixed.rows] == [{"a": "1"}, {"a": "2"}]
     with pytest.raises(FileImportError):
-        parse_file(_write(tmp_path, "mixed.xml", "<r><x><a>1</a>tail</x></r>"))
+        parse_file(_write(tmp_path, "text.xml", "<r><x>abc</x></r>"))
 
 
 # ---------------------------------------------------------------- Part B: the expand steps
