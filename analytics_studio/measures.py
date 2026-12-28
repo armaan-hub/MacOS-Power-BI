@@ -6926,6 +6926,17 @@ def _coalesce_variant_value(function: str, argument: Any, type_of: Callable[[Any
     return value if last[0] == "number" and type_of(value) == "int64" and type_of(last) == "double" else None
 
 
+def _sum_of_text_or_whole(node: Any) -> bool:
+    """OI-567: SUMX over IF(condition, a text literal, a whole number literal) that gave a number added the whole numbers only."""
+    if not (isinstance(node, tuple) and node[:2] == ("call", "SUMX") and len(node[2]) == 2):
+        return False
+    body = node[2][1]
+    if not (body[:2] == ("call", "IF") and len(body[2]) == 3):
+        return False
+    text, number = sorted(body[2][1:], key=lambda branch: branch[0] != "string")
+    return text[0] == "string" and number[0] == "number" and number[2].isdigit()
+
+
 def _taken_branch_decides(argument: Any, type_of: Callable[[Any], str | None]) -> bool:
     """UX19.A2: a number-type test of this conditional is the test of the branch that is taken (measured). Left refused, because Power BI then joins
     the types of the branches: a branch with AVERAGEX / PRODUCTX / VALUE (or a VAR, not measured; or a measure, which can hide those calls), results
@@ -10811,7 +10822,7 @@ def _reject_mismatched_comparison_types(node: Any, columns: dict[str, dict[str, 
         elif function in {"ISINTEGER", "ISINT64", "ISDOUBLE", "ISDECIMAL", "ISCURRENCY"}:
             if arguments and not unevaluated:
                 st = _typed_with_variants(arguments[0], columns, {key[len(_NUMERIC_VARIABLE):]: held for key, held in variables.items() if key.startswith(_NUMERIC_VARIABLE)})
-                if st is None and not _taken_branch_decides(arguments[0], lambda held: _static_numeric_type(held, columns, {key[len(_NUMERIC_VARIABLE):]: typed for key, typed in variables.items() if key.startswith(_NUMERIC_VARIABLE)}) or _static_type(held, columns, variables)):
+                if st is None and not (function == "ISINTEGER" and _sum_of_text_or_whole(arguments[0])) and not _taken_branch_decides(arguments[0], lambda held: _static_numeric_type(held, columns, {key[len(_NUMERIC_VARIABLE):]: typed for key, typed in variables.items() if key.startswith(_NUMERIC_VARIABLE)}) or _static_type(held, columns, variables)):
                     raise MeasureError(f"Cannot determine static type for function {function}.")
                 alternate = dax_failing_type_tests.selected_alternate(arguments[0])
                 if alternate is not None and _typed_with_variants(alternate, columns, {key[len(_NUMERIC_VARIABLE):]: held for key, held in variables.items() if key.startswith(_NUMERIC_VARIABLE)}) is None:
@@ -23030,6 +23041,8 @@ def _evaluate_measures_once(
             return isinstance(values[0], bool)
         if function in {"ISINTEGER", "ISINT64", "ISDOUBLE", "ISDECIMAL", "ISCURRENCY"}:
             static_t = static_type_of(arguments[0])
+            if static_t is None and function == "ISINTEGER" and _sum_of_text_or_whole(arguments[0]):
+                return values[0] is not None
             if static_t is None:
                 if values[0] is None:
                     return False
