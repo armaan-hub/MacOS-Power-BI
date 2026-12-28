@@ -2139,3 +2139,7 @@ Review PASS, no MUST. Task check: fast + sample.
 
 ## 13.387b UX28.B1 parked branch merged and its left rows (2026-12-29, iteration 689b)
 Parked branch in; OI-730, OI-731 fixed, OI-512 part fixed, part refused; OI-626 reverted; OI-190 NEEDS-PBI-CHECK. Task check: fast + sample.
+
+## 13.387 UX28.A2 visuals and filters rows (2026-12-29, iteration 689)
+OI-717, 438, 613, 584, 510, 445 fixed, 441 closed by re-check, 636 NEEDS-PBI-CHECK; OI-280, 450, 715, 719 stay OPEN; new OI-740, 741 (rank 2).
+Review 2 PASS. Task check: fast.

@@ -501,6 +501,10 @@ ITEMS: dict[str, dict] = {
                            for inner in ('IFERROR(SUMX(Facts, Facts[Quantity]), "x")', "IFERROR(SUMX(Facts, Facts[Quantity]), 0.5)",
                                          "SUMX(Facts, Facts[Quantity])")
                            for last in ("0.5", "2.5")]),
+    "OI-636": _ui("sales.csv", [_load("sales.csv"), "With Enter Data make a column of type Percentage holding 0.05, 0.1 and 0.2. Add a Table with it and a Between slicer on it.",
+                                "Read the two boxes of the slicer, then type 5 and 20 into them."],
+                  "What the two boxes show before typing and which rows the table keeps after it.",
+                  "a Between slicer on a percentage column; OPEN_ITEMS OI-636."),
     "OI-713": _ui("sales.csv", ["Get data > Text/CSV sales.csv. Add the measure AllR = CALCULATE(SUM(sales[Amount]), ALL(sales[Region])), a column chart with Product and AllR, and a slicer on Region with one region picked.",
                                 "Add a Table with Product and the measure Q2 = CALCULATE(SUM(sales[Amount]), sales[Qty] = 2)."],
                   "The products and values shown in the chart and in the table.",
