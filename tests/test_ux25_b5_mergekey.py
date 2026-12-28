@@ -1453,6 +1453,11 @@ def test_the_other_branches_of_the_query_evaluation_read_the_key(studio, tmp_pat
     ('Table.RenameColumns(Table.RemoveColumns(Table.TransformColumnTypes(Source, {{"code", Int64.Type}}), '
      '{"line"}), {{"code", "line"}})', "line", True),
     ('Table.AddColumn(Source, "num", each [line])', "num", False),
+    # the step that read ``line`` runs after ``code`` was renamed to it
+    ('Table.TransformColumnTypes(Table.RenameColumns(Table.RemoveColumns(Source, {"line"}), {{"code", "line"}}), '
+     '{{"line", Int64.Type}})', "line", True),
+    ('Table.AddColumn(Table.RenameColumns(Table.RemoveColumns(Source, {"line"}), {{"code", "line"}}), '
+     '"k", each Number.From([line]))', "k", True),
 ])
 def test_the_step_names_the_column_a_key_was_made_from(studio, tmp_path, monkeypatch, kind, expression, key, made):
     controller = studio()
