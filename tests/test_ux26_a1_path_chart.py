@@ -582,10 +582,8 @@ def _work(pid: str) -> Path:
     return work
 
 
-# OI-677: the line chart itself shows "(Blank)" for a blank Date/time category; only its "Show as table" rows give an empty
-# label (needs controller._BLANK_CELL_TYPES).
-OPEN: dict[tuple[str, str], str] = {("v4-none-folder", stage): "OI-677" for stage in STAGES}
-KNOWN_TEXT = {"OI-677": "must read (Blank)"}  # what `why` must say
+OPEN: dict[tuple[str, str], str] = {}
+KNOWN_TEXT: dict[str, str] = {}  # row -> what `why` must say
 
 
 def for_known_reason(out: dict[str, tuple[str, str]], stage: str, row: str) -> bool:

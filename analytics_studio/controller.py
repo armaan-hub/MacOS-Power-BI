@@ -2007,7 +2007,7 @@ def _chart_category_text(value: Any) -> str:
 
 
 # OI-423: a blank cell of these column types is no value, so a chart names it (Blank); empty text stays empty (BLANK1)
-_BLANK_CELL_TYPES = frozenset({"date", "whole_number", "decimal_number"})
+_BLANK_CELL_TYPES = frozenset({"date", "datetime", "whole_number", "decimal_number"})
 # OI-443: every typed column's blank cells can be picked by (Blank)
 _BLANK_PICK_TYPES = _BLANK_CELL_TYPES | {"datetime", "time", "boolean"}
 
@@ -30546,7 +30546,7 @@ class StudioController(QObject):
     def _name_blank_cells(
         self, visual_name: str, series: list[dict[str, object]],
     ) -> list[dict[str, object]]:
-        """OI-423: the empty category or legend label of a date or number column reads (Blank), on both table sizes."""
+        """OI-423: the empty category or legend label of a date, date/time or number column reads (Blank), on both table sizes."""
         page = self._active_page()
         visual = next((v for v in (page or {}).get("visuals", []) if isinstance(v, dict) and v.get("title") == visual_name), {})
         vtype, fields = visual.get("type"), visual.get("fields", {})
