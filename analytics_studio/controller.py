@@ -4755,23 +4755,46 @@ class StudioController(QObject):
             if message:  # OI-189, OI-233: a refused card says why inside the card
                 data.update({"kind": "message", "message": message})
             return data
+        measure_name = _visual_measure_name(field_name)
+        aggregation = str(visual.get("field_aggregations", {}).get(field_name, "sum")).casefold()
+        if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
+            aggregation = "sum"
+        data.update(
+            label=f"Measure · {measure_name}" if measure_name else field_name,
+            aggregation="Measure" if measure_name else aggregation.capitalize(),
+            value=self._store_card_text(store, field_name, aggregation),
+        )
+        if self._store_card_highlighted(visual):  # OI-634: the picked part is asked of the store on its own
+            picked = self._store_rows_for(visual_name, include_highlights=True, value_well="Fields")
+            if picked is not None:
+                text = self._store_card_text(picked, field_name, aggregation)
+            else:
+                text = self._store_visual_message(visual_name) if self._store_async else ""
+                text = text or self._store_visual_spec(visual_name, include_highlights=True, value_well="Fields")[1]
+            data.update(highlight_value=text, has_highlights=True)
+        return data
+
+    def _store_card_highlighted(self, visual: dict[str, Any]) -> bool:
+        """True when a pick on the page reaches this card as Highlight (the test the in-memory card makes)."""
+        visuals = [v for v in (self._active_page() or {}).get("visuals", []) if isinstance(v, dict)]
+        return any(
+            selected
+            and (source := next((v for v in visuals if v.get("title") == title), None)) is not None
+            and self._visual_interaction_mode(source, visual) == "highlight"
+            for title, selected in self._cross_filters.items()
+        )
+
+    def _store_card_text(self, store: dict[str, Any], field_name: str, aggregation: str) -> str:
+        """The text a one-field card of a large table shows for one answer of the store."""
         row = store["rows"][0] if store["rows"] else {}
         measure_name = _visual_measure_name(field_name)
         if measure_name:
             value = row.get(store["measures"].get(measure_name.casefold()))
-            data.update(label=f"Measure · {measure_name}", aggregation="Measure", value=(
-                _format_report_number(value, self._measure_format(measure_name)) if value is not None else "—"))
-            return data
-        aggregation = str(visual.get("field_aggregations", {}).get(field_name, "sum")).casefold()
-        if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
-            aggregation = "sum"
+            return _format_report_number(value, self._measure_format(measure_name)) if value is not None else "—"
         value = row.get(field_name)
         if aggregation == "count":
-            text = f"{int(value or 0):,}"
-        else:
-            text = _format_report_number(value) if value is not None else "—"
-        data.update(label=field_name, aggregation=aggregation.capitalize(), value=text)
-        return data
+            return f"{int(value or 0):,}"
+        return _format_report_number(value) if value is not None else "—"
 
     def _store_visual_series(
         self, visual_name: str, *, include_highlights: bool = False, value_well: str | None = None
