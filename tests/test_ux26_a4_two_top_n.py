@@ -67,12 +67,7 @@ def test_a_table_and_its_measure_total_keep_the_rows_both_top_n_kept(built):
     assert total["cells"] == ["Total", "75"], total
 
 
-@pytest.mark.parametrize("size", [
-    pytest.param("memory", marks=pytest.mark.xfail(strict=True, reason=(
-        "older than OI-700 (also with one Top N): in memory a measure ignores a Top N on a column the visual does not group "
-        "by; briefs/UX26_late_rank3.md"))),
-    "large",
-])
+@pytest.mark.parametrize("size", ["memory", "large"])
 def test_a_measure_chart_keeps_the_rows_both_top_n_kept(built, size):
     app, c = built[0], built[1 if size == "memory" else 2]
     sweep.reset(c)
@@ -80,3 +75,51 @@ def test_a_measure_chart_keeps_the_rows_both_top_n_kept(built, size):
     filtered(c, "column", [("X-axis", "City"), ("Y-axis", "__dax_measure__:Tot2")], [("City", 1), ("Region", 2)])
     series = sweep.settle(app, c, lambda x: x.visualSeries("v"))
     assert {str(s["label"]): float(s["value"]) for s in series} == {"b": 75.0}, series
+
+
+def by_city(rows) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for city, _r, v in rows:
+        out[city] = out.get(city, 0.0) + v
+    return out
+
+
+N_ONLY = [r for r in ROWS if r[1] == "N"]  # Region totals N 105, E 70, S 61
+B_ONLY = [r for r in ROWS if r[0] == "b"]
+
+
+@pytest.mark.parametrize("formula, filters, want", [
+    ("SUM('{t}'[Amount])", [("Region", 1)], by_city(N_ONLY)),
+    ("SUM('{t}'[Amount])", [("City", 1)], by_city(B_ONLY)),
+])
+@pytest.mark.parametrize("size", ["memory", "large"])
+def test_a_measure_chart_with_one_top_n(built, size, formula, filters, want):
+    app, c = built[0], built[1 if size == "memory" else 2]
+    sweep.reset(c)
+    name = f"One{abs(hash((formula, filters[0][0])))}"
+    assert c.create_measure(name, formula.format(t=c._active_model_table_name())), c.statusMessage
+    filtered(c, "column", [("X-axis", "City"), ("Y-axis", f"__dax_measure__:{name}")], filters)
+    series = sweep.settle(app, c, lambda x: x.visualSeries("v"))
+    assert {str(s["label"]): float(s["value"]) for s in series} == want, series
+
+
+@pytest.mark.parametrize("formula, filters, want", [
+    ("CALCULATE(SUM('{t}'[Amount]), REMOVEFILTERS('{t}'[Region]))", [("Region", 1)],
+     by_city(r for r in ROWS if r[0] in by_city(N_ONLY))),
+    ("CALCULATE(SUM('{t}'[Amount]), ALL('{t}'))", [("Region", 1)],
+     {city: float(sum(r[2] for r in ROWS)) for city in by_city(N_ONLY)}),
+])
+def test_a_measure_that_removes_filters_also_removes_the_top_n(built, formula, filters, want):
+    test_a_measure_chart_with_one_top_n(built, "memory", formula, filters, want)
+
+
+@pytest.mark.parametrize("y", ["Amount", "__dax_measure__:Tie"])
+def test_a_tie_on_the_grouped_column_keeps_the_first_name(tmp_path_factory, y):
+    app, c, _large = pair(tmp_path_factory, ["City", "Region", "Amount", "Qty"],
+                          [[city, "N", v, "1"] for city, v in (("b", "5"), ("a", "5"), ("c", "1"))],
+                          convert=[("Amount", "whole_number")])
+    sweep.reset(c)
+    assert c.create_measure("Tie", f"SUM('{c._active_model_table_name()}'[Amount])"), c.statusMessage
+    filtered(c, "column", [("X-axis", "City"), ("Y-axis", y)], [("City", 1)])
+    series = sweep.settle(app, c, lambda x: x.visualSeries("v"))
+    assert {str(s["label"]): float(s["value"]) for s in series} == {"a": 5.0}, series

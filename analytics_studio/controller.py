@@ -29647,6 +29647,54 @@ class StudioController(QObject):
             ]
         return kept_rows
 
+    def _top_n_measure_context(
+        self,
+        visual_name: str,
+        source_rows: list[dict[str, Any]],
+        table_context: list[dict[str, Any]],
+        filter_table_ids: set[str],
+        table_id: str,
+        grouped_columns: set[str],
+    ) -> tuple[list[dict[str, Any]], set[str]]:
+        """OI-705: the measure context with each visual Top N on a column outside `grouped_columns` as a column filter."""
+        page = self._active_page()
+        columns = dict.fromkeys(
+            str(item.get("column", "")) for item in (page or {}).get("visual_filters", [])
+            if item.get("visual_name") == visual_name
+            and any(clause.get("operator") == _REPORT_FILTER_TOP_N for clause in item.get("clauses", []))
+        )
+        context = next((item for item in table_context if str(item.get("id", "")) == table_id), None)
+        if context is None or self._store_rows is not None:
+            return table_context, filter_table_ids
+
+        def label(row: dict[str, Any], column: str) -> str:
+            return str(row.get(column, "") or "Unknown").strip() or "Unknown"
+
+        changed = None
+        for column in columns:
+            if column in grouped_columns or column not in context["headers"]:
+                continue
+            kept = self._apply_visual_top_n_rows(visual_name, source_rows, table_id, only_column=column)
+            if len(kept) == len(source_rows):
+                continue
+            allowed = {label(row, column) for row in kept}
+            changed = dict(changed or context)
+            column_rows = dict(changed.get("filter_column_rows", {}))
+            earlier = set(column_rows.get(column, range(len(context["rows"]))))
+            column_rows[column] = [
+                index for index, row in enumerate(context["rows"]) if index in earlier and label(row, column) in allowed
+            ]
+            changed["filter_column_rows"] = column_rows
+            changed["filter_column_blank_allowed"] = {
+                **changed.get("filter_column_blank_allowed", {}), column: False,
+            }
+            changed["filter_rows"] = [
+                row for row in changed.get("filter_rows", context["rows"]) if label(row, column) in allowed
+            ]
+        if changed is None:
+            return table_context, filter_table_ids
+        return [changed if item is context else item for item in table_context], {*filter_table_ids, table_id}
+
     def _cancel_and_wait_worker(self) -> None:
         """Cancel any running report or preview worker task and wait for it to finish."""
         self._report_request_id += 1
@@ -30836,10 +30884,10 @@ class StudioController(QObject):
             if x_col is not None
             else None
         )
+        rows_before_top_n = visual_rows
         visual_rows = self._apply_visual_top_n_rows(
             visual_name, visual_rows, bound_table_id
         )
-
         date_members: dict[tuple[Any, ...], set[Any]] | None = None
         date_order: dict[tuple[Any, ...], tuple[str, tuple]] | None = None
         drill_filters: dict[Any, dict[str, set[Any]]] | None = None
@@ -30880,6 +30928,31 @@ class StudioController(QObject):
             return self._category_value_columns_series(
                 visual, visual_rows, x_col, [binding[1] for binding in y_bindings],
                 x_binding[0], bound_table_id, date_order,
+            )
+
+        is_stacked_chart = visual.get("type") in {
+            "stackedBar", "stackedColumn", "bar100", "column100",
+            "stackedArea", "area100", "ribbon",
+        } or (visual.get("type") == "lineStackedColumn" and value_well != "Line Y-axis" and bool(legend_col)) or (
+            visual.get("type") in {"waterfall", "treemap"} and bool(legend_col)  # UX7.4: Breakdown / Legend pieces
+        )
+        clustered = (
+            (
+                visual.get("type") in _CLUSTERED_LEGEND_TYPES
+                or (visual.get("type") == "lineClusteredColumn" and value_well != "Line Y-axis")
+            )
+            and bool(legend_col) and not is_stacked_chart
+        )
+        is_legend_split = is_stacked_chart or clustered
+        if _visual_measure_name(y_col) is not None:
+            # OI-705: a measure reads the model rows, so a Top N on a column that does not group the chart filters those too
+            grouped_columns = {
+                binding[1] for binding in (x_binding, legend_binding if is_legend_split else None)
+                if binding and binding[0] == bound_table_id
+            }
+            visual_measure_context, visual_filter_table_ids = self._top_n_measure_context(
+                visual_name, rows_before_top_n, visual_measure_context, visual_filter_table_ids,
+                bound_table_id, grouped_columns,
             )
 
         measures = [_visual_measure_name(b[1]) if b else None for b in y_bindings]
@@ -30934,20 +31007,6 @@ class StudioController(QObject):
             return self._pie_detail_series(
                 visual_rows, x_col, x_binding[0] if x_binding else "", details_col, y_col, aggregation, bound_table_id,
             )
-        is_stacked_chart = visual.get("type") in {
-            "stackedBar", "stackedColumn", "bar100", "column100",
-            "stackedArea", "area100", "ribbon",
-        } or (visual.get("type") == "lineStackedColumn" and value_well != "Line Y-axis" and bool(legend_col)) or (
-            visual.get("type") in {"waterfall", "treemap"} and bool(legend_col)  # UX7.4: Breakdown / Legend pieces
-        )
-        clustered = (
-            (
-                visual.get("type") in _CLUSTERED_LEGEND_TYPES
-                or (visual.get("type") == "lineClusteredColumn" and value_well != "Line Y-axis")
-            )
-            and bool(legend_col) and not is_stacked_chart
-        )
-        is_legend_split = is_stacked_chart or clustered
         if measure_name:
             stacked = is_legend_split
             try:
