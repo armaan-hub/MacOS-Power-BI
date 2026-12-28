@@ -156,7 +156,8 @@ def until(d, ctx, label: str, started: float, limit: float, probe) -> None:
             note()
             record(ctx, label, seen)
             if after > limit >= judged:
-                print(f"{ctx.jid} driver slow: {label} wall {after:.1f} s, driver {after - judged:.1f} s, "
+                reads = sum(spent or 0.0 for at, spent, _ in log if at > started)  # OI-505: not the clicks and waits
+                print(f"{ctx.jid} driver slow: {label} wall {after:.1f} s, driver {reads:.1f} s, "
                       f"app {judged:.1f} s, limit {limit:g} s", flush=True)
             ctx.check(judged <= limit, f"app defect: {label} took {judged:.1f} s, limit {limit:g} s "
                                        f"(wall {after:.1f} s, driver {after - judged:.1f} s)")

@@ -95,3 +95,12 @@ def test_oi410_a_module_that_hangs_at_import_is_stopped_by_the_time_limit(tmp_pa
     run = child(tmp_path, "while True:\n    pass\n", hooks=hooks, ANALYTICS_STUDIO_TEST_LIMIT="3")
     kept = "".join(path.read_text("utf-8") for path in (tmp_path / "hangs").glob("hang_*.txt"))
     assert run.returncode != 0 and "test_planted.py | limit 3 s" in kept, kept + run.stdout
+
+
+def test_oi505_the_driver_slow_line_counts_reads_only_and_an_earlier_read_is_taken_off(monkeypatch, tmp_path, capsys):
+    from tests.test_ux21_b3_driver_time import CLICKS, _steps
+
+    _steps(monkeypatch, tmp_path, 8.0, CLICKS)  # app 8 s; probe: 9 s of requests, of which the server read 1 s
+    assert "driver slow: table wall 17.0 s, driver 1.0 s, app 8.0 s" in capsys.readouterr().out
+    _steps(monkeypatch, tmp_path, 4.0, [(7.0, 7.0, 0.0)], wrong_first=1)  # seen 11 s, earlier read 7 s: judged 4 s
+    assert "judged 4.0 s" in capsys.readouterr().out
