@@ -22,8 +22,8 @@ def test_the_text_beside_child_elements_is_dropped(tmp_path) -> None:
     assert [row["b"] for row in candidate.rows] == ["1", "2"]
 
 
-def test_a_record_that_is_only_text_is_still_refused(tmp_path) -> None:
+def test_records_that_are_only_text_load_in_element_text(tmp_path) -> None:
     path = tmp_path / "t.xml"
-    path.write_text("<r><i>abc</i><i>def</i></r>")  # UX27.B1 OI-708: one such record now loads (r527_T)
-    with pytest.raises(FileImportError, match="mixed content"):
-        parse_file(path, {})
+    path.write_text("<r><i>abc</i><i>def</i></r>")  # UX27.B5 OI-720: ux27_pbi "OI-720 two text records"
+    candidate = parse_file(path, {})
+    assert [dict(row) for row in candidate.rows] == [{"Element:Text": "abc"}, {"Element:Text": "def"}]

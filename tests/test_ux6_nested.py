@@ -141,8 +141,9 @@ def test_xml_irregular_records_load_and_mixed_content_drops_its_text(tmp_path):
     # answers a02_mixed_content_T (UX26.B2 OI-683): text beside child elements is dropped.
     mixed = parse_file(_write(tmp_path, "mixed.xml", "<r><x><a>1</a>tail</x><x><a>2</a></x></r>"))
     assert [dict(row) for row in mixed.rows] == [{"a": "1"}, {"a": "2"}]
-    with pytest.raises(FileImportError):
-        parse_file(_write(tmp_path, "text.xml", "<r><x>abc</x><x>def</x></r>"))
+    # UX27.B5 OI-720: text-only records load (ux27_pbi "OI-720 two text records")
+    text = parse_file(_write(tmp_path, "text.xml", "<r><x>abc</x><x>def</x></r>"))
+    assert [dict(row) for row in text.rows] == [{"Element:Text": "abc"}, {"Element:Text": "def"}]
 
 
 @pytest.mark.parametrize("key,xml,column,value", [
