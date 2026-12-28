@@ -2085,3 +2085,7 @@ OPEN 88 -> 85; store sweep SAME 104, DIFFERS 0, CRASH 0.
 ## 13.375b UX26.B2 cleaning, import and query leftovers (2026-12-28, iteration 680)
 
 Fixed OI-668, OI-671, OI-682, OI-683; OI-673 and OI-681 stay open (each fix tried and taken back). Task check: fast + sample.
+
+## 13.379b UX26.B3 cleaning command speed (2026-12-28, iteration 682)
+
+OI-656 fixed on branch ux26-b3-editorspeed (PARKED, merge stop); new OI-688, OI-689; merge it at the next chapter. Task check: fast + sample.
