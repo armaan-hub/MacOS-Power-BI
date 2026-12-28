@@ -2118,3 +2118,6 @@ Fixed OI-706, 628, 663, 711, 675; OI-712 closed by re-check; new OI-713 is NEEDS
 ## 13.383b UX27.B3 editor speed and three editor / import rows (2026-12-28, iteration 686b)
 OI-722, OI-724 fixed; OI-688 closed by re-check (rank 3 line not reached when run alone) with a speed gain; OI-728 opened (rank 4, 7.0 s at 100,000 rows); OI-723 open (XML has no typed option).
 Task check: fast + sample.
+
+## 13.384b UX27.B4 rest of track B (2026-12-28, iteration 687b)
+OI-723 fixed; OI-728 open (6.1 s at 100,000 rows); OI-729 opened (rank 5). Task check: fast + sample.

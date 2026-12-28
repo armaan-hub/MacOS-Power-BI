@@ -3758,3 +3758,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 
 - 2026-12-28: Large tables now answer measures that clear a filter (ALL/REMOVEFILTERS of another column), take a column legend on a line and stacked column chart, take a second slicer field, draw a related-column table with a measure, and no longer blame a regional setting for too-large numbers. ISINT64 and ISDOUBLE of one mixed COALESCE formula now answer as Power BI does.
 - 2026-12-28 (UX27.B3): an Advanced Editor step on an appended query now applies; new folder, JSON, XML and web imports no longer read 1_000 as a number; adding a column on large appended queries is faster (200,000 rows: 14.3 s to 10.5 s).
+- 2026-12-28 (UX27.B4): a new XML import now shows typed values (true/false, blanks) after sorting in the query editor, as a CSV import does.
