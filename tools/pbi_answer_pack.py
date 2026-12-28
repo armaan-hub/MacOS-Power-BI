@@ -502,6 +502,10 @@ ITEMS: dict[str, dict] = {
                            for inner in ('IFERROR(SUMX(Facts, Facts[Quantity]), "x")', "IFERROR(SUMX(Facts, Facts[Quantity]), 0.5)",
                                          "SUMX(Facts, Facts[Quantity])")
                            for last in ("0.5", "2.5")]),
+    "OI-713": _ui("sales.csv", ["Get data > Text/CSV sales.csv. Add the measure AllR = CALCULATE(SUM(sales[Amount]), ALL(sales[Region])), a column chart with Product and AllR, and a slicer on Region with one region picked.",
+                                "Add a Table with Product and the measure Q2 = CALCULATE(SUM(sales[Amount]), sales[Qty] = 2)."],
+                  "The products and values shown in the chart and in the table.",
+                  "which groups a visual shows; OPEN_ITEMS OI-713."),
     "OI-429": _ui("sales.csv", ['Get data > Text/CSV, leave one cell of a number column empty, Change type on that column, Close & Apply.', 'In the Filters pane pick Advanced filtering, "is", and type (Null) in the box; then try the same value from the Basic filtering list.'],
                   'Screenshot of the filter card and the visual after each of the two.',
                   'a typed (Null) in a number filter; OPEN_ITEMS OI-429.'),
