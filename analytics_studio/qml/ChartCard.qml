@@ -1647,6 +1647,24 @@ Rectangle {
             root.drawEndLabel(ctx, end, cx, y, y + h, value < 0)
     }
     // one part of a stacked or 100 % bar: inside only, never shortened (OI-396 names column and ribbon charts, not bars)
+    // OI-280: in a numbered bar panel the bars can be closer than a line of text; a label that would lie on
+    // another one is left out
+    function panelBarLabelClear(ctx, text, x, y) {
+        return !root.panelKeys.length || root.claimText(ctx, text, x, y)
+    }
+    // OI-280: a numbered panel's bar lower than the 10 px text: its label takes a plate (OI-351), which also thins them
+    function thinPanelBar(h) {
+        return root.panelKeys.length > 0 && h < 10 && (root.chartType === "stackedBar" || root.chartType === "bar100")
+    }
+    property var pendingPlates: []  // drawn after every bar, so no later bar paints over a plate
+    function drawPendingPlates(ctx) {
+        ctx.font = "10px sans-serif"
+        ctx.textAlign = "center"
+        ctx.textBaseline = "middle"
+        for (const plate of root.pendingPlates)
+            root.drawPlatedLabel(ctx, plate.text, plate.x, plate.y)
+        root.pendingPlates = []
+    }
     function stackBarLabel(ctx, hundred, value, item, x, y, w, h, canvasWidth, mark) {
         if (w < 26)
             return
@@ -1656,13 +1674,22 @@ Rectangle {
         ctx.textBaseline = "middle"
         if (hundred) {  // SHARE1: the most decimals that fit the bar, none when wider than it
             if (root.shareLabelFits(ctx, value, w)) {
+                const share = root.shareLabelFitting(ctx, value, w - 4)
+                if (root.thinPanelBar(h)) {
+                    root.pendingPlates.push({ text: share, x: cx, y: y + h / 2 })
+                    return
+                }
                 ctx.fillStyle = root.inkOn(mark)
-                ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, w - 4)), cx, y + h / 2, w - 4)
+                ctx.fillText(root.noteLabel(share), cx, y + h / 2, w - 4)
             }
             return
         }
         const text = root.labelFor(value, item)  // FMT2 whole-number rule: only when it fits the bar and the canvas
         if (root.wholeLabelFits(ctx, text, cx, w - (root.isFormattedItem(item) ? 4 : 0), canvasWidth)) {
+            if (root.thinPanelBar(h)) {
+                root.pendingPlates.push({ text: text, x: cx, y: y + h / 2 })
+                return
+            }
             ctx.fillStyle = root.inkOn(mark)
             ctx.fillText(root.noteLabel(text), cx, y + h / 2)
         }
@@ -4207,6 +4234,7 @@ Rectangle {
                         root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                 } else if (root.isStacked() && root.signedStackPath()) {
                     root.drawSignedStack(ctx, width, height, hasHighlights)  // CLICK2: negative numbers
+                    root.drawPendingPlates(ctx)
                 } else if (root.isStacked()) {
                     const horizontal = root.chartType === "stackedBar" || root.chartType === "bar100"
                     const hundredPercent = root.isHundredPercent()
@@ -4278,6 +4306,7 @@ Rectangle {
                                     sideDrawn.push(sideText)
                             }
                         }
+                        root.drawPendingPlates(ctx)
                         root.lastDrawnAxisLabels = sideDrawn
                     } else {
                         const step = plotW / values.length
@@ -4470,20 +4499,22 @@ Rectangle {
                             // FMT2 clip fix: never squeezed; a label that cannot fit before the canvas edge is not drawn
                             const barLabelText = root.labelFor(values[i].value, values[i])
                             const barLabelX = barBaseX + Math.max(0, barW) + 4
-                            if (barLabelX + root.barLabelWidth(barLabelText) <= width - 2) {
+                            ctx.textAlign = "left"
+                            ctx.textBaseline = "middle"
+                            if (barLabelX + root.barLabelWidth(barLabelText) <= width - 2
+                                    && root.panelBarLabelClear(ctx, barLabelText, barLabelX, y + barH / 2)) {
                                 ctx.fillStyle = root.dataLabelColor
-                                ctx.textAlign = "left"
-                                ctx.textBaseline = "middle"
                                 ctx.fillText(root.noteLabel(barLabelText), barLabelX, y + barH / 2)
                             }
                         } else if (root.showDataLabels) {
                             // VALUE1: a plain label is drawn whole or not at all (this Qt build ignores fillText maxWidth)
                             const plainText = root.labelFor(values[i].value, values[i])
                             const plainX = Math.min(barBaseX + Math.max(0, barW) + 4, width - padRight + 2)
-                            if (plainX + root.barLabelWidth(plainText) <= width - 2) {
+                            ctx.textAlign = "left"
+                            ctx.textBaseline = "middle"
+                            if (plainX + root.barLabelWidth(plainText) <= width - 2
+                                    && root.panelBarLabelClear(ctx, plainText, plainX, y + barH / 2)) {
                                 ctx.fillStyle = root.dataLabelColor
-                                ctx.textAlign = "left"
-                                ctx.textBaseline = "middle"
                                 ctx.fillText(root.noteLabel(plainText), plainX, y + barH / 2, Math.max(1, width - padRight - plainX))
                             }
                         }
@@ -4546,6 +4577,7 @@ Rectangle {
                     }
                 } else if (root.chartType === "lineStackedColumn" && root.signedStackPath()) {
                     root.drawSignedStack(ctx, width, height, hasHighlights)  // CLICK2: negative numbers, no legend
+                    root.drawPendingPlates(ctx)
                 } else {
                     const step = plotW / values.length
                     ctx.font = "10px sans-serif"

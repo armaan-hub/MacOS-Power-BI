@@ -142,10 +142,15 @@ def test_stacked_bar_labels_are_as_on_fix37(app, type_id: str, wells: str) -> No
     session.driver.shot(out / f"oi396_bar_{type_id}_{wells}.png")
     labels = [t for n in _nodes(session) if n.get("chart_readout") for t in n["chart_readout"].get("value_labels") or []]
     expected = FIX37_BAR_LABELS[(type_id, wells)]
-    if (type_id, wells) == ("stackedBar", "panels"):
-        # OI-395 widened the panel plot (no cut names beside the mark number), so more WHOLE labels fit than on fix37
-        assert not Counter(expected) - Counter(labels), labels
-        assert all(t.replace(",", "").replace(".", "").isdigit() for t in labels), labels
+    if wells == "panels":
+        # OI-280: the bars of a numbered panel are about 3 px apart, so only the first (largest) bar of each of the 3
+        # panels has room for its label; fix37 drew all of them over each other
+        if type_id == "bar100":
+            assert labels == ["100%"] * 3, labels
+        else:
+            largest = [max(sum(float(r["Value1"]) for r in ROWS if (r["Region"], r["Category"]) == (region, c))
+                           for c in CATEGORIES) for region in ("North", "South", "West")]
+            assert [float(t.replace(",", "")) for t in labels] == largest, (labels, largest)
     else:
         assert labels == expected
 
