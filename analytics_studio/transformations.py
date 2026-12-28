@@ -2968,7 +2968,8 @@ def _is_identifier_column(header: str, values: list[str]) -> bool:
     # The word is the last one of the header, camelCase starting a word; run-together names ("orderid") still count.
     last = re.findall(r"[a-z0-9]+", re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", header).casefold())
     if "".join(words).endswith(_IDENTIFIER_HEADER_SUFFIXES) and not (
-            _PLAIN_WORD_IDS.get() and last and last[-1] in _ORDINARY_HEADER_WORDS):
+            _PLAIN_WORD_IDS.get() and last and (
+                last[-1] in _ORDINARY_HEADER_WORDS or (_UX28_WORDS.get() and last[-1] in _UX28_HEADER_WORDS))):
         return True
     return any(
         _LONG_INTEGER_TEXT.fullmatch(value) or _LEADING_ZERO_INTEGER.fullmatch(value)
@@ -6208,8 +6209,10 @@ _DEFAULT_DATE_SHORT_RE = re.compile(r"([0-9]{1,2})([.,])([0-9]{1,2})\2([0-9])", 
 _POWER_BI_DATES: ContextVar[bool] = ContextVar("power_bi_dates", default=False)
 # UX26.B2 OI-671: set for a new import (power_bi_word_ids): these words end like an identifier header and are none
 _PLAIN_WORD_IDS: ContextVar[bool] = ContextVar("plain_word_ids", default=False)
+_UX28_WORDS: ContextVar[bool] = ContextVar("ux28_words", default=False)  # OI-686
 # OI-570: set for a new import (power_bi_numbers): "1_000", a digit that is not ASCII and "falſe" are not values
 _STRICT_VALUE_TEXT: ContextVar[bool] = ContextVar("strict_value_text", default=False)
+_UX28_HEADER_WORDS = frozenset(("bid", "amountpaid"))  # OI-686: read with _ORDINARY_HEADER_WORDS by a new import
 _ORDINARY_HEADER_WORDS = frozenset((
     "paid unpaid prepaid repaid postpaid overpaid underpaid liquid valid invalid void avoid fluid solid rapid squid said "
     "laid aid braid android grid humid acid monkey turkey donkey hockey jockey whiskey barcode pref").split())
@@ -6223,12 +6226,14 @@ def date_rules(options: Mapping[str, Any]) -> Iterator[None]:
     """Read date text under the rules of the import ``options`` of a table."""
     token = _POWER_BI_DATES.set(bool(options.get("power_bi_dates")))
     words = _PLAIN_WORD_IDS.set(bool(options.get("power_bi_word_ids")))
+    more = _UX28_WORDS.set(bool(options.get("power_bi_ux28")))
     strict = _STRICT_VALUE_TEXT.set(bool(options.get("power_bi_numbers")))
     try:
         yield
     finally:
         _POWER_BI_DATES.reset(token)
         _PLAIN_WORD_IDS.reset(words)
+        _UX28_WORDS.reset(more)
         _STRICT_VALUE_TEXT.reset(strict)
 
 
