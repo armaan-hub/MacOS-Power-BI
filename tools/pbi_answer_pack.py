@@ -601,9 +601,6 @@ ITEMS: dict[str, dict] = {
     "OI-678": _ui("sales.csv", [_load("sales.csv"), "In Power Query use Group By: Sum of a whole-number column.",
                                 "Apply and open the column's data type."],
                   "The data type shown for the total column.", "the type of a Group By Sum total; OPEN_ITEMS OI-678."),
-    "OI-624": _ui("sales.csv", [_load("sales.csv"), "With Enter Data make a Decimal Number column holding 1.0 and 9007199254740992.0.",
-                                "Replace Values: find 1.000000000000000001, then find 9007199254740993.0, replace with 7."],
-                  "Which cells are replaced.", "whether Replace Values compares numbers as doubles; OPEN_ITEMS OI-624."),
 }
 
 
