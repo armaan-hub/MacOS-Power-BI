@@ -12041,7 +12041,7 @@ class TransformDataDialog(QDialog):
 
         menu.addSeparator()
         values, has_blank, truncated, has_errors = _column_distinct_values(
-            candidate.rows, column
+            self._shown_rows(candidate.rows, candidate), column
         )
         error = (
             f"Column {column!r} contains errors. Remove or replace those errors "
@@ -15385,9 +15385,12 @@ class TransformDataDialog(QDialog):
         self._update_preview_stale_note()
         return True
 
-    def _shown_rows(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """UX27.B1 OI-681: rows of the previewed table with the cells the preview shows."""
-        if self._shown_as is None:
+    def _shown_rows(
+        self, rows: list[dict[str, Any]], of: ImportCandidate | None = None,
+    ) -> list[dict[str, Any]]:
+        """UX27.B1 OI-681: rows of the previewed table with the cells the preview shows. ``of``: the table the rows
+        come from; a table with other columns than the one in the preview is returned as it is."""
+        if self._shown_as is None or (of is not None and list(of.headers) != list(self._shown_as[0].headers)):
             return rows
         candidate, steps, types = self._shown_as
         return shown_cells(candidate.options, candidate.headers, rows, steps, types)
@@ -15719,7 +15722,8 @@ class TransformDataDialog(QDialog):
             self.preview_header.set_profiles([])
             self.profile_scope_note.setText("")
             return
-        rows = candidate.rows
+        # OI-721: profile the cells the preview shows, not the loaded text
+        rows = candidate.rows if binding_row else self._shown_rows(candidate.rows, candidate)
         if self.profile_scope_combo.currentData() == "preview":
             rows = rows[:100]
         row_count = len(rows)
