@@ -575,9 +575,11 @@ def _work(pid: str) -> Path:
     return work
 
 
-# OI-NEW-1: an XML record that leaves an element out is refused at import (needs file_import, track B). Power BI fills
+# OI-676: an XML record that leaves an element out is refused at import (needs file_import, track B). Power BI fills
 # null there: tests/pq_xml_tables_answers.json a01_mixed_sibling_names_T.
-OPEN: dict[tuple[str, str], str] = {(path_id(v, t), stage): "OI-NEW-1" for v, t in PATHS if (v + t) % 5 == 3 for stage in STAGES}
+OPEN: dict[tuple[str, str], str] = {(path_id(v, t), stage): "OI-676" for v, t in PATHS if (v + t) % 5 == 3 for stage in STAGES}
+# OI-677: a blank Date/time category has an empty label, not (Blank) (needs controller._BLANK_CELL_TYPES).
+OPEN.update({("v4-none-folder", stage): "OI-677" for stage in STAGES})
 
 
 @pytest.mark.parametrize("v,t", PATHS, ids=[path_id(v, t) for v, t in PATHS])
