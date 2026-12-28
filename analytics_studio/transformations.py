@@ -654,13 +654,16 @@ def _made_from_import(
     is read under the name its first row gives the column."""
     if rows is None:
         return False
-    if rows and column not in rows[0] and steps and steps[0].get("op") == "promote_headers":
-        source = next((key for key, value in rows[0].items() if cell_to_text(value) == column), column)
-        rows, column = rows[1:], source
+    carried_from = _carried_source(steps, result_column)
+    if rows and steps and steps[0].get("op") == "promote_headers":
+        headers = {cell_to_text(value): key for key, value in rows[0].items()}
+        if column not in rows[0]:
+            rows, column = rows[1:], headers.get(column, column)
+            carried_from = headers.get(carried_from, carried_from)
     if _holds_values(rows, column):
         return False
     result = list(result)
-    if _carried_row_by_row(rows, result, result_column):
+    if _carried_row_by_row(rows, result, result_column, carried_from):
         return False
     values = [value for value in (row.get(result_column) for row in result)
               if value is not None and not isinstance(value, (str, PowerQueryCellError))]
@@ -677,13 +680,30 @@ def _made_from_import(
     return any(not isinstance(value, Hashable) or value not in own for value in values)
 
 
+def _carried_source(steps: list[dict[str, Any]], column: str) -> str:
+    """UX26.B2 OI-668: the name ``column`` had before the steps that renamed or copied it, in a script too."""
+    for step in reversed(steps):
+        op = step.get("op")
+        if op in ("rename_column", "duplicate_column") and str(step.get("new_name", "")).strip() == column:
+            column = step.get("column")
+        elif op == "m_script":
+            script = str(step.get("script", ""))
+            for name, arguments in reversed(re.findall(
+                    r"Table\.(RenameColumns|DuplicateColumn)\(((?:(?!Table\.).)*)", script, re.DOTALL)):
+                pattern = r'"([^"]*)"\s*,\s*"([^"]*)"'
+                if name == "RenameColumns":
+                    pattern = r"\{\s*" + pattern + r"\s*\}"
+                column = {new: old for old, new in re.findall(pattern, arguments)}.get(column, column)
+    return column
+
+
 def _carried_row_by_row(
-    rows: list[dict[str, Any]], result: list[Mapping[str, Any]], result_column: str,
+    rows: list[dict[str, Any]], result: list[Mapping[str, Any]], result_column: str, source: str,
 ) -> bool:
-    """UX26.B2 OI-668: every number of ``result_column`` is a number cell of the row it comes from (a step renamed or
-    copied that column), and the text of a column of that name does not read as it (a step typed that text)."""
+    """UX26.B2 OI-668: every number of ``result_column`` is the number cell ``source`` holds in the row it comes from
+    (a step renamed or copied that column). Another column that equals it row by row does not count."""
     before = {origin: row for row in rows for origin in getattr(row, "source_rows", ())}
-    pairs = []
+    found = False
     for row in result:
         value = row.get(result_column)
         if value is None or isinstance(value, (str, PowerQueryCellError)):
@@ -691,14 +711,11 @@ def _carried_row_by_row(
         origins = getattr(row, "source_rows", ())
         if len(origins) != 1 or origins[0] not in before:
             return False
-        own = before[origins[0]]
-        if not any(isinstance(cell, (int, float, Decimal)) and not isinstance(cell, bool) and cell == value
-                   for cell in own.values()):
+        cell = before[origins[0]].get(source)
+        if not isinstance(cell, (int, float, Decimal)) or isinstance(cell, bool) or cell != value:
             return False
-        pairs.append((own.get(result_column), value))
-    return bool(pairs) and not all(
-        isinstance(text, str) and _read_cell(text, "decimal_number", 1, result_column) == value
-        for text, value in pairs)
+        found = True
+    return found
 
 
 def _holds_values(rows: Iterable[Mapping[str, Any]], column: str) -> bool:
@@ -723,7 +740,7 @@ def _key_type_changed(queries: Mapping[str, tuple[Any, ...]], source_id: str, co
         if index in automatic:
             made = made and step.get("column") != column
             continue
-        if op == "rename_column" and str(step.get("new_name", "")).strip() == column:
+        if op in ("rename_column", "duplicate_column") and str(step.get("new_name", "")).strip() == column:
             column = step.get("column")
         elif op in ("convert_type", "convert_type_using_locale") and step.get("column") == column:
             return True

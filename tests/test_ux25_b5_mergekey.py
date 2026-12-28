@@ -1343,6 +1343,31 @@ def test_a_carried_number_key_beside_a_text_column_of_its_values_is_not_read(
     assert reopened(studio, controller, tmp_path) == []
 
 
+@pytest.mark.parametrize("kind", ["excel", "json"])
+def test_a_custom_column_key_beside_an_equal_number_column_is_read(studio, tmp_path, monkeypatch, kind) -> None:
+    """The key is built from text; ``line`` holds the same numbers row by row but is not what it was carried from."""
+    controller = studio()
+    rows = [("code", "name", "line"), ("1", "a", 1), ("2", "b", 2), ("3", "c", 3)]
+    path = tmp_path / f"left.{FILE_KINDS[kind]}"
+    if kind == "excel":
+        book = openpyxl.Workbook()
+        book.active.title = "left"
+        for row in rows:
+            book.active.append(row)
+        book.save(path)
+    else:
+        path.write_text(json.dumps([dict(zip(rows[0], row)) for row in rows[1:]]))
+    assert controller._commit_import(path, parse_file(path, {})), controller.statusMessage
+    import_table(controller, tmp_path, "csv", "right")
+    edit(controller, lambda dialog: (select(dialog, "left"), add(
+        dialog, script_step('Table.AddColumn(Source, "num", each Number.From([code]))'))))
+    choose("inner", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    want = sorted(OLD_WANT["inner"], key=str)
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want
+
+
 # ---- UX26.B2 row 2: the branches of the query evaluation that no test reached ---------------------------------------
 
 def exclude_and_forget(controller, merge):
