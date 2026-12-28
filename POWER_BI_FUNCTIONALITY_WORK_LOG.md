@@ -3735,3 +3735,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-28 UX25.B5: merging two imported tables on keys that can never match (for example numbers against text) now says so instead of showing empty columns.
 - 2026-12-28 UX25.B6: Sort, Filter and other editor steps on a 100,000-row appended query now finish in about 9 to 10 seconds (Sort was 23.6).
 - 2026-12-28 (UX25.A4): large files now draw the Line and stacked column chart, Highlight on maps and on a one-value card, and a large Between slicer shows its saved range after reopening; a table built from two tables now follows its Top N.
+- 2026-12-28 UX25.B7: merging two imported tables with empty keys on both sides now warns when the other keys can never match (for example numbers against dates).

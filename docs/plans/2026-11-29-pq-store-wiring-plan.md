@@ -2050,4 +2050,8 @@ Left: OI-656 (200,000 rows over 15 s for Remove Duplicates), OI-657. Task check:
 
 ## 13.371 UX25.A4 chart option table all PASS, Highlight on large maps, audit and review rows (2026-12-28, iteration 671)
 
-FIXED OI-588, OI-562, OI-583, OI-633, OI-634, OI-617, OI-632; CLOSED by re-check OI-635; opened OI-639, OI-660, OI-661. Chart option table 178 of 178 PASS; task check: fast + sample.
+FIXED OI-588, OI-562, OI-583, OI-633, OI-634, OI-617, OI-632; CLOSED by re-check OI-635; opened OI-639, OI-662, OI-663. Chart option table 178 of 178 PASS; task check: fast + sample.
+
+## 13.375b UX25.B7 Merge keys with nulls warn (2026-12-28, iteration 673)
+OI-651 FIXED (a warning, rows unchanged). OI-650 open: needs controller.merge_queries_dialog, parked on ux25-b7-oi650-parked.
+Opened OI-660, OI-661 (rank 4). Task check: fast + sample.
