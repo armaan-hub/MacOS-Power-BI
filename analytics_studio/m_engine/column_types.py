@@ -524,8 +524,9 @@ def _number_source(value: V.Number, base: str, type_name: str) -> V.MValue:
 
 
 def _datetime_text(ticks: int) -> str:
-    """en-US general date and time (measured: 3/5/2024 1:00:00 PM). Fractions of a second are not measured."""
-    if ticks % V.TICKS_PER_SECOND:
+    """en-US general date and time (measured: 3/5/2024 1:00:00 PM). A fraction under half a second is left out
+    (measured: .25); from half a second on, cut or rounded is not measured."""
+    if ticks % V.TICKS_PER_SECOND >= V.TICKS_PER_SECOND // 2:
         raise _unsupported("DateTime value with fractions of a second as text")
     day = V.ticks_to_date(ticks)
     if day.year < 1000:
@@ -647,6 +648,8 @@ def convert_cell(value: V.MValue, type_name: str, culture: Optional[str] = None)
         raise _unsupported("non-text value as DateTimeZone")  # FIX3d: only text is measured for this target
     if culture == "en-US" and isinstance(value, V.Number) and base == "text":
         culture = None  # measured (c3_111): number to text under en-US is the no-culture conversion
+    if culture == "en-US" and isinstance(value, V.DateTime) and base == "text":
+        culture = None  # OI-626: measured, the same text with and without en-US
     number_to_logical = base == "logical" and culture == "en-US" and isinstance(value, V.Number)  # OI-408 (ctl3)
     if culture is not None and not number_to_logical and (
         culture not in ("en-US", "de-DE", "en-GB") or not _culture_free(value, base)
