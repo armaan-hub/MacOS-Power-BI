@@ -2055,3 +2055,6 @@ FIXED OI-588, OI-562, OI-583, OI-633, OI-634, OI-617, OI-632; CLOSED by re-check
 ## 13.375b UX25.B7 Merge keys with nulls warn (2026-12-28, iteration 673)
 OI-651 FIXED (a warning, rows unchanged). OI-650 open: needs controller.merge_queries_dialog, parked on ux25-b7-oi650-parked.
 Opened OI-660, OI-661 (rank 4). Task check: fast + sample.
+
+## 13.376b UX25.B8 OI-650 merge key of an old import (2026-12-28, iteration 674)
+PARKED on branch ux25-b8-oldimportkey (merge stop: UX25.A5 started). Task check: fast + sample; OI-650 fixed on the branch, opened OI-665, OI-666.
