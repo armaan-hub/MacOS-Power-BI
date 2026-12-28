@@ -1223,3 +1223,66 @@ def test_the_dialog_keeps_number_cells_as_apply_does(studio, tmp_path, monkeypat
     edit(controller, then)
     assert seen == []
     assert output(controller).rows == []
+
+
+# the step only carries the file's own numbers into the key column: (the file's headers, the step)
+CARRIED = {
+    "script rename": (("id", "name"), script_step('Table.RenameColumns(Source, {{"id", "num"}})')),
+    "script duplicate": (("id", "name"), script_step('Table.DuplicateColumn(Source, "id", "num")')),
+    "script rename onto a text column's name": (
+        ("id", "num"), script_step('Table.RenameColumns(Source, {{"num", "name"}, {"id", "num"}})')),
+    "duplicate column step": (("id", "name"), {"op": "duplicate_column", "column": "id", "new_name": "num"}),
+    "rename step": (("id", "name"), {"op": "rename_column", "column": "id", "new_name": "num"}),
+    "late promote headers": (("h1", "h2"), {"op": "promote_headers"}),
+}
+
+
+@pytest.mark.parametrize("case", list(CARRIED))
+@pytest.mark.parametrize("kind", ["excel", "json"])
+def test_a_step_that_carries_the_files_numbers_did_not_make_them(studio, tmp_path, monkeypatch, kind, case) -> None:
+    """Old number keys against CSV text keys: no rows, as before UX25.B10."""
+    controller = studio()
+    headers, step = CARRIED[case]
+    rows = [headers, *([("num", "name")] if case == "late promote headers" else []), (1, "a"), (2, "b"), (3, "c")]
+    path = tmp_path / f"left.{FILE_KINDS[kind]}"
+    if kind == "excel":
+        book = openpyxl.Workbook()
+        book.active.title = "left"
+        for row in rows:
+            book.active.append(row)
+        book.save(path)
+    else:
+        path.write_text(json.dumps([dict(zip(headers, row)) for row in rows[1:]]))
+    assert controller._commit_import(path, parse_file(path, {})), controller.statusMessage
+    import_table(controller, tmp_path, "csv", "right")
+
+    def then(dialog):
+        select(dialog, "left")
+        if case == "late promote headers":
+            add(dialog, {"op": "keep_top_rows", "count": 10})  # so the promote is not the first step
+        add(dialog, dict(step))
+
+    edit(controller, then)
+    choose("inner", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    assert rows_of(controller) == []
+    assert reopened(studio, controller, tmp_path) == []
+
+
+@pytest.mark.parametrize("kind", ["excel", "json"])
+def test_text_a_step_parsed_into_a_new_key_column_still_matches(studio, tmp_path, monkeypatch, kind) -> None:
+    controller = studio()
+    for name in ("left", "right"):
+        import_table(controller, tmp_path, kind, name)
+
+    def then(dialog):
+        select(dialog, "left")
+        add(dialog, script_step(
+            'Table.AddColumn(Table.RenameColumns(Source, {{"num", "id"}}), "num", each Number.From([id]))'))
+
+    edit(controller, then)
+    choose("inner", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    want = sorted(OLD_WANT["inner"], key=str)
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want

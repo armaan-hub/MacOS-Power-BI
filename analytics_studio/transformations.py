@@ -176,7 +176,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from copy import copy, deepcopy
 from datetime import date, datetime, time, timedelta
@@ -644,15 +644,26 @@ def _automatic_steps(queries: Mapping[str, tuple[Any, ...]], source_id: str) -> 
     return found
 
 
-def _made_from_import(steps: list[dict[str, Any]], rows: list[dict[str, Any]] | None, column: str) -> bool:
-    """True when the import's cells before its steps (``rows``) are known and hold no values in ``column``. A header-less
-    import (its first step promotes the headers) is read under the name its first row gives the column."""
+def _made_from_import(
+    steps: list[dict[str, Any]], rows: list[dict[str, Any]] | None, column: str,
+    result: Iterable[Mapping[str, Any]], result_column: str,
+) -> bool:
+    """True when the import's cells before its steps (``rows``) are known, hold no values in ``column``, and the values
+    of the result's ``result_column`` are not all values the file already held in some column: a step that only
+    renames or duplicates a number column did not make them. A header-less import (its first step promotes the headers)
+    is read under the name its first row gives the column."""
     if rows is None:
         return False
     if rows and column not in rows[0] and steps and steps[0].get("op") == "promote_headers":
         source = next((key for key, value in rows[0].items() if cell_to_text(value) == column), column)
         rows, column = rows[1:], source
-    return not _holds_values(rows, column)
+    if _holds_values(rows, column):
+        return False
+    own = {value for row in rows for value in row.values() if isinstance(value, (int, float, Decimal, date, time))}
+    return any(
+        value is not None and not isinstance(value, (str, PowerQueryCellError))
+        and (not isinstance(value, Hashable) or value not in own)
+        for value in (row.get(result_column) for row in result))
 
 
 def _holds_values(rows: Iterable[Mapping[str, Any]], column: str) -> bool:
@@ -671,6 +682,7 @@ def _key_type_changed(queries: Mapping[str, tuple[Any, ...]], source_id: str, co
     automatic = _automatic_steps(queries, source_id)
     rows, pre_step_rows = queries[source_id][4:]
     made = _holds_values(rows or (), column)
+    result_column = column
     for index, step in reversed(list(enumerate(steps))):
         op = step.get("op")
         if index in automatic:
@@ -685,7 +697,7 @@ def _key_type_changed(queries: Mapping[str, tuple[Any, ...]], source_id: str, co
     parents, column = _key_origin(queries, definition, column)
     if made and (all(queries[item][4] is not None and not _holds_values(queries[item][4], column)
                      for item in parents if item in queries)
-                 if definition else _made_from_import(steps, pre_step_rows(), column)):
+                 if definition else _made_from_import(steps, pre_step_rows(), column, rows or (), result_column)):
         return True
     return any(_key_type_changed(queries, parent, column) for parent in parents)
 
