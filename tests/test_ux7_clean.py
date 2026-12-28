@@ -435,11 +435,13 @@ def test_statistics_refuse_a_text_column_in_words() -> None:
 
 
 def _select_columns(dialog, app, *indexes) -> None:
-    dialog.preview.selectColumn(indexes[0])
+    # OI-679: not preview.selectColumn: it reads the keyboard modifiers an earlier test's click leaves behind, and with
+    # Ctrl or Shift left down it takes a selected column out again
     model = dialog.preview.model()
-    for index in indexes[1:]:
-        dialog.preview.selectionModel().select(
-            model.index(0, index), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Columns)
+    flags = QItemSelectionModel.SelectionFlag.ClearAndSelect
+    for index in indexes:
+        dialog.preview.selectionModel().select(model.index(0, index), flags | QItemSelectionModel.SelectionFlag.Columns)
+        flags = QItemSelectionModel.SelectionFlag.Select
     app.processEvents()
 
 
