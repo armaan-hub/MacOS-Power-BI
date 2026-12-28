@@ -153,6 +153,9 @@ class FolderImportDialog(QDialog):
         self.allow_transform = bool(allow_transform) and not source_editing
         self._options = normalize_folder_options(initial_options)
         self._file_options = dict(self._options["file_options"])
+        # OI-724: a new import only; editing a source keeps what it was saved with
+        self._numbers = bool(self._options.get("power_bi_numbers")) or (
+            initial_options is None and not replacing and not source_editing)
         self._candidate: ImportCandidate | None = None
         self._accepted_action: str | None = None
         self._files: list[Path] = []
@@ -357,6 +360,7 @@ class FolderImportDialog(QDialog):
             "sample_file": str(self.sample_combo.currentData() or ""),
             "file_options": self._file_options,
             "include_source_name": self.source_name_checkbox.isChecked(),
+            **({"power_bi_numbers": True} if self._numbers else {}),
         })
 
     def _file_kind_changed(self, _index: int) -> None:

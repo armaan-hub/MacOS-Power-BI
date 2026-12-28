@@ -46,11 +46,15 @@ def normalize_folder_options(options: Mapping[str, Any] | None = None) -> dict[s
     else:
         raise FileImportError("Folder import options must be an object.")
     result = {**default_folder_options(), **supplied}
-    unknown = sorted(map(str, set(supplied) - set(default_folder_options())))
+    # OI-724: "power_bi_numbers" is set by a new import only, so it has no default and a saved source stays without it
+    unknown = sorted(map(str, set(supplied) - set(default_folder_options()) - {"power_bi_numbers"}))
     if unknown:
         raise FileImportError(
             f"Unsupported folder import option(s): {', '.join(map(str, unknown))}."
         )
+
+    if not isinstance(result.get("power_bi_numbers", False), bool):
+        raise FileImportError("The folder Power BI numbers option must be true or false.")
 
     kind = result["file_kind"]
     if not isinstance(kind, str) or kind not in FOLDER_FILE_KINDS:

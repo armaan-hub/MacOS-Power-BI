@@ -11811,12 +11811,20 @@ class StudioController(QObject):
             return False
         options = dict(parsed.options)
         url = connection["url"]
+
+        def navigation(saved: Any) -> dict[str, Any]:
+            return {key: value for key, value in dict(saved or {}).items() if key != "power_bi_numbers"}
+
         existing_source = next((
             source for source in self._project.get("data_sources", [])
             if source.get("kind") == "web"
             and source.get("connection", {}).get("url") == url
-            and source.get("parser_options") == options
+            and navigation(source.get("parser_options")) == navigation(options)
         ), None)
+        if existing_source and not existing_source["parser_options"].get("power_bi_numbers"):
+            # OI-724: importing a saved source again keeps the reading it was imported with
+            options = navigation(options)
+            parsed.options.pop("power_bi_numbers", None)
         source_id = str(existing_source["id"]) if existing_source else str(uuid4())
         parsed.set_source_identity(source_id)
         existing_table = next(
@@ -11856,11 +11864,13 @@ class StudioController(QObject):
         next_project["data_sources"] = updated_sources
         next_project["active_source_id"] = source_id
         model = next_project.setdefault("model", {"tables": [], "relationships": []})
+        with date_rules(parsed.options):  # OI-724: "1_000" stays text on a new import
+            column_types = infer_column_types(parsed.headers, parsed.rows)
         table_record = {
             "id": source_id,
             "name": table_name,
             "source_id": source_id,
-            "column_types": infer_column_types(parsed.headers, parsed.rows),
+            "column_types": column_types,
         }
         tables = list(model.get("tables", []))
         for index, table in enumerate(tables):

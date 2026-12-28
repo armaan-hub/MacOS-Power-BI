@@ -375,10 +375,14 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
         allowed.add("power_bi_numbers")  # OI-570: a new import only, so a saved project keeps reading "1_000" as 1000
     if kind == "xml":
         allowed.add("root_attributes")  # set by a new import only, so a saved project reads as before
+    if kind in {"json", "xml"}:
+        allowed.add("power_bi_numbers")  # OI-724: as CSV and Excel, a new import only
     unknown = sorted(map(str, set(supplied) - allowed))
     if unknown:
         raise FileImportError(f"Unsupported {kind.upper()} import option(s): {', '.join(map(str, unknown))}.")
     result = {**defaults, **supplied}
+    if kind in {"json", "xml"} and not isinstance(result.get("power_bi_numbers", False), bool):
+        raise FileImportError(f"The {kind.upper()} Power BI numbers option must be true or false.")
 
     if kind == "csv":
         delimiter = result["delimiter"]

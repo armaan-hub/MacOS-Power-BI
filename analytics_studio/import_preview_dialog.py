@@ -712,6 +712,8 @@ class FileImportPreviewDialog(QDialog):
                 options["delimiter"] = detect_csv_delimiter(self.path, str(options.get("encoding", "utf-8-sig")))
             if self._kind == "xml" and not self.source_editing and not self.replacing and not self.initial_options:
                 options["root_attributes"] = True  # OI-024: new imports only
+            if self._kind in {"json", "xml"} and not self.source_editing and not self.replacing and not self.initial_options:
+                options["power_bi_numbers"] = True  # OI-724: new imports only
             if self._kind in {"csv", "excel"} and not self.source_editing and not self.replacing and not self.initial_options:
                 options["power_bi_cells"] = True  # new imports only: blank lines and cell kinds as Power BI reads them
                 options["power_bi_merge"] = True  # OI-317: Merge after Demote gives an Error for a non-text cell

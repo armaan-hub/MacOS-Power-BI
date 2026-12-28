@@ -96,6 +96,10 @@ def validate_web_source(
     url = validate_web_url(connection.get("url"))
     if not isinstance(options, dict):
         raise WebImportError("The Web navigation settings are invalid.")
+    numbers = options.get("power_bi_numbers", False)  # OI-724: set by a new import only
+    if not isinstance(numbers, bool):
+        raise WebImportError("The Web navigation settings are invalid.")
+    options = {key: value for key, value in options.items() if key != "power_bi_numbers"}
     resource_type = options.get("resource_type")
     if resource_type == "html_table":
         if set(options) != {"resource_type", "table_index", "has_header"}:
@@ -160,6 +164,8 @@ def validate_web_source(
         normalized = {"resource_type": resource_type}
     else:
         raise WebImportError("The Web URL does not point to a supported tabular format or table page.")
+    if numbers:
+        normalized["power_bi_numbers"] = True
     return {"url": url}, normalized
 
 

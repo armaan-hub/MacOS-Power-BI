@@ -303,6 +303,9 @@ class WebImportDialog(QDialog):
                 "encoding": self.encoding_combo.currentData(),
                 "has_header": self.header_check.isChecked(),
             })
+        # OI-724: a new import only; editing a source keeps what it was saved with
+        if options and (not self._initial_options or self._initial_options.get("power_bi_numbers")):
+            options["power_bi_numbers"] = True
         return options
 
     def _initial_object_index(self) -> int:
