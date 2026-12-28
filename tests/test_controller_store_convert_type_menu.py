@@ -106,7 +106,10 @@ def test_one_click_converts_the_column_with_no_dialog_and_the_entry_then_hides_f
         assert controller.statusMessage == f"Changed the type of 'amount' to Text; {len(ROWS_C)} rows left."
         assert record(controller)["derived"]["steps"] == [step("amount")]
         assert controller._active_store_candidate.model_types["amount"] == "text"
-        assert store_cells(controller) == cells_of(ROWS_C)
+        # OI-632: plan 36.3 (5), a typed column changed to Text is the text of its value; ' 10 ', '+5', ' 5' lose their padding
+        converted = [[str(int(cell.strip())) if name == "amount" and cell.strip() else cell for name, cell in zip(HEADERS_C, row)]
+                     for row in cells_of(ROWS_C)]
+        assert store_cells(controller) == converted
         _open_menu(window, index)
         assert window.wait_until(lambda: _item(window, index, CONVERT_POSITION, "visible") is False)
         assert _item(window, index, CONVERT_POSITION, "height") == 0
