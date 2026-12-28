@@ -6041,7 +6041,7 @@ _POWER_BI_DATETIME_ERROR_RE = re.compile(
 def date_rules(options: Mapping[str, Any]) -> Iterator[None]:
     """Read date text under the rules of the import ``options`` of a table."""
     token = _POWER_BI_DATES.set(bool(options.get("power_bi_dates")))
-    words = _WHOLE_WORD_IDS.set(bool(options.get("power_bi_typed")))
+    words = _WHOLE_WORD_IDS.set(bool(options.get("power_bi_word_ids")))
     try:
         yield
     finally:

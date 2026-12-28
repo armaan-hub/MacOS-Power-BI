@@ -23140,6 +23140,8 @@ class StudioController(QObject):
                 raw_options["power_bi_dates"] = True
             if options.get("power_bi_typed"):  # UX25.B1: the shown steps read typed cells as the import's table does
                 raw_options["power_bi_typed"] = True
+            if options.get("power_bi_word_ids"):  # UX26.B2 OI-671: and types the raw columns by the same headers
+                raw_options["power_bi_word_ids"] = True
             return raw_options
         if source.get("kind") == "csv" and options.get("has_header") is True:
             return {**options, "has_header": False}
@@ -24108,6 +24110,9 @@ class StudioController(QObject):
         result.source_id = str(source.get("id", "")) or result.source_id
         if typed_import and operation in {"reference", "append", "merge"}:  # UX25.B3 OI-604
             result.options = {**result.options, "power_bi_typed": True}
+        if (inputs and operation in {"reference", "append", "merge"}
+                and all(item.options.get("power_bi_word_ids") for item in inputs)):  # UX26.B2 OI-671
+            result.options = {**result.options, "power_bi_word_ids": True}
         if merge_warning:  # UX25.B7 OI-651
             result.notices = [*result.notices, merge_warning]
         return result

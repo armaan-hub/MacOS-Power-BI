@@ -1,6 +1,9 @@
 """UX26.B2 OI-671: a column is typed Text by its header only when a whole word of it says identifier. Real CSV import."""
 from __future__ import annotations
 
+from pathlib import Path
+import json
+
 import pytest
 
 from analytics_studio.file_import import parse_file
@@ -20,7 +23,8 @@ def types_of(controller, tmp_path, headers, cells):
     path = tmp_path / "t.csv"
     path.write_text(",".join(headers) + "\n" + "".join(
         ",".join(cell[row] for cell in cells) + "\n" for row in range(2)))
-    options = {"power_bi_cells": True, "power_bi_dates": True, "power_bi_typed": True}
+    options = {"power_bi_cells": True, "power_bi_dates": True, "power_bi_typed": True,
+               "power_bi_word_ids": True}
     assert controller._commit_import(path, parse_file(path, options)), controller.statusMessage
     return controller._project["model"]["tables"][-1]["column_types"], path
 
@@ -47,3 +51,22 @@ def test_a_project_saved_before_keeps_its_text_column(studio, tmp_path) -> None:
     assert again.open_project_path(tmp_path / "p.npa"), again.statusMessage
     again.refresh_all_sources()
     assert again._project["model"]["tables"][-1]["column_types"] == {"Paid": "text"}
+
+
+@pytest.mark.parametrize("refresh", [False, True])
+def test_a_project_made_by_fix37_keeps_its_types_and_cells(studio, tmp_path, refresh) -> None:
+    """The fixture was saved by fix37 (fa5631f2) from a new CSV import, so it holds power_bi_typed."""
+    (tmp_path / "t.csv").write_text("Paid,userid,Barcode\n10,30,50\n20,40,60\n")
+    path = tmp_path / "p.npa"
+    fixture = Path(__file__).parent / "fixtures" / "ux26_b2_fix37_identifiers.npa"
+    path.write_text(fixture.read_text().replace('"path": "t.csv"', f'"path": {json.dumps(str(tmp_path / "t.csv"))}'))
+    controller = studio()
+    assert controller.open_project_path(path), controller.statusMessage
+    assert not controller._source_load_errors, controller._source_load_errors
+    if refresh:
+        controller.refresh_all_sources()
+    table = controller._project["model"]["tables"][-1]
+    assert table["column_types"] == {"Paid": "text", "userid": "text", "Barcode": "text"}
+    [candidate] = controller._loaded_candidates.values()
+    assert [dict(row) for row in candidate.rows] == [
+        {"Paid": "10", "userid": "30", "Barcode": "50"}, {"Paid": "20", "userid": "40", "Barcode": "60"}]
