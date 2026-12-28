@@ -2184,3 +2184,53 @@ Track A: 5 h 30 of fixing and 1 h 30 for the close = 7 h; 8 h with a red gate. T
 - WIDE LISTS MAKE MORE CONFLICTS than the short lists of UX26. The two track lists do not overlap; the claims file covers the rest.
 - NO HUNT MEANS NO NEW KNOWLEDGE. The release can still hold defects nobody has seen. The user's own files are the best test: that is what the first section of the check list is for.
 - THE SECOND DATE IS NOT REACHED BY THIS CHAPTER ALONE. After it about half of rank 4, nearly all of rank 5 (46 at the start of UX26) and every row that needs Power BI are still there. 2027-01-09 needs at least one more fix chapter and the user resuming the VM.
+
+## 39. Stage UX28: Fix-only, the last big drain: every known row we can close ourselves, two tracks (plan 13.385, Team-Planner, 2026-12-28)
+Input: briefs/PLAN_UX28_planner_brief.md. Dates given to the user: release 2027-01-02 (no serious fixable defect, installer), all known rows closed 2027-01-09, wrap by 2027-01-15. Standing decisions: one full gate per chapter; the Sonnet fixer writes all code until 2027-01-02; two tracks; only the user starts, resumes or stops the VM; no driving of the Power BI window, no on-screen runs of our app. Rules: briefs/UX28_RUNBLOCK.md (track A), briefs/UX28_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+### 39.1 The head's decisions
+1. "Closed" = FIXED, closed by re-check, or named with the exact blocker (Power BI, a date, a user decision). Fix-only.
+2. Track B starts with the parked branch ux27-b5-pbidiffers and then its left rows.
+3. TARGET at the close: zero OPEN rank 1 to 3 rows with a fixable part, zero OPEN rank 4, rank 5 and unranked at most half of the start. Rank 5 rows are grouped by function; a test-only gap is closed by adding the test.
+4. Rows that wait for Power BI: one small task. Saved answers decide what they can; the rest becomes briefs/UX28_WINDOW_QUESTIONS.md. They are not counted as fixed, and no window driving is planned.
+5. No row list in the briefs; every task reads OPEN_ITEMS.md at its start.
+6. Three to four fix tasks per track, 1 h 30 at most, and the close on track A; under 8 hours.
+7. Kept: every row is run first through the real app path; wide function lists; EXPECTATION RULE, MERGE STOP, THIRD ROUND RULE, QUIET TIME; one gate, at most one fix round and one second gate.
+
+### 39.2 What the Planner found (read only, 2026-12-28 22:52, inside the UX27 close; no app, test or gate was run)
+1. fix37 77c2e622 has 70 OPEN rows: rank 2 = 4 (OI-190, 203, 512, 626), rank 3 = 2 (OI-519, 730), rank 4 = 10 (OI-092, 192, 513, 547, 567, 710, 714, 720, 728, 731), rank 5 = 54, unranked 0. The close of UX27 can still change this. Half of rank 5 would be 27.
+2. The parked branch marks OI-203, 513, 567 and 720 FIXED and moves the parts of OI-519 and OI-710 that no answer covers. It leaves OI-190, 512, 626, 730 and 731. A trial merge outside the clones had conflicts in four record files only, none in code.
+3. The two expectations the UX27 audit called WRONG (an XML file whose records are only text) are changed by that branch.
+4. The 54 rank 5 rows by what must change (by reading, a guess until a coder has looked): tests and tools 24, cleaning and editor 19, charts and look 8, filters 3. One task for tests and tools (A3) can therefore reach nearly half of rank 5 alone.
+5. OI-689, 657, 728 and 658 name one cost: Close & Apply replays and compares the whole query after one step.
+6. 96 rows are NEEDS-PBI-CHECK. briefs/UX27_PBI_ROWS.md looked at 105 waiting rows; most ask for a default, a layout, a step name or the behaviour of a dialog, which no headless query shows.
+
+### 39.3 Decisions of the Planner (the user may overrule any)
+1. OI-092 and OI-192 (one filter context for small and large tables) no longer simply stay OPEN: a Thinker writes the smallest right design. At most 40 coder minutes = built; more = the refusal in words stays and the user gets one A / B question. This replaces 38.3.1.
+2. OI-512 (three DAX shapes that give a wrong number): at most 20 headless questions to find the rule; without a rule the three measured shapes are refused in words, also in saved projects. A refusal is better than a number known to be wrong.
+3. OI-190: a cell of only spaces is a value for new imports only; old saved projects keep their cells.
+4. A test that failed once beside others is closed as "not reproduced" after three runs of its list and no failure in the later chapter gates. It is never called fixed.
+5. "User decision" needs a written line of the Thinker, and the close checks every moved row again. A row that was only hard goes back to OPEN.
+6. The tests and tools rows belong to track A alone (UX28.A3); track B changes only the expectations of its own fixes.
+
+### 39.4 Tasks
+| Task | Area | Budget | Code |
+|---|---|---|---|
+| UX28.A1 large table and model | with the two design rows | 1 h 30 | LARGE TABLE list, store/*.py |
+| UX28.A2 visuals and filters | look, small multiples, picks, slicers | 1 h 30 | VISUALS and FILTERS lists, qml |
+| UX28.A3 tests and tools | timing, gaps, false reports | 1 h 15 | tests/, tools/, drive/ |
+| UX28.A4 rest of track A | every rank 1 to 4 row left, then rank 5 | 1 h | the whole track A list |
+| UX28.A5 CHAPTER CLOSE | audit, one full gate, sweeps, .dmg, check list | 1 h 30 (+1 h if red) | gate and audit fixes only |
+| UX28.B1 parked branch and its left rows | merge first | 1 h 30 (+30 min merge) | import, M engine, DAX by claim |
+| UX28.B2 step replay | one shared cost first | 1 h 30 | the functions the profile names |
+| UX28.B3 cells, words, dialogs, import | groups | 1 h 15 | EDITOR and IMPORT lists, transformations |
+| UX28.B4 rows that wait for Power BI, rest of track B | window question list | 1 h | the whole track B list |
+
+Track A: 5 h 15 of fixing and 1 h 30 for the close = 6 h 45; 7 h 45 with a red gate. Track B: 5 h 15 and the merge = 5 h 45, so the close may wait about 30 min for it. Third rounds come on top.
+
+### 39.5 Risks
+- ZERO RANK 4 IS THE HARDEST TARGET. OI-547 and OI-728 were left by an earlier task because they need a new aggregate or a faster replay. They may miss it; then they are printed as missed.
+- MOVED ROWS CAN LOOK LIKE PROGRESS. So FIXED, re-check and MOVED are three numbers everywhere, and the audit looks at each blocker.
+- HALF OF RANK 5 NEEDS A3 TO WORK. If the timing rows show red again, A3 spends its time on one cause and the target is likely missed.
+- THE SECOND DATE DEPENDS ON THE USER. After this chapter about 95 rows still wait for Power BI, nearly all for the window (guess, from 39.2.6). By the head's meaning they are "closed: named with the blocker", but nobody will know the right answer until someone answers the window questions.
+- WORK ON THE REPLAY CAN SHOW OLD CELLS. B2 therefore tests every way a kept result can go stale.
