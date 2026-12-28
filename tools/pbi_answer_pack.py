@@ -601,6 +601,8 @@ ITEMS: dict[str, dict] = {
     "OI-709": _ui("sales.csv", [_load("sales.csv"), "With Enter Data make a table with a Date/time column and a Time column, each with one blank cell, and a number column.",
                   "Draw one column chart per column with the number as Y-axis and open Show as table on each."],
                   "The label of the blank category in both tables.", "the label of a blank Date/time and Time category; OPEN_ITEMS OI-709."),
+    "OI-710": _ui("sales.csv", [_load("sales.csv"), "With Enter Data make a text column holding 2026-01-05 08:30:00+04:00, change it to Date/Time/Timezone, then change it to Date."],
+                  "The cell and any error text.", "Change Type to Date on a date/time with a time zone; OPEN_ITEMS OI-710."),
     "OI-678": _ui("sales.csv", [_load("sales.csv"), "In Power Query use Group By: Sum of a whole-number column.",
                                 "Apply and open the column's data type."],
                   "The data type shown for the total column.", "the type of a Group By Sum total; OPEN_ITEMS OI-678."),
