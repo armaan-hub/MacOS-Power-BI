@@ -293,7 +293,9 @@ def test_column_type_change_draws_the_new_number(own):
     assert values(chart(app, store)) == {key: float(value) for key, value in years.items()}
     assert store.setColumnType("Date", "text"), store.statusMessage
     wait_for_job(app, store)
-    assert values(chart(app, store)) == {key: float(value) for key, value in days.items()}
+    # UX25 (plan 36.3): the text of a date is Power BI's en-US text, 1/5/2024 (pq_change_type_answers.json c0537)
+    us = {f"{int(key[5:7])}/{int(key[8:])}/{key[:4]}": value for key, value in days.items()}
+    assert values(chart(app, store)) == {key: float(value) for key, value in us.items()}
 
 
 def test_a_relationship_change_draws_the_new_number(tmp_path: Path):
