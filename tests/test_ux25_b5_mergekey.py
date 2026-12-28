@@ -627,6 +627,87 @@ def test_an_old_project_follows_the_key_to_its_change_type(studio, tmp_path, mon
     assert sorted(got, key=str) == sorted(OLD_WANT[join], key=str)
 
 
+# ---- UX25.B8 round 2: one session, and the Change Type Append writes by itself --------------------------------------
+def old_import(controller, tmp_path, name, text):
+    (tmp_path / f"{name}.csv").write_text(text)  # imported without ``power_bi_typed``
+    assert controller._commit_import(tmp_path / f"{name}.csv", parse_file(tmp_path / f"{name}.csv", {}))
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("shape", ["left", "right", "reference of the typed query"])
+def test_change_type_and_merge_in_one_session(studio, tmp_path, monkeypatch, shape, join) -> None:
+    controller = studio()
+    old_import(controller, tmp_path, "left", LEFT)
+    old_import(controller, tmp_path, "right", RIGHT)
+    left_name = ["left"]
+
+    def pick(dialog):
+        for box, name in ((dialog.left_combo, left_name[0]), (dialog.right_combo, "right")):
+            box.setCurrentIndex(box.findText(name))
+        match_on_num(dialog)
+        dialog.join_kind_combo.setCurrentIndex(dialog.join_kind_combo.findData(join))
+        return accept(dialog)
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", pick)
+
+    def then(dialog):
+        select(dialog, "right" if shape == "right" else "left")
+        add(dialog, {"op": "convert_type", "column": "num", "type": "whole_number"})
+        if shape.startswith("reference"):
+            dialog._create_reference_query()
+            left_name[0] = dialog._query_states[dialog._query_order[-1]]["name"]
+        dialog._merge_queries()
+        assert not dialog.error_label.text(), dialog.error_label.text()
+
+    edit(controller, then)
+    want = sorted(OLD_WANT[join], key=str)
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want
+
+
+def test_removing_the_change_type_and_apply_in_one_session(studio, tmp_path, monkeypatch) -> None:
+    controller = old_project(studio, tmp_path)
+    saved = rows_of(controller)  # what fix37 code saved
+
+    def add_it(dialog):
+        select(dialog, "left")
+        add(dialog, {"op": "convert_type", "column": "num", "type": "whole_number"})
+
+    def remove_it(dialog):
+        select(dialog, "left")
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        assert dialog._steps[-1]["op"] == "convert_type"
+        dialog._remove_step()
+
+    edit(controller, add_it)
+    edit(controller, remove_it)
+    assert rows_of(controller) == saved
+    assert reopened(studio, controller, tmp_path) == saved
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("user_step", [False, True])
+def test_the_change_type_append_writes_is_not_the_users(studio, tmp_path, monkeypatch, user_step, join) -> None:
+    controller = studio()
+    old_import(controller, tmp_path, "a", "num,name\n1,a\n")
+    old_import(controller, tmp_path, "b", "num,name\n2,b\n3,c\n")
+    if user_step:
+        def then(dialog):
+            select(dialog, "a")
+            add(dialog, {"op": "convert_type", "column": "num", "type": "whole_number"})
+
+        edit(controller, then)
+    monkeypatch.setattr(local_table_dialogs.AppendQueriesDialog, "exec", accept)
+    assert controller.append_queries_dialog(), controller.statusMessage
+    appended = controller._project["data_sources"][-1]["name"]
+    old_import(controller, tmp_path, "right", RIGHT)
+    # plain Python: without a user step the appended numbers match no text key (fix37)
+    want = OLD_WANT[join] if user_step else {
+        "inner": [], "left_outer": [("a", None), ("b", None), ("c", None)],
+        "right_outer": [(None, 10), (None, 20), (None, 40)]}[join]
+    assert sorted(merge_from(controller, monkeypatch, appended, "num", join), key=str) == sorted(want, key=str)
+
+
 # ---- UX25.B7 OI-651: a null or blank key on both sides, and the other keys cannot be compared -----------------------
 
 # (left type, left keys), (right type, right keys), the two type words of the warning (None: no message)

@@ -19026,7 +19026,8 @@ class StudioController(QObject):
         dialog = MergeQueriesDialog(
             available, candidates, calculated_columns=calculated,
             queries=lineage_queries(
-                self._project.get("data_sources", []), {key: item.headers for key, item in candidates.items()}))
+                self._project.get("data_sources", []), {key: item.headers for key, item in candidates.items()},
+                self._project))
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
             return False
         definition = dialog.query_definition
@@ -23836,6 +23837,7 @@ class StudioController(QObject):
         model_inputs: dict[str, ImportCandidate] | None = None,
         model_input_errors: dict[str, str] | None = None,
         dependency_types: dict[str, dict[str, str]] | None = None,
+        session_records: list[dict[str, Any]] | None = None,
     ) -> ImportCandidate:
         """Evaluate a saved query. A calculated table (CALC2) reads ``model_inputs`` only: the model version of
         its input (format errors blank, calculated columns applied). Every caller of a calculated table must pass
@@ -23887,9 +23889,9 @@ class StudioController(QObject):
                          or {}).get("column_types", {}))
                 for source_id, item in zip(source_ids, inputs)
             ]
-            queries = lineage_queries(
-                (project or {}).get("data_sources", []),
-                {key: item.headers for key, item in candidates.items()})
+            queries = lineage_queries(  # UX25.B8: in a Power Query session, the staged steps
+                session_records if session_records is not None else (project or {}).get("data_sources", []),
+                {key: item.headers for key, item in candidates.items()}, project)
             inputs = read_combine_inputs(inputs, types, operation, definition, queries)
             if operation == "merge":
                 from analytics_studio.local_table_dialogs import check_merge_keys
@@ -25477,6 +25479,15 @@ class StudioController(QObject):
         except ProjectFileError as exc:
             self._set_status(f"Could not validate the Power Query session: {exc}")
             return False
+        # UX25.B8: the queries as staged, for the combines rebuilt below (an added or removed Change Type counts)
+        session_records = {str(item.get("id", "")): item for item in session_project.get("data_sources", [])}
+        for query_id, result in query_results.items():
+            session_records[query_id] = {
+                **session_records.get(query_id, {}), "id": query_id,
+                "transform_steps": result.get("steps", []), "column_types": result.get("column_types", {}),
+                "query_definition": result.get("query_definition")
+                or session_records.get(query_id, {}).get("query_definition", {}),
+            }
         validated_results: dict[str, tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]], ImportCandidate, ImportCandidate]] = {}
         # PARAM3: excluded dependents whose definition an edit in this session reached; they are recomputed on Apply.
         excluded_recompute_ids: set[str] = set()
@@ -25656,6 +25667,7 @@ class StudioController(QObject):
                             self._loaded_candidates,
                             project=self._project,
                             model_inputs=self._loaded_candidates,
+                            session_records=list(session_records.values()),
                         )
                 elif source.get("kind") == "query":
                     definition = source.get("query_definition", {})
@@ -25683,6 +25695,7 @@ class StudioController(QObject):
                         raw_candidate = self._query_candidate(
                             source, combine_inputs, project=session_project,
                             dependency_types=session_type_maps,
+                            session_records=list(session_records.values()),
                         )
                     else:
                         raw_candidate = self._query_candidate(
@@ -25693,6 +25706,8 @@ class StudioController(QObject):
                             dependency_types={
                                 key: value for key, value in session_type_maps.items() if key in new_source_ids
                             },
+                            # A saved query is rebuilt from its parents' saved steps here: look there too.
+                            session_records=list(session_records.values()) if source_id in new_source_ids else None,
                         )
                 elif source_id in new_source_ids and result.get("is_new_source"):
                     if source.get("kind") in {"sql_server", "odata", "web"}:
@@ -25831,6 +25846,7 @@ class StudioController(QObject):
                         project=session_project,
                         model_inputs=session_models,
                         dependency_types=session_type_maps,
+                        session_records=list(session_records.values()),
                     )
                     if _candidate_snapshot_matches(session_raw, previewed_source):
                         raw_candidate = session_raw

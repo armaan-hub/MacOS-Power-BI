@@ -588,38 +588,75 @@ def read_combine_inputs(
 
 def lineage_queries(
     records: Iterable[Mapping[str, Any]], headers: Mapping[str, Sequence[str]],
+    project: Mapping[str, Any] | None = None,
 ) -> dict[str, tuple[Any, ...]]:
-    """(steps, query definition, output headers) by query id, from saved sources or Transform data query states."""
+    """(steps, query definition, output headers, column types) by query id, from saved sources or Transform data query
+    states. A saved source's column types are those of its model table in ``project``."""
+    types = {
+        str(table.get("source_id") or table.get("id")): table.get("column_types", {})
+        for table in (project or {}).get("model", {}).get("tables", [])
+    }
     return {
         str(record.get("id", "")): (
             record.get("steps", record.get("transform_steps")) or [], record.get("query_definition") or {},
-            headers.get(str(record.get("id", "")), ()))
+            headers.get(str(record.get("id", "")), ()),
+            record.get("column_types") or types.get(str(record.get("id", "")), {}))
         for record in records
     }
 
 
+def _key_origin(
+    queries: Mapping[str, tuple[Any, ...]], definition: dict[str, Any], column: str,
+) -> tuple[list[str], str]:
+    """The queries an output column of a query comes from, and its name there."""
+    parents = [str(item) for item in definition.get("source_ids", [])]
+    if definition.get("operation") == "merge" and len(parents) == 2:
+        prefix = f"{str(definition.get('right_name', '')).strip() or 'Right'}."
+        if column.startswith(prefix):
+            return parents[1:], column[len(prefix):]
+        left = queries.get(parents[0], ((), {}, (), {}))[2]
+        return (parents[:1] if column in left else parents[1:]), column
+    return parents, column
+
+
+def _automatic_steps(queries: Mapping[str, tuple[Any, ...]], source_id: str) -> set[int]:
+    """UX25.B8: the Change Type steps an Append or Merge writes by itself (no mark on them): the leading
+    ``convert_type`` steps of the combined query, one per column, that give the type its parents already have."""
+    steps, definition, _headers, _types = queries[source_id]
+    found: set[int] = set()
+    seen: set[str] = set()
+    if definition.get("operation") not in {"append", "merge"}:
+        return found
+    for index, step in enumerate(steps):
+        if step.get("op") != "convert_type":
+            break
+        column = str(step.get("column"))
+        parents, name = _key_origin(queries, definition, column)
+        inherited = {queries[item][3].get(name) for item in parents if item in queries} - {None}
+        if column not in seen and inherited == {step.get("type")}:
+            found.add(index)
+        seen.add(column)
+    return found
+
+
 def _key_type_changed(queries: Mapping[str, tuple[Any, ...]], source_id: str, column: str) -> bool:
-    """True when a Change Type step (not a ``retag``) is on ``column``: in the query's own steps, or in those of the
-    queries it is built from, under the name the column had there."""
+    """True when a Change Type step of the user (not a ``retag``, not one of ``_automatic_steps``) is on ``column``:
+    in the query's own steps, or in those of the queries it is built from, under the name the column had there."""
     if source_id not in queries:
         return False
-    steps, definition, _headers = queries[source_id]
-    for step in reversed(steps):
+    steps, definition = queries[source_id][:2]
+    automatic = _automatic_steps(queries, source_id)
+    for index, step in reversed(list(enumerate(steps))):
         op = step.get("op")
+        if index in automatic:
+            continue
         if op == "rename_column" and str(step.get("new_name", "")).strip() == column:
             column = step.get("column")
         elif op in ("convert_type", "convert_type_using_locale") and step.get("column") == column:
             return True
         elif op == "transform_column_types" and not step.get("retag") and column in [n for n, _ in step["columns"]]:
             return True
-    parents = [str(item) for item in definition.get("source_ids", [])]
-    if definition.get("operation") == "merge" and len(parents) == 2:
-        prefix = f"{str(definition.get('right_name', '')).strip() or 'Right'}."
-        if column.startswith(prefix):
-            parents, column = parents[1:], column[len(prefix):]
-        else:
-            left = queries.get(parents[0], ((), {}, ()))[2]
-            parents = parents[:1] if column in left else parents[1:]
+    parents, column = _key_origin(queries, definition, column)
     return any(_key_type_changed(queries, parent, column) for parent in parents)
 
 
