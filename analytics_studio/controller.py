@@ -17508,13 +17508,15 @@ class StudioController(QObject):
                 if plan.kind == "date_column":
                     facts = self._read_date_facts(store, cancel, plan)
                 elif plan.kind == "numeric_column":
-                    facts = self._read_numeric_facts(store, cancel, plan)
+                    with date_rules(options):  # OI-725: "1_000" is no number for a new import, as in the small table
+                        facts = self._read_numeric_facts(store, cancel, plan)
                 elif plan.kind == "convert_column":
                     with date_rules(options):  # OI-375
                         facts = self._read_convert_facts(store, cancel, plan)
                 else:
                     raise StoreError(f"The store does not know the column facts {plan.kind!r}. The table was not changed.")
-                plan = plan_step(previous_table, headers, step, facts=facts, **extra)
+                with date_rules(options):  # OI-725: the plan reads the bad cell again for its sentence
+                    plan = plan_step(previous_table, headers, step, facts=facts, **extra)
                 if not isinstance(plan, PlanRefusal) and step["op"] == "convert_type":
                     values_count = facts.non_empty
                     # A value convert asks the facts of the SOURCE type; it refuses rather than loses a cell
