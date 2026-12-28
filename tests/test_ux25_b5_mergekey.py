@@ -1341,3 +1341,77 @@ def test_a_carried_number_key_beside_a_text_column_of_its_values_is_not_read(
     assert controller.merge_queries_dialog(), controller.statusMessage
     assert rows_of(controller) == []
     assert reopened(studio, controller, tmp_path) == []
+
+
+# ---- UX26.B2 row 2: the branches of the query evaluation that no test reached ---------------------------------------
+
+def exclude_and_forget(controller, merge):
+    """The merge is left out of refresh and its cached raw rows are gone, so the next reader evaluates it again."""
+    assert controller.setQueryRefreshIncluded(str(merge["id"]), False), controller.statusMessage
+    controller._raw_candidates.pop(str(merge["id"]), None)
+
+
+def branch_frozen_editor(controller, merge, tmp_path, studio):
+    exclude_and_forget(controller, merge)
+    return site_editor(controller, merge, tmp_path, studio)
+
+
+def branch_frozen_preview(controller, merge, tmp_path, studio):
+    exclude_and_forget(controller, merge)
+    return site_preview(controller, merge, tmp_path, studio)
+
+
+def branch_preview_of_a_reference(controller, merge, tmp_path, studio):
+    edit(controller, lambda dialog: (select(dialog, str(merge["name"])), dialog._create_reference_query()))
+    reference = controller._project["data_sources"][-1]
+    return controller._refresh_transform_query_preview(str(reference["id"]))[0].rows
+
+
+def branch_new_merge_then_apply(controller, merge, tmp_path, studio):
+    pick = local_table_dialogs.MergeQueriesDialog.exec
+
+    def rename(dialog):
+        dialog.query_name_edit.setText("Second merge")
+        return pick(dialog)
+
+    local_table_dialogs.MergeQueriesDialog.exec = rename
+
+    def then(dialog):
+        dialog._merge_queries()
+        assert not dialog.error_label.text(), dialog.error_label.text()
+
+    try:
+        edit(controller, then)
+    finally:
+        local_table_dialogs.MergeQueriesDialog.exec = pick
+    return controller._loaded_candidates[str(controller._project["data_sources"][-1]["id"])].rows
+
+
+def branch_parent_reordered_then_apply(controller, merge, tmp_path, studio):
+    edit(controller, lambda dialog: (select(dialog, "left"), add(dialog, {"op": "sort_rows", "column": "num",
+                                                                          "direction": "desc"})))
+    return controller._loaded_candidates[str(merge["id"])].rows
+
+
+BRANCHES = {"transform_data_dialog, excluded": (branch_frozen_editor, "transform_data_dialog"),
+            "preview, excluded target": (branch_frozen_preview, "_refresh_transform_query_preview"),
+            "preview, dependency": (branch_preview_of_a_reference, "_refresh_transform_query_preview"),
+            "commit, new merge": (branch_new_merge_then_apply, "_commit_transform_session"),
+            "commit, parent reordered": (branch_parent_reordered_then_apply, "_commit_transform_session")}
+
+
+@pytest.mark.parametrize("branch", list(BRANCHES))
+def test_the_other_branches_of_the_query_evaluation_read_the_key(studio, tmp_path, monkeypatch, branch) -> None:
+    controller, merge = typed_merge(studio, tmp_path, monkeypatch)
+    run, caller = BRANCHES[branch]
+    original = type(controller)._query_candidate
+    callers = []
+
+    def spy(self, *args, **kwargs):
+        callers.append(sys._getframe(1).f_code.co_name)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(controller), "_query_candidate", spy)
+    rows = run(controller, merge, tmp_path, studio)
+    assert caller in callers, callers
+    assert qty_rows(rows) == sorted(OLD_WANT["inner"], key=str)
