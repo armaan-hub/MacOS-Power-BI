@@ -67,17 +67,12 @@ def test_the_large_chart_draws_what_memory_draws(built, shape, pick):
     _m, memory = draw(built, "memory", shape, pick)
     c, large = draw(built, "large", shape, pick)
     keep = (lambda r: r[4] == "hi") if pick == "filter" else (lambda r: True)
-    if shape == "panels-line":  # refused in words: visualPanels never asks this chart for its line
-        assert not large[0] and not large[1] and not large[2]["panels"], large
-        refusal = c._store_visual_spec("v", include_highlights=False, value_well="Y-axis")[1]
-        assert refusal == ("v: Small multiples with a line value are not available on this chart "
-                           "of a large table yet."), refusal
-        assert c.visualErrorMessage("v") == refusal
-        return
     if shape.startswith("panels"):
         assert memory[2]["panels"], memory
         for panel in large[2]["panels"]:
             assert labelled(panel["series"]) == total(2, lambda r: r[0] == panel["label"] and keep(r)), c.statusMessage
+            if "line" in shape:  # OI-701
+                assert labelled(panel["lineSeries"]) == total(3, lambda r: r[0] == panel["label"] and keep(r)), panel
     else:
         assert labelled(large[0]) == total(2, keep), c.statusMessage
         assert labelled(large[1]) == (total(3, keep) if "line" in shape else {}), c.statusMessage

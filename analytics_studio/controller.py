@@ -4066,12 +4066,8 @@ class StudioController(QObject):
                           "kpi": "Indicator"}.get(vtype, "Y-axis")
         panels = value_well.endswith(self._STORE_PANELS)  # UX11.3: the request of a Small multiples chart's panels
         value_well = value_well.removesuffix(self._STORE_PANELS)
-        if vtype == "lineStackedColumn":  # OI-588: visualPanels asks this chart for "Y-axis" and never for its line
-            if fields.get("Small multiples") and fields.get("Line Y-axis"):
-                return None, (f"{visual_name}: Small multiples with a line value are not available on this chart "
-                              "of a large table yet.")
-            if value_well == "Y-axis":
-                value_well = "Column Y-axis"
+        if vtype == "lineStackedColumn" and value_well == "Y-axis":  # OI-588: this chart has no Y-axis well
+            value_well = "Column Y-axis"
         pie_category = vtype in {"pie", "donut"}  # UX2.2: a pie's category is its Legend well
         x_axis = fields.get("Fields", []) if vtype == "slicer" and not fields.get("X-axis") else fields.get("X-axis", [])
         if pie_category:
@@ -7092,7 +7088,7 @@ class StudioController(QObject):
         visual_type = str(visual.get("type"))
         stored: dict[str, dict[str, Any]] = {}
         if self._store_rows is None and self._store_tables_loaded() and self._store_s1():
-            combo = visual_type == "lineClusteredColumn"
+            combo = visual_type in {"lineClusteredColumn", "lineStackedColumn"}  # OI-701: both combos ask for the line too
             wells = ("Column Y-axis", "Line Y-axis") if combo else ("points",) if visual_type == "scatter" else ("Y-axis",)
             if combo:  # OI-662: an empty value well asks the store nothing; the other one still draws the panels
                 wells = tuple(well for well in wells if visual.get("fields", {}).get(well)) or wells
