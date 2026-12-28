@@ -5343,7 +5343,23 @@ class TransformDataDialog(QDialog):
         )
         if memo is not None:
             memo[key] = result
+        self._kept_replays[self._active_query_id] = (self._source_candidate, self._replay_key(steps), result)
         return result
+
+    def _replay_key(self, steps: list[dict[str, Any]]) -> str:
+        """Everything a replay reads besides the source object: the steps, the source types, parameters and functions."""
+        parameters = self._parameter_values()
+        return repr((steps, self._active_source_types(), parameters, getattr(parameters, "query_functions", None)))
+
+    def _replayed_preview(self, query_id: str, steps: list[dict[str, Any]]) -> ImportCandidate | None:
+        """UX26.B3 OI-656: the table Close & Apply would compute again, when the preview shown is the one a command
+        replayed from the same source object, steps, types, parameters and functions. Anything else: None."""
+        kept = self._kept_replays.get(query_id)
+        query = self._query_states[query_id]
+        if (query_id != self._active_query_id or kept is None or kept[0] is not query["source_candidate"]
+                or kept[2] is not query["preview_candidate"] or kept[1] != self._replay_key(steps)):
+            return None
+        return kept[2]
 
     def __init__(
         self,
@@ -5398,6 +5414,8 @@ class TransformDataDialog(QDialog):
         ] | None = None,
     ) -> None:
         super().__init__(parent)
+        # UX26.B3: per query, the last table a command replayed (source object, key, result)
+        self._kept_replays: dict[str, tuple[ImportCandidate, str, ImportCandidate]] = {}
         apply_light_dialog_theme(self)
         editor_palette = QPalette(self.palette())
         editor_palette.setColor(QPalette.ColorRole.Window, QColor("#ffffff"))
@@ -15935,7 +15953,7 @@ class TransformDataDialog(QDialog):
                 step_metadata = validate_applied_step_metadata(
                     query.get("step_metadata", []), len(query_steps)
                 )
-                candidate = apply_transformations(
+                candidate = self._replayed_preview(query_id, query_steps) or apply_transformations(
                     query["source_candidate"], query_steps,
                     parameters=self._parameter_values(),
                     initial_types=_step_input_types(query.get("source_column_types")),
