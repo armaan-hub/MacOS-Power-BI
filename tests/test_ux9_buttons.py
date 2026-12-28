@@ -27,7 +27,7 @@ from analytics_studio import report_buttons
 from analytics_studio.controller import StudioController
 from analytics_studio.project import ProjectFileError
 
-PNG_DIR = Path(os.environ.get("UX9_5_PNG_DIR") or Path(tempfile.gettempdir()) / "ux9_5_png")
+PNG_DIR = Path(os.environ.get("UX9_5_PNG_DIR") or Path(tempfile.gettempdir()) / f"ux9_5_png_{os.getpid()}")
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 ROWS = ux8.ROWS
 

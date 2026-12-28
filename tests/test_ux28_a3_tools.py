@@ -60,3 +60,12 @@ def test_oi618_every_large_step_logs_wall_and_judged_time(monkeypatch, tmp_path,
 
     _steps(monkeypatch, tmp_path, 3.0, [(2.0, 2.0, 0.0)])  # app 3 s, one read of 2 s: far under the limit
     assert "D83 judged table: wall 5.0 s, judged 3.0 s" in capsys.readouterr().out
+
+
+def test_oi516_each_ux9_picture_folder_belongs_to_one_process():
+    import os
+
+    from tests import test_ux9_buttons, test_ux9_charts, test_ux9_report_canvas
+
+    for module in (test_ux9_report_canvas, test_ux9_charts, test_ux9_buttons):
+        assert module.PNG_DIR.name.endswith(f"_{os.getpid()}"), module.PNG_DIR

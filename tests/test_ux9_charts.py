@@ -24,7 +24,7 @@ import test_ux8_tooltip_pages as ux85
 from analytics_studio.controller import StudioController
 from analytics_studio import tooltip_pages
 
-PNG_DIR = Path(os.environ.get("UX9_4_PNG_DIR") or Path(tempfile.gettempdir()) / "ux9_4_png")
+PNG_DIR = Path(os.environ.get("UX9_4_PNG_DIR") or Path(tempfile.gettempdir()) / f"ux9_4_png_{os.getpid()}")
 ROWS = ux85.ROWS
 
 
