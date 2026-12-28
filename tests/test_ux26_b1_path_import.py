@@ -671,14 +671,15 @@ def check_m(want: dict, view, kind: str) -> str:
 
 # --------------------------------------------------------------------------- the table
 _OPEN_ROWS = {
-    "OI-681": "the preview keeps a typed cell as its loaded text after sort, filter, replace, duplicates",
-    "OI-682": "the preview header says Whole number for a text column; the model says Text",
+    "OI-681": "the preview keeps a typed cell as its loaded text after sort, filter, replace, duplicates, or after Change Type on one side then Append (XML, folder) (rank 2)",
+    "OI-682": "the preview header says Whole number for a text column; the model says Text (rank 2)",
 }
 # case id -> (column with the OI-681 symptom, column with the OI-682 symptom); stage E only, stage M passes for each
 OPEN = {f"{path}-E": columns for path, columns in {
     "csv-replace-Day": ("Day", None), "csv-filter-At": ("At", None), "xml-sort-Day": ("Day", None),
     "xml-filter-Qty": ("Qty", None), "folder-replace-Qty": ("Qty", None), "folder-sort-At": ("At", None),
     "folder-filter-Price": ("Price", None),
+    "xml-typeappend-Qty": ("Qty", None), "folder-typeappend-Qty": ("Qty", None),
     "xlsx-dedupe-City": (None, "Bad"), "json-dedupe-Qty": (None, "Bad"), "folder-type-City": (None, "Num"),
     "csv-dedupe-Flag": ("Flag", "Bad"), "xml-dedupe-Price": ("Price", "Bad"), "folder-dedupe-Day": ("Day", "Bad"),
 }.items()}
