@@ -528,6 +528,12 @@ def _read_imported_cells(
     target = canonical_column_type(step["type"]) if op == "convert_type" else None
     for column in columns:
         source = types.get(column, "text")
+        # UX26.B2 OI-673: a column a Refresh types ``any`` because it holds no value is all nulls, as it was before
+        if (source == "any" and mode == "power_bi" and op in {"unpivot_columns", "unpivot_other_columns"}
+                and all(row.get(column) in (None, "") for row in rows)):
+            for row in rows:
+                row[column] = None
+            continue
         if source in {"text", "any"}:
             continue
         read_value = mode == "power_bi" or (
