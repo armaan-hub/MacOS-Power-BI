@@ -2135,3 +2135,52 @@ Rank 1 to 3 with a fixable part: 0. Rank 4: at most 11. OPEN total not above S0.
 - "Per small multiple" ranking of a Top N copies our in-memory behaviour; Power BI was not asked (UX25.A3).
 - UX26.B3 stops track A for up to 3 x 10 minutes.
 - Not measured in this chapter: Linux, the real screen, every question of briefs/UX22_pbi_questions.md.
+
+## 38. Stage UX27: Fix-only: the rows we know, for the release of 2027-01-02, two tracks (plan 13.379, Team-Planner, 2026-12-28)
+Input: briefs/PLAN_UX27_planner_brief.md. The user was given two dates: release 2027-01-02, all known rows closed 2027-01-09. Standing decisions: one full gate per chapter; the Sonnet fixer writes all code until 2027-01-02; two tracks; the VM is suspended and nobody starts, resumes or stops it; no Power BI window, no on-screen runs of our app. Rules: briefs/UX27_RUNBLOCK.md (track A), briefs/UX27_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+### 38.1 The head's decisions
+1. FIX ONLY: no new family table, no new sweep, no hunt. New test cases only for rows that are fixed.
+2. TARGET at the close: zero OPEN rows of rank 1 to 3 with a fixable part; rank 4 at most half of its count at the start; OPEN total lower than at the start.
+3. No row list here: UX26 was running when this was written. Every task reads OPEN_ITEMS.md at its start and takes the rows of its AREA, rank 1 to 3 first, then rank 4.
+4. A defect found while fixing is fixed at once only in the same function, else it is a ranked row. The Thinker reviews the fix and does not hunt.
+5. Every row is run first through the real app path. A row that does not fail is closed by re-check, with command and output in the record.
+6. Wide lists: a task may change every function of its track; controller.py is shared by function; a function in no list is taken by a claim.
+7. Four fix tasks per track, each 1 h 30 at most, and the close on track A.
+8. The close is as in UX26; its check list starts with "What to try first, 15 minutes". Rows only Power BI can decide are marked NEEDS-PBI-CHECK and do not count as fixable.
+9. Kept: EXPECTATION RULE, MERGE STOP, THIRD ROUND RULE, QUIET TIME.
+
+### 38.2 What the Planner found (read only, fix37 db0dc19f, the start of UX26; nothing was run)
+1. The start of UX26 was 81 OPEN: rank 2 = 9 (OI-322, 417, 432 blocked), rank 3 = 1, rank 4 = 25, rank 5 = 46. It was 69 four hours earlier (04:16, inside UX25): the total goes up, because every new table finds more than one chapter fixes. That is the reason for a fix-only chapter.
+2. The first runs of the new path tables on old code failed 34 of 120 cases (track B; 24 of them have one cause, an XML file with a left-out element is refused) and 10 of 94 that could be asked (track A, after its test faults were repaired; 14 more were CANNOT-ASK). What UX26 does not fix of these is work for UX27.
+3. Rank 4 rows that no UX26 brief names: OI-649, 652, 654, 660, 661, 663, 669, 675 (and OI-092, 192). They will most likely still be open.
+4. OI-322, 417 and 432 are OPEN rows only Power BI or the calendar can decide. UX27.A3 and B2 mark what cannot be fixed as NEEDS-PBI-CHECK; the close prints them as MOVED.
+
+### 38.3 Decisions of the Planner (the user may overrule any)
+1. OI-092 and OI-192 (a shared filter context of small and large tables) stay OPEN, rank 4: a design of their own, not a fix.
+2. Tasks A4 and B4 take what the first three of their track left. That is the second try for a row whose first fix did not pass.
+3. The time limits for editor commands of 37.4.10 stay (15 s = rank 3, 5 s = rank 4 at 100,000 rows).
+4. S0 is written after the first sync; parked UX26 branches merge after it and count as UX27 work.
+5. The close writes briefs/UX27_left_for_0109.md: what stands between the close and the second date, by who can solve it.
+
+### 38.4 Tasks
+| Task | Area | Budget | Code |
+|---|---|---|---|
+| UX27.A1 filters | slicers, picks, highlight, Top N, filter pane | 1 h 30 | FILTERS list |
+| UX27.A2 visuals | charts, tables, matrix, cards, totals, small multiples, maps | 1 h 15 | VISUALS list, qml |
+| UX27.A3 large table and model | store, relationships, measures, DAX | 1 h 30 | LARGE TABLE list, store/*.py |
+| UX27.A4 save, open, Refresh | then every rank 1 to 3 row track A still has | 1 h 15 | the whole track A list |
+| UX27.A5 CHAPTER CLOSE | audit, one full gate, sweeps, .dmg, check list | 1 h 30 (+1 h if red) | gate and audit fixes only |
+| UX27.B1 import and merge | first the parked UX26 branches; file kinds, keys | 1 h 30 | IMPORT AND COMBINE list |
+| UX27.B2 cleaning | Power Query steps, dialogs, M | 1 h 15 | EDITOR AND CLEANING list, transformations |
+| UX27.B3 editor speed | only the commands that rows name | 1 h 30 | the functions the profile names |
+| UX27.B4 leftovers | every rank 1 to 3 row track B still has, then rank 4 | 1 h 15 | the whole track B list |
+
+Track A: 5 h 30 of fixing and 1 h 30 for the close = 7 h; 8 h with a red gate. The wait of the close for track B is not in this sum; both tracks have 5 h 30 of fixing.
+
+### 38.5 Risks
+- ZERO RANK 1 TO 3 DEPENDS ON WHAT UX26 LEAVES. Eight tasks can close about 30 to 40 rows if most are small (guess). More than about 12 rank 1 to 3 rows at S0, or one that needs a new design, would miss the target; A5 then names them.
+- CLOSING BY RE-CHECK CAN HIDE A DEFECT when the input was not the row's own. So the command and output are in the record and the close checks them again.
+- WIDE LISTS MAKE MORE CONFLICTS than the short lists of UX26. The two track lists do not overlap; the claims file covers the rest.
+- NO HUNT MEANS NO NEW KNOWLEDGE. The release can still hold defects nobody has seen. The user's own files are the best test: that is what the first section of the check list is for.
+- THE SECOND DATE IS NOT REACHED BY THIS CHAPTER ALONE. After it about half of rank 4, nearly all of rank 5 (46 at the start of UX26) and every row that needs Power BI are still there. 2027-01-09 needs at least one more fix chapter and the user resuming the VM.
