@@ -587,11 +587,11 @@ def read_combine_inputs(
 
 
 def lineage_queries(
-    records: Iterable[Mapping[str, Any]], headers: Mapping[str, Sequence[str]],
+    records: Iterable[Mapping[str, Any]], candidates: Mapping[str, ImportCandidate],
     project: Mapping[str, Any] | None = None,
 ) -> dict[str, tuple[Any, ...]]:
-    """(steps, query definition, output headers, column types) by query id, from saved sources or Transform data query
-    states. A saved source's column types are those of its model table in ``project``."""
+    """(steps, query definition, output headers, column types, output rows, source kind) by query id, from saved sources
+    or Transform data query states. A saved source's column types are those of its model table in ``project``."""
     types = {
         str(table.get("source_id") or table.get("id")): table.get("column_types", {})
         for table in (project or {}).get("model", {}).get("tables", [])
@@ -599,8 +599,10 @@ def lineage_queries(
     return {
         str(record.get("id", "")): (
             record.get("steps", record.get("transform_steps")) or [], record.get("query_definition") or {},
-            headers.get(str(record.get("id", "")), ()),
-            record.get("column_types") or types.get(str(record.get("id", "")), {}))
+            getattr(candidates.get(str(record.get("id", ""))), "headers", ()),
+            record.get("column_types") or types.get(str(record.get("id", "")), {}),
+            getattr(candidates.get(str(record.get("id", ""))), "rows", ()),
+            record.get("kind") or (record.get("source_record") or {}).get("kind"))
         for record in records
     }
 
@@ -614,7 +616,7 @@ def _key_origin(
         prefix = f"{str(definition.get('right_name', '')).strip() or 'Right'}."
         if column.startswith(prefix):
             return parents[1:], column[len(prefix):]
-        left = queries.get(parents[0], ((), {}, (), {}))[2]
+        left = queries[parents[0]][2] if parents[0] in queries else ()
         return (parents[:1] if column in left else parents[1:]), column
     return parents, column
 
@@ -622,7 +624,7 @@ def _key_origin(
 def _automatic_steps(queries: Mapping[str, tuple[Any, ...]], source_id: str) -> set[int]:
     """UX25.B8: the Change Type steps an Append or Merge writes by itself (no mark on them): the leading
     ``convert_type`` steps of the combined query, one per column, that give the type its parents already have."""
-    steps, definition, _headers, _types = queries[source_id]
+    steps, definition = queries[source_id][:2]
     found: set[int] = set()
     seen: set[str] = set()
     if definition.get("operation") not in {"append", "merge"}:
@@ -639,16 +641,25 @@ def _automatic_steps(queries: Mapping[str, tuple[Any, ...]], source_id: str) -> 
     return found
 
 
+def _holds_values(rows: Iterable[Mapping[str, Any]], column: str) -> bool:
+    return any(
+        row.get(column) is not None and not isinstance(row.get(column), (str, PowerQueryCellError)) for row in rows)
+
+
 def _key_type_changed(queries: Mapping[str, tuple[Any, ...]], source_id: str, column: str) -> bool:
-    """True when a Change Type step of the user (not a ``retag``, not one of ``_automatic_steps``) is on ``column``:
-    in the query's own steps, or in those of the queries it is built from, under the name the column had there."""
+    """True when the user made ``column`` values, here or in the queries it is built from (under the name it had there):
+    by a Change Type step (not a ``retag``, not one of ``_automatic_steps``), or, UX25.B9 OI-665, by any step, read from
+    the result: the cells of a csv import are text before its steps, and a query's cells are those of its parents."""
     if source_id not in queries:
         return False
     steps, definition = queries[source_id][:2]
     automatic = _automatic_steps(queries, source_id)
+    rows, kind = queries[source_id][4:]
+    made = _holds_values(rows, column)
     for index, step in reversed(list(enumerate(steps))):
         op = step.get("op")
         if index in automatic:
+            made = made and step.get("column") != column
             continue
         if op == "rename_column" and str(step.get("new_name", "")).strip() == column:
             column = step.get("column")
@@ -657,6 +668,9 @@ def _key_type_changed(queries: Mapping[str, tuple[Any, ...]], source_id: str, co
         elif op == "transform_column_types" and not step.get("retag") and column in [n for n, _ in step["columns"]]:
             return True
     parents, column = _key_origin(queries, definition, column)
+    if made and (not any(_holds_values(queries[item][4], column) for item in parents if item in queries)
+                 if definition else kind == "csv"):
+        return True
     return any(_key_type_changed(queries, parent, column) for parent in parents)
 
 
@@ -665,15 +679,13 @@ def _read_old_merge_keys(
     queries: Mapping[str, tuple[Any, ...]],
 ) -> list[ImportCandidate]:
     """UX25.B7 OI-650: tables imported before ``power_bi_typed``. A Change Type on one input turns its key into values
-    while the other key stays text, so nothing matches: that text key is read by the one reader, for the merge only.
-    Without such a step every key is read as it was saved."""
+    (or a script, UX25.B9) while the other key stays text, so nothing matches: that text key is read by the one reader,
+    for the merge only. Without that every key is read as it was saved."""
     result = list(inputs)
     for keys in zip(definition.get("left_keys", []), definition.get("right_keys", [])):
         if "text" in (types[0].get(keys[0], "text"), types[1].get(keys[1], "text")):
             continue
-        holds_values = [any(
-            row.get(key) is not None and not isinstance(row.get(key), (str, PowerQueryCellError)) for row in item.rows)
-            for item, key in zip(result, keys)]
+        holds_values = [_holds_values(item.rows, key) for item, key in zip(result, keys)]
         if holds_values[0] == holds_values[1]:
             continue
         side = holds_values.index(False)

@@ -19026,8 +19026,7 @@ class StudioController(QObject):
         dialog = MergeQueriesDialog(
             available, candidates, calculated_columns=calculated,
             queries=lineage_queries(
-                self._project.get("data_sources", []), {key: item.headers for key, item in candidates.items()},
-                self._project))
+                self._project.get("data_sources", []), candidates, self._project))
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
             return False
         definition = dialog.query_definition
@@ -23891,7 +23890,7 @@ class StudioController(QObject):
             ]
             queries = lineage_queries(  # UX25.B8: in a Power Query session, the staged steps
                 session_records if session_records is not None else (project or {}).get("data_sources", []),
-                {key: item.headers for key, item in candidates.items()}, project)
+                candidates, project)
             inputs = read_combine_inputs(inputs, types, operation, definition, queries)
             if operation == "merge":
                 from analytics_studio.local_table_dialogs import check_merge_keys

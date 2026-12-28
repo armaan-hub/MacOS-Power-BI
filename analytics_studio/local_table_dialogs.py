@@ -11013,7 +11013,7 @@ class TransformDataDialog(QDialog):
     def _lineage_queries(self) -> dict[str, tuple[Any, ...]]:
         """The staged queries as ``read_combine_inputs`` looks a key's Change Type up in them (UX25.B7 OI-650)."""
         return lineage_queries(self._query_states.values(), {
-            key: query["preview_candidate"].headers for key, query in self._query_states.items()
+            key: query["preview_candidate"] for key, query in self._query_states.items()
             if query.get("preview_candidate") is not None})
 
     def _combined_source_types(

@@ -810,3 +810,125 @@ def test_apply_of_a_type_change_under_a_merge_warns_and_applies(studio, tmp_path
     assert controller.transform_data_dialog(), controller.statusMessage
     assert controller.sourceWarning == words
     assert rows_of(controller) == null_keys_rows(case, "left_outer")
+
+
+# ---- UX25.B9 OI-665: an old import whose key a script turned into values --------------------------------------------
+
+def script_step(expression):
+    return {"op": "m_script", "script": f"let\n    Source = Source,\n    Out = {expression}\nin\n    Out",
+            "source_binding": "Source"}
+
+
+def script_type(m_type="Int64.Type"):
+    return script_step(f'Table.TransformColumnTypes(Source, {{{{"num", {m_type}}}}})')
+
+
+ADD_COLUMN = 'Table.AddColumn(Source, "z", each 1)'
+
+
+def script_then_merge(studio, tmp_path, monkeypatch, shape, sides, join, step):
+    """Old imports, ``step`` on ``sides`` in Transform data; the merge is made there ("session") or afterwards."""
+    controller = studio()
+    old_import(controller, tmp_path, "left", LEFT)
+    old_import(controller, tmp_path, "right", RIGHT)
+    left_name = ["left"]
+
+    def pick(dialog):
+        for box, name in ((dialog.left_combo, left_name[0]), (dialog.right_combo, "right")):
+            box.setCurrentIndex(box.findText(name))
+        match_on_num(dialog)
+        dialog.join_kind_combo.setCurrentIndex(dialog.join_kind_combo.findData(join))
+        return accept(dialog)
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", pick)
+
+    def then(dialog):
+        if shape == "script on a reference":
+            select(dialog, "left")
+            dialog._create_reference_query()
+            left_name[0] = dialog._query_states[dialog._query_order[-1]]["name"]
+            add(dialog, dict(step))
+            return
+        for name in sides:
+            select(dialog, name)
+            add(dialog, dict(step))
+        if shape == "session":
+            dialog._merge_queries()
+            assert not dialog.error_label.text(), dialog.error_label.text()
+
+    edit(controller, then)
+    if shape != "session":
+        assert controller.merge_queries_dialog(), controller.statusMessage
+    return controller
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("sides", [("left",), ("right",), ("left", "right")])
+@pytest.mark.parametrize("shape", ["after apply", "session"])
+def test_an_old_import_merges_on_a_key_a_script_typed(studio, tmp_path, monkeypatch, shape, sides, join) -> None:
+    controller = script_then_merge(studio, tmp_path, monkeypatch, shape, sides, join, script_type())
+    want = sorted(OLD_WANT[join], key=str)
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("shape,step", [("script on a reference", script_type()),
+                                        ("after apply", script_step(ADD_COLUMN))])
+def test_the_key_a_script_wrote_back_as_values_matches(studio, tmp_path, monkeypatch, shape, step, join) -> None:
+    """A script writes every typed column as values, also one it does not name."""
+    controller = script_then_merge(studio, tmp_path, monkeypatch, shape, ("left",), join, step)
+    want = sorted(OLD_WANT[join], key=str)
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+def test_a_script_that_does_not_make_the_key_values_changes_nothing(studio, tmp_path, monkeypatch, join) -> None:
+    """The left key is numbers in the Excel file itself: the text key of the other side is not read, as before."""
+    controller = studio()
+    book = openpyxl.Workbook()
+    for row in [("num", "name"), (1, "a"), (2, "b"), (3, "c")]:
+        book.active.append(row)
+    book.active.title = "left"
+    book.save(tmp_path / "left.xlsx")
+    assert controller._commit_import(tmp_path / "left.xlsx", parse_file(tmp_path / "left.xlsx", {}))
+    old_import(controller, tmp_path, "right", RIGHT)
+
+    def then(dialog):
+        select(dialog, "left")
+        add(dialog, script_step(ADD_COLUMN))
+
+    edit(controller, then)
+    choose(join, monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    # no number equals a text
+    want = {"inner": [], "left_outer": [("a", None), ("b", None), ("c", None)],
+            "right_outer": [(None, 10), (None, 20), (None, 40)]}[join]
+    assert rows_of(controller) == sorted(want, key=str)
+    assert reopened(studio, controller, tmp_path) == sorted(want, key=str)
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("case", ["same type", "number against text", "number against date"])
+def test_old_imports_with_null_keys_and_a_script(studio, tmp_path, monkeypatch, case, join) -> None:
+    """As fix37 for tables imported before the option: no warning words, and null matches null."""
+    controller = studio()
+    (_left_type, left), (right_type, right), _words = NULL_KEYS[case]
+    old_import(controller, tmp_path, "left", "num,name\n" + "".join(f"{v},{n}\n" for v, n in zip(left, NAMES)))
+    old_import(controller, tmp_path, "right", "num,qty\n" + "".join(f"{v},{q}\n" for v, q in zip(right, QTYS)))
+
+    def then(dialog):
+        select(dialog, "left")
+        add(dialog, script_type())
+        if right_type == "date":  # "same type": the right text key is read at the merge
+            select(dialog, "right")
+            add(dialog, script_type("type date"))
+
+    edit(controller, then)
+    choose(join, monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    want = null_keys_rows(case, join)
+    assert rows_of(controller) == want
+    assert controller.sourceWarning == ""
+    assert reopened(studio, controller, tmp_path) == want
