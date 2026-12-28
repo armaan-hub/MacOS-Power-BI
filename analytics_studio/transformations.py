@@ -245,13 +245,6 @@ MAX_INDEX_VALUE = 2**63 - 1
 MAX_GROUP_DECIMAL_PRECISION = 4096
 MAX_SPLIT_POSITION = MAX_EXPRESSION_OUTPUT_BYTES
 MAX_DELIMITER_OCCURRENCE = MAX_DATA_ROWS
-
-
-def max_row_count() -> int:
-    """UX26.B4 OI-645: Keep / Remove Rows counts go up to the row limit of a query result, on every table. Read when
-    asked: the store diff tool raises the import limit."""
-    return max(MAX_QUERY_ROWS, MAX_DATA_ROWS)
-
 MAX_CONVERSION_DIAGNOSTICS = 20
 MAX_CONVERSION_DIAGNOSTIC_VALUE_CHARS = 120
 
@@ -1184,10 +1177,10 @@ def validate_steps(
                 not isinstance(count, int)
                 or isinstance(count, bool)
                 or count < 0
-                or count > max_row_count()
+                or count > MAX_DATA_ROWS
             ):
                 raise TransformationError(
-                    f"Transformation step {index} needs a whole number from 0 to {max_row_count():,}."
+                    f"Transformation step {index} needs a whole number from 0 to {MAX_DATA_ROWS:,}."
                 )
             if op == "keep_range_rows":
                 first_row = step["first_row"]
@@ -1195,10 +1188,10 @@ def validate_steps(
                     not isinstance(first_row, int)
                     or isinstance(first_row, bool)
                     or first_row < 1
-                    or first_row > max_row_count()
+                    or first_row > MAX_DATA_ROWS
                 ):
                     raise TransformationError(
-                        f"Transformation step {index} needs a first row from 1 to {max_row_count():,}."
+                        f"Transformation step {index} needs a first row from 1 to {MAX_DATA_ROWS:,}."
                     )
         elif op == "remove_alternate_rows":
             first_row = step["first_row_to_remove"]
@@ -1208,10 +1201,10 @@ def validate_steps(
                 not isinstance(first_row, int)
                 or isinstance(first_row, bool)
                 or first_row < 1
-                or first_row > max_row_count()
+                or first_row > MAX_DATA_ROWS
             ):
                 raise TransformationError(
-                    f"Transformation step {index} needs a first row to remove from 1 to {max_row_count():,}."
+                    f"Transformation step {index} needs a first row to remove from 1 to {MAX_DATA_ROWS:,}."
                 )
             for field_name, field_value in (
                 ("remove count", remove_count), ("keep count", keep_count)
@@ -1220,10 +1213,10 @@ def validate_steps(
                     not isinstance(field_value, int)
                     or isinstance(field_value, bool)
                     or field_value < 0
-                    or field_value > max_row_count()
+                    or field_value > MAX_DATA_ROWS
                 ):
                     raise TransformationError(
-                        f"Transformation step {index} needs a {field_name} from 0 to {max_row_count():,}."
+                        f"Transformation step {index} needs a {field_name} from 0 to {MAX_DATA_ROWS:,}."
                     )
             if remove_count == 0 and keep_count == 0:
                 raise TransformationError(
