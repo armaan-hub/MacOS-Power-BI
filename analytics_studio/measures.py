@@ -6913,6 +6913,19 @@ def _mixed_below_an_operator(branch: Any, type_of: Callable[[Any], str | None]) 
     return False
 
 
+def _coalesce_variant_value(function: str, argument: Any, type_of: Callable[[Any], str | None]) -> Any | None:
+    """OI-417 (measured): COALESCE(IFERROR(whole number, "text"), decimal) is a Variant, so ISINT64 / ISDOUBLE of it is the test of the whole number
+    while that number is neither an error nor BLANK (with a number as the IFERROR replacement the types join to Double). Returns the whole number's node
+    for that shape, else None. ISINTEGER is the same test as ISINT64. No other shape is measured."""
+    if function not in {"ISINTEGER", "ISINT64", "ISDOUBLE"} or not (isinstance(argument, tuple) and argument[:2] == ("call", "COALESCE") and len(argument[2]) == 2):
+        return None
+    first, last = argument[2]
+    if not (first[:2] == ("call", "IFERROR") and len(first[2]) == 2 and first[2][1][0] == "string"):
+        return None
+    value = first[2][0]
+    return value if type_of(value) == "int64" and type_of(last) == "double" else None
+
+
 def _taken_branch_decides(argument: Any, type_of: Callable[[Any], str | None]) -> bool:
     """UX19.A2: a number-type test of this conditional is the test of the branch that is taken (measured). Left refused, because Power BI then joins
     the types of the branches: a branch with AVERAGEX / PRODUCTX / VALUE (or a VAR, not measured; or a measure, which can hide those calls), results
@@ -25734,6 +25747,14 @@ def _evaluate_measures_once(
             arguments = taken_alternate_arguments(function, arguments, row_context)
             if arguments is None:
                 return False
+            whole = _coalesce_variant_value(function, arguments[0], static_type_of) if len(arguments) == 1 else None
+            if whole is not None:
+                try:
+                    present = evaluate(whole, row_context) is not None
+                except (MeasureError, MeasureRuntimeError, _HardError, ArithmeticError):
+                    present = False  # an error or a BLANK is not measured: left to the rules below
+                if present:
+                    arguments = (whole,)
             if (
                 function in _NUMBER_TYPE_TESTS and len(arguments) == 1
                 and _taken_branch_decides(arguments[0], lambda held: static_type_of(held) or _static_type(held, *static_scope()))

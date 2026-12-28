@@ -1,0 +1,15 @@
+{
+ "IF(ISINT64(COALESCE(IFERROR(SUMX(Facts, Facts[Quantity]), \"x\"), 0.5)), 71, 72)": "71",
+ "ISINT64(COALESCE(IFERROR(SUMX(Facts, Facts[Quantity]), \"x\"), 0.5))": "True",
+ "ISINT64(COALESCE(IFERROR(SUMX(Facts, Facts[Quantity]), \"x\"), 2.5))": "True",
+ "ISINT64(COALESCE(IFERROR(SUMX(Facts, Facts[Quantity]), 0.5), 0.5))": "False",
+ "ISINT64(COALESCE(IFERROR(SUMX(Facts, Facts[Quantity]), 0.5), 2.5))": "False",
+ "ISINT64(COALESCE(SUMX(Facts, Facts[Quantity]), 0.5))": "False",
+ "ISINT64(COALESCE(SUMX(Facts, Facts[Quantity]), 2.5))": "False",
+ "ISDOUBLE(COALESCE(IFERROR(SUMX(Facts, Facts[Quantity]), \"x\"), 0.5))": "False",
+ "ISDOUBLE(COALESCE(IFERROR(SUMX(Facts, Facts[Quantity]), \"x\"), 2.5))": "False",
+ "ISDOUBLE(COALESCE(IFERROR(SUMX(Facts, Facts[Quantity]), 0.5), 0.5))": "True",
+ "ISDOUBLE(COALESCE(IFERROR(SUMX(Facts, Facts[Quantity]), 0.5), 2.5))": "True",
+ "ISDOUBLE(COALESCE(SUMX(Facts, Facts[Quantity]), 0.5))": "True",
+ "ISDOUBLE(COALESCE(SUMX(Facts, Facts[Quantity]), 2.5))": "True"
+}
