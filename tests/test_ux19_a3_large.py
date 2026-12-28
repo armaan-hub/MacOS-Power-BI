@@ -95,7 +95,9 @@ def test_a_date_time_column_as_slicer_axis_and_table_column(tmp_path_factory, ce
                          ("matrix", [("Rows", "E"), ("Values", "Amount")])):
         shown = same(both, vtype, wells)
         if vtype == "column":
-            assert {p["label"]: p["value"] for p in shown} == want
+            # OI-677: a chart names a blank Date/time category (Blank); a blank time stays empty
+            named = {("(Blank)" if not k and type_name == "datetime" else k): v for k, v in want.items()}
+            assert {p["label"]: p["value"] for p in shown} == named
     picked = cells[3]
 
     def pick(c, source, wells):
