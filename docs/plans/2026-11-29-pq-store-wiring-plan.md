@@ -2055,3 +2055,7 @@ FIXED OI-588, OI-562, OI-583, OI-633, OI-634, OI-617, OI-632; CLOSED by re-check
 ## 13.375b UX25.B7 Merge keys with nulls warn (2026-12-28, iteration 673)
 OI-651 FIXED (a warning, rows unchanged). OI-650 open: needs controller.merge_queries_dialog, parked on ux25-b7-oi650-parked.
 Opened OI-660, OI-661 (rank 4). Task check: fast + sample.
+
+## 13.372 UX25.A5 chapter close (2026-12-28, iteration 672)
+Gate run 1: 8 failed; one fix round; run 2 PASSED (122,938 tests, DIFF 0). OPEN 66 -> 79; rank 1-3 fixable 8 (target 0 missed).
+.dmg from 1f1335da; frozen journeys 94/94; parked B7-B10 branches named in HANDOFF.
