@@ -3237,6 +3237,7 @@ class StudioController(QObject):
     _STORE_VISUAL_TYPES = frozenset({
         "column", "bar", "line", "area", "pie", "donut", "funnel", "stackedBar", "stackedColumn", "bar100",
         "column100", "stackedArea", "area100", "ribbon", "lineClusteredColumn", "waterfall", "treemap", "slicer",
+        "lineStackedColumn",
     })
     _STORE_VALUE_WELLS = frozenset({"Y-axis", "Column Y-axis", "Line Y-axis"})
     _STORE_LEGEND_WELLS = frozenset({"Legend", "Column legend", "Small multiples", "Details", "Breakdown"})  # UX7.4: Breakdown too, so a large table refuses it in words
@@ -3245,7 +3246,7 @@ class StudioController(QObject):
     _STORE_ROWS_TYPES = frozenset({
         "column", "bar", "line", "area", "pie", "donut", "funnel", "stackedBar", "stackedColumn", "bar100",
         "column100", "stackedArea", "area100", "ribbon", "lineClusteredColumn", "card", "waterfall", "treemap",
-        "kpi",
+        "kpi", "lineStackedColumn",
     })
     _STORE_ROW_COUNT = "__row_count__"
     _STORE_PANELS = "|panels"
@@ -4050,9 +4051,16 @@ class StudioController(QObject):
             return None, f"{visual_name} is drilled down, which large tables do not support yet."
         fields = visual.get("fields", {})
         if value_well is None:
-            value_well = {"lineClusteredColumn": "Column Y-axis", "kpi": "Indicator"}.get(vtype, "Y-axis")
+            value_well = {"lineClusteredColumn": "Column Y-axis", "lineStackedColumn": "Column Y-axis",
+                          "kpi": "Indicator"}.get(vtype, "Y-axis")
         panels = value_well.endswith(self._STORE_PANELS)  # UX11.3: the request of a Small multiples chart's panels
         value_well = value_well.removesuffix(self._STORE_PANELS)
+        if vtype == "lineStackedColumn":  # OI-588: visualPanels asks this chart for "Y-axis" and never for its line
+            if fields.get("Small multiples") and fields.get("Line Y-axis"):
+                return None, (f"{visual_name}: Small multiples with a line value are not available on this chart "
+                              "of a large table yet.")
+            if value_well == "Y-axis":
+                value_well = "Column Y-axis"
         pie_category = vtype in {"pie", "donut"}  # UX2.2: a pie's category is its Legend well
         x_axis = fields.get("Fields", []) if vtype == "slicer" and not fields.get("X-axis") else fields.get("X-axis", [])
         if pie_category:
@@ -4060,7 +4068,7 @@ class StudioController(QObject):
         if vtype == "kpi":
             x_axis = fields.get("Trend axis", [])
         y_axis = fields.get(value_well, [])
-        if vtype == "lineClusteredColumn" and not y_axis:
+        if vtype in {"lineClusteredColumn", "lineStackedColumn"} and not y_axis:
             return None, ""
         if not x_axis and not y_axis:
             return None, ""
@@ -4136,7 +4144,8 @@ class StudioController(QObject):
             state = drill.state_of(visual, levels)
             drill_at = sorted(set(drill._shown_levels(state)) | {i for i, m in enumerate(state["path"]) if m is not None})
             x = (bound_table_id, levels[state["level"]]["column"])
-        legend_well = {"lineClusteredColumn": "Column legend", "waterfall": "Breakdown"}.get(vtype, "Legend")
+        legend_well = {"lineClusteredColumn": "Column legend", "lineStackedColumn": "Column legend",
+                       "waterfall": "Breakdown"}.get(vtype, "Legend")
         legend = None if card or value_well == "Line Y-axis" else _visual_well_binding(fields.get(legend_well, []), bound_table_id)
         if (pie or (vtype == "treemap" and not x)) and legend:
             x, legend = legend, None
@@ -30321,7 +30330,8 @@ class StudioController(QObject):
             visual = next((v for v in (page or {}).get("visuals", []) if isinstance(v, dict) and v.get("title") == visual_name), None)
             if visual is not None and visual.get("type") in self._STORE_ROWS_TYPES - {"card"}:
                 store = self._store_rows_for(visual_name, include_highlights=include_highlights, value_well=(
-                    value_well or {"lineClusteredColumn": "Column Y-axis", "kpi": "Indicator"}.get(visual.get("type"), "Y-axis")))
+                    value_well or {"lineClusteredColumn": "Column Y-axis", "lineStackedColumn": "Column Y-axis",
+                                   "kpi": "Indicator"}.get(visual.get("type"), "Y-axis")))
                 if store is None:
                     return []
                 self._store_rows = store

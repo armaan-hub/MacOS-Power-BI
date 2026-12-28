@@ -91,12 +91,8 @@ def _number(value):
     return float(str(value).replace(",", ""))
 
 
-# Failing cases that need a function outside UX24.A2's list; the Runner gives each its OPEN row (coder report, a to c).
-COMBO_LARGE = "OI-588: large lineStackedColumn without a line is refused (needs _store_rows_spec)"
-OPEN_CASES = {
-    **{key: COMBO_LARGE for key in ("g1-lineStackedColumn-value-large", "g1-lineStackedColumn-category-large",
-                                    "g2-lineStackedColumn-large", "g3-lineStackedColumn-large")},
-}
+# Failing cases that need a function outside the task's list get an xfail here (none left since UX25.A4, OI-588).
+OPEN_CASES: dict[str, str] = {}
 
 
 def cases(group, rows):
