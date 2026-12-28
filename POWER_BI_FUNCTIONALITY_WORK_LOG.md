@@ -3766,3 +3766,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-29 (UX28.A1): on large tables, a top-10 style filter by a decimal column is much faster, replaced dates keep one spelling, text such as 1e3 converts to a number, a blank date heading matches the small table, and a second axis from an unrelated table is refused the same way as on a small table.
 
 - 2026-12-29 (UX28.B1): the earlier parked fixes are now in; typing Text.Upper in the Advanced Editor treats numbers as the button does; an XML file with differently named text records now loads; one DAX summary case now matches Power BI and one that could not be matched now says so instead of showing a wrong number.
+- 2026-12-29 (UX28.B2): Uppercase and the other text commands now work on a column that mixes numbers and text; Close & Apply after one change is faster, but several commands still take over 5 seconds at 100,000 rows (those rows stay open).
