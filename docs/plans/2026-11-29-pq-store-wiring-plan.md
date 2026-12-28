@@ -2113,4 +2113,4 @@ Fixed OI-707, OI-701; OI-702 NEEDS-PBI-CHECK; new OI-712. Task check: fast. OPEN
 Fixed OI-690, 721, 645, 570; OI-654 re-check; OI-432, 322 NEEDS-PBI-CHECK; new OI-722 to 727. Task check: fast + sample.
 
 ## 13.382 UX27.A3 large table and model (2026-12-28, iteration 685)
-Fixed OI-706, 628, 663, 711, 675; OI-712 closed by re-check; OI-417 and new OI-713 are NEEDS-PBI-CHECK; OI-703, 547 open. Task check: fast + sample.
+Fixed OI-706, 628, 663, 711, 675; OI-712 closed by re-check; new OI-713 is NEEDS-PBI-CHECK; OI-417 fixed after Power BI answered 13 expressions (third round used); OI-703, 547 open. Task check: fast + sample.
