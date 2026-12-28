@@ -1948,7 +1948,21 @@ Rectangle {
             found.push({ number: at + 1, x: horizontal ? plot.x - 7 : mark.x,
                          y: horizontal ? mark.y : plot.y + plot.h + 6 })
         }
-        return found
+        return root.thinnedKeyMarks(found, horizontal)
+    }
+    // OI-438: a number that would be drawn over the one before it is left out (9 px digits: 11 px high, 6 px a digit)
+    function thinnedKeyMarks(marks, horizontal) {
+        const kept = []
+        let end = -Infinity
+        for (const mark of marks.slice().sort(function(a, b) { return horizontal ? a.y - b.y : a.x - b.x })) {
+            const at = horizontal ? mark.y : mark.x
+            const size = horizontal ? 11 : 6 * String(mark.number).length + 1
+            if (at - size / 2 >= end) {
+                kept.push(mark)
+                end = at + size / 2
+            }
+        }
+        return kept
     }
     function paintPadBottom() {
         // OI-433: a numbered area panel writes numbers, not names, under its plot; the plot keeps the room for its labels
