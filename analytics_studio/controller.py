@@ -13180,6 +13180,11 @@ class StudioController(QObject):
             visual = by_id.get(visual_id)
             if visual is not None:
                 self._cross_filters[str(visual["title"])] = list(picked)
+        unshown = [title for title in self._cross_filters if not self._shows_picks(title)]  # OI-613
+        for title in unshown:
+            del self._cross_filters[title]
+        if unshown:
+            skipped.append(f"{len(unshown)} selection{'s' if len(unshown) != 1 else ''} the visual cannot show")
         self._sync_push_all()  # UX9.6: a synced slicer is captured once (on its page); applying hands its picks to the group
         page["filters"] = deepcopy(current["page_filters"])
         page["visual_filters"] = []
@@ -33275,6 +33280,18 @@ class StudioController(QObject):
                 self._pick_levels_busy -= left_out
             return False
         return False  # not known to be crossed: keep it; the filter list refuses in words
+
+    def _shows_picks(self, visual_title: str) -> bool:
+        """OI-613: False when the visual has no axis left to pick on, or is a chart that draws nothing without a value."""
+        source = self._cross_filter_source_of(visual_title)
+        if source is None or source[1] is None:
+            return False
+        if source[0][0] not in {"pie", "donut", "treemap", "funnel"}:
+            return True
+        page = self._active_page()
+        fields = next(item for item in page.get("visuals", [])
+                      if isinstance(item, dict) and item.get("title") == visual_title).get("fields", {})
+        return bool(fields.get("Y-axis") or fields.get("Values"))
 
     def _drop_stale_cross_filters(self) -> bool:
         """XFILTER1: clear a click selection when the visual it was made on is gone, changed type, or filters by another column,

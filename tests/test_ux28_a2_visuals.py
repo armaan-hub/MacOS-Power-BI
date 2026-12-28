@@ -1,4 +1,6 @@
 """UX28.A2: visuals and filters. Expected values are plain Python on the synthetic rows."""
+import pytest
+
 from test_ux19_a3_large import drawn, pair, sweep
 
 # 900 rows, days cycle "2026-01-02", "" and "abc": 300 rows of one day in January, 600 Null or failed cells
@@ -37,3 +39,25 @@ def test_a_date_in_matrix_columns_fills_the_cells_of_a_measure(tmp_path_factory)
     for data in (memory, store):
         assert data["columns"] == ["Region", "Jan", "Feb"]  # plain Python: 300 January rows, 600 February rows
         assert data["rows"][0]["values"] == ["R", "300", "600"]
+
+
+@pytest.mark.parametrize("chart,gone", [("column", "X-axis"), ("pie", "Y-axis")])
+def test_a_bookmark_does_not_bring_back_a_pick_the_visual_cannot_show(tmp_path_factory, chart, gone):
+    rows = [[f"R{i % 3}", f"C{i % 5}", "1", "1"] for i in range(900)]
+    both = pair(tmp_path_factory, ["Region", "City", "Amount", "Qty"], rows)
+    axis = "Legend" if chart == "pie" else "X-axis"
+    for controller in both[1:]:
+        sweep.reset(controller)
+        sweep.add(controller, chart, [(axis, "Region"), ("Y-axis", "Amount")], title="s")
+        sweep.add(controller, "card", [("Fields", "Amount")], title="total")
+        controller.selectVisual("")
+        controller.toggle_cross_filter("s", "R1")
+        mark = controller.addBookmark()
+        controller.selectVisual("s")
+        for name in list(controller._active_page()["visuals"][0]["fields"][gone]):
+            controller.remove_field_from_well(gone, name)
+        controller.selectVisual("")
+        assert controller.applyBookmark(mark)
+        assert not controller._cross_filters
+        card = sweep.settle(both[0], controller, lambda c: c.visualCardData("total"))
+        assert card["value"] == "900"  # plain Python: all 900 rows of 1
