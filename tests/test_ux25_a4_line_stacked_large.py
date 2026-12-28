@@ -82,9 +82,14 @@ def test_the_large_chart_draws_what_memory_draws(built, shape, pick):
         assert not sweep.first_difference(memory[index], large[index]), (name, sweep.first_difference(memory[index], large[index]))
 
 
-@pytest.mark.xfail(strict=True, reason="OI-588: the large add-field check refuses Column legend; needs _store_well_refusal")
-def test_a_column_legend_can_be_added_to_the_large_chart(built):
+def test_a_column_legend_can_be_added_to_the_large_chart(built):  # OI-663
     c = built[2]
     sweep.reset(c)
     sweep.add(c, "lineStackedColumn", [("X-axis", "City"), ("Column Y-axis", "Amount"), ("Column legend", "Region")], title="v")
     assert c._active_page()["visuals"][-1]["fields"].get("Column legend"), c.statusMessage
+    found = sweep.settle(built[0], c, lambda x: x.visualSeries("v"))
+    want: dict[tuple[str, str], float] = {}
+    for region, city, amount, _q, _s in ROWS:
+        want[(city, region)] = want.get((city, region), 0.0) + amount
+    got = {(str(s["label"]), str(part["label"])): float(part["value"]) for s in found for part in s.get("segments", [])}
+    assert got == want, found

@@ -5122,7 +5122,7 @@ class StudioController(QObject):
                 return ""
             pie = vtype in {"pie", "donut"}
             if (
-                well_name == "Legend" or (well_name == "Column legend" and vtype == "lineClusteredColumn")
+                well_name == "Legend" or (well_name == "Column legend" and vtype in {"lineClusteredColumn", "lineStackedColumn"})
                 or (pie and well_name == "Details") or (well_name == "Breakdown" and vtype == "waterfall")
                 or well_name == "Small multiples"
             ):
