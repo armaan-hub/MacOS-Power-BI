@@ -2132,3 +2132,7 @@ Documents and records only after the gate; task check: fast (sync).
 
 ## 13.385b UX27.B5 rows where the app differs from Power BI (2026-12-28, iteration 688b)
 Parked on ux27-b5-pbidiffers: OI-203, OI-567, OI-513, OI-720 fixed; OI-190, OI-512, OI-626, OI-730 open. Task check: fast + sample.
+
+## 13.386 UX28.A1 large table and model (2026-12-29, iteration 688)
+Fixed OI-630, OI-552, OI-471, OI-092; parts of OI-714, OI-547, OI-192 (OI-192 now a user question). New OI-717..719. OPEN 65 -> 63.
+Review PASS, no MUST. Task check: fast + sample.

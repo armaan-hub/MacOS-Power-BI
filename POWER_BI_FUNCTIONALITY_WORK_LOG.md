@@ -3763,3 +3763,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-29 (UX27.A5): fix-only chapter closed and a new installer built; the full check passed. A few wrong-result differences from Power BI are still open and are listed in the user check list.
 
 - 2026-12-28 (UX27.B5, parked on a branch, not merged yet): a text filter now ignores capital and small letters on small tables as on large ones; Uppercase marks a number in a mixed column as an error; an XML file of text-only records loads; splitting a number cell no longer fails the whole table.
+- 2026-12-29 (UX28.A1): on large tables, a top-10 style filter by a decimal column is much faster, replaced dates keep one spelling, text such as 1e3 converts to a number, a blank date heading matches the small table, and a second axis from an unrelated table is refused the same way as on a small table.
