@@ -42,3 +42,24 @@ def test_the_total_ignores_case(both, operator, value, expected):
 def test_other_operators_keep_case(both):
     assert shown(both, "gauge", "contains", "EA")[0] == 0.0
     assert shown(both, "gauge", "not_equals", "EAST")[0] == 700.0
+
+
+@pytest.fixture(scope="module")
+def with_blanks(tmp_path_factory):
+    regions = REGIONS + [""]
+    rows = [[regions[i % 8], f"C{i % 4}", "1", "1"] for i in range(800)]
+    return pair(tmp_path_factory, ["Region", "City", "Amount", "Qty"], rows)
+
+
+@pytest.mark.parametrize("shape,expected", [("any_of_text_and_blank", 400.0), ("equals_or_equals", 500.0)])
+def test_shapes_the_large_table_filters_by_rows_ignore_case(with_blanks, shape, expected):
+    app, memory, large = with_blanks
+    for c in (memory, large):
+        sweep.reset(c)
+        sweep.add(c, "gauge", [("Value", "Amount")])
+        table = c._active_model_table_id()
+        if shape == "any_of_text_and_blank":
+            assert c.addPageMultiValueFilter(table, "Region", "is_any_of", json.dumps(["EAST", ""])), c.statusMessage
+        else:
+            assert c.addPageFilterRule(table, "Region", "equals", "EAST", "equals", "west", "or"), c.statusMessage
+        assert sweep.settle(app, c, sweep.getter("gauge"))["value"] == expected
