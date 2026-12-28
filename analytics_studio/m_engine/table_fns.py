@@ -1812,6 +1812,8 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
                 else:
                     raise _unsupported("M-written splitter whose parts are not text")
             return out
+        if isinstance(cell, V.Number) and splitter.origin is None:  # OI-513: measured, the number cell is an error
+            return _ErrorCell(V.Thunk(lambda: _not_text(cell)))
         return [_text(part) for part in _items(_apply(splitter, cell))]
 
     def _part_cell(part) -> MValue:
@@ -1873,7 +1875,7 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
                 cells.append(cell)
                 continue
             if isinstance(parts, _ErrorCell):  # FIX27 (Power BI, measured): the error cell's error in every new column
-                cells.extend([cell] * count)
+                cells.extend([parts.cell] * count)
                 continue
             for k in range(count):
                 if mode == _EXTRA_LIST and k == count - 1:
@@ -1893,6 +1895,14 @@ class _ErrorCell:
 
     def __init__(self, cell):
         self.cell = cell
+
+
+def _not_text(cell: MValue) -> MValue:
+    number = cell.value
+    shown = int(number) if number.is_integer() and abs(number) < 1e15 else None
+    if shown is None:
+        raise _unsupported("split of a number that is not a small whole number")  # its text is not measured
+    raise MError("Expression.Error", f"We cannot convert the value {shown} to type Text.")
 
 
 def _split_argument_invalid() -> MError:
