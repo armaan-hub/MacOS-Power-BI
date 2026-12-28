@@ -1091,7 +1091,7 @@ def _convert_facts_ok(facts: Any, table_name: str, column: str, target: str) -> 
 
 
 def _converted_cell_sql(
-    column_q: str, target: str, facts: Any, *, keep_unreadable: bool = False,
+    column_q: str, target: str, facts: Any, *, keep_unreadable: bool = False, exponents: bool = False,
 ) -> tuple[str, str, Sequence[tuple[str, int | str]]] | PlanRefusal:
     """(the SQL value of a cell converted to ``target``, the join it needs, the engine answers it uses).
 
@@ -1101,7 +1101,9 @@ def _converted_cell_sql(
     """
     # OI-221: a Duration cell in another form that the engine converts is written out with the engine's own answer
     # OI-322: the same for a date text in a shape only the engine reads
-    answers = facts.answers if facts is not None and target in ("duration", "date", "datetime") else ()
+    # OI-629: ``exponents`` (decimal number to Whole number) takes the facts' exact digits of an exponent cell
+    wanted = target in ("duration", "date", "datetime") or (exponents and target == "decimal_number")
+    answers = facts.answers if facts is not None and wanted else ()
     if facts is not None and facts.unusual > len(answers) and not keep_unreadable:
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
     if any(_text_literal(cell) is None for cell, _ in answers):
@@ -1227,7 +1229,8 @@ def _plan_typed_convert(
         if facts.fails > 0 and not to_text:
             return PlanRefusal(CONVERT_UNUSUAL_TEXT)
     column_q = quote_identifier(column)
-    built = _converted_cell_sql(column_q, source, facts if needs_facts else None, keep_unreadable=to_text)
+    built = _converted_cell_sql(column_q, source, facts if needs_facts else None, keep_unreadable=to_text,
+                                exponents=target == "whole_number")
     if isinstance(built, PlanRefusal):
         return built
     value, join, _ = built

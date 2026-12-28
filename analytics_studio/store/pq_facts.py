@@ -18,6 +18,7 @@ Empty means NULL or the empty text only. A cell of spaces is NOT empty: the engi
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Sequence
@@ -39,6 +40,8 @@ SAFE_NUMBER_PATTERN = r"^[ ]*[+-]?([0-9]{1,18}(\.[0-9]{0,18})?|\.[0-9]{1,18})[ ]
 # The longest run of cells that are not safe but parse (seen before the first cell that does not parse) that the
 # reader examines. More than this refuses by name: a column with that many unusual number forms is not compared.
 RUN_CAP = 100_000
+
+_EXPONENT_CELL = re.compile(r"\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)[eE][+-]?[0-9]+\s*")
 
 
 @dataclass(frozen=True)
@@ -445,6 +448,12 @@ class ConvertFactsQuery:
                             samples.append(cell)
                         if self.target == "duration" and isinstance(value, timedelta) and len(answers) < CONVERT_ANSWER_CAP:
                             answers.append((cell, value // timedelta(microseconds=1)))
+                        elif (
+                            # OI-629: an exponent cell as its exact digits (no double); a huge or tiny one has none
+                            self.target == "decimal_number" and len(answers) < CONVERT_ANSWER_CAP
+                            and _EXPONENT_CELL.fullmatch(cell) and -30 < value.adjusted() < 30
+                        ):
+                            answers.append((cell, format(value, "f")))
                         elif (
                             self.target in ("date", "datetime")
                             and len(answers) < CONVERT_ANSWER_CAP
