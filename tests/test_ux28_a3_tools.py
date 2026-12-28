@@ -69,3 +69,20 @@ def test_oi516_each_ux9_picture_folder_belongs_to_one_process():
 
     for module in (test_ux9_report_canvas, test_ux9_charts, test_ux9_buttons):
         assert module.PNG_DIR.name.endswith(f"_{os.getpid()}"), module.PNG_DIR
+
+
+def test_oi506_child_pytests_of_one_worker_do_not_share_a_replay_file(monkeypatch, tmp_path):
+    import os
+
+    from tests import test_parity_ledger as ledger
+
+    calls = []
+    monkeypatch.setattr(ledger.parity_check, "replay_dax", lambda: calls.append(1) or [])
+    monkeypatch.setattr(ledger.parity_check, "replay_tables", lambda: ([], {}, []))
+    monkeypatch.setattr(ledger.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setenv("PYTEST_XDIST_TESTRUNUID", "run-one")  # inherited from the worker, as is its mark
+    monkeypatch.setenv("AS_XDIST_WORKER_PID", str(os.getpid() + 1))
+    monkeypatch.setattr(ledger.os, "getppid", lambda: 7)  # both children have the same parent
+    ledger.replay_once_per_run()
+    ledger.replay_once_per_run()
+    assert len(calls) == 2 and not list(tmp_path.iterdir())

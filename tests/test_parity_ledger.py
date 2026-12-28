@@ -29,8 +29,9 @@ def replay_once_per_run() -> tuple[list, dict]:
     others read its answer (UX21.B3 OI-435).  The file is named by the run and the parent process: a later run, and a
     child pytest that inherits the run id, compute their own.  The parent removes it when its session ends."""
     run = os.environ.get("PYTEST_XDIST_TESTRUNUID")
-    if not run:
-        return _replay()
+    owner = os.environ.get("AS_XDIST_WORKER_PID")  # set by conftest in an xdist worker; its child pytests inherit it
+    if not run or owner not in (None, str(os.getpid())):
+        return _replay()  # a child pytest of a worker shares no file with its sibling (OI-506)
     import fcntl
 
     kept = Path(tempfile.gettempdir()) / f"as-parity-replay-{run}-{os.getppid()}.json"

@@ -237,6 +237,8 @@ def pytest_configure(config) -> None:
     """Name what a test leaves behind (LEAK_CHECK=strict|record|off; strict by default). See tests/leak_check.py."""
     from tests import leak_check
 
+    if hasattr(config, "workerinput"):
+        os.environ["AS_XDIST_WORKER_PID"] = str(os.getpid())  # see test_parity_ledger (OI-506)
     if not config.pluginmanager.is_registered(leak_check):
         config.pluginmanager.register(leak_check, "tests.leak_check")
 
