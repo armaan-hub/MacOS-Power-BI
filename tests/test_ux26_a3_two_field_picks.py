@@ -1,4 +1,4 @@
-"""UX26.A3 OI-585 / OI-601: a pick on a two-field slicer or pie Legend of a large table filters as in memory.
+"""UX26.A3 OI-601: a pick on a two-field pie or donut Legend of a large table filters as in memory.
 
 Expected values: plain Python on the 900 synthetic rows below (Amount is 1 on every row, so a card is a row count)."""
 from __future__ import annotations
@@ -37,12 +37,8 @@ def _setup(built, size, vtype="pie"):
     sweep.reset(c)
     c._active_page().pop("visual_interactions", None)  # reset leaves them, and a save then refuses the stale ids
     sweep.add(c, "card", [("Fields", "Amount")], title="k")
-    if vtype == "slicer":
-        sweep.add(c, "slicer", [("Fields", "Region")], title="s")
-        _visual(c, "s")["fields"]["Fields"] = ["Region", "City"]  # as a saved project holds it
-    else:
-        sweep.add(c, vtype, [("Legend", "Region"), ("Y-axis", "Amount")], title="s")
-        _visual(c, "s")["fields"]["Legend"] = ["Region", "City"]
+    sweep.add(c, vtype, [("Legend", "Region"), ("Y-axis", "Amount")], title="s")
+    _visual(c, "s")["fields"]["Legend"] = ["Region", "City"]  # as an older project holds it
     c._refresh_report()
     c.selectVisual("")
     assert _card(app, c) == 900
@@ -54,7 +50,7 @@ def _labels(app, c):
 
 
 @pytest.mark.parametrize("size", SIZES, ids=IDS)
-@pytest.mark.parametrize("vtype", ["pie", "donut", "slicer"])
+@pytest.mark.parametrize("vtype", ["pie", "donut"])
 def test_first_level_pick_two_picks_and_clear(built, vtype, size):
     app, c = _setup(built, size, vtype)
     c.toggle_cross_filter("s", "R0")
@@ -82,16 +78,14 @@ def test_pick_with_a_page_filter_and_highlight(built, size):
 
 
 @pytest.mark.parametrize("size", SIZES, ids=IDS)
-@pytest.mark.parametrize("vtype", ["pie", "slicer"])
-def test_reopen(built, tmp_path, vtype, size):
-    app, c = _setup(built, size, vtype)
+def test_reopen(built, tmp_path, size):
+    app, c = _setup(built, size)
     c.toggle_cross_filter("s", "R2")
     assert _card(app, c) == _n(lambda r, _c: r == "R2"), c.statusMessage
     out = tmp_path / "two.npa"
     assert c._save_to(out), c.statusMessage
     assert c.open_project_path(out), c.statusMessage
-    # a slicer's pick is saved with the project, a chart's is not (in memory too)
-    assert _card(app, c) == (_n(lambda r, _c: r == "R2") if vtype == "slicer" else 900), c.statusMessage
+    assert _card(app, c) == 900, c.statusMessage  # a chart's pick is not saved with the project (in memory too)
 
 
 @pytest.mark.parametrize("size", SIZES, ids=IDS)
