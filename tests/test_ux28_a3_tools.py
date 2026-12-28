@@ -86,3 +86,12 @@ def test_oi506_child_pytests_of_one_worker_do_not_share_a_replay_file(monkeypatc
     ledger.replay_once_per_run()
     ledger.replay_once_per_run()
     assert len(calls) == 2 and not list(tmp_path.iterdir())
+
+
+def test_oi410_a_module_that_hangs_at_import_is_stopped_by_the_time_limit(tmp_path):
+    from tests.test_ux19_a1_limits import HOOKS, child
+
+    hooks = HOOKS.replace(")", ", pytest_make_collect_report)")
+    run = child(tmp_path, "while True:\n    pass\n", hooks=hooks, ANALYTICS_STUDIO_TEST_LIMIT="3")
+    kept = "".join(path.read_text("utf-8") for path in (tmp_path / "hangs").glob("hang_*.txt"))
+    assert run.returncode != 0 and "test_planted.py | limit 3 s" in kept, kept + run.stdout

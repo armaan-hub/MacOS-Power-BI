@@ -213,6 +213,26 @@ def pytest_runtest_protocol(item, nextitem):
                 pass
 
 
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_make_collect_report(collector):
+    """A module that hangs while it is imported (collection) is stopped by the time limit too (OI-410)."""
+    if not isinstance(collector, pytest.Module):
+        return (yield)
+    path = f"{_HANG_FOLDER}/hang_{_WORKER}_{_getpid()}.txt"
+    with _open(path, "w", encoding="utf-8") as kept:
+        kept.write(f"HUNG TEST (if a stack follows): {collector.nodeid} | limit {_DEFAULT_LIMIT:g} s\n")
+        kept.flush()
+        _dump_later(_DEFAULT_LIMIT, exit=True, file=kept)
+        try:
+            return (yield)
+        finally:
+            _cancel_dump()
+            try:
+                _unlink(path)
+            except FileNotFoundError:
+                pass
+
+
 @pytest.hookimpl(trylast=True)
 def pytest_exception_interact(node, call, report) -> None:
     """pytest's own faulthandler plugin cancels every dump_traceback_later when a test fails: arm ours again, so the
