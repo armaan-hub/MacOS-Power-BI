@@ -2470,7 +2470,13 @@ class ReplaceValuesDialog(QDialog):
         # UX26.B4 OI-623: a date the column does not hold is written in its ISO spelling, not as typed
         def written(value: Any, typed_text: str) -> str:
             if self._column_type in {"date", "datetime"}:
-                return _parse_row_date_or_datetime(value).isoformat()
+                parsed = _parse_row_date_or_datetime(value)
+                if self._column_type == "date":
+                    return parsed.isoformat()
+                if not isinstance(parsed, datetime):
+                    parsed = datetime.combine(parsed, datetime.min.time())
+                spaced = sum(text.strip()[10:11] == " " for text in texts)
+                return parsed.isoformat(" " if spaced > sum(text.strip()[10:11] == "T" for text in texts) else "T")
             return typed_text.strip()
 
         old = found[0] if found else None if find_val is None else written(find_val, self.find_edit.text())

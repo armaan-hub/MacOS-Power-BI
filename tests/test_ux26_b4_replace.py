@@ -115,6 +115,15 @@ def test_a_stored_absent_date_matches_a_cell_spelled_another_way(app, tmp_path, 
         row = next(row for row in source.rows if row.get("d") == "2024-01-05" or "2024-01-05" in row.values())
         key = next(name for name, value in row.items() if value == "2024-01-05")
         row[key] = "20240401"
-        assert str(dialog._replay(dialog._steps).rows[0]["d"]) in {"2024-05-01", "20240501"}
+        assert str(dialog._replay(dialog._steps).rows[0]["d"]) == "2024-05-01"
 
     in_editor(tmp_path, monkeypatch, drive, {"power_bi_cells": True, "power_bi_dates": True})
+
+
+@pytest.mark.parametrize("typed", ["2024-05-05 00:00:00", "2024-05-05T00:00:00", "2024-05-05"])
+def test_a_date_time_replacement_takes_the_columns_spelling(app, tmp_path, monkeypatch, typed):
+    def drive(dialog):
+        assert replace(dialog, "at", "2024-01-05 08:30:00", typed) == ""
+        assert dialog._steps[-1]["replacement"] == "2024-05-05 00:00:00"
+
+    in_editor(tmp_path, monkeypatch, drive, {})
