@@ -3019,6 +3019,8 @@ def _inference_text(text: str, grouped: bool) -> str:
 
 
 def _parse_number_for_inference(value: str, *, grouped: bool = False) -> Decimal | None:
+    if _not_a_number_text(value):
+        return None
     try:
         number = Decimal(_inference_text(value, grouped))
     except (DecimalException, ValueError):
@@ -6153,6 +6155,8 @@ _DEFAULT_DATE_SHORT_RE = re.compile(r"([0-9]{1,2})([.,])([0-9]{1,2})\2([0-9])", 
 _POWER_BI_DATES: ContextVar[bool] = ContextVar("power_bi_dates", default=False)
 # UX26.B2 OI-671: set for a new import (power_bi_word_ids): these words end like an identifier header and are none
 _PLAIN_WORD_IDS: ContextVar[bool] = ContextVar("plain_word_ids", default=False)
+# OI-570: set for a new import (power_bi_numbers): "1_000", a digit that is not ASCII and "falſe" are not values
+_STRICT_VALUE_TEXT: ContextVar[bool] = ContextVar("strict_value_text", default=False)
 _ORDINARY_HEADER_WORDS = frozenset((
     "paid unpaid prepaid repaid postpaid overpaid underpaid liquid valid invalid void avoid fluid solid rapid squid said "
     "laid aid braid android grid humid acid monkey turkey donkey hockey jockey whiskey barcode pref").split())
@@ -6166,11 +6170,18 @@ def date_rules(options: Mapping[str, Any]) -> Iterator[None]:
     """Read date text under the rules of the import ``options`` of a table."""
     token = _POWER_BI_DATES.set(bool(options.get("power_bi_dates")))
     words = _PLAIN_WORD_IDS.set(bool(options.get("power_bi_word_ids")))
+    strict = _STRICT_VALUE_TEXT.set(bool(options.get("power_bi_numbers")))
     try:
         yield
     finally:
         _POWER_BI_DATES.reset(token)
         _PLAIN_WORD_IDS.reset(words)
+        _STRICT_VALUE_TEXT.reset(strict)
+
+
+def _not_a_number_text(text: str) -> bool:
+    """OI-570: a spelling Python reads as a number and Power BI does not (new imports only)."""
+    return _STRICT_VALUE_TEXT.get() and ("_" in text or any(c.isdigit() and not c.isascii() for c in text))
 
 
 # OI-375: Date/Time text the saved answers settle beyond ISO: AM/PM and one-digit time parts after a date and one space
@@ -6283,7 +6294,7 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
             return int(_int64_number_text(_parse_number(_without_grouping_commas(source))))
         if target_type == "boolean":
             lowered = source.strip().casefold()
-            if lowered not in {"true", "false"}:
+            if lowered not in {"true", "false"} or (_STRICT_VALUE_TEXT.get() and not source.strip().isascii()):
                 raise ValueError
             return lowered == "true"
         if target_type == "date":
@@ -6346,7 +6357,7 @@ def _parse_number(value: Any) -> Decimal:
             number = Decimal(value)
         elif isinstance(value, float):
             number = Decimal(str(value))
-        elif isinstance(value, str):
+        elif isinstance(value, str) and not _not_a_number_text(value):
             number = Decimal(value.strip())
         else:
             raise ValueError

@@ -372,6 +372,7 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
         allowed.add("power_bi_dates")  # OI-375: a new import only, so a saved project keeps "24:00 = the next day"
         allowed.add("power_bi_typed")  # UX25.B1: a new import only: cleaning steps read typed cells as values
         allowed.add("power_bi_word_ids")  # UX26.B2 OI-671: a new import only; fix37 projects already hold power_bi_typed
+        allowed.add("power_bi_numbers")  # OI-570: a new import only, so a saved project keeps reading "1_000" as 1000
     if kind == "xml":
         allowed.add("root_attributes")  # set by a new import only, so a saved project reads as before
     unknown = sorted(map(str, set(supplied) - allowed))
@@ -408,6 +409,8 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
             raise FileImportError("The CSV Power BI typed cells option must be true or false.")
         if not isinstance(result.get("power_bi_word_ids", False), bool):
             raise FileImportError("The CSV Power BI identifier words option must be true or false.")
+        if not isinstance(result.get("power_bi_numbers", False), bool):
+            raise FileImportError("The CSV Power BI numbers option must be true or false.")
     elif kind == "excel":
         if not isinstance(result.get("power_bi_merge", False), bool):
             raise FileImportError("The Excel Power BI merge option must be true or false.")
@@ -417,6 +420,8 @@ def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> di
             raise FileImportError("The Excel Power BI typed cells option must be true or false.")
         if not isinstance(result.get("power_bi_word_ids", False), bool):
             raise FileImportError("The Excel Power BI identifier words option must be true or false.")
+        if not isinstance(result.get("power_bi_numbers", False), bool):
+            raise FileImportError("The Excel Power BI numbers option must be true or false.")
         if not isinstance(result.get("power_bi_cells", False), bool):
             raise FileImportError("The Excel Power BI cells option must be true or false.")
         sheet_name = result["sheet_name"]
@@ -559,7 +564,7 @@ def parse_file(
     candidate.import_rules = int(import_rules)
     if kind == "excel":  # OI-317: the worksheet parsers list their own options
         candidate.options.update({key: True for key in ("power_bi_cells", "power_bi_merge", "power_bi_dates", "power_bi_typed",
-                                                      "power_bi_word_ids")
+                                                      "power_bi_word_ids", "power_bi_numbers")
                                   if normalized.get(key)})
     source_key = hashlib.sha256(
         f"{kind}\0{source_path.resolve()}\0{json.dumps(normalized, sort_keys=True, default=str)}".encode("utf-8")

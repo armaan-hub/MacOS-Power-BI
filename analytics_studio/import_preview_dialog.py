@@ -718,6 +718,7 @@ class FileImportPreviewDialog(QDialog):
                 options["power_bi_dates"] = True  # OI-375: hour 24 and eight digits to Date/Time are Errors
                 options["power_bi_typed"] = True  # UX25.B1: cleaning steps read the cells of a typed column as values
                 options["power_bi_word_ids"] = True  # UX26.B2 OI-671: ordinary words are not identifier headers
+                options["power_bi_numbers"] = True  # OI-570: "1_000", full-width digits and "falſe" stay text
             self._base_options = normalize_options(self._kind, options)
         except Exception as exc:
             self._show_error(str(exc) or "This file cannot be imported.")
