@@ -23042,7 +23042,17 @@ def _evaluate_measures_once(
         if function in {"ISINTEGER", "ISINT64", "ISDOUBLE", "ISDECIMAL", "ISCURRENCY"}:
             static_t = static_type_of(arguments[0])
             if static_t is None and function == "ISINTEGER" and _sum_of_text_or_whole(arguments[0]):
-                return values[0] is not None
+                # OI-567: only the asked case is answered: the table has rows and none of them takes the text branch
+                table, body = arguments[0][2]
+                condition, first, _second = body[2]
+                if first[0] != "string":
+                    condition = ("call", "NOT", (condition,))
+                counted = text_branch_counts.setdefault(id(arguments[0]), (
+                    ("call", "COUNTROWS", (table,)), ("call", "COUNTROWS", (("call", "FILTER", (table, condition)),)),
+                ))  # kept, so the ids of the built nodes are not reused
+                if evaluate(counted[0], row_context) and not evaluate(counted[1], row_context):
+                    return True
+                raise MeasureError(f"Cannot determine static type for function {function}.")
             if static_t is None:
                 if values[0] is None:
                     return False
@@ -23280,6 +23290,8 @@ def _evaluate_measures_once(
             return None
         finally:
             dax_failing_type_tests.CONDITION_VALUE[0] = held_hook
+
+    text_branch_counts: dict[int, tuple[tuple[Any, ...], tuple[Any, ...]]] = {}  # OI-567
 
     def static_type_of(node: tuple[Any, ...]) -> str | None:
         """The static type of an expression, asked once per node: it does not depend on the row (except while a type test types a Variant: Task 241)."""
