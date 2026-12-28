@@ -7060,6 +7060,8 @@ class StudioController(QObject):
         if self._store_rows is None and self._store_tables_loaded() and self._store_s1():
             combo = visual_type == "lineClusteredColumn"
             wells = ("Column Y-axis", "Line Y-axis") if combo else ("points",) if visual_type == "scatter" else ("Y-axis",)
+            if combo:  # OI-662: an empty value well asks the store nothing; the other one still draws the panels
+                wells = tuple(well for well in wells if visual.get("fields", {}).get(well)) or wells
             for well in wells:
                 found = self._store_rows_for(visual_name, value_well=well + self._STORE_PANELS)
                 if found is None:
