@@ -964,9 +964,9 @@ def _plan_typed_replace(
         matches = f"({matches}) AND {quote_identifier(marks[column])} IS NOT TRUE"
     out = "NULL" if written is None else _text_literal(written)
     if kind == "datetime" and written is not None:
-        # OI-630: beside imported "date time" cells the new cell is spelled as typed (the small table), else with "T"
-        typed = replacement.strip()
-        spaced = typed if re.fullmatch(r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d", typed) else written.replace("T", " ")
+        # OI-630, OI-718: beside imported "date time" cells the new cell has their space (as the dialog writes it on a
+        # small table), else "T"
+        spaced = written.replace("T", " ")
         out = (f"CASE WHEN (SELECT bool_or(substr({cell}, 11, 1) = ' ') FROM {quote_identifier(table_name)}) "
                f"THEN {_text_literal(spaced)} ELSE {out} END")
     replaced = f"CASE WHEN {matches} THEN {out} ELSE {cell} END AS {column_q}"
