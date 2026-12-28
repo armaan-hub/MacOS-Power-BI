@@ -1039,6 +1039,35 @@ Rectangle {
         const upper = tier.topWidth - slope * over
         const lower = tier.bottomWidth + slope * over
         const edge = function(width, share) { return tier.centre + width * (share - 0.5) }
+        // OI-510: the white line between two bands stops where the text crosses it (white letters would vanish in it)
+        const half = ctx.measureText(text).width / 2 + 1
+        const from = Math.round(Math.max(tier.top, y - 6))
+        const to = Math.round(Math.min(tier.top + tier.height, y + 6))
+        for (let k = 1; k < bands.length; ++k) {
+            const lineAt = function(at) { return edge(tier.topWidth + slope * (at - tier.top), bands[k].from) }
+            if (Math.abs(lineAt(y) - x) >= half)
+                continue
+            // the patch follows the line's slant: a strip on each side of it in that side's band colour
+            for (const side of [{ colour: bands[k - 1].colour, at: -1 }, { colour: bands[k].colour, at: 0 }]) {
+                ctx.save()
+                ctx.beginPath()
+                ctx.moveTo(lineAt(from) + side.at, from)
+                ctx.lineTo(lineAt(from) + side.at + 1, from)
+                ctx.lineTo(lineAt(to) + side.at + 1, to)
+                ctx.lineTo(lineAt(to) + side.at, to)
+                ctx.closePath()
+                if (ctx.globalAlpha < 1) {  // a greyed tier: keep the same colour as its band
+                    const alphaNow = ctx.globalAlpha
+                    ctx.globalAlpha = 1
+                    ctx.fillStyle = "#ffffff"
+                    ctx.fill()
+                    ctx.globalAlpha = alphaNow
+                }
+                ctx.fillStyle = side.colour
+                ctx.fill()
+                ctx.restore()
+            }
+        }
         for (let k = 0; k < bands.length; ++k) {
             const first = k === 0
             const last = k === bands.length - 1
