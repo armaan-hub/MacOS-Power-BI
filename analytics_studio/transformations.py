@@ -680,6 +680,27 @@ def _made_from_import(
     return any(not isinstance(value, Hashable) or value not in own for value in values)
 
 
+def _script_carries(script: str) -> list[tuple[str, str]]:
+    """UX26.B4 OI-685: (function, arguments after the table) of each rename or duplicate call in a script, the call
+    that runs last first (it closes last), so a call nested in another one is read too."""
+    found: list[tuple[int, str, str]] = []
+    for call in re.finditer(r"Table\.(RenameColumns|DuplicateColumn)\s*\(", script):
+        depth, comma = 1, None
+        for token in re.compile(r'"(?:[^"]|"")*"|[(){}\[\],]').finditer(script, call.end()):
+            mark = token.group()
+            if mark in ("(", "{", "["):
+                depth += 1
+            elif mark in (")", "}", "]"):
+                depth -= 1
+                if not depth:
+                    if comma is not None:
+                        found.append((token.start(), call.group(1), script[comma:token.start()]))
+                    break
+            elif mark == "," and depth == 1 and comma is None:
+                comma = token.end()
+    return [(name, arguments) for _, name, arguments in sorted(found, reverse=True)]
+
+
 def _carried_source(steps: list[dict[str, Any]], column: str) -> str:
     """UX26.B2 OI-668: the name ``column`` had before the steps that renamed or copied it, in a script too."""
     for step in reversed(steps):
@@ -687,9 +708,7 @@ def _carried_source(steps: list[dict[str, Any]], column: str) -> str:
         if op in ("rename_column", "duplicate_column") and str(step.get("new_name", "")).strip() == column:
             column = step.get("column")
         elif op == "m_script":
-            script = str(step.get("script", ""))
-            for name, arguments in reversed(re.findall(
-                    r"Table\.(RenameColumns|DuplicateColumn)\(((?:(?!Table\.).)*)", script, re.DOTALL)):
+            for name, arguments in _script_carries(str(step.get("script", ""))):
                 pattern = r'"([^"]*)"\s*,\s*"([^"]*)"'
                 if name == "RenameColumns":
                     pattern = r"\{\s*" + pattern + r"\s*\}"
