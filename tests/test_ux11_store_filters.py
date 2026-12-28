@@ -113,14 +113,16 @@ def test_slicer_on_the_field_the_chart_is_grouped_by(pair):
     assert got == want and [row["label"] for row in got] == ["East"]
 
 
-def test_a_formula_that_clears_the_column_is_still_refused(pair):
-    _data, app, _memory, store = pair
-    sweep.reset(store)
-    store.create_measure("All regions", "CALCULATE(SUM(sales[Amount]), ALL(sales[Region]))")
-    sweep.add(store, "column", [("X-axis", "Product"), ("Y-axis", "__dax_measure__:All regions")])
-    page_rule("Region", ("contains", "th"))(store)
-    assert sweep.settle(app, store, lambda c: c.visualSeries("v")) == []
-    assert "cannot be computed" in store.statusMessage
+def test_a_formula_that_clears_another_column_keeps_the_filter_s_groups(pair):  # OI-706
+    _data, app, memory, store = pair
+    got = []
+    for controller in (memory, store):
+        sweep.reset(controller)
+        controller.create_measure("All regions", "CALCULATE(SUM(sales[Amount]), ALL(sales[Region]))")
+        sweep.add(controller, "column", [("X-axis", "Product"), ("Y-axis", "__dax_measure__:All regions")])
+        page_rule("Region", ("contains", "th"))(controller)
+        got.append(sweep.settle(app, controller, lambda c: c.visualSeries("v")))
+    assert got[1] == got[0] and got[0], store.statusMessage
 
 
 def drilled(pair, steps, wells=(("X-axis", "Date"), ("Y-axis", "Amount"))):
