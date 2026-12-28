@@ -3739,3 +3739,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 
 - 2026-12-28 UX25.B8 (parked, not merged): in projects imported before the typed-cell option, merging after a Change Type on one table's key now finds the matching rows instead of leaving every match blank.
 - 2026-12-28 UX25.B9 (parked, not merged): in projects with older CSV imports, merging after a script changed a key column's type now finds the matching rows. Excel and JSON imports with text keys still show blank matches (open).
+- 2026-12-28 UX25.B10 (parked, not merged): in older Excel and JSON imports, merging after a script changed a text key to a number now finds the matching rows. One rare case is open: a renamed number key can match where it should stay blank.
