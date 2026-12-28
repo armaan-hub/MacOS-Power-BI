@@ -2092,3 +2092,6 @@ Fixed OI-677, OI-679, OI-700, OI-705; OI-547 text sort cut in the store (part); 
 ## 13.378 UX26.A5 chapter close (2026-12-28, iteration 682)
 Full gate run 2 PASSED (50 min; run 1 failed on one test-file path). OPEN 85 (S0 81); targets for rank 1-3, rank 4, whole-path FAIL and gate minutes missed.
 UX26.B3 and B4 parked (merge stop). New .dmg; check list UX26_USER_CHECKLIST.md.
+## 13.379b UX26.B3 cleaning command speed (2026-12-28, iteration 682)
+
+OI-656 fixed on branch ux26-b3-editorspeed (PARKED, merge stop); new OI-688, OI-689; merge it at the next chapter. Task check: fast + sample.
