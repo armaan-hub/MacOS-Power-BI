@@ -6759,6 +6759,7 @@ class TransformDataDialog(QDialog):
         editor.addWidget(self.cell_preview)
         self.preview.selectionModel().currentChanged.connect(self._refresh_cell_preview)
         self.preview.selectionModel().selectionChanged.connect(lambda *_: self._sync_sort_buttons())
+        self.preview.selectionModel().selectionChanged.connect(lambda *_: self._sync_data_type_button())
 
         self.settings_steps_splitter = QSplitter(Qt.Orientation.Vertical, self)
         self.settings_steps_splitter.setObjectName("powerQuerySettingsStepsSplitter")
@@ -11999,6 +12000,17 @@ class TransformDataDialog(QDialog):
                 button.setEnabled(not reason)
                 button.setToolTip(reason or tip)
 
+    def _sync_data_type_button(self) -> None:
+        """OI-614: the ribbon names the type of the selected column; "Any" with no column or with mixed types."""
+        button = self.findChild(QAbstractButton, "powerQueryDataTypeButton")
+        if button is None:
+            return
+        types = {str(profile.get("name")): str(profile.get("type", "text")) for profile in self.preview_header._profiles}
+        selected = {types.get(name, "any") for name in self._selected_preview_columns()}
+        labels = {str(kind): label for label, kind, is_locale in _POWER_BI_CHANGE_TYPE_SPECS if not is_locale}
+        label = labels.get(selected.pop(), "Any") if len(selected) == 1 else "Any"
+        button.setText(f"Data Type: {label}")
+
     def _build_preview_column_menu(self, logical_index: int) -> _PreviewColumnMenu:
         """Build the Power BI style dropdown for one preview column."""
         candidate = self._selected_preview_candidate()
@@ -15740,6 +15752,7 @@ class TransformDataDialog(QDialog):
             for table in (self.quality_table, self.profile_table, self.schema_table):
                 table.setRowCount(0)
             self.preview_header.set_profiles([])
+            self._sync_data_type_button()
             self.profile_scope_note.setText("")
             return
         # OI-721: profile the cells the preview shows, not the loaded text
@@ -15919,6 +15932,7 @@ class TransformDataDialog(QDialog):
                     item.setToolTip("\n".join(sample_values))
                 self.schema_table.setItem(index, column_index, item)
         self.preview_header.set_profiles(inline_profiles)
+        self._sync_data_type_button()
         self.profile_scope_note.setText(
             f"Profile covers all {row_count:,} rows in the selected scope. "
             "Null, empty text, and conversion errors are counted separately."
