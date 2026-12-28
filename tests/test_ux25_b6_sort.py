@@ -63,6 +63,12 @@ def test_sort_and_apply_at_100000_rows(tmp_path, monkeypatch):
     print(f"\nSort + Close & Apply at {n:,} rows: {seconds:.1f} s")
     query = next(s for s in c._project["data_sources"] if s.get("kind") == "query")
     assert "sort_rows" in json.dumps(c._project, default=str)
+    # OI-659: the applied cells are plain Python sorted(): v descending, blanks last, ties in appended order
+    plain = [(i, f"G{i % 12}", None if _v(i) == "" else int(_v(i)), f"n{i % 50}") for i in range(n)]
+    plain = sorted(plain, key=lambda r: -1 if r[2] is None else r[2], reverse=True)
+    applied = [tuple(None if row[h] in ("", None) else str(row[h]) for h in ("k", "g", "v", "t"))
+               for row in c._loaded_candidates[str(query["id"])].rows]
+    assert applied == [tuple(None if x is None else str(x) for x in r) for r in plain]
     assert seconds < LIMIT, f"Sort + Close & Apply took {seconds:.1f} s (limit {LIMIT:.0f} s)"
 
 
