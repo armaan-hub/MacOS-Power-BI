@@ -167,6 +167,8 @@ from analytics_studio.m_script_view import (
     PREVIEW_LIMIT, binding_expression, preview_step, shows_steps, step_names,
 )
 from analytics_studio.transformations import (
+    MAX_ROW_COUNT,
+    MAX_DELIMITER_OCCURRENCE,
     copy_rows,
     script_step_input,
     FILTER_OPERATORS_WITHOUT_VALUE,
@@ -6205,8 +6207,9 @@ class TransformDataDialog(QDialog):
         self.index_start_edit.setObjectName("indexColumnStartEdit")
         self.index_increment_edit = QLineEdit()
         self.index_increment_edit.setObjectName("indexColumnIncrementEdit")
-        self._row_count_validator = QIntValidator(0, MAX_DATA_ROWS, self)
-        self._first_row_validator = QIntValidator(1, MAX_DATA_ROWS, self)
+        self._row_count_validator = QIntValidator(0, MAX_ROW_COUNT, self)
+        self._first_row_validator = QIntValidator(1, MAX_ROW_COUNT, self)
+        self._occurrence_validator = QIntValidator(0, MAX_DELIMITER_OCCURRENCE, self)
         self._index_value_validator = QRegularExpressionValidator(
             QRegularExpression(r"-?[0-9]{1,19}"), self
         )
@@ -6433,7 +6436,7 @@ class TransformDataDialog(QDialog):
         self.end_occurrence_edit = QLineEdit()
         self.end_occurrence_edit.setObjectName("extractBetweenEndOccurrenceEdit")
         self.end_occurrence_edit.setMaxLength(6)
-        self.end_occurrence_edit.setValidator(self._row_count_validator)
+        self.end_occurrence_edit.setValidator(self._occurrence_validator)
         self.delimiter_label = QLabel("Delimiter (first match)")
         self.end_delimiter_label = QLabel("End delimiter")
         self.end_occurrence_label = QLabel("End occurrence (zero-based)")
@@ -12727,7 +12730,7 @@ class TransformDataDialog(QDialog):
             self.end_occurrence_label.setText("End occurrence (zero-based)")
             self.end_occurrence_edit.setPlaceholderText("0")
             self.end_occurrence_edit.setText("0")
-            self.end_occurrence_edit.setValidator(self._row_count_validator)
+            self.end_occurrence_edit.setValidator(self._occurrence_validator)
         if op == "extract_text_between_delimiters":
             self.delimiter_edit.setToolTip("The opening delimiter to search for.")
             self.end_delimiter_edit.setToolTip(
@@ -13615,7 +13618,7 @@ class TransformDataDialog(QDialog):
                 count = int(self.value_edit.text().strip())
             except ValueError as exc:
                 raise TransformationError(
-                    f"Enter a first row from 1 to {MAX_DATA_ROWS:,} and a row count from 0 to {MAX_DATA_ROWS:,}."
+                    f"Enter a first row from 1 to {MAX_ROW_COUNT:,} and a row count from 0 to {MAX_ROW_COUNT:,}."
                 ) from exc
             return {"op": op, "first_row": first_row, "count": count}
         if op == "remove_alternate_rows":
@@ -13639,7 +13642,7 @@ class TransformDataDialog(QDialog):
                 count = int(raw_count)
             except ValueError as exc:
                 raise TransformationError(
-                    f"Enter a whole number from 0 to {MAX_DATA_ROWS:,}."
+                    f"Enter a whole number from 0 to {MAX_ROW_COUNT:,}."
                 ) from exc
             return {"op": op, "count": count}
         if op == "keep_columns":
