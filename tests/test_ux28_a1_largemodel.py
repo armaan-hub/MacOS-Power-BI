@@ -96,3 +96,30 @@ def test_oi547_a_sum_past_28_digits_is_refused_with_and_without_the_cut(tmp_path
             got = sweep.settle(app, large, lambda c: c.visualTableData("v"))
             messages.append((got.get("rows", []), large.statusMessage))
     assert messages[0] == messages[1], messages
+
+
+# ---- OI-630: Replace Values on a date/time column keeps one spelling --------------------------------------------
+SPACED = ["2026-01-05 08:30:00", "2026-01-06 09:00:00", "2026-01-07 00:00:00", ""]
+
+
+@pytest.mark.parametrize("cells,convert,value,replacement,expected", [
+    (SPACED, None, SPACED[1], SPACED[0], {SPACED[0]: 450, SPACED[2]: 225, "": 225}),  # the row's own
+    (SPACED[:3] + ["abc"], "datetime", SPACED[1], SPACED[0],  # converted cells are written with T
+     {"2026-01-05T08:30:00": 450, "2026-01-07T00:00:00": 225, "": 225}),
+], ids=["row", "converted"])
+def test_oi630_replaced_date_times_have_the_small_table_spelling(
+        tmp_path_factory, cells, convert, value, replacement, expected):
+    from tests.test_ux25_b2_writers import add, edit
+
+    rows = [[cells[i % 4], "R", "1", "1"] for i in range(900)]
+    app, small, large = pair(tmp_path_factory, ["D", "Region", "Amount", "Qty"], rows,
+                             [("D", convert)] if convert else ())
+    edit(small, lambda d: add(d, {"op": "replace_value", "column": "D", "value": value, "replacement": replacement}))
+    assert large.replaceActiveStoreValue("D", value, replacement), large.statusMessage
+    for c in (small, large):
+        while c._large_import_job is not None:
+            app.processEvents()
+        sweep.reset(c)
+        sweep.add(c, "table", [("Fields", "D"), ("Fields", "Amount")])
+        got = sweep.settle(app, c, lambda x: x.visualTableData("v"))
+        assert {r["values"][0]: int(r["values"][1]) for r in got["rows"]} == expected, c is large

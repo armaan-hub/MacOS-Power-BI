@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -962,6 +963,12 @@ def _plan_typed_replace(
     if column in marks:
         matches = f"({matches}) AND {quote_identifier(marks[column])} IS NOT TRUE"
     out = "NULL" if written is None else _text_literal(written)
+    if kind == "datetime" and written is not None:
+        # OI-630: beside imported "date time" cells the new cell is spelled as typed (the small table), else with "T"
+        typed = replacement.strip()
+        spaced = typed if re.fullmatch(r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d", typed) else written.replace("T", " ")
+        out = (f"CASE WHEN (SELECT bool_or(substr({cell}, 11, 1) = ' ') FROM {quote_identifier(table_name)}) "
+               f"THEN {_text_literal(spaced)} ELSE {out} END")
     replaced = f"CASE WHEN {matches} THEN {out} ELSE {cell} END AS {column_q}"
     items = [replaced if h == column else _cell_item(h, types) for h in hdrs]
     items += _passengers(hdrs, marks)
