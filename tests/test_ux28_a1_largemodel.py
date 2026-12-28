@@ -142,3 +142,28 @@ def test_oi552_the_failed_cell_filter_refusal_names_a_step_that_works(tmp_path_f
     assert run(lambda: large.undoActiveStoreStep())
     assert run(lambda: large.filterActiveStoreRows("V", "equals", "1"))
     assert "225 rows left" in large.statusMessage
+
+
+# ---- OI-471: the matrix header of a blank date ------------------------------------------------------------------
+@pytest.mark.parametrize("wells", [
+    [("Rows", "Day"), ("Values", "Amount")], [("Rows", "Region"), ("Columns", "Day"), ("Values", "Amount")],
+], ids=["rows", "columns"])
+def test_oi471_a_blank_date_header_is_the_small_tables(tmp_path_factory, wells):
+    days = ["2026-01-02", "", "2026-02-03"]
+    rows = [[f"R{i % 2}", days[i % 3], "1", "1"] for i in range(900)]
+    both = pair(tmp_path_factory, ["Region", "Day", "Amount", "Qty"], rows)
+    shown = same(both, "matrix", wells)
+    if wells[0][1] == "Day":
+        assert [(r["category"], r["values"][1]) for r in shown["rows"]] == [
+            ("", "300"), ("2026-01-02", "300"), ("2026-02-03", "300")]
+    else:
+        assert shown["columns"] == ["Region", "", "2026-01-02", "2026-02-03"]
+    if wells[0][1] == "Day":
+        # a pick of the blank header filters the other visual the same way at both sizes (300 blank rows)
+        app, small, large = both
+        picked = []
+        for c in (small, large):
+            sweep.add(c, "gauge", [("Value", "Amount")], title="g")
+            c.toggle_cross_filter("v", shown["rows"][0]["category"])
+            picked.append(sweep.settle(app, c, lambda x: x.visualGaugeData("g"))["value"])
+        assert picked == [300.0, 300.0], picked

@@ -9717,6 +9717,14 @@ class StudioController(QObject):
         row_displays: dict[tuple[Any, ...], str] = {_MATRIX_TOTAL_KEY: "Total"}
         column_displays: dict[tuple[Any, ...], str] = {_MATRIX_TOTAL_KEY: "Total"}
 
+        # OI-471: a large table gives None for a blank date the small table holds as "" (a converted blank is None in both)
+        blank_dates = {
+            field for field in (row_field, column_field)
+            if field and self._store_rows is not None and not self._is_related_column(field)
+            and self._model_column_type(bound_table_id, field) == "date"
+            and field not in self._store_null_columns(self._store_table())
+        }
+
         def cell_keys(row_key: tuple[Any, ...], column_key: tuple[Any, ...]) -> list[tuple[tuple[Any, ...], tuple[Any, ...]]]:
             """The cell a source row adds to, and the Total row / column / corner cells it also adds to."""
             keys = [(row_key, column_key)]
@@ -9736,10 +9744,12 @@ class StudioController(QObject):
             row_key = cell_key(row_value)
             column_key = cell_key(column_value) if column_field else ()
             row_values.setdefault(row_key, row_value)
-            row_displays.setdefault(row_key, _report_cell_text(row_value))
+            row_displays.setdefault(
+                row_key, "" if row_value is None and row_field in blank_dates else _report_cell_text(row_value))
             if column_field:
                 column_values.setdefault(column_key, column_value)
-                column_displays.setdefault(column_key, _report_cell_text(column_value))
+                column_displays.setdefault(
+                    column_key, "" if column_value is None and column_field in blank_dates else _report_cell_text(column_value))
         for value_field in value_fields:
             measure_name = _visual_measure_name(value_field)
             aggregation = str(visual.get("field_aggregations", {}).get(value_field, "sum")).casefold()
