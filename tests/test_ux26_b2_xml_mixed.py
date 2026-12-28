@@ -24,6 +24,6 @@ def test_the_text_beside_child_elements_is_dropped(tmp_path) -> None:
 
 def test_a_record_that_is_only_text_is_still_refused(tmp_path) -> None:
     path = tmp_path / "t.xml"
-    path.write_text("<r><i>abc</i></r>")
+    path.write_text("<r><i>abc</i><i>def</i></r>")  # UX27.B1 OI-708: one such record now loads (r527_T)
     with pytest.raises(FileImportError, match="mixed content"):
         parse_file(path, {})

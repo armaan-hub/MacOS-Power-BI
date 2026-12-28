@@ -142,7 +142,24 @@ def test_xml_irregular_records_load_and_mixed_content_drops_its_text(tmp_path):
     mixed = parse_file(_write(tmp_path, "mixed.xml", "<r><x><a>1</a>tail</x><x><a>2</a></x></r>"))
     assert [dict(row) for row in mixed.rows] == [{"a": "1"}, {"a": "2"}]
     with pytest.raises(FileImportError):
-        parse_file(_write(tmp_path, "text.xml", "<r><x>abc</x></r>"))
+        parse_file(_write(tmp_path, "text.xml", "<r><x>abc</x><x>def</x></r>"))
+
+
+@pytest.mark.parametrize("key,xml,column,value", [
+    ("r527_T", "<r><a>x</a></r>", "a", "x"), ("r309_T", "<r><a>1</a></r>", "a", "1"),
+    ("a09b_one_child_T", "<r><i>1</i></r>", "i", "1")])
+def test_xml_one_child_with_text_only_loads(tmp_path, key, xml, column, value):
+    # UX27.B1 OI-708: saved Power BI answers of tests/pq_xml_tables_answers.json, one row and one text column.
+    candidate = parse_file(_write(tmp_path, f"{key}.xml", xml))
+    assert candidate.headers == [column]
+    assert [dict(row) for row in candidate.rows] == [{column: value}]
+
+
+@pytest.mark.parametrize("xml", [
+    "<r><x>abc</x><x><a>1</a></x></r>", "<r><x><a>1</a></x><x>abc</x></r>", '<r><x id="1">abc</x></r>'])
+def test_xml_other_text_records_stay_refused(tmp_path, xml):
+    with pytest.raises(FileImportError):
+        parse_file(_write(tmp_path, "text.xml", xml))
 
 
 # ---------------------------------------------------------------- Part B: the expand steps

@@ -2087,6 +2087,7 @@ def _parse_xml(
     rows: list[dict[str, Any]] = []
     empty_records: list[int] = []  # records with no child, attribute or text
     mixed = False  # the records do not all have the same fields
+    text_record: str | None = None  # the name of a record that is only text
     xsi_nil = "{http://www.w3.org/2001/XMLSchema-instance}nil"
     try:
         for event, element in ElementTree.iterparse(
@@ -2123,9 +2124,17 @@ def _parse_xml(
                 row_index = len(rows) + 1
                 _check_row_limit(row_index)
                 # UX26.B2 OI-683: beside child elements the text is dropped (tests/pq_xml_tables_answers.json a02)
-                if not len(element) and (element.text or "").strip():
+                text_only = not len(element) and (element.text or "").strip()
+                if text_only and (rows or element.attrib):
                     raise FileImportError(f"XML record {row_index} contains mixed content.")
+                if text_record is not None:
+                    raise FileImportError("XML record 1 contains mixed content.")
                 values = _xml_instance_cells(element, xsi_nil, 0, f"XML record {row_index}")
+                if text_only:
+                    # UX27.B1 OI-708: one child with text only is one row, the column named after the child
+                    # (tests/pq_xml_tables_answers.json r527_T, r309_T, a09b_one_child_T). More than one: no answer.
+                    text_record = _local_name(element.tag)
+                    values = {text_record: values["Element:Text"]}
                 if not values:
                     raise FileImportError(f"XML record {row_index} has no fields.")
                 field_names = list(values)
