@@ -2074,3 +2074,6 @@ Tests only: 36 paths x 3 stages, 84 PASS, 10 FAIL, 14 CANNOT-ASK; no rank 1-3 ca
 
 ## 13.374b UX26.B1 whole path: import, step, Close & Apply, model (2026-12-28, iteration 678)
 XML records with different fields load (OI-676 FIXED). Path table B 107 PASS / 13 FAIL of 120 (preview only: OI-681, OI-682, rank 2). Task check: fast + sample.
+
+## 13.375 UX26.A2 totals and leftovers (2026-12-28, iteration 679)
+OI-639, OI-662, OI-674 FIXED; opened OI-700 (rank 3), OI-701, OI-702 (rank 4). Task check: fast + sample.

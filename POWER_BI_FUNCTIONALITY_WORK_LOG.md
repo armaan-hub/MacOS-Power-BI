@@ -3744,3 +3744,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-28 UX26.A1: added one test that takes files all the way to a chart, save, reopen and Refresh (108 cases). No change to the app. Found: XML files with a missing element are refused at import; a blank date/time shows an empty label in "Show as table".
 
 - 2026-12-28 UX26.B1: an XML file in which one record leaves out a field now loads (the missing value is empty) instead of being refused; a 120-case test of the whole path from file to model passes 107, and the 13 left are in the editor preview only.
+- 2026-12-28 UX26.A2: a Top N on the Small multiples column now keeps only the top panels on small tables too; a large combo chart with no line value draws its panels again; the filter list of a large text column shows (Null) and (Empty text) separately. Found, not fixed: a second Top N on another column is accepted but ignored.
