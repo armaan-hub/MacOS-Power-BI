@@ -34,3 +34,65 @@ def test_oi714_a_tiny_exponent_is_still_refused(tmp_path_factory):
     rows = [["1e-7" if i % 2 else "abc", "R", "1", "1"] for i in range(900)]
     _app, _memory, large = pair(tmp_path_factory, HEADERS, rows, [("V", "decimal_number")])
     assert "cannot convert exactly" in large.statusMessage
+
+
+# ---- OI-547: a Top N by a decimal column is cut in the store -----------------------------------------------------
+def _price(i: int) -> str:
+    if i % 11 == 0:
+        return ""
+    if i % 7 == 0:
+        return "-50.25"  # many groups tie at the bottom
+    if i % 13 == 0:
+        return "900.75"  # and at the top
+    return f"{(i * 37) % 800}.{i % 100:02d}"
+
+
+@pytest.mark.parametrize("direction", ["top", "bottom"])
+@pytest.mark.parametrize("count", [1, 5, 40, 1000])
+def test_oi547_top_n_by_decimal_same_as_python_and_small(tmp_path_factory, monkeypatch, direction, count):
+    from analytics_studio.store import dax_route
+
+    cuts = []
+    original = dax_route._top_n_cut
+    monkeypatch.setattr(dax_route, "_top_n_cut", lambda *a: cuts.append(original(*a)) or cuts[-1])
+    rows = [["" if i % 17 == 0 else f"c-{i % 700:04d}", _price(i), "1", "1"] for i in range(1500)]
+    totals: dict[str, Decimal] = {}
+    for key, price, _a, _q in rows:
+        if price:
+            totals[key or "Unknown"] = totals.get(key or "Unknown", Decimal(0)) + Decimal(price)
+    ranked = sorted(totals, key=lambda k: (totals[k] if direction == "bottom" else -totals[k], k.casefold(), k))
+    both = pair(tmp_path_factory, ["City", "Price", "Amount", "Qty"], rows)
+
+    def setup(c):
+        sweep.add(c, "table", [("Fields", "City"), ("Fields", "Price")])
+        table = c._active_model_table_id()
+        assert c.addVisualTopNFilter("v", table, "City", direction, count, "Price"), c.statusMessage
+
+    from tests.test_ux19_a3_large import drawn
+
+    small, large = drawn(both, setup, lambda c: c.visualTableData("v"))
+    assert cuts and cuts[-1] is not None  # the store cuts
+    assert not sweep.first_difference(small, large), sweep.first_difference(small, large)
+    shown = {r["values"][0] or "Unknown" for r in large["rows"]}
+    if count <= 5:
+        assert {name.replace("(Blank)", "Unknown") for name in shown} == set(ranked[:count])
+
+
+def test_oi547_a_sum_past_28_digits_is_refused_with_and_without_the_cut(tmp_path_factory, monkeypatch):
+    from analytics_studio.store import dax_route
+
+    big = "9" * 26 + ".25"
+    rows = [["big" if i < 3 else f"c-{i:04d}", big if i < 200 else f"{i}.50", "1", "1"] for i in range(900)]
+    messages = []
+    for cut in (True, False):
+        with monkeypatch.context() as patch:
+            if not cut:
+                patch.setattr(dax_route, "_top_n_cut", lambda *a: None)
+            dax_route._TOP_N_CACHE.clear()
+            app, _memory, large = pair(tmp_path_factory, ["City", "Price", "Amount", "Qty"], rows)
+            sweep.reset(large)
+            sweep.add(large, "table", [("Fields", "City"), ("Fields", "Price")])
+            assert large.addVisualTopNFilter("v", large._active_model_table_id(), "City", "bottom", 2, "Price")
+            got = sweep.settle(app, large, lambda c: c.visualTableData("v"))
+            messages.append((got.get("rows", []), large.statusMessage))
+    assert messages[0] == messages[1], messages

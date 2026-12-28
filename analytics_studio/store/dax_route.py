@@ -1931,10 +1931,11 @@ def _top_n_cut(
     """OI-266: the change of the ranking query that lets the store drop groups that cannot be in the Top N.
 
     The store does not rank: it keeps every group at least as good as the N-th best (ties included), and Python ranks
-    those as before. None (every group is read) unless the sums are exact (a whole number) and each cell is its own
-    label: no outer white space. Blank and "Unknown" cells share one label, so they are always kept and do not set the cut.
+    those as before. None (every group is read) unless the sums are exact (a whole or a decimal number) and each cell is
+    its own label: no outer white space. Blank and "Unknown" cells share one label, so they are always kept and do not
+    set the cut. OI-547: a decimal sum too long for the 28-digit rule is always kept too, so it is refused as before.
     """
-    if order_type != "whole_number" or count < 1:
+    if order_type not in ("whole_number", "decimal_number") or count < 1:
         return None
     cell = f"CAST({pq_plan.quote_identifier(column)} AS VARCHAR)"
     spaced = dax_sql.table_fact(
@@ -1945,14 +1946,21 @@ def _top_n_cut(
         return None
 
     def shape(plan: Any, _reader: Any) -> Any:
-        if not (isinstance(plan, dax_sql.GroupByPlan) and plan.kind == "whole_sum"):
+        if not isinstance(plan, dax_sql.GroupByPlan):
+            return plan
+        if plan.kind == "whole_sum":
+            names, huge = "k, x", "FALSE"
+        elif plan.kind == "decimal_sum" and plan.raw_scale < 28:  # (key, sum, count, sum of sizes)
+            names, huge = "k, x, n, a", f"COALESCE(a >= CAST('1{'0' * (28 - plan.raw_scale)}' AS DOUBLE), FALSE)"
+        else:
             return plan
         return dataclasses.replace(plan, sql=(
-            f"WITH q AS (SELECT k, x, row_number() OVER () AS o FROM ({plan.sql}) AS s(k, x)), "
-            "r AS (SELECT *, COALESCE(json_extract_string(k, '$.c0'), '') IN ('', 'Unknown') AS blank FROM q), "
-            f"cut AS (SELECT x FROM r WHERE NOT blank AND x IS NOT NULL ORDER BY x {'ASC' if bottom else 'DESC'} "
+            f"WITH q AS (SELECT {names}, row_number() OVER () AS o FROM ({plan.sql}) AS s({names})), "
+            "r AS (SELECT *, COALESCE(json_extract_string(k, '$.c0'), '') IN ('', 'Unknown') AS blank, "
+            f"{huge} AS huge FROM q), "
+            f"cut AS (SELECT x FROM r WHERE NOT blank AND NOT huge AND x IS NOT NULL ORDER BY x {'ASC' if bottom else 'DESC'} "
             f"LIMIT 1 OFFSET {int(count) - 1}) "
-            "SELECT k, x FROM r WHERE blank OR (x IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM cut) "
+            f"SELECT {names} FROM r WHERE blank OR huge OR (x IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM cut) "
             f"OR x {'<=' if bottom else '>='} (SELECT x FROM cut))) ORDER BY o"
         ))
 
