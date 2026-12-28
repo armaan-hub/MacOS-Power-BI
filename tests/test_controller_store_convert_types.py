@@ -353,11 +353,12 @@ def test_convert_again_is_refused_for_every_target_by_the_step_log(tmp_path: Pat
     try:
         assert convert(controller, sid, column, type_name) is True
         before = snapshot(controller)
-        for target in (*FIVE, "text"):
+        for target in FIVE:
             assert controller.convertStoreColumnType(sid, column, target) is False, target
             assert controller.statusMessage == ALREADY_CONVERTED, target
             assert_unchanged(controller, before)
-        assert len(record(controller)["derived"]["steps"]) == 1
+        assert convert(controller, sid, column, "text") is True, controller.statusMessage  # OI-631
+        assert [s["type"] for s in record(controller)["derived"]["steps"]] == [type_name, "text"], controller.statusMessage
     finally:
         controller._close_project_store()
 

@@ -16839,7 +16839,9 @@ class StudioController(QObject):
             # The five types answer "needs facts" (a PlanRefusal subclass): no refusal here, the job reads the facts.
             if not isinstance(refused, PlanNeedsFacts) and isinstance(refused, PlanRefusal):
                 return None, None, refused.reason
-            if column in self._store_converted_columns(store_record):
+            converted = self._store_converted_columns(store_record).get(column)
+            # OI-631: a converted column converts again only to Text (the text of its value; a duration has no such text)
+            if converted is not None and (step["type"] != "text" or converted == "duration"):
                 return None, None, pq_plan.CONVERT_ALREADY_CONVERTED_TEXT
             if step["type"] == "text" and str(candidate.model_types.get(column, "text")) == "text":
                 return None, None, self._ALREADY_TEXT_TEXT.format(column=column)
@@ -17360,7 +17362,7 @@ class StudioController(QObject):
             from analytics_studio.store import stats as store_stats
             from analytics_studio.store.derived_state import filled_columns
             from analytics_studio.store.pq_plan import (
-                FAILED_DEDUPE_FILLED_TEXT, FILL_UNKNOWN_FAILURES_TEXT, quote_identifier,
+                CONVERT_AGAIN_TEXT, FAILED_DEDUPE_FILLED_TEXT, FILL_UNKNOWN_FAILURES_TEXT, quote_identifier,
             )
 
             def report(message: str) -> None:
@@ -17395,6 +17397,13 @@ class StudioController(QObject):
                     )
                     if empty[0][0]:
                         raise StoreError(FILL_UNKNOWN_FAILURES_TEXT.format(column=name))
+            if (step["op"] == "convert_type" and column in marks
+                    and column in self._store_converted_columns(store_record)):  # OI-631: error cells stay errors
+                found = store.execute(
+                    f"SELECT count(*) FROM {quote_identifier(previous_table)} WHERE {quote_identifier(marks[column])}"
+                )
+                if found[0][0]:
+                    raise StoreError(CONVERT_AGAIN_TEXT)
             # A mark column can outlive its failed cells (rows removed): only a TRUE cell is a reason to refuse
             failed = set()
             if step["op"] in ("filter_rows", "remove_duplicates", "sort_rows"):
