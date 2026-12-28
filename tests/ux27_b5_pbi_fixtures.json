@@ -45,5 +45,46 @@
     ]
    }
   }
+ },
+ "OI-710": {
+  "source": "briefs/ux27_pbi/m2_pbi.json 'OI-710 zone to date', 'zone to datetime'; m3_pbi.json 'OI-710 other offset to datetime' (guest zone +04:00, inferred)",
+  "question": "datetimezone 2026-01-05 08:30+04:00 to date / datetime; 2026-01-05 23:30+09:00 to datetime",
+  "answer": {
+   "date": "2026-01-05",
+   "datetime": "2026-01-05T08:30:00",
+   "other": "2026-01-05T18:30:00"
+  }
+ },
+ "OI-626": {
+  "source": "briefs/ux27_pbi/m_pbi.json 'OI-626 datetime to text'",
+  "question": "#datetime(2026,1,5,8,30,0.25) to text, en-US",
+  "answer": "1/5/2026 8:30:00 AM"
+ },
+ "M": {
+  "OI-513": {
+   "source": "briefs/ux27_pbi/m_pbi.json #0",
+   "question": "let t = Table.DemoteHeaders(#table(type table [n = Int64.Type, s = text], {{12, \"ab cd\"}})),\n    split = Table.SplitColumn(t, \"Column1\", Splitter.SplitTextByDelimiter(\"1\"), {\"A\", \"B\"}),\n    merge = Table.CombineColumns(Table.DemoteHeaders(Table.PromoteHeaders(t)), {\"Column1\", \"Column2\"}, Combiner.CombineTextByDelimiter(\"-\"), \"M\"),\n    text = Table.TransformColumns(Table.DemoteHeaders(#table(type table [v = any], {{true}, {#datetime(2024,1,5,13,30,0)}})), {{\"Column1\", Text.Upper, type text}}),\n    cells = (t as table) => List.Transform(Table.ToRows(t), (row) => List.Transform({0..List.Count(row) - 1}, (i) =>\n        let r = try row{i} in if r[HasError] then r[Error][Message] else r[Value]))\nin {try cells(split), try cells(merge), try cells(text)}",
+   "answer": "V:list:[record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"n\",null,text:\"s\"],list:[text:\"We cannot convert the value 12 to type Text.\",text:\"We cannot convert the value 12 to type Text.\",text:\"ab cd\"]]],record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"n-s\"],list:[text:\"We cannot convert the value 12 to type Text.\"]]],record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"V\"],list:[text:\"We cannot convert the value true to type Text.\"],list:[text:\"We cannot convert the value #datetime(2024, 1, 5, 13, 30, 0) to type Text.\"]]]]"
+  },
+  "OI-710 zone to date": {
+   "source": "briefs/ux27_pbi/m2_pbi.json #5",
+   "question": "let t = Table.TransformColumnTypes(Table.TransformColumnTypes(#table({\"a\"}, {{\"2026-01-05 08:30:00+04:00\"}}), {{\"a\", type datetimezone}}), {{\"a\", type date}}) in List.Transform({0..Table.RowCount(t)-1}, (i) => let r = try t{i}[a] in if r[HasError] then \"ERROR: \" & r[Error][Message] else r[Value])",
+   "answer": "V:list:[date:2026-01-05]"
+  },
+  "OI-626 datetime to text": {
+   "source": "briefs/ux27_pbi/m_pbi.json #14",
+   "question": "let cells = (t as table) => List.Transform(List.Combine(Table.ToRows(t)), each let r = try _ in if r[HasError] then \"ERROR: \" & r[Error][Message] else r[Value]) in cells(Table.TransformColumnTypes(#table(type table [v = datetime], {{#datetime(2026,1,5,8,30,0.25)}}), {{\"v\", type text}}, \"en-US\"))",
+   "answer": "V:list:[text:\"1/5/2026 8:30:00 AM\"]"
+  },
+  "OI-710 zone to datetime": {
+   "source": "briefs/ux27_pbi/m2_pbi.json #6",
+   "question": "let t = Table.TransformColumnTypes(Table.TransformColumnTypes(#table({\"a\"}, {{\"2026-01-05 08:30:00+04:00\"}}), {{\"a\", type datetimezone}}), {{\"a\", type datetime}}) in List.Transform({0..Table.RowCount(t)-1}, (i) => let r = try t{i}[a] in if r[HasError] then \"ERROR: \" & r[Error][Message] else r[Value])",
+   "answer": "V:list:[datetime:2026-01-05T08:30:00.0000000]"
+  },
+  "OI-710 other offset to datetime": {
+   "source": "briefs/ux27_pbi/m3_pbi.json #1",
+   "question": "let t = Table.TransformColumnTypes(#table(type table [a = datetimezone], {{#datetimezone(2026,1,5,23,30,0,9,0)}}), {{\"a\", type datetime}}) in t{0}[a]",
+   "answer": "V:datetime:2026-01-05T18:30:00.0000000"
+  }
  }
 }

@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime as _dt
 import decimal as _decimal
 import math
+from datetime import datetime, timedelta, timezone
 import re
 from typing import Optional
 
@@ -615,6 +616,19 @@ def _culture_free(value: V.MValue, base: str) -> bool:
     return False
 
 
+def _local_source(value: V.DateTimeZone, base: str) -> V.MValue:
+    """OI-710: a zoned date/time as date or date/time is the clock of the machine's own zone (measured on +04:00:
+    23:30+09:00 is 18:30)."""
+    utc = value.ticks - value.offset_minutes * V.TICKS_PER_MINUTE
+    try:
+        instant = datetime(1, 1, 1, tzinfo=timezone.utc) + timedelta(microseconds=utc // 10)
+        shift = instant.astimezone().utcoffset() // timedelta(microseconds=1) * 10
+    except (OverflowError, ValueError, OSError):
+        raise V.range_error("DateTime") from None
+    ticks = utc + shift
+    return V.make_date_from_ticks(ticks) if base == "date" else V.make_datetime(ticks)
+
+
 def convert_cell(value: V.MValue, type_name: str, culture: Optional[str] = None) -> V.MValue:
     """The value of one cell after its column is converted to ``type_name``. Raises MError for Power BI's error and
     for every case that is not measured (the engine's explicit refusal)."""
@@ -627,6 +641,8 @@ def convert_cell(value: V.MValue, type_name: str, culture: Optional[str] = None)
     base = BASE_OF_TYPE[type_name]
     if isinstance(value, V.Text):
         return _convert_text(value.value, type_name, base, culture)
+    if isinstance(value, V.DateTimeZone) and base in ("date", "datetime") and culture in (None, "en-US"):
+        return _local_source(value, base)  # OI-710
     if base == "datetimezone":
         raise _unsupported("non-text value as DateTimeZone")  # FIX3d: only text is measured for this target
     if culture == "en-US" and isinstance(value, V.Number) and base == "text":
