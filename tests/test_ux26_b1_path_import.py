@@ -733,3 +733,45 @@ def test_change_type_on_one_append_side(kind, tmp_path, subtests):
         assert_stage(f"{kind}-typeappend-Qty-E", out["want"], out["E"])
     with subtests.test(stage="M"):
         assert not check_m(out["want"], out["M"], kind)
+
+
+# --------------------------------------------------------------------------- python3 tests/test_ux26_b1_path_import.py [filter ...]
+def all_cases() -> list[tuple[str, str, str]]:
+    return paths() + [(kind, step, "Qty") for step in ("typemerge", "typeappend") for kind in KINDS]
+
+
+def judge_case(out: dict, kind: str, case: str = "") -> dict[str, tuple[str, str]]:
+    """Stage -> (PASS / FAIL, why) of one run_path result."""
+    found = {"E": check_e(out["want"], out["E"], OPEN.get(f"{case}-E", (None, None))), "M": check_m(out["want"], out["M"], kind)}
+    return {stage: ("FAIL" if why else "PASS", why) for stage, why in found.items()}
+
+
+if __name__ == "__main__":
+    from concurrent.futures import ProcessPoolExecutor
+
+    root = Path(__file__).resolve().parent.parent
+    sys.path[:0] = [str(root), str(root / "tools")]
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    chosen = [c for c in all_cases() if not sys.argv[1:] or any(w in "-".join(c) for w in sys.argv[1:])]
+    counts = {stage: {"PASS": 0, "FAIL": 0, "CANNOT-ASK": 0} for stage in ("E", "M")}
+    with tempfile.TemporaryDirectory() as work, ProcessPoolExecutor(int(os.environ.get("UX26_B1_JOBS", "2"))) as pool:
+        jobs = {}
+        for case in chosen:
+            (folder := Path(work) / "-".join(case)).mkdir()
+            jobs[case] = pool.submit(run_path, folder, *case)
+        for case, job in jobs.items():
+            name = "-".join(case)
+            try:
+                out = job.result(timeout=600)
+                judged = judge_case(out, case[0], name)
+                for column, why in out["want"]["cannot_ask"].items():
+                    counts["E"]["CANNOT-ASK"] += 1
+                    print(f"{name} CANNOT-ASK type of {column}: {why}", flush=True)
+            except Exception as exc:  # noqa: BLE001
+                judged = {stage: ("FAIL", f"{type(exc).__name__}: {exc}") for stage in counts}
+            for stage, (status, why) in judged.items():
+                counts[stage][status] += 1
+                if why:
+                    print(f"{name} {stage} {status}: {why}", flush=True)
+    for stage, row in counts.items():
+        print(stage, row, flush=True)
