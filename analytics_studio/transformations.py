@@ -4973,7 +4973,8 @@ def _add_index_column(
 
 # Every cell check in this module is on a step's result, so it uses the step limit; the file readers keep the import limit.
 MAX_CELLS = MAX_STEP_CELLS
-_PLAIN_CELL_TYPES = frozenset({str, int, bool, type(None)})  # always supported: no need to look at each value
+# always supported: no need to look at each value (UX26.B3: a date column no longer costs a call per cell)
+_PLAIN_CELL_TYPES = frozenset({str, int, bool, type(None), date, datetime, time, timedelta})
 
 
 def _validate_candidate(candidate: ImportCandidate) -> None:
@@ -5012,7 +5013,10 @@ def _check_candidate_limits(headers: Any, rows: Any, max_cells: int | None = Non
             raise TransformationError(f"Import candidate row {row_index} does not match its columns.")
         if _PLAIN_CELL_TYPES.issuperset(map(type, row.values())):
             continue
-        if any(not is_supported_cell_value(value) for value in row.values()):
+        if any(
+            not is_supported_cell_value(value) for value in row.values()
+            if type(value) not in _PLAIN_CELL_TYPES and not (type(value) is Decimal and value.is_finite())
+        ):
             raise TransformationError(
                 f"Import candidate row {row_index} contains an unsupported cell value "
                 "of a kind this app cannot store."
@@ -5404,6 +5408,15 @@ def _convert_column(rows: list[dict[str, Any]], column: str, target_type: str) -
         value = row[column]
         if type(value) is str and value in done:
             converted_values.append(done[value])
+            continue
+        # UX26.B3: a finite non-zero Decimal is its own decimal number (zero and overflow take the long way below)
+        if type(value) is Decimal and target_type == "decimal_number" and value.is_finite() and 0.0 < abs(float(value)) < math.inf:
+            converted_values.append(value)
+            continue
+        # UX26.B3: a value that already is a whole number or a date of that step's type converts to itself
+        if (type(value) is int and target_type == "whole_number" and -(1 << 63) <= value < (1 << 63)) or (
+                type(value) is date and target_type == "date"):
+            converted_values.append(value)
             continue
         if is_nonfinite_cell(value) and target_type == "decimal_number":
             converted_values.append(value)  # OI-051: stays the NaN cell
