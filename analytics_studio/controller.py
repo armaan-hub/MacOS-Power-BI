@@ -3576,6 +3576,19 @@ class StudioController(QObject):
         values = self._small_distinct_values(table_id, column)
         return None if values is None else [{"label": value, "value": 1.0} for value in values]
 
+    def _mixes_unlinked_table(self, visual: dict[str, Any], field_table_id: str) -> bool:
+        """OI-092: whether this column would put a table with no relationship beside another table's column fields."""
+        unlinked = self._unlinked_table_ids()
+        if not unlinked or visual.get("type") == "table":
+            return False
+        bound = str(visual.get("table_id") or (self._store_table() or {}).get("id") or "")
+        owners = {field_table_id} | {
+            str(item.get("table_id", bound)) if isinstance(item, dict) else bound
+            for items in visual.get("fields", {}).values() if isinstance(items, list)
+            for item in items if _visual_measure_name(_visual_field_column(item)) is None
+        }
+        return len(owners) > 1 and bool(owners & unlinked)
+
     def _add_star_field(self, visual: dict[str, Any], field_table_id: str, field_name: str, is_measure: bool) -> Any:
         """A field of a related star: the visual stays on the large table and a small table's column names its table.
         Returns the binding to store."""
@@ -27563,6 +27576,11 @@ class StudioController(QObject):
             self._set_status("Choose a field from the loaded table.")
             return
 
+        if not is_measure and self._store_tables_loaded() and self._mixes_unlinked_table(visual, table_id):
+            self._set_status(
+                "This visual is bound to another table. Select a related-table field only for a Table visual with one measure."
+            )
+            return
         fields = visual.setdefault("fields", {})
         well_fields = fields.setdefault(well_name, [])
         table_field_well = visual.get("type") == "table" and well_name == "Fields"
