@@ -524,9 +524,9 @@ def _number_source(value: V.Number, base: str, type_name: str) -> V.MValue:
 
 
 def _datetime_text(ticks: int) -> str:
-    """en-US general date and time (measured: 3/5/2024 1:00:00 PM). A fraction under half a second is left out
-    (measured: .25); from half a second on, cut or rounded is not measured."""
-    if ticks % V.TICKS_PER_SECOND >= V.TICKS_PER_SECOND // 2:
+    """en-US general date and time (measured: 3/5/2024 1:00:00 PM). A quarter of a second is left
+    out (measured); other fractions of a second are not measured."""
+    if ticks % V.TICKS_PER_SECOND not in (0, V.TICKS_PER_SECOND // 4):
         raise _unsupported("DateTime value with fractions of a second as text")
     day = V.ticks_to_date(ticks)
     if day.year < 1000:
