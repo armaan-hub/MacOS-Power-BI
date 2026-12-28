@@ -331,7 +331,7 @@ def test_query_candidate_refusal(qapp: QApplication, tmp_path: Path) -> None:
             "query_definition": {"operation": "reference", "source_ids": ["s_store"]},
         }
         with pytest.raises(QueryError, match="Power Query transformations is not available for large-data tables yet"):
-            StudioController._query_candidate(source, {"s_store": sc})
+            StudioController._query_candidate(None, source, {"s_store": sc})
     finally:
         ps.close()
 
@@ -551,6 +551,6 @@ def test_query_candidate_exact_refusal_text() -> None:
     # Instantiate a dummy store candidate and pass to _query_candidate
     dummy_sc = StoreCandidate("csv", ["a"], {}, [], store_table="dummy", row_count=100, session=None)
     with pytest.raises(QueryError) as exc_info:
-        StudioController._query_candidate({"query_definition": {"source_ids": ["s1"]}}, {"s1": dummy_sc})
+        StudioController._query_candidate(None, {"query_definition": {"source_ids": ["s1"]}}, {"s1": dummy_sc})
     assert str(exc_info.value) == expected
 

@@ -14381,6 +14381,7 @@ class StudioController(QObject):
                         project=candidate,
                         model_inputs=loaded_candidates,
                         model_input_errors=load_errors,
+                        raw_candidates=raw_candidates,
                     )
                 elif kind == "sql_server":
                     raw = self._sql_server_candidate_for_source(source)
@@ -19026,7 +19027,8 @@ class StudioController(QObject):
         dialog = MergeQueriesDialog(
             available, candidates, calculated_columns=calculated,
             queries=lineage_queries(
-                self._project.get("data_sources", []), candidates, self._project))
+                self._project.get("data_sources", []), candidates, self._project,
+                lambda record: self._import_rows_before_steps(record, self._project, None)))
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
             return False
         definition = dialog.query_definition
@@ -22909,6 +22911,7 @@ class StudioController(QObject):
                             dep_models[dep_id] = dep_model
                     raw = self._query_candidate(
                         other, dep_candidates, project=project, model_inputs=dep_models,
+                        raw_candidates=None if project is self._project else {},
                     )
                     input_types = self._query_input_column_types(
                         other, project, candidate=raw, dependency_types=dep_types,
@@ -23639,6 +23642,12 @@ class StudioController(QObject):
                     refreshed_outputs,
                     project=self._project,
                     model_inputs=refreshed_models,
+                    raw_candidates={
+                        **self._raw_candidates,
+                        **{key: state["source_candidate"] for key, state in session_queries.items()
+                           if isinstance(state.get("source_candidate"), ImportCandidate)},
+                        **{key: item[0] for key, item in refreshed_session_queries.items()},
+                    },
                 )
             else:
                 raw = self._raw_candidate_for_source(
@@ -23721,6 +23730,12 @@ class StudioController(QObject):
                 refreshed_outputs,
                 project=self._project,
                 model_inputs=refreshed_models,
+                raw_candidates={
+                    **self._raw_candidates,
+                    **{key: state["source_candidate"] for key, state in session_queries.items()
+                       if isinstance(state.get("source_candidate"), ImportCandidate)},
+                    **{key: item[0] for key, item in refreshed_session_queries.items()},
+                },
             )
             definition = target.get("query_definition", {})
             dependencies = [str(item) for item in definition.get("source_ids", [])]
@@ -23827,8 +23842,30 @@ class StudioController(QObject):
             dict(source.get("parser_options", {})),
         )
 
-    @staticmethod
+    def _import_rows_before_steps(
+        self,
+        record: Mapping[str, Any],
+        project: dict[str, Any] | None,
+        raw_candidates: Mapping[str, ImportCandidate] | None,
+    ) -> list[dict[str, Any]] | None:
+        """UX25.B10 OI-667: an import's cells before its steps: the given ``raw_candidates`` (else the cached ones), else
+        a local file read again. A remote connector or a script that is not cached is not run again: None."""
+        source_id = str(record.get("id", ""))
+        found = (self._raw_candidates if raw_candidates is None else raw_candidates).get(source_id)
+        if found is None:
+            source = next((item for item in (project or {}).get("data_sources", [])
+                           if str(item.get("id", "")) == source_id),
+                          record.get("source_record") or record)
+            if source.get("kind") not in {"inline", "csv", "excel", "json", "xml", "folder", "parquet", "sqlite"}:
+                return None
+            try:
+                found = self._raw_candidate_for_source({**source, "id": source_id}, project)
+            except (OSError, KeyError, ProjectFileError, TypeError, ValueError):
+                return None
+        return found.rows
+
     def _query_candidate(
+        self,
         source: dict[str, Any],
         candidates: dict[str, ImportCandidate],
         *,
@@ -23837,6 +23874,7 @@ class StudioController(QObject):
         model_input_errors: dict[str, str] | None = None,
         dependency_types: dict[str, dict[str, str]] | None = None,
         session_records: list[dict[str, Any]] | None = None,
+        raw_candidates: Mapping[str, ImportCandidate] | None = None,
     ) -> ImportCandidate:
         """Evaluate a saved query. A calculated table (CALC2) reads ``model_inputs`` only: the model version of
         its input (format errors blank, calculated columns applied). Every caller of a calculated table must pass
@@ -23888,9 +23926,15 @@ class StudioController(QObject):
                          or {}).get("column_types", {}))
                 for source_id, item in zip(source_ids, inputs)
             ]
+            results = candidates
+            if self is not None and project is self._project:
+                # UX25.B10: an excluded query's parents are not in a Refresh: their current rows are still theirs.
+                results = {**self._loaded_candidates, **self._query_candidates, **candidates}
             queries = lineage_queries(  # UX25.B8: in a Power Query session, the staged steps
                 session_records if session_records is not None else (project or {}).get("data_sources", []),
-                candidates, project)
+                results, project,
+                None if self is None else
+                lambda record: self._import_rows_before_steps(record, project, raw_candidates))
             inputs = read_combine_inputs(inputs, types, operation, definition, queries)
             if operation == "merge":
                 from analytics_studio.local_table_dialogs import check_merge_keys
@@ -25658,6 +25702,11 @@ class StudioController(QObject):
                     and not self._source_refresh_included(source)
                     and not excluded_recomputed
                 )
+                staged_raw_candidates = {
+                    **self._raw_candidates,
+                    **{key: item["source_candidate"] for key, item in query_results.items()
+                       if isinstance(item, dict) and isinstance(item.get("source_candidate"), ImportCandidate)},
+                }
                 if frozen_query:
                     raw_candidate = self._raw_candidates.get(source_id)
                     if raw_candidate is None:
@@ -25667,6 +25716,7 @@ class StudioController(QObject):
                             project=self._project,
                             model_inputs=self._loaded_candidates,
                             session_records=list(session_records.values()),
+                            raw_candidates=staged_raw_candidates,
                         )
                 elif source.get("kind") == "query":
                     definition = source.get("query_definition", {})
@@ -25695,6 +25745,7 @@ class StudioController(QObject):
                             source, combine_inputs, project=session_project,
                             dependency_types=session_type_maps,
                             session_records=list(session_records.values()),
+                            raw_candidates=staged_raw_candidates,
                         )
                     else:
                         raw_candidate = self._query_candidate(
@@ -25707,6 +25758,7 @@ class StudioController(QObject):
                             },
                             # A saved query is rebuilt from its parents' saved steps here: look there too.
                             session_records=list(session_records.values()) if source_id in new_source_ids else None,
+                            raw_candidates=staged_raw_candidates,
                         )
                 elif source_id in new_source_ids and result.get("is_new_source"):
                     if source.get("kind") in {"sql_server", "odata", "web"}:
@@ -25846,6 +25898,7 @@ class StudioController(QObject):
                         model_inputs=session_models,
                         dependency_types=session_type_maps,
                         session_records=list(session_records.values()),
+                        raw_candidates=staged_raw_candidates,
                     )
                     if _candidate_snapshot_matches(session_raw, previewed_source):
                         raw_candidate = session_raw
@@ -26912,6 +26965,7 @@ class StudioController(QObject):
                         source, {**refreshed, **query_candidates},
                         project=self._project,
                         model_inputs=refreshed,
+                        raw_candidates={**self._raw_candidates, **raw_candidates},
                     )
                 elif kind == "inline":
                     raw = self._raw_candidate_for_source(source)

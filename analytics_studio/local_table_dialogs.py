@@ -11012,9 +11012,15 @@ class TransformDataDialog(QDialog):
 
     def _lineage_queries(self) -> dict[str, tuple[Any, ...]]:
         """The staged queries as ``read_combine_inputs`` looks a key's Change Type up in them (UX25.B7 OI-650)."""
+        def before_steps(state: Mapping[str, Any]) -> list[dict[str, Any]] | None:
+            candidate = state.get("source_candidate")  # UX25.B10: the rows the staged steps read
+            if state.get("is_unavailable") or not isinstance(candidate, ImportCandidate):
+                return None
+            return candidate.rows
+
         return lineage_queries(self._query_states.values(), {
             key: query["preview_candidate"] for key, query in self._query_states.items()
-            if query.get("preview_candidate") is not None})
+            if query.get("preview_candidate") is not None}, None, before_steps)
 
     def _combined_source_types(
         self,

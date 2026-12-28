@@ -589,9 +589,12 @@ def read_combine_inputs(
 def lineage_queries(
     records: Iterable[Mapping[str, Any]], candidates: Mapping[str, ImportCandidate],
     project: Mapping[str, Any] | None = None,
+    pre_rows: Callable[[Mapping[str, Any]], list[dict[str, Any]] | None] | None = None,
 ) -> dict[str, tuple[Any, ...]]:
-    """(steps, query definition, output headers, column types, output rows, source kind) by query id, from saved sources
-    or Transform data query states. A saved source's column types are those of its model table in ``project``."""
+    """(steps, query definition, output headers, column types, output rows, pre-step rows) by query id, from saved sources
+    or Transform data query states. A saved source's column types are those of its model table in ``project``.
+    Output rows are None for a query without a candidate. ``pre_rows`` gives an import's cells before its steps (None
+    when they are not known); it is called only when a merge needs them."""
     types = {
         str(table.get("source_id") or table.get("id")): table.get("column_types", {})
         for table in (project or {}).get("model", {}).get("tables", [])
@@ -601,8 +604,8 @@ def lineage_queries(
             record.get("steps", record.get("transform_steps")) or [], record.get("query_definition") or {},
             getattr(candidates.get(str(record.get("id", ""))), "headers", ()),
             record.get("column_types") or types.get(str(record.get("id", "")), {}),
-            getattr(candidates.get(str(record.get("id", ""))), "rows", ()),
-            record.get("kind") or (record.get("source_record") or {}).get("kind"))
+            getattr(candidates.get(str(record.get("id", ""))), "rows", None),
+            (lambda record=record: pre_rows(record)) if pre_rows else lambda: None)
         for record in records
     }
 
@@ -641,6 +644,17 @@ def _automatic_steps(queries: Mapping[str, tuple[Any, ...]], source_id: str) -> 
     return found
 
 
+def _made_from_import(steps: list[dict[str, Any]], rows: list[dict[str, Any]] | None, column: str) -> bool:
+    """True when the import's cells before its steps (``rows``) are known and hold no values in ``column``. A header-less
+    import (its first step promotes the headers) is read under the name its first row gives the column."""
+    if rows is None:
+        return False
+    if rows and column not in rows[0] and steps and steps[0].get("op") == "promote_headers":
+        source = next((key for key, value in rows[0].items() if cell_to_text(value) == column), column)
+        rows, column = rows[1:], source
+    return not _holds_values(rows, column)
+
+
 def _holds_values(rows: Iterable[Mapping[str, Any]], column: str) -> bool:
     return any(
         row.get(column) is not None and not isinstance(row.get(column), (str, PowerQueryCellError)) for row in rows)
@@ -648,14 +662,15 @@ def _holds_values(rows: Iterable[Mapping[str, Any]], column: str) -> bool:
 
 def _key_type_changed(queries: Mapping[str, tuple[Any, ...]], source_id: str, column: str) -> bool:
     """True when the user made ``column`` values, here or in the queries it is built from (under the name it had there):
-    by a Change Type step (not a ``retag``, not one of ``_automatic_steps``), or, UX25.B9 OI-665, by any step, read from
-    the result: the cells of a csv import are text before its steps, and a query's cells are those of its parents."""
+    by a Change Type step (not a ``retag``, not one of ``_automatic_steps``), or, UX25.B9 OI-665 and UX25.B10 OI-667, by
+    any step, read from the result: it holds values and the cells before the steps (an import's own, a query's parents')
+    do not. Cells that are not known count as made by no step."""
     if source_id not in queries:
         return False
     steps, definition = queries[source_id][:2]
     automatic = _automatic_steps(queries, source_id)
-    rows, kind = queries[source_id][4:]
-    made = _holds_values(rows, column)
+    rows, pre_step_rows = queries[source_id][4:]
+    made = _holds_values(rows or (), column)
     for index, step in reversed(list(enumerate(steps))):
         op = step.get("op")
         if index in automatic:
@@ -668,8 +683,9 @@ def _key_type_changed(queries: Mapping[str, tuple[Any, ...]], source_id: str, co
         elif op == "transform_column_types" and not step.get("retag") and column in [n for n, _ in step["columns"]]:
             return True
     parents, column = _key_origin(queries, definition, column)
-    if made and (not any(_holds_values(queries[item][4], column) for item in parents if item in queries)
-                 if definition else kind == "csv"):
+    if made and (all(queries[item][4] is not None and not _holds_values(queries[item][4], column)
+                     for item in parents if item in queries)
+                 if definition else _made_from_import(steps, pre_step_rows(), column)):
         return True
     return any(_key_type_changed(queries, parent, column) for parent in parents)
 
