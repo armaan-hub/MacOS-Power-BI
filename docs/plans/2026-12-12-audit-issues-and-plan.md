@@ -2029,3 +2029,109 @@ Rank 1 to 3 with a fixable part: 0. Cleaning table: FAIL 0, CANNOT-ASK at most 2
 - A3, A4 and B4 have at most 3 or 4 places each for late rows of rank 1 to 3. More than that would miss the target, named one by one.
 - OPEN total not above S0: B3 finds defects on purpose. One row per cause.
 - Not measured in this chapter: Linux, the real screen, the 60 rows only the Power BI window can answer, every question of briefs/UX22_pbi_questions.md.
+
+## 37. Stage UX26: From file to chart in one family table; the editor fast at 100,000+ rows; rank 4 halved, two tracks (plan 13.373, Team-Planner, 2026-12-28)
+Input: briefs/PLAN_UX26_planner_brief.md. User decisions that stand: one full gate per chapter; the Sonnet fixer writes all code until 2027-01-02; two tracks (2026-12-25); the VM is suspended and only the user resumes it; driving the Power BI window and on-screen runs of our app are not approved. Rules: briefs/UX26_RUNBLOCK.md (track A), briefs/UX26_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+Start: 69 OPEN in the second clone after UX25.B4 (counted 2026-12-28 04:16 with UX21_rank_count.py). Rank 1: 0, rank 2: 7 (OI-540, 592, 593, 594 are coded and reviewed PASS in UX25.A3, not merged at that time; OI-322, 417, 432 wait for the VM or a date), rank 3: 1 (OI-644, UX25.B6), rank 4: 22, rank 5: 39. The rest of UX25 comes before this stage. The first UX26 task writes S0.
+
+### 37.1 The head's decisions
+1. TARGET at the close: zero OPEN rows of rank 1 to 3 with a part fixable without the VM or the window; rank 4 at most 11; OPEN total not above the start; every family table of UX22 to UX25 still all PASS; the whole-path table 0 FAIL. Moved rows are printed as moved, never as fixed.
+2. ONE TABLE ACROSS THE AREAS (37.3), driven through the dialogs of the real app, one test file per track.
+3. Editor speed at 100,000 and 200,000 rows: measured first, alone; no cell may change.
+4. Rank 4 by function, one task per track, at least 6 rows each.
+5. What UX25 leaves of rank 1 to 3 and the WRONG verdicts of its audit come first in the task of the track that owns the function.
+6. EXPECTATION RULE: more than 10 changed expectations = stop and list, each with its proof; the Thinker judges the list first; no proof = a MUST.
+7. Equal tracks, four fix tasks each; controller.py is shared by function lists; THIRD ROUND RULE; budgets as UX25.
+8. The close is as UX25.A5; its check list starts with "From your file to a chart in 10 minutes".
+
+### 37.2 What the Planner found (read in the code, the logs and OPEN_ITEMS.md; nothing was run except the counts)
+1. ONE LIKELY RANK 1 DEFECT ON THE PATH, NOT IN ANY ROW. A Merge or Append reads typed cells only when an input has the import option `power_bi_typed` (`transformations.read_combine_inputs`, first lines). JSON and XML imports cannot have it (`file_import.normalize_options` allows it for csv and excel only), and a folder keeps it, if at all, inside its `file_options`. So a step on the key of ONE side gives values there and text on the other side, as in OI-640. (guess until driven; UX25.B4 closed OI-642 on Change Type alone, not on Merge.) It is a seed case of track B.
+2. THREE RANK 2 FINDS WITHOUT A ROW NUMBER from the UX25.A3 review (briefs/UX25_A3_review.log, "Elsewhere"): the Total of a Table on related tables ignores a visual Top N (`_related_table_totals`); a single-field Card on a large table takes its highlight value from rows that are not picked; a large-table Top N on the Small multiples column itself ranks over all rows. If UX25.A4 does not take them they are the first rows of UX26.A2.
+3. TWO RANK 4 ROWS HAVE ONE CAUSE: OI-585 (slicer with two fields) and OI-601 (pie with two Legend fields) are both refused because `_store_category_binding` accepts exactly one field in a well.
+4. OI-646 IS PROBABLY NOT A DEFECT AS WRITTEN: `_MAX_ROWS` of m_engine/table_fns.py is used in one place only, Table.Repeat. Other M table functions do not read it.
+5. OI-624 IS NOT CLEARLY A DEFECT: a Power BI Decimal Number is a double, and there 1.000000000000000001 and 1.0 are the same number. Nobody has asked Power BI (37.4.3).
+6. OI-551 and OI-621 may be gone already: UX25.A3 stores the two bounds as typed, and UX25.B2 keeps the mark of a step that did not change. Both are re-checked before any code.
+7. TWO RANK 4 ROWS (OI-632, OI-649) are five failing tests; the gate of UX25.A5 cannot pass with them, so they should be gone at the start.
+8. COST OF THE TABLE: journeys with 100,000-row files take 23 to 53 s each (UX25.A1 run); a 12-row path is shorter (guess: 12 s for track B, 30 s for track A). All 96 paths would be about 30 minutes of work, or 5 minutes at 6 workers in the gate.
+
+### 37.3 THE WHOLE-PATH TABLE (decided; the coder does not choose)
+SYNTHETIC ROWS, the same 12 in both files (blank = empty cell in csv and folder, None in xlsx, null in JSON, element left out in XML):
+| Num | City | Qty | Price | Day | At | Flag | Bad |
+|---|---|---|---|---|---|---|---|
+| 1 | Oslo | 3 | 1.5 | 2026-01-05 | 2026-01-05T08:30:00 | true | 5 |
+| 2 | Rome | 5 | 2.25 | 2026-01-06 | 2026-01-06T13:45:30 | false | 7 |
+| 3 | Oslo | 3 | 1.5 | 2026-01-05 | 2026-01-05T08:30:00 | true | n/a |
+| 4 | Bern | 8 | 10.75 | 2026-02-10 | 2026-02-10T09:15:00 | true | 2 |
+| 5 | (blank) | 2 | 4.5 | 2026-02-11 | 2026-02-11T10:00:00 | false | 9 |
+| 6 | Rome | (blank) | 0.5 | 2026-03-01 | 2026-03-01T11:20:00 | true | 1 |
+| 7 | Bern | 12 | (blank) | 2026-03-02 | 2026-03-02T12:00:00 | false | 4 |
+| 8 | Oslo | 7 | 3.5 | (blank) | 2026-03-03T07:05:00 | true | 6 |
+| 9 | Rome | 1 | 2.5 | 2026-03-02 | (blank) | false | 8 |
+| 10 | Bern | 4 | 6.25 | 2026-04-15 | 2026-04-15T16:40:00 | (blank) | 3 |
+| 11 | Oslo | 30 | 100.5 | 2026-04-15 | 2026-04-15T18:00:00 | true | 10 |
+| 12 | Rome | 5 | 2.25 | 2026-01-06 | 2026-01-06T13:45:30 | false | 11 |
+
+Types as written: Num and Qty whole number, City text, Price decimal, Day date, At date/time, Flag true/false, Bad text (one bad cell). FILE KINDS, k = 0 to 4: csv, xlsx (real number, date and true/false cells), JSON (numbers and true/false as JSON values, dates as ISO text), XML (one element per cell), folder of two csv files (rows 1 to 7, rows 8 to 12; it adds Source.Name).
+
+TRACK B, file -> import -> step -> Close & Apply -> model. 60 paths x 2 stages (E = the editor preview after the step: names, types, all cells; M = the model after Close & Apply: column types and all cells in the Data view) = 120 cases.
+- 50 paths: every file kind k with every step s: 0 no step, 1 Change Type, 2 Replace, 3 Filter, 4 Remove Duplicates, 5 Sort, 6 Unpivot, 7 Group By, 8 Append, 9 Merge. The target column is number (s + k) mod 6 of [Qty, Price, Day, At, Flag, City]. So every file kind meets every step and every column type; every step meets 5 of the 6 types (the sixth is in the cleaning table).
+- 5 paths, one per file kind: Change Type of Bad to Whole number: 11 numbers and one error cell in E, a blank in M.
+- 5 paths, one per file kind: Replace 3 by 4 in Qty of the LEFT table, then Merge on Qty (37.2.1).
+- What a step does: Change Type: Qty to Decimal, Price to Whole number (halves to even, saved answer c0609), Day to Date/Time, At to Date (c0599), Flag to Whole number (1 and 0, c0603), City: Num to Text instead. Replace: the first row's value by the fourth row's (Flag: true by false). Filter: equals the first row's value. Remove Duplicates: on the target. Sort: descending on the target; rows with equal keys are compared as a set. Unpivot: the target and the next column of the list; null cells drop out, an empty TEXT cell of csv and folder stays. Group By: the target, Sum of Num. Append: a second file of the same kind with rows 13 (Oslo, 9, 7.75, 2026-05-01, 2026-05-01T08:00:00, false, 12) and 14 (all blank except Num). Merge: left outer, key = the target, right table = one row per different non-blank key with Label = "L" + its position; expand Label.
+
+TRACK A, step -> model -> chart -> save, open -> Refresh. 36 paths x 3 stages (C = the chart after Close & Apply; O = the same after Save as, File > New, File > Open, with the model column types; R = the same after the file changed and Refresh) = 108 cases.
+| v | Chart | Category | Value | Change Type | Replace | Merge key |
+|---|---|---|---|---|---|---|
+| 0 | Bar | City | Sum of Qty | Qty to Decimal | Oslo by Paris | City |
+| 1 | Column | Flag | Sum of Price | Flag to Whole number | true by false | Flag |
+| 2 | Bar | Qty | Sum of Num | Qty to Text | 3 by 30 | Qty |
+| 3 | Line | Day | Sum of Qty | Day to Date/Time | 2026-01-05 by 2026-01-06 | Day |
+| 4 | Line | At | Sum of Price | At to Date | row 1's by row 2's | At |
+| 5 | Card | none | Sum of Price | Bad to Whole number, card = Sum of Bad | 1.5 by 2.5 | Price |
+- STEPS, t = 0 to 5: none, Change Type, Replace, Group By (the category, Sum of the value, named Total; card: by City), Append (rows 13 and 14), Merge (left outer on the key; the right table has the key and Weight = 10 x its position; the chart's value is Sum of Weight).
+- FILE KIND of a path = (v + t) mod 5. Every chart meets every step, every step meets every file kind, every chart meets every file kind.
+- THE CHANGED FILE for stage R: row 4 gets Qty 80 and Price 20.75, and a new row 15 (Bern, 6, 1.25, 2026-01-05, 2026-01-05T08:30:00, true, 13) is added at the end (folder: in the second file).
+- Points are read with the visual's "Show as table", card text from the card. A date axis is compared at the level the chart shows (day, or the first level of the date hierarchy), grouped in plain Python; the test names the level.
+
+WHY PAIRS: the full product of file kind, step, type, chart and stage is more than 5,000 cases. Two at a time gives 96 paths and 228 cases. Defects that need three things at once can stay hidden; the seed paths cover the two such families we know.
+THE TYPE AN IMPORT GIVES: the type as written. If JSON, XML or folder gives another one, the saved answers decide (tests/pq_xml_tables_answers.json and its neighbours); without one the type check is CANNOT-ASK, a first Change Type sets the written type, and the cells are still compared.
+
+### 37.4 Decisions on rows (the user may overrule any)
+1. OI-585 and OI-601: a pick on a field well with two fields filters as in memory, through the hierarchy pick path that exists (`_pick_level_values`).
+2. OI-602: a pick refused by a time-out or a cancel is asked again when the USER clicks; a mere refresh still does not ask again (OI-529).
+3. OI-624 moves to NEEDS-PBI-CHECK with one question; it is printed as MOVED, not as fixed.
+4. OI-645: every row count in a step may go up to the row limit of a query result, on every table. A count above the number of rows keeps or removes all rows.
+5. OI-622: Replace on a Date column refuses, in words, a value that has a time part. Not measured in Power BI; the refusal cannot give a wrong cell.
+6. OI-621: OK in Edit Settings with nothing changed leaves the saved step as it is. With a change the step works like a new one.
+7. OI-629: `+3.5`, ` 3.5 ` and `1e3` in a decimal column are read as their value and rounded with halves to even (c0609).
+8. OI-570: full-width digits, `1_000` and `falſe` are errors in Change Type, as saved in tests/pq_convert_answers.json. A project saved before keeps the column types it was saved with.
+9. OI-092, OI-192: not in this chapter (a shared filter context of small and large tables is a design of its own). They stay OPEN, rank 4.
+10. A command of the editor that takes 15 s or more at 100,000 rows is rank 3, 5 to 15 s is rank 4.
+
+### 37.5 Tasks
+| Task | What the user will see | Rows | Code |
+|---|---|---|---|
+| UX26.A1 path to the chart | the right chart after cleaning, after reopening and after Refresh | 108 cases | visual builders, save, open, refresh |
+| UX26.A2 totals and leftovers | Totals, cards and small multiples follow Top N and Highlight | the three finds of 37.2.2, audit rows, late rows, what A1 left | totals list |
+| UX26.A3 rank 4, picks and large Change Type | picks on two-field slicers and pies of a large table | OI-585, 601, 602, 551, 628, 629, 631; 588, 562, 583 if left | pick list, store/pq_plan |
+| UX26.A4 path leftovers | the same table with 0 FAIL; sorted tables of large files answer faster | rows of both path tables in track A functions, OI-547 | A1 and A2 lists, store/dax_route |
+| UX26.A5 CHAPTER CLOSE | fresh .dmg, UX26_USER_CHECKLIST.md | the only full gate | gate fixes only |
+| UX26.B1 path from the file | every file kind gives the same clean table | 120 cases, first the parked UX25 branches | import list, transformations |
+| UX26.B2 cleaning leftovers | right cells where the audit found wrong ones | audit rows, late rows, what B1 left | the same |
+| UX26.B3 editor speed | no command over 5 s on 100,000 rows | what UX25.B6 leaves of OI-644, OI-643, new timings | the slow functions |
+| UX26.B4 rank 4, cleaning | Replace and Keep rows without surprises | OI-621, 622, 623, 645, 646, 570, 624 | transformations, local_table_dialogs |
+
+Rank 4 sum: 22 now; minus OI-632, 649 (UX25 close) and OI-588, 562, 583 (UX25.A4) = 17 if both go well; A3 has 7 more, B4 has 7, A4 has OI-547. That leaves 2 (OI-092, OI-192) plus every new rank 4 row, so there is room for 9 new or unfinished ones.
+
+### 37.6 Targets (each printed as met or missed in UX26.A5)
+Rank 1 to 3 with a fixable part: 0. Rank 4: at most 11. OPEN total not above S0. Whole-path table: FAIL 0 of 228, CANNOT-ASK named one by one. Family tables of UX22 to UX25: all PASS. No editor command over 5 s at 100,000 rows, or a ranked row for it. Full gate PASSED in 45 min or less.
+
+### 37.7 Risks
+- A table made to find defects will find them. A1 and B1 fix only what is in their lists; A2, B2 and A4 are the room for the rest. More than about 8 different causes would miss "0 FAIL"; each is then a named row.
+- Driving dialogs is slower and less steady than calling functions. A path that fails only beside others is a test fault, never re-run to green.
+- The gate grows by about 5 minutes (guess); it took 33 to 36 minutes in the last chapters, target 45.
+- 12 rows find wrong values, not limits. Large tables are not in this table; they keep their own (store sweep, large part of the cleaning table).
+- "Per small multiple" ranking of a Top N copies our in-memory behaviour; Power BI was not asked (UX25.A3).
+- UX26.B3 stops track A for up to 3 x 10 minutes.
+- Not measured in this chapter: Linux, the real screen, every question of briefs/UX22_pbi_questions.md.
