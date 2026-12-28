@@ -1878,7 +1878,7 @@ def resolve_pending(
                 try:
                     ranked = route_cell_filter(
                         project, item.column, item.keep, project_store=project_store, candidates=candidates,
-                        reader=reader, budget_s=budget_s)
+                        reader=reader)
                 except Exception as exc:  # nothing from the large-table path may escape into a refresh
                     return RouteRefusal(f"The filters could not be read ({type(exc).__name__}).", str(exc), CODE_PLAN)
             else:
