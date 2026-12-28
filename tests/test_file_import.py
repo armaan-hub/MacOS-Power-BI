@@ -597,12 +597,18 @@ class FileImportTests(unittest.TestCase):
 
     def test_xml_rejects_mixed_irregular_and_ambiguous_groups(self) -> None:
         # UX6.3: attributes and nested elements are columns now (Xml.Tables, tests/pq_xml_tables_answers.json).
+        # answers a02_mixed_content_T and a01_mixed_sibling_names_T: text beside elements is dropped, absent is null.
+        mixed = parse_file(self.write_text("mixed.xml", "<root><record><id>1</id>text</record></root>"))
+        self.assertEqual([dict(row) for row in mixed.rows], [{"id": "1"}])
+        irregular = parse_file(self.write_text("irregular.xml", (
+            "<root><record><id>1</id><name>A</name></record>"
+            "<record><id>2</id><other>B</other></record></root>"
+        )))
+        self.assertEqual(
+            [dict(row) for row in irregular.rows],
+            [{"id": "1", "name": "A", "other": None}, {"id": "2", "name": None, "other": "B"}],
+        )
         invalid_xml = {
-            "mixed.xml": "<root><record><id>1</id>text</record></root>",
-            "irregular.xml": (
-                "<root><record><id>1</id><name>A</name></record>"
-                "<record><id>2</id><other>B</other></record></root>"
-            ),
             "ambiguous.xml": (
                 "<root><record><id>1</id></record><record><id>2</id></record>"
                 "<item><id>3</id></item><item><id>4</id></item></root>"
