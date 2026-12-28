@@ -311,3 +311,28 @@ def test_real_app_pictures(tmp_path: Path):
         assert "cannot show a large table" not in text and "Only the first value field" not in text
     finally:
         driver.stop()
+
+
+def test_date_axis_of_one_year_with_blank_dates(tmp_path: Path):
+    # UX28.A3 OI-619: one year of dates, some blank. Small and large agree, and each bar is the plain-Python sum.
+    # NOT asserted: the grain Power BI picks for a date axis that has blanks (not measured).
+    root = Path(__file__).resolve().parents[1]
+    if str(root / "tools") not in sys.path:
+        sys.path.insert(0, str(root / "tools"))
+    import store_sweep
+
+    data = [row[:] for row in store_sweep.rows()[:600]]
+    date, amount = store_sweep.HEADERS.index("Date"), store_sweep.HEADERS.index("Amount")
+    for i, row in enumerate(data):
+        row[date] = "" if i % 10 == 0 else "2024-" + row[date][5:]
+    app, memory, store = store_sweep.build_controllers(tmp_path, data)
+    for controller in (memory, store):
+        store_sweep.reset(controller)
+        store_sweep.add(controller, "column", [("X-axis", "Date"), ("Y-axis", "Amount")])
+    got = store_sweep.settle(app, store, lambda c: c.visualSeries("v"))
+    assert got == store_sweep.settle(app, memory, lambda c: c.visualSeries("v"))
+    blank = sum(Decimal(row[amount]) for row in data if not row[date] and row[amount])
+    total = sum(Decimal(row[amount]) for row in data if row[amount])
+    print([(p["label"], p["value"]) for p in got][:4], len(got), blank)
+    assert sum(p["value"] for p in got) == pytest.approx(float(total))
+    assert [p["value"] for p in got if p["label"] in ("", "(Blank)")] == [pytest.approx(float(blank))]
