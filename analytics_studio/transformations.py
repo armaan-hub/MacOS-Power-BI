@@ -893,7 +893,7 @@ def power_bi_text(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"  # c0561
     if isinstance(value, datetime):
-        if value.tzinfo is None and not value.microsecond:  # c0543, c0549
+        if value.tzinfo is None and value.microsecond in (0, 250_000):  # c0543, c0549; OI-626: .25 s is left out
             return (f"{value.month}/{value.day}/{value.year} {value.hour % 12 or 12}:{value.minute:02}:"
                     f"{value.second:02} {'AM' if value.hour < 12 else 'PM'}")
     elif isinstance(value, date):
@@ -909,6 +909,12 @@ def power_bi_text(value: Any) -> str:
                 text = format(number, ".17g")  # c0531
             if "e" not in text:
                 return text
+            if len(text.split("e")[0].replace("-", "").replace(".", "")) <= 15:  # OI-626: 1.234E-07
+                return text.replace("e", "E")
+        elif math.isfinite(number) and isinstance(value, Decimal) and "E" in str(value):
+            digits = "".join(map(str, value.as_tuple().digits)).rstrip("0")
+            if value == value.to_integral_value() and len(digits) <= 15 and abs(number) < 1e28:
+                return format(value, "f")  # OI-626: 1500000000000000
     return cell_to_text(value)
 
 
