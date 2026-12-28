@@ -4,8 +4,8 @@ import csv
 import pytest
 from PySide6.QtGui import QColor, QImage
 
-import chart_option_hunt as hunt  # tools/ is on the path through the module below
 from test_ux20_b2_side_blank import _visual
+import chart_option_hunt as hunt  # tools/ is on the path through the module above
 from test_ux21_b4_chart_text import _data_labels
 
 NAMES = ("Accessories and more", "Bikes", "Clothing Outdoor")
