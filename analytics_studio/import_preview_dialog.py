@@ -722,6 +722,8 @@ class FileImportPreviewDialog(QDialog):
                 options["power_bi_typed"] = True  # UX25.B1: cleaning steps read the cells of a typed column as values
                 options["power_bi_word_ids"] = True  # UX26.B2 OI-671: ordinary words are not identifier headers
                 options["power_bi_numbers"] = True  # OI-570: "1_000", full-width digits and "falſe" stay text
+            if self._kind in {"csv", "excel", "xml"} and not self.source_editing and not self.replacing and not self.initial_options:
+                options["power_bi_ux28"] = True  # OI-729, OI-625, OI-686: new imports only
             self._base_options = normalize_options(self._kind, options)
         except Exception as exc:
             self._show_error(str(exc) or "This file cannot be imported.")

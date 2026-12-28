@@ -22278,12 +22278,18 @@ class StudioController(QObject):
 
         OI-009: a query that can carry a mixed column is converted here and nowhere else. ``record`` is False where
         ``types`` are saved model types rather than the types of the query's steps."""
-        if not uses_mixed_column(project, source_id):
-            return _model_candidate_with_format_errors_as_blank(candidate), types
-        if record:
-            self._mixed_query_types[source_id] = dict(types)
-        mixed, types = load_mixed(candidate, types)
-        return _model_candidate_with_format_errors_as_blank(mixed), types
+        if uses_mixed_column(project, source_id):
+            if record:
+                self._mixed_query_types[source_id] = dict(types)
+            candidate, types = load_mixed(candidate, types)
+        model = _model_candidate_with_format_errors_as_blank(candidate)
+        if model.options.get("power_bi_ux28"):  # OI-729, OI-625: one spelling of a true/false column, as Data view shows
+            for column in [name for name, kind in types.items() if kind == "boolean"]:
+                for row in model.rows:
+                    value = row.get(column)
+                    if isinstance(value, str) and value.casefold() in {"true", "false"}:
+                        row[column] = value.upper()
+        return model, types
 
     def _apply_calculated_columns(
         self,
@@ -23287,6 +23293,8 @@ class StudioController(QObject):
                 raw_options["power_bi_word_ids"] = True
             if options.get("power_bi_numbers"):  # OI-570
                 raw_options["power_bi_numbers"] = True
+            if options.get("power_bi_ux28"):  # OI-729, OI-686
+                raw_options["power_bi_ux28"] = True
             return raw_options
         if source.get("kind") == "csv" and options.get("has_header") is True:
             return {**options, "has_header": False}
@@ -24261,6 +24269,9 @@ class StudioController(QObject):
         if (inputs and operation in {"reference", "append", "merge"}
                 and all(item.options.get("power_bi_numbers") for item in inputs)):  # OI-570
             result.options = {**result.options, "power_bi_numbers": True}
+        if (inputs and operation in {"reference", "append", "merge"}
+                and all(item.options.get("power_bi_ux28") for item in inputs)):  # OI-729, OI-686
+            result.options = {**result.options, "power_bi_ux28": True}
         if merge_warning:  # UX25.B7 OI-651
             result.notices = [*result.notices, merge_warning]
         return result

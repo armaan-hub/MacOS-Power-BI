@@ -3845,7 +3845,7 @@ def _combine_input(candidate: ImportCandidate) -> ImportCandidate:
 
 def _typed_option(*candidates: ImportCandidate) -> dict[str, bool]:
     """UX25.B3: a query over new imports only keeps their option ``power_bi_typed``."""
-    return {key: True for key in ("power_bi_typed", "power_bi_word_ids", "power_bi_numbers")  # OI-671, OI-570
+    return {key: True for key in ("power_bi_typed", "power_bi_word_ids", "power_bi_numbers", "power_bi_ux28")  # OI-671, OI-570
             if all(item.options.get(key) for item in candidates)}
 
 

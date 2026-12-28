@@ -1,0 +1,52 @@
+"""UX28.B3 OI-729, OI-625: what a new import stores. Values are plain Python on the synthetic rows."""
+
+from PySide6.QtCore import QSettings  # noqa: F401
+import pytest
+
+from analytics_studio.file_import import normalize_options
+from tests.test_ux22_a2_mixed import _import, studio  # noqa: F401  (studio is a fixture)
+from tests.test_ux25_b2_writers import add, edit
+
+ROWS = [("b", "TRUE"), ("a", "false"), ("c", "true")]
+
+
+def _file(tmp_path, kind, names, rows):
+    path = tmp_path / f"t.{kind}"
+    if kind == "csv":
+        path.write_text("".join(",".join(row) + "\n" for row in [names, *rows]), encoding="utf-8")
+    else:
+        path.write_text("<rows>" + "".join(
+            "<row>" + "".join(f"<{n}>{v}</{n}>" for n, v in zip(names, row)) + "</row>" for row in rows) + "</rows>")
+    return path
+
+
+def _shown(c, column):
+    model = c._table_model
+    at = model._headers.index(column)
+    return [model.data(model.index(r, at)) for r in range(model.rowCount())]
+
+
+@pytest.mark.parametrize("kind", ["csv", "xml"])
+def test_true_false_has_one_spelling(tmp_path, studio, kind):
+    c = studio()
+    _import(c, _file(tmp_path, kind, ("Id", "Flag"), ROWS))
+    assert _shown(c, "Flag") == [f.upper() for _, f in ROWS]
+    edit(c, lambda d: add(d, {"op": "sort_rows", "column": "Id", "direction": "asc"}))
+    assert _shown(c, "Flag") == [f.upper() for _, f in sorted(ROWS)]
+    path = tmp_path / "p.npa"
+    assert c._save_to(path), c.statusMessage
+    again = studio("again")
+    assert again.open_project_path(path), again.statusMessage
+    assert _shown(again, "Flag") == [f.upper() for _, f in sorted(ROWS)]
+
+
+@pytest.mark.parametrize("kind", ["csv", "xml"])
+def test_replaced_false_keeps_the_column_spelling(tmp_path, studio, kind):
+    c = studio()
+    _import(c, _file(tmp_path, kind, ("Id", "Flag"), [("a", "TRUE"), ("b", "TRUE")]))
+    edit(c, lambda d: add(d, {"op": "replace_value", "column": "Flag", "value": "TRUE", "replacement": "false"}))
+    assert _shown(c, "Flag") == ["FALSE", "FALSE"]
+
+
+def test_a_saved_option_set_without_ux28_is_accepted():
+    assert "power_bi_ux28" not in normalize_options("csv", {"power_bi_word_ids": True})
