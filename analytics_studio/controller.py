@@ -3845,8 +3845,10 @@ class StudioController(QObject):
             else ("Fields", "X-axis"))
         for well in well_order:
             wells = fields.get(well, [])
-            if well == "X-axis" and isinstance(wells, list) and len(wells) > 1 and vtype in _DRILL_TYPES:
-                wells = wells[:1]  # OI-205: a hierarchy filters by its first level until it is drilled, as in memory
+            if isinstance(wells, list) and len(wells) > 1 and (
+                    (well == "X-axis" and vtype in _DRILL_TYPES) or (well == "Legend" and vtype in {"pie", "donut"})
+                    or (well == "Fields" and vtype == "slicer")):
+                wells = wells[:1]  # OI-205, OI-585, OI-601: undrilled, two fields filter by the first one, as in memory
             if isinstance(wells, list) and len(wells) == 1:
                 binding = _visual_well_binding(wells, default_table_id)
                 if binding is not None and _visual_measure_name(binding[1]) is None:
