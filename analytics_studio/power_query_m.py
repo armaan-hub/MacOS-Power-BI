@@ -2007,16 +2007,14 @@ def _parse_table_call(
                 "Table.Range accepts an offset and an optional row count."
             )
         offset = _parse_nonnegative_integer(args[0])
-        count = (
-            _parse_nonnegative_integer(args[1])
-            if len(args) == 2 and args[1].casefold() != "null"
-            else MAX_DATA_ROWS
-        )
         if offset >= MAX_DATA_ROWS:
             raise PowerQueryMScriptError(
                 f"Table.Range offset must be less than {MAX_DATA_ROWS:,} in the local row engine."
             )
-        return [{"op": "keep_range_rows", "first_row": offset + 1, "count": count}]
+        if len(args) == 1 or args[1].casefold() == "null":
+            # OI-690: all the rest, however long a query result is: no count to run into the import limit.
+            return [{"op": "remove_top_rows", "count": offset}]
+        return [{"op": "keep_range_rows", "first_row": offset + 1, "count": _parse_nonnegative_integer(args[1])}]
     if function == "Table.AlternateRows":
         _expect_count(function, args, 3)
         offset = _parse_nonnegative_integer(args[0])

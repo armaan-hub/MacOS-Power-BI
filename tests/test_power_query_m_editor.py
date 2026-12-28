@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from analytics_studio.app_theme import LIGHT_TOKENS
-from analytics_studio.file_import import MAX_DATA_ROWS, ImportCandidate
+from analytics_studio.file_import import ImportCandidate
 from analytics_studio.local_table_dialogs import CustomColumnDialog
 from analytics_studio.power_query_values import PowerQueryCellError, is_cell_error
 from analytics_studio.power_query_expression import compile_expression, evaluate_expression
@@ -1998,7 +1998,7 @@ in
             {"op": "remove_bottom_rows", "count": 1},
         ])
         self.assertEqual(parse_m_script(range_without_count, "Sales Data"), [
-            {"op": "keep_range_rows", "first_row": 2, "count": MAX_DATA_ROWS},
+            {"op": "remove_top_rows", "count": 1},  # OI-690: all the rest, not the first 100,000 of it
         ])
         self.assertEqual(
             parse_m_script(range_with_null_count, "Sales Data"),
