@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import itertools
 import json
+import os
+import tempfile
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -21,7 +23,7 @@ from analytics_studio.file_import import parse_file
 from tests.test_ux25_b2_writers import add, app, edit, studio  # noqa: F401
 from tests.test_ux25_b3_combine import LEFT, RIGHT, accept, load, select
 
-SHOTS = Path("/Users/armaan/pbi_scratch/ux25_shots")
+SHOTS = Path(os.environ.get("UX25_SHOTS_DIR") or Path(tempfile.gettempdir()) / "ux25_shots")
 # four key values per type: k1 and k2 are on both sides, k3 only left, k4 only right
 KEYS = {"whole_number": ("1", "2", "3", "4"), "decimal_number": ("1.5", "2.5", "3.5", "4.5"),
         "date": ("2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"), "text": ("ka", "kb", "kc", "kd")}
