@@ -10812,6 +10812,7 @@ class TransformDataDialog(QDialog):
                 "id": str(parent.get("id", "")),
                 "name": str(parent.get("name", "")),
                 "candidate": candidate,
+                "column_types": dict(parent.get("column_types", {})),
             })
         return sources
 

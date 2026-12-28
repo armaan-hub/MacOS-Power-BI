@@ -5366,6 +5366,7 @@ class PowerQueryMEditorDialog(QDialog):
                     "id": source_id,
                     "name": source_name,
                     "candidate": candidate,
+                    "column_types": dict(item.get("column_types", {})),
                 }
         from analytics_studio.query_functions import (
             QueryEvaluationContext,
@@ -5934,10 +5935,12 @@ class PowerQueryMEditorDialog(QDialog):
                         "Use Append Queries in the Home ribbon to choose different inputs."
                     )
                 try:
-                    source_candidate = append_candidates([
-                        self._query_sources[name.casefold()]["candidate"]
-                        for name in source_names
-                    ])
+                    # OI-722: the same append the window previews and the commit builds (typed cells read)
+                    from analytics_studio.local_table_dialogs import _combine_inputs
+
+                    parents = [self._query_sources[name.casefold()] for name in source_names]
+                    source_candidate = _combine_inputs(
+                        "append", {}, parents, [parent["candidate"] for parent in parents])
                     source_candidate.source_id = self._source_candidate.source_id
                 except KeyError as exc:
                     missing_name = source_names[
