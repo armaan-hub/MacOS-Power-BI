@@ -2079,6 +2079,8 @@ def _parse_xml(
     pending_record: ElementTree.Element | None = None
     headers: list[str] | None = None
     rows: list[dict[str, Any]] = []
+    empty_records: list[int] = []  # records with no child, attribute or text
+    mixed = False  # the records do not all have the same fields
     xsi_nil = "{http://www.w3.org/2001/XMLSchema-instance}nil"
     try:
         for event, element in ElementTree.iterparse(
@@ -2126,9 +2128,12 @@ def _parse_xml(
                 elif field_names != headers:
                     # UX26.B1: a record may leave a field out or add one: the columns are all the names, in the order
                     # first seen, and a missing field is null (tests/pq_xml_tables_answers.json a01).
+                    mixed = True
                     known = set(headers)
                     headers.extend(name for name in field_names if name not in known)
                     _check_column_limit(len(headers))
+                if not len(element) and not element.attrib and not (element.text or "").strip():
+                    empty_records.append(len(rows))
                 rows.append(values)
                 _check_cell_limit(len(rows), len(headers))
                 if control is not None and row_index % _PROGRESS_ROW_INTERVAL == 0:
@@ -2145,6 +2150,9 @@ def _parse_xml(
     if headers is None:
         raise FileImportError("XML contains no tabular records.")
     _check_cell_limit(len(rows), len(headers))  # a later record may have added a column
+    if mixed:  # Power BI gives '' here (s11b_hetero_rows_empty_T); a file of one structure stays as it was
+        for index in empty_records:
+            rows[index]["Element:Text"] = ""
     for index, row in enumerate(rows):
         if len(row) != len(headers) or list(row) != headers:
             rows[index] = {name: row.get(name) for name in headers}

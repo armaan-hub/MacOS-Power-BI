@@ -96,6 +96,7 @@ def expected(kind: str, step: str, target: str) -> dict:
         types["Source.Name"] = "text"
     read = [target]
     key = None
+    cannot: dict = {}  # column -> why its type is not asked
     first = rows[0][target]
     if step == "none":
         read = []
@@ -152,6 +153,7 @@ def expected(kind: str, step: str, target: str) -> dict:
                     out.append({**{n: row[n] for n in others}, "Attribute": name, "Value": row[name]})
         rows, names = out, [*others, "Attribute", "Value"]
         types["Attribute"], types["Value"] = "text", None
+        cannot["Value"] = "no saved Power BI answer for the type of an unpivot Value column of two types"
     elif step == "group":
         read = [target, "Num"]
         sums: dict = {}
@@ -159,7 +161,8 @@ def expected(kind: str, step: str, target: str) -> dict:
             sums[row[target]] = sums.get(row[target], 0) + row["Num"]
         rows = [{target: k, "Total": v} for k, v in sums.items()]
         names = [target, "Total"]
-        types["Total"] = None  # the type of a sum is not decided by the table; the value is compared
+        types["Total"] = None  # the value is compared
+        cannot["Total"] = "no saved Power BI answer for the type Group By gives a Sum of a whole number column"
     elif step == "append":
         read = []
         extra = table(_APPEND, kind)
@@ -181,8 +184,8 @@ def expected(kind: str, step: str, target: str) -> dict:
             for row in extra:
                 row["Source.Name"] = "c.csv"
         rows = rows + extra
-        # the type of a column appended from two types has no saved Power BI answer: the values are compared
-        types["Qty"], read = None, ["Qty"]
+        types["Qty"], read = None, ["Qty"]  # the values are compared
+        cannot["Qty"] = "no saved Power BI answer for the type of a whole number column appended to a decimal one"
     elif step in ("merge", "repmerge"):
         found = labels(rows, target)
         if step == "repmerge":
@@ -194,7 +197,8 @@ def expected(kind: str, step: str, target: str) -> dict:
         names = [*names, "Label"]
         types["Label"] = "text"
     return {"names": names, "types": [types[name] for name in names],
-            "rows": [[row[name] for name in names] for row in rows], "key": key, "read": read}
+            "rows": [[row[name] for name in names] for row in rows], "key": key, "read": read,
+            "cannot_ask": cannot}
 
 
 # --------------------------------------------------------------------------- the files
@@ -570,13 +574,20 @@ def compare(want: dict, names: list[str], cells: list[list], convert) -> str:
     return "; ".join(bad[:5])
 
 
-def check_e(want: dict, shown: dict) -> str:
+def check_e(want: dict, shown: dict, open_: tuple = (None, None), seen: set | None = None) -> str:
+    """open_ = (column of OI-681, column of OI-682): only that symptom is let through, and noted in `seen`."""
+    loaded, head = open_
+    seen = set() if seen is None else seen
+
     def convert(cell, kind, name):
         got = e_value(cell, kind)
         column = "Value" if name == "Value" else name
         typed_read = column in want["read"] or name == "Value"
         if kind == "text":
             return got
+        if name == loaded and isinstance(got, str) and got != ERROR:
+            seen.add("OI-681")  # the loaded text instead of the value; another value still differs below
+            return read_text(got, kind, False)
         if isinstance(got, str) and got != ERROR and not typed_read:
             return read_text(got, kind, False)
         if got == "" and not typed_read:
@@ -589,7 +600,9 @@ def check_e(want: dict, shown: dict) -> str:
         if kind is None or name not in names:
             continue
         got = shown["types"][names.index(name)]
-        if got != kind:
+        if name == head and kind == "text" and got == "whole_number":
+            seen.add("OI-682")
+        elif got != kind:
             problems.append(f"type of {name}: {got!r} != {kind!r}")
     rows = compare(want, shown["headers"], shown["rows"], convert)
     return "; ".join(([rows] if rows else []) + problems[:4])
@@ -657,41 +670,68 @@ def check_m(want: dict, view, kind: str) -> str:
 
 
 # --------------------------------------------------------------------------- the table
-_TEXT = "OI-NEW-2 (rank 5): the preview keeps a typed cell as its loaded text after sort, filter, replace, duplicates"
-_HEAD = "OI-NEW-3 (rank 4): the preview header says Whole number for a text column; the model says Text"
-# case id -> the open row that names the cause (stage E only: the model, stage M, passes for each)
-OPEN = {
-    **{f"{p}-E": _TEXT for p in (
-        "csv-replace-Day", "csv-filter-At", "xml-sort-Day", "xml-filter-Qty", "folder-replace-Qty",
-        "folder-dedupe-Day", "folder-sort-At", "folder-filter-Price")},
-    **{f"{p}-E": _HEAD for p in ("xlsx-dedupe-City", "json-dedupe-Qty", "folder-type-City")},
-    **{f"{p}-E": f"{_TEXT}; {_HEAD}" for p in ("csv-dedupe-Flag", "xml-dedupe-Price")},
+_OPEN_ROWS = {
+    "OI-681": "the preview keeps a typed cell as its loaded text after sort, filter, replace, duplicates",
+    "OI-682": "the preview header says Whole number for a text column; the model says Text",
 }
+# case id -> (column with the OI-681 symptom, column with the OI-682 symptom); stage E only, stage M passes for each
+OPEN = {f"{path}-E": columns for path, columns in {
+    "csv-replace-Day": ("Day", None), "csv-filter-At": ("At", None), "xml-sort-Day": ("Day", None),
+    "xml-filter-Qty": ("Qty", None), "folder-replace-Qty": ("Qty", None), "folder-sort-At": ("At", None),
+    "folder-filter-Price": ("Price", None),
+    "xlsx-dedupe-City": (None, "Bad"), "json-dedupe-Qty": (None, "Bad"), "folder-type-City": (None, "Num"),
+    "csv-dedupe-Flag": ("Flag", "Bad"), "xml-dedupe-Price": ("Price", "Bad"), "folder-dedupe-Day": ("Day", "Bad"),
+}.items()}
+
+
+def cannot_ask(want: dict, case: str, subtests) -> None:
+    """A type nothing decides: printed and counted as a skip, never a pass."""
+    for name, why in want["cannot_ask"].items():
+        with subtests.test(cannot_ask=name):
+            print(f"CANNOT-ASK {case} type of {name}: {why}")
+            pytest.skip(f"CANNOT-ASK type of {name}: {why}")
+
+
+def assert_stage(case: str, want: dict, shown: dict) -> None:
+    """Stage E. An OPEN case xfails only for its named symptoms, and fails when one of them is gone."""
+    seen: set = set()
+    columns = OPEN.get(case, (None, None))
+    result = check_e(want, shown, columns, seen)
+    print(f"STAGE {case} {'FAIL ' + result if result else 'OPEN ' + str(sorted(seen)) if seen else 'PASS'}")
+    assert not result, result
+    if case in OPEN:
+        named = {row for row, column in zip(_OPEN_ROWS, columns) if column}
+        assert seen == named, f"OPEN names {sorted(named)}, seen {sorted(seen)}: update OPEN"
+        pytest.xfail("; ".join(f"{row}: {_OPEN_ROWS[row]}" for row in sorted(named)))
 
 
 @pytest.mark.parametrize("kind,step,target", paths(), ids=["-".join(p) for p in paths()])
 def test_path(kind, step, target, tmp_path, subtests):
     out = run_path(tmp_path, kind, step, target)
-    for stage, result in (("E", check_e(out["want"], out["E"])), ("M", check_m(out["want"], out["M"], kind))):
-        with subtests.test(stage=stage):
-            print(f"STAGE {kind}-{step}-{target} {stage} {'FAIL ' + result if result else 'PASS'}")
-            case = f"{kind}-{step}-{target}-{stage}"
-            if result and case in OPEN:
-                pytest.xfail(OPEN[case])
-            assert not result, result
+    name = f"{kind}-{step}-{target}"
+    cannot_ask(out["want"], name, subtests)
+    with subtests.test(stage="E"):
+        assert_stage(f"{name}-E", out["want"], out["E"])
+    with subtests.test(stage="M"):
+        result = check_m(out["want"], out["M"], kind)
+        print(f"STAGE {name}-M {'FAIL ' + result if result else 'PASS'}")
+        assert not result, result
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_change_type_on_one_merge_key(kind, tmp_path):
+def test_change_type_on_one_merge_key(kind, tmp_path, subtests):
     out = run_path(tmp_path, kind, "typemerge", "Qty")
-    assert not check_m(out["want"], out["M"], kind)
-    labels_of = lambda rows, at: [None if row[at] in (None, "") else str(row[at]) for row in rows]
-    names = check_names(out["E"]["headers"], out["want"])
-    shown = [e_value(row[names.index("Label")], "text") for row in out["E"]["rows"]]
-    assert [v or None for v in shown] == labels_of(out["want"]["rows"], out["want"]["names"].index("Label"))
+    with subtests.test(stage="E"):
+        assert_stage(f"{kind}-typemerge-Qty-E", out["want"], out["E"])
+    with subtests.test(stage="M"):
+        assert not check_m(out["want"], out["M"], kind)
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_change_type_on_one_append_side(kind, tmp_path):
+def test_change_type_on_one_append_side(kind, tmp_path, subtests):
     out = run_path(tmp_path, kind, "typeappend", "Qty")
-    assert not check_m(out["want"], out["M"], kind)
+    cannot_ask(out["want"], f"{kind}-typeappend-Qty", subtests)
+    with subtests.test(stage="E"):
+        assert_stage(f"{kind}-typeappend-Qty-E", out["want"], out["E"])
+    with subtests.test(stage="M"):
+        assert not check_m(out["want"], out["M"], kind)
