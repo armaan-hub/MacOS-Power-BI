@@ -2081,3 +2081,7 @@ OI-639, OI-662, OI-674 FIXED; opened OI-700 (rank 3), OI-701, OI-702 (rank 4). T
 ## 13.376 UX26.A3 rank 4 picks and large Change Type (2026-12-28, iteration 680)
 Fixed OI-601, 602, 631, 629; OI-585, 551, 628 stay open (need files or functions outside the list). Task check: fast + sample.
 OPEN 88 -> 85; store sweep SAME 104, DIFFERS 0, CRASH 0.
+
+## 13.375b UX26.B2 cleaning, import and query leftovers (2026-12-28, iteration 680)
+
+Fixed OI-668, OI-671, OI-682, OI-683; OI-673 and OI-681 stay open (each fix tried and taken back). Task check: fast + sample.
