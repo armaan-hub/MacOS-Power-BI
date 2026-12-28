@@ -2361,6 +2361,11 @@ class ReplaceValuesDialog(QDialog):
             return deepcopy(self._opened[1])
         find_raw = self.find_edit.text()
         replace_raw = self.replace_edit.text()
+        # UX26.B4 OI-622: a date column takes no time of day
+        if self._column_type == "date" and any(
+                isinstance(_parse_row_date_or_datetime(raw), datetime) for raw in (find_raw, replace_raw)):
+            raise TransformationError("Enter a date without a time.")
+
         if self._column_type == "text":
             match_entire = self.match_entire_box.isChecked()
             replacer = "value" if match_entire else "text"
