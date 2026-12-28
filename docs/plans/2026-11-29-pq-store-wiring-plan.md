@@ -2071,3 +2071,6 @@ _query_candidate looks up the pre-step rows; "made by a step" is read from them 
 ## 13.374 UX26.A1 whole path: step, chart, save, open, Refresh (2026-12-28, iteration 677)
 
 Tests only: 36 paths x 3 stages, 84 PASS, 10 FAIL, 14 CANNOT-ASK; no rank 1-3 cause. Rows OI-676 to OI-679; task check fast + sample.
+
+## 13.374b UX26.B1 whole path: import, step, Close & Apply, model (2026-12-28, iteration 678)
+XML records with different fields load (OI-676 FIXED). Path table B 107 PASS / 13 FAIL of 120 (preview only: OI-681, OI-682, rank 2). Task check: fast + sample.
