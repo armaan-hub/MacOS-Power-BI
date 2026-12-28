@@ -381,10 +381,14 @@ def scatter_panel_points(rows: list[dict[str, str]], panel_col: str, detail_col:
     return dict(counts)
 
 
-def check_panel_points(drawn: dict[str, int], want: dict[str, int]) -> list[str]:
+def check_panel_points(drawn: dict[str, int], want: dict[str, int], more: int = 0) -> list[str]:
+    """Each drawn panel has its own points; drawn panels plus the card's "+N more" cover every panel of the rows."""
     expected = {normalize_cat(k): v for k, v in want.items()}
-    return [f"panel {title!r} draws {n} points, expected {expected.get(normalize_cat(title), 0)}"
-            for title, n in drawn.items() if n != expected.get(normalize_cat(title), 0)]
+    wrong = [f"panel {title!r} draws {n} points, expected {expected.get(normalize_cat(title), 0)}"
+             for title, n in drawn.items() if n != expected.get(normalize_cat(title), 0)]
+    if len(drawn) + more < len(want):
+        wrong.append(f"a panel is missing: {len(drawn)} drawn and +{more} more, expected {len(want)} panels")
+    return wrong
 
 
 def _cut_label_matches(label: str, category: str) -> bool:
@@ -1574,7 +1578,10 @@ class ChartHunt:
                 want = scatter_panel_points(ref.rows, "SubCategory", "Category", "Value1",
                                             "Value2" if "Value2" in ref.headers else "Value1")
                 references["panel_points"] = want
-                wrong = check_panel_points(panel_marks, want)
+                note = next((str(n.get("text", "")) for n in walk_tree(tree) if n.get("objectName") == "smallMultiplesMore"), "")
+                more = int("".join(c for c in note if c.isdigit()) or 0)
+                numbers_shown["panels_more"] = more
+                wrong = check_panel_points(panel_marks, want, more)
                 if wrong:
                     return "FINDING", "; ".join(wrong[:3]), save_snap("sm_points")
             return "PASS", f"{len(panels)} small multiple panels read ({titles[:3]})", None
