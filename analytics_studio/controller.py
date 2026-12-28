@@ -32057,7 +32057,10 @@ class StudioController(QObject):
         kind = self._slicer_kind(visual)
         if kind == "text":
             return False
-        return self.set_slicer_range(title, self._slicer_text(kind, low), self._slicer_text(kind, high))
+        shown = self.slicerSettings(title)  # OI-551: a handle left where it was, with no saved bound, stays an open end
+        low_text = "" if not shown["rangeMin"] and low == shown["lowValue"] else self._slicer_text(kind, low)
+        high_text = "" if not shown["rangeMax"] and high == shown["highValue"] else self._slicer_text(kind, high)
+        return self.set_slicer_range(title, low_text, high_text)
 
     def _range_needs_no_list(self, visual: dict[str, Any], low_text: str, high_text: str) -> bool:
         """True when the range can filter as comparisons: an ordered type a filter compares and no Top N own filter."""

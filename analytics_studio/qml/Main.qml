@@ -3851,6 +3851,16 @@ ApplicationWindow {
                                                             RowLayout {
                                                                 Layout.fillWidth: true
                                                                 spacing: 6
+                                                                id: rangeBoxes
+                                                                // OI-551: a box nobody typed in shows the filtered bound; with no saved bound it stays an open end
+                                                                function commit() {
+                                                                    var cfg = slicerBody.cfg
+                                                                    var low = cfg.rangeMin !== "" || fromBox.typed ? fromBox.text : ""
+                                                                    var high = cfg.rangeMax !== "" || toBox.typed ? toBox.text : ""
+                                                                    var from = fromBox, to = toBox
+                                                                    if (mainWindow.studioController.set_slicer_range(slicerBody.visualTitle, low, high) && from && to)
+                                                                        from.typed = to.typed = false
+                                                                }
                                                                 TextField {
                                                                     id: fromBox
                                                                     objectName: "slicerFrom_" + String(modelData.id)
@@ -3861,7 +3871,9 @@ ApplicationWindow {
                                                                     color: "#333333"
                                                                     selectByMouse: true
                                                                     background: Rectangle { color: "#ffffff"; border.color: "#8a8886"; border.width: 1 }
-                                                                    onEditingFinished: mainWindow.studioController.set_slicer_range(slicerBody.visualTitle, text, toBox.text)
+                                                                    property bool typed: false
+                                                                    onTextEdited: typed = true
+                                                                    onEditingFinished: rangeBoxes.commit()
                                                                 }
                                                                 TextField {
                                                                     id: toBox
@@ -3873,7 +3885,9 @@ ApplicationWindow {
                                                                     color: "#333333"
                                                                     selectByMouse: true
                                                                     background: Rectangle { color: "#ffffff"; border.color: "#8a8886"; border.width: 1 }
-                                                                    onEditingFinished: mainWindow.studioController.set_slicer_range(slicerBody.visualTitle, fromBox.text, text)
+                                                                    property bool typed: false
+                                                                    onTextEdited: typed = true
+                                                                    onEditingFinished: rangeBoxes.commit()
                                                                 }
                                                             }
                                                             RangeSlider {
