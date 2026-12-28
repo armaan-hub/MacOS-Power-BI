@@ -901,14 +901,15 @@ def check_values(env: Env, case: Case, r: Report, data: dict[str, Any], title: s
             r.check("values", bool(points) or bool(env.controller.visualErrorMessage(title)),
                     f"{len(points)} point(s); message {env.controller.visualErrorMessage(title)!r}; empty text {env.card(title).property('emptyMessage')!r}" if env.card(title) else f"{len(points)} point(s)",
                     "a location column is geocoded by the service; with no network the visual says it could not place the locations (no crash)")
-    elif t == "slicer" and ex["cat"] == "OrderDate":
-        r.unchecked("values", f"{len(data.get('totals', {}))} items listed for a slicer on a date column",
-                    "which style does a new slicer on a date column get in Power BI?")
     elif t == "slicer":
-        want = set(group_totals(rows, ex["cat"], "Sales"))
+        # OI-617: group_totals groups dates by year, but a slicer lists each date
+        want = {str(row["OrderDate"]) or "(Blank)" for row in rows} if ex["cat"] == "OrderDate" else set(group_totals(rows, ex["cat"], "Sales"))
         got = {("(Blank)" if k == "" else k) for k in data.get("totals", {})}
         pbi = "a slicer lists each distinct value of the field once ((Blank) for blanks)"
         r.check("values", got == want, f"slicer lists {len(got)} value(s) {sorted(got)[:5]}, expected {len(want)}", pbi)
+        if ex["cat"] == "OrderDate":  # OI-617: the items are compared above; only the default style is unmeasured
+            r.unchecked("default_style", "the style of a new slicer on a date column is not measured",
+                        "which style does a new slicer on a date column get in Power BI?")
     elif t == "table":
         raw = data["raw"]
         table_rows = raw.get("rows", [])
