@@ -2273,14 +2273,13 @@ def test_slicer_list_shows_only_the_values_that_still_have_rows_like_the_in_memo
     assert _read(visual_store, SLICER) == everything
 
 
-def test_filter_value_case_differs_by_design(
+def test_filter_value_case_is_ignored_on_both_paths(
     visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController
 ) -> None:
     """A typed filter value is compared the way Power BI compares text: capital and small ASCII letters are the same.
 
-    The store follows Power BI, so the value "north" selects the "North" rows. The in-memory report filter compares the
-    exact text and selects nothing: a known difference of the in-memory path (the parity ledger decides). Values chosen
-    from the value list always have the spelling of the data, where the two paths agree (see the eight-visual test).
+    OI-203 (UX27.B5): DAX =, IN and TREATAS ignore case (Power BI answer check UX19.A2), so the value "north" selects the
+    "North" rows in memory as in the store.
     """
     title = "V4 amount by paid"
     for controller in (visual_store, visual_twin):
@@ -2289,10 +2288,11 @@ def test_filter_value_case_differs_by_design(
             report_scope=True)
     try:
         with _quiet(visual_twin):
-            assert _read(visual_twin, title) == []
+            kept = _read(visual_twin, title)
         got = _read(visual_store, title)
         # CG-001: a pie is sorted largest first by the first value field (from docs, not measured), so TRUE comes before FALSE
         assert [item["label"] for item in got] == ["TRUE", "FALSE"] and all(item["value"] > 0 for item in got)
+        assert kept == got
     finally:
         for controller in (visual_store, visual_twin):
             assert controller._remove_filter("report", 0)
