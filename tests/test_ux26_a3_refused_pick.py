@@ -33,5 +33,13 @@ def test_a_click_asks_a_refused_pick_again(built):
         assert len(asked) == before, asked  # a refresh never asks a kept refusal again
     c.toggle_cross_filter("s", "R0 C0")  # the same data and filters, and the query now answers
     assert _card(app, c) == sum(1 for r in ROWS if r[0] == "R0" and r[1] == "C0"), c.statusMessage
+    assert c.statusMessage == "", c.statusMessage  # the old refusal is not left in the status bar
+    c._cross_filters.clear()
+    c._pick_rows_cache.clear()
+    with patch.object(c, "_store_all_grains", new=stub):
+        c.toggle_cross_filter("s", "R0 C0")
+    c._set_status("Unrelated message.")
+    c.toggle_cross_filter("s", "R0 C0")  # drops the kept refusal
+    assert c.statusMessage == "Unrelated message.", c.statusMessage
     c._cross_filters.clear()
     c._pick_rows_cache.clear()
