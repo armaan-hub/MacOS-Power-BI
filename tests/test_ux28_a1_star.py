@@ -57,3 +57,19 @@ def test_oi092_related_second_axis_fields_are_still_accepted(app, model, first, 
     _size, controller = model
     star.add(controller, "column", "c", [("X-axis", TABLES[first], first), ("Y-axis", "sales", "Amount")])
     assert add_axis(controller, second) == [first, second], controller.statusMessage
+
+
+def test_oi192_countrows_of_a_table_beside_the_large_one_says_so(app, tmp_path):  # noqa: F811
+    controller = star.build(app, tmp_path)
+    try:
+        other = star._write(tmp_path / "other.csv", [["Name", "V"], ["x", "1"], ["y", "2"]])
+        assert controller._commit_import(other, file_import.parse_file(other))
+        assert not controller.create_measure("Mixed", "DIVIDE(SUM(sales[Amount]), COUNTROWS(other))")
+        assert "it uses table other, which sits beside the large table sales" in controller.statusMessage, controller.statusMessage
+        assert controller.create_measure("Small", "COUNTROWS(other)"), controller.statusMessage
+        controller.add_visual("card", "k", 20, 20, 300, 200)
+        controller.selectVisual("k")
+        controller.add_field_to_well("Fields", "__dax_measure__:Small")
+        assert star.pump(app, controller, lambda c: c.visualCardData("k"))["value"] == "2", controller.statusMessage
+    finally:
+        controller._close_project_store()

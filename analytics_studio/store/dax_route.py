@@ -683,7 +683,8 @@ def _beside_table(expression: str, measures: Mapping[str, str], table: str, othe
             if reference in folded and reference not in seen:
                 seen.add(reference)
                 pending.append(folded[reference])
-    return ""
+    named = (tables_named(expression, measures) or set()) & wanted  # a whole table named by itself: COUNTROWS(cust)
+    return next((str(name).strip() for name in others if str(name).strip().casefold() in named), "")
 
 
 def tables_named(expression: str, measures: Mapping[str, str]) -> set[str] | None:
