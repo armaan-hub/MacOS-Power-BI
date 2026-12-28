@@ -9230,6 +9230,8 @@ class StudioController(QObject):
             str(model_table.get("sourceId", ""))
         ) if model_table else None
         available_columns = set(candidate.headers) if candidate else set()
+        if self._store_rows is not None:  # OI-675: a related table's column is one of the answer's columns, not of the fact's
+            available_columns |= set(self._store_rows["headers"])
         missing_dimensions = [
             column for column in plain_columns
             if column not in available_columns
@@ -9454,6 +9456,8 @@ class StudioController(QObject):
             str(model_table.get("sourceId", ""))
         ) if model_table else None
         available_columns = set(candidate.headers) if candidate else set()
+        if self._store_rows is not None:  # OI-675, as in _visual_table_data_core
+            available_columns |= set(self._store_rows["headers"])
         if any(column not in available_columns for column in dimension_columns):
             return {}
         numeric_columns = self._table_numeric_columns(bound_table_id, dimension_columns)
