@@ -1209,17 +1209,10 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
             f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}') "
             f"THEN strftime(CAST({value} AS DATE), '%-m/%-d/%Y') ELSE {cell} END"
         )
-    if source == "datetime":  # OI-626: .25 s is left out (saved answer); other fractions keep the cell's text
-        quarter = (
-            f"regexp_full_match({cell}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}[ T][0-9:]{{8}}[.]250*') "
-            f"AND TRY_CAST({cell} AS TIMESTAMP) IS NOT NULL"
-        )
-        written = "'%-m/%-d/%Y %-I:%M:%S %p'"
+    if source == "datetime":  # a fraction of a second has no saved answer: the cell keeps its text
         return (
-            f"CASE WHEN {quarter} THEN strftime(TRY_CAST(substr({cell}, 1, 19) AS TIMESTAMP), {written}) "
-            f"WHEN {convert_safe_sql(source, cell)} "
-            f"AND regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}T[0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}') "
-            f"THEN strftime(CAST({value} AS TIMESTAMP), {written}) ELSE {cell} END"
+            f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}T[0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}') "
+            f"THEN strftime(CAST({value} AS TIMESTAMP), '%-m/%-d/%Y %-I:%M:%S %p') ELSE {cell} END"
         )
     if source == "boolean":
         text = f"CASE {value} WHEN 'TRUE' THEN 'true' ELSE 'false' END"
@@ -1231,22 +1224,7 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
         )
     else:  # a whole number
         text = value
-    converted = f"CASE WHEN {convert_safe_sql(source, cell)} THEN {text} ELSE {cell} END"
-    if source != "decimal_number":
-        return converted
-    # OI-626: under 0.0001 Power BI writes 1.234E-07. Read from the cell: below 0.000001 the store has no plain form.
-    plain = f"regexp_replace(trim({cell}), '^[+]', '')"
-    zeros = f"length(regexp_extract({plain}, '[.](0*)', 1))"
-    sig = f"rtrim(regexp_extract({plain}, '[.]0*([1-9][0-9]*)', 1), '0')"
-    tiny = (
-        f"CASE WHEN {plain} LIKE '-%' THEN '-' ELSE '' END || substr({sig}, 1, 1) || "
-        f"CASE WHEN length({sig}) > 1 THEN '.' || substr({sig}, 2) ELSE '' END || 'E-' || "
-        f"CASE WHEN {zeros} < 9 THEN '0' ELSE '' END || CAST({zeros} + 1 AS VARCHAR)"
-    )
-    return (
-        f"CASE WHEN regexp_full_match({plain}, '-?0?[.]0000[0-9]*[1-9][0-9]*') AND length({sig}) <= "
-        f"{_TEXT_DECIMAL_DIGITS} THEN {tiny} ELSE {converted} END"
-    )
+    return f"CASE WHEN {convert_safe_sql(source, cell)} THEN {text} ELSE {cell} END"
 
 
 def _plan_typed_convert(
