@@ -2088,3 +2088,7 @@ Fixed OI-668, OI-671, OI-682, OI-683; OI-673 and OI-681 stay open (each fix trie
 
 ## 13.377 UX26.A4 path leftovers and sorted large tables (2026-12-28, iteration 681)
 Fixed OI-677, OI-679, OI-700, OI-705; OI-547 text sort cut in the store (part); OI-678 NEEDS-PBI-CHECK. Task check: fast + sample.
+
+## 13.378 UX26.A5 chapter close (2026-12-28, iteration 682)
+Full gate run 2 PASSED (50 min; run 1 failed on one test-file path). OPEN 85 (S0 81); targets for rank 1-3, rank 4, whole-path FAIL and gate minutes missed.
+UX26.B3 and B4 parked (merge stop). New .dmg; check list UX26_USER_CHECKLIST.md.
