@@ -16,7 +16,8 @@ BY_CELLS = {"Paid": ("10", "20"), "Amount Paid": ("10", "20"), "Liquid": ("true"
 CELL_TYPES = {"10": "whole_number", "true": "boolean", "1": "whole_number", "1.5": "decimal_number",
               "3": "whole_number", "5": "whole_number", "7": "whole_number"}
 IDENTIFIERS = ("Customer ID", "Order Key", "Ref", "Code", "CustomerID", "customerid", "orderKey", "order_id",
-               "OrderID", "ItemCode", "Invoice Number", "InvoiceNumber", "accountnumber", "zipcode", "PaymentRef")
+               "OrderID", "ItemCode", "Invoice Number", "InvoiceNumber", "accountnumber", "zipcode", "PaymentRef",
+               "orderid", "userid", "productid", "invoiceid", "empid", "partnumber", "productcode", "storekey", "postcode")
 
 
 def types_of(controller, tmp_path, headers, cells):
