@@ -203,7 +203,9 @@ def expected(kind: str, step: str, target: str) -> dict:
 
 # --------------------------------------------------------------------------- the files
 import json
+import os
 import sys
+import tempfile
 from decimal import Decimal
 from pathlib import Path
 
@@ -463,7 +465,9 @@ def run_path(tmp: Path, kind: str, step: str, target: str) -> dict:
         out["M"] = view
     except Exception:
         try:
-            d.shot(Path("/Users/armaan/pbi_scratch/ux26_data/shots") / f"{kind}-{step}-{target}.png")
+            shots = Path(os.environ.get("UX26_SHOTS") or Path(tempfile.gettempdir()) / "ux26_shots")
+            shots.mkdir(parents=True, exist_ok=True)
+            d.shot(shots / f"{kind}-{step}-{target}.png")
         except Exception:  # noqa: BLE001
             pass
         raise
