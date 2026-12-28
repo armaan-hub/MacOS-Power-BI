@@ -679,13 +679,7 @@ _OPEN_ROWS = {
     "OI-682": "the preview header says Whole number for a text column; the model says Text (rank 2)",
 }
 # case id -> (column with the OI-681 symptom, column with the OI-682 symptom); stage E only, stage M passes for each
-OPEN = {f"{path}-E": columns for path, columns in {
-    "csv-replace-Day": ("Day", None), "csv-filter-At": ("At", None), "xml-sort-Day": ("Day", None),
-    "xml-filter-Qty": ("Qty", None), "folder-replace-Qty": ("Qty", None), "folder-sort-At": ("At", None),
-    "folder-filter-Price": ("Price", None),
-    "xml-typeappend-Qty": ("Qty", None), "folder-typeappend-Qty": ("Qty", None),
-        "csv-dedupe-Flag": ("Flag", None), "xml-dedupe-Price": ("Price", None), "folder-dedupe-Day": ("Day", None),
-}.items()}
+OPEN: dict[str, tuple] = {}
 
 
 def cannot_ask(want: dict, case: str, subtests) -> None:

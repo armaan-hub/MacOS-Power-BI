@@ -559,7 +559,7 @@ def cmd_pq_state(ctx, args: dict, finish: Callable) -> None:
         if args.get("full") and dialog.step_list.currentRow() in (-1, dialog.step_list.count() - 1):  # the cached full result (the model holds only its first 100 rows)
             candidate = getattr(dialog, "_preview_candidate", None)
             if candidate is not None and list(candidate.headers) == headers:
-                raw_rows = list(candidate.rows)[:max_rows]
+                raw_rows = dialog._shown_rows(list(candidate.rows)[:max_rows])
         rows = []
         for record in raw_rows:
             row = []

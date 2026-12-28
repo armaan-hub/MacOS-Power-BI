@@ -549,6 +549,28 @@ def _read_imported_cells(
                 row[column] = None
 
 
+def shown_cells(
+    options: Mapping[str, Any], headers: list[str], rows: list[dict[str, Any]], steps: list[dict[str, Any]],
+    types: dict[str, str],
+) -> list[dict[str, Any]]:
+    """UX27.B1 OI-681: the rows as the editor preview shows them, read by the one reader. For the screen only: the
+    table the steps give keeps its loaded text, which Append, Merge and Close & Apply read as before.
+
+    A typed column is read when a compare step ran on read cells, or when it already holds values beside text
+    (a Change Type on one side of an Append). ``types`` are the column types after ``steps``."""
+    compared = any(step["op"] in _COMPARE_STEPS and (options.get("power_bi_typed") or step.get("cells") == "power_bi")
+                   for step in steps)
+    columns = [
+        name for name in headers if types.get(name, "text") not in {"text", "any"}
+        and (compared or len({isinstance(row.get(name), str) for row in rows if row.get(name) is not None}) == 2)]
+    if not columns:
+        return rows
+    shown = [lineaged_row(row, row) for row in rows]
+    with date_rules(options):
+        _read_imported_cells(columns, shown, {"op": "remove_blank_rows"}, "power_bi", lambda: types)
+    return shown
+
+
 def read_combine_inputs(
     inputs: list[ImportCandidate], types: list[dict[str, str]], operation: str, definition: dict[str, Any],
     queries: Mapping[str, tuple[Any, ...]] | None = None,

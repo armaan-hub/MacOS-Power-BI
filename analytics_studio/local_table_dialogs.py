@@ -102,7 +102,7 @@ from analytics_studio.dialog_theme import (
 from analytics_studio.file_import import (
     MAX_DATA_ROWS, ImportCandidate, lineaged_row, without_calculated_columns,
 )
-from analytics_studio.import_preview_dialog import ImportPreviewTableModel
+from analytics_studio.import_preview_dialog import PREVIEW_ROW_LIMIT as IMPORT_PREVIEW_ROW_LIMIT, ImportPreviewTableModel
 from analytics_studio.import_steps import GENERATED_ROW_TOOLTIP, import_display_rows
 from analytics_studio.inline_data import parse_pasted_table, source_from_candidate
 from analytics_studio import pq_column_commands, pq_date_filters
@@ -182,6 +182,7 @@ from analytics_studio.transformations import (
     mark_new_steps,
     lineage_queries,
     read_combine_inputs,
+    shown_cells,
     refuse_new_steps,
     _convert_null_cell,
     _convert_value,
@@ -5441,6 +5442,7 @@ class TransformDataDialog(QDialog):
         super().__init__(parent)
         # UX26.B3: per query, the last table a command replayed (source object, key, result)
         self._kept_replays: dict[str, tuple[ImportCandidate, str, ImportCandidate]] = {}
+        self._shown_as: tuple[ImportCandidate, list[dict[str, Any]], dict[str, str]] | None = None
         apply_light_dialog_theme(self)
         editor_palette = QPalette(self.palette())
         editor_palette.setColor(QPalette.ColorRole.Window, QColor("#ffffff"))
@@ -15234,6 +15236,7 @@ class TransformDataDialog(QDialog):
         self._refresh_column_profiles()
 
     def _refresh_preview(self) -> None:
+        self._shown_as = None
         if self._selected_binding() is not None:
             index, name = self._selected_binding()
             self._refresh_binding_preview(index, name)
@@ -15241,12 +15244,16 @@ class TransformDataDialog(QDialog):
         model = self.preview.model()
         assert isinstance(model, ImportPreviewTableModel)
         candidate = self._selected_preview_candidate()
-        model.set_candidate(candidate)
         selected_step = self._selected_step_index()
+        types: dict[str, str] = {}
         if self._selected_generated_row() is None and self._step_error is None:
-            model.set_column_types(self._step_column_types(
-                self._steps[: selected_step + 1] if 0 <= selected_step < len(self._steps) else self._steps,
-                candidate))
+            steps = self._steps[: selected_step + 1] if 0 <= selected_step < len(self._steps) else self._steps
+            types = self._step_column_types(steps, candidate)
+            self._shown_as = (candidate, steps, {**types, **self._appended_number_columns()})
+        model.set_candidate(dataclasses.replace(candidate, rows=self._shown_rows(candidate.rows[:IMPORT_PREVIEW_ROW_LIMIT]))
+                            if candidate is not None else None)
+        if types:
+            model.set_column_types(types)
         binding = self._current_binding()
         generated = self._selected_generated_row()
         stage = (
@@ -15372,6 +15379,26 @@ class TransformDataDialog(QDialog):
         self.count_label.setToolTip("Preview refreshed from the current source data.")
         self._update_preview_stale_note()
         return True
+
+    def _shown_rows(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """UX27.B1 OI-681: rows of the previewed table with the cells the preview shows."""
+        if self._shown_as is None:
+            return rows
+        candidate, steps, types = self._shown_as
+        return shown_cells(candidate.options, candidate.headers, rows, steps, types)
+
+    def _appended_number_columns(self) -> dict[str, str]:
+        """UX27.B1 OI-681: the columns of an Append whose parents hold whole numbers on one side and decimals on the
+        other. The appended column counts as text, but its cells are numbers."""
+        definition = self._query_states.get(self._active_query_id, {}).get("query_definition") or {}
+        if definition.get("operation") != "append":
+            return {}
+        parents = [self._query_states.get(str(item), {}).get("column_types") or {}
+                   for item in definition.get("source_ids", [])]
+        numbers = {"whole_number", "decimal_number"}
+        return {
+            name: "decimal_number" for name in {name for own in parents for name in own}
+            if {own[name] for own in parents if name in own} == numbers}
 
     def _step_column_types(self, steps: list[dict[str, Any]], shown: ImportCandidate) -> dict[str, str]:
         """The column types after ``steps``, as the model gets them; nothing when they cannot be worked out."""
