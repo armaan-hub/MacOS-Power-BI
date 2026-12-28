@@ -93,3 +93,24 @@ def test_export_with_an_all_blank_legend_names_the_value_column(tmp_path_factory
         header = lines[0].split(",")
         assert header[:2] == ["Region", "Amount"] and "" not in header, header
         assert lines[1].split(",")[:2] == ["R0", "300"]  # plain Python: 300 rows of 1
+
+
+@pytest.mark.parametrize("chart", ["funnel", "treemap"])
+def test_a_bookmark_keeps_the_pick_of_a_chart_that_draws_row_counts(tmp_path_factory, chart):
+    rows = [[f"R{i % 3}", f"C{i % 5}", "1", "1"] for i in range(900)]
+    both = pair(tmp_path_factory, ["Region", "City", "Amount", "Qty"], rows)
+    for controller in both[1:]:
+        sweep.reset(controller)
+        sweep.add(controller, chart, [("X-axis", "Region"), ("Y-axis", "Amount")], title="s")
+        sweep.add(controller, "card", [("Fields", "Amount")], title="total")
+        controller.selectVisual("")
+        controller.toggle_cross_filter("s", "R1")
+        mark = controller.addBookmark()
+        controller.selectVisual("s")
+        for name in list(controller._active_page()["visuals"][0]["fields"]["Y-axis"]):
+            controller.remove_field_from_well("Y-axis", name)
+        controller.selectVisual("")
+        assert controller.applyBookmark(mark)
+        assert controller._cross_filters
+        card = sweep.settle(both[0], controller, lambda c: c.visualCardData("total"))
+        assert card["value"] == "300"  # plain Python: 300 of the 900 rows are R1, Amount 1 each

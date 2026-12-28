@@ -33294,11 +33294,11 @@ class StudioController(QObject):
         return False  # not known to be crossed: keep it; the filter list refuses in words
 
     def _shows_picks(self, visual_title: str) -> bool:
-        """OI-613: False when the visual has no axis left to pick on, or is a chart that draws nothing without a value."""
+        """OI-613: False when the visual has no axis left to pick on, or is a pie or donut, which draws nothing without a value."""
         source = self._cross_filter_source_of(visual_title)
         if source is None or source[1] is None:
             return False
-        if source[0][0] not in {"pie", "donut", "treemap", "funnel"}:
+        if source[0][0] not in {"pie", "donut"}:  # funnel and treemap draw row counts without a value
             return True
         page = self._active_page()
         fields = next(item for item in page.get("visuals", [])
