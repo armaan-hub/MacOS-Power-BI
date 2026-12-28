@@ -344,7 +344,7 @@ class ConvertFacts:
     inexact: int
     capped: bool
     unusual_samples: tuple[str, ...] = ()
-    # (odd cell, the engine's answer): Duration microseconds (OI-221), or a date's cell text (OI-322)
+    # (odd cell, the engine's answer): Duration microseconds (OI-221), or the cell text of a date or whole number
     answers: tuple[tuple[str, int | str], ...] = ()
 
 
@@ -454,6 +454,8 @@ class ConvertFactsQuery:
                             and _EXPONENT_CELL.fullmatch(cell) and -30 < value.adjusted() < 30
                         ):
                             answers.append((cell, format(value, "f")))
+                        elif self.target == "whole_number" and len(answers) < CONVERT_ANSWER_CAP:
+                            answers.append((cell, cell_to_text(value)))  # OI-703: "2.5", "1e3" beside text
                         elif (
                             self.target in ("date", "datetime")
                             and len(answers) < CONVERT_ANSWER_CAP

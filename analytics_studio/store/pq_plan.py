@@ -1092,6 +1092,7 @@ def _convert_facts_ok(facts: Any, table_name: str, column: str, target: str) -> 
 
 def _converted_cell_sql(
     column_q: str, target: str, facts: Any, *, keep_unreadable: bool = False, exponents: bool = False,
+    whole: bool = False,
 ) -> tuple[str, str, Sequence[tuple[str, int | str]]] | PlanRefusal:
     """(the SQL value of a cell converted to ``target``, the join it needs, the engine answers it uses).
 
@@ -1102,7 +1103,9 @@ def _converted_cell_sql(
     # OI-221: a Duration cell in another form that the engine converts is written out with the engine's own answer
     # OI-322: the same for a date text in a shape only the engine reads
     # OI-629: ``exponents`` (decimal number to Whole number) takes the facts' exact digits of an exponent cell
-    wanted = target in ("duration", "date", "datetime") or (exponents and target == "decimal_number")
+    # OI-703: ``whole`` (Change Type on text) takes the engine's whole number of a cell such as "2.5" or "1e3"
+    wanted = (target in ("duration", "date", "datetime") or (exponents and target == "decimal_number")
+              or (whole and target == "whole_number"))
     answers = facts.answers if facts is not None and wanted else ()
     if facts is not None and facts.unusual > len(answers) and not keep_unreadable:
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
@@ -1318,7 +1321,7 @@ def _plan_convert_type(
     # Option B (plan 13.11): the store never writes error text. Blank and null cells are NULL, and so is every cell
     # that cannot be converted (Power BI's model and the small table show those cells as blank).
     column_q = quote_identifier(column)
-    built = _converted_cell_sql(column_q, target, facts)
+    built = _converted_cell_sql(column_q, target, facts, whole=True)
     if isinstance(built, PlanRefusal):
         return built
     value, join, answers = built
