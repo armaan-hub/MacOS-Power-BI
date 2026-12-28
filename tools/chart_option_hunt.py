@@ -391,6 +391,32 @@ def check_panel_points(drawn: dict[str, int], want: dict[str, int], more: int = 
     return wrong
 
 
+def shows_years(shown: list[Any]) -> bool:
+    """A date field is read by year only where the visual shows years; full dates are compared date by date."""
+    texts = [str(x).strip() for x in shown if str(x).strip()]
+    return bool(texts) and all(len(x) == 4 and x.isdigit() for x in texts)
+
+
+def blank_free_items(items: list[dict[str, str]], rows: list[dict[str, str]], cat_col: str, want: dict[str, float]) -> list[dict[str, str]]:
+    """Without the tiles that rightly show no number: a category of the rows with no value at all (a date whose value is blank)."""
+    cats = {normalize_cat(str(row.get(cat_col, ""))) for row in rows}
+    return [item for item in items if parse_display_number(item.get("value", "")) is not None
+            or (key := normalize_cat(item.get("title", ""))) in want or key not in cats]
+
+
+def check_picked_rows(table_rows: list[list[str]], rows: list[dict[str, str]], pick_col: str, picks: list[str]) -> list[str]:
+    """The helper Table(Category, Value1) after a pick on another column: every category of the picked rows, with their sum."""
+    sums: dict[str, float] = defaultdict(float)
+    for row in rows:
+        if str(row.get(pick_col, "")) in picks and str(row.get("Value1", "")) != "":
+            sums[normalize_cat(str(row.get("Category", "")))] += float(row["Value1"])
+    shown = {normalize_cat(r[0]): (parse_display_number(r[1]) or {}).get("value") for r in table_rows if len(r) > 1}
+    if set(shown) != set(sums):
+        return [f"rows {sorted(shown)}, expected {sorted(sums)} for {', '.join(picks)}"]
+    return [f"{cat!r} is {got}, plain Python {round(sums[cat], 2)} for {', '.join(picks)}"
+            for cat, got in shown.items() if got is None or abs(got - sums[cat]) > 0.011]
+
+
 def _cut_label_matches(label: str, category: str) -> bool:
     for dots in ("\u2026", "..."):
         if label.endswith(dots):
@@ -1059,7 +1085,7 @@ class ChartHunt:
                         diffs.append(f"export {col}: {err}")
                 continue
             c_idx = header.index(cat_col)
-            if cat_col == "Date":
+            if cat_col == "Date" and shows_years([r[c_idx] for r in exported[1:] if len(r) > c_idx]):
                 dax_all = ref.dax_date_levels(col)
                 py_map, dax_map = ref.py_date_levels(col)["year"], dax_all["year"] if dax_all else None
             else:
@@ -1136,11 +1162,12 @@ class ChartHunt:
                     elif abs(py_total - dax_total) > 1e-9 * max(1.0, abs(py_total)):
                         diffs.append(f"dax-ref: total py={py_total:g} != dax={dax_total:g}")
             else:
-                py_map = ref.py_date_levels(val_col)["year"] if cat_col == "Date" else ref.py_grouped(cat_col, val_col)
-                dax_map = (ref.dax_date_levels(val_col)["year"] if cat_col == "Date" and ref.dax_date_levels(val_col)
+                by_year = cat_col == "Date" and shows_years([item.get("title", "") for item in citems])
+                py_map = ref.py_date_levels(val_col)["year"] if by_year else ref.py_grouped(cat_col, val_col)
+                dax_map = (ref.dax_date_levels(val_col)["year"] if by_year and ref.dax_date_levels(val_col)
                            else ref.dax_grouped(cat_col, val_col))
                 diffs.extend(ref.compare_refs(py_map, dax_map))
-                for item in citems:
+                for item in blank_free_items(citems, ref.rows, cat_col, py_map):
                     if "title" in item and "value" in item and val_col in item.get("label", val_col):
                         self._compare_cat_value(item["title"], item["value"], py_map, dax_map, diffs, rounding_notes)
             return True, ""
@@ -1704,12 +1731,16 @@ class ChartHunt:
             cats_1 = [normalize_cat(r[0]) for r in t1["rows"] if r]
             cats_clr = [normalize_cat(r[0]) for r in t_clr["rows"] if r]
             cats_2 = [normalize_cat(r[0]) for r in t2["rows"] if r]
-            if len(cats_1) != 1 or cats_1[0] != normalize_cat(marks[0][0]):
+            by_column = type_id in {"map", "filledMap", "shapeMap"} and "Country" in ref.headers
+            if by_column:
+                diffs.extend(check_picked_rows(t1["rows"], ref.rows, "Country", [marks[0][0]]))
+                diffs.extend(check_picked_rows(t2["rows"], ref.rows, "Country", [marks[0][0], marks[1][0]]))
+            elif len(cats_1) != 1 or cats_1[0] != normalize_cat(marks[0][0]):
                 diffs.append(f"single click left rows {cats_1}, expected {[marks[0][0]]}")
             if len(cats_clr) < len(py_map):
                 diffs.append(f"second click did not clear table ({len(cats_clr)} < {len(py_map)})")
             want2 = {normalize_cat(marks[0][0]), normalize_cat(marks[1][0])}
-            if set(cats_2) != want2:
+            if not by_column and set(cats_2) != want2:
                 diffs.append(f"ctrl+click left rows {cats_2}, expected {sorted(want2)}")
             if diffs:
                 return "FINDING", "; ".join(diffs), None

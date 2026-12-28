@@ -26,3 +26,30 @@ def test_oi468_a_scatter_panel_missing_altogether_is_a_finding():
     assert charts.check_panel_points({"x": 2, "y": 1, "(Blank)": 1}, want) == []
     assert charts.check_panel_points({"x": 2, "y": 1}, want, 1) == []  # the third one is in "+1 more"
     assert charts.check_panel_points({"x": 2, "(Blank)": 1}, want) == ["a panel is missing: 2 drawn and +0 more, expected 3 panels"]
+
+
+def test_oi434_full_dates_are_not_compared_with_years():
+    from tools import chart_option_hunt as charts
+
+    assert charts.shows_years(["2025", "2026", ""])
+    assert not charts.shows_years(["2025-03-07", "2026-01-15"])
+    assert not charts.shows_years([])
+
+
+def test_oi434_a_map_click_filters_rows_not_the_helper_table_categories():
+    from tools import chart_option_hunt as charts
+
+    rows = [{"Country": "AU", "Category": "a", "Value1": "1.5"}, {"Country": "AU", "Category": "b", "Value1": "2"},
+            {"Country": "JP", "Category": "a", "Value1": "4"}]
+    assert charts.check_picked_rows([["a", "1.50"], ["b", "2.00"]], rows, "Country", ["AU"]) == []
+    assert charts.check_picked_rows([["a", "5.50"], ["b", "2.00"]], rows, "Country", ["AU", "JP"]) == []
+    assert charts.check_picked_rows([["a", "5.50"], ["b", "2.00"]], rows, "Country", ["AU"]) == ["'a' is 5.5, plain Python 1.5 for AU"]
+    assert charts.check_picked_rows([["a", "1.50"]], rows, "Country", ["AU"]) == ["rows ['a'], expected ['a', 'b'] for AU"]
+
+
+def test_oi434_a_blank_tile_of_a_date_without_a_value_is_no_finding():
+    from tools import chart_option_hunt as charts
+
+    rows = [{"Date": "2025-01-23", "Value1": ""}, {"Date": "2025-01-24", "Value1": "3"}]
+    items = [{"title": "2025-01-23", "value": "\u2014"}, {"title": "2025-01-24", "value": "\u2014"}, {"title": "1999-01-01", "value": "\u2014"}]
+    assert charts.blank_free_items(items, rows, "Date", {"2025-01-24": 3.0}) == items[1:]
