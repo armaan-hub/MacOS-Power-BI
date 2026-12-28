@@ -211,16 +211,20 @@ def test_a_refused_change_shows_the_refusal_leaves_everything_and_restores_the_c
         assert controller.statusMessage == BAD_VALUES
         # OI-632: plan 36.3 (5), the column already changed to Text holds the en-US text of each value; the aware cell is no value
         stamp, expected = INDEX_OF["stamp"], cells_text(rows)
-        for row in expected:
+        undecided = set()  # what a fraction of a second reads as is not decided here: that cell is compared to `before` only
+        for number, row in enumerate(expected):
             try:
                 value = datetime.fromisoformat(row[stamp])
             except ValueError:
                 continue
-            if value.microsecond:  # what a fraction of a second reads as is not decided here: taken from `before`
-                row[stamp] = before[expected.index(row)][stamp]
+            if value.microsecond:
+                undecided.add(number)
             elif value.tzinfo is None:
                 row[stamp] = f"{value.month}/{value.day}/{value.year:04d} {value.hour % 12 or 12}:{value:%M:%S} {'PM' if value.hour >= 12 else 'AM'}"
-        assert store_cells(controller) == before == expected
+        assert store_cells(controller) == before
+        decided = lambda cells: [[cell for at, cell in enumerate(row) if not (at == stamp and number in undecided)]
+                                 for number, row in enumerate(cells)]
+        assert decided(before) == decided(expected)
         assert types_everywhere(controller) == types_before
         assert window.wait_until(lambda: _on(window, "typeValueCombo", "currentValue") == "text")
     finally:
