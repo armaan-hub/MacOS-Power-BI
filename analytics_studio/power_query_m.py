@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from analytics_studio.file_import import MAX_DATA_ROWS, ImportCandidate
+from analytics_studio.file_import import ImportCandidate
 from analytics_studio.dialog_theme import apply_light_dialog_theme
 from analytics_studio.import_preview_dialog import ImportPreviewTableModel
 from analytics_studio.m_code_editor import MCodeEditor
@@ -43,6 +43,7 @@ from analytics_studio.power_query_expression import (
     expression_value_to_text,
 )
 from analytics_studio.transformations import (
+    max_row_count,
     GROUP_AGGREGATION_M_TYPES_FOLDED,
     TransformationError,
     apply_transformations,
@@ -2007,9 +2008,9 @@ def _parse_table_call(
                 "Table.Range accepts an offset and an optional row count."
             )
         offset = _parse_nonnegative_integer(args[0])
-        if offset >= MAX_DATA_ROWS:
+        if offset >= max_row_count():
             raise PowerQueryMScriptError(
-                f"Table.Range offset must be less than {MAX_DATA_ROWS:,} in the local row engine."
+                f"Table.Range offset must be less than {max_row_count():,} in the local row engine."
             )
         if len(args) == 1 or args[1].casefold() == "null":
             # OI-690: all the rest, however long a query result is: no count to run into the import limit.
@@ -2020,9 +2021,9 @@ def _parse_table_call(
         offset = _parse_nonnegative_integer(args[0])
         remove_count = _parse_nonnegative_integer(args[1])
         keep_count = _parse_nonnegative_integer(args[2])
-        if offset >= MAX_DATA_ROWS:
+        if offset >= max_row_count():
             raise PowerQueryMScriptError(
-                f"Table.AlternateRows offset must be less than {MAX_DATA_ROWS:,} in the local row engine."
+                f"Table.AlternateRows offset must be less than {max_row_count():,} in the local row engine."
             )
         return [{
             "op": "remove_alternate_rows",

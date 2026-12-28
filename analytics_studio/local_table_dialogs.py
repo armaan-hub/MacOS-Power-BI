@@ -100,7 +100,7 @@ from analytics_studio.dialog_theme import (
     set_disabled_reason,
 )
 from analytics_studio.file_import import (
-    MAX_DATA_ROWS, ImportCandidate, lineaged_row, without_calculated_columns,
+    ImportCandidate, lineaged_row, without_calculated_columns,
 )
 from analytics_studio.import_preview_dialog import PREVIEW_ROW_LIMIT as IMPORT_PREVIEW_ROW_LIMIT, ImportPreviewTableModel
 from analytics_studio.import_steps import GENERATED_ROW_TOOLTIP, import_display_rows
@@ -167,6 +167,8 @@ from analytics_studio.m_script_view import (
     PREVIEW_LIMIT, binding_expression, preview_step, shows_steps, step_names,
 )
 from analytics_studio.transformations import (
+    max_row_count,
+    MAX_DELIMITER_OCCURRENCE,
     copy_rows,
     script_step_input,
     FILTER_OPERATORS_WITHOUT_VALUE,
@@ -6235,8 +6237,9 @@ class TransformDataDialog(QDialog):
         self.index_start_edit.setObjectName("indexColumnStartEdit")
         self.index_increment_edit = QLineEdit()
         self.index_increment_edit.setObjectName("indexColumnIncrementEdit")
-        self._row_count_validator = QIntValidator(0, MAX_DATA_ROWS, self)
-        self._first_row_validator = QIntValidator(1, MAX_DATA_ROWS, self)
+        self._row_count_validator = QIntValidator(0, max_row_count(), self)
+        self._first_row_validator = QIntValidator(1, max_row_count(), self)
+        self._occurrence_validator = QIntValidator(0, MAX_DELIMITER_OCCURRENCE, self)
         self._index_value_validator = QRegularExpressionValidator(
             QRegularExpression(r"-?[0-9]{1,19}"), self
         )
@@ -6463,7 +6466,7 @@ class TransformDataDialog(QDialog):
         self.end_occurrence_edit = QLineEdit()
         self.end_occurrence_edit.setObjectName("extractBetweenEndOccurrenceEdit")
         self.end_occurrence_edit.setMaxLength(6)
-        self.end_occurrence_edit.setValidator(self._row_count_validator)
+        self.end_occurrence_edit.setValidator(self._occurrence_validator)
         self.delimiter_label = QLabel("Delimiter (first match)")
         self.end_delimiter_label = QLabel("End delimiter")
         self.end_occurrence_label = QLabel("End occurrence (zero-based)")
@@ -12691,7 +12694,7 @@ class TransformDataDialog(QDialog):
                 else "Occurrence (zero-based)"
             )
             self.value_edit.setPlaceholderText("0")
-            self.value_edit.setValidator(self._row_count_validator)
+            self.value_edit.setValidator(self._occurrence_validator)
             self.value_edit.setText("0")
         elif op == "keep_range_rows":
             self.value_label.setText("Number of rows")
@@ -12758,7 +12761,7 @@ class TransformDataDialog(QDialog):
             self.end_occurrence_label.setText("End occurrence (zero-based)")
             self.end_occurrence_edit.setPlaceholderText("0")
             self.end_occurrence_edit.setText("0")
-            self.end_occurrence_edit.setValidator(self._row_count_validator)
+            self.end_occurrence_edit.setValidator(self._occurrence_validator)
         if op == "extract_text_between_delimiters":
             self.delimiter_edit.setToolTip("The opening delimiter to search for.")
             self.end_delimiter_edit.setToolTip(
@@ -13646,7 +13649,7 @@ class TransformDataDialog(QDialog):
                 count = int(self.value_edit.text().strip())
             except ValueError as exc:
                 raise TransformationError(
-                    f"Enter a first row from 1 to {MAX_DATA_ROWS:,} and a row count from 0 to {MAX_DATA_ROWS:,}."
+                    f"Enter a first row from 1 to {max_row_count():,} and a row count from 0 to {max_row_count():,}."
                 ) from exc
             return {"op": op, "first_row": first_row, "count": count}
         if op == "remove_alternate_rows":
@@ -13670,7 +13673,7 @@ class TransformDataDialog(QDialog):
                 count = int(raw_count)
             except ValueError as exc:
                 raise TransformationError(
-                    f"Enter a whole number from 0 to {MAX_DATA_ROWS:,}."
+                    f"Enter a whole number from 0 to {max_row_count():,}."
                 ) from exc
             return {"op": op, "count": count}
         if op == "keep_columns":
