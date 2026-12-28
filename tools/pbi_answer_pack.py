@@ -592,6 +592,9 @@ ITEMS: dict[str, dict] = {
                   "The text of every cell.", "Power BI's text form of extreme numbers and fractional seconds; OPEN_ITEMS OI-626."),
     "OI-637": _ui("sales.csv", [_load("sales.csv"), "Column chart of SUM(Amount) by Product with Region as Small multiples; add a visual level Top 2 on Product by SUM(Amount)."],
                   "The products and values shown in each small multiple.", "whether Top N ranks inside each small multiple or over the whole visual; OPEN_ITEMS OI-637."),
+    "OI-655": _ui("sales.csv", [_load("sales.csv"), "Load sales.csv a second time. In Power Query set Amount to Whole Number in one table and to Text in the other, then Merge Queries on Amount (left outer).",
+                                "Repeat with a Date key on one side and a Date/Time key on the other."],
+                  "Whether Merge refuses (the message) or which rows come back matched.", "whether a Merge of keys of different types is refused; OPEN_ITEMS OI-655."),
 }
 
 

@@ -2039,3 +2039,7 @@ One query-result limit (file_import.MAX_QUERY_ROWS = 200,000) apart from the imp
 ## 13.370 UX25.A3 ranges on every number type, totals follow Top N (2026-12-28, iteration 670)
 FIXED OI-592, OI-593, OI-594, OI-540; new OI-633 to OI-638. Task check: fast.
 Between bounds on fixed decimal and percentage columns are marked and compared as numbers; other filter readers are unchanged.
+
+## 13.373b UX25.B5 Merge keys that cannot be compared (2026-12-28, iteration 671)
+A typed-key family (118 cases) confirms OI-640; a pair that cannot match is now refused in words, except anti and full outer joins and null keys on both sides.
+Left: OI-650 to OI-655. Task check: fast + sample.
