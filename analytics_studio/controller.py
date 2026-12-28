@@ -4780,7 +4780,7 @@ class StudioController(QObject):
             aggregation="Measure" if measure_name else aggregation.capitalize(),
             value=self._store_card_text(store, field_name, aggregation),
         )
-        if self._store_card_highlighted(visual):  # OI-634: the picked part is asked of the store on its own
+        if self._is_highlighted(visual):  # OI-634: the picked part is asked of the store on its own
             picked = self._store_rows_for(visual_name, include_highlights=True, value_well="Fields")
             if picked is not None:
                 text = self._store_card_text(picked, field_name, aggregation)
@@ -4789,16 +4789,6 @@ class StudioController(QObject):
                 text = text or self._store_visual_spec(visual_name, include_highlights=True, value_well="Fields")[1]
             data.update(highlight_value=text, has_highlights=True)
         return data
-
-    def _store_card_highlighted(self, visual: dict[str, Any]) -> bool:
-        """True when a pick on the page reaches this card as Highlight (the test the in-memory card makes)."""
-        visuals = [v for v in (self._active_page() or {}).get("visuals", []) if isinstance(v, dict)]
-        return any(
-            selected
-            and (source := next((v for v in visuals if v.get("title") == title), None)) is not None
-            and self._visual_interaction_mode(source, visual) == "highlight"
-            for title, selected in self._cross_filters.items()
-        )
 
     def _store_card_text(self, store: dict[str, Any], field_name: str, aggregation: str) -> str:
         """The text a one-field card of a large table shows for one answer of the store."""
@@ -7237,7 +7227,7 @@ class StudioController(QObject):
             return nan_message
         if self._store_async and self._store_requests is not None and self._store_s1():
             message = self._store_visual_message(visual_name)
-            if message:
+            if message and not (" has more than " in message and self.slicerSettings(visual_name)["lowText"]):  # OI-583: filled Between boxes
                 return message
         page = self._active_page()
         visual = next((

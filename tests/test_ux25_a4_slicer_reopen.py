@@ -37,4 +37,6 @@ def test_the_saved_bounds_are_shown_after_reopening(tmp_path_factory, values, ki
 
     assert (found["lowText"], found["highText"], found["lowValue"], found["highValue"]) == (text(10), text(40), number(10), number(40)), found
     assert (found["boundLow"], found["boundHigh"]) == (number(1), number(values)), found
+    message = sweep.settle(app, again, lambda x: (x.slicerItems("s", ""), x.visualErrorMessage("s")))[1]
+    assert message == "", message  # filled boxes: no "too many groups" line above them
     again._close_project_store()
