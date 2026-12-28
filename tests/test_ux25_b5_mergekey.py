@@ -449,3 +449,107 @@ def test_an_old_project_merges_on_a_typed_key(studio, tmp_path, monkeypatch, sid
     added = next(str(s["id"]) for s in controller._project["data_sources"] if str(s["id"]) not in known)
     assert [(row["name"], row["qty"]) for row in controller._loaded_candidates[added].rows] == want
     assert [(row["name"], row["qty"]) for row in output(controller).rows] == want
+
+
+# ---- UX25.B7 OI-651: a null or blank key on both sides, and the other keys cannot be compared -----------------------
+
+# (left type, left keys), (right type, right keys), the two type words of the warning (None: no message)
+NULL_KEYS = {
+    "same type": (("whole_number", ("1", "")), ("whole_number", ("1", "")), None),
+    "number against text": (("whole_number", ("1", "")), ("text", ("x", "")), ("whole number", "text")),
+    "number against date": (("whole_number", ("1", "")), ("date", ("2026-01-05", "")), ("whole number", "date")),
+    "only nulls on a side": (("whole_number", ("", "")), ("date", ("2026-01-05", "")), None),
+}
+
+
+def warning(left, right):
+    return (f"The merge keys cannot be compared: num is {left} and num is {right}. "
+            "Only null or blank keys can match. Change one of them to the same type.")
+
+
+def null_keys_pair(controller, tmp_path, case, steps=True):
+    (left_type, left), (right_type, right), words = NULL_KEYS[case]
+    load(controller, tmp_path, "left", "num,name\n" + "".join(f"{v},{n}\n" for v, n in zip(left, NAMES)))
+    load(controller, tmp_path, "right", "num,qty\n" + "".join(f"{v},{q}\n" for v, q in zip(right, QTYS)))
+
+    def then(dialog):
+        for name, column_type in (("left", left_type), ("right", right_type)):
+            if column_type != "text":
+                select(dialog, name)
+                add(dialog, {"op": "convert_type", "column": "num", "type": column_type})
+
+    if steps:
+        edit(controller, then)
+    return then, "" if words is None else warning(*words)
+
+
+def null_keys_rows(case, join):
+    """Plain Python: an empty cell of a typed column is null, a text column keeps empty text; equal keys match."""
+    def read(column_type, value):
+        if column_type == "text":
+            return value
+        return None if value == "" else PYTHON[column_type](value)
+
+    (left_type, left), (right_type, right), _words = NULL_KEYS[case]
+    left = [(read(left_type, v), n) for v, n in zip(left, NAMES)]
+    right = [(read(right_type, v), q) for v, q in zip(right, QTYS)]
+    rows, used = [], set()
+    for key, name in left:
+        found = [(index, qty) for index, (other, qty) in enumerate(right) if other == key]
+        used.update(index for index, _qty in found)
+        rows.extend([(name, qty) for _index, qty in found] or ([(name, None)] if join == "left_outer" else []))
+    if join == "right_outer":
+        rows.extend((None, qty) for index, (_key, qty) in enumerate(right) if index not in used)
+    return sorted(rows, key=str)
+
+
+@pytest.mark.parametrize("join", ["inner", "left_outer", "right_outer"])
+@pytest.mark.parametrize("case", list(NULL_KEYS))
+def test_null_keys_and_keys_that_cannot_be_compared(studio, tmp_path, monkeypatch, case, join) -> None:
+    controller = studio()
+    _then, words = null_keys_pair(controller, tmp_path, case)
+    seen, boxes = [], []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args, **kwargs: boxes.append(args[2]))
+
+    def pick(dialog):
+        match_on_num(dialog)
+        dialog.join_kind_combo.setCurrentIndex(dialog.join_kind_combo.findData(join))
+        seen.append((dialog.error_label.text(), dialog.create_button.isEnabled()))
+        return accept(dialog)
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", pick)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    assert seen == [(words, True)]
+    want = null_keys_rows(case, join)
+    assert rows_of(controller) == want
+    assert controller.sourceWarning == words
+    saved = tmp_path / "p.npa"
+    assert controller._save_to(saved), controller.statusMessage
+    again = studio("again")
+    assert again.open_project_path(saved), again.statusMessage
+    assert not again._source_load_errors, again._source_load_errors
+    assert (rows_of(again), again.sourceWarning) == (want, words)
+    again.refresh_all_sources()
+    assert not again._source_load_errors, again._source_load_errors
+    assert (rows_of(again), again.sourceWarning) == (want, words)
+    assert not boxes, boxes
+
+
+@pytest.mark.parametrize("case", ["number against text", "number against date"])
+def test_apply_of_a_type_change_under_a_merge_warns_and_applies(studio, tmp_path, monkeypatch, case) -> None:
+    controller = studio()
+    then, words = null_keys_pair(controller, tmp_path, case, steps=False)
+    choose("left_outer", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    # before the steps a text key keeps the text cells, so nothing to say; a date key is typed by the import already
+    assert controller.sourceWarning == ("" if case == "number against text" else words)
+
+    def drive(dialog):
+        then(dialog)
+        dialog.apply_button.click()
+        return dialog.result()
+
+    monkeypatch.setattr(local_table_dialogs.TransformDataDialog, "exec", drive)
+    assert controller.transform_data_dialog(), controller.statusMessage
+    assert controller.sourceWarning == words
+    assert rows_of(controller) == null_keys_rows(case, "left_outer")

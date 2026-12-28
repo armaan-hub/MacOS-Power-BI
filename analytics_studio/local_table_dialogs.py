@@ -3824,23 +3824,29 @@ def _listed_types(tables: Sequence[dict[str, Any]], source_ids: Sequence[str]) -
     return [{"column_types": types.get(source_id, {})} for source_id in source_ids]
 
 
+class MergeKeyNotice(CalculatedInputTypeNotice):
+    """UX25.B7 OI-651: the warning of a merge whose other keys cannot be compared. A subclass, so that the places that
+    show a calculated table's warning (the data view's warning, the preview note of Transform data) show this one."""
+
+
 def check_merge_keys(
     inputs: Sequence[ImportCandidate], types: Sequence[Mapping[str, str]], definition: Mapping[str, Any],
-) -> None:
+) -> MergeKeyNotice | None:
     """UX25.B5: refuse in words a merge key pair that cannot match: the column types differ and the two sides hold no
     kind of value in common (text against numbers, a date against a number), so every match would be blank.
 
     Only over new imports (``power_bi_typed``): a project saved before them gives what it gave.
-    Anti and full outer joins give real rows without a match, and a null or blank key on both sides matches.
+    Anti and full outer joins give real rows without a match. A null or blank key on both sides can still match, so
+    such a pair is not refused: the merge stands and the warning is returned (UX25.B7 OI-651).
     """
     if len(inputs) != 2 or not any(item.options.get("power_bi_typed") for item in inputs):
-        return
+        return None
     if definition.get("join_kind") in ("left_anti", "right_anti", "full_outer"):
-        return
+        return None
+    warning = None
     for keys in zip(definition.get("left_keys", []), definition.get("right_keys", [])):
         names = [str(own.get(key, "text")) for own, key in zip(types, keys)]
-        if names[0] == names[1] or all(
-                any(row.get(key) in (None, "") for row in item.rows) for item, key in zip(inputs, keys)):
+        if names[0] == names[1]:
             continue
         kinds = [
             {cell_key(value)[0] for value in (row.get(key) for row in item.rows)
@@ -3849,9 +3855,12 @@ def check_merge_keys(
         ]
         if all(kinds) and not kinds[0] & kinds[1]:
             left, right = (name.replace("datetime", "date/time").replace("_", " ") for name in names)
-            raise QueryError(
-                f"The merge keys cannot be compared: {keys[0]} is {left} and {keys[1]} is {right}. "
-                "Change one of them to the same type.")
+            words = f"The merge keys cannot be compared: {keys[0]} is {left} and {keys[1]} is {right}. "
+            if not all(any(row.get(key) in (None, "") for row in item.rows) for item, key in zip(inputs, keys)):
+                raise QueryError(words + "Change one of them to the same type.")
+            warning = warning or MergeKeyNotice(
+                words + "Only null or blank keys can match. Change one of them to the same type.")
+    return warning
 
 
 def _combine_inputs(
@@ -3861,8 +3870,7 @@ def _combine_inputs(
     """The merge or append of the parents' current results, as controller._query_candidate builds it (UX25.B3)."""
     types = [dict(parent.get("column_types", {})) for parent in parents]
     inputs = read_combine_inputs([_combine_input(item) for item in candidates], types, operation, definition)
-    if operation == "merge":
-        check_merge_keys(inputs, types, definition)
+    warning = check_merge_keys(inputs, types, definition) if operation == "merge" else None
     if operation == "append":
         result = append_candidates(inputs)
     else:
@@ -3871,6 +3879,8 @@ def _combine_inputs(
             right_keys=definition.get("right_keys", []), join_kind=str(definition.get("join_kind", "")),
             right_name=str(definition.get("right_name", "Right")))
     result.options = {**result.options, **_typed_option(*inputs)}
+    if warning:
+        result.notices = [*result.notices, warning]
     return result
 
 
@@ -4491,8 +4501,10 @@ class MergeQueriesDialog(QDialog):
             "right_name": right_name,
         }
         model.set_candidate(candidate)
-        self.error_label.clear()
-        self.error_label.setVisible(False)
+        # UX25.B7 OI-651: a warning stays on screen and Create stays enabled
+        warning = "\n".join(str(item) for item in candidate.notices if isinstance(item, MergeKeyNotice))
+        self.error_label.setText(warning)
+        self.error_label.setVisible(bool(warning))
         note = calculated_columns_note(_unique_names(
             self._calculated.get(left_id, ()), self._calculated.get(right_id, ())
         ))
