@@ -162,7 +162,7 @@ class LegacyXlsLifecycleTests(unittest.TestCase):
         assert candidate is not None
         expected = parse_file(
             self.source_path,
-            options={"sheet_name": "Data", "header_row": None, "raw_rows": True, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True, "power_bi_typed": True},
+            options={"sheet_name": "Data", "header_row": None, "raw_rows": True, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True, "power_bi_typed": True, "power_bi_word_ids": True},
         )
         self.assertEqual(candidate.options, expected.options)
         self.assertEqual(candidate.headers, expected.headers)
