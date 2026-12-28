@@ -3760,3 +3760,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-28 (UX27.B3): an Advanced Editor step on an appended query now applies; new folder, JSON, XML and web imports no longer read 1_000 as a number; adding a column on large appended queries is faster (200,000 rows: 14.3 s to 10.5 s).
 - 2026-12-28 (UX27.B4): a new XML import now shows typed values (true/false, blanks) after sorting in the query editor, as a CSV import does.
 - 2026-12-28 (UX27.A4): on large tables, Change Type to Whole number now works for cells such as 2.5 or 1e3 beside text, a numeric filter names the bad cell as a small table does, and a table sorted by accented or non-English text uses far less memory.
+- 2026-12-29 (UX27.A5): fix-only chapter closed and a new installer built; the full check passed. A few wrong-result differences from Power BI are still open and are listed in the user check list.

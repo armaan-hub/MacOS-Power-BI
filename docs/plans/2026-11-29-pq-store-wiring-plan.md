@@ -2125,3 +2125,7 @@ OI-723 fixed; OI-728 open (6.1 s at 100,000 rows); OI-729 opened (rank 5). Task 
 ## 13.383 UX27.A4 large-table rows left in track A (2026-12-28, iteration 686)
 Merged: OI-703, OI-725 FIXED; OI-547 text sort cut in the store by the casefold order (rest OPEN); new OI-714 (rank 4).
 Task check: fast + sample. Coder Sonnet fixer, review PASS.
+
+## 13.384 UX27.A5 chapter close of the fix-only chapter (2026-12-29, iteration 687)
+Full gate PASSED (51 min); .dmg built; OPEN 85 -> 71; rank 1-3 target missed (7 rows), parked ux27-b5-pbidiffers.
+Documents and records only after the gate; task check: fast (sync).
