@@ -148,6 +148,7 @@ DATA = {
     "case_text.csv": lambda: _csv("Id,Name,Amount", "1,east,10", "2,East,20", "3,EAST,30", "4,west,40"),
     "negative_slices.csv": lambda: _csv("Category,Amount", "Alpha,500", "Beta,300", "Gamma,-200", "Delta,-800"),
     "spaces.csv": lambda: _csv("Id,Label,Amount", "1,a,10", "2,\u00a0,20", "3,\u3000,30", "4, ,40", "5,,50"),
+    "note.csv": lambda: _csv("Note,n", "Paid,1", " ,2", ",3"),
     "text_records.xml": lambda: b"<r><a>x</a><a>y</a></r>",
 }
 
@@ -388,11 +389,9 @@ ITEMS: dict[str, dict] = {
     "CG-012": _ui("sales.csv", [_load("sales.csv"), "Add a slicer on Date and leave it at its default style.", "Add a second slicer on Date and switch it to Between."],
                   "Screenshot of the default style of a new Date slicer (list of dates, slider, or other) and how many dates a list would show.",
                   f"default style of a date slicer (list of 72 dates today); {CHART} slicer_S03; tests/test_ux6_slicer.py."),
-    "OI-190": _ui("spaces.csv", [_load("spaces.csv"), "Card: Count of Label (not blank). Column chart: X-axis Label, Y-axis Sum of Amount.",
-                                 "Matrix: Rows Label, Values Sum of Amount."],
-                  "For rows 2 to 5 (no-break space, ideographic space, plain space, empty): whether Label counts as blank in the card, "
-                  "which bars the chart draws, and which matrix rows appear (screenshot of each).",
-                  "blank rule for no-break and ideographic spaces on a large table; tests/test_ux11_store_visuals.py."),
+    "OI-190": _ui("note.csv", [_load("note.csv"), "Load it unchanged. Card: Count of Note. Second card: Count (Distinct) of Note."],
+                  "What each of the two cards shows. Rows: Paid, one plain space, empty.",
+                  "whether a visual Count counts a plain-space cell and an empty cell; OPEN_ITEMS OI-190."),
     "OI-152": _ui("sales.csv", [_load("sales.csv"), "Table of Region and Sum of Amount. In Power Query add a row or rename a Region to =1+1, "
                                 "one to @a and one to -x; in the table open More options, Export data.",
                                 "Open the exported file in a text editor."],
