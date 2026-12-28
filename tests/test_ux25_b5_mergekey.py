@@ -1440,3 +1440,44 @@ def test_the_other_branches_of_the_query_evaluation_read_the_key(studio, tmp_pat
     rows = run(controller, merge, tmp_path, studio)
     assert caller in callers, callers
     assert qty_rows(rows) == sorted(OLD_WANT["inner"], key=str)
+
+
+# --- UX27.B1 OI-691: ``line`` equals the text column ``code`` row by row; the step names which one the key came from
+
+
+@pytest.mark.parametrize("kind", ["excel", "json"])
+@pytest.mark.parametrize("expression,key,made", [
+    ('Table.AddColumn(Table.RemoveColumns(Source, {"line"}), "line", each Number.From([code]))', "line", True),
+    ('Table.RenameColumns(Table.RemoveColumns(Table.TransformColumnTypes(Source, {{"code", Int64.Type}}), '
+     '{"line"}), {{"code", "line"}})', "line", True),
+    ('Table.AddColumn(Source, "num", each [line])', "num", False),
+])
+def test_the_step_names_the_column_a_key_was_made_from(studio, tmp_path, monkeypatch, kind, expression, key, made):
+    controller = studio()
+    rows = [("code", "name", "line"), ("1", "a", 1), ("2", "b", 2), ("3", "c", 3)]
+    path = tmp_path / f"left.{FILE_KINDS[kind]}"
+    if kind == "excel":
+        book = openpyxl.Workbook()
+        book.active.title = "left"
+        for row in rows:
+            book.active.append(row)
+        book.save(path)
+    else:
+        path.write_text(json.dumps([dict(zip(rows[0], row)) for row in rows[1:]]))
+    assert controller._commit_import(path, parse_file(path, {})), controller.statusMessage
+    import_table(controller, tmp_path, "csv", "right")
+    edit(controller, lambda dialog: (select(dialog, "left"), add(dialog, script_step(expression))))
+
+    def pick(dialog):
+        for box, name in ((dialog.left_combo, "left"), (dialog.right_combo, "right")):
+            box.setCurrentIndex(box.findText(name))
+        for side, name in (("left", key), ("right", "num")):
+            box = dialog._key_pair_rows[0][side]
+            box.setCurrentIndex(box.findText(name))
+        dialog.join_kind_combo.setCurrentIndex(dialog.join_kind_combo.findData("inner"))
+        return accept(dialog)
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", pick)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    # plain Python: a key built from the text ``code`` is a number and matches; a copy of ``line`` against text does not
+    assert rows_of(controller) == (sorted(OLD_WANT["inner"], key=str) if made else [])

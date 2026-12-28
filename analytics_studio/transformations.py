@@ -676,15 +676,23 @@ def _made_from_import(
     is read under the name its first row gives the column."""
     if rows is None:
         return False
-    carried_from = _carried_source(steps, result_column)
+    result = list(result)
+    carried_from, read_by = _named_source(steps, result_column)
     if rows and steps and steps[0].get("op") == "promote_headers":
         headers = {cell_to_text(value): key for key, value in rows[0].items()}
         if column not in rows[0]:
             rows, column = rows[1:], headers.get(column, column)
             carried_from = headers.get(carried_from, carried_from)
+            read_by = [headers.get(name, name) for name in read_by]
+    # UX27.B1 OI-691: the step names the columns it read, so equal cells in another column do not decide
+    if read_by and rows and all(name in rows[0] for name in read_by):
+        held = [_holds_values(rows, name) for name in read_by]
+        if not any(held):
+            return _holds_values(result, result_column)
+        if all(held):
+            return False
     if _holds_values(rows, column):
         return False
-    result = list(result)
     if _carried_row_by_row(rows, result, result_column, carried_from):
         return False
     values = [value for value in (row.get(result_column) for row in result)
@@ -708,7 +716,7 @@ def _script_carries(script: str) -> list[tuple[str, str]]:
     found: list[tuple[int, str, str]] = []
     # comments are read past (a quote or bracket in one is no mark); text in quotes stays
     script = re.sub(r'("(?:[^"]|"")*")|//[^\n]*|/\*[\s\S]*?\*/', lambda match: match.group(1) or " ", script)
-    for call in re.finditer(r"Table\.(RenameColumns|DuplicateColumn)\s*\(", script):
+    for call in re.finditer(r"Table\.(RenameColumns|DuplicateColumn|AddColumn|TransformColumnTypes)\s*\(", script):
         depth, comma = 1, None
         for token in re.compile(r'"(?:[^"]|"")*"|[(){}\[\],]').finditer(script, call.end()):
             mark = token.group()
@@ -726,18 +734,42 @@ def _script_carries(script: str) -> list[tuple[str, str]]:
 
 
 def _carried_source(steps: list[dict[str, Any]], column: str) -> str:
-    """UX26.B2 OI-668: the name ``column`` had before the steps that renamed or copied it, in a script too."""
+    """The name ``column`` had before the steps that renamed or copied it (``_named_source``)."""
+    return _named_source(steps, column)[0]
+
+
+def _named_source(steps: list[dict[str, Any]], column: str) -> tuple[str, list[str]]:
+    """UX26.B2 OI-668: the name ``column`` had before the steps that renamed or copied it, in a script too.
+
+    UX27.B1 OI-691: also the columns a formula or a script type change read to make it (none when no step says so).
+    A formula that is one column only, ``[name]``, copies it."""
     for step in reversed(steps):
         op = step.get("op")
+        calls: list[tuple[str, str]] = []
         if op in ("rename_column", "duplicate_column") and str(step.get("new_name", "")).strip() == column:
             column = step.get("column")
+        elif op == "add_custom_column" and str(step.get("name", "")).strip() == column:
+            calls = [("AddColumn", f'"{column}", each {step.get("expression", "")}')]
         elif op == "m_script":
-            for name, arguments in _script_carries(str(step.get("script", ""))):
-                pattern = r'"([^"]*)"\s*,\s*"([^"]*)"'
+            calls = _script_carries(str(step.get("script", "")))
+        for name, arguments in calls:
+            pattern = r'"([^"]*)"\s*,\s*"([^"]*)"'
+            if name == "TransformColumnTypes":
+                if re.search(r'\{\s*"' + re.escape(column) + r'"\s*,', arguments):
+                    return column, [column]
+            elif name == "AddColumn":
+                added = re.match(r'\s*"([^"]*)"\s*,\s*(?:each\s+)?([\s\S]*?)\s*(?:,\s*[\w.]+\.Type\s*)?$', arguments)
+                if added and added.group(1) == column:
+                    refs = re.findall(r"\[([^\[\]=\"]+)\]", added.group(2))
+                    if re.fullmatch(r"\[[^\[\]=\"]+\]", added.group(2)):
+                        column = refs[0]
+                    elif refs:
+                        return column, refs
+            else:
                 if name == "RenameColumns":
                     pattern = r"\{\s*" + pattern + r"\s*\}"
                 column = {new: old for old, new in re.findall(pattern, arguments)}.get(column, column)
-    return column
+    return column, []
 
 
 def _carried_row_by_row(
