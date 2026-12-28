@@ -1481,3 +1481,13 @@ def test_the_step_names_the_column_a_key_was_made_from(studio, tmp_path, monkeyp
     assert controller.merge_queries_dialog(), controller.statusMessage
     # plain Python: a key built from the text ``code`` is a number and matches; a copy of ``line`` against text does not
     assert rows_of(controller) == (sorted(OLD_WANT["inner"], key=str) if made else [])
+
+
+# --- UX27.B1 OI-669: a key holding a whole number past float range, or a signalling NaN
+
+
+@pytest.mark.parametrize("huge", [10 ** 400, Decimal("sNaN")], ids=["401 digits", "signalling NaN"])
+def test_a_key_past_float_range_does_not_break_the_old_merge_rule(huge):
+    from analytics_studio.transformations import _made_from_import
+    # the column is not in the import's cells and holds no text's number: made from nothing the file held
+    assert _made_from_import([], [{"code": "1"}], "k", [{"k": huge}], "k") is True

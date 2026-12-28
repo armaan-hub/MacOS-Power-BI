@@ -698,7 +698,7 @@ def _made_from_import(
     values = [value for value in (row.get(result_column) for row in result)
               if value is not None and not isinstance(value, (str, PowerQueryCellError))]
     if values and all(isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
-                      and math.isfinite(value) for value in values):
+                      and _is_finite_number(value) for value in values):
         numbers = {_parse_number(value) for value in values}
         # all of them read from one column's text: a step typed that text, whatever other columns hold
         if any(numbers <= {_read_cell(text, "decimal_number", 1, name)
@@ -706,8 +706,19 @@ def _made_from_import(
                for name in (rows[0] if rows else ())):
             return True
     own = {value for row in rows for value in row.values()
-           if isinstance(value, (int, float, Decimal, date, time, timedelta))}
-    return any(not isinstance(value, Hashable) or value not in own for value in values)
+           if isinstance(value, (int, float, Decimal, date, time, timedelta)) and not _is_signalling_nan(value)}
+    return any(not isinstance(value, Hashable) or _is_signalling_nan(value) or value not in own for value in values)
+
+
+def _is_finite_number(value: int | float | Decimal) -> bool:
+    """UX27.B1 OI-669: ``math.isfinite`` raises on a whole number past float range and on a signalling NaN."""
+    if isinstance(value, Decimal):
+        return value.is_finite()
+    return isinstance(value, int) or math.isfinite(value)
+
+
+def _is_signalling_nan(value: Any) -> bool:
+    return isinstance(value, Decimal) and value.is_snan()  # it cannot be hashed or compared
 
 
 def _script_carries(script: str) -> list[tuple[str, str]]:
