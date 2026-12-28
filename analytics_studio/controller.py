@@ -7094,6 +7094,8 @@ class StudioController(QObject):
         rows = rows_by_table.get(bound_table_id)
         if rows is None:
             return none
+        # OI-639: a Top N on the panel column ranks the panels, over all rows; one panel's own rows cannot
+        rows = self._apply_visual_top_n_rows(visual_name, rows, bound_table_id, only_column=column)
         values: dict[tuple[Any, ...], Any] = {}
         for row in rows:
             values.setdefault(cell_key(row.get(column)), row.get(column))
@@ -29526,7 +29528,9 @@ class StudioController(QObject):
         visual_name: str,
         source_rows: list[dict[str, Any]],
         active_table_id: str,
+        only_column: str | None = None,
     ) -> list[dict[str, Any]]:
+        """The rows the visual's Top N keeps. `only_column`: apply it only when it filters that column."""
         page = self._active_page()
         if page is None or self._store_tables_loaded():  # OI-202: the store has filtered; these rows are its groups
             return source_rows
@@ -29565,6 +29569,8 @@ class StudioController(QObject):
                 or order_column == target_column
             ):
                 continue
+            if only_column is not None and target_column != only_column:
+                return source_rows
 
             # OI-591: a highlighted chart keeps the items of its full bars, so the picked rows are not what is ranked
             rank_rows = source_rows
@@ -29573,7 +29579,7 @@ class StudioController(QObject):
                 rank_rows = self._report_filter_context(visual_name)[0].get(active_table_id, [])
                 small = self._small_multiples_column(visual, active_table_id)
                 panels = {cell_key(row.get(small)) for row in source_rows} if small else set()
-                if len(panels) == 1:  # one Small multiples panel is ranked on its own rows, as its full bars are
+                if len(panels) == 1 and target_column != small:  # one Small multiples panel is ranked on its own rows, as its full bars are
                     rank_rows = [row for row in rank_rows if cell_key(row.get(small)) in panels]
             totals: defaultdict[str, Decimal] = defaultdict(Decimal)
             for row in rank_rows:

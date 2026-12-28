@@ -6,8 +6,7 @@ import pytest
 from test_ux19_a3_large import pair, sweep
 
 ROWS = [(f"R{i % 4}", f"c{i % 5}", (i % 5 + 1) * [1, 4, 2, 3][i % 4]) for i in range(3000)]
-SIZES = (pytest.param("memory", marks=pytest.mark.xfail(strict=True, reason="OI-639: in memory the Top N on the Small multiples column is ignored")),
-         "large")
+SIZES = ("memory", "large")
 
 
 @pytest.fixture(scope="module")
