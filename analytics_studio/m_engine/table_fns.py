@@ -33,7 +33,7 @@ from .return_types import RETURN_TYPES
 from .text import _ALL, _FIRST, _fold, _occurrence, _units
 from .values import MError, MValue
 
-_MAX_ROWS = 100_000  # longer results are not computed: no measured answer that large
+_MAX_ROWS = 200_000  # UX26.B4 OI-646: the row limit of a query result (file_import.MAX_QUERY_ROWS); only Table.Repeat
 _JOIN_INNER, _JOIN_LEFT_OUTER, _JOIN_RIGHT_OUTER, _JOIN_FULL_OUTER = 0, 1, 2, 3
 _JOIN_LEFT_ANTI, _JOIN_RIGHT_ANTI, _JOIN_LEFT_SEMI, _JOIN_RIGHT_SEMI = 4, 5, 6, 7
 _GROUP_LOCAL, _GROUP_GLOBAL = 0, 1
