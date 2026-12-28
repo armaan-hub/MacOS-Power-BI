@@ -2079,6 +2079,11 @@ def max_row_count() -> int:
     return _ROW_LIMIT.get() or max(MAX_QUERY_ROWS, MAX_DATA_ROWS)
 
 
+def row_limit_of(candidate: Any) -> int:
+    """OI-726: the row limit of the steps of ``candidate``, by table kind: a query result, else an import."""
+    return max(MAX_QUERY_ROWS, MAX_DATA_ROWS) if getattr(candidate, "kind", None) == "query" else MAX_DATA_ROWS
+
+
 def _row_limit() -> int:
     return _ROW_LIMIT.get() or MAX_DATA_ROWS  # the import limit is read now: the store diff tool raises it
 
@@ -2093,8 +2098,7 @@ def apply_transformations(
     """``_apply_transformations`` under the import rules of ``candidate`` (UX4.1): a Promoted Headers step names a
     repeated header ``Name_1`` for a table imported under rules 2 and ``Name.1`` for any older table."""
     token = _IMPORT_RULES.set(int(getattr(candidate, "import_rules", 1) or 1))
-    limit = _ROW_LIMIT.set(
-        max(MAX_QUERY_ROWS, MAX_DATA_ROWS) if getattr(candidate, "kind", None) == "query" else MAX_DATA_ROWS)
+    limit = _ROW_LIMIT.set(row_limit_of(candidate))
     try:
         with date_rules(getattr(candidate, "options", None) or {}):
             result = _apply_transformations(

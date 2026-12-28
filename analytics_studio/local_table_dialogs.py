@@ -169,6 +169,7 @@ from analytics_studio.m_script_view import (
 )
 from analytics_studio.transformations import (
     max_row_count,
+    row_limit_of,
     MAX_DELIMITER_OCCURRENCE,
     copy_rows,
     script_step_input,
@@ -12659,6 +12660,9 @@ class TransformDataDialog(QDialog):
         advanced_filter_visible = op == "filter_rows_advanced"
         self.advanced_filter_label.setVisible(advanced_filter_visible)
         self.advanced_filter_widget.setVisible(advanced_filter_visible)
+        row_limit = row_limit_of(self._source_candidate)  # OI-726: the box accepts what the step accepts
+        self._row_count_validator.setTop(row_limit)
+        self._first_row_validator.setTop(row_limit)
         range_rows_visible = op == "keep_range_rows"
         self.range_first_row_label.setVisible(range_rows_visible)
         self.range_first_row_edit.setVisible(range_rows_visible)
@@ -13656,7 +13660,8 @@ class TransformDataDialog(QDialog):
                 count = int(self.value_edit.text().strip())
             except ValueError as exc:
                 raise TransformationError(
-                    f"Enter a first row from 1 to {max_row_count():,} and a row count from 0 to {max_row_count():,}."
+                    f"Enter a first row from 1 to {row_limit_of(self._source_candidate):,} and a row count "
+                    f"from 0 to {row_limit_of(self._source_candidate):,}."
                 ) from exc
             return {"op": op, "first_row": first_row, "count": count}
         if op == "remove_alternate_rows":
@@ -13680,7 +13685,7 @@ class TransformDataDialog(QDialog):
                 count = int(raw_count)
             except ValueError as exc:
                 raise TransformationError(
-                    f"Enter a whole number from 0 to {max_row_count():,}."
+                    f"Enter a whole number from 0 to {row_limit_of(self._source_candidate):,}."
                 ) from exc
             return {"op": op, "count": count}
         if op == "keep_columns":
