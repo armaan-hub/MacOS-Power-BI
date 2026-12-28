@@ -2123,9 +2123,13 @@ def _parse_xml(
                     if record_tag is None:
                         record_tag = element.tag
                     elif element.tag != record_tag:
-                        raise FileImportError(
-                            "XML contains multiple record groups; use one repeated record tag under the root."
-                        )
+                        fields = _xml_text_fields(content)  # OI-731
+                        if fields is None:
+                            raise FileImportError(
+                                "XML contains multiple record groups; use one repeated record tag under the root."
+                            )
+                        headers, rows, empty_records = list(fields), [fields], []
+                        break
                 elif len(stack) > MAX_NESTED_DEPTH:
                     raise FileImportError("XML nesting exceeds the supported depth.")
                 stack.append(element)
@@ -2217,6 +2221,23 @@ def _parse_xml(
         _check_column_limit(len(normalized_headers))
         _check_cell_limit(len(rows), len(normalized_headers))
     return ImportCandidate("xml", normalized_headers, rows, saved, [])
+
+
+def _xml_text_fields(content: bytes) -> dict[str, str] | None:
+    """OI-731: a root whose children are only text, each name once, is one row with a column per name (Power BI
+    answer "OI-720 two text names"). None for any other shape: repeated names, nesting, attributes or blanks."""
+    root = ElementTree.fromstring(content)
+    fields: dict[str, str] = {}
+    for child in root:
+        name = _local_name(child.tag)
+        if (name in fields or len(child) or child.attrib or not (child.text or "").strip()
+                or (child.tail or "").strip()):
+            return None
+        fields[name] = child.text
+    if (root.text or "").strip():
+        return None
+    _check_column_limit(len(fields))
+    return fields
 
 
 def _xml_instance_cells(

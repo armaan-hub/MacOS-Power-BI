@@ -17,8 +17,6 @@ def _cells(controller):
 
 @pytest.mark.parametrize("key", ["two", "one", "names"])
 def test_text_records(tmp_path, studio, key):
-    if key == "names":
-        pytest.skip("two record names are refused as two record groups; not this row")
     path = tmp_path / "t.xml"
     path.write_text(XML[key], encoding="utf-8")
     c = studio()
