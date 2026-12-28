@@ -5360,6 +5360,11 @@ class TransformDataDialog(QDialog):
         marked, added = mark_new_steps(
             self._steps, next_steps, options, types_before, inserted=inserted, spellings=lambda step: (
                 [step] if step["op"] == "m_sparse_boundary_helper" else _canonical_m_steps([step])))
+        for index in added:  # OI-519, OI-730: ribbon and Advanced Editor; a step saved before keeps the number as text
+            step = marked[index]
+            if step["op"] == "uppercase_text" and any(
+                    isinstance(row.get(step["column"]), MixedNumber) for row in replay(marked[:index]).rows):
+                marked[index] = {**step, "cells": "power_bi"}
         refuse_new_steps(marked, added, lambda index: replay(marked[:index]))
         return marked
 
@@ -14195,9 +14200,6 @@ class TransformDataDialog(QDialog):
         at = self._insert_position()
         try:
             new_step = step if step is not None else self._create_step()
-            if new_step.get("op") == "uppercase_text" and any(
-                    isinstance(row.get(new_step.get("column")), MixedNumber) for row in self._replay(self._steps[:at]).rows):
-                new_step = {**new_step, "cells": "power_bi"}  # OI-519: a step saved before keeps the number as text
             next_steps = validate_steps(
                 [*self._steps[:at], new_step, *self._steps[at:]]
             )
