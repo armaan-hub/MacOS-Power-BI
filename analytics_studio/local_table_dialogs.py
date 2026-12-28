@@ -3852,8 +3852,9 @@ def _typed_option(*candidates: ImportCandidate) -> dict[str, bool]:
 
 def _listed_types(tables: Sequence[dict[str, Any]], source_ids: Sequence[str]) -> list[dict[str, Any]]:
     """The column types of the tables an append or merge dialog lists, in the order chosen (UX25.B3)."""
-    types = {str(table["sourceId"]): table.get("columnTypes", {}) for table in tables}
-    return [{"column_types": types.get(source_id, {})} for source_id in source_ids]
+    listed = {str(table["sourceId"]): table for table in tables}
+    return [{"column_types": listed.get(source_id, {}).get("columnTypes", {}),
+             "name": listed.get(source_id, {}).get("name", "")} for source_id in source_ids]
 
 
 class MergeKeyNotice(CalculatedInputTypeNotice):
@@ -3863,6 +3864,7 @@ class MergeKeyNotice(CalculatedInputTypeNotice):
 
 def check_merge_keys(
     inputs: Sequence[ImportCandidate], types: Sequence[Mapping[str, str]], definition: Mapping[str, Any],
+    table_names: Sequence[str] = (),
 ) -> MergeKeyNotice | None:
     """UX25.B5: refuse in words a merge key pair that cannot match: the column types differ and the two sides hold no
     kind of value in common (text against numbers, a date against a number), so every match would be blank.
@@ -3887,7 +3889,9 @@ def check_merge_keys(
         ]
         if all(kinds) and not kinds[0] & kinds[1]:
             left, right = (name.replace("datetime", "date/time").replace("_", " ") for name in names)
-            words = f"The merge keys cannot be compared: {keys[0]} is {left} and {keys[1]} is {right}. "
+            # OI-653: the sentence names the two tables where the caller knows them
+            left_in, right_in = (f" in {name}" if name else "" for name in [*table_names, "", ""][:2])
+            words = f"The merge keys cannot be compared: {keys[0]}{left_in} is {left} and {keys[1]}{right_in} is {right}. "
             if not all(any(row.get(key) in (None, "") for row in item.rows) for item, key in zip(inputs, keys)):
                 raise QueryError(words + "Change one of them to the same type.")
             # UX27.B1 OI-652: a null matches only a null; the empty text of a text column is not one
@@ -3907,7 +3911,8 @@ def _combine_inputs(
     types = [dict(parent.get("column_types", {})) for parent in parents]
     inputs = read_combine_inputs(
         [_combine_input(item) for item in candidates], types, operation, definition, queries)
-    warning = check_merge_keys(inputs, types, definition) if operation == "merge" else None
+    names = [str(parent.get("name") or "") for parent in parents]
+    warning = check_merge_keys(inputs, types, definition, names) if operation == "merge" else None
     if operation == "append":
         result = append_candidates(inputs)
     else:

@@ -179,7 +179,7 @@ def test_append_and_reference_after_a_step(studio, tmp_path, monkeypatch, step, 
 # ---- keys that cannot be compared are refused in words --------------------------------------------------------------
 
 def sentence(left, right):
-    return (f"The merge keys cannot be compared: num is {left} and num is {right}. "
+    return (f"The merge keys cannot be compared: num in left is {left} and num in right is {right}. "
             "Change one of them to the same type.")
 
 
@@ -726,7 +726,7 @@ NULL_KEYS = {
 def warning(left, right):
     # UX27.B1 OI-652: a text column keeps empty text, which is no null, so against it nothing matches
     match = "No keys match." if "text" in (left, right) else "Only null or blank keys can match."
-    return (f"The merge keys cannot be compared: num is {left} and num is {right}. "
+    return (f"The merge keys cannot be compared: num in left is {left} and num in right is {right}. "
             f"{match} Change one of them to the same type.")
 
 

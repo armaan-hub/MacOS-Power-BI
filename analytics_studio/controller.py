@@ -24166,7 +24166,10 @@ class StudioController(QObject):
             inputs = read_combine_inputs(inputs, types, operation, definition, queries)
             if operation == "merge":
                 from analytics_studio.local_table_dialogs import check_merge_keys
-                merge_warning = check_merge_keys(inputs, types, definition)
+                records = {str(record.get("id")): record for record in (project or {}).get("data_sources", [])}
+                names = [str((StudioController._model_table_for_source(project or {}, str(source_id))
+                              or records.get(str(source_id)) or {}).get("name") or "") for source_id in source_ids]
+                merge_warning = check_merge_keys(inputs, types, definition, names)
         typed_import = bool(inputs) and all(item.options.get("power_bi_typed") for item in inputs)
         if operation == "reference" and len(inputs) == 1:
             candidate = inputs[0]
