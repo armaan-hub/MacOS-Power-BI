@@ -1189,46 +1189,62 @@ class _FirstGroups:
         return dataclasses.replace(plan, sql=sql)
 
 
-class SortedKeep(int):
-    """OI-547: the `keep` of a Table sorted by its first value. As a number it keeps every group (the fallback); the store
-    may first drop the groups that cannot be in the first `shown` rows of the sort."""
+# OI-547: printable ASCII that starts with a letter: lower() and byte order are Python's casefold order, and no such cell
+# reads as a number (which would sort the column by numbers)
+_PLAIN_TEXT = " *[A-Za-z][ -~]*"
 
-    def __new__(cls, shown: int, descending: bool) -> "SortedKeep":
+
+class SortedKeep(int):
+    """OI-547: the `keep` of a Table sorted by its first value, or (`text_key`: its place among the grain columns) by a
+    text column. As a number it keeps every group (the fallback); the store may first drop the groups that cannot be in
+    the first `shown` rows of the sort."""
+
+    def __new__(cls, shown: int, descending: bool, text_key: int = -1) -> "SortedKeep":
         made = super().__new__(cls, sys.maxsize)
-        made.shown, made.descending = shown, descending
+        made.shown, made.descending, made.text_key = shown, descending, text_key
         return made
 
-    def __getnewargs__(self) -> tuple[int, bool]:
-        return (self.shown, self.descending)
+    def __getnewargs__(self) -> tuple[int, bool, int]:
+        return (self.shown, self.descending, self.text_key)
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, SortedKeep) and (self.shown, self.descending) == (other.shown, other.descending)
+        return isinstance(other, SortedKeep) and self.__getnewargs__() == other.__getnewargs__()
 
     def __ne__(self, other: object) -> bool:  # int has its own, which would not ask __eq__
         return not self == other
 
     def __hash__(self) -> int:
-        return hash(("sorted", self.shown, self.descending))
+        return hash(("sorted", *self.__getnewargs__()))
 
 
 class _SortedGroups(_FirstGroups):
     """OI-547: as `_FirstGroups`, but the first value is cut to the first `keep` groups of the sort (blank last, equal
     values in order of first appearance, compared as the floats Python sorts by). The rows stay in order of first
-    appearance, so Python sorts them as it sorts all. Only an exact whole-number sum is cut."""
+    appearance, so Python sorts them as it sorts all. By value only an exact whole-number sum is cut; by a text column
+    only where the store's order is Python's (`_PLAIN_TEXT`)."""
 
-    def __init__(self, keep: int, values: int, descending: bool) -> None:
+    def __init__(self, keep: int, values: int, descending: bool, text_key: int = -1) -> None:
         super().__init__(keep, values)
         self.order = "DESC" if descending else "ASC"
+        self.text_key = text_key
 
     def shape(self, plan: Any, reader: Any) -> Any:
         if self.queries:
             return super().shape(plan, reader)
-        if not (isinstance(plan, dax_sql.GroupByPlan) and plan.kind == "whole_sum" and not plan.refuse_fold_keys):
+        text = f"COALESCE(json_extract_string(k, '$.c{self.text_key}'), '')"
+        kinds = _ONE_ROW_PER_GROUP if self.text_key >= 0 else ("whole_sum",)
+        if not (isinstance(plan, dax_sql.GroupByPlan) and plan.kind in kinds and not plan.refuse_fold_keys) or (
+                self.text_key >= 0 and reader.execute(
+                    f"SELECT 1 FROM ({plan.sql}) AS q(k, v) WHERE NOT (regexp_full_match({text}, ' *') OR ("
+                    f"regexp_full_match({text}, '{_PLAIN_TEXT}') AND NOT regexp_matches({text}, 'AED|USD|EUR|GBP'))) "
+                    "LIMIT 1")):
             self.gave_up = True
             return Refusal("this sort needs every group")
+        by = (f"regexp_full_match({text}, ' *'), lower({text}) {self.order}, {text} {self.order}" if self.text_key >= 0
+              else f"CAST(v AS DOUBLE) {self.order} NULLS LAST")
         numbered = f"SELECT k, v, row_number() OVER () AS n FROM ({plan.sql}) AS q(k, v)"
         cut = (f"WITH r AS MATERIALIZED ({numbered}) SELECT k, v FROM r WHERE n IN (SELECT n FROM r ORDER BY "
-               f"CAST(v AS DOUBLE) {self.order} NULLS LAST, n LIMIT {self.keep}) ORDER BY n")
+               f"{by}, n LIMIT {self.keep}) ORDER BY n")
         self.queries.append(plan.sql)
         self.first = cut
         if self.values == 1:
@@ -1239,7 +1255,7 @@ class _SortedGroups(_FirstGroups):
 def _first_groups(keep: int | None, items: Sequence[Any], values: int) -> _FirstGroups | None:
     """None where every group is needed: no cut asked (or a sort, which asks for more than MAX_ROWS), or a total row."""
     if isinstance(keep, SortedKeep) and items:
-        return _SortedGroups(keep.shown, values, keep.descending)
+        return _SortedGroups(keep.shown, values, keep.descending, keep.text_key)
     if keep is None or not (0 < keep <= MAX_ROWS) or not items:
         return None
     return _FirstGroups(keep, values)

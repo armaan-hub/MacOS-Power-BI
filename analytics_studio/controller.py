@@ -4337,6 +4337,8 @@ class StudioController(QObject):
         sort = self._table_sort_of(visual_name) if vtype == "table" else None
         if sort and values[0][0] == sort[0]:  # OI-547: sorted by its first value: the store drops what cannot be shown
             keep = route.SortedKeep(51, sort[1] == "desc")
+        elif sort and sort[0] in groups_of and types.get(sort[0], "text") == "text":  # OI-547: or by a text column
+            keep = route.SortedKeep(51, sort[1] == "desc", groups_of.index(sort[0]))
         if include_highlights and vtype == "table":
             keep = sys.maxsize  # OI-594: every picked group, not the first 50 of the picked ones
         if self._project_store is None:
