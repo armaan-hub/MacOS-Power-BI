@@ -5028,6 +5028,32 @@ class StudioController(QObject):
                 return set()
         return set(cache[key])
 
+    def _store_blank_cells(self, table: dict[str, Any], column: str) -> list[str | None]:
+        """OI-674: which blanks a converted column of the large table holds: null (None), empty text (""), or both.
+
+        Only a text column keeps the two apart; in a column of another type every blank is null."""
+        ids = {table.get("source_id"), table.get("sourceId"), table.get("id")} - {None}
+        record = next((s["store"] for s in self._project.get("data_sources", []) if isinstance(s, dict)
+                       and s.get("id") in ids and isinstance(s.get("store"), dict)), None)
+        if record is None or self._project_store is None or table.get("columnTypes", {}).get(column, "text") != "text":
+            return [None]
+        cache = self.__dict__.setdefault("_store_list_cache", {})
+        key = (self._store_key_base(), "blank cells", record.get("table"), column)
+        if key not in cache:
+            if len(cache) >= 32:
+                cache.clear()
+            from analytics_studio.store.pq_plan import quote_identifier
+
+            source, name = quote_identifier(str(record.get("table", ""))), quote_identifier(column)
+            try:
+                with self._project_store.read_lease() as reader:
+                    cache[key] = tuple(kind for kind, test in ((None, "IS NULL"), ("", "= ''"))
+                                       if reader.execute(f"SELECT 1 FROM {source} WHERE {name} {test} LIMIT 1"))
+            except Exception as exc:
+                self._notice_silent_message(f"The values could not be listed ({type(exc).__name__}).")
+                return [None]
+        return list(cache[key]) or [None]
+
     def _store_filter_values(self, table_id: str, column: str, search: str, cap: int) -> list[dict[str, str]]:
         """The value list of the page-filter pane (label and encoded value), ordered as the in-memory list is."""
         table = next(
@@ -5042,15 +5068,19 @@ class StudioController(QObject):
         deadline = self._dax_route().refresh_deadline(self._dax_route().GUI_LIST_BUDGET_S)  # OI-454: one for both queries
         # OI-360: more than 1,000 values are sorted and cut in SQL; a shorter list is read whole and searched here by
         # the label the pane shows (for example "(Empty text)").
-        values = self._store_first_values(table_id, column, query, cap, "(Null)" if converted else "(Empty text)")
+        blanks = self._store_blank_cells(table, column) if converted else [""]  # OI-674: null and empty text are two
+        labels = ["(Null)" if blank is None else "(Empty text)" for blank in blanks]
+        values = self._store_first_values(
+            table_id, column, query, cap, next((label for label in labels if query in label.casefold()), labels[0]))
         if values is None:
             values = self._store_distinct_values(table_id, column, deadline=deadline)
         if values is None:
             return []
         distinct: dict[str, str] = {}
         for text in values:
-            encoded = _encode_report_filter_value(None if converted and text == "" else text)
-            distinct[encoded] = _report_filter_token_label(encoded)
+            for cell in blanks if converted and text == "" else (text,):
+                encoded = _encode_report_filter_value(cell)
+                distinct[encoded] = _report_filter_token_label(encoded)
         distinct = _disambiguate_report_filter_labels(distinct)
         ordered = sorted(
             ((value, label) for value, label in distinct.items() if not query or query in label.casefold()),
