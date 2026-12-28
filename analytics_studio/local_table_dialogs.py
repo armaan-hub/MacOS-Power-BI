@@ -2242,8 +2242,14 @@ class ReplaceValuesDialog(QDialog):
         self.find_edit.textChanged.connect(self._clear_error)
         self.replace_edit.textChanged.connect(self._clear_error)
 
+        self._opened: tuple[tuple[Any, ...], dict[str, Any]] | None = None
         if initial_step is not None:
             self._load_initial_step(initial_step)
+            self._opened = (self._fields(), deepcopy(initial_step))
+
+    def _fields(self) -> tuple[Any, ...]:
+        return (self.find_edit.text(), self.replace_edit.text(), self.match_entire_box.isChecked(),
+                self.special_chars_box.isChecked())
 
     def eventFilter(self, watched: object, event: QEvent) -> bool:
         if event.type() == QEvent.Type.FocusIn:
@@ -2350,8 +2356,15 @@ class ReplaceValuesDialog(QDialog):
         self.accept()
 
     def step(self) -> dict[str, Any]:
+        # UX26.B4 OI-621: with no field touched, OK gives back the saved step as it is
+        if self._opened is not None and self._fields() == self._opened[0]:
+            return deepcopy(self._opened[1])
         find_raw = self.find_edit.text()
         replace_raw = self.replace_edit.text()
+        # UX26.B4 OI-622: a date column takes no time of day
+        if self._column_type == "date" and any(
+                isinstance(_parse_row_date_or_datetime(raw), datetime) for raw in (find_raw, replace_raw)):
+            raise TransformationError("Enter a date without a time.")
 
         if self._column_type == "text":
             match_entire = self.match_entire_box.isChecked()
@@ -2454,11 +2467,23 @@ class ReplaceValuesDialog(QDialog):
                 f"Column {self._column!r} holds {shown} written in more than one way ({written}). Replacing it is not "
                 "available yet; use Change Type on the column first, then replace."
             )
-        old = found[0] if found else None if find_val is None else self.find_edit.text().strip()
+        # UX26.B4 OI-623: a date the column does not hold is written in its ISO spelling, not as typed
+        def written(value: Any, typed_text: str) -> str:
+            if self._column_type in {"date", "datetime"}:
+                parsed = _parse_row_date_or_datetime(value)
+                if self._column_type == "date":
+                    return parsed.isoformat()
+                if not isinstance(parsed, datetime):
+                    parsed = datetime.combine(parsed, datetime.min.time())
+                spaced = sum(text.strip()[10:11] == " " for text in texts)
+                return parsed.isoformat(" " if spaced > sum(text.strip()[10:11] == "T" for text in texts) else "T")
+            return typed_text.strip()
+
+        old = found[0] if found else None if find_val is None else written(find_val, self.find_edit.text())
         same = sorted(text for text, value in values.items() if value == new)  # the column's own spelling
         if same:
             return old, same[0]
-        return old, None if replace_val is None else self.replace_edit.text().strip()
+        return old, None if replace_val is None else written(replace_val, self.replace_edit.text())
 
 
 class ReplaceErrorsDialog(QDialog):
@@ -9711,6 +9736,8 @@ class TransformDataDialog(QDialog):
             step = sub.step()
             if editing_index is None:
                 self._add_step(step, power_bi_name=True)
+            elif step == existing:
+                self._select_step_row(editing_index)  # OI-621: nothing changed, the applied step stays
             else:
                 self._select_step_row(editing_index)
                 self._replace_selected_step(step)

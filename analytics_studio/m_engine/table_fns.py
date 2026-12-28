@@ -33,7 +33,6 @@ from .return_types import RETURN_TYPES
 from .text import _ALL, _FIRST, _fold, _occurrence, _units
 from .values import MError, MValue
 
-_MAX_ROWS = 100_000  # longer results are not computed: no measured answer that large
 _JOIN_INNER, _JOIN_LEFT_OUTER, _JOIN_RIGHT_OUTER, _JOIN_FULL_OUTER = 0, 1, 2, 3
 _JOIN_LEFT_ANTI, _JOIN_RIGHT_ANTI, _JOIN_LEFT_SEMI, _JOIN_RIGHT_SEMI = 4, 5, 6, 7
 _GROUP_LOCAL, _GROUP_GLOBAL = 0, 1
@@ -1291,7 +1290,8 @@ def _range(table: MValue, offset: MValue, count: MValue) -> MValue:
 def _repeat(table: MValue, count: MValue) -> MValue:
     t = _table(table)
     n = _count(count)
-    if len(t.rows) * n > _MAX_ROWS:
+    from ..file_import import MAX_QUERY_ROWS  # here: file_import reaches this package when it loads
+    if len(t.rows) * n > MAX_QUERY_ROWS:
         raise _unsupported("repeat of this size")
     B.will_items(len(t.rows) * n)
     if n == 0:  # FIX6 item 5 (saved answer c4_177): Power BI returns a table with no columns and no rows
