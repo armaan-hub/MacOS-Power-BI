@@ -2114,3 +2114,7 @@ Fixed OI-690, 721, 645, 570; OI-654 re-check; OI-432, 322 NEEDS-PBI-CHECK; new O
 
 ## 13.382 UX27.A3 large table and model (2026-12-28, iteration 685)
 Fixed OI-706, 628, 663, 711, 675; OI-712 closed by re-check; new OI-713 is NEEDS-PBI-CHECK; OI-417 fixed after Power BI answered 13 expressions (third round used); OI-703, 547 open. Task check: fast + sample.
+
+## 13.383b UX27.B3 editor speed and three editor / import rows (2026-12-28, iteration 686b)
+OI-722, OI-724 fixed; OI-688 closed by re-check (rank 3 line not reached when run alone) with a speed gain; OI-728 opened (rank 4, 7.0 s at 100,000 rows); OI-723 open (XML has no typed option).
+Task check: fast + sample.
