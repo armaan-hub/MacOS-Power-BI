@@ -5773,7 +5773,8 @@ class StudioController(QObject):
         if isinstance(answer, route.RouteRefusal):
             if answer.code == route.CODE_CANCELED:
                 return {"series": [], "text": rr.CANCELED_TEXT, "code": answer.code}
-            self._notice_silent_message(answer.message)
+            if not self._is_range_slicer(str(slot[1])):  # OI-584: it filters by its two bounds and needs no list
+                self._notice_silent_message(answer.message)
             return {"series": [], "text": answer.message, "code": answer.code}
         if spec is None:
             return {"series": [], "text": "", "code": ""}
@@ -5788,6 +5789,11 @@ class StudioController(QObject):
             rows, spec["x_table_id"], column, spec["bound_table_id"],
         )  # app key order: here, never on the worker
         return {"series": series, "text": "", "code": ""}
+
+    def _is_range_slicer(self, title: str) -> bool:
+        """A Between slicer over a number or date field."""
+        visual = self._slicer_visual(title)
+        return visual is not None and self._slicer_style(visual) == "between" and self._slicer_kind(visual) != "text"
 
     def _apply_store_popup(self, answer: Any) -> dict[str, Any]:
         route = self._dax_route()
@@ -32053,9 +32059,12 @@ class StudioController(QObject):
         kind = self._slicer_kind(visual) if style == "between" else "text"
         selected = [str(item) for item in self._cross_filters.get(title, [])]
         saved = visual.get("slicerRange") if isinstance(visual.get("slicerRange"), dict) else {}
+        said = (self._status_message, self._silent_refusal_notice_shown)
         numbers = [n for n in (self._slicer_parse(kind, label) for label in self._slicer_labels(title) or []) if n is not None] if kind != "text" else []
         if not numbers and style == "between" and kind != "text":  # OI-583: too many values to list
             numbers = self._store_slicer_ends(title, visual, kind)
+            if numbers:  # OI-584: the slicer works from its two ends, so the list's refusal is not said
+                self._status_message, self._silent_refusal_notice_shown = said
         low_bound, high_bound = (min(numbers), max(numbers)) if numbers else (0.0, 0.0)
         low = self._slicer_parse(kind, saved.get("min", "")) if saved else None
         high = self._slicer_parse(kind, saved.get("max", "")) if saved else None

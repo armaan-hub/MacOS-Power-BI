@@ -61,3 +61,19 @@ def test_a_bookmark_does_not_bring_back_a_pick_the_visual_cannot_show(tmp_path_f
         assert not controller._cross_filters
         card = sweep.settle(both[0], controller, lambda c: c.visualCardData("total"))
         assert card["value"] == "900"  # plain Python: all 900 rows of 1
+
+
+@pytest.mark.parametrize("values", [1500, 5000])
+def test_a_working_between_slicer_leaves_no_refusal_in_the_status(tmp_path_factory, values):
+    rows = [[str(i % values), "R", "1", "1"] for i in range(max(3000, values))]
+    app, _memory, large = pair(tmp_path_factory, ["M", "Region", "Amount", "Qty"], rows)
+    sweep.reset(large)
+    sweep.add(large, "slicer", [("Fields", "M")], title="s", props={"slicerStyle": "Between"})
+    sweep.add(large, "card", [("Fields", "Amount")], title="total")
+    shown = sweep.settle(app, large, lambda c: c.slicerSettings("s"))
+    assert (shown["lowText"], shown["highText"]) == ("0", str(values - 1))
+    assert "different values" not in large.statusMessage and "groups" not in large.statusMessage
+    assert large.set_slicer_range("s", "0", "9")
+    card = sweep.settle(app, large, lambda c: c.visualCardData("total"))
+    assert card["value"] == str(sum(1 for r in rows if int(r[0]) <= 9))
+    assert "different values" not in large.statusMessage and "groups" not in large.statusMessage
