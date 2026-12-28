@@ -2467,11 +2467,17 @@ class ReplaceValuesDialog(QDialog):
                 f"Column {self._column!r} holds {shown} written in more than one way ({written}). Replacing it is not "
                 "available yet; use Change Type on the column first, then replace."
             )
-        old = found[0] if found else None if find_val is None else self.find_edit.text().strip()
+        # UX26.B4 OI-623: a date the column does not hold is written in its ISO spelling, not as typed
+        def written(value: Any, typed_text: str) -> str:
+            if self._column_type in {"date", "datetime"}:
+                return _parse_row_date_or_datetime(value).isoformat()
+            return typed_text.strip()
+
+        old = found[0] if found else None if find_val is None else written(find_val, self.find_edit.text())
         same = sorted(text for text, value in values.items() if value == new)  # the column's own spelling
         if same:
             return old, same[0]
-        return old, None if replace_val is None else self.replace_edit.text().strip()
+        return old, None if replace_val is None else written(replace_val, self.replace_edit.text())
 
 
 class ReplaceErrorsDialog(QDialog):
