@@ -25,10 +25,6 @@ def _slicer(app, c, kind) -> None:
     if kind in ("dropdown", "tile", "between"):
         _style(c, "s", {"dropdown": "Dropdown", "tile": "Tile", "between": "Between"}[kind])
     sweep.settle(app, c, lambda x: x.visualSeries("s"))
-    if kind == "hierarchy" and c._store_tables_loaded():
-        c.toggle_cross_filter("s", "R0")
-        assert c.statusMessage == "A selection in s cannot be used on a large table yet.", c.statusMessage
-        pytest.skip("not drawable: a large table refuses a slicer with two grouping fields")
 
 
 def _pick(c, kind) -> None:

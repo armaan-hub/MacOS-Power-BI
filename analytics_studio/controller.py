@@ -3846,8 +3846,9 @@ class StudioController(QObject):
         for well in well_order:
             wells = fields.get(well, [])
             if isinstance(wells, list) and len(wells) > 1 and (
-                    (well == "X-axis" and vtype in _DRILL_TYPES) or (well == "Legend" and vtype in {"pie", "donut"})):
-                wells = wells[:1]  # OI-205, OI-601: undrilled, two fields filter by the first one, as in memory
+                    (well == "X-axis" and vtype in _DRILL_TYPES) or (well == "Legend" and vtype in {"pie", "donut"})
+                    or (well == "Fields" and vtype == "slicer")):
+                wells = wells[:1]  # OI-205, OI-585, OI-601: undrilled, two fields filter by the first one, as in memory
             if isinstance(wells, list) and len(wells) == 1:
                 binding = _visual_well_binding(wells, default_table_id)
                 if binding is not None and _visual_measure_name(binding[1]) is None:
@@ -4075,6 +4076,8 @@ class StudioController(QObject):
         x_axis = fields.get("Fields", []) if vtype == "slicer" and not fields.get("X-axis") else fields.get("X-axis", [])
         if pie_category:
             x_axis = fields.get("Legend") or fields.get("X-axis", [])
+        if vtype == "slicer":
+            x_axis = x_axis[:1]  # OI-585: a two-field slicer lists and filters its first level, as in memory
         if vtype == "kpi":
             x_axis = fields.get("Trend axis", [])
         y_axis = fields.get(value_well, [])

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 
+from test_ux19_a3_large import pair
 from test_ux23_a4_slicer_table import _big, _card, _reset, _style, big, sweep  # noqa: F401
 from test_ux6_slicer import _Window
 
@@ -68,3 +69,46 @@ def test_the_range_slider_leaves_the_unmoved_end_open(big, size):
     assert _saved(c) == {"min": "10", "max": ""}
     assert c.removePageFilter(0)
     assert _card(app, c, "k") == _big(10, 10**9)
+
+
+# ---- OI-585: a slicer with two grouping fields on a large table ----------------------------------------------------------
+TWO_HEADERS = ["Region", "City", "Amount", "Qty"]
+TWO_ROWS = [[f"R{i % 3}", f"C{(i // 3) % 5}", "1", "1"] for i in range(900)]
+
+
+@pytest.fixture(scope="module")
+def two(tmp_path_factory):
+    return pair(tmp_path_factory, TWO_HEADERS, TWO_ROWS)
+
+
+def _two_setup(app, c):
+    sweep.reset(c)
+    c._active_page().pop("visual_interactions", None)
+    sweep.add(c, "card", [("Fields", "Amount")], title="k")
+    sweep.add(c, "slicer", [("Fields", "Region")], title="s")
+    next(v for v in c._active_page()["visuals"] if v["title"] == "s")["fields"]["Fields"] = ["Region", "City"]  # as saved
+    c._refresh_report()
+    c.selectVisual("")
+
+
+def _two_labels(app, c):
+    return [str(p.get("label")) for p in sweep.settle(app, c, lambda x: x.visualSeries("s"))]
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_a_two_field_slicer_shows_its_first_level_and_filters(two, size, tmp_path):
+    app, c = two[0], two[size]
+    _two_setup(app, c)
+    want = sum(1 for r in TWO_ROWS if r[0] == "R1")
+    assert _two_labels(app, c) == ["R0", "R1", "R2"], c.statusMessage
+    for _ in range(2):  # pick, clear, pick again
+        c.toggle_cross_filter("s", "R1")
+        assert _card(app, c, "k") == want, c.statusMessage
+        c.toggle_cross_filter("s", "R1")
+        assert _card(app, c, "k") == 900, c.statusMessage
+    c.toggle_cross_filter("s", "R1")
+    out = tmp_path / "two.npa"
+    assert c._save_to(out), c.statusMessage
+    assert c.open_project_path(out), c.statusMessage
+    assert _card(app, c, "k") == want, c.statusMessage
+    assert _two_labels(app, c) == ["R0", "R1", "R2"]
