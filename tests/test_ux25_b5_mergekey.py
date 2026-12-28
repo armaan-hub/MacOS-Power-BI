@@ -1508,3 +1508,21 @@ def test_the_key_hint_agrees_with_what_a_null_key_matches(studio, tmp_path, monk
     monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", look)
     assert not controller.merge_queries_dialog()
     assert len(hints) == 1 and hints[0].endswith("a null key matches only a null key.")
+
+
+def test_the_editor_opens_on_a_merge_query_with_its_warning_note(studio, tmp_path, monkeypatch) -> None:
+    """UX27.B1 OI-661: the note is there at once, not only after switching queries."""
+    controller = studio()
+    _then, words = null_keys_pair(controller, tmp_path, "number against date")
+    choose("inner", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    seen = []
+
+    def look(dialog):
+        seen.append((dialog.query_name_edit.text(), dialog.preview_stale_note.text(),
+                     dialog.preview_stale_note.isVisibleTo(dialog)))
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(local_table_dialogs.TransformDataDialog, "exec", look)
+    controller.transform_data_dialog()
+    assert seen and seen[0][1:] == (words, True), seen

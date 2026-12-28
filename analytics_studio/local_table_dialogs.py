@@ -6901,6 +6901,7 @@ class TransformDataDialog(QDialog):
         QShortcut(
             QKeySequence(QKeySequence.StandardKey.Close), self, self.request_close
         )
+        self._update_preview_stale_note()  # UX27.B1 OI-661: the editor may open on a query that has a note
         self._initial_pending_state = self._pending_state()
 
     def _populate_ribbon(self) -> None:
