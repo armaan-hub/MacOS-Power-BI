@@ -145,7 +145,7 @@ def test_replace_through_the_dialog_on_a_new_import(app, tmp_path, monkeypatch) 
     # the cells the step does not replace stay as loaded; a replaced cell is the step's own replacement
     assert rows_of(controller, "n") == ["50", "8", "", "50"]
     assert rows_of(controller, "x") == ["4.5", "2.25", "", "4.5"]
-    assert rows_of(controller, "flag") == ["false", "false", "", "false"]
+    assert rows_of(controller, "flag") == ["FALSE", "FALSE", "", "FALSE"]  # UX28.B3 OI-625, OI-729
     assert rows_of(controller, "d") == ["2026-01-05", "2026-12-31", "2026-02-01", "2026-01-07"]
 
 

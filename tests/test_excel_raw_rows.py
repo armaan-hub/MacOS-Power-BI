@@ -319,7 +319,7 @@ class ExcelRawRowsParityTests(unittest.TestCase):
 
     def test_raw_excel_steps_survive_project_reopen_and_refresh(self) -> None:
         raw = parse_file(
-            self.path, options={"sheet_name": "VAT 5%", "header_row": None, "raw_rows": True, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True, "power_bi_typed": True, "power_bi_word_ids": True, "power_bi_numbers": True}
+            self.path, options={"sheet_name": "VAT 5%", "header_row": None, "raw_rows": True, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True, "power_bi_typed": True, "power_bi_word_ids": True, "power_bi_numbers": True, "power_bi_ux28": True}
         )
         steps = [
             {"op": "remove_sparse_bottom_rows"},
@@ -344,7 +344,7 @@ class ExcelRawRowsParityTests(unittest.TestCase):
             self.assertEqual(dialog._preview_candidate.row_count, row_one.row_count)
             self.assertEqual(
                 dialog._preview_candidate.options,
-                {"sheet_name": "VAT 5%", "header_row": 1, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True, "power_bi_typed": True, "power_bi_word_ids": True, "power_bi_numbers": True},  # UX20.B1 OI-317: new imports only
+                {"sheet_name": "VAT 5%", "header_row": 1, "power_bi_cells": True, "power_bi_merge": True, "power_bi_dates": True, "power_bi_typed": True, "power_bi_word_ids": True, "power_bi_numbers": True, "power_bi_ux28": True},  # UX20.B1 OI-317: new imports only
             )
             self.assertTrue(dialog.transform_raw_rows_checkbox.isEnabled())
             self.assertTrue(dialog.transform_raw_rows_checkbox.isChecked())
