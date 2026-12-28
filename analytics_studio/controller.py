@@ -9220,6 +9220,11 @@ class StudioController(QObject):
                     "Remove or replace the field after refreshing the source."
                 ),
             }
+        if any(measure_names.values()):  # OI-705: a Top N on a column the table does not group by filters the measures too
+            measure_context, filter_table_ids = self._top_n_measure_context(
+                visual_name, rows_by_table.get(bound_table_id, []), measure_context, filter_table_ids,
+                bound_table_id, set(dimension_columns),
+            )
         category_column = dimension_columns[0] if dimension_columns else ""
         highlighted_categories: set[tuple[Any, ...]] = set()
         has_highlight = any(

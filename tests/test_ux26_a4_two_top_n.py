@@ -123,3 +123,22 @@ def test_a_tie_on_the_grouped_column_keeps_the_first_name(tmp_path_factory, y):
     filtered(c, "column", [("X-axis", "City"), ("Y-axis", y)], [("City", 1)])
     series = sweep.settle(app, c, lambda x: x.visualSeries("v"))
     assert {str(s["label"]): float(s["value"]) for s in series} == {"a": 5.0}, series
+
+
+@pytest.mark.parametrize("fields, filters, want", [
+    (["City", "__dax_measure__:TabTot"], [("Region", 2)], [("a", 100), ("b", 75)]),
+    (["__dax_measure__:TabTot"], [("Region", 2)], [(None, 175)]),
+    (["City", "__dax_measure__:TabTot"], [("City", 1), ("Region", 2)], [("b", 75)]),
+    (["City", "__dax_measure__:TabTot"], [("City", 1)], [("b", 135)]),  # a Top N on the grouped column
+    (["City", "__dax_measure__:TabTot"], [], [("a", 101), ("b", 135)]),
+])
+@pytest.mark.parametrize("size", ["memory", "large"])
+def test_a_measure_table_rows_keep_the_top_n(built, size, fields, filters, want):
+    app, c = built[0], built[1 if size == "memory" else 2]
+    sweep.reset(c)
+    if "TabTot" not in str([m.get("name") for m in c._project.get("model", {}).get("measures", [])]):
+        assert c.create_measure("TabTot", f"SUM('{c._active_model_table_name()}'[Amount])"), c.statusMessage
+    filtered(c, "table", [("Fields", f) for f in fields], filters)
+    data = sweep.settle(app, c, lambda x: x.visualTableData("v"))
+    got = [(row["values"][0] if len(fields) > 1 else None, int(row["values"][-1].replace(",", ""))) for row in data["rows"]]
+    assert sorted(got, key=str) == want, data
