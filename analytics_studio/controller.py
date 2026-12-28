@@ -4995,8 +4995,37 @@ class StudioController(QObject):
         ids = {(table or {}).get("source_id"), (table or {}).get("id")} - {None}
         for source in self._project.get("data_sources", []):
             if isinstance(source, dict) and source.get("id") in ids and isinstance(source.get("store"), dict):
-                return set(self._store_converted_columns(source["store"]))
+                return set(self._store_converted_columns(source["store"])) | self._store_typed_text_columns(source["store"])
         return set()
+
+    def _store_typed_text_columns(self, record: dict[str, Any]) -> set[str]:
+        """UX25.A5: a true/false column changed to Text is not in ``converted_columns``, but its blanks were written as
+        NULL (a text column keeps ""). So: the columns a Change type to Text step names that hold a NULL cell."""
+        derived = record.get("derived")
+        # "was_text" is no step type: it only makes converted_columns follow the column through rename and duplicate
+        steps = [{**step, "type": "was_text"} if isinstance(step, dict) and step.get("op") == "convert_type"
+                 and step.get("type") == "text" else step
+                 for step in (derived.get("steps") or [] if isinstance(derived, dict) else [])]
+        named = {name for name, kind in self._store_converted_columns({"derived": {"steps": steps}}).items()
+                 if kind == "was_text"} & set(record.get("headers") or ())
+        if not named or self._project_store is None:
+            return set()
+        from analytics_studio.store.pq_plan import quote_identifier
+
+        cache = self.__dict__.setdefault("_store_list_cache", {})
+        key = (self._store_key_base(), "typed text", record.get("table"), tuple(sorted(named)))
+        if key not in cache:
+            if len(cache) >= 32:
+                cache.clear()
+            table = quote_identifier(str(record.get("table", "")))
+            try:
+                with self._project_store.read_lease() as reader:
+                    cache[key] = tuple(name for name in named if reader.execute(
+                        f"SELECT 1 FROM {table} WHERE {quote_identifier(name)} IS NULL LIMIT 1"))
+            except Exception as exc:
+                self._notice_silent_message(f"The values could not be listed ({type(exc).__name__}).")
+                return set()
+        return set(cache[key])
 
     def _store_filter_values(self, table_id: str, column: str, search: str, cap: int) -> list[dict[str, str]]:
         """The value list of the page-filter pane (label and encoded value), ordered as the in-memory list is."""

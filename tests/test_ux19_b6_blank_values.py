@@ -122,9 +122,7 @@ def convert(app, memory, store, column, type_name):
             time.sleep(0.01)
 
 
-@pytest.mark.parametrize("column,type_name", [("n", "decimal_number"), ("d", "datetime"), pytest.param(
-    "b", "text", marks=pytest.mark.xfail(strict=True, reason=(
-        'OI-608: a large table keeps "" for a blank of a typed column changed to Text; memory now gives null')))])
+@pytest.mark.parametrize("column,type_name", [("n", "decimal_number"), ("d", "datetime"), ("b", "text")])
 def test_after_change_type_the_list_and_the_pick_are_those_of_memory(pair, column, type_name):
     app, memory, store = pair
     for controller in (memory, store):
