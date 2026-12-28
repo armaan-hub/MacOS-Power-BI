@@ -32757,6 +32757,10 @@ class StudioController(QObject):
     def toggle_cross_filter(self, visual_title: str, label: str) -> None:
         if self.statusMessage in (_CROSSED_PICK_REFUSAL, _DRILLED_PICK_CLEARED):  # OI-527/528: a click that works clears it
             self._set_status("")
+        if self._pick_rows_cache:  # OI-602: the user's click asks a timed-out or refused pick again; a refresh does not
+            refusal_type = self._dax_route().RouteRefusal
+            for key in [k for k, v in self._pick_rows_cache.items() if isinstance(v, refusal_type)]:
+                del self._pick_rows_cache[key]
         if self._drill_click(visual_title, label):  # UX6.6: Drill down mode: a click drills into the member
             return
         if label == BLANK_MEMBER_LABEL and visual_title in self._blank_member_visuals:
