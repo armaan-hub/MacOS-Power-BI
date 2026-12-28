@@ -184,7 +184,7 @@ def test_a_click_on_a_row_of_a_measure_table_filters_the_grouped_column(built):
     sweep.add(c, "table", [("Fields", "City"), ("Fields", M)], title="w")
     c.toggle_cross_filter("v", "Rome")
     data = sweep.settle(app, c, lambda x: x.visualTableData("w"))
-    assert [r["values"][0] for r in data["rows"] if r["highlighted"]] == ["Rome"] or [r["values"][0] for r in data["rows"]] == ["Rome"], data
+    assert [r["values"] for r in data["rows"]] == [["Rome", plain()["Rome"][1]]], data  # filtered to the Rome rows
     assert c._visual_category_binding(c._active_page()["visuals"][0], {
         c._active_model_table_id(): {"headers": ["City", "Amount"]}})[1] == "City"
 
@@ -204,7 +204,7 @@ FACT = [("O", 10), ("O", 10), ("O", 5), ("R", 7), ("R", -2), ("B", 0)]
 
 
 def test_a_related_table_sums_the_dimension_number_beside_a_measure(tmp_path: Path):
-    """A number column of the fact table cannot join a related Table with a measure: the Fields well refuses it (unchanged)."""
+    """A related Table with a measure groups by the dimension text, sums its number column, and totals both."""
     c = _app_controller(tmp_path)
     ids = {"cities": _load(c, tmp_path, "cities", "Key,City,Pop", DIM), "sales": _load(c, tmp_path, "sales", "Key,Amount", FACT)}
     _relate(c, ids["cities"], "Key", ids["sales"], "Key")
