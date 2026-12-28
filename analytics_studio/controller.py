@@ -7453,7 +7453,7 @@ class StudioController(QObject):
             aggregation = self._value_aggregation(visual, column)
             raw_values = [row.get(column) for row in source_rows]
             if aggregation == "count":
-                count = sum(value is not None and bool(str(value).strip()) for value in raw_values)
+                count = sum(value is not None and value != "" for value in raw_values)
                 return Decimal(count) if count else Decimal(0)
             numbers = [number for value in raw_values if (number := _report_number(value)) is not None]
             if not numbers:
@@ -7822,7 +7822,7 @@ class StudioController(QObject):
                     bucket["number_count"] += numbers
                 continue
             if aggregation == "count":
-                if raw_value is not None and bool(str(raw_value).strip()):
+                if raw_value is not None and raw_value != "":
                     bucket["value_count"] += 1
                 continue
             number = _report_number(raw_value)

@@ -416,7 +416,8 @@ def aggregate_sql(
         return f"SELECT {empty_guard}NULLIF({cnt_col}, 0){empty_end} FROM {t_q} {where_clause}"
 
     if overrides.get("visual_nonblank") and agg in ("COUNTA", "DISTINCTCOUNT"):
-        # a visual's Count / Distinct count skips blank cells and cells of only white space, as the in-memory visuals do
+        # a visual's Count / Distinct count skips blank cells; a text of only spaces is a value (OI-190), a typed cell of
+        # only white space is a blank, as the in-memory visuals do
         if agg == "DISTINCTCOUNT" and c_type in ("whole_number", "decimal_number"):
             cast_type = "HUGEINT" if c_type == "whole_number" else f"DECIMAL(38, {scale})"
             inner = f"COUNT(DISTINCT TRY_CAST(NULLIF({col}, '') AS {cast_type}))"
@@ -424,7 +425,8 @@ def aggregate_sql(
             raw = f"CAST({col} AS VARCHAR)"
             # text is folded; a date or True/False value counts as its own text (a number cast would make it NULL)
             value = make_fold_expr(col, agg, overrides) if agg == "DISTINCTCOUNT" and c_type == "text" else raw
-            filled = f"CASE WHEN trim({raw}, {_PY_SPACE_CHARS_SQL}) <> '' THEN {value} END"
+            kept = f"{raw} <> ''" if c_type == "text" else f"trim({raw}, {_PY_SPACE_CHARS_SQL}) <> ''"
+            filled = f"CASE WHEN {kept} THEN {value} END"
             inner = f"COUNT({'DISTINCT ' if agg == 'DISTINCTCOUNT' else ''}{filled})"
         return f"SELECT {empty_guard}NULLIF({inner}, 0){empty_end} FROM {t_q} {where_clause}"
 
