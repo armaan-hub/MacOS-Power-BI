@@ -22,7 +22,7 @@ from __future__ import annotations
 import datetime as _dt
 import math
 import string
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any, Callable, Mapping
 
@@ -1572,6 +1572,8 @@ class _PlanParts:
     iter_cols: tuple[tuple[str, str, int], ...] = ()
     iter_row_kind: str = "double"
     raw_scale: int = 4
+    clears: tuple[tuple[str, str | None], ...] = ()  # the measure's ALL / REMOVEFILTERS: ("col", name) or ("all", None)
+    dropped_outer: bool = False  # a clear removed an outer slicer or filter
 
 
 def _number_kind(agg: str, c_type: str | None) -> str:
@@ -1636,17 +1638,21 @@ def _plan_parts(
         own_columns = own_predicate_columns(tuple(predicates), planner)
         row_parts = [item for item in filter_context if isinstance(item, RowCondition)]
         filter_context = tuple(item for item in filter_context if not isinstance(item, RowCondition))
+        cleared_rows: list[Any] = []
         for row in row_parts:
-            if (row.table.casefold(), row.column.casefold()) in own_columns or any(
-                    kind == "all" or col == row.column.casefold() for kind, col in clears):
+            cleared = any(kind == "all" or col == row.column.casefold() for kind, col in clears)
+            if (row.table.casefold(), row.column.casefold()) in own_columns:
                 return Refusal(REASON_SLICER_SAME_COLUMN)
+            if cleared:
+                cleared_rows.append(row)
+        row_parts = [row for row in row_parts if row not in cleared_rows]
         # a slicer on the field the chart is grouped by only chooses rows too (not when the formula uses the column)
         blocked = {(t.casefold(), c.casefold()) for t, c in blocked_columns} - set(own_columns)
         on_group: list[Any] = []
         kept: list[str] = []
         for text in filter_context:
             found = own_predicate_columns((parse_expression(text),), planner) if text.strip() else []
-            if found and set(found) <= blocked and not clears:
+            if found and set(found) <= blocked:
                 on_group.append(parse_expression(text))
             else:
                 kept.append(text)
@@ -1670,6 +1676,7 @@ def _plan_parts(
         if clear_refusal:
             return Refusal(clear_refusal)
         all_context_nodes = [parse_expression(text) for text in original_context if text.strip()] if clears else []
+        dropped_outer = bool(_dropped_context or cleared_rows)
         if filter_context:
             f_decision = classify_filter_context(
                 filter_context,
@@ -1836,6 +1843,8 @@ def _plan_parts(
         date_guards=tuple(date_guards),
         decimal_stamps=tuple(decimal_stamps),
         num_kind=num_kind,
+        clears=tuple(clears),
+        dropped_outer=dropped_outer,
         signed_zero_possible=signed_zero_possible,
         iter_expr=iter_expr,
         iter_cols=tuple(iter_cols),
@@ -2401,16 +2410,18 @@ def plan_group_by(
             return Refusal(REASON_GROUP_BY_SHAPE)
         groups.append((resolved, item[2]))
     resolved_group = groups[0][0]
-    # ALL / REMOVEFILTERS clear the group key too (ALL(T) and REMOVEFILTERS() as well): refused in every grouped visual
+    # ALL / REMOVEFILTERS of a column that is not a grouping column only drops the outer filters on that column
+    # (OI-706). One that clears a grouping column, the whole table, or sits inside arithmetic stays refused.
     try:
-        if has_clear_call(parse_expression(expression), {name.casefold(): body for name, body in (measures or {}).items()}):
-            return Refusal(REASON_CLEAR_GROUPED)
+        clearing = has_clear_call(parse_expression(expression), {name.casefold(): body for name, body in (measures or {}).items()})
     except MeasureError as exc:
         return Refusal(str(exc))
     arith = _arith_parse(expression, home_table, tables, column_meta, measures, source_kind)
     if arith is not None:
         if isinstance(arith, Refusal):
             return arith
+        if clearing:
+            return Refusal(REASON_CLEAR_GROUPED)
         return _plan_group_by_arith(
             arith, group_by=group_by, filter_context=filter_context, home_table=home_table, tables=tables,
             store_tables=store_tables, column_meta=column_meta, measures=measures, source_kind=source_kind,
@@ -2432,6 +2443,9 @@ def plan_group_by(
         return parts
     if any(column.table.casefold() != parts.table.casefold() for column, _ in groups):
         return Refusal(f"the group-by column is on table '{resolved_group.table}', the measure on '{parts.table}'")
+    grouped_names = {column.column.casefold() for column, _ in groups}
+    if clearing and (not parts.clears or any(kind == "all" or col in grouped_names for kind, col in parts.clears)):
+        return Refusal(REASON_CLEAR_GROUPED)
     if any((column.table.casefold(), column.column.casefold()) in parts.own_columns for column, _ in groups):
         # DAX replaces the group filter when the measure filters the group column itself (nested in NOT, || or IN too:
         # own_columns holds every column below the predicates). An own filter on ANOTHER column goes into the WHERE.
@@ -2558,6 +2572,22 @@ def plan_group_by(
                 f"JOIN (SELECT {group_sql} AS g, {value_cols} FROM {parts.t_q} {parts.where_clause} GROUP BY {group_sql}) v "
                 f"ON s.g IS NOT DISTINCT FROM v.g ORDER BY {order_join}"
             )
+    if clearing and parts.dropped_outer:
+        # the groups on the visual are those the outer filters leave; the clear only changes each group's value
+        universe = plan_group_by(
+            f"COUNTROWS({dax_arith.quote_table(parts.table)})", group_by=group_by, filter_context=tuple(filter_context),
+            home_table=home_table, tables=tables, store_tables=store_tables, column_meta=column_meta,
+            source_kind=source_kind, overrides=overrides,
+        )
+        if isinstance(universe, Refusal):
+            return universe
+        sql_text = (
+            f"SELECT * EXCLUDE (__n) FROM (SELECT *, row_number() OVER () AS __n FROM ({sql_text}) AS v) AS q "
+            f"WHERE EXISTS (SELECT 1 FROM ({universe.sql}) AS u WHERE u.k IS NOT DISTINCT FROM q.k) ORDER BY __n"
+        )
+        in_guards = list(dict.fromkeys([*in_guards, *universe.in_guards]))
+        date_guards = list(dict.fromkeys([*date_guards, *universe.date_guards]))
+        parts = replace(parts, decimal_stamps=tuple(dict.fromkeys((*parts.decimal_stamps, *universe.decimal_stamps))))
     return GroupByPlan(
         kind=kind,
         sql=sql_text,
