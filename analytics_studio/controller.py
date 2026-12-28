@@ -26071,11 +26071,13 @@ class StudioController(QObject):
                     or is_parameter_dependent_combine
                     or excluded_recomputed
                 )
+                # UX28.B2 OI-728: the two tables are compared once; the answer holds until raw_candidate is replaced below.
+                input_matches = _candidate_snapshot_matches(raw_candidate, previewed_source)
                 if (
                     source.get("kind") == "query"
                     and source_id not in new_source_ids
                     and isinstance(previewed_source, ImportCandidate)
-                    and not _candidate_snapshot_matches(raw_candidate, previewed_source)
+                    and not input_matches
                 ):
                     # A parent step committed with a parameter change: the window built this
                     # input from the parents' session results. Accept that input only when it
@@ -26109,8 +26111,9 @@ class StudioController(QObject):
                     )
                     if _candidate_snapshot_matches(session_raw, previewed_source):
                         raw_candidate = session_raw
+                        input_matches = True
                 if (
-                    not _candidate_snapshot_matches(raw_candidate, previewed_source)
+                    not input_matches
                     and not can_rebuild_from_staged_dependency
                 ):
                     self._set_status(

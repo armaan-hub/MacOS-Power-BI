@@ -2892,10 +2892,12 @@ def infer_column_types(
             continue
         if _is_identifier_column(header, []):  # the name alone decides: no cell is turned into text
             continue
-        all_values = [cell_to_text(value).strip() for value in all_cells]
+        # UX28.B2 OI-728: equal text is looked at once (every test below on ``all_values`` is "all" or "any").
+        distinct = dict.fromkeys(all_cells) if all(type(value) is str for value in all_cells) else all_cells
+        all_values = [cell_to_text(value).strip() for value in distinct]
         if _is_identifier_column(header, all_values):
             continue
-        sample_values = all_values[:len(sample_cells)]  # the sample's cells are the first of all the cells
+        sample_values = [cell_to_text(value).strip() for value in all_cells[:len(sample_cells)]]  # the sample's cells
 
         lowered = {value.casefold() for value in sample_values}
         if lowered <= {"true", "false"}:
@@ -2927,8 +2929,7 @@ def infer_column_types(
         if candidate_type is None:
             continue
         # Only "no errors" is used, so equal text values are tried once.
-        checked = dict.fromkeys(all_cells) if all(type(value) is str for value in all_cells) else all_cells
-        if count_conversion_errors(checked, candidate_type) == 0:
+        if count_conversion_errors(distinct, candidate_type) == 0:
             inferred[header] = candidate_type
     return inferred
 
