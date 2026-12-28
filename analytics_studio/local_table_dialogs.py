@@ -2242,8 +2242,14 @@ class ReplaceValuesDialog(QDialog):
         self.find_edit.textChanged.connect(self._clear_error)
         self.replace_edit.textChanged.connect(self._clear_error)
 
+        self._opened: tuple[tuple[Any, ...], dict[str, Any]] | None = None
         if initial_step is not None:
             self._load_initial_step(initial_step)
+            self._opened = (self._fields(), deepcopy(initial_step))
+
+    def _fields(self) -> tuple[Any, ...]:
+        return (self.find_edit.text(), self.replace_edit.text(), self.match_entire_box.isChecked(),
+                self.special_chars_box.isChecked())
 
     def eventFilter(self, watched: object, event: QEvent) -> bool:
         if event.type() == QEvent.Type.FocusIn:
@@ -2350,9 +2356,11 @@ class ReplaceValuesDialog(QDialog):
         self.accept()
 
     def step(self) -> dict[str, Any]:
+        # UX26.B4 OI-621: with no field touched, OK gives back the saved step as it is
+        if self._opened is not None and self._fields() == self._opened[0]:
+            return deepcopy(self._opened[1])
         find_raw = self.find_edit.text()
         replace_raw = self.replace_edit.text()
-
         if self._column_type == "text":
             match_entire = self.match_entire_box.isChecked()
             replacer = "value" if match_entire else "text"
@@ -9693,6 +9701,8 @@ class TransformDataDialog(QDialog):
             step = sub.step()
             if editing_index is None:
                 self._add_step(step, power_bi_name=True)
+            elif step == existing:
+                self._select_step_row(editing_index)  # OI-621: nothing changed, the applied step stays
             else:
                 self._select_step_row(editing_index)
                 self._replace_selected_step(step)
