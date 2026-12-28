@@ -4293,10 +4293,7 @@ class StudioController(QObject):
         elif vtype == "table":
             if not names:
                 return None, ""
-            if len(plain) < len(names):
-                groups_of = plain
-            else:
-                groups_of = [field for field in names if types.get(field) not in _NUMERIC_MODEL_COLUMN_TYPES]
+            groups_of = [field for field in plain if types.get(field) not in _NUMERIC_MODEL_COLUMN_TYPES]  # OI-707
             value_names = [field for field in names if field not in groups_of]
             keep = sys.maxsize if self._table_sort_of(visual_name) else 51  # OI-068: a sort needs every row
             if groups_of:
@@ -8396,21 +8393,35 @@ class StudioController(QObject):
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         dimensions: list[str] = []
         related: list[tuple[str, str]] = []
+        measures: list[str] = []
         for binding in field_bindings:
             column = _visual_field_column(binding)
-            if _visual_measure_name(column) is not None:
-                return None
+            measure_name = _visual_measure_name(column)
+            if measure_name is not None:
+                measures.append(measure_name)
+                continue
             table_id = str(binding.get("table_id", bound_table_id)) if isinstance(binding, dict) else bound_table_id
             if table_id == bound_table_id:
                 dimensions.append(column)
             else:
                 related.append((table_id, column))
-        if len(dimensions) != 1 or not related or len({table_id for table_id, _column in related}) != 1:
+        own: list[tuple[str, str]] = []
+        if measures:  # OI-707: the number columns of the dimension table are summed beside a measure of another table
+            numeric = self._table_numeric_columns(bound_table_id, dimensions)
+            own = [(bound_table_id, column) for column in dimensions if column in numeric]
+            dimensions = [column for column in dimensions if column not in numeric]
+            if related or not own or len(dimensions) != 1 or all(
+                self._measure_reference_table_id(name)[0] in (None, bound_table_id) for name in measures
+            ):
+                return None
+        elif not related or len({table_id for table_id, _column in related}) != 1 or not all(
+            self._related_sum_column(bound_table_id, table_id, column) for table_id, column in related
+        ):
             return None
-        if not all(self._related_sum_column(bound_table_id, table_id, column) for table_id, column in related):
+        if len(dimensions) != 1:
             return None
         return (
-            {column: self._related_sum_definition(table_id, column) for table_id, column in related},
+            {column: self._related_sum_definition(table_id, column) for table_id, column in own + related},
             bound_table_id, dimensions[0],
         )
 
@@ -8582,7 +8593,7 @@ class StudioController(QObject):
                     "columns": columns, "rows": [], "total_rows": 0,
                     "error": f"Dimension field {dimension_column!r} is no longer available.",
                 }, None
-            return True, None, (list(sums), dimension_id, dimension_column)
+            return True, None, ([*sums, *measures], dimension_id, dimension_column)
         same_table_measures = False
         if len(measures) > 1 and len(dimensions) == 1:  # UX9.2 (D66): several measures of one fact table by one related dimension field
             resolved = [self._measure_reference_table_id(item) for item in measures]
@@ -8830,6 +8841,15 @@ class StudioController(QObject):
             name for name in self._conditional_format_fields(visual)
             if not _visual_measure_binding_name_is_measure(visual, name)
         ]
+
+    def _table_numeric_columns(self, table_id: str, columns: list[str]) -> list[str]:
+        """The columns of a Table that the model types as numbers: these are summed, the others are grouped by."""
+        model_types = next((
+            item.get("column_types", {}) for item in self._project.get("model", {}).get("tables", [])
+            if item.get("id") == table_id
+        ), {})
+        model_types = model_types if isinstance(model_types, dict) else {}
+        return [column for column in columns if model_types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES]
 
     def _table_totals_on(self, visual: dict[str, Any], has_measure: bool) -> bool:
         """UX8.2 D: a Table's Total row. Without the saved key a table keeps what it did: a total row when it holds a DAX measure
@@ -9197,9 +9217,13 @@ class StudioController(QObject):
         if cross_table_data is not None:
             return cross_table_data
         source_rows = self._apply_visual_top_n_rows(visual_name, rows_by_table.get(bound_table_id, []), bound_table_id)  # UX9.2 D70
-        dimension_columns = [
+        plain_columns = [
             binding for binding in bindings if measure_names[binding] is None
         ]
+        numeric_columns = self._table_numeric_columns(bound_table_id, plain_columns)
+        dimension_columns = plain_columns
+        if any(measure_names.values()):  # OI-707: as without a measure, the number columns are summed, not grouped by
+            dimension_columns = [column for column in plain_columns if column not in numeric_columns]
         model_table = next((
             item for item in self._table_catalog
             if str(item.get("id", "")) == bound_table_id
@@ -9209,7 +9233,7 @@ class StudioController(QObject):
         ) if model_table else None
         available_columns = set(candidate.headers) if candidate else set()
         missing_dimensions = [
-            column for column in dimension_columns
+            column for column in plain_columns
             if column not in available_columns
         ]
         if missing_dimensions:
@@ -9252,12 +9276,6 @@ class StudioController(QObject):
             # UX6.1 CG-009: like Power BI, one row per distinct combination of the text (non-number) columns, the number columns
             # summed (the default aggregation; from docs, not measured: table visual). A table of only number columns is one row.
             # The saved model keeps no "Don't summarize" choice for a Table field, so every table groups.
-            model_types = next((
-                item.get("column_types", {}) for item in self._project.get("model", {}).get("tables", [])
-                if item.get("id") == bound_table_id
-            ), {})
-            model_types = model_types if isinstance(model_types, dict) else {}
-            numeric_columns = [column for column in bindings if model_types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES]
             text_columns = [column for column in bindings if column not in numeric_columns]
             row_groups: dict[tuple[Any, ...], dict[str, Any]] = {}
             for row in source_rows:
@@ -9292,11 +9310,17 @@ class StudioController(QObject):
 
         grouped_rows: dict[tuple[tuple[Any, ...], ...], dict[str, Any]] = {}
         group_values: dict[tuple[tuple[Any, ...], ...], tuple[Any, ...]] = {}
+        group_numbers: dict[tuple[Any, ...], dict[str, list[Decimal]]] = {}
         for row in source_rows:
             raw_values = tuple(row.get(column) for column in dimension_columns)
             key = tuple(cell_key(value) for value in raw_values)
             grouped_rows.setdefault(key, row)
             group_values.setdefault(key, raw_values)
+            numbers = group_numbers.setdefault(key, {column: [] for column in numeric_columns})
+            for column in numeric_columns:
+                number = _report_number(row.get(column))
+                if number is not None:
+                    numbers[column].append(number)
         group_keys = list(grouped_rows)
         if not dimension_columns:
             group_keys = [()]  # A measure-only Table shows its total context.
@@ -9311,6 +9335,13 @@ class StudioController(QObject):
             for binding in bindings:
                 measure_name = measure_names[binding]
                 if measure_name is None:
+                    if binding in numeric_columns:
+                        numbers = group_numbers.get(key, {}).get(binding)
+                        raw_value = sum(numbers, Decimal(0)) if numbers else None
+                        row_values.append(self._table_number_text(
+                            visual, binding_of_column[binding], binding, "" if raw_value is None else raw_value))
+                        row_raw.append(_conditional_format_number(raw_value))
+                        continue
                     raw_value = grouped_rows[key].get(binding)
                     row_values.append(self._table_column_text(visual, binding_of_column[binding], binding, raw_value))
                     row_raw.append(_conditional_format_number(raw_value))
@@ -9427,6 +9458,9 @@ class StudioController(QObject):
         available_columns = set(candidate.headers) if candidate else set()
         if any(column not in available_columns for column in dimension_columns):
             return {}
+        numeric_columns = self._table_numeric_columns(bound_table_id, dimension_columns)
+        if len(numeric_columns) == len(dimension_columns):  # OI-707: only number columns and measures: the one row is the total
+            return {}
 
         kept: dict[str, set[Any]] = {}  # OI-592: the Top N dropped rows, so each measure sees the kept members only
         all_rows = rows_by_table[bound_table_id]
@@ -9441,10 +9475,15 @@ class StudioController(QObject):
                     kept[top_column] = {row.get(top_column) for row in top_rows}
 
         cells: list[str] = []
-        for binding in bindings:
+        sum_rows = rows_by_table[bound_table_id]
+        if self._store_rows is not None:  # the total is its own grain
+            sum_rows = self._store_rows["grains"].get(frozenset(), sum_rows)
+        sum_rows = self._apply_visual_top_n_rows(visual_name, sum_rows, bound_table_id)
+        for field_binding, binding in zip(field_bindings, bindings):
             measure_name = measure_names[binding]
             if measure_name is None:
-                cells.append("")
+                cells.append(self._table_sum_text(visual, field_binding, binding, sum_rows)
+                             if binding in numeric_columns else "")
                 continue
             try:
                 value = self._measure_value_for_visual_group(
@@ -9459,7 +9498,8 @@ class StudioController(QObject):
                 "" if value is None else _format_report_number(value, self._measure_format(measure_name))
             )
         first_dimension = next(
-            index for index, binding in enumerate(bindings) if measure_names[binding] is None
+            index for index, binding in enumerate(bindings)
+            if measure_names[binding] is None and binding not in numeric_columns
         )
         cells[first_dimension] = "Total"
         return {"cells": cells}
@@ -9536,11 +9576,17 @@ class StudioController(QObject):
         cells: list[str] = []
         for index, (field_binding, column) in enumerate(zip(field_bindings, bindings)):
             if column in numeric:
-                numbers = [number for number in (_report_number(row.get(column)) for row in source_rows) if number is not None]
-                cells.append(self._table_number_text(visual, field_binding, column, sum(numbers, Decimal(0)) if numbers else ""))
+                cells.append(self._table_sum_text(visual, field_binding, column, source_rows))
             else:
                 cells.append("Total" if index == first_text else "")
         return {"cells": cells}
+
+    def _table_sum_text(
+        self, visual: dict[str, Any], field_binding: Any, column: str, rows: list[dict[str, Any]],
+    ) -> str:
+        """The Total cell of a number column: its sum over `rows`, blank when every cell is blank."""
+        numbers = [number for number in (_report_number(row.get(column)) for row in rows) if number is not None]
+        return self._table_number_text(visual, field_binding, column, sum(numbers, Decimal(0)) if numbers else "")
 
     @Slot(str, result="QVariantMap")
     @_refused_on_nan
@@ -32938,6 +32984,9 @@ class StudioController(QObject):
             table_fields = fields.get("Fields", [])
             if not isinstance(table_fields, list):
                 return None
+            summed: list[str] = []
+            if any(_visual_measure_name(_visual_field_column(item)) is not None for item in table_fields):  # OI-707
+                summed = self._table_numeric_columns(preferred_table_id, table["headers"])
             for binding in table_fields:
                 if isinstance(binding, dict):
                     column = str(binding.get("column", ""))
@@ -32951,7 +33000,7 @@ class StudioController(QObject):
                     column = str(binding[0]) if binding else ""
                 else:
                     column = str(binding)
-                if _visual_measure_name(column) is not None:
+                if _visual_measure_name(column) is not None or column in summed:
                     continue
                 if column in table["headers"]:
                     return preferred_table_id, column
