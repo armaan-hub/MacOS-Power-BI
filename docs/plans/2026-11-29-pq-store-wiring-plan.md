@@ -2047,3 +2047,7 @@ Left: OI-650 to OI-655. Task check: fast + sample.
 ## 13.374b UX25.B6 Editor Sort on large appended queries (2026-12-28, iteration 672)
 Faster row copy, column typing and table compare; OI-644 FIXED (100,000 rows 23.6 -> 9.2 s), no result changed.
 Left: OI-656 (200,000 rows over 15 s for Remove Duplicates), OI-657. Task check: fast + sample.
+
+## 13.375b UX25.B7 Merge keys with nulls warn (2026-12-28, iteration 673)
+OI-651 FIXED (a warning, rows unchanged). OI-650 open: needs controller.merge_queries_dialog, parked on ux25-b7-oi650-parked.
+Opened OI-660, OI-661 (rank 4). Task check: fast + sample.
