@@ -911,10 +911,6 @@ def power_bi_text(value: Any) -> str:
                 return text
             if len(text.split("e")[0].replace("-", "").replace(".", "")) <= 15:  # OI-626: 1.234E-07
                 return text.replace("e", "E")
-        elif math.isfinite(number) and isinstance(value, Decimal) and "E" in str(value):
-            digits = "".join(map(str, value.as_tuple().digits)).rstrip("0")
-            if value == value.to_integral_value() and len(digits) <= 15 and abs(number) < 1e28:
-                return format(value, "f")  # OI-626: 1500000000000000
     return cell_to_text(value)
 
 
