@@ -100,3 +100,26 @@ def test_a_saved_append_over_the_old_limit_reopens_and_refreshes(tmp_path):
         write(path, start)
     reopened.refresh_all_sources()
     assert [dict(row) for row in reopened._loaded_candidates[query_id].rows] == wide(60_000, 100_000)
+
+
+@pytest.mark.parametrize("kind", ["inner", "left_outer", "right_outer", "full_outer", "left_anti", "right_anti"])
+def test_every_join_kind_answers_over_the_old_limit(kind):
+    """UX28.A3 OI-517. Left keys are 0..59,999, right keys 30,000..89,999; plain Python gives the pairs of each kind."""
+    left = wide(60_000)
+    right = [{"k": f"{r}-c0", "n": r} for r in range(30_000, 90_000)]
+    result = merge_candidates(table(WIDE, left), table(["k", "n"], right), left_keys=["c0"], right_keys=["k"], join_kind=kind)
+    both = [(r, r) for r in range(30_000, 60_000)]
+    only_left = [(r, None) for r in range(30_000)]
+    only_right = [(None, r) for r in range(60_000, 90_000)]
+    pairs = {"inner": both, "left_outer": only_left + both, "right_outer": both + only_right,
+             "full_outer": only_left + both + only_right, "left_anti": only_left, "right_anti": only_right}[kind]
+    empty = dict.fromkeys(WIDE)
+    assert [dict(row) for row in result.rows] == [
+        {**(left[a] if a is not None else empty), "k": None if b is None else f"{b}-c0", "n": b} for a, b in pairs]
+
+
+def test_a_merge_of_exactly_the_cell_limit_answers():
+    headers = [f"c{i}" for i in range(19)]
+    left = [{**dict.fromkeys(headers, 1), "c0": "a"} for _ in range(100_000)]  # x 20 columns = 2,000,000 cells
+    result = merged(table(headers, left), table(["k"], [{"k": "a"}]))
+    assert len(result.rows) == 100_000 and len(result.headers) == 20
