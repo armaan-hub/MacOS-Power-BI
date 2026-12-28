@@ -1,3 +1,19 @@
 {
- "OI-190": {"source": "ux19_data/pbi_answers/UX19_A2_1.json ids OI-190_2, OI-190_3", "question": "COUNTA / DISTINCTCOUNT(Facts[Note]) over 'Paid', U+00A0, U+3000, '', ' '", "answer": {"COUNTA": 4, "DISTINCTCOUNT": 5, "COUNTBLANK": 1}}
+ "OI-190": {
+  "source": "ux19_data/pbi_answers/UX19_A2_1.json ids OI-190_2, OI-190_3",
+  "question": "COUNTA / DISTINCTCOUNT(Facts[Note]) over 'Paid', U+00A0, U+3000, '', ' '",
+  "answer": {
+   "COUNTA": 4,
+   "DISTINCTCOUNT": 5,
+   "COUNTBLANK": 1
+  }
+ },
+ "OI-203": {
+  "source": "ux19_data/pbi_answers/UX19_A2_1.json ids OI-203_1, OI-203_2",
+  "question": "COUNTROWS with Region = \"EAST\" / Region IN {\"EAST\",\"west\"} over East, West, North ... rows (ignores case: 3 East rows / 5 East and West rows)",
+  "answer": {
+   "equals EAST": 3,
+   "in EAST, west": 5
+  }
+ }
 }

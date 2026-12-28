@@ -1486,6 +1486,20 @@ def _report_filter_token_identity(
     return token
 
 
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _folded_filter_choices(values: list[Any]) -> frozenset[str]:
+    """OI-203: the chosen texts of an "is" / "is any of" filter with upper and lower case folded, as DAX compares them."""
+    folded: set[str] = set()
+    for value in values:
+        token = _decode_report_filter_value(value)
+        text = value if token is None else token[1] if token[0] == "text" else None
+        if isinstance(text, str) and text:
+            folded.add(text.translate(_ASCII_LOWER))
+    return frozenset(folded)
+
+
 def _report_filter_value_kind_label(value: str) -> str:
     token = _decode_report_filter_value(value)
     if token is None:
@@ -1646,9 +1660,17 @@ def _report_filter_clause_matches(
                     is_selected = actual_value in legacy_values
                 else:
                     is_selected = value in legacy_values
+        if not is_selected and operator == "is_any_of" and column_type == "text" and isinstance(raw_value, str) and raw_value:
+            chosen = clause.get("_folded_values")
+            if chosen is None:
+                chosen = _folded_filter_choices(clause["values"])
+            is_selected = raw_value.translate(_ASCII_LOWER) in chosen
         return is_selected if operator == "is_any_of" else not is_selected
     expected = clause["value"]
     expected_token = _decode_report_filter_value(expected)
+    if operator == "equals" and column_type == "text" and isinstance(raw_value, str) and raw_value:
+        if raw_value.translate(_ASCII_LOWER) in _folded_filter_choices([expected]):
+            return True
     if expected_token is not None and operator in {"equals", "not_equals"}:
         kind, decoded = expected_token
         if kind == "null":
@@ -1826,6 +1848,8 @@ def _compile_report_filter(
             continue
         values = clause["values"]
         clause["_includes_blank"] = "" in values
+        if column_type == "text":
+            clause["_folded_values"] = _folded_filter_choices(values)
         clause["_normalized_token_values"] = frozenset(
             _report_filter_token_identity(token) for value in values
             if (token := _decode_report_filter_value(value)) is not None
