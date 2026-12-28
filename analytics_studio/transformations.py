@@ -2787,6 +2787,11 @@ def _apply_transformations(
     return result
 
 
+class MixedAnyType(str):
+    """UX28.B2 OI-732: the type "any" of a Custom Column declared "any" (it can hold numbers and text). The text commands
+    run on it (a non-text cell is an error cell); on any other "any" column they are refused as before."""
+
+
 def canonical_column_type(type_name: str) -> str:
     """Return the current model type name for a supported conversion type."""
     return "decimal_number" if type_name == "number" else type_name
@@ -3149,7 +3154,8 @@ def column_types_after_steps(
         elif op == "transform_column_types":
             for type_column, type_name in step["columns"]:
                 types[type_column] = canonical_column_type(type_name)
-        elif op in {"clean_text", "lowercase_text", "uppercase_text", "proper_case_text", "reverse_text"} and types.get(step["column"], "text") != "text":
+        elif op in {"clean_text", "lowercase_text", "uppercase_text", "proper_case_text", "reverse_text"} and types.get(step["column"], "text") != "text" and not isinstance(
+                types.get(step["column"]), MixedAnyType):
             operation = {
                 "clean_text": "Clean Text",
                 "lowercase_text": "Lowercase Text",
@@ -3284,7 +3290,8 @@ def column_types_after_steps(
                     for header in output_headers[key_count:]:
                         types[header] = "whole_number"
         elif op == "add_custom_column":
-            types[step["name"]] = step.get("output_type", "text")
+            declared = step.get("output_type", "text")
+            types[step["name"]] = MixedAnyType(declared) if declared == "any" else declared
         elif op == "transform_column_function":
             from analytics_studio import pq_column_commands as pcc
 

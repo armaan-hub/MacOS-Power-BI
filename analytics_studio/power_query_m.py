@@ -45,6 +45,7 @@ from analytics_studio.power_query_expression import (
 from analytics_studio.transformations import (
     max_row_count,
     GROUP_AGGREGATION_M_TYPES_FOLDED,
+    MixedAnyType,
     TransformationError,
     apply_transformations,
     canonical_column_type,
@@ -4136,7 +4137,11 @@ def _validate_m_text_inputs(
                         f"M text operation {op!r} after a schema reshaping step requires an "
                         f"explicit text conversion for {column!r}: change the type of {column!r} to Text first."
                     )
-                if column in nontext_unpivot_values or types.get(column, "text") != "text":
+                # UX28.B2 OI-732: a mixed Custom Column takes these too, as on an appended query (OI-519: a number cell is
+                # then an error cell). It is also in nontext_unpivot_values, because it is not declared text.
+                mixed = op in {"trim_text", "clean_text", "lowercase_text", "uppercase_text", "proper_case_text",
+                               "reverse_text"} and isinstance(types.get(column), MixedAnyType)
+                if not mixed and (column in nontext_unpivot_values or types.get(column, "text") != "text"):
                     raise PowerQueryMScriptError(
                         f"M text operation {op!r} requires {column!r} to remain text-typed."
                     )
