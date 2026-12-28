@@ -2116,7 +2116,8 @@ def _parse_xml(
             if parent is root:
                 row_index = len(rows) + 1
                 _check_row_limit(row_index)
-                if (element.text or "").strip() or any((field.tail or "").strip() for field in element):
+                # UX26.B2 OI-683: beside child elements the text is dropped (tests/pq_xml_tables_answers.json a02)
+                if not len(element) and (element.text or "").strip():
                     raise FileImportError(f"XML record {row_index} contains mixed content.")
                 values = _xml_instance_cells(element, xsi_nil, 0, f"XML record {row_index}")
                 if not values:
