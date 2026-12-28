@@ -2067,3 +2067,7 @@ PARKED on branch ux25-b9-scriptkey (merge stop: UX25.A5). Task check: fast + sam
 
 ## 13.378b UX25.B10 OI-667 every caller of the query evaluation gets the pre-step rows (2026-12-28, iteration 676)
 _query_candidate looks up the pre-step rows; "made by a step" is read from them for every file kind (bfd5e3e5, 630b6038, a4ab01c9). Parked on ux25-b10-allcallers (merge stop); task check: fast + sample; OI-668 to OI-670 opened.
+
+## 13.374 UX26.A1 whole path: step, chart, save, open, Refresh (2026-12-28, iteration 677)
+
+Tests only: 36 paths x 3 stages, 84 PASS, 10 FAIL, 14 CANNOT-ASK; no rank 1-3 cause. Rows OI-676 to OI-679; task check fast + sample.
