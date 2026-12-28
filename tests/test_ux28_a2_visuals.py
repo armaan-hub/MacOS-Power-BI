@@ -77,3 +77,19 @@ def test_a_working_between_slicer_leaves_no_refusal_in_the_status(tmp_path_facto
     card = sweep.settle(app, large, lambda c: c.visualCardData("total"))
     assert card["value"] == str(sum(1 for r in rows if int(r[0]) <= 9))
     assert "different values" not in large.statusMessage and "groups" not in large.statusMessage
+
+
+@pytest.mark.parametrize("chart", ["ribbon", "stackedColumn", "column"])
+def test_export_with_an_all_blank_legend_names_the_value_column(tmp_path_factory, chart, tmp_path):
+    rows = [[f"R{i % 3}", "", "1", "2"] for i in range(900)]
+    both = pair(tmp_path_factory, ["Region", "E", "Amount", "Qty"], rows)
+    for index, controller in enumerate(both[1:]):
+        sweep.reset(controller)
+        sweep.add(controller, chart, [("X-axis", "Region"), ("Legend", "E"), ("Y-axis", "Amount"), ("Y-axis", "Qty")])
+        sweep.settle(both[0], controller, lambda c: c.visualSeries("v"))
+        out = tmp_path / f"{index}.csv"
+        assert controller.export_visual_data_path("v", out)
+        lines = out.read_text(encoding="utf-8-sig").splitlines()
+        header = lines[0].split(",")
+        assert header[:2] == ["Region", "Amount"] and "" not in header, header
+        assert lines[1].split(",")[:2] == ["R0", "300"]  # plain Python: 300 rows of 1

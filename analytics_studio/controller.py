@@ -29172,6 +29172,7 @@ class StudioController(QObject):
             str(segment.get("label", "")) for row in series if own is None for segment in (row.get("segments") or [])
         ))
         split_by = fields.get("Legend") or fields.get("Breakdown")
+        blank_legend = bool(split_by) and segments == [""]  # OI-445: every Legend cell is blank
         if own is None and (split_by or len(segments) <= 1):  # OI-293: every value column is exported
             self._mark_keys = True
             try:
@@ -29197,6 +29198,8 @@ class StudioController(QObject):
                 segments = [*drawn, *added]
         header = [self.visualFieldLabel(category_well[0]) if category_well else "Category"]
         header += segments or [self.visualFieldLabel(value_well[0]) if value_well else "Value"]
+        if blank_legend and value_well:  # OI-445: the one blank series is the first value, and is named after it
+            header[1] = self.visualFieldLabel(value_well[0])
 
         def number(value: Any) -> str:
             if value is None:
