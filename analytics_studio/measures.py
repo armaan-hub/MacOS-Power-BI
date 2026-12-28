@@ -6916,14 +6916,14 @@ def _mixed_below_an_operator(branch: Any, type_of: Callable[[Any], str | None]) 
 def _coalesce_variant_value(function: str, argument: Any, type_of: Callable[[Any], str | None]) -> Any | None:
     """OI-417 (measured): COALESCE(IFERROR(whole number, "text"), decimal) is a Variant, so ISINT64 / ISDOUBLE of it is the test of the whole number
     while that number is neither an error nor BLANK (with a number as the IFERROR replacement the types join to Double). Returns the whole number's node
-    for that shape, else None. ISINTEGER is the same test as ISINT64. No other shape is measured."""
-    if function not in {"ISINTEGER", "ISINT64", "ISDOUBLE"} or not (isinstance(argument, tuple) and argument[:2] == ("call", "COALESCE") and len(argument[2]) == 2):
+    for that shape, with a number literal as the COALESCE fallback, else None. No other shape is measured."""
+    if function not in {"ISINT64", "ISDOUBLE"} or not (isinstance(argument, tuple) and argument[:2] == ("call", "COALESCE") and len(argument[2]) == 2):
         return None
     first, last = argument[2]
     if not (first[:2] == ("call", "IFERROR") and len(first[2]) == 2 and first[2][1][0] == "string"):
         return None
     value = first[2][0]
-    return value if type_of(value) == "int64" and type_of(last) == "double" else None
+    return value if last[0] == "number" and type_of(value) == "int64" and type_of(last) == "double" else None
 
 
 def _taken_branch_decides(argument: Any, type_of: Callable[[Any], str | None]) -> bool:
