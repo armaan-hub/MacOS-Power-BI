@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from pathlib import Path
 import threading
 from typing import Any, Callable
@@ -289,6 +291,12 @@ class ImportPreviewTableModel(QAbstractTableModel):
                     )
             except Exception:
                 self._column_types = {}
+        self.endResetModel()
+
+    def set_column_types(self, column_types: Mapping[str, str]) -> None:
+        """The types the steps give, over the ones read from the rows shown (UX26.B2 OI-682)."""
+        self.beginResetModel()
+        self._column_types.update({name: kind for name, kind in column_types.items() if name in self._headers})
         self.endResetModel()
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802

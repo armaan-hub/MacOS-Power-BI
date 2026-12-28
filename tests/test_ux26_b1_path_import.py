@@ -680,8 +680,7 @@ OPEN = {f"{path}-E": columns for path, columns in {
     "xml-filter-Qty": ("Qty", None), "folder-replace-Qty": ("Qty", None), "folder-sort-At": ("At", None),
     "folder-filter-Price": ("Price", None),
     "xml-typeappend-Qty": ("Qty", None), "folder-typeappend-Qty": ("Qty", None),
-    "xlsx-dedupe-City": (None, "Bad"), "json-dedupe-Qty": (None, "Bad"), "folder-type-City": (None, "Num"),
-    "csv-dedupe-Flag": (None, "Bad"), "xml-dedupe-Price": ("Price", "Bad"), "folder-dedupe-Day": ("Day", "Bad"),
+        "xml-dedupe-Price": ("Price", None), "folder-dedupe-Day": ("Day", None),
 }.items()}
 
 

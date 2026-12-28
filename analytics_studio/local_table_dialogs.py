@@ -15197,6 +15197,10 @@ class TransformDataDialog(QDialog):
         candidate = self._selected_preview_candidate()
         model.set_candidate(candidate)
         selected_step = self._selected_step_index()
+        if self._selected_generated_row() is None and self._step_error is None:
+            model.set_column_types(self._step_column_types(
+                self._steps[: selected_step + 1] if 0 <= selected_step < len(self._steps) else self._steps,
+                candidate))
         binding = self._current_binding()
         generated = self._selected_generated_row()
         stage = (
@@ -15322,6 +15326,18 @@ class TransformDataDialog(QDialog):
         self.count_label.setToolTip("Preview refreshed from the current source data.")
         self._update_preview_stale_note()
         return True
+
+    def _step_column_types(self, steps: list[dict[str, Any]], shown: ImportCandidate) -> dict[str, str]:
+        """The column types after ``steps``, as the model gets them; nothing when they cannot be worked out."""
+        source = self._source_candidate
+        initial = self._active_source_types()
+        try:
+            return column_types_after_steps(
+                source.headers, steps, output_headers=shown.headers,
+                initial_types=initial if initial is not None else source_types_of_candidate(source),
+                source_candidate=source, unpivot_sources=getattr(shown, "unpivot_sources", None))
+        except TransformationError:
+            return {}
 
     def _selected_preview_candidate(self) -> ImportCandidate:
         if self._selected_generated_row() is not None:
