@@ -26959,23 +26959,6 @@ class StudioController(QObject):
             if header not in present:
                 raise ValueError(f"The column '{header}' of the table wasn't found.")
 
-    def _keep_blank_column_types(self, source: dict[str, Any], refreshed: ImportCandidate) -> None:
-        """UX26.B4 OI-673: a refresh that leaves a column with no value keeps the type the column had, so its cells are
-        read as nulls as on the first load. Only where cells are read as values: a new CSV / Excel import (option
-        ``power_bi_typed``) or a step marked ``cells: power_bi``."""
-        previous = self._raw_candidates.get(str(source.get("id", "")))
-        if previous is None or not (previous.options.get("power_bi_typed") or any(
-                step.get("cells") == "power_bi" for step in source.get("transform_steps", []))):
-            return
-        blank = [header for header in refreshed.headers if header in previous.headers
-                 and all(row.get(header) in (None, "") for row in refreshed.rows)]
-        if not blank:
-            return
-        before = source_types_of_candidate(previous)
-        kept = {header: before[header] for header in blank if before.get(header) not in (None, "text", "any")}
-        if kept:
-            refreshed.column_types = {**source_types_of_candidate(refreshed), **kept}
-
     def _refresh_sources(self, root_ids: list[str], *, refresh_all: bool) -> None:
         sources = self._project.get("data_sources", [])
         sources_by_id = {str(source["id"]): source for source in sources}
@@ -27093,7 +27076,6 @@ class StudioController(QObject):
                         self._resolved_source_path(source),
                         options=source.get("parser_options", {}),
                     )
-                    self._keep_blank_column_types(source, raw)
                 else:
                     if source.get("store"):
                         raise ValueError(f"{source.get('name', source_id)} is a large-data table. Import the file again to reload it.")
@@ -27104,7 +27086,6 @@ class StudioController(QObject):
                         import_rules=_source_import_rules(source),
                     )
                     self._require_typed_columns_kept(source, raw)
-                    self._keep_blank_column_types(source, raw)
                 if kind != "query":
                     raw.set_source_identity(
                         source_id,
