@@ -2097,3 +2097,8 @@ UX26.B3 and B4 parked (merge stop). New .dmg; check list UX26_USER_CHECKLIST.md.
 OI-656 fixed on branch ux26-b3-editorspeed (PARKED, merge stop); new OI-688, OI-689; merge it at the next chapter. Task check: fast + sample.
 ## 13.378b UX26.B4 rank 4: Replace Values, row limits (2026-12-28, iteration 682)
 Fixed OI-621, 622, 623, 646, 685 on parked branch ux26-b4-rank4clean; OI-649 and OI-624 closed by re-check; OI-570, 645, 673, 681 open; new OI-690, 691. Task check: fast + sample.
+
+## 13.380 UX27.A1 filters (2026-12-28, iteration 683)
+
+Fixed OI-551, OI-585; OI-547 refusal fixed (memory part open); OI-706 open (group clears on large tables); new OI-711.
+Task check: fast + sample. OPEN 79 -> 78.

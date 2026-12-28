@@ -1,4 +1,5 @@
 # Power BI Functionality Work Log
+- 2026-12-28 (UX27.A1): a Between slicer box or handle nobody touched stays open-ended; a two-field slicer now shows and filters on large tables; a large Top N by a decimal column answers instead of stopping after half a second.
 
 **Snapshot date:** 2026-10-21
 
