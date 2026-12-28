@@ -5110,6 +5110,8 @@ class StudioController(QObject):
             return answer.message if isinstance(answer, route.RouteRefusal) else ""
         if vtype in self._STORE_GRID_TYPES | self._STORE_POINT_TYPES | {"kpi"}:  # UX11.3: what cannot be grouped or added up says so in the visual itself
             return ""
+        if vtype == "slicer" and well_name == "Fields" and visual.get("fields", {}).get("Fields"):
+            return ""  # OI-711: a slicer lists its first field; a further field is taken, as in memory
         if vtype == "slicer" and well_name == "Fields" and (self._store_table() or {}).get("column_types", {}).get(
                 field_name) in _NUMERIC_MODEL_COLUMN_TYPES:  # UX12.4 (OI-202): its values are listed as for a text column
             return ""
