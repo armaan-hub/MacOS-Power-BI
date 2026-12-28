@@ -1090,6 +1090,18 @@ def _convert_facts_ok(facts: Any, table_name: str, column: str, target: str) -> 
     return True
 
 
+def _change_type_decimals(answers: Sequence[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
+    """OI-714: the exponent cells of a Change Type to decimal number, written as a plain decimal cell is written (no
+    trailing zeros of the fraction). A non-zero value below 0.000001 is left out, as the plain cell of it is."""
+    out = []
+    for cell, digits in answers:
+        value = Decimal(digits)
+        if value != 0 and abs(value) < Decimal("0.000001"):
+            continue
+        out.append((cell, digits.rstrip("0").rstrip(".") if "." in digits else digits))
+    return tuple(out)
+
+
 def _converted_cell_sql(
     column_q: str, target: str, facts: Any, *, keep_unreadable: bool = False, exponents: bool = False,
     whole: bool = False,
@@ -1105,8 +1117,10 @@ def _converted_cell_sql(
     # OI-629: ``exponents`` (decimal number to Whole number) takes the facts' exact digits of an exponent cell
     # OI-703: ``whole`` (Change Type on text) takes the engine's whole number of a cell such as "2.5" or "1e3"
     wanted = (target in ("duration", "date", "datetime") or (exponents and target == "decimal_number")
-              or (whole and target == "whole_number"))
+              or (whole and target in ("whole_number", "decimal_number")))
     answers = facts.answers if facts is not None and wanted else ()
+    if whole and target == "decimal_number":
+        answers = _change_type_decimals(answers)
     if facts is not None and facts.unusual > len(answers) and not keep_unreadable:
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
     if any(_text_literal(cell) is None for cell, _ in answers):
