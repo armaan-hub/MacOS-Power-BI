@@ -273,7 +273,7 @@ class ColumnMenuTests(unittest.TestCase):
         self._run_condition(dialog, "Number Filters/Greater Than…", 1, ["20"])
         self.assertEqual(dialog._steps[-1], {
             "op": "filter_rows", "column": "Amount",
-            "operator": "greater_than", "value": "20",
+            "operator": "greater_than", "value": "20", "cells": "power_bi",
         })
         self.assertEqual([row["Amount"] for row in dialog._preview_candidate.rows],
                          [30, 40, 50])
@@ -287,11 +287,14 @@ class ColumnMenuTests(unittest.TestCase):
                 {"column": "Amount", "operator": "less_than_or_equal",
                  "value": "40", "join": "and"},
             ],
+            "cells": "power_bi",
         })
         self.assertEqual([row["Amount"] for row in dialog._preview_candidate.rows],
                          [20, 30, 40])
         script = steps_to_m_script(dialog._steps, "Sales")
-        self.assertEqual(parse_m_script(script, "Sales"), dialog._steps)
+        # M text cannot carry the cell mark (plan 36.3); the editor marks the step again when it is written
+        self.assertEqual(parse_m_script(script, "Sales"),
+                         [{key: value for key, value in step.items() if key != "cells"} for step in dialog._steps])
 
     def test_date_equals_filters_the_column(self) -> None:
         dialog = self.make(TYPED)

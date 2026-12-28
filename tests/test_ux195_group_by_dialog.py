@@ -151,6 +151,7 @@ class GroupByDialogTests(unittest.TestCase):
                 {"operation": "count_rows", "new_name": "Count"},
                 {"operation": "sum", "column": "Amount", "new_name": "Total"},
             ],
+            "cells": "power_bi",
         }
         self.assertEqual(dialog._steps[0], expected_step)
         self.assertEqual(dialog._preview_candidate.headers, ["Region", "Product", "Count", "Total"])

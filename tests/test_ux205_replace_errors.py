@@ -213,7 +213,7 @@ class ReplaceErrorsDialogTests(unittest.TestCase):
 
         self.assertIsNone(dialog._operation_dialog)
         self.assertEqual(len(dialog._steps), 2)
-        expected_step = {"op": "replace_error_values", "replacements": [["Amount", 10]]}
+        expected_step = {"op": "replace_error_values", "replacements": [["Amount", 10]], "cells": "power_bi"}
         self.assertEqual(dialog._steps[-1], expected_step)
 
         # Step name check
@@ -286,7 +286,7 @@ class ReplaceErrorsDialogTests(unittest.TestCase):
         self.assertIsNone(dialog._operation_dialog)
         self.assertEqual(
             dialog._steps[1],
-            {"op": "replace_error_values", "replacements": [["Amount", 99]]},
+            {"op": "replace_error_values", "replacements": [["Amount", 99]], "cells": "power_bi"},
         )
 
 

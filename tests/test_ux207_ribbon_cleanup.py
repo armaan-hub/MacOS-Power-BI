@@ -73,7 +73,7 @@ class RibbonCleanupTests(unittest.TestCase):
         self.app.processEvents()
 
         self.assertEqual(len(dialog._steps), 1)
-        self.assertEqual(dialog._steps[-1], {"op": "remove_blank_rows"})
+        self.assertEqual(dialog._steps[-1], {"op": "remove_blank_rows", "cells": "power_bi"})
         self.assertEqual(dialog.step_list.item(0).text(), "Removed Blank Rows")
 
     def test_triggering_keep_bottom_rows_opens_dialog(self) -> None:
