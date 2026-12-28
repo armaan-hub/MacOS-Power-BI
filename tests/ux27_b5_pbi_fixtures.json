@@ -20,5 +20,30 @@
   "source": "briefs/ux27_pbi/m3_pbi.json 'OI-519_2 cells'",
   "question": "Text.Upper over an appended mixed column holding the number 2 and text",
   "answer": "We cannot convert the value 2 to type Text."
+ },
+ "OI-720": {
+  "source": "briefs/ux27_pbi/m_pbi.json 'OI-720 two text records', 'one text record', 'two text names'",
+  "question": "Xml.Tables of <r><a>x</a><a>y</a></r>, <r><a>x</a></r>, <r><a>x</a><b>y</b></r>",
+  "answer": {
+   "two": {
+    "Element:Text": [
+     "x",
+     "y"
+    ]
+   },
+   "one": {
+    "a": [
+     "x"
+    ]
+   },
+   "names": {
+    "a": [
+     "x"
+    ],
+    "b": [
+     "y"
+    ]
+   }
+  }
  }
 }

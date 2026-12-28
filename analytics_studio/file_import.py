@@ -2137,12 +2137,18 @@ def _parse_xml(
                 _check_row_limit(row_index)
                 # UX26.B2 OI-683: beside child elements the text is dropped (tests/pq_xml_tables_answers.json a02)
                 text_only = not len(element) and (element.text or "").strip()
-                if text_only and (rows or element.attrib):
+                if text_only and (element.attrib or rows and text_record is None):
                     raise FileImportError(f"XML record {row_index} contains mixed content.")
-                if text_record is not None:
+                if text_record is not None and not text_only:
                     raise FileImportError("XML record 1 contains mixed content.")
                 values = _xml_instance_cells(element, xsi_nil, 0, f"XML record {row_index}")
-                if text_only:
+                if text_only and text_record is not None:
+                    # UX27.B5 OI-720: two or more text records are the rows of the column Element:Text
+                    # (Power BI: the table inside Xml.Tables' one row, pbi answer "OI-720 two text records").
+                    if len(rows) == 1:
+                        rows[0] = {"Element:Text": rows[0][text_record]}
+                        headers = ["Element:Text"]
+                elif text_only:
                     # UX27.B1 OI-708: one child with text only is one row, the column named after the child
                     # (tests/pq_xml_tables_answers.json r527_T, r309_T, a09b_one_child_T). More than one: no answer.
                     text_record = _local_name(element.tag)
