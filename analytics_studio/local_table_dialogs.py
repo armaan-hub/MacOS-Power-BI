@@ -180,6 +180,7 @@ from analytics_studio.transformations import (
     column_types_after_steps,
     count_conversion_errors,
     mark_new_steps,
+    lineage_queries,
     read_combine_inputs,
     refuse_new_steps,
     _convert_null_cell,
@@ -3865,11 +3866,12 @@ def check_merge_keys(
 
 def _combine_inputs(
     operation: str, definition: dict[str, Any], parents: Sequence[dict[str, Any]],
-    candidates: Sequence[ImportCandidate],
+    candidates: Sequence[ImportCandidate], queries: Mapping[str, tuple[Any, ...]] | None = None,
 ) -> ImportCandidate:
     """The merge or append of the parents' current results, as controller._query_candidate builds it (UX25.B3)."""
     types = [dict(parent.get("column_types", {})) for parent in parents]
-    inputs = read_combine_inputs([_combine_input(item) for item in candidates], types, operation, definition)
+    inputs = read_combine_inputs(
+        [_combine_input(item) for item in candidates], types, operation, definition, queries)
     warning = check_merge_keys(inputs, types, definition) if operation == "merge" else None
     if operation == "append":
         result = append_candidates(inputs)
@@ -4245,11 +4247,13 @@ class MergeQueriesDialog(QDialog):
         parent: QWidget | None = None,
         *,
         calculated_columns: Mapping[str, Sequence[str]] | None = None,
+        queries: Mapping[str, tuple[Any, ...]] | None = None,
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
         self._tables = [dict(table) for table in tables]
         self._candidates = dict(candidates)
+        self._queries = queries  # where an old project's key Change Type is looked for (UX25.B7 OI-650)
         # Calculated columns the caller left out of the candidates, by source id (CALC1).
         self._calculated = {str(key): tuple(value) for key, value in (calculated_columns or {}).items()}
         self._accepted_candidate: ImportCandidate | None = None
@@ -4482,10 +4486,10 @@ class MergeQueriesDialog(QDialog):
         try:
             right_name = str(self.right_combo.currentText())
             candidate = _combine_inputs(
-                "merge", {"left_keys": left_keys, "right_keys": right_keys, "right_name": right_name,
-                          "join_kind": str(self.join_kind_combo.currentData())},
+                "merge", {"source_ids": [left_id, right_id], "left_keys": left_keys, "right_keys": right_keys,
+                          "right_name": right_name, "join_kind": str(self.join_kind_combo.currentData())},
                 _listed_types(self._tables, [left_id, right_id]),
-                [self._candidates[left_id], self._candidates[right_id]])
+                [self._candidates[left_id], self._candidates[right_id]], self._queries)
         except (KeyError, QueryError) as exc:
             model.set_candidate(None)
             self._show_error(str(exc))
@@ -10893,7 +10897,8 @@ class TransformDataDialog(QDialog):
                     raw_candidate = parent_candidates[0]
                     source_types = dict(parents[0].get("column_types", {}))
                 else:
-                    raw_candidate = _combine_inputs(operation, definition, parents, parent_candidates)
+                    raw_candidate = _combine_inputs(
+                        operation, definition, parents, parent_candidates, self._lineage_queries())
                     source_types = self._combined_source_types(
                         operation, source_ids, raw_candidate
                     )
@@ -10979,6 +10984,7 @@ class TransformDataDialog(QDialog):
             return
         dialog = MergeQueriesDialog(
             tables, candidates, self, calculated_columns=self._calculated_by_source(tables),
+            queries=self._lineage_queries(),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
             return
@@ -11003,6 +11009,12 @@ class TransformDataDialog(QDialog):
         first_types = dict(parents[0].get("column_types", {}))
         second_types = dict(parents[1].get("column_types", {}))
         return {header: append_output_type(first_types, second_types, header) for header in headers}
+
+    def _lineage_queries(self) -> dict[str, tuple[Any, ...]]:
+        """The staged queries as ``read_combine_inputs`` looks a key's Change Type up in them (UX25.B7 OI-650)."""
+        return lineage_queries(self._query_states.values(), {
+            key: query["preview_candidate"].headers for key, query in self._query_states.items()
+            if query.get("preview_candidate") is not None})
 
     def _combined_source_types(
         self,
@@ -11352,7 +11364,8 @@ class TransformDataDialog(QDialog):
                             raw_candidate = _query_input(parent_candidates[0])
                             source_types = dict(parents[0].get("column_types", {}))
                         else:
-                            raw_candidate = _combine_inputs(operation, definition, parents, parent_candidates)
+                            raw_candidate = _combine_inputs(
+                                operation, definition, parents, parent_candidates, self._lineage_queries())
                             source_types = self._combined_source_types(
                                 operation, source_ids, raw_candidate
                             )

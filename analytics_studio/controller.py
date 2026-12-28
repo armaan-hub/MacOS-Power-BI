@@ -217,6 +217,7 @@ from analytics_studio.transformations import (
     CalculatedInputTypeNotice,
     apply_transformations,
     canonical_column_type,
+    lineage_queries,
     read_combine_inputs,
     date_rules,
     column_types_after_steps as _column_types_after_steps_raw,
@@ -19022,7 +19023,10 @@ class StudioController(QObject):
             self._set_status("Load at least two tables before merging queries.")
             return False
         candidates, calculated = self._combine_dialog_inputs(available)
-        dialog = MergeQueriesDialog(available, candidates, calculated_columns=calculated)
+        dialog = MergeQueriesDialog(
+            available, candidates, calculated_columns=calculated,
+            queries=lineage_queries(
+                self._project.get("data_sources", []), {key: item.headers for key, item in candidates.items()}))
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
             return False
         definition = dialog.query_definition
@@ -23883,7 +23887,10 @@ class StudioController(QObject):
                          or {}).get("column_types", {}))
                 for source_id, item in zip(source_ids, inputs)
             ]
-            inputs = read_combine_inputs(inputs, types, operation, definition)
+            queries = lineage_queries(
+                (project or {}).get("data_sources", []),
+                {key: item.headers for key, item in candidates.items()})
+            inputs = read_combine_inputs(inputs, types, operation, definition, queries)
             if operation == "merge":
                 from analytics_studio.local_table_dialogs import check_merge_keys
                 merge_warning = check_merge_keys(inputs, types, definition)
