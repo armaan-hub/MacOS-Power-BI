@@ -595,6 +595,9 @@ ITEMS: dict[str, dict] = {
     "OI-655": _ui("sales.csv", [_load("sales.csv"), "Load sales.csv a second time. In Power Query set Amount to Whole Number in one table and to Text in the other, then Merge Queries on Amount (left outer).",
                                 "Repeat with a Date key on one side and a Date/Time key on the other."],
                   "Whether Merge refuses (the message) or which rows come back matched.", "whether a Merge of keys of different types is refused; OPEN_ITEMS OI-655."),
+    "OI-704": _ui("sales.csv", [_load("sales.csv"), "With Enter Data make a table with one column holding the cell 0.1000000000000000000001.",
+                                "Set the column to Decimal Number, then to Text."],
+                  "The text shown after the second change.", "the text of a long decimal; OPEN_ITEMS OI-704."),
 }
 
 
