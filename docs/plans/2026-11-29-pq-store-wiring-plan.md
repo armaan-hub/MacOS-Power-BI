@@ -2129,3 +2129,6 @@ Task check: fast + sample. Coder Sonnet fixer, review PASS.
 ## 13.384 UX27.A5 chapter close of the fix-only chapter (2026-12-29, iteration 687)
 Full gate PASSED (51 min); .dmg built; OPEN 85 -> 71; rank 1-3 target missed (7 rows), parked ux27-b5-pbidiffers.
 Documents and records only after the gate; task check: fast (sync).
+
+## 13.385b UX27.B5 rows where the app differs from Power BI (2026-12-28, iteration 688b)
+Parked on ux27-b5-pbidiffers: OI-203, OI-567, OI-513, OI-720 fixed; OI-190, OI-512, OI-626, OI-730 open. Task check: fast + sample.
