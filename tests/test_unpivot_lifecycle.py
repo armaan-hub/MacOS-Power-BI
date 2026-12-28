@@ -135,12 +135,17 @@ class UnpivotLifecycleTests(unittest.TestCase):
         reopened.refresh_all_sources()
         self.assertEqual(reopened._loaded_candidates[selected_id].rows, [
             {"Region": "Central", "Store": "5", "Note": "xyz", "Field": "Q1", "Amount": 40},
-            {"Region": "Central", "Store": "5", "Note": "xyz", "Field": "Q2", "Amount": ""},
         ])
         self.assertEqual(reopened._loaded_candidates[other_id].rows, [
             {"Region": "South", "Store": "6", "Field": "Department", "Amount": "Chilled"},
             {"Region": "South", "Store": "6", "Field": "Q1", "Amount": 8},
             {"Region": "South", "Store": "6", "Field": "Q2", "Amount": 9},
+        ])
+
+        # UX26.B4 OI-673: a second refresh of the same file still drops the blank
+        reopened.refresh_all_sources()
+        self.assertEqual(reopened._loaded_candidates[selected_id].rows, [
+            {"Region": "Central", "Store": "5", "Note": "xyz", "Field": "Q1", "Amount": 40},
         ])
 
 
