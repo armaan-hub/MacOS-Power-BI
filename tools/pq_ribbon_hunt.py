@@ -769,7 +769,7 @@ class Hunt:
             text = self.common.text_of(self.d)
         except Exception:  # noqa: BLE001
             return ""
-        keep = [ln.strip()[:110] for ln in text.splitlines() if re.search(r"powerQueryOperation|QDialog|window#|QLineEdit#powerQueryStep|QComboBox#|QPushButton#", ln) and "Studio" not in ln]
+        keep = [ln.strip()[:110] for ln in text.splitlines() if re.search(r"powerQueryOperation|QDialog|window#|QLineEdit#powerQueryStep|QComboBox#|QPushButton#|QLabel.*(?:exceed|limit)", ln) and "Studio" not in ln]
         return " | ".join(keep[:14])
 
     def confirm_boxes(self) -> None:
@@ -975,12 +975,17 @@ class Hunt:
             if ok is None:
                 raise NotAvailable("dialog '" + head[:60] + "' has no OK button the tool knows: " + " | ".join(re.findall(r'QPushButton\S* "[^"]*"', body))[:200])
             if ok.group(3):
-                why = re.findall(r'QLabel\S* "([^"]*(?:[Nn]o |[Ee]nter|[Cc]hoose|[Ss]elect|already|needs|must)[^"]*)"', body)
+                why = self.disabled_reason(body)
                 raise NotAvailable(f"dialog {head[:60]}: OK stays disabled after filling {done}; the dialog says: {' / '.join(why)[:200] or 'nothing readable'}")
             self.d.click(f"name={ok.group(1)}" if ok.group(1) else f"text={ok.group(2)}")
             self.d.wait("idle", timeout=60)
             reply = {**reply, "dialog_ok": ok.group(2), "dialog_fields": list(done)}
         return reply
+
+    @staticmethod
+    def disabled_reason(body: str) -> list[str]:
+        """The label sentences that say why a dialog's OK stays disabled."""
+        return re.findall(r'QLabel\S* "([^"]*(?:[Nn]o |[Ee]nter|[Cc]hoose|[Ss]elect|already|needs|must|exceed|limit)[^"]*)"', body)
 
     @staticmethod
     def field_given(fields: dict[str, str], name: str | None) -> bool:
