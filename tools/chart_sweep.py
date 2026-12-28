@@ -1573,8 +1573,8 @@ def case_ux77(env: Env, case: Case, r: Report) -> None:
         if not keep_all:
             c.setDrillThroughKeepAll(False)
         c.setActivePage([p["id"] for p in c.pages].index(source_id))
-        if v in ("keep_on", "keep_off"):
-            c.toggle_cross_filter("Pick", pick)  # leaving the page cleared the pick: choose it again
+        if v in ("keep_on", "keep_off"):  # a page change keeps the pick: a second click would turn it off
+            r.check("ux77_pick", pick in c._cross_filters.get("Pick", []), f"slicer pick {c._cross_filters.get('Pick')}", "the source slicer keeps its pick across a page change")
         if case.type_id in ("table", "matrix"):
             labels = [str(row["category"]) for row in (c.visualMatrixData(title) if case.type_id == "matrix" else c.visualTableData(title))["rows"] if row.get("category")]
         else:
