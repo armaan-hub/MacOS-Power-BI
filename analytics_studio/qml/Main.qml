@@ -3852,11 +3852,11 @@ ApplicationWindow {
                                                                 Layout.fillWidth: true
                                                                 spacing: 6
                                                                 id: rangeBoxes
-                                                                // OI-551: a box nobody typed in shows the filtered bound; with no saved bound it stays an open end
+                                                                // OI-551: an unchanged box shows the filtered bound; with no saved bound it stays an open end
                                                                 function commit() {
                                                                     var cfg = slicerBody.cfg
-                                                                    var low = cfg.rangeMin !== "" || fromBox.typed ? fromBox.text : ""
-                                                                    var high = cfg.rangeMax !== "" || toBox.typed ? toBox.text : ""
+                                                                    var low = cfg.rangeMin !== "" || fromBox.typed || fromBox.text !== cfg.lowText ? fromBox.text : ""
+                                                                    var high = cfg.rangeMax !== "" || toBox.typed || toBox.text !== cfg.highText ? toBox.text : ""
                                                                     var from = fromBox, to = toBox
                                                                     if (mainWindow.studioController.set_slicer_range(slicerBody.visualTitle, low, high) && from && to)
                                                                         from.typed = to.typed = false

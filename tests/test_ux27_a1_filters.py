@@ -71,6 +71,35 @@ def test_the_range_slider_leaves_the_unmoved_end_open(big, size):
     assert _card(app, c, "k") == _big(10, 10**9)
 
 
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_text_set_without_textedited_is_typed(big, size):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    app, c = big[0], big[size]
+    sid = _setup(app, c)
+    window = _Window(c)
+    try:
+        name = f"slicerFrom_{sid}"
+        window.click(name)
+        window.find(name).setProperty("text", "10")  # as an accessibility set-value does
+        QTest.keyClick(window.window, Qt.Key.Key_Return)
+        window.settle(0.3)
+    finally:
+        window.window.hide()
+    assert _saved(c) == {"min": "10", "max": ""}, c.statusMessage
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+def test_the_range_slider_saves_whole_numbers_for_a_whole_number_field(big, size):
+    app, c = big[0], big[size]
+    _setup(app, c)
+    assert c.slicer_range_from_slider("b", 128.8017799909346, 5000.4), c.statusMessage
+    assert _saved(c) == {"min": "129", "max": "5000"}
+    assert c.removePageFilter(0)
+    assert _card(app, c, "k") == _big(129, 5000)
+
+
 # ---- OI-585: a slicer with two grouping fields on a large table ----------------------------------------------------------
 TWO_HEADERS = ["Region", "City", "Amount", "Qty"]
 TWO_ROWS = [[f"R{i % 3}", f"C{(i // 3) % 5}", "1", "1"] for i in range(900)]

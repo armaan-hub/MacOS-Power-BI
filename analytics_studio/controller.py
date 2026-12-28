@@ -31658,8 +31658,8 @@ class StudioController(QObject):
             if isinstance(item, dict) and item.get("title") == title and item.get("type") == "slicer"
         ), None)
 
-    def _slicer_kind(self, visual: dict[str, Any]) -> str:
-        """"number", "date" or "text": what the slicer's field holds (Between is offered for number and date fields only)."""
+    def _slicer_column_type(self, visual: dict[str, Any]) -> str:
+        """The column type of the slicer's field; "" when it has none."""
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         binding = _visual_well_binding(visual.get("fields", {}).get("Fields", []), bound_table_id)
         column_type = ""
@@ -31670,6 +31670,11 @@ class StudioController(QObject):
             ), None)
             if table is not None:
                 column_type = str(table.get("column_types", {}).get(binding[1], "text"))
+        return column_type
+
+    def _slicer_kind(self, visual: dict[str, Any]) -> str:
+        """"number", "date" or "text": what the slicer's field holds (Between is offered for number and date fields only)."""
+        column_type = self._slicer_column_type(visual)
         if column_type in {"whole_number", "decimal_number", "fixed_decimal", "currency", "percentage"}:
             return "number"
         if column_type in {"date", "datetime"}:
@@ -32063,6 +32068,10 @@ class StudioController(QObject):
         shown = self.slicerSettings(title)  # OI-551: a handle left where it was, with no saved bound, stays an open end
         low_text = "" if not shown["rangeMin"] and low == shown["lowValue"] else self._slicer_text(kind, low)
         high_text = "" if not shown["rangeMax"] and high == shown["highValue"] else self._slicer_text(kind, high)
+        if self._slicer_column_type(visual) == "whole_number" and math.ceil(low) <= math.floor(high):
+            # the same rows as the handle positions; a gap holding no whole number keeps them as they are
+            low_text = self._slicer_text(kind, math.ceil(low)) if low_text else ""
+            high_text = self._slicer_text(kind, math.floor(high)) if high_text else ""
         return self.set_slicer_range(title, low_text, high_text)
 
     def _range_needs_no_list(self, visual: dict[str, Any], low_text: str, high_text: str) -> bool:
