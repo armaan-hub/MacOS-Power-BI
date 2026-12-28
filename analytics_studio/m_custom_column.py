@@ -72,6 +72,8 @@ class CompiledMFormula:
     function: V.Function
     unsupported: tuple[str, ...]  # refusal messages for the names this engine cannot run
     unknown: tuple[str, ...]  # names that are neither Power Query library names nor bound by the formula
+    # OI-688: the columns the formula reads by ``[name]``; None when it uses the row record ``_`` itself
+    row_fields: frozenset[str] | None = None
 
 
 def compile_m_formula(expression: str, *, app_names: Iterable[str] = ()) -> CompiledMFormula:
@@ -100,7 +102,24 @@ def compile_m_formula(expression: str, *, app_names: Iterable[str] = ()) -> Comp
         for name in sorted(names & set(app_names))
     ]
     function = evaluate(node, root_env())
-    return CompiledMFormula(expression, function, tuple(unsupported), unknown)
+    return CompiledMFormula(expression, function, tuple(unsupported), unknown, _row_fields(node))
+
+
+def _row_fields(node: Any) -> frozenset[str] | None:
+    """The names of every ``[name]`` selector under ``node``; None when ``_`` is named (the whole row may be read)."""
+    selected: set[str] = set()
+    stack = [node]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, A.Identifier) and item.name == "_":
+            return None
+        if isinstance(item, A.FieldSelector):
+            selected.add(item.name)
+        elif isinstance(item, (list, tuple)):
+            stack.extend(item)
+        elif is_dataclass(item) and not isinstance(item, type):
+            stack.extend(getattr(item, field.name) for field in fields(item))
+    return frozenset(selected)
 
 
 def _syntax_error(exc: MSyntaxError, expression: str) -> PowerQueryExpressionError:

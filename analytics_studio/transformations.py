@@ -4192,7 +4192,9 @@ def _add_custom_column(
         if mismatch:
             raise TransformationError(f"Custom column formula: {mismatch}")
     # Both evaluators see the same typed cells; the text rows are kept for the stored row objects.
-    typed_rows = _typed_rows_for_formula(candidate.rows, column_types or {})
+    # OI-688: the M engine gets only the columns the formula reads; the small evaluator gets every column.
+    needed = _columns_for_formula(m_formula, candidate, column_types or {})
+    typed_rows = _typed_rows_for_formula(candidate.rows, column_types or {}, needed)
     m_values: list[Any] | None = None
     if m_formula is not None:
         try:
@@ -4210,6 +4212,8 @@ def _add_custom_column(
             if formula is None:
                 raise TransformationError(f"Custom column formula: {exc}") from exc
             m_values = None
+    if m_values is None and needed is not None:
+        typed_rows = _typed_rows_for_formula(candidate.rows, column_types or {})
     if m_values is not None and output_type != "duration" and any(isinstance(value, timedelta) for value in m_values):
         # UX8.3 B: a duration result is stored only in a column typed Duration; any other output type is refused as before (old steps keep their result)
         raise TransformationError(
@@ -4495,8 +4499,36 @@ def _parse_json_column(candidate: ImportCandidate, column: str, formula: str) ->
     )
 
 
+# Column types whose cells, converted or not, the M engine never refuses before the formula reads them.
+_SKIPPABLE_FORMULA_TYPES = {"whole_number", "decimal_number", "boolean", "date"}
+
+
+def _columns_for_formula(
+    m_formula: Any, candidate: ImportCandidate, column_types: dict[str, str]
+) -> list[str] | None:
+    """The columns a custom-column row must carry, or None for all of them.
+
+    A column the formula does not read is left out only when it could not have refused the step: the M engine reads
+    every cell of the row record, so a date/time (it may have a time zone) or a non-text cell of an untyped column stays."""
+    if m_formula is None or m_formula.row_fields is None or not m_formula.row_fields <= set(candidate.headers):
+        return None
+    needed = []
+    for column in candidate.headers:
+        kind = canonical_column_type(column_types.get(column, "text"))
+        if column not in m_formula.row_fields and (
+            kind in _SKIPPABLE_FORMULA_TYPES
+            or (kind == "text" and all(
+                value is None or isinstance(value, (str, PowerQueryCellError))
+                for value in (row.get(column) for row in candidate.rows)
+            ))
+        ):
+            continue
+        needed.append(column)
+    return needed
+
+
 def _typed_rows_for_formula(
-    rows: list[dict[str, Any]], column_types: dict[str, str]
+    rows: list[dict[str, Any]], column_types: dict[str, str], columns: list[str] | None = None
 ) -> list[dict[str, Any]]:
     """Each row with its typed columns converted to their column type, the way Power BI's Changed Type step does.
 
@@ -4507,11 +4539,18 @@ def _typed_rows_for_formula(
         for column, column_type in column_types.items()
         if canonical_column_type(column_type) != "text"
     ]
+    if columns is not None:
+        kept = set(columns)
+        typed_columns = [pair for pair in typed_columns if pair[0] in kept]
+
+    def cells(row: dict[str, Any]) -> dict[str, Any]:
+        return dict(row) if columns is None else {name: row[name] for name in columns if name in row}
+
     if not typed_columns:
-        return [dict(row) for row in rows]
+        return [cells(row) for row in rows]
     typed_rows: list[dict[str, Any]] = []
     for row_index, row in enumerate(rows, 1):
-        typed = dict(row)
+        typed = cells(row)
         for column, target_type in typed_columns:
             if column not in row:
                 continue
