@@ -114,3 +114,18 @@ def test_a_bookmark_keeps_the_pick_of_a_chart_that_draws_row_counts(tmp_path_fac
         assert controller._cross_filters
         card = sweep.settle(both[0], controller, lambda c: c.visualCardData("total"))
         assert card["value"] == "300"  # plain Python: 300 of the 900 rows are R1, Amount 1 each
+
+
+@pytest.mark.parametrize("chart", ["column", "stackedColumn", "treemap"])
+def test_an_export_with_an_all_blank_legend_writes_every_value_column(tmp_path_factory, tmp_path, chart):
+    rows = [[f"R{i % 3}", "", "1", "2"] for i in range(900)]
+    both = pair(tmp_path_factory, ["Region", "E", "Amount", "Qty"], rows)
+    # plain Python: 300 rows of each region, Amount 1 and Qty 2 each
+    right = ["Region,Amount,Qty", "R0,300,600", "R1,300,600", "R2,300,600"]
+    for size, controller in zip(("memory", "large"), both[1:]):
+        sweep.reset(controller)  # the large table refuses the all-blank column as Legend, so it exports without it
+        sweep.add(controller, chart, [("X-axis", "Region"), ("Legend", "E"), ("Y-axis", "Amount"), ("Y-axis", "Qty")])
+        sweep.settle(both[0], controller, lambda c: c.visualSeries("v"))
+        out = tmp_path / f"{size}.csv"
+        assert controller.export_visual_data_path("v", str(out)), controller.statusMessage
+        assert out.read_text(encoding="utf-8-sig").splitlines() == right, size

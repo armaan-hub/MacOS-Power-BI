@@ -29104,14 +29104,14 @@ class StudioController(QObject):
 
     _ONE_VALUE_DRAWN_TYPES = frozenset({"ribbon", "waterfall", "funnel", "treemap"})
 
-    def _every_value_column_rows(self, visual: dict[str, Any]) -> tuple[tuple[list[str], dict[str, dict[str, Any]], dict[str, str]] | None, str]:
+    def _every_value_column_rows(self, visual: dict[str, Any], blank_legend: bool = False) -> tuple[tuple[list[str], dict[str, dict[str, Any]], dict[str, str]] | None, str]:
         """OI-293: (value column names, {category key: {column: value}}, {category key: label}) of a ribbon, waterfall, funnel or treemap that holds a category
         and two or more value columns but draws only the first: the columns are read as a stacked chart reads them, in the order of
         the Y-axis well, per category (a Legend / Breakdown is left out, a second X-axis field is below the drawn level). None for
         every other visual. The second part is why a large table could not be read (empty: it was)."""
         fields = visual.get("fields", {})
         y_axis = fields.get("Y-axis") or []
-        if visual.get("type") not in self._ONE_VALUE_DRAWN_TYPES or not fields.get("X-axis") or len(y_axis) < 2:
+        if (visual.get("type") not in self._ONE_VALUE_DRAWN_TYPES and not blank_legend) or not fields.get("X-axis") or len(y_axis) < 2:
             return None, ""
         page = self._active_page()
         probe = deepcopy(visual)
@@ -29176,7 +29176,7 @@ class StudioController(QObject):
         if own is None and (split_by or len(segments) <= 1):  # OI-293: every value column is exported
             self._mark_keys = True
             try:
-                every, refusal = self._every_value_column_rows(visual)
+                every, refusal = self._every_value_column_rows(visual, blank_legend)  # OI-445b
             finally:
                 self._mark_keys = False
             if refusal:
@@ -29189,8 +29189,9 @@ class StudioController(QObject):
                 series = [*series, *({"key": key, "label": label, "segments": []}
                                      for key, label in labels.items() if key not in drawn_keys)]
                 # With a Legend / Breakdown the drawn columns stay and each further value column follows them.
-                added = names[1:] if split_by and segments else names
-                drawn = segments if split_by and segments else []
+                kept = bool(split_by and segments) and not blank_legend  # OI-445b: a blank Legend splits nothing
+                added = names[1:] if kept else names
+                drawn = segments if kept else []
                 series = [{**row, "segments": [
                     *[seg for seg in (row.get("segments") or []) if drawn],
                     *[{"label": name, "value": by_key.get(str(row.get("key", "")), {}).get(name)} for name in added],
