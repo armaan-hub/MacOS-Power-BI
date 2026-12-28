@@ -31647,6 +31647,8 @@ class StudioController(QObject):
         selected = [str(item) for item in self._cross_filters.get(title, [])]
         saved = visual.get("slicerRange") if isinstance(visual.get("slicerRange"), dict) else {}
         numbers = [n for n in (self._slicer_parse(kind, label) for label in self._slicer_labels(title) or []) if n is not None] if kind != "text" else []
+        if not numbers and style == "between" and kind != "text":  # OI-583: too many values to list
+            numbers = self._store_slicer_ends(title, visual, kind)
         low_bound, high_bound = (min(numbers), max(numbers)) if numbers else (0.0, 0.0)
         low = self._slicer_parse(kind, saved.get("min", "")) if saved else None
         high = self._slicer_parse(kind, saved.get("max", "")) if saved else None
@@ -31666,6 +31668,38 @@ class StudioController(QObject):
             "lowValue": float(low if low is not None else low_bound), "highValue": float(high if high is not None else high_bound),
             "summary": summary,
         }
+
+    def _store_slicer_ends(self, title: str, visual: dict[str, Any], kind: str) -> list[float]:
+        """OI-583: the smallest and largest value of a large table's Between field under the filters, asked as two
+        aggregates so no list of values is read. [] when it cannot be asked."""
+        if not self._store_tables_loaded() or self._project_store is None or not self._store_category_binding(visual):
+            return []
+        spec = self._store_visual_spec(title, include_highlights=False, value_well="Fields")[0]
+        if not spec:
+            return []
+        route = self._dax_route()
+        key = (self._store_key_base(), spec["column"], "ends", spec["context"])
+        cache = self.__dict__.setdefault("_store_list_cache", {})
+        if key not in cache:
+            column = route._dax_column(spec["table_name"], spec["column"])
+            try:
+                answer = route.route_rows(
+                    self._project, (), (("low", f"MIN({column})"), ("high", f"MAX({column})")),
+                    project_store=self._project_store, filter_context=spec["context"], budget_s=route.GUI_LIST_BUDGET_S,
+                    deadline=route.refresh_deadline(route.GUI_LIST_BUDGET_S), candidates=self._loaded_candidates,
+                )
+            except Exception:
+                logger.exception("The ends of a Between slicer could not be read")
+                return []
+            if isinstance(answer, route.RouteRefusal):
+                return []
+            found = [value for _labels, cells in answer.rows for value in cells.values() if value is not None]
+            if kind == "date":  # a date aggregate comes back as its serial day number (day 0 = 1899-12-30)
+                first_day = date(1899, 12, 30).toordinal()
+                cache[key] = tuple(float(first_day + int(value)) for value in found)
+            else:
+                cache[key] = tuple(float(value) for value in found)
+        return list(cache[key])
 
     @Slot(str, str, result="QVariantList")
     def slicerItems(self, title: str, search: str) -> list[dict[str, object]]:  # noqa: N802
