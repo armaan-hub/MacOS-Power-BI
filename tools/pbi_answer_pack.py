@@ -635,6 +635,11 @@ ITEMS: dict[str, dict] = {
                   "The data type shown for the total column.", "the type of a Group By Sum total; OPEN_ITEMS OI-678."),
     "OI-720": _ui("text_records.xml", [_load("text_records.xml") + " (XML)."],
                   "The columns, rows and any error text.", "what an XML file with two text-only records loads; OPEN_ITEMS OI-720."),
+    "OI-734": _ui("sales.csv", [_load("sales.csv"),
+                  "Add Custom Column named c, type Any: a number on some rows and a text on the others.",
+                  "Make a Reference query. In the query and in the Reference run Trim on c, then Uppercase on c (separately), and Apply."],
+                  "Every cell of c, the data type of c and any error text, in both queries.",
+                  "what the text commands do with a mixed column and in a Reference; OPEN_ITEMS OI-734."),
 }
 
 

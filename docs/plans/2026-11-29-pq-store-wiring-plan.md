@@ -2143,3 +2143,6 @@ Parked branch in; OI-730, OI-731 fixed, OI-512 part fixed, part refused; OI-626 
 ## 13.387 UX28.A2 visuals and filters rows (2026-12-29, iteration 689)
 OI-717, 438, 613, 584, 510, 445 fixed, 441 closed by re-check, 636 NEEDS-PBI-CHECK; OI-280, 450, 715, 719 stay OPEN; new OI-740, 741 (rank 2).
 Review 2 PASS. Task check: fast.
+## 13.388b UX28.B2 step replay (2026-12-29, iteration 690b)
+OI-732 fixed; OI-643, 658, 670, 727 closed by re-check; OI-728, 657, 689 stay open (compare once and type guess per distinct text, not enough for 5 s).
+Task check: fast + sample. New NEEDS-PBI-CHECK row OI-734. OPEN 62 -> 57.

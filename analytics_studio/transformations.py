@@ -2787,6 +2787,11 @@ def _apply_transformations(
     return result
 
 
+class MixedAnyType(str):
+    """UX28.B2 OI-732: the type "any" of a Custom Column declared "any" (it can hold numbers and text). The text commands
+    run on it (a non-text cell is an error cell); on any other "any" column they are refused as before."""
+
+
 def canonical_column_type(type_name: str) -> str:
     """Return the current model type name for a supported conversion type."""
     return "decimal_number" if type_name == "number" else type_name
@@ -2892,10 +2897,12 @@ def infer_column_types(
             continue
         if _is_identifier_column(header, []):  # the name alone decides: no cell is turned into text
             continue
-        all_values = [cell_to_text(value).strip() for value in all_cells]
+        # UX28.B2 OI-728: equal text is looked at once (every test below on ``all_values`` is "all" or "any").
+        distinct = dict.fromkeys(all_cells) if all(type(value) is str for value in all_cells) else all_cells
+        all_values = [cell_to_text(value).strip() for value in distinct]
         if _is_identifier_column(header, all_values):
             continue
-        sample_values = all_values[:len(sample_cells)]  # the sample's cells are the first of all the cells
+        sample_values = [cell_to_text(value).strip() for value in all_cells[:len(sample_cells)]]  # the sample's cells
 
         lowered = {value.casefold() for value in sample_values}
         if lowered <= {"true", "false"}:
@@ -2927,8 +2934,7 @@ def infer_column_types(
         if candidate_type is None:
             continue
         # Only "no errors" is used, so equal text values are tried once.
-        checked = dict.fromkeys(all_cells) if all(type(value) is str for value in all_cells) else all_cells
-        if count_conversion_errors(checked, candidate_type) == 0:
+        if count_conversion_errors(distinct, candidate_type) == 0:
             inferred[header] = candidate_type
     return inferred
 
@@ -3052,7 +3058,7 @@ def column_types_after_steps(
     an Unpivot Other on an unknown number of columns gives a value column of type any."""
     supplied_types = initial_types or {}
     types = {
-        header: canonical_column_type(supplied_types.get(header, "text"))
+        header: canonical_column_type(str(supplied_types.get(header, "text")))  # a child query drops MixedAnyType
         for header in headers
     }
     validated_steps = validate_steps(
@@ -3148,7 +3154,8 @@ def column_types_after_steps(
         elif op == "transform_column_types":
             for type_column, type_name in step["columns"]:
                 types[type_column] = canonical_column_type(type_name)
-        elif op in {"clean_text", "lowercase_text", "uppercase_text", "proper_case_text", "reverse_text"} and types.get(step["column"], "text") != "text":
+        elif op in {"clean_text", "lowercase_text", "uppercase_text", "proper_case_text", "reverse_text"} and types.get(step["column"], "text") != "text" and not isinstance(
+                types.get(step["column"]), MixedAnyType):
             operation = {
                 "clean_text": "Clean Text",
                 "lowercase_text": "Lowercase Text",
@@ -3283,7 +3290,8 @@ def column_types_after_steps(
                     for header in output_headers[key_count:]:
                         types[header] = "whole_number"
         elif op == "add_custom_column":
-            types[step["name"]] = step.get("output_type", "text")
+            declared = step.get("output_type", "text")
+            types[step["name"]] = MixedAnyType(declared) if declared == "any" else declared
         elif op == "transform_column_function":
             from analytics_studio import pq_column_commands as pcc
 
