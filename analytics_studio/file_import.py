@@ -2124,9 +2124,11 @@ def _parse_xml(
                     headers = field_names
                     _check_column_limit(len(headers))
                 elif field_names != headers:
-                    raise FileImportError(
-                        f"XML record {row_index} has a different ordered field structure."
-                    )
+                    # UX26.B1: a record may leave a field out or add one: the columns are all the names, in the order
+                    # first seen, and a missing field is null (tests/pq_xml_tables_answers.json a01).
+                    known = set(headers)
+                    headers.extend(name for name in field_names if name not in known)
+                    _check_column_limit(len(headers))
                 rows.append(values)
                 _check_cell_limit(len(rows), len(headers))
                 if control is not None and row_index % _PROGRESS_ROW_INTERVAL == 0:
@@ -2142,6 +2144,10 @@ def _parse_xml(
         raise FileImportError("XML must contain a repeated record collection under its root element.")
     if headers is None:
         raise FileImportError("XML contains no tabular records.")
+    _check_cell_limit(len(rows), len(headers))  # a later record may have added a column
+    for index, row in enumerate(rows):
+        if len(row) != len(headers) or list(row) != headers:
+            rows[index] = {name: row.get(name) for name in headers}
     normalized_headers = _normalize_headers(headers, len(headers))
     if normalized_headers != headers:
         normalized_rows: list[dict[str, Any]] = []
