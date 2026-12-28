@@ -73,3 +73,38 @@ def test_a_load_in_report_view_asks_no_profile(qapp: QApplication, tmp_path: Pat
     assert (shown["rowCount"], shown["distinctCount"]) == (ROWS, ROWS)  # the first column, Id
     window.close()
     controller._close_project_store()
+
+
+def test_a_type_change_and_a_refresh_made_while_the_page_is_hidden_show_on_return(qapp: QApplication, tmp_path: Path) -> None:
+    """UX28.A3 OI-502. N = 1.2, 1.4, 2.0: three distinct decimals, two distinct whole numbers (1 and 2)."""
+    path = tmp_path / "small.csv"
+    path.write_text("N\n1.2\n1.4\n2.0\n", encoding="utf-8")
+    controller = StudioController()
+    controller._effective_app_data_dir = lambda: str(tmp_path / "appdata")  # type: ignore[method-assign]
+    (tmp_path / "appdata").mkdir()
+    window = Window(controller)
+    assert controller._commit_import(path, file_import.parse_file(path)), controller.statusMessage
+
+    def shown() -> tuple:
+        value = window.window.findChild(QObject, "dataPage").property("activeColumnProfile")
+        value = value.toVariant() if hasattr(value, "toVariant") else value
+        return value.get("rowCount"), value.get("distinctCount")
+
+    def go(view: str) -> None:
+        controller.setCurrentView(view)
+        window.process()
+
+    go("Data")
+    assert window.wait_until(lambda: shown() == (3, 3)), shown()
+    go("Report")
+    assert controller.setColumnType("N", "whole_number"), controller.statusMessage
+    window.process()
+    go("Data")
+    assert window.wait_until(lambda: shown() == (3, 2)), shown()
+    go("Report")
+    path.write_text("N\n1.2\n1.4\n2.0\n5.0\n7.0\n", encoding="utf-8")
+    controller.refresh_all_sources()
+    window.process()
+    go("Data")
+    assert window.wait_until(lambda: shown() == (5, 4)), shown()
+    window.close()
