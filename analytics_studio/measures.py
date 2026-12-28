@@ -6632,6 +6632,27 @@ def _table_valued_allselected(node: Any) -> bool:
     return any(_table_valued_allselected(child) for child in children if isinstance(child, tuple))
 
 
+def _extension_columns(node: tuple[Any, ...]) -> list[Any]:
+    """The expressions of the columns a SUMMARIZE call adds (the node after each name)."""
+    arguments = node[2]
+    return [arguments[i + 1] for i, a in enumerate(arguments[:-1]) if a[0] == "string"]
+
+
+def _countax_beside_cleared_key(node: Any) -> bool:
+    """OI-512 shape 1: COUNTAX(VALUES(col), CALCULATE(.., ALL(other col))). Power BI 1,1,1,2,1,2; no rule is known."""
+    for call in _walk_calls(node):
+        if call[1] != "COUNTAX" or len(call[2]) != 2:
+            continue
+        values, body = call[2]
+        if not (values[1:2] == ("VALUES",) and values[2][0] == "reference" and body[1:2] == ("CALCULATE",)):
+            continue
+        walked = tuple(str(part).casefold() for part in values[2][1:])
+        if any(item[1:2] == ("ALL",) and len(item[2]) == 1 and item[2][0][0] == "reference"
+               and tuple(str(part).casefold() for part in item[2][0][1:]) != walked for item in body[2][1:]):
+            return True
+    return False
+
+
 def _walk_calls(node: Any) -> Iterable[tuple[Any, ...]]:
     stack = [node]
     while stack:
@@ -12237,6 +12258,7 @@ def _evaluate_measures_once(
 
     derived_count = 0
     row_stack: list[tuple[dict[str, Any], dict[str, Any], int]] = []
+    transition_floor = [0]  # OI-512: inside a SUMMARIZE extension column, row contexts below this do not transition
     transitioned_frames: list[list[tuple[dict[str, Any], dict[str, Any], int]]] = []  # Task 83: the row contexts of each CALCULATE being evaluated
     group_scope_stack: list[frozenset[tuple[str, str]]] = []  # Task 83: the group-by columns (table id, column) of the SUMMARIZECOLUMNS row being evaluated
     selected_iteration_depth = 0  # how many iterations over a SELECTCOLUMNS table are running
@@ -13477,6 +13499,9 @@ def _evaluate_measures_once(
                 selected_context["order_source"] = (context, {id(out): source for out, source in zip(out_rows, source_rows)})
             return selected_context, selected_rows
         if function == "SUMMARIZE":
+            if any(_countax_beside_cleared_key(column) for column in _extension_columns(argument)):
+                raise MeasureError("COUNTAX over VALUES with a CALCULATE that clears another column, inside a column "
+                                   "added by SUMMARIZE, is not modelled by the local engine.")
             flattened_summarize = _flatten_derived_summarize(argument)  # Task 245
             if flattened_summarize is not None:
                 return table_function_rows(flattened_summarize)
@@ -13713,42 +13738,48 @@ def _evaluate_measures_once(
                             "lineage": row_lineage,
                             "group_frame": True,  # Task 245: the row context of SUMMARIZE's own group, not of an iterator inside the column
                         }
-                        for name, expression in zip(names, expressions):
-                            if outer_on_subtotal and rolled_up:
-                                row[name] = subtotal_value
-                            elif members is not None:
-                                row[name] = summarize_group_value(
-                                    expression, row_ctx, group_row, source_base, members,
-                                    {c: g[2].key_column for c, g in related_groups.items() if g[2].key_column and c not in rolled_up},
-                                    frozenset(g[0]["id"] for c, g in related_groups.items() if group_row.get(c) is None),
-                                    blank_partner_rows(group_row),
-                                    partial_source=partial_source,
-                                )
-                            else:
-                                _refuse_measured_group_shape(
-                                    tuple(sorted((("DERA" if arguments[0][0] in {"call", "table_call"} and arguments[0][1] == "ADDCOLUMNS" else "DER"),) + tuple(str(c).casefold() for c in group_columns))),
-                                    outer_filter_signature(evaluation_contexts_by_id.values()),
-                                    sum(1 for typed in typed_rows if row_key(typed[c] for c in group_columns) == row_key(group_row[c] for c in group_columns)), expression,
-                                )
-                                if context.get("summarize_groups") is not None and context.get("lineage") and not has_rollup and not _allselected_columns_outside(expression, context["headers"]):
-                                    raise MeasureError("ALLSELECTED of a column of a table value, inside a column added by SUMMARIZE over that table value, is modelled only over a plain SUMMARIZE of a table by the local engine.")  # Task 245
-                                if context.get("summarize_groups") is not None and context.get("lineage") and not has_rollup and _table_valued_allselected(expression):
-                                    raise MeasureError("ALLSELECTED read as a table inside a column added by SUMMARIZE over a table value is not modelled by the local engine.")  # Task 245 (measured wrong on Power BI)
-                                extra_filters = derived_group_extra_filters(context, group_columns, group_row, typed_rows) if (context.get("summarize_groups") is not None and not has_rollup and _allselected_columns_outside(expression, context["headers"])) else None
-                                derived_meta = None if has_rollup or related_groups else derived_group_meta(context, group_columns, group_row)
-                                if derived_meta is not None:
-                                    eff_derived_meta[derived_meta["source"]["id"]] = derived_meta
-                                try:
-                                    if extra_filters:
-                                        merged_filters = transition_filters(row_ctx, group_row)
-                                        for extra_id, (extra_context, extra_columns) in extra_filters.items():
-                                            merged_filters.setdefault(extra_id, (extra_context, {}))[1].update(extra_columns)
-                                        row[name] = with_column_filters(merged_filters, lambda: evaluate(expression), "keys")
-                                    else:
-                                        row[name] = evaluate_with_context_transition(expression, row_ctx, group_row, keys=True)
-                                finally:
+                        # OI-512 (Power BI, UX28_B1_2.json 512p-2, 512p-6): a context transition inside an extension column does
+                        # not take the row contexts from outside the SUMMARIZE
+                        saved_floor, transition_floor[0] = transition_floor[0], len(row_stack)
+                        try:
+                            for name, expression in zip(names, expressions):
+                                if outer_on_subtotal and rolled_up:
+                                    row[name] = subtotal_value
+                                elif members is not None:
+                                    row[name] = summarize_group_value(
+                                        expression, row_ctx, group_row, source_base, members,
+                                        {c: g[2].key_column for c, g in related_groups.items() if g[2].key_column and c not in rolled_up},
+                                        frozenset(g[0]["id"] for c, g in related_groups.items() if group_row.get(c) is None),
+                                        blank_partner_rows(group_row),
+                                        partial_source=partial_source,
+                                    )
+                                else:
+                                    _refuse_measured_group_shape(
+                                        tuple(sorted((("DERA" if arguments[0][0] in {"call", "table_call"} and arguments[0][1] == "ADDCOLUMNS" else "DER"),) + tuple(str(c).casefold() for c in group_columns))),
+                                        outer_filter_signature(evaluation_contexts_by_id.values()),
+                                        sum(1 for typed in typed_rows if row_key(typed[c] for c in group_columns) == row_key(group_row[c] for c in group_columns)), expression,
+                                    )
+                                    if context.get("summarize_groups") is not None and context.get("lineage") and not has_rollup and not _allselected_columns_outside(expression, context["headers"]):
+                                        raise MeasureError("ALLSELECTED of a column of a table value, inside a column added by SUMMARIZE over that table value, is modelled only over a plain SUMMARIZE of a table by the local engine.")  # Task 245
+                                    if context.get("summarize_groups") is not None and context.get("lineage") and not has_rollup and _table_valued_allselected(expression):
+                                        raise MeasureError("ALLSELECTED read as a table inside a column added by SUMMARIZE over a table value is not modelled by the local engine.")  # Task 245 (measured wrong on Power BI)
+                                    extra_filters = derived_group_extra_filters(context, group_columns, group_row, typed_rows) if (context.get("summarize_groups") is not None and not has_rollup and _allselected_columns_outside(expression, context["headers"])) else None
+                                    derived_meta = None if has_rollup or related_groups else derived_group_meta(context, group_columns, group_row)
                                     if derived_meta is not None:
-                                        del eff_derived_meta[derived_meta["source"]["id"]]
+                                        eff_derived_meta[derived_meta["source"]["id"]] = derived_meta
+                                    try:
+                                        if extra_filters:
+                                            merged_filters = transition_filters(row_ctx, group_row)
+                                            for extra_id, (extra_context, extra_columns) in extra_filters.items():
+                                                merged_filters.setdefault(extra_id, (extra_context, {}))[1].update(extra_columns)
+                                            row[name] = with_column_filters(merged_filters, lambda: evaluate(expression), "keys")
+                                        else:
+                                            row[name] = evaluate_with_context_transition(expression, row_ctx, group_row, keys=True)
+                                    finally:
+                                        if derived_meta is not None:
+                                            del eff_derived_meta[derived_meta["source"]["id"]]
+                        finally:
+                            transition_floor[0] = saved_floor
                     finally:
                         active_subtotal_stack.pop()
                     out_rows.append(row)
@@ -20571,12 +20602,14 @@ def _evaluate_measures_once(
         """CALCULATE evaluates its expression with the row contexts it transitioned removed."""
         saved = list(row_stack)
         del row_stack[:]
+        saved_floor, transition_floor[0] = transition_floor[0], 0
         transitioned_frames.append(saved)  # Task 83: the rows the CALCULATE transitioned (ISINSCOPE reads their SUMMARIZE group-by columns)
         try:
             return thunk()
         finally:
             transitioned_frames.pop()
             row_stack[:] = saved
+            transition_floor[0] = saved_floor
 
     def evaluate_with_context_transition(
         expression_node: tuple[Any, ...],
@@ -20591,8 +20624,9 @@ def _evaluate_measures_once(
         row_context: tuple[dict[str, Any], dict[str, Any], int] | None,
     ) -> dict[str, tuple[dict[str, Any], dict[str, frozenset[int]]]]:
         """Context transition folds every enclosing row context, outer to inner; an inner column replaces an outer one."""
-        frames = list(row_stack)
-        if row_context is not None and (not frames or frames[-1][1] is not row_context[1]):
+        frames = row_stack[transition_floor[0]:]
+        if row_context is not None and (not frames or frames[-1][1] is not row_context[1]) and not any(
+                frame[1] is row_context[1] for frame in row_stack[:transition_floor[0]]):
             frames.append(row_context)
         merged: dict[str, tuple[dict[str, Any], dict[str, frozenset[int]]]] = {}
         provided_by_iterator: dict[tuple[str, str], bool] = {}
