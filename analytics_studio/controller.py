@@ -25,7 +25,7 @@ import sys
 import tempfile
 import threading
 from time import monotonic as _monotonic
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, Mapping
 from uuid import uuid4
 
 if TYPE_CHECKING:
@@ -14493,6 +14493,7 @@ class StudioController(QObject):
                         source_id,
                         preserve_origins=kind == "folder",
                     )
+                    self._type_blank_columns(raw, source.get("blank_column_types") or {})
                 raw_candidates[source_id] = raw
                 if kind == "query":
                     original = {
@@ -26962,9 +26963,32 @@ class StudioController(QObject):
             if header not in present:
                 raise ValueError(f"The column '{header}' of the table wasn't found.")
 
+    def _keep_blank_column_types(self, source: dict[str, Any], refreshed: ImportCandidate) -> dict[str, str]:
+        """UX27.B1 OI-673: the types a refresh keeps for columns it leaves with no value, so their cells are read as
+        nulls as on the first load. Only where cells are read as values: a new CSV / Excel import (option
+        ``power_bi_typed``) or a step marked ``cells: power_bi``. The source record saves them for the next open."""
+        previous = self._raw_candidates.get(str(source.get("id", "")))
+        if previous is None or not (previous.options.get("power_bi_typed") or any(
+                step.get("cells") == "power_bi" for step in source.get("transform_steps", []))):
+            return {}
+        before = source_types_of_candidate(previous)
+        return self._type_blank_columns(refreshed, before)
+
+    @staticmethod
+    def _type_blank_columns(raw: ImportCandidate, types: Mapping[str, str]) -> dict[str, str]:
+        """Give each column of ``raw`` that holds no value its type in ``types``; returns those given."""
+        kept = {
+            header: types[header] for header in raw.headers
+            if types.get(header) not in (None, "text", "any")
+            and all(row.get(header) in (None, "") for row in raw.rows)}
+        if kept:
+            raw.column_types = {**source_types_of_candidate(raw), **kept}
+        return kept
+
     def _refresh_sources(self, root_ids: list[str], *, refresh_all: bool) -> None:
         sources = self._project.get("data_sources", [])
         sources_by_id = {str(source["id"]): source for source in sources}
+        blank_types: dict[str, dict[str, str]] = {}
         valid_roots = [source_id for source_id in root_ids if source_id in sources_by_id]
         if not valid_roots:
             self._set_status("There are no linked sources available to refresh.")
@@ -27090,6 +27114,7 @@ class StudioController(QObject):
                     )
                     self._require_typed_columns_kept(source, raw)
                 if kind != "query":
+                    blank_types[source_id] = self._keep_blank_column_types(source, raw)
                     raw.set_source_identity(
                         source_id,
                         preserve_origins=kind == "folder",
@@ -27134,6 +27159,11 @@ class StudioController(QObject):
                 )
 
             next_project = deepcopy(self._project)
+            for record in next_project.get("data_sources", []):
+                if str(record.get("id")) in blank_types:
+                    record.pop("blank_column_types", None)
+                    if blank_types[str(record["id"])]:
+                        record["blank_column_types"] = blank_types[str(record["id"])]
             metadata_changed = False
             for source_id, raw in raw_candidates.items():
                 source = sources_by_id[source_id]

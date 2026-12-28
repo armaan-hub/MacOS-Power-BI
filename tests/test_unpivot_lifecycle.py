@@ -135,7 +135,17 @@ class UnpivotLifecycleTests(unittest.TestCase):
         reopened.refresh_all_sources()
         self.assertEqual(reopened._loaded_candidates[selected_id].rows, [
             {"Region": "Central", "Store": "5", "Note": "xyz", "Field": "Q1", "Amount": 40},
-            {"Region": "Central", "Store": "5", "Note": "xyz", "Field": "Q2", "Amount": ""},
+        ])
+        # UX27.B1 OI-673: the blank stays dropped after save and reopen
+        self.assertTrue(reopened._save_to(project_path))
+        again = self.controller("again-settings.ini")
+        self.assertTrue(again.open_project_path(project_path))
+        self.assertEqual(again._loaded_candidates[selected_id].rows, [
+            {"Region": "Central", "Store": "5", "Note": "xyz", "Field": "Q1", "Amount": 40},
+        ])
+        again.refresh_all_sources()
+        self.assertEqual(again._loaded_candidates[selected_id].rows, [
+            {"Region": "Central", "Store": "5", "Note": "xyz", "Field": "Q1", "Amount": 40},
         ])
         self.assertEqual(reopened._loaded_candidates[other_id].rows, [
             {"Region": "South", "Store": "6", "Field": "Department", "Amount": "Chilled"},
