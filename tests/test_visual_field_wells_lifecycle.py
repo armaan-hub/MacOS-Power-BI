@@ -388,7 +388,9 @@ def test_table_visual_groups_typed_null_empty_and_numeric_zero_values(
     source_path = tmp_path / "typed-values.json"
     source_path.write_text(
         '[{"Category":null,"Amount":0},{"Category":"","Amount":2},'
-        '{"Category":1,"Amount":3},{"Category":"1","Amount":4}]',
+        '{"Category":1,"Amount":3},{"Category":"1","Amount":4},'
+        # a word keeps the column from typing as a whole number, which a Table sums (OI-707)
+        '{"Category":"x","Amount":5}]',
         encoding="utf-8",
     )
     app = QApplication.instance() or QApplication(["typed visual values tests"])
@@ -409,6 +411,7 @@ def test_table_visual_groups_typed_null_empty_and_numeric_zero_values(
         {"values": ["", "2"], "category": "", "highlighted": False},
         {"values": ["1", "3"], "category": "1", "highlighted": False},
         {"values": ["1", "4"], "category": "1", "highlighted": False},
+        {"values": ["x", "5"], "category": "x", "highlighted": False},
     ]
 
 

@@ -505,12 +505,9 @@ def test_a_grouped_table_visual_formats_the_column_values_and_keeps_the_category
     controller.add_field_to_well("Fields", "__dax_measure__:Total")
     data = controller.visualTableData("Grouped")
     assert "error" not in data, data
-    # A non-measure field is a dimension too, so the groups are (Category, Amount); the Amount text is formatted and
-    # the category text is the raw value.
-    assert [(row["category"], row["values"][1]) for row in data["rows"]] == [
-        ("A", "1,250.00"), ("B", "25.50"), ("A", "12.00"),
-    ]
-    assert data["rows"][0]["values"][2] == "1,250"  # the measure keeps its own (General) text
+    # OI-707: the number column is summed per Category (A: 1250 + 12); its sum is formatted.
+    assert [(row["category"], row["values"][1]) for row in data["rows"]] == [("A", "1,262.00"), ("B", "25.50")]
+    assert data["rows"][0]["values"][2] == "1,262"  # the measure keeps its own (General) text
 
 
 def _relate(controller: StudioController, from_source: str, from_column: str, to_source: str, to_column: str) -> bool:

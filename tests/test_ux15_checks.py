@@ -370,9 +370,9 @@ def test_large_values_of_a_number_group(pair):
     import store_sweep as sweep
 
     got = _large(pair, "table", [("Fields", "Qty"), ("Fields", sweep.MEASURE)], lambda c: c.visualTableData("v"))
-    shown = {str(row["values"][0]).replace("(Blank)", ""): float(row["values"][1].replace(",", "")) for row in got["rows"]}
-    want = _sums(lambda get: get("Qty"), "Amount")
-    assert shown == pytest.approx(want, abs=0.005)
+    shown = [[float(cell.replace(",", "")) for cell in row["values"]] for row in got["rows"]]
+    total = lambda name: sum(_sums(lambda get: "", name).values())  # noqa: E731 - OI-707: Qty is summed: one row
+    assert shown == [pytest.approx([total("Qty"), total("Amount")], abs=0.005)]
 
 
 def test_large_table_pictures_show_as_table_and_clicked_matrix(pair):

@@ -184,14 +184,15 @@ def test_a_clicked_matrix_row_in_the_app(pair):
         win.close()
 
 
-@pytest.mark.parametrize("wells,cell", [
-    ([("Fields", "Qty"), ("Fields", sweep.MEASURE)], lambda r: r[COL["Qty"]]),
-])
-def test_a_number_column_groups_a_table(pair, wells, cell):
-    want = totals(cell)
-    for got in both(pair, "table", wells, lambda c: c.visualTableData("v")):
-        rows = [list(row.values()) if isinstance(row, dict) else row for row in got["rows"]]
-        assert len(rows) == len(want), rows[:3]
+def test_a_number_column_groups_a_table(pair):
+    # OI-707: the number column is summed, so beside only a measure it makes one row: sum of Qty, SUM(Amount).
+    want = (sum(int(r[COL["Qty"]] or 0) for r in DATA), sum(float(r[COL["Amount"]] or 0) for r in DATA))
+    memory, large = both(pair, "table", [("Fields", "Qty"), ("Fields", sweep.MEASURE)],
+                         lambda c: c.visualTableData("v"))
+    for got in (memory, large):
+        shown = [[float(v.replace(",", "")) for v in row["values"]] for row in got["rows"]]
+        assert len(shown) == 1 and shown[0] == pytest.approx(list(want), abs=0.005), got
+    assert [r["values"] for r in large["rows"]] == [r["values"] for r in memory["rows"]]
 
 
 def test_region_maps_match_plain_python(pair):

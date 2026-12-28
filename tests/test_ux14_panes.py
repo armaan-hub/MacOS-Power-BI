@@ -115,8 +115,10 @@ def test_a_table_with_a_measure_keeps_the_separators_beside_it(tmp_path):
     t14._add(controller, "table", "t", 20, 20, 420, 260, ("Fields", "Region"), ("Fields", "Sales"),
              ("Fields", _visual_measure_binding("Total Sales")))
     got = [r["values"] for r in controller.visualTableData("t")["rows"]]
-    pairs = [(r[0], r[2]) for r in ROWS]  # one row per region and amount; no pair repeats in ROWS
-    want = [[g, f"{v:,}", f"{v:,}"] for g, v in pairs]
+    sums: dict = {}  # OI-707: one row per region, the number column summed
+    for row in ROWS:
+        sums[row[0]] = sums.get(row[0], 0) + row[2]
+    want = [[g, f"{v:,}", f"{v:,}"] for g, v in sums.items()]
     assert got == want, controller.statusMessage
 
 
