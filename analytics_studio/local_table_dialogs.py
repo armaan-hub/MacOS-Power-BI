@@ -3823,14 +3823,41 @@ def _listed_types(tables: Sequence[dict[str, Any]], source_ids: Sequence[str]) -
     return [{"column_types": types.get(source_id, {})} for source_id in source_ids]
 
 
+def check_merge_keys(
+    inputs: Sequence[ImportCandidate], types: Sequence[Mapping[str, str]], definition: Mapping[str, Any],
+) -> None:
+    """UX25.B5: refuse in words a merge key pair that cannot match: the column types differ and the two sides hold no
+    kind of value in common (text against numbers, a date against a number), so every match would be blank.
+
+    Only over new imports (``power_bi_typed``): a project saved before them gives what it gave.
+    """
+    if len(inputs) != 2 or not any(item.options.get("power_bi_typed") for item in inputs):
+        return
+    for keys in zip(definition.get("left_keys", []), definition.get("right_keys", [])):
+        names = [str(own.get(key, "text")) for own, key in zip(types, keys)]
+        if names[0] == names[1]:
+            continue
+        kinds = [
+            {cell_key(value)[0] for value in (row.get(key) for row in item.rows)
+             if value is not None and value != "" and not is_cell_error(value)}
+            for item, key in zip(inputs, keys)
+        ]
+        if all(kinds) and not kinds[0] & kinds[1]:
+            left, right = (name.replace("datetime", "date/time").replace("_", " ") for name in names)
+            raise QueryError(
+                f"The merge keys cannot be compared: {keys[0]} is {left} and {keys[1]} is {right}. "
+                "Change one of them to the same type.")
+
+
 def _combine_inputs(
     operation: str, definition: dict[str, Any], parents: Sequence[dict[str, Any]],
     candidates: Sequence[ImportCandidate],
 ) -> ImportCandidate:
     """The merge or append of the parents' current results, as controller._query_candidate builds it (UX25.B3)."""
-    inputs = read_combine_inputs(
-        [_combine_input(item) for item in candidates],
-        [dict(parent.get("column_types", {})) for parent in parents], operation, definition)
+    types = [dict(parent.get("column_types", {})) for parent in parents]
+    inputs = read_combine_inputs([_combine_input(item) for item in candidates], types, operation, definition)
+    if operation == "merge":
+        check_merge_keys(inputs, types, definition)
     if operation == "append":
         result = append_candidates(inputs)
     else:

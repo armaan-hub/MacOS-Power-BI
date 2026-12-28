@@ -1,0 +1,370 @@
+"""UX25.B5 OI-640 across the family: {step} x {side} x {merge kind} x {key type}, plus Append and Reference, through
+the Transform data session the app applies. Expected rows are plain Python on the synthetic rows: a left row is named
+by ``name`` and a right row by ``qty``, so the check says which right row joined which left row."""
+from __future__ import annotations
+
+import itertools
+import json
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QDialog, QMessageBox
+
+from analytics_studio import local_table_dialogs
+from analytics_studio.file_import import parse_file
+
+from tests.test_ux25_b2_writers import add, app, edit, studio  # noqa: F401
+from tests.test_ux25_b3_combine import LEFT, RIGHT, accept, load, select
+
+SHOTS = Path("/Users/armaan/pbi_scratch/ux25_shots")
+# four key values per type: k1 and k2 are on both sides, k3 only left, k4 only right
+KEYS = {"whole_number": ("1", "2", "3", "4"), "decimal_number": ("1.5", "2.5", "3.5", "4.5"),
+        "date": ("2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"), "text": ("ka", "kb", "kc", "kd")}
+PYTHON = {"whole_number": int, "decimal_number": Decimal, "date": date.fromisoformat, "text": str}
+NAMES, QTYS = ("a", "b", "c"), (10, 20, 40)
+# a hand-written numeric Replace makes no sense on a date or text key
+STEPS = [(step, key_type) for step, key_type in itertools.product(
+    ("change type", "unpivot", "group by", "replace"), KEYS)
+    if step != "replace" or key_type in ("whole_number", "decimal_number")]
+SIDES = ("left", "right", "both")
+JOINS = ("inner", "left_outer")
+CASES = [(step, key_type, side, join) for (step, key_type), side, join in itertools.product(STEPS, SIDES, JOINS)]
+
+
+def test_case_count() -> None:
+    print(f"merge cases: {len(CASES)}; append and reference cases: {len(STEPS)}")
+    assert (len(CASES), len(STEPS)) == (84, 14)
+
+
+def files(key_type):
+    k = KEYS[key_type]
+    left = "num,name\n" + "".join(f"{key},{name}\n" for key, name in zip(k[:3], NAMES))
+    right = "num,qty\n" + "".join(f"{key},{qty}\n" for key, qty in zip((k[0], k[1], k[3]), QTYS))
+    return left, right
+
+
+def step_for(step, key_type, side):
+    if step == "change type":
+        return {"op": "convert_type", "column": "num", "type": key_type}
+    if step == "unpivot":
+        return {"op": "unpivot_columns", "columns": ["num"], "attribute_name": "A", "value_name": "num"}
+    if step == "group by":
+        column, operation = ("name", "count_distinct_values") if side == "left" else ("qty", "sum")
+        return {"op": "group_by", "columns": ["num"] + (["name"] if side == "left" else []),
+                "aggregations": [{"column": column, "operation": operation, "new_name": "total"}]}
+    old, new = replaced(key_type, side)
+    return {"op": "replace_value", "column": "num", "value": old, "replacement": new, "replacer": "value"}
+
+
+def replaced(key_type, side):
+    """The Replace of a side: it makes a pair that only matches once the step has run."""
+    k = KEYS[key_type]
+    return (k[2], k[3]) if side == "left" else (k[3], k[2])
+
+
+def keys_after(step, key_type, side, stepped):
+    k = KEYS[key_type]
+    keys = list(k[:3]) if side == "left" else [k[0], k[1], k[3]]
+    if step == "replace" and stepped:
+        old, new = replaced(key_type, side)
+        # both sides stepped: left k3 becomes k4 and right k4 becomes k3, so the two still differ
+        keys = [new if key == old else key for key in keys]
+    return [PYTHON[key_type](key) for key in keys]
+
+
+def expected(step, key_type, side, join):
+    left = keys_after(step, key_type, "left", side in ("left", "both"))
+    right = keys_after(step, key_type, "right", side in ("right", "both"))
+    rows = []
+    for key, name in zip(left, NAMES):
+        found = [(name, qty) for other, qty in zip(right, QTYS) if other == key]
+        rows.extend(found or ([(name, None)] if join == "left_outer" else []))
+    return sorted(rows, key=str)
+
+
+def output(controller, operation="merge"):
+    source = next(s for s in controller._project["data_sources"] if s.get("kind") == "query"
+                  and s.get("query_definition", {}).get("operation") == operation)
+    return controller._loaded_candidates[str(source["id"])]
+
+
+def matched(controller):
+    """(left name, right qty) of every row of the merge: which right row joined which left row."""
+    rows = output(controller).rows
+    # the right table's value column: ``qty``, or the ``total`` of a Group By on the right (the left one is a count)
+    qty = next((h for h in ("qty", "right.qty", "right.total", "total") if rows and h in rows[0]), None)
+    return sorted(((str(row["name"]), None if row[qty] in (None, "") else int(row[qty])) for row in rows), key=str)
+
+
+def match_on_num(dialog):
+    """The dialog offers the first shared name (``A`` after Unpivot): the key here is ``num``."""
+    for side in ("left", "right"):
+        box = dialog._key_pair_rows[0][side]
+        box.setCurrentIndex(box.findText("num"))
+
+
+def choose(join, monkeypatch):
+    def pick(dialog):
+        match_on_num(dialog)
+        dialog.join_kind_combo.setCurrentIndex(dialog.join_kind_combo.findData(join))
+        return accept(dialog)
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", pick)
+
+
+def pair(controller, tmp_path, key_type):
+    left, right = files(key_type)
+    load(controller, tmp_path, "left", left)
+    load(controller, tmp_path, "right", right)
+
+
+@pytest.mark.parametrize("step,key_type,side,join", CASES)
+def test_merge_after_a_step(studio, tmp_path, monkeypatch, step, key_type, side, join) -> None:
+    controller = studio()
+    pair(controller, tmp_path, key_type)
+    choose(join, monkeypatch)
+
+    def then(dialog):
+        for name in ("left", "right"):
+            if side in (name, "both"):
+                select(dialog, name)
+                add(dialog, step_for(step, key_type, name))
+        select(dialog, "left")
+        dialog._merge_queries()
+        assert not dialog.error_label.text(), dialog.error_label.text()
+
+    edit(controller, then)
+    assert matched(controller) == expected(step, key_type, side, join), controller.statusMessage
+
+
+@pytest.mark.parametrize("step,key_type", STEPS)
+def test_append_and_reference_after_a_step(studio, tmp_path, monkeypatch, step, key_type) -> None:
+    controller = studio()
+    pair(controller, tmp_path, key_type)
+    monkeypatch.setattr(local_table_dialogs.AppendQueriesDialog, "exec", accept)
+
+    def then(dialog):
+        select(dialog, "right")
+        add(dialog, step_for(step, key_type, "right"))
+        dialog._create_reference_query()
+        select(dialog, "left")
+        dialog._append_queries()
+        assert not dialog.error_label.text(), dialog.error_label.text()
+
+    edit(controller, then)
+    right = keys_after(step, key_type, "right", True)
+    left = keys_after(step, key_type, "left", False)
+    for operation, want in (("reference", right), ("append", left + right)):
+        result = output(controller, operation)
+        assert result.options.get("power_bi_typed"), operation
+        cells = [row["num"] for row in result.rows]
+        # a Replace leaves its column as text in the table itself; the other steps leave values
+        if key_type != "text" and step != "replace":
+            assert not any(isinstance(cell, str) for cell in cells), (operation, cells)
+        got = [PYTHON[key_type](cell) if isinstance(cell, str) else cell for cell in cells]
+        got = [Decimal(str(cell)) if key_type == "decimal_number" else cell for cell in got]
+        assert got == want, (operation, cells)
+
+
+# ---- keys that cannot be compared are refused in words --------------------------------------------------------------
+
+def sentence(left, right):
+    return (f"The merge keys cannot be compared: num is {left} and num is {right}. "
+            "Change one of them to the same type.")
+
+
+# left values, right values, the step on the left that types its key, the two type words
+REFUSED = {
+    "whole against text": (("1", "2"), ("1", "x"), "whole_number", ("whole number", "text")),
+    "date against text": (("2026-01-05", "2026-01-06"), ("2026-01-05", "x"), "date", ("date", "text")),
+    "date against whole": (("2026-01-05", "2026-01-06"), ("1", "2"), "date", ("date", "whole number")),
+}
+
+
+def refused_pair(controller, tmp_path, case):
+    left, right, column_type, words = REFUSED[case]
+    load(controller, tmp_path, "left", "num,name\n" + "".join(f"{v},{n}\n" for v, n in zip(left, NAMES)))
+    load(controller, tmp_path, "right", "num,qty\n" + "".join(f"{v},{q}\n" for v, q in zip(right, QTYS)))
+    step = {"op": "convert_type", "column": "num", "type": column_type}
+
+    def then(dialog):
+        select(dialog, "left")
+        add(dialog, step)
+
+    return then, sentence(*words)
+
+
+@pytest.mark.parametrize("case", list(REFUSED))
+def test_the_merge_dialog_says_the_keys_cannot_be_compared(studio, tmp_path, monkeypatch, case) -> None:
+    controller = studio()
+    then, words = refused_pair(controller, tmp_path, case)
+    edit(controller, then)
+    before = json.dumps(controller._project, default=str)
+    seen = []
+
+    def look(dialog):
+        seen.append((dialog.error_label.text(), dialog.create_button.isEnabled()))
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", look)
+    assert not controller.merge_queries_dialog()
+    assert seen == [(words, False)]
+    assert json.dumps(controller._project, default=str) == before
+
+
+def test_apply_of_a_type_change_under_a_merge_is_refused_in_words(studio, tmp_path, monkeypatch) -> None:
+    controller = studio()
+    then, words = refused_pair(controller, tmp_path, "whole against text")
+    choose("left_outer", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage  # both sides still text cells: they match
+    before = json.dumps(controller._project, default=str)
+    rows = [dict(row) for row in output(controller).rows]
+    assert [(row["name"], row["qty"]) for row in rows] == [("a", 10), ("b", None)]
+
+    def drive(dialog):
+        then(dialog)
+        dialog.apply_button.click()
+        return dialog.result()
+
+    monkeypatch.setattr(local_table_dialogs.TransformDataDialog, "exec", drive)
+    assert not controller.transform_data_dialog()
+    assert words in controller.statusMessage, controller.statusMessage
+    assert json.dumps(controller._project, default=str) == before
+    assert [dict(row) for row in output(controller).rows] == rows
+
+
+def test_open_and_refresh_say_it_for_a_merge_saved_blank(studio, tmp_path, monkeypatch) -> None:
+    """A merge saved before this check (every match blank): the project opens, and Open and Refresh give the words."""
+    controller = studio()
+    then, words = refused_pair(controller, tmp_path, "whole against text")
+    real = local_table_dialogs.check_merge_keys
+    monkeypatch.setattr(local_table_dialogs, "check_merge_keys", lambda *args: None)
+    edit(controller, then)
+    choose("left_outer", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    assert [row["qty"] for row in output(controller).rows] == [None, None]
+    saved = tmp_path / "p.npa"
+    assert controller._save_to(saved), controller.statusMessage
+    monkeypatch.setattr(local_table_dialogs, "check_merge_keys", real)
+    again = studio("again")
+    assert again.open_project_path(saved), again.statusMessage
+    assert any(words in message for message in again._source_load_errors.values()), again._source_load_errors
+    boxes = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args, **kwargs: boxes.append(args[2]))
+    again.refresh_all_sources()
+    assert len(boxes) == 1 and words in boxes[0], boxes
+
+
+def test_whole_against_decimal_is_comparable(studio, tmp_path, monkeypatch) -> None:
+    controller = studio()
+    load(controller, tmp_path, "left", "num,name\n1,a\n2,b\n")
+    load(controller, tmp_path, "right", "num,qty\n1.0,10\n2.5,20\n")
+    choose("left_outer", monkeypatch)
+
+    def then(dialog):
+        for name, column_type in (("left", "whole_number"), ("right", "decimal_number")):
+            select(dialog, name)
+            add(dialog, {"op": "convert_type", "column": "num", "type": column_type})
+        select(dialog, "left")
+        dialog._merge_queries()
+        assert not dialog.error_label.text(), dialog.error_label.text()
+
+    edit(controller, then)
+    assert matched(controller) == [("a", 10), ("b", None)]
+
+
+def test_tables_imported_before_the_option_are_not_refused(studio, tmp_path, monkeypatch) -> None:
+    controller = studio()
+    for name, text in (("left", "num,name\n1,a\n2,b\n"), ("right", "num,qty\n1,10\nx,20\n")):
+        path = tmp_path / f"{name}.csv"
+        path.write_text(text)
+        assert controller._commit_import(path, parse_file(path, {})), controller.statusMessage
+
+    def then(dialog):
+        select(dialog, "left")
+        add(dialog, {"op": "convert_type", "column": "num", "type": "whole_number"})
+
+    edit(controller, then)
+    choose("left_outer", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    assert [row["name"] for row in output(controller).rows] == ["a", "b"]
+
+
+# ---- the real dialog, clicked, then save, open, refresh -------------------------------------------------------------
+
+def shots(dialog, name):
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    hints = QGuiApplication.instance().styleHints()
+    for scheme, colour in (("dark", Qt.ColorScheme.Dark), ("light", Qt.ColorScheme.Light)):
+        hints.setColorScheme(colour)
+        QTest.qWait(60)
+        assert dialog.grab().save(str(SHOTS / f"b5_{name}_{scheme}.png"))
+    hints.unsetColorScheme()
+
+
+@pytest.mark.parametrize("step", ["change type", "unpivot", "group by", "replace"])
+def test_the_real_dialog_merges_and_the_project_reopens(studio, tmp_path, monkeypatch, step) -> None:
+    controller = studio()
+    pair(controller, tmp_path, "whole_number")
+
+    def then(dialog):
+        select(dialog, "right")
+        add(dialog, step_for(step, "whole_number", "right"))
+
+    edit(controller, then)
+
+    def click(dialog):
+        dialog.show()
+        for box, name in ((dialog.left_combo, "left"), (dialog.right_combo, "right")):
+            box.setCurrentIndex(next(i for i in range(box.count()) if box.itemText(i).startswith(name)))
+        match_on_num(dialog)
+        QTest.qWait(60)
+        assert dialog.create_button.isEnabled(), dialog.error_label.text()
+        shots(dialog, step.replace(" ", "_"))
+        QTest.mouseClick(dialog.create_button, Qt.MouseButton.LeftButton)
+        return dialog.result()
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", click)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    want = expected(step, "whole_number", "right", "left_outer")
+    assert matched(controller) == want, controller.statusMessage
+    saved = tmp_path / "p.npa"
+    assert controller._save_to(saved), controller.statusMessage
+    again = studio("again")
+    assert again.open_project_path(saved), again.statusMessage
+    assert matched(again) == want
+    again.refresh_all_sources()
+    assert not again._source_load_errors, again._source_load_errors
+    assert matched(again) == want
+
+
+@pytest.mark.parametrize("sides", [("left", "right"), pytest.param(("right",), marks=pytest.mark.xfail(
+    strict=True, reason="needs transformations.read_combine_inputs: an old table's untouched key stays text"))])
+def test_an_old_project_merges_on_a_typed_key(studio, tmp_path, monkeypatch, sides) -> None:
+    text = (Path(__file__).parent / "fixtures" / "ux25_b3_fix37_project.npa").read_text()
+    for name, rows in (("left", LEFT), ("right", RIGHT)):
+        (tmp_path / f"{name}.csv").write_text(rows)
+        text = text.replace(f'"path": "{name}.csv"', f'"path": {json.dumps(str((tmp_path / f"{name}.csv").resolve()))}')
+    (tmp_path / "p.npa").write_text(text)
+    controller = studio()
+    assert controller.open_project_path(tmp_path / "p.npa"), controller.statusMessage
+    want = [("a", 10), ("b", 20), ("c", None)]  # plain Python: left outer on num
+    assert [(row["name"], row["qty"]) for row in output(controller).rows] == want  # the saved merge
+
+    def then(dialog):
+        for name in sides:
+            select(dialog, name)
+            add(dialog, {"op": "convert_type", "column": "num", "type": "whole_number"})
+
+    edit(controller, then)
+    known = {str(s["id"]) for s in controller._project["data_sources"]}
+    choose("left_outer", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    added = next(str(s["id"]) for s in controller._project["data_sources"] if str(s["id"]) not in known)
+    assert [(row["name"], row["qty"]) for row in controller._loaded_candidates[added].rows] == want
+    assert [(row["name"], row["qty"]) for row in output(controller).rows] == want

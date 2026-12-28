@@ -23805,6 +23805,9 @@ class StudioController(QObject):
                 for source_id, item in zip(source_ids, inputs)
             ]
             inputs = read_combine_inputs(inputs, types, operation, definition)
+            if operation == "merge":
+                from analytics_studio.local_table_dialogs import check_merge_keys
+                check_merge_keys(inputs, types, definition)
         typed_import = bool(inputs) and all(item.options.get("power_bi_typed") for item in inputs)
         if operation == "reference" and len(inputs) == 1:
             candidate = inputs[0]
