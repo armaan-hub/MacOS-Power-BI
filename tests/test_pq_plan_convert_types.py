@@ -229,7 +229,7 @@ def test_decimal_values_the_engine_writes_in_scientific_form_are_unusual_forms(t
 
 
 @pytest.mark.parametrize("type_name,cell", [
-    ("whole_number", "5.0"), ("whole_number", "1e3"), ("whole_number", "2.5"), ("whole_number", "9223372036854775807"),
+    ("whole_number", "9223372036854775807"),
     ("whole_number", "1234567890123456789"), ("whole_number", "00000000000000000001"), ("whole_number", "\t5"),
     ("whole_number", "٣"), ("decimal_number", ".5"), ("decimal_number", "5."), ("decimal_number", "1e3"),
     ("decimal_number", "1_000"), ("decimal_number", "1234567890123456789012345678901"), ("boolean", "\ttrue"),
@@ -241,6 +241,13 @@ def test_a_cell_outside_the_safe_form_that_the_engine_converts_is_an_unusual_for
     res = run(store, headers, convert("v", type_name))
     assert type(res) is pq_plan.PlanRefusal and res.expected_error is None
     assert res.reason == pq_plan.CONVERT_UNUSUAL_TEXT == "The column holds values in a form the store cannot convert exactly yet."
+
+
+# UX27.A4 OI-703: a decimal or exponent cell takes the engine's whole number ("2.5" and "1e3": pq_convert_answers.json)
+@pytest.mark.parametrize("cell,expected", [("5.0", "5"), ("1e3", "1000"), ("2.5", "2")])
+def test_a_decimal_or_exponent_cell_converts_to_the_whole_number_of_the_engine(tmp_path, cell, expected):
+    store, headers = make_store(tmp_path, ["x", cell, ""])
+    assert run(store, headers, convert("v", "whole_number")) == [None, expected, None]
 
 
 # --- error cells ------------------------------------------------------------------------------------------------------

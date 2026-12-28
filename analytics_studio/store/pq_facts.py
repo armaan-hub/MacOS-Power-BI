@@ -41,6 +41,8 @@ SAFE_NUMBER_PATTERN = r"^[ ]*[+-]?([0-9]{1,18}(\.[0-9]{0,18})?|\.[0-9]{1,18})[ ]
 # reader examines. More than this refuses by name: a column with that many unusual number forms is not compared.
 RUN_CAP = 100_000
 
+# OI-703: a plain decimal or exponent cell; other odd forms keep the refusal of a Whole number convert
+_DECIMAL_OR_EXPONENT_CELL = re.compile(r" *[+-]?(([0-9]+\.[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+) *")
 _EXPONENT_CELL = re.compile(r"\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)[eE][+-]?[0-9]+\s*")
 
 
@@ -454,7 +456,8 @@ class ConvertFactsQuery:
                             and _EXPONENT_CELL.fullmatch(cell) and -30 < value.adjusted() < 30
                         ):
                             answers.append((cell, format(value, "f")))
-                        elif self.target == "whole_number" and len(answers) < CONVERT_ANSWER_CAP:
+                        elif (self.target == "whole_number" and len(answers) < CONVERT_ANSWER_CAP
+                              and _DECIMAL_OR_EXPONENT_CELL.fullmatch(cell)):
                             answers.append((cell, cell_to_text(value)))  # OI-703: "2.5", "1e3" beside text
                         elif (
                             self.target in ("date", "datetime")
