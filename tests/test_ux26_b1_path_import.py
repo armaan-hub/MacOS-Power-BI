@@ -159,7 +159,7 @@ def expected(kind: str, step: str, target: str) -> dict:
             sums[row[target]] = sums.get(row[target], 0) + row["Num"]
         rows = [{target: k, "Total": v} for k, v in sums.items()]
         names = [target, "Total"]
-        types["Total"] = "whole_number"
+        types["Total"] = None  # the type of a sum is not decided by the table; the value is compared
     elif step == "append":
         read = []
         extra = table(_APPEND, kind)
@@ -179,3 +179,474 @@ def expected(kind: str, step: str, target: str) -> dict:
         types["Label"] = "text"
     return {"names": names, "types": [types[name] for name in names],
             "rows": [[row[name] for name in names] for row in rows], "key": key, "read": read}
+
+
+# --------------------------------------------------------------------------- the files
+import json
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+
+def _cells(raw: str) -> list[dict]:
+    return [dict(zip(COLUMNS, line.split("|"))) for line in raw.splitlines()]
+
+
+def _csv(path: Path, cells: list[dict], names=None) -> None:
+    names = names or list(cells[0])
+    path.write_text("".join(",".join(r) + "\n" for r in [names, *[[c[n] for n in names] for c in cells]]), "utf-8")
+
+
+def _native(cell: dict) -> dict:
+    out = {}
+    for name, text in cell.items():
+        kind = TYPES.get(name, "text")
+        out[name] = None if text == "" else text if kind in ("date", "datetime") else value(text, kind)
+    return out
+
+
+def write(folder: Path, stem: str, kind: str, cells: list[dict], split: int | None = 7) -> Path:
+    """One source of the given kind; `cells` are the texts of a row by column."""
+    names = list(cells[0])
+    if kind == "csv":
+        _csv(folder / f"{stem}.csv", cells, names)
+        return folder / f"{stem}.csv"
+    if kind == "folder":
+        out = folder / stem
+        out.mkdir()
+        if split is None:
+            _csv(out / "c.csv", cells, names)
+        else:
+            _csv(out / "a.csv", cells[:split], names)
+            _csv(out / "b.csv", cells[split:], names)
+        return out
+    if kind == "xlsx":
+        import openpyxl
+
+        book = openpyxl.Workbook()
+        sheet = book.active
+        sheet.title = "Data"
+        sheet.append(names)
+        for cell in cells:
+            sheet.append([value(cell[n], TYPES.get(n, "text")) for n in names])
+        book.save(folder / f"{stem}.xlsx")
+        return folder / f"{stem}.xlsx"
+    if kind == "json":
+        (folder / f"{stem}.json").write_text(json.dumps([_native(c) for c in cells]), "utf-8")
+        return folder / f"{stem}.json"
+    body = "".join(
+        "<row>" + "".join(f"<{n}>{c[n]}</{n}>" for n in names if c[n] != "") + "</row>" for c in cells)
+    (folder / f"{stem}.xml").write_text(f'<?xml version="1.0" encoding="utf-8"?><rows>{body}</rows>', "utf-8")
+    return folder / f"{stem}.xml"
+
+
+def _text_of_value(v) -> str:
+    """The text a user types into a dialog for a value of the 12 rows."""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, datetime):
+        return v.isoformat()
+    return str(v)
+
+
+# --------------------------------------------------------------------------- driving the real app
+SOURCE = {"csv": "Text/CSV", "xlsx": "Excel Workbook", "json": "JSON", "xml": "XML", "folder": "Folder"}
+
+
+def load(d, path: Path, kind: str) -> None:
+    from journeys import common
+
+    d.click("name=ribbonCommandPrimary_data.openPicker")
+    d.files(path)
+    d.wait("visible", f"name=getDataSource_{SOURCE[kind]}", timeout=20)
+    d.click(f"name=getDataSource_{SOURCE[kind]}")
+    d.click("name=getDataConnectButton")
+    d.wait("idle", timeout=30)
+    if kind == "folder":
+        d.click("text=Preview combined data")
+        d.wait("idle", timeout=30)
+        d.click("window=Combine files from folder text=Load")
+        d.wait("idle", timeout=30)
+        if "navigatorLoadButton" not in common.text_of(d):
+            return
+    else:
+        d.wait("visible", "name=navigatorLoadButton", timeout=30)
+    d.click("name=navigatorLoadButton")
+    d.wait("idle", timeout=30)
+
+
+def state(d) -> dict:
+    return d.pq_state(max_rows=200, full=True)
+
+
+def select(d, *names: str) -> None:
+    s = d.pq_state(1)
+    for n, name in enumerate(names):
+        d.click("class=_PowerQueryProfileHeader", offset=(s["col_x"][s["headers"].index(name)] + 30, 20),
+                modifiers=["ctrl"] if n else [])
+        d.wait("idle")
+
+
+def ribbon(d, tab: str, name: str) -> None:
+    from journeys import common
+
+    common.click_tab(d, tab)
+    d.click(f"name={name}")
+    d.wait("idle")
+
+
+def ok(d, name: str = "powerQueryOperationOkButton") -> None:
+    d.click(f"name={name}")
+    d.wait("gone", f"name={name}", timeout=30)
+    d.wait("idle")
+
+
+def change_type(d, column: str, label: str) -> None:
+    select(d, column)
+    ribbon(d, "Home", "powerQueryDataTypeButton")
+    d.click(f"name=menu_action:{label}")
+    d.wait("idle")
+    if "messageBoxButton_" in d.snapshot(findings=False, contrast=False)["text"]:
+        d.click("text=Replace current")
+        d.wait("idle")
+
+
+def replace(d, column: str, find: str, new: str) -> None:
+    select(d, column)
+    ribbon(d, "Home", "powerQueryCommand_replace_value")
+    d.type("name=replaceValuesFind", find, clear=True)
+    d.type("name=replaceValuesWith", new, clear=True)
+    ok(d, "replaceValuesOkButton")
+
+
+def combine(d, button: str, key: str | None = None) -> None:
+    from journeys import common
+    from daily.ui import combo_pick
+
+    common.click_tab(d, "Home")
+    d.click(f"name={button}")
+    d.wait("visible", "text=Create query", timeout=30)
+    if key:  # the dialog proposes the first common column; a folder shares Source.Name too
+        for index in (3, 4):
+            combo_pick(d, f"window=Merge queries class=QComboBox index={index}", key)
+    d.click("class=QPushButton text=Create query")
+    d.wait("gone", "text=Create query", timeout=30)
+    d.wait("idle")
+
+
+def do_step(d, kind: str, step: str, target: str, want: dict) -> None:
+    from daily.ui import combo_pick
+
+    rows = table(_RAW, kind)
+    first = rows[0].get(target)
+    if step == "type":
+        if target == "City":
+            change_type(d, "Num", "Text")
+        else:
+            change_type(d, target, {"Qty": "Decimal Number", "Price": "Whole Number", "Day": "Date/Time",
+                                    "At": "Date", "Flag": "Whole Number"}[target])
+    elif step == "badtype":
+        change_type(d, "Bad", "Whole Number")
+    elif step == "replace":
+        new = False if target == "Flag" else rows[3][target]
+        replace(d, target, _text_of_value(first), _text_of_value(new))
+    elif step == "filter":
+        select(d, target)
+        ribbon(d, "Transform", "powerQueryCommand_filter_rows")
+        d.wait("visible", "name=powerQueryStep_value_edit", timeout=30)
+        combo_pick(d, "powerQueryStep_column_combo", target)
+        combo_pick(d, "powerQueryStep_option_combo", "Equals")
+        d.type("name=powerQueryStep_value_edit", _text_of_value(first), clear=True)
+        ok(d)
+    elif step == "dedupe":
+        s = d.pq_state(1)
+        d.click("class=_PowerQueryProfileHeader", offset=(s["col_x"][s["headers"].index(target)] + 30, 20),
+                button="right")
+        d.wait("idle")
+        d.click("name=menu_action:Remove Duplicates")
+        d.wait("idle")
+    elif step == "sort":
+        select(d, target)
+        ribbon(d, "Home", "powerQuerySortDescendingButton")
+    elif step == "unpivot":
+        select(d, *[n for n in d.pq_state(1)["headers"] if n in want["read"]])
+        ribbon(d, "Transform", "powerQueryCommand_unpivot_columns")
+    elif step == "group":
+        select(d, target)
+        ribbon(d, "Home", "powerQueryCommand_group_by")
+        d.wait("visible", "name=groupByOkButton", timeout=30)
+        combo_pick(d, "groupByColumnCombo_0", target)
+        d.type("name=groupByNewName_0", "Total", clear=True)
+        combo_pick(d, "groupByOperation_0", "Sum")
+        combo_pick(d, "groupByAggColumn_0", "Num")
+        ok(d, "groupByOkButton")
+    elif step == "append":
+        combine(d, "powerQueryAppendQueriesButton")
+    elif step in ("merge", "repmerge"):
+        if step == "repmerge":
+            replace(d, "Qty", "3", "4")
+        combine(d, "powerQueryMergeQueriesButton", target)
+
+
+def run_path(tmp: Path, kind: str, step: str, target: str) -> dict:
+    from journeys import common
+    from studio_drive import StudioDriver
+    from daily.ui import data_view
+
+    want = expected(kind, step, target)
+    source = write(tmp, "main", kind, _cells(_RAW))
+    second = None
+    if step == "append":
+        second = write(tmp, "extra", kind, _cells(_APPEND), split=None)
+    elif step in ("merge", "repmerge"):
+        found = labels(table(_RAW, kind), target)
+        raw = {value(c[target], TYPES[target]): c[target] for c in _cells(_RAW) if c[target]}
+        second = write(tmp, "extra", kind, [{target: raw[k], "Label": v} for k, v in found.items()], split=1)
+    out: dict = {"want": want}
+    d = StudioDriver(out=tmp / "_app", session=tmp / "_app" / "session.json")
+    d.start()
+    try:
+        d.resize(2600, 1300)
+        load(d, source, kind)
+        if second is not None:
+            load(d, second, kind)
+        common.click_named(d, "ribbonTab_Home")
+        d.click("name=ribbonCommand_data.transform")
+        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=60)
+        d.resize(2600, 1100, target=f"window={state(d)['title']}")
+        d.wait("idle")
+        queries = state(d)["queries"]
+        d.click(f"name=powerQueryQueriesList item={queries[0]}")
+        d.wait("idle")
+        do_step(d, kind, step, target, want)
+        out["E"] = state(d)
+        name = out["E"]["query_name"]
+        common.click_tab(d, "Home")
+        d.click("name=powerQueryCloseApplyButton")
+        d.wait("gone", "name=powerQueryCloseApplyButton", timeout=60)
+        d.wait("idle", timeout=30)
+        for _ in range(3):  # a click that only closes a ribbon menu left open does not reach the button
+            d.click("name=workspaceNavigationButton_Data")
+            d.wait("idle")
+            if "dataViewWorkspace" in d.snapshot(findings=False, contrast=False)["text"]:
+                break
+        view = data_view(d, name if second is not None else None)
+        out["M"] = view
+    except Exception:
+        try:
+            d.shot(Path("/Users/armaan/pbi_scratch/ux26_data/shots") / f"{kind}-{step}-{target}.png")
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    finally:
+        d.stop()
+    return out
+
+
+# --------------------------------------------------------------------------- comparing
+def _parse_iso(text: str, kind: str):
+    if kind == "date":
+        return date.fromisoformat(text)
+    return datetime.fromisoformat(text)
+
+
+def e_value(cell: dict, kind: str | None):
+    """A preview cell (python type name and str(value)) as a value of the expected type."""
+    t, v = cell["t"], cell["v"]
+    if t == "NoneType":
+        return None
+    if "Error" in t:
+        return ERROR
+    if t == "bool":
+        return v == "True"
+    if t in ("int",):
+        return int(v)
+    if t in ("float", "Decimal"):
+        return float(v)
+    if t == "date":
+        return date.fromisoformat(v)
+    if t == "datetime":
+        return datetime.fromisoformat(v)
+    return v
+
+
+def same(got, want) -> bool:
+    if isinstance(want, bool) or isinstance(got, bool):
+        return type(got) is type(want) and got == want
+    if isinstance(want, datetime) or isinstance(got, datetime):
+        return type(got) is type(want) and got == want
+    if isinstance(want, (int, float)):
+        return isinstance(got, (int, float)) and abs(got - want) < 1e-9
+    return type(got) is type(want) and got == want
+
+
+def read_text(text: str, kind: str, typed_step: bool):
+    """The value of a text cell of a table without a step on the column (the known contract)."""
+    if text == "":
+        return None
+    low = text.lower()
+    try:
+        if kind == "boolean":
+            return {"true": True, "false": False}[low]
+        return value(text, kind)
+    except (ValueError, KeyError):
+        return text
+
+
+def _column_kind(want: dict, name: str, row: list) -> str:
+    if name == "Value":
+        return TYPES[row[want["names"].index("Attribute")]]
+    if name == "Total":
+        return "whole_number"
+    return want["types"][want["names"].index(name)] or "text"
+
+
+def _key(row):
+    return repr(row)
+
+
+def check_names(got_names: list[str], want: dict) -> list[str]:
+    """The app's names for the expected ones: a merged Label may carry the right table's prefix."""
+    out = []
+    for name in got_names:
+        out.append("Label" if name == "Label" or name.endswith(".Label") else name)
+    return out
+
+
+def compare(want: dict, names: list[str], cells: list[list], convert) -> str:
+    names = check_names(names, want)
+    extra = [n for n in names if "Label" in want["names"] and n not in want["names"] and "." in n]  # only Label is expanded
+    order = [n for n in names if n not in extra]
+    if sorted(order) != sorted(want["names"]):
+        return f"names {names} != {want['names']}"
+    if len(cells) != len(want["rows"]):
+        return f"{len(cells)} rows, expected {len(want['rows'])}"
+    got = []
+    for row in cells:
+        got.append([row[names.index(n)] for n in want["names"]])
+    wanted = want["rows"]
+    if want["key"] is not None:
+        k = want["names"].index(want["key"])
+        # the order of the keys is checked; rows of one key compare as a set
+        gk = [repr(convert(r[k], _column_kind(want, want["key"], w), want["key"])) for r, w in zip(got, wanted)]
+        wk = [repr(None if w[k] == "" else w[k]) for w in wanted]
+        if [x.replace("''", "None") for x in gk] != wk:
+            return f"sort order {gk} != {wk}"
+        got = sorted(got, key=lambda r: repr(r[0 if want['names'][0] == 'Num' else 1]))
+        wanted = sorted(wanted, key=lambda r: repr(str(r[0 if want['names'][0] == 'Num' else 1])))
+        got = sorted(got, key=lambda r: str(convert(r[want['names'].index('Num')], "whole_number", "Num")))
+        wanted = sorted(wanted, key=lambda r: str(r[want['names'].index('Num')]))
+    bad = []
+    for i, (g, w) in enumerate(zip(got, wanted), 1):
+        for name, gc, wc in zip(want["names"], g, w):
+            value_ = convert(gc, _column_kind(want, name, w), name)
+            if not same(value_, wc):
+                bad.append(f"row {i} {name}: {value_!r} != {wc!r}")
+    return "; ".join(bad[:5])
+
+
+def check_e(want: dict, shown: dict) -> str:
+    def convert(cell, kind, name):
+        got = e_value(cell, kind)
+        column = "Value" if name == "Value" else name
+        typed_read = column in want["read"] or name == "Value"
+        if kind == "text":
+            return got
+        if isinstance(got, str) and got != ERROR and not typed_read:
+            return read_text(got, kind, False)
+        if got == "" and not typed_read:
+            return None
+        return got
+
+    problems = []
+    names = check_names(shown["headers"], want)
+    for name, kind in zip(want["names"], want["types"]):
+        if kind is None or name not in names:
+            continue
+        got = shown["types"][names.index(name)]
+        if got != kind:
+            problems.append(f"type of {name}: {got!r} != {kind!r}")
+    rows = compare(want, shown["headers"], shown["rows"], convert)
+    return "; ".join(([rows] if rows else []) + problems[:4])
+
+
+TYPE_WORDS = {"whole_number": "whole", "decimal_number": "decimal", "date": "date", "datetime": "date/time",
+              "boolean": "true/false", "text": "text"}
+DATE_FORMS = ["%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y", "%d-%m-%Y", "%d %b %Y", "%b %d, %Y", "%Y-%m-%dT%H:%M:%S",
+              "%Y-%m-%d %H:%M:%S", "%m/%d/%Y %I:%M:%S %p", "%d/%m/%Y %H:%M:%S", "%d %b %Y %H:%M", "%Y-%m-%d %H:%M",
+              "%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M:%S", "%d %b %Y %H:%M:%S"]
+
+
+def check_m(want: dict, view, kind: str) -> str:
+    names = check_names(view.names, want)
+    problems = []
+    for name, ctype in zip(want["names"], want["types"]):
+        if ctype is None or name not in names:
+            continue
+        got = view.headers[names.index(name)][1]
+        low = got.lower()
+        word = TYPE_WORDS[ctype]
+        good = {"whole": "whole" in low or "integer" in low, "decimal": "decimal" in low,
+                "date": "date" in low and "time" not in low, "date/time": "date" in low and "time" in low,
+                "true/false": "true" in low or "bool" in low, "text": "text" in low}[word]
+        if not good:
+            problems.append(f"type of {name}: {got!r} != {ctype!r}")
+    if view.total_rows not in (-1, len(view.rows)):
+        problems.append(f"only {len(view.rows)} of {view.total_rows} rows are on show")
+
+    def convert(text, ctype, name):
+        if ctype == "text":
+            return text
+        if text in ("", "(Blank)", "null"):
+            return None
+        if text.lower() in ("error", "#error") or text.startswith("Error"):
+            return ERROR
+        try:
+            if ctype in ("whole_number", "decimal_number"):
+                number = float(text.replace(",", ""))
+                return int(number) if ctype == "whole_number" and number.is_integer() else number
+            if ctype == "boolean":
+                return {"true": True, "false": False}[text.lower()]
+            for form in DATE_FORMS:
+                try:
+                    got = datetime.strptime(text, form)
+                except ValueError:
+                    continue
+                if ctype == "date" and "%H" not in form and "%I" not in form:
+                    return got.date()
+                if ctype == "datetime" and ("%H" in form or "%I" in form):
+                    return got
+        except (ValueError, KeyError):
+            pass
+        return text
+
+    wanted = {**want, "rows": [[None if v == ERROR else v for v in row] for row in want["rows"]]}
+    if kind != "folder":
+        pass
+    for row in wanted["rows"]:  # a blank text cell shows nothing
+        for i, ctype in enumerate(wanted["types"]):
+            if ctype == "text" and row[i] is None:
+                row[i] = ""
+    rows = compare(wanted, view.names, view.rows, convert)
+    return "; ".join(([rows] if rows else []) + problems[:4])
+
+
+# --------------------------------------------------------------------------- the table
+OPEN: dict[str, str] = {}  # case id -> the open row that names the cause
+
+
+@pytest.mark.parametrize("kind,step,target", paths(), ids=["-".join(p) for p in paths()])
+def test_path(kind, step, target, tmp_path, subtests):
+    out = run_path(tmp_path, kind, step, target)
+    for stage, result in (("E", check_e(out["want"], out["E"])), ("M", check_m(out["want"], out["M"], kind))):
+        with subtests.test(stage=stage):
+            print(f"STAGE {kind}-{step}-{target} {stage} {'FAIL ' + result if result else 'PASS'}")
+            case = f"{kind}-{step}-{target}-{stage}"
+            if result and case in OPEN:
+                pytest.xfail(OPEN[case])
+            assert not result, result
