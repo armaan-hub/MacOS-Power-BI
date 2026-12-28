@@ -558,6 +558,8 @@ def shown_cells(
 
     A typed column is read when a compare step ran on read cells, or when it already holds values beside text
     (a Change Type on one side of an Append). ``types`` are the column types after ``steps``."""
+    if options.get("power_bi_ux28"):  # OI-729: also with no step
+        rows = _spelled_logical(rows, [name for name in headers if types.get(name) == "boolean"])
     compared = any(step["op"] in _COMPARE_STEPS and (options.get("power_bi_typed") or step.get("cells") == "power_bi")
                    for step in steps)
     columns = [
@@ -2104,12 +2106,48 @@ def apply_transformations(
             result = _apply_transformations(
                 candidate, steps, parameters=parameters, initial_types=initial_types
             )
+            if (getattr(candidate, "options", None) or {}).get("power_bi_ux28") and isinstance(result, ImportCandidate):
+                _note_logical_columns(candidate, steps, initial_types, result)
     finally:
         _IMPORT_RULES.reset(token)
         _ROW_LIMIT.reset(limit)
     if isinstance(result, ImportCandidate):
         result.import_rules = candidate.import_rules  # the table keeps the rules it was imported under
     return result
+
+
+def _spelled_logical(rows: list[dict[str, Any]], columns: list[str]) -> list[dict[str, Any]]:
+    """OI-729, OI-625: ``rows`` with the true/false text of ``columns`` in one spelling, TRUE or FALSE. A row that
+    changes is a new one; the given rows are not touched."""
+    out = []
+    for row in rows:
+        new = {name: row[name].upper() for name in columns
+               if isinstance(row.get(name), str) and row[name].casefold() in {"true", "false"}
+               and row[name] != row[name].upper()}
+        out.append(lineaged_row({**row, **new}, row) if new else row)
+    return out
+
+
+def _note_logical_columns(
+    candidate: ImportCandidate, steps: Any, initial_types: dict[str, str] | None, result: ImportCandidate,
+) -> None:
+    """OI-729, OI-625: name the true/false columns of a new import's table as ``result.logical_columns``, for the model
+    copy to spell. The cells stay as written."""
+    def logical_text(name: str) -> bool:  # cheap test first: most tables need no types at all
+        first = next((row[name] for row in result.rows if row.get(name) not in (None, "")), None)
+        return isinstance(first, str) and first.casefold() in {"true", "false"}
+
+    columns = [name for name in result.headers if logical_text(name)]
+    if not columns:
+        return
+    try:
+        types = column_types_after_steps(
+            candidate.headers, steps, output_headers=result.headers,
+            initial_types=initial_types or source_column_types(candidate), source_candidate=candidate,
+            unpivot_sources=getattr(result, "unpivot_sources", None))
+    except TransformationError:  # direct callers without types: the steps ran, so nothing is refused here
+        return
+    result.logical_columns = [name for name in columns if types.get(name) == "boolean"]
 
 
 # UX25.B6 OI-644: cell types that cannot change, so a row holding only these needs no deepcopy.

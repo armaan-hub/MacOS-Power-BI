@@ -387,6 +387,9 @@ def _model_candidate_with_format_errors_as_blank(
             )
             for key, value in row.items()
         }
+        for name in getattr(candidate, "logical_columns", ()):  # OI-729, OI-625: one spelling, as Data view shows
+            if isinstance(values.get(name), str) and values[name].casefold() in {"true", "false"}:
+                values[name] = values[name].upper()
         rows.append(lineaged_row(values, row))
     return ImportCandidate(
         kind=candidate.kind,
@@ -22278,18 +22281,12 @@ class StudioController(QObject):
 
         OI-009: a query that can carry a mixed column is converted here and nowhere else. ``record`` is False where
         ``types`` are saved model types rather than the types of the query's steps."""
-        if uses_mixed_column(project, source_id):
-            if record:
-                self._mixed_query_types[source_id] = dict(types)
-            candidate, types = load_mixed(candidate, types)
-        model = _model_candidate_with_format_errors_as_blank(candidate)
-        if model.options.get("power_bi_ux28"):  # OI-729, OI-625: one spelling of a true/false column, as Data view shows
-            for column in [name for name, kind in types.items() if kind == "boolean"]:
-                for row in model.rows:
-                    value = row.get(column)
-                    if isinstance(value, str) and value.casefold() in {"true", "false"}:
-                        row[column] = value.upper()
-        return model, types
+        if not uses_mixed_column(project, source_id):
+            return _model_candidate_with_format_errors_as_blank(candidate), types
+        if record:
+            self._mixed_query_types[source_id] = dict(types)
+        mixed, types = load_mixed(candidate, types)
+        return _model_candidate_with_format_errors_as_blank(mixed), types
 
     def _apply_calculated_columns(
         self,
