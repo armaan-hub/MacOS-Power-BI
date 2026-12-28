@@ -7251,7 +7251,7 @@ class StudioController(QObject):
             if star_refusal:
                 return star_refusal
         if (
-            (visual.get("type") in self._STORE_GRID_TYPES | self._STORE_POINT_TYPES | {"kpi"}  # OI-189
+            (visual.get("type") in self._STORE_GRID_TYPES | self._STORE_POINT_TYPES | {"kpi", "lineStackedColumn"}  # OI-189, OI-588
              or (visual.get("type") == "card" and len(visual.get("fields", {}).get("Fields", [])) > 1))
             and self._store_tables_loaded() and self._store_s1()
         ):  # a request that is refused while it is set up asks the store nothing: its words come from the setup

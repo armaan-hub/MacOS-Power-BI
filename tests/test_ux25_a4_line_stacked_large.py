@@ -72,6 +72,7 @@ def test_the_large_chart_draws_what_memory_draws(built, shape, pick):
         refusal = c._store_visual_spec("v", include_highlights=False, value_well="Y-axis")[1]
         assert refusal == ("v: Small multiples with a line value are not available on this chart "
                            "of a large table yet."), refusal
+        assert c.visualErrorMessage("v") == refusal
         return
     if shape.startswith("panels"):
         assert memory[2]["panels"], memory
