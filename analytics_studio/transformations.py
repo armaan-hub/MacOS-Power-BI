@@ -176,7 +176,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from copy import copy, deepcopy
 from datetime import date, datetime, time, timedelta
@@ -551,15 +551,18 @@ def _read_imported_cells(
 
 def read_combine_inputs(
     inputs: list[ImportCandidate], types: list[dict[str, str]], operation: str, definition: dict[str, Any],
+    queries: Mapping[str, tuple[Any, ...]] | None = None,
 ) -> list[ImportCandidate]:
     """UX25.B3 OI-640: the inputs of a merge or append with their typed cells read as values by the one reader, when
     one of them is a new import (``power_bi_typed``): a key a step turned into values then matches the other side.
+    Without a new import, only a merge key that is still text is read, and only when a Change Type step made the other
+    key values (UX25.B7 OI-650). ``queries`` (``lineage_queries``) is where that step is looked for.
 
     A merge key pair with a text side, and an appended column whose types differ with a text one among them, stay as
     they are. A column without a type counts as text; the reader itself skips ``any`` columns.
     """
     if not any(item.options.get("power_bi_typed") for item in inputs):
-        return inputs
+        return _read_old_merge_keys(inputs, types, definition, queries or {}) if operation == "merge" else inputs
     kept: list[set[str]] = [set() for _ in inputs]
     if operation == "merge":
         for left, right in zip(definition.get("left_keys", []), definition.get("right_keys", [])):
@@ -580,6 +583,156 @@ def read_combine_inputs(
             [header for header in item.headers if header not in names], read.rows,
             {"op": "remove_blank_rows"}, "power_bi", lambda own=own: own)
         result.append(read)
+    return result
+
+
+def lineage_queries(
+    records: Iterable[Mapping[str, Any]], candidates: Mapping[str, ImportCandidate],
+    project: Mapping[str, Any] | None = None,
+    pre_rows: Callable[[Mapping[str, Any]], list[dict[str, Any]] | None] | None = None,
+) -> dict[str, tuple[Any, ...]]:
+    """(steps, query definition, output headers, column types, output rows, pre-step rows) by query id, from saved sources
+    or Transform data query states. A saved source's column types are those of its model table in ``project``.
+    Output rows are None for a query without a candidate. ``pre_rows`` gives an import's cells before its steps (None
+    when they are not known); it is called only when a merge needs them."""
+    types = {
+        str(table.get("source_id") or table.get("id")): table.get("column_types", {})
+        for table in (project or {}).get("model", {}).get("tables", [])
+    }
+    return {
+        str(record.get("id", "")): (
+            record.get("steps", record.get("transform_steps")) or [], record.get("query_definition") or {},
+            getattr(candidates.get(str(record.get("id", ""))), "headers", ()),
+            record.get("column_types") or types.get(str(record.get("id", "")), {}),
+            getattr(candidates.get(str(record.get("id", ""))), "rows", None),
+            (lambda record=record: pre_rows(record)) if pre_rows else lambda: None)
+        for record in records
+    }
+
+
+def _key_origin(
+    queries: Mapping[str, tuple[Any, ...]], definition: dict[str, Any], column: str,
+) -> tuple[list[str], str]:
+    """The queries an output column of a query comes from, and its name there."""
+    parents = [str(item) for item in definition.get("source_ids", [])]
+    if definition.get("operation") == "merge" and len(parents) == 2:
+        prefix = f"{str(definition.get('right_name', '')).strip() or 'Right'}."
+        if column.startswith(prefix):
+            return parents[1:], column[len(prefix):]
+        left = queries[parents[0]][2] if parents[0] in queries else ()
+        return (parents[:1] if column in left else parents[1:]), column
+    return parents, column
+
+
+def _automatic_steps(queries: Mapping[str, tuple[Any, ...]], source_id: str) -> set[int]:
+    """UX25.B8: the Change Type steps an Append or Merge writes by itself (no mark on them): the leading
+    ``convert_type`` steps of the combined query, one per column, that give the type its parents already have."""
+    steps, definition = queries[source_id][:2]
+    found: set[int] = set()
+    seen: set[str] = set()
+    if definition.get("operation") not in {"append", "merge"}:
+        return found
+    for index, step in enumerate(steps):
+        if step.get("op") != "convert_type":
+            break
+        column = str(step.get("column"))
+        parents, name = _key_origin(queries, definition, column)
+        inherited = {queries[item][3].get(name) for item in parents if item in queries} - {None}
+        if column not in seen and inherited == {step.get("type")}:
+            found.add(index)
+        seen.add(column)
+    return found
+
+
+def _made_from_import(
+    steps: list[dict[str, Any]], rows: list[dict[str, Any]] | None, column: str,
+    result: Iterable[Mapping[str, Any]], result_column: str,
+) -> bool:
+    """True when the import's cells before its steps (``rows``) are known, hold no values in ``column``, and the values
+    of the result's ``result_column`` are all numbers read from one column's text, or are not all values the file
+    already held in some column: a step that only renames or duplicates a number column did not make them. A header-less import (its first step promotes the headers)
+    is read under the name its first row gives the column."""
+    if rows is None:
+        return False
+    if rows and column not in rows[0] and steps and steps[0].get("op") == "promote_headers":
+        source = next((key for key, value in rows[0].items() if cell_to_text(value) == column), column)
+        rows, column = rows[1:], source
+    if _holds_values(rows, column):
+        return False
+    values = [value for value in (row.get(result_column) for row in result)
+              if value is not None and not isinstance(value, (str, PowerQueryCellError))]
+    if values and all(isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
+                      and math.isfinite(value) for value in values):
+        numbers = {_parse_number(value) for value in values}
+        # all of them read from one column's text: a step typed that text, whatever other columns hold
+        if any(numbers <= {_read_cell(text, "decimal_number", 1, name)
+                           for row in rows if isinstance(text := row.get(name), str)}
+               for name in (rows[0] if rows else ())):
+            return True
+    own = {value for row in rows for value in row.values()
+           if isinstance(value, (int, float, Decimal, date, time, timedelta))}
+    return any(not isinstance(value, Hashable) or value not in own for value in values)
+
+
+def _holds_values(rows: Iterable[Mapping[str, Any]], column: str) -> bool:
+    return any(
+        row.get(column) is not None and not isinstance(row.get(column), (str, PowerQueryCellError)) for row in rows)
+
+
+def _key_type_changed(queries: Mapping[str, tuple[Any, ...]], source_id: str, column: str) -> bool:
+    """True when the user made ``column`` values, here or in the queries it is built from (under the name it had there):
+    by a Change Type step (not a ``retag``, not one of ``_automatic_steps``), or, UX25.B9 OI-665 and UX25.B10 OI-667, by
+    any step, read from the result: it holds values and the cells before the steps (an import's own, a query's parents')
+    do not. Cells that are not known count as made by no step."""
+    if source_id not in queries:
+        return False
+    steps, definition = queries[source_id][:2]
+    automatic = _automatic_steps(queries, source_id)
+    rows, pre_step_rows = queries[source_id][4:]
+    made = _holds_values(rows or (), column)
+    result_column = column
+    for index, step in reversed(list(enumerate(steps))):
+        op = step.get("op")
+        if index in automatic:
+            made = made and step.get("column") != column
+            continue
+        if op == "rename_column" and str(step.get("new_name", "")).strip() == column:
+            column = step.get("column")
+        elif op in ("convert_type", "convert_type_using_locale") and step.get("column") == column:
+            return True
+        elif op == "transform_column_types" and not step.get("retag") and column in [n for n, _ in step["columns"]]:
+            return True
+    parents, column = _key_origin(queries, definition, column)
+    if made and (all(queries[item][4] is not None and not _holds_values(queries[item][4], column)
+                     for item in parents if item in queries)
+                 if definition else _made_from_import(steps, pre_step_rows(), column, rows or (), result_column)):
+        return True
+    return any(_key_type_changed(queries, parent, column) for parent in parents)
+
+
+def _read_old_merge_keys(
+    inputs: list[ImportCandidate], types: list[dict[str, str]], definition: dict[str, Any],
+    queries: Mapping[str, tuple[Any, ...]],
+) -> list[ImportCandidate]:
+    """UX25.B7 OI-650: tables imported before ``power_bi_typed``. A Change Type on one input turns its key into values
+    (or a script, UX25.B9) while the other key stays text, so nothing matches: that text key is read by the one reader,
+    for the merge only. Without that every key is read as it was saved."""
+    result = list(inputs)
+    for keys in zip(definition.get("left_keys", []), definition.get("right_keys", [])):
+        if "text" in (types[0].get(keys[0], "text"), types[1].get(keys[1], "text")):
+            continue
+        holds_values = [_holds_values(item.rows, key) for item, key in zip(result, keys)]
+        if holds_values[0] == holds_values[1]:
+            continue
+        side = holds_values.index(False)
+        sources = definition.get("source_ids", [])
+        if len(sources) != 2 or not _key_type_changed(queries, str(sources[1 - side]), keys[1 - side]):
+            continue
+        read = copy(result[side])
+        read.rows = [lineaged_row(row, row) for row in read.rows]
+        _read_imported_cells(
+            [keys[side]], read.rows, {"op": "remove_blank_rows"}, "power_bi", lambda side=side: types[side])
+        result[side] = read
     return result
 
 

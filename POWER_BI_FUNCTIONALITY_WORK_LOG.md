@@ -3737,3 +3737,7 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-28 (UX25.A4): large files now draw the Line and stacked column chart, Highlight on maps and on a one-value card, and a large Between slicer shows its saved range after reopening; a table built from two tables now follows its Top N.
 - 2026-12-28 UX25.B7: merging two imported tables with empty keys on both sides now warns when the other keys can never match (for example numbers against dates).
 - 2026-12-28: cleaning steps on imported columns now read values the way Power BI does on new imports; the chapter's full check passed on the second run and a new installer was built. Some Merge fixes for older tables are not in it yet.
+
+- 2026-12-28 UX25.B8 (parked, not merged): in projects imported before the typed-cell option, merging after a Change Type on one table's key now finds the matching rows instead of leaving every match blank.
+- 2026-12-28 UX25.B9 (parked, not merged): in projects with older CSV imports, merging after a script changed a key column's type now finds the matching rows. Excel and JSON imports with text keys still show blank matches (open).
+- 2026-12-28 UX25.B10 (parked, not merged): in older Excel and JSON imports, merging after a script changed a text key to a number now finds the matching rows. One rare case is open: a renamed number key can match where it should stay blank.

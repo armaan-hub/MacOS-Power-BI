@@ -647,6 +647,7 @@ def check_combine(operation, kind):
     definition = {"operation": operation, "source_ids": ids, "left_keys": ["V"], "right_keys": ["V"],
                   "join_kind": "inner", "right_name": "r"}
     result = StudioController._query_candidate(
+        None,
         {"id": "q", "name": "q", "query_definition": definition}, candidates, project={"model": {"tables": tables}})
     assert result.options.get("power_bi_typed"), "the option is lost"
     base = column(VALUES[kind], mt)

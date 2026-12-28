@@ -2059,3 +2059,11 @@ Opened OI-660, OI-661 (rank 4). Task check: fast + sample.
 ## 13.372 UX25.A5 chapter close (2026-12-28, iteration 672)
 Gate run 1: 8 failed; one fix round; run 2 PASSED (122,938 tests, DIFF 0). OPEN 66 -> 79; rank 1-3 fixable 8 (target 0 missed).
 .dmg from 1f1335da; frozen journeys 94/94; parked B7-B10 branches named in HANDOFF.
+## 13.376b UX25.B8 OI-650 merge key of an old import (2026-12-28, iteration 674)
+PARKED on branch ux25-b8-oldimportkey (merge stop: UX25.A5 started). Task check: fast + sample; OI-650 fixed on the branch, opened OI-665, OI-666.
+
+## 13.377b UX25.B9 OI-665 script Change Type on an old import merge key (2026-12-28, iteration 675)
+PARKED on branch ux25-b9-scriptkey (merge stop: UX25.A5). Task check: fast + sample; OI-665 fixed for CSV on the branch, opened OI-667 (Excel/JSON text key).
+
+## 13.378b UX25.B10 OI-667 every caller of the query evaluation gets the pre-step rows (2026-12-28, iteration 676)
+_query_candidate looks up the pre-step rows; "made by a step" is read from them for every file kind (bfd5e3e5, 630b6038, a4ab01c9). Parked on ux25-b10-allcallers (merge stop); task check: fast + sample; OI-668 to OI-670 opened.

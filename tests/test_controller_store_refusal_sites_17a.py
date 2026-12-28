@@ -18,7 +18,7 @@ CLASSIFIED: dict[str, str] = {
     "_on_large_import_done": "housekeeping",
     # Static: classmethod / staticmethod / helper calling refusal directly without self._store_tables_loaded
     "_notice_silent_refusal": "static",
-    "_query_candidate": "static",
+    "_query_candidate": "static",  # refuses without self._store_tables_loaded
     # Refusal: standard user-facing or internal entry-point refusals
     "_add_report_filter": "refuse",
     "_apply_visual_top_n_rows": "refuse",  # UX14.1: a large table's Top N is applied by the store, never here

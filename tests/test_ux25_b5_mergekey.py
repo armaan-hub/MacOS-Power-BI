@@ -6,11 +6,13 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import sys
 import tempfile
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import openpyxl
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
@@ -19,6 +21,7 @@ from PySide6.QtWidgets import QDialog, QMessageBox
 
 from analytics_studio import local_table_dialogs
 from analytics_studio.file_import import parse_file
+from analytics_studio.folder_import import parse_folder
 
 from tests.test_ux25_b2_writers import add, app, edit, studio  # noqa: F401
 from tests.test_ux25_b3_combine import LEFT, RIGHT, accept, load, select
@@ -426,9 +429,8 @@ def test_the_real_dialog_merges_and_the_project_reopens(studio, tmp_path, monkey
     assert matched(again) == want
 
 
-@pytest.mark.parametrize("sides", [("left", "right"), pytest.param(("right",), marks=pytest.mark.xfail(
-    strict=True, reason="needs transformations.read_combine_inputs: an old table's untouched key stays text"))])
-def test_an_old_project_merges_on_a_typed_key(studio, tmp_path, monkeypatch, sides) -> None:
+def old_project(studio, tmp_path):
+    """The project fix37 code saved: tables imported without ``power_bi_typed``."""
     text = (Path(__file__).parent / "fixtures" / "ux25_b3_fix37_project.npa").read_text()
     for name, rows in (("left", LEFT), ("right", RIGHT)):
         (tmp_path / f"{name}.csv").write_text(rows)
@@ -436,8 +438,29 @@ def test_an_old_project_merges_on_a_typed_key(studio, tmp_path, monkeypatch, sid
     (tmp_path / "p.npa").write_text(text)
     controller = studio()
     assert controller.open_project_path(tmp_path / "p.npa"), controller.statusMessage
-    want = [("a", 10), ("b", 20), ("c", None)]  # plain Python: left outer on num
-    assert [(row["name"], row["qty"]) for row in output(controller).rows] == want  # the saved merge
+    return controller
+
+
+def new_merge(controller, monkeypatch, join):
+    """The rows of one more merge of left and right."""
+    known = {str(s["id"]) for s in controller._project["data_sources"]}
+    choose(join, monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    added = next(str(s["id"]) for s in controller._project["data_sources"] if str(s["id"]) not in known)
+    return controller._loaded_candidates[added].rows
+
+
+# plain Python on LEFT and RIGHT: num 1, 2, 3 against num 1, 2, 4
+OLD_WANT = {"inner": [("a", 10), ("b", 20)], "left_outer": [("a", 10), ("b", 20), ("c", None)],
+            "right_outer": [("a", 10), ("b", 20), (None, 40)]}
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("sides", [("left",), ("right",), ("left", "right")])
+def test_an_old_project_merges_on_a_typed_key(studio, tmp_path, monkeypatch, sides, join) -> None:
+    controller = old_project(studio, tmp_path)
+    saved = [("a", 10), ("b", 20), ("c", None)]
+    assert [(row["name"], row["qty"]) for row in output(controller).rows] == saved  # the saved merge
 
     def then(dialog):
         for name in sides:
@@ -445,12 +468,248 @@ def test_an_old_project_merges_on_a_typed_key(studio, tmp_path, monkeypatch, sid
             add(dialog, {"op": "convert_type", "column": "num", "type": "whole_number"})
 
     edit(controller, then)
+    rows = new_merge(controller, monkeypatch, join)
+    got = [(row["name"] or None, None if row["qty"] in (None, "") else int(row["qty"])) for row in rows]
+    assert sorted(got, key=str) == sorted(OLD_WANT[join], key=str)
+    assert [(row["name"], row["qty"]) for row in output(controller).rows] == saved
+    path = tmp_path / "after.npa"
+    assert controller._save_to(path), controller.statusMessage
+    again = studio("again")
+    assert again.open_project_path(path), again.statusMessage
+    again.refresh_all_sources()
+    assert not again._source_load_errors, again._source_load_errors
+    newest = str(again._project["data_sources"][-1]["id"])  # the merge made after the Change Type
+    got = [(row["name"] or None, None if row["qty"] in (None, "") else int(row["qty"]))
+           for row in again._loaded_candidates[newest].rows]
+    assert sorted(got, key=str) == sorted(OLD_WANT[join], key=str)
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+def test_an_old_project_without_a_key_type_change_is_unchanged(studio, tmp_path, monkeypatch, join) -> None:
+    controller = old_project(studio, tmp_path)
+    rows = new_merge(controller, monkeypatch, join)
+    # the cells fix37 code gives: numbers in the number columns, cell for cell (repr tells 1 from "1")
+    left = [(1, "a"), (2, "b"), (3, "c")]
+    right = [(1, 10), (2, 20), (4, 40)]
+    want = [(k, n, k, q) for k, n in left for other, q in right if k == other]
+    if join == "left_outer":
+        want.append((3, "c", None, None))
+    if join == "right_outer":
+        want.append((None, None, 4, 40))
+    assert repr([tuple(row.values()) for row in rows]) == repr(want)
+
+
+# file cells of the key: (left, Excel), (right, CSV text). No step: only equal cells match, as fix37 code gives.
+NO_STEP_KEYS = {
+    "a text cell among numbers": ((1, "2", 3), ("1", "2", "4")),
+    "a blank among numbers": ((1, ""), ("1", "")),
+    "numbers against text": ((1, 2, 3), ("1", "2", "4")),
+}
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("case", list(NO_STEP_KEYS))
+def test_an_old_merge_without_change_type_keeps_its_rows(studio, tmp_path, monkeypatch, case, join) -> None:
+    left, right = NO_STEP_KEYS[case]
+    controller = studio()
+    book = openpyxl.Workbook()
+    for row in [("num", "name"), *zip(left, NAMES)]:
+        book.active.append(row)
+    book.save(tmp_path / "left.xlsx")
+    (tmp_path / "right.csv").write_text("num,qty\n" + "".join(f"{v},{q}\n" for v, q in zip(right, QTYS)))
+    for path in (tmp_path / "left.xlsx", tmp_path / "right.csv"):
+        assert controller._commit_import(path, parse_file(path, {})), controller.statusMessage
+    choose(join, monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    # plain Python on the saved cells
+    want, hit = [], set()
+    for key, name in zip(left, NAMES):
+        found = [(name, qty) for other, qty in zip(right, QTYS) if other == key]
+        hit.update(qty for _name, qty in found)
+        if join != "right_outer" or found:
+            want.extend(found or ([(name, None)] if join == "left_outer" else []))
+    if join == "right_outer":
+        want.extend((None, qty) for qty in QTYS[:len(right)] if qty not in hit)
+    assert rows_of(controller) == sorted(want, key=str)
+    assert reopened(studio, controller, tmp_path) == sorted(want, key=str)
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("case", list(NO_STEP_KEYS))
+def test_an_old_merge_made_in_transform_data_keeps_its_rows(studio, tmp_path, monkeypatch, case, join) -> None:
+    """Transform data shows an import with its own Changed Type step: that is not a Change Type of the user."""
+    left, right = NO_STEP_KEYS[case]
+    controller = studio()
+    book = openpyxl.Workbook()
+    for row in [("num", "name"), *zip(left, NAMES)]:
+        book.active.append(row)
+    book.active.title = "left"  # an Excel query is named after its sheet
+    book.save(tmp_path / "left.xlsx")
+    (tmp_path / "right.csv").write_text("num,qty\n" + "".join(f"{v},{q}\n" for v, q in zip(right, QTYS)))
+    for path in (tmp_path / "left.xlsx", tmp_path / "right.csv"):
+        assert controller._commit_import(path, parse_file(path, {})), controller.statusMessage
+    choose(join, monkeypatch)
+    previews = []
+
+    def then(dialog):
+        select(dialog, "left")
+        dialog._merge_queries()
+        assert not dialog.error_label.text(), dialog.error_label.text()
+        candidate = dialog._query_states[dialog._query_order[-1]]["preview_candidate"]
+        previews.append(sorted(((row["name"] or None, None if row["qty"] in (None, "") else int(row["qty"]))
+                                for row in candidate.rows), key=str))
+
+    edit(controller, then)
+    # plain Python on the saved cells: only equal cells match
+    want, hit = [], set()
+    for key, name in zip(left, NAMES):
+        found = [(name, qty) for other, qty in zip(right, QTYS) if other == key]
+        hit.update(qty for _name, qty in found)
+        if join != "right_outer" or found:
+            want.extend(found or ([(name, None)] if join == "left_outer" else []))
+    if join == "right_outer":
+        want.extend((None, qty) for qty in QTYS[:len(right)] if qty not in hit)
+    want = sorted(want, key=str)
+    assert previews == [want]
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want
+
+
+def merge_from(controller, monkeypatch, left_name, left_key, join):
+    """One more merge of the query ``left_name`` (key ``left_key``) with right on num."""
+    def pick(dialog):
+        for box, name in ((dialog.left_combo, left_name), (dialog.right_combo, "right")):
+            box.setCurrentIndex(box.findText(name))
+        for side, key in (("left", left_key), ("right", "num")):
+            box = dialog._key_pair_rows[0][side]
+            box.setCurrentIndex(box.findText(key))
+        dialog.join_kind_combo.setCurrentIndex(dialog.join_kind_combo.findData(join))
+        return accept(dialog)
+
     known = {str(s["id"]) for s in controller._project["data_sources"]}
-    choose("left_outer", monkeypatch)
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", pick)
     assert controller.merge_queries_dialog(), controller.statusMessage
     added = next(str(s["id"]) for s in controller._project["data_sources"] if str(s["id"]) not in known)
-    assert [(row["name"], row["qty"]) for row in controller._loaded_candidates[added].rows] == want
-    assert [(row["name"], row["qty"]) for row in output(controller).rows] == want
+    return [(row["name"] or None, None if row["qty"] in (None, "") else int(row["qty"]))
+            for row in controller._loaded_candidates[added].rows]
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("shape", ["reference of the typed query", "renamed after change type"])
+def test_an_old_project_follows_the_key_to_its_change_type(studio, tmp_path, monkeypatch, shape, join) -> None:
+    controller = studio()
+    for name, rows in (("left", LEFT), ("right", RIGHT)):  # imported without ``power_bi_typed``
+        (tmp_path / f"{name}.csv").write_text(rows)
+        assert controller._commit_import(tmp_path / f"{name}.csv", parse_file(tmp_path / f"{name}.csv", {}))
+    made = {}
+
+    def then(dialog):
+        select(dialog, "left")
+        add(dialog, {"op": "convert_type", "column": "num", "type": "whole_number"})
+        if shape.startswith("reference"):
+            dialog._create_reference_query()
+            made["name"] = dialog._query_states[dialog._query_order[-1]]["name"]
+        else:
+            add(dialog, {"op": "rename_column", "column": "num", "new_name": "key"})
+
+    edit(controller, then)
+    if shape.startswith("reference"):
+        name, key = made["name"], "num"
+    else:
+        name, key = "left", "key"
+    assert sorted(merge_from(controller, monkeypatch, name, key, join), key=str) == sorted(OLD_WANT[join], key=str)
+    saved = tmp_path / "again.npa"
+    assert controller._save_to(saved), controller.statusMessage
+    again = studio("again")
+    assert again.open_project_path(saved), again.statusMessage
+    assert not again._source_load_errors, again._source_load_errors
+    again.refresh_all_sources()
+    assert not again._source_load_errors, again._source_load_errors
+    newest = str(again._project["data_sources"][-1]["id"])
+    got = [(row["name"] or None, None if row["qty"] in (None, "") else int(row["qty"]))
+           for row in again._loaded_candidates[newest].rows]
+    assert sorted(got, key=str) == sorted(OLD_WANT[join], key=str)
+
+
+# ---- UX25.B8 round 2: one session, and the Change Type Append writes by itself --------------------------------------
+def old_import(controller, tmp_path, name, text):
+    (tmp_path / f"{name}.csv").write_text(text)  # imported without ``power_bi_typed``
+    assert controller._commit_import(tmp_path / f"{name}.csv", parse_file(tmp_path / f"{name}.csv", {}))
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("shape", ["left", "right", "reference of the typed query"])
+def test_change_type_and_merge_in_one_session(studio, tmp_path, monkeypatch, shape, join) -> None:
+    controller = studio()
+    old_import(controller, tmp_path, "left", LEFT)
+    old_import(controller, tmp_path, "right", RIGHT)
+    left_name = ["left"]
+
+    def pick(dialog):
+        for box, name in ((dialog.left_combo, left_name[0]), (dialog.right_combo, "right")):
+            box.setCurrentIndex(box.findText(name))
+        match_on_num(dialog)
+        dialog.join_kind_combo.setCurrentIndex(dialog.join_kind_combo.findData(join))
+        return accept(dialog)
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", pick)
+
+    def then(dialog):
+        select(dialog, "right" if shape == "right" else "left")
+        add(dialog, {"op": "convert_type", "column": "num", "type": "whole_number"})
+        if shape.startswith("reference"):
+            dialog._create_reference_query()
+            left_name[0] = dialog._query_states[dialog._query_order[-1]]["name"]
+        dialog._merge_queries()
+        assert not dialog.error_label.text(), dialog.error_label.text()
+
+    edit(controller, then)
+    want = sorted(OLD_WANT[join], key=str)
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want
+
+
+def test_removing_the_change_type_and_apply_in_one_session(studio, tmp_path, monkeypatch) -> None:
+    controller = old_project(studio, tmp_path)
+    saved = rows_of(controller)  # what fix37 code saved
+
+    def add_it(dialog):
+        select(dialog, "left")
+        add(dialog, {"op": "convert_type", "column": "num", "type": "whole_number"})
+
+    def remove_it(dialog):
+        select(dialog, "left")
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        assert dialog._steps[-1]["op"] == "convert_type"
+        dialog._remove_step()
+
+    edit(controller, add_it)
+    edit(controller, remove_it)
+    assert rows_of(controller) == saved
+    assert reopened(studio, controller, tmp_path) == saved
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("user_step", [False, True])
+def test_the_change_type_append_writes_is_not_the_users(studio, tmp_path, monkeypatch, user_step, join) -> None:
+    controller = studio()
+    old_import(controller, tmp_path, "a", "num,name\n1,a\n")
+    old_import(controller, tmp_path, "b", "num,name\n2,b\n3,c\n")
+    if user_step:
+        def then(dialog):
+            select(dialog, "a")
+            add(dialog, {"op": "convert_type", "column": "num", "type": "whole_number"})
+
+        edit(controller, then)
+    monkeypatch.setattr(local_table_dialogs.AppendQueriesDialog, "exec", accept)
+    assert controller.append_queries_dialog(), controller.statusMessage
+    appended = controller._project["data_sources"][-1]["name"]
+    old_import(controller, tmp_path, "right", RIGHT)
+    # plain Python: without a user step the appended numbers match no text key (fix37)
+    want = OLD_WANT[join] if user_step else {
+        "inner": [], "left_outer": [("a", None), ("b", None), ("c", None)],
+        "right_outer": [(None, 10), (None, 20), (None, 40)]}[join]
+    assert sorted(merge_from(controller, monkeypatch, appended, "num", join), key=str) == sorted(want, key=str)
 
 
 # ---- UX25.B7 OI-651: a null or blank key on both sides, and the other keys cannot be compared -----------------------
@@ -555,3 +814,502 @@ def test_apply_of_a_type_change_under_a_merge_warns_and_applies(studio, tmp_path
     assert controller.transform_data_dialog(), controller.statusMessage
     assert controller.sourceWarning == words
     assert rows_of(controller) == null_keys_rows(case, "left_outer")
+
+
+# ---- UX25.B9 OI-665: an old import whose key a script turned into values --------------------------------------------
+
+def script_step(expression):
+    return {"op": "m_script", "script": f"let\n    Source = Source,\n    Out = {expression}\nin\n    Out",
+            "source_binding": "Source"}
+
+
+def script_type(m_type="Int64.Type"):
+    return script_step(f'Table.TransformColumnTypes(Source, {{{{"num", {m_type}}}}})')
+
+
+ADD_COLUMN = 'Table.AddColumn(Source, "z", each 1)'
+
+
+def script_then_merge(studio, tmp_path, monkeypatch, shape, sides, join, step):
+    """Old imports, ``step`` on ``sides`` in Transform data; the merge is made there ("session") or afterwards."""
+    controller = studio()
+    old_import(controller, tmp_path, "left", LEFT)
+    old_import(controller, tmp_path, "right", RIGHT)
+    left_name = ["left"]
+
+    def pick(dialog):
+        for box, name in ((dialog.left_combo, left_name[0]), (dialog.right_combo, "right")):
+            box.setCurrentIndex(box.findText(name))
+        match_on_num(dialog)
+        dialog.join_kind_combo.setCurrentIndex(dialog.join_kind_combo.findData(join))
+        return accept(dialog)
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", pick)
+
+    def then(dialog):
+        if shape == "script on a reference":
+            select(dialog, "left")
+            dialog._create_reference_query()
+            left_name[0] = dialog._query_states[dialog._query_order[-1]]["name"]
+            add(dialog, dict(step))
+            return
+        for name in sides:
+            select(dialog, name)
+            add(dialog, dict(step))
+        if shape == "session":
+            dialog._merge_queries()
+            assert not dialog.error_label.text(), dialog.error_label.text()
+
+    edit(controller, then)
+    if shape != "session":
+        assert controller.merge_queries_dialog(), controller.statusMessage
+    return controller
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("sides", [("left",), ("right",), ("left", "right")])
+@pytest.mark.parametrize("shape", ["after apply", "session"])
+def test_an_old_import_merges_on_a_key_a_script_typed(studio, tmp_path, monkeypatch, shape, sides, join) -> None:
+    controller = script_then_merge(studio, tmp_path, monkeypatch, shape, sides, join, script_type())
+    want = sorted(OLD_WANT[join], key=str)
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("shape,step", [("script on a reference", script_type()),
+                                        ("after apply", script_step(ADD_COLUMN))])
+def test_the_key_a_script_wrote_back_as_values_matches(studio, tmp_path, monkeypatch, shape, step, join) -> None:
+    """A script writes every typed column as values, also one it does not name."""
+    controller = script_then_merge(studio, tmp_path, monkeypatch, shape, ("left",), join, step)
+    want = sorted(OLD_WANT[join], key=str)
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+def test_a_script_that_does_not_make_the_key_values_changes_nothing(studio, tmp_path, monkeypatch, join) -> None:
+    """The left key is numbers in the Excel file itself: the text key of the other side is not read, as before."""
+    controller = studio()
+    book = openpyxl.Workbook()
+    for row in [("num", "name"), (1, "a"), (2, "b"), (3, "c")]:
+        book.active.append(row)
+    book.active.title = "left"
+    book.save(tmp_path / "left.xlsx")
+    assert controller._commit_import(tmp_path / "left.xlsx", parse_file(tmp_path / "left.xlsx", {}))
+    old_import(controller, tmp_path, "right", RIGHT)
+
+    def then(dialog):
+        select(dialog, "left")
+        add(dialog, script_step(ADD_COLUMN))
+
+    edit(controller, then)
+    choose(join, monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    # no number equals a text
+    want = {"inner": [], "left_outer": [("a", None), ("b", None), ("c", None)],
+            "right_outer": [(None, 10), (None, 20), (None, 40)]}[join]
+    assert rows_of(controller) == sorted(want, key=str)
+    assert reopened(studio, controller, tmp_path) == sorted(want, key=str)
+
+
+@pytest.mark.parametrize("join", list(OLD_WANT))
+@pytest.mark.parametrize("case", ["same type", "number against text", "number against date"])
+def test_old_imports_with_null_keys_and_a_script(studio, tmp_path, monkeypatch, case, join) -> None:
+    """As fix37 for tables imported before the option: no warning words, and null matches null."""
+    controller = studio()
+    (_left_type, left), (right_type, right), _words = NULL_KEYS[case]
+    old_import(controller, tmp_path, "left", "num,name\n" + "".join(f"{v},{n}\n" for v, n in zip(left, NAMES)))
+    old_import(controller, tmp_path, "right", "num,qty\n" + "".join(f"{v},{q}\n" for v, q in zip(right, QTYS)))
+
+    def then(dialog):
+        select(dialog, "left")
+        add(dialog, script_type())
+        if right_type == "date":  # "same type": the right text key is read at the merge
+            select(dialog, "right")
+            add(dialog, script_type("type date"))
+
+    edit(controller, then)
+    choose(join, monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    want = null_keys_rows(case, join)
+    assert rows_of(controller) == want
+    assert controller.sourceWarning == ""
+    assert reopened(studio, controller, tmp_path) == want
+
+
+# ---- UX25.B10 OI-667: the pre-step cells say whether a step made the key values, for every file kind ----------------
+TABLES = {"left": [("num", "name"), ("1", "a"), ("2", "b"), ("3", "c")],
+          "right": [("num", "qty"), ("1", "10"), ("2", "20"), ("4", "40")]}
+FILE_KINDS = {"csv": "csv", "excel": "xlsx", "json": "json"}
+
+
+def write_table(tmp_path, kind, name, numbers=False):
+    """``name`` as a file of ``kind``; every cell is text, unless ``numbers`` (Excel and JSON number cells)."""
+    rows = [[int(v) if numbers and v.isdigit() else v for v in row] for row in TABLES[name]]
+    path = tmp_path / f"{name}.{FILE_KINDS.get(kind, kind)}"
+    if kind == "csv":
+        path.write_text("".join(",".join(map(str, row)) + "\n" for row in rows))
+    elif kind == "excel":
+        book = openpyxl.Workbook()
+        book.active.title = name
+        for row in rows:
+            book.active.append(row)
+        book.save(path)
+    elif kind == "json":
+        path.write_text(json.dumps([dict(zip(rows[0], row)) for row in rows[1:]]))
+    else:
+        path.write_text("<r>" + "".join(
+            "<row>" + "".join(f"<{h}>{v}</{h}>" for h, v in zip(rows[0], row)) + "</row>" for row in rows[1:]) + "</r>")
+    return path
+
+
+def import_table(controller, tmp_path, kind, name, new=False, numbers=False):
+    path = write_table(tmp_path, kind, name, numbers)
+    options = {"power_bi_cells": True, "power_bi_dates": True, "power_bi_typed": True} if new else {}
+    assert controller._commit_import(path, parse_file(path, options)), controller.statusMessage
+
+
+def qty_rows(rows):
+    return sorted(((row["name"] or None, None if row["qty"] in (None, "") else int(row["qty"])) for row in rows), key=str)
+
+
+def query_rows(controller, name, preview=None):
+    source = next(s for s in controller._project["data_sources"] if s.get("name") == name)
+    return controller._loaded_candidates[str(source["id"])].rows
+
+
+HOW = {"change type": {"op": "convert_type", "column": "num", "type": "whole_number"},
+       "script typed": script_type(), "script not naming the key": script_step(ADD_COLUMN)}
+
+
+@pytest.mark.parametrize("how", list(HOW))
+@pytest.mark.parametrize("kind,new", [("csv", False), ("csv", True), ("excel", False), ("excel", True),
+                                      ("json", False)])  # a JSON import has no typed-cell option
+def test_a_typed_key_matches_for_every_file_kind(studio, tmp_path, monkeypatch, kind, new, how) -> None:
+    """Merge inner and left outer, a merge over a Reference, and Append: at the dialog preview, after Close and Apply,
+    after save and open, and after Refresh."""
+    controller = studio()
+    for name in ("left", "right"):
+        import_table(controller, tmp_path, kind, name, new)
+    pick_left, join = ["left"], ["inner"]
+
+    def pick(dialog):
+        for box, name in ((dialog.left_combo, pick_left[0]), (dialog.right_combo, "right")):
+            box.setCurrentIndex(box.findText(name))
+        match_on_num(dialog)
+        dialog.join_kind_combo.setCurrentIndex(dialog.join_kind_combo.findData(join[0]))
+        dialog.query_name_edit.setText(f"{pick_left[0]} {join[0]} merged")
+        return accept(dialog)
+
+    def pick_append(dialog):
+        dialog.first_combo.setCurrentIndex(dialog.first_combo.findText("left"))
+        dialog.second_combo.setCurrentIndex(dialog.second_combo.findText("right"))
+        return accept(dialog)
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", pick)
+    monkeypatch.setattr(local_table_dialogs.AppendQueriesDialog, "exec", pick_append)
+    made: dict[str, str] = {}
+
+    def then(dialog):
+        def new_query(label):
+            made[label] = dialog._query_states[dialog._query_order[-1]]["name"]
+
+        select(dialog, "left")
+        add(dialog, dict(HOW[how]))
+        dialog._create_reference_query()
+        new_query("reference")
+        for label, left, kind_of_join in (("inner", "left", "inner"), ("left_outer", "left", "left_outer"),
+                                          ("over reference", made["reference"], "inner")):
+            pick_left[0], join[0] = left, kind_of_join
+            dialog._merge_queries()
+            assert not dialog.error_label.text(), dialog.error_label.text()
+            new_query(label)
+            preview = dialog._query_states[dialog._query_order[-1]]["preview_candidate"]
+            assert qty_rows(preview.rows) == want(label), f"dialog preview, {label}"
+        dialog._append_queries()
+        new_query("append")
+
+    def want(label):
+        return sorted(OLD_WANT["left_outer" if label == "left_outer" else "inner"], key=str)
+
+    edit(controller, then)
+
+    def check(controller, when):
+        for label in ("inner", "left_outer", "over reference"):
+            assert qty_rows(query_rows(controller, made[label])) == want(label), f"{when}, {label}"
+        assert [int(row["num"]) for row in query_rows(controller, made["append"])] == [1, 2, 3, 1, 2, 4], when
+
+    check(controller, "Close and Apply")
+    saved = tmp_path / "p.npa"
+    assert controller._save_to(saved), controller.statusMessage
+    again = studio("again")
+    assert again.open_project_path(saved), again.statusMessage
+    check(again, "save and open")
+    again.refresh_all_sources()
+    assert not again._source_load_errors, again._source_load_errors
+    check(again, "Refresh")
+
+
+def typed_merge(studio, tmp_path, monkeypatch, kind="excel", numbers=False):
+    """Old imports, the left key typed by a script, then an inner merge: (controller, the merge's source record)."""
+    controller = studio()
+    for name in ("left", "right"):
+        import_table(controller, tmp_path, kind, name, numbers=numbers)
+
+    def then(dialog):
+        select(dialog, "left")
+        add(dialog, script_type())
+
+    edit(controller, then)
+    choose("inner", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    return controller, controller._project["data_sources"][-1]
+
+
+def empty_the_merge(controller, merge_id):
+    controller._loaded_candidates[merge_id].rows = []
+
+
+def site_open(controller, merge, tmp_path, studio):
+    assert controller._save_to(tmp_path / "s.npa"), controller.statusMessage
+    again = studio("again")
+    assert again.open_project_path(tmp_path / "s.npa"), again.statusMessage
+    return again._loaded_candidates[str(merge["id"])].rows
+
+
+def site_refresh(controller, merge, tmp_path, studio):
+    empty_the_merge(controller, str(merge["id"]))
+    controller.refresh_all_sources()
+    return controller._loaded_candidates[str(merge["id"])].rows
+
+
+def site_commit(controller, merge, tmp_path, studio):
+    edit(controller, lambda dialog: (select(dialog, "right"), add(dialog, {"op": "sort_rows", "column": "num",
+                                                                          "direction": "asc"})))
+    return controller._loaded_candidates[str(merge["id"])].rows
+
+
+def site_preview(controller, merge, tmp_path, studio):
+    return controller._refresh_transform_query_preview(str(merge["id"]))[0].rows
+
+
+def site_editor(controller, merge, tmp_path, studio):
+    seen = []
+
+    def then(dialog):
+        seen.extend(dialog._query_states[str(merge["id"])]["preview_candidate"].rows)
+
+    edit(controller, then)
+    return seen
+
+
+def site_raw(controller, merge, tmp_path, studio):
+    return controller._raw_candidate_for_source(merge).rows
+
+
+def site_committed_targets(controller, merge, tmp_path, studio):
+    empty_the_merge(controller, str(merge["id"]))
+    rebuilt, failures = controller._rebuild_committed_targets({str(merge["id"])})
+    assert not failures, failures
+    return controller._loaded_candidates[str(merge["id"])].rows
+
+
+def site_dependents(controller, merge, tmp_path, studio):
+    left = str(merge["query_definition"]["source_ids"][0])
+    updates = controller._rebuild_query_dependents(controller._project, {left: controller._loaded_candidates[left]})[0]
+    return updates[str(merge["id"])].rows
+
+
+def site_query_tables(controller, merge, tmp_path, studio):
+    tables = controller._query_tables_for(controller._project, "other", candidates={
+        key: value for key, value in controller._query_candidates.items() if key != str(merge["id"])})
+    return tables[str(merge.get("query_name", merge["name"]))]()[0].rows
+
+
+SITES = {"open_project_path": site_open, "_refresh_sources": site_refresh, "_commit_transform_session": site_commit,
+         "_refresh_transform_query_preview": site_preview, "transform_data_dialog": site_editor,
+         "_raw_candidate_for_source": site_raw, "_rebuild_committed_targets": site_committed_targets,
+         "_rebuild_query_dependents": site_dependents, "_query_tables_for": site_query_tables}
+
+
+@pytest.mark.parametrize("site", list(SITES))
+def test_every_caller_of_the_query_evaluation_reads_the_key(studio, tmp_path, monkeypatch, site) -> None:
+    """Not reached with typed keys: _reference_plan (a reference has no keys to compare) and
+    _evaluate_calculated_table_for_edit (calculated tables only)."""
+    controller, merge = typed_merge(studio, tmp_path, monkeypatch)
+    original = type(controller)._query_candidate
+    callers = []
+
+    def spy(self, *args, **kwargs):
+        callers.append(sys._getframe(1).f_code.co_name)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(controller), "_query_candidate", spy)
+    rows = SITES[site](controller, merge, tmp_path, studio)
+    assert {"_query_tables_for": "resolve"}.get(site, site) in callers, callers  # resolve: its inner function
+    assert qty_rows(rows) == sorted(OLD_WANT["inner"], key=str)
+
+
+@pytest.mark.parametrize("kind", ["csv", "excel", "json", "xml", "folder"])
+def test_an_old_project_without_a_typed_key_is_the_same(studio, tmp_path, monkeypatch, kind) -> None:
+    """No step types a key: the merge reads the cells as saved, so text matches text; Excel and JSON number cells stay."""
+    controller = studio()
+    if kind == "folder":
+        for name in ("left", "right"):
+            (tmp_path / name).mkdir()
+            write_table(tmp_path / name, "csv", name)
+            assert controller._commit_import(tmp_path / name, parse_folder(tmp_path / name)), controller.statusMessage
+    else:
+        for name in ("left", "right"):
+            import_table(controller, tmp_path, kind, name)
+    saved_cells = [[dict(row) for row in c.rows] for c in controller._loaded_candidates.values()]
+    choose("inner", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    merge = controller._project["data_sources"][-1]
+    assert qty_rows(controller._loaded_candidates[str(merge["id"])].rows) == sorted(OLD_WANT["inner"], key=str)
+    assert [c.rows for c in controller._loaded_candidates.values()][:2] == saved_cells
+
+
+@pytest.mark.parametrize("kind", ["excel", "json"])
+def test_number_cells_of_the_file_are_not_made_by_a_step(studio, tmp_path, monkeypatch, kind) -> None:
+    """Number cells against text cells with no step: blank, as fix37 (a step made nothing)."""
+    controller = studio()
+    import_table(controller, tmp_path, kind, "left", numbers=True)
+    import_table(controller, tmp_path, "csv", "right")
+    choose("inner", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    assert output(controller).rows == []
+
+
+def test_a_refresh_through_an_excluded_query_with_missing_ancestor_rows(studio, tmp_path, monkeypatch) -> None:
+    """The rows of an excluded query's parents are not in the refresh: they are still looked up, not read as empty."""
+    controller = studio()
+    import_table(controller, tmp_path, "excel", "left", numbers=True)
+    import_table(controller, tmp_path, "csv", "right")
+    edit(controller, lambda dialog: (select(dialog, "left"), dialog._create_reference_query()))
+    reference = controller._project["data_sources"][-1]
+    pick_name = str(reference["name"])
+
+    def pick(dialog):
+        for box, name in ((dialog.left_combo, pick_name), (dialog.right_combo, "right")):
+            box.setCurrentIndex(box.findText(name))
+        match_on_num(dialog)
+        return accept(dialog)
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", pick)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    merge = str(controller._project["data_sources"][-1]["id"])
+    before = controller._loaded_candidates[merge].rows
+    assert controller.setQueryRefreshIncluded(str(reference["id"]), False), controller.statusMessage
+    controller._active_source_id = merge
+    controller.refresh_source()
+    assert [row["qty"] for row in before] == [None, None, None]
+    assert controller._loaded_candidates[merge].rows == before
+
+
+@pytest.mark.parametrize("kind", ["excel", "json"])
+def test_the_dialog_keeps_number_cells_as_apply_does(studio, tmp_path, monkeypatch, kind) -> None:
+    """The editor shows an Excel import as raw rows plus import steps: its number cells are still the file's own."""
+    controller = studio()
+    import_table(controller, tmp_path, kind, "left", numbers=True)
+    import_table(controller, tmp_path, "csv", "right")
+    choose("inner", monkeypatch)
+    seen = []
+
+    def then(dialog):
+        select(dialog, "left")
+        dialog._merge_queries()
+        seen.extend(dialog._query_states[dialog._query_order[-1]]["preview_candidate"].rows)
+
+    edit(controller, then)
+    assert seen == []
+    assert output(controller).rows == []
+
+
+# the step only carries the file's own numbers into the key column: (the file's headers, the step)
+CARRIED = {
+    "script rename": (("id", "name"), script_step('Table.RenameColumns(Source, {{"id", "num"}})')),
+    "script duplicate": (("id", "name"), script_step('Table.DuplicateColumn(Source, "id", "num")')),
+    "script rename onto a text column's name": (
+        ("id", "num"), script_step('Table.RenameColumns(Source, {{"num", "name"}, {"id", "num"}})')),
+    "duplicate column step": (("id", "name"), {"op": "duplicate_column", "column": "id", "new_name": "num"}),
+    "rename step": (("id", "name"), {"op": "rename_column", "column": "id", "new_name": "num"}),
+    "late promote headers": (("h1", "h2"), {"op": "promote_headers"}),
+}
+
+
+@pytest.mark.parametrize("case", list(CARRIED))
+@pytest.mark.parametrize("kind", ["excel", "json"])
+def test_a_step_that_carries_the_files_numbers_did_not_make_them(studio, tmp_path, monkeypatch, kind, case) -> None:
+    """Old number keys against CSV text keys: no rows, as before UX25.B10."""
+    controller = studio()
+    headers, step = CARRIED[case]
+    rows = [headers, *([("num", "name")] if case == "late promote headers" else []), (1, "a"), (2, "b"), (3, "c")]
+    path = tmp_path / f"left.{FILE_KINDS[kind]}"
+    if kind == "excel":
+        book = openpyxl.Workbook()
+        book.active.title = "left"
+        for row in rows:
+            book.active.append(row)
+        book.save(path)
+    else:
+        path.write_text(json.dumps([dict(zip(headers, row)) for row in rows[1:]]))
+    assert controller._commit_import(path, parse_file(path, {})), controller.statusMessage
+    import_table(controller, tmp_path, "csv", "right")
+
+    def then(dialog):
+        select(dialog, "left")
+        if case == "late promote headers":
+            add(dialog, {"op": "keep_top_rows", "count": 10})  # so the promote is not the first step
+        add(dialog, dict(step))
+
+    edit(controller, then)
+    choose("inner", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    assert rows_of(controller) == []
+    assert reopened(studio, controller, tmp_path) == []
+
+
+@pytest.mark.parametrize("kind", ["excel", "json"])
+def test_text_a_step_parsed_into_a_new_key_column_still_matches(studio, tmp_path, monkeypatch, kind) -> None:
+    controller = studio()
+    for name in ("left", "right"):
+        import_table(controller, tmp_path, kind, name)
+
+    def then(dialog):
+        select(dialog, "left")
+        add(dialog, script_step(
+            'Table.AddColumn(Table.RenameColumns(Source, {{"num", "id"}}), "num", each Number.From([id]))'))
+
+    edit(controller, then)
+    choose("inner", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    want = sorted(OLD_WANT["inner"], key=str)
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want
+
+
+@pytest.mark.parametrize("kind", ["excel", "json"])
+def test_an_unrelated_number_column_does_not_hide_that_a_script_typed_the_key(
+        studio, tmp_path, monkeypatch, kind) -> None:
+    """Text keys "1", "2", "3" beside a number column 1, 2, 3: the typed key still matches the CSV text key."""
+    controller = studio()
+    rows = [("num", "name", "line"), ("1", "a", 1), ("2", "b", 2), ("3", "c", 3)]
+    path = tmp_path / f"left.{FILE_KINDS[kind]}"
+    if kind == "excel":
+        book = openpyxl.Workbook()
+        book.active.title = "left"
+        for row in rows:
+            book.active.append(row)
+        book.save(path)
+    else:
+        path.write_text(json.dumps([dict(zip(rows[0], row)) for row in rows[1:]]))
+    assert controller._commit_import(path, parse_file(path, {})), controller.statusMessage
+    import_table(controller, tmp_path, "csv", "right")
+    edit(controller, lambda dialog: (select(dialog, "left"), add(dialog, dict(HOW["script typed"]))))
+    choose("inner", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    want = sorted(OLD_WANT["inner"], key=str)
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want
