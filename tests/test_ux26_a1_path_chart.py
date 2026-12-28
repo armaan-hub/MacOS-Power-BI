@@ -416,7 +416,8 @@ def number(text: str):
     return float(text.replace(",", "").replace("$", ""))
 
 
-def read_chart(d, v: int, kind: str) -> tuple[dict, str]:
+def read_chart(d, v: int, kind: str) -> tuple[dict, str, str]:
+    """(points, date level, bad label): an empty label of a blank category is reported, not raised, so the values are compared."""
     ui, common = _load_app()
     vtype, category, _, _ = CHARTS[v]
     ui.goto(d, "Report")
@@ -425,7 +426,7 @@ def read_chart(d, v: int, kind: str) -> tuple[dict, str]:
         cards = ui.card_texts(d)
         if not cards:
             raise AssertionError("no card value on the page")
-        return {"card": number(cards[0])}, "day"
+        return {"card": number(cards[0])}, "day", ""
     if "visualHeader_more" not in common.text_of(d):
         d.click(f"name=chartCard_{'Bar' if vtype == 'bar' else 'Column' if vtype == 'column' else 'Line'} chart")
         d.wait("idle")
@@ -434,21 +435,22 @@ def read_chart(d, v: int, kind: str) -> tuple[dict, str]:
     # an empty text is not in the snapshot: a row of one number is the empty (text) category, one other text is a blank value
     rows = [r if len(r) == 2 else (["", r[0]] if re.fullmatch(r"-?[\d,]+(\.\d+)?", r[0]) else [r[0], ""]) for r in rows]
     labels = [r[0] for r in rows]
+    bad_label = ""
     if "" in labels and not (category == "City" and kind in ("csv", "folder")):  # an empty TEXT cell stays a blank label
-        raise AssertionError(f"a blank category must read (Blank): {rows}")
+        bad_label = f"a blank category must read (Blank): {rows}"
     level = "day"
     if category in ("Day", "At") and labels:  # UX2.2: a date axis shows years, or months inside one year
-        if all(re.fullmatch(r"\d{4}|\(Blank\)", x) for x in labels):
+        if all(re.fullmatch(r"\d{4}|\(Blank\)", x) for x in labels if x):
             level = "year"
-        elif all(re.fullmatch(r"Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|\(Blank\)", x) for x in labels):
+        elif all(re.fullmatch(r"Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|\(Blank\)", x) for x in labels if x):
             level = "month"
     out: dict = {}
     for row in rows:
-        key = category_of(row[0], category) if level == "day" else (None if row[0] == "(Blank)" else row[0])
+        key = category_of(row[0], category) if level == "day" else (None if row[0] in ("(Blank)", "") else row[0])
         if key in out:
             raise AssertionError(f"two points called {row[0]!r}: {rows}")
         out[key] = number(row[1])
-    return out, level
+    return out, level, bad_label
 
 
 def same(got: dict, want: dict) -> bool:
@@ -466,10 +468,12 @@ def same(got: dict, want: dict) -> bool:
     return True
 
 
-def check_points(d, v: int, t: int, changed: bool) -> None:
-    got, level = read_chart(d, v, KINDS[(v + t) % 5])
+def check_points(d, v: int, t: int, changed: bool) -> str:
+    """Asserts the values; returns the bad-label text ("" if none) for the caller to assert after its other checks."""
+    got, level, bad_label = read_chart(d, v, KINDS[(v + t) % 5])
     want = normal_expected(expected_points(v, t, changed), CHARTS[v][1], level)
     assert same(got, want), f"chart {got} != {want} (level {level})"
+    return bad_label
 
 
 def check_types(d, v: int, t: int, table: str) -> None:
@@ -515,7 +519,8 @@ def run_path(v: int, t: int, work: Path) -> dict[str, tuple[str, str]]:
         table = do_step(d, v, t, first)
         build_chart(d, v, t, table)
         try:
-            check_points(d, v, t, False)
+            bad_label = check_points(d, v, t, False)
+            assert not bad_label, bad_label
             out["C"] = ("PASS", "")
         except AssertionError as exc:
             out["C"] = ("FAIL", str(exc)[:400])
@@ -533,8 +538,9 @@ def run_path(v: int, t: int, work: Path) -> dict[str, tuple[str, str]]:
         d.click("name=ribbonCommand_project.open")
         d.wait("idle", timeout=60)
         try:
-            check_points(d, v, t, False)
+            bad_label = check_points(d, v, t, False)
             check_types(d, v, t, table)
+            assert not bad_label, bad_label
             out["O"] = ("PASS", "")
         except AssertionError as exc:
             out["O"] = ("FAIL", str(exc)[:400])
@@ -546,7 +552,8 @@ def run_path(v: int, t: int, work: Path) -> dict[str, tuple[str, str]]:
         d.click("name=ribbonCommand_data.refresh")
         d.wait("idle", timeout=60)
         try:
-            check_points(d, v, t, True)
+            bad_label = check_points(d, v, t, True)
+            assert not bad_label, bad_label
             out["R"] = ("PASS", "")
         except AssertionError as exc:
             out["R"] = ("FAIL", str(exc)[:400])
@@ -578,8 +585,18 @@ def _work(pid: str) -> Path:
 # OI-676: an XML record that leaves an element out is refused at import (needs file_import, track B). Power BI fills
 # null there: tests/pq_xml_tables_answers.json a01_mixed_sibling_names_T.
 OPEN: dict[tuple[str, str], str] = {(path_id(v, t), stage): "OI-676" for v, t in PATHS if (v + t) % 5 == 3 for stage in STAGES}
-# OI-677: a blank Date/time category has an empty label, not (Blank) (needs controller._BLANK_CELL_TYPES).
+# OI-677: the line chart itself shows "(Blank)" for a blank Date/time category; only its "Show as table" rows give an empty
+# label (needs controller._BLANK_CELL_TYPES).
 OPEN.update({("v4-none-folder", stage): "OI-677" for stage in STAGES})
+KNOWN_TEXT = {"OI-676": "different ordered field structure", "OI-677": "must read (Blank)"}  # what `why` must say
+
+
+def for_known_reason(out: dict[str, tuple[str, str]], stage: str, row: str) -> bool:
+    text = KNOWN_TEXT[row]
+    if text in out[stage][1]:
+        return True
+    # a refused import ends the path: the later stages are not reached, and stage C says why
+    return row == "OI-676" and out[stage] == ("CANNOT-ASK", "not reached") and text in out["C"][1]
 
 
 @pytest.mark.parametrize("v,t", PATHS, ids=[path_id(v, t) for v, t in PATHS])
@@ -590,6 +607,8 @@ def test_path(v: int, t: int) -> None:
     failing = {s for s in STAGES if out[s][0] != "PASS"}
     known = {s for s in STAGES if (pid, s) in OPEN}
     assert failing == known, f"{pid}: failing {sorted(failing)} known {sorted(known)}: " + json.dumps(out)
+    other = sorted(s for s in known if not for_known_reason(out, s, OPEN[(pid, s)]))
+    assert not other, f"{pid}: {other} failed for another reason than the known one: " + json.dumps(out)
 
 
 if __name__ == "__main__":
