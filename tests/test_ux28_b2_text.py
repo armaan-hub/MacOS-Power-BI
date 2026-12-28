@@ -49,3 +49,42 @@ def test_ribbon_text_command_on_a_plain_query(tmp_path, studio, op, text, other)
     _edit(c, [{**MIXED, "expression": f'if [a] > 1 then "x" else {other}'}])
     _edit(c, [{"op": op, "column": "c"}])
     assert cells(c, source_id) == [None, text, text]
+
+
+@pytest.mark.parametrize("made", ["same_session", "earlier_session"])
+def test_reference_query_does_not_inherit_the_mixed_mark(tmp_path, studio, made):
+    c = studio()
+    source_id = _source(tmp_path, c)
+    _edit(c, [MIXED])
+    before = set(c._loaded_candidates)
+
+    def child_of():
+        return next(key for key in c._loaded_candidates if key not in before)
+
+    if made == "earlier_session":
+        def make(dialog):
+            dialog._create_reference_query()
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(TransformDataDialog, "exec", new=make):
+            assert c.transform_data_dialog(), c.statusMessage
+        c.selectTable(child_of())
+    accepted = []
+
+    def session(dialog):
+        if made == "same_session":
+            dialog._create_reference_query()
+        accepted.append(dialog._add_step({"op": "uppercase_text", "column": "c"}))
+        accepted.append(dialog.error_label.text())
+        dialog._accept_candidate()
+        return QDialog.DialogCode.Accepted
+
+    with patch.object(TransformDataDialog, "exec", new=session):
+        assert c.transform_data_dialog(), c.statusMessage
+    assert accepted[0] is False and "text-typed" in accepted[1], accepted
+    loaded = cells(c, child_of())
+    assert c._save_to(tmp_path / "p.npa"), c.statusMessage
+    again = studio()
+    assert again.open_project_path(tmp_path / "p.npa"), again.statusMessage
+    assert cells(again, child_of()) == loaded

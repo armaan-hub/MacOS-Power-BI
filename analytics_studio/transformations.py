@@ -3058,7 +3058,7 @@ def column_types_after_steps(
     an Unpivot Other on an unknown number of columns gives a value column of type any."""
     supplied_types = initial_types or {}
     types = {
-        header: canonical_column_type(supplied_types.get(header, "text"))
+        header: canonical_column_type(str(supplied_types.get(header, "text")))  # a child query drops MixedAnyType
         for header in headers
     }
     validated_steps = validate_steps(
