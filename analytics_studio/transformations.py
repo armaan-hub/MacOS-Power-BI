@@ -2833,8 +2833,16 @@ def _is_identifier_column(header: str, values: list[str]) -> bool:
     words = re.findall(r"[a-z0-9]+", header.casefold())
     if _IDENTIFIER_HEADER_WORDS.intersection(words):
         return True
+    # UX26.B2 OI-671: a whole word, not the end of one ("Paid", "Liquid"). camelCase starts a word; a run-together
+    # name ("customerid", "zipcode") counts when what stands before the ending is an identifier word.
+    last = re.findall(r"[a-z0-9]+", re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", header).casefold())
     compact = "".join(words)
-    if compact.endswith(_IDENTIFIER_HEADER_SUFFIXES):
+    if not _WHOLE_WORD_IDS.get():
+        if compact.endswith(_IDENTIFIER_HEADER_SUFFIXES):
+            return True
+    elif last and (last[-1] in _IDENTIFIER_HEADER_SUFFIXES or any(
+            compact.endswith(suffix) and compact[:-len(suffix)] in _IDENTIFIER_HEADER_WORDS
+            for suffix in _IDENTIFIER_HEADER_SUFFIXES)):
         return True
     return any(
         _LONG_INTEGER_TEXT.fullmatch(value) or _LEADING_ZERO_INTEGER.fullmatch(value)
@@ -6016,6 +6024,8 @@ _DEFAULT_DATE_SHORT_RE = re.compile(r"([0-9]{1,2})([.,])([0-9]{1,2})\2([0-9])", 
 
 # OI-375: set for a table whose import options hold power_bi_dates (new CSV and Excel imports)
 _POWER_BI_DATES: ContextVar[bool] = ContextVar("power_bi_dates", default=False)
+# UX26.B2 OI-671: a new import types a column Text by a whole header word; one imported before keeps the old endings
+_WHOLE_WORD_IDS: ContextVar[bool] = ContextVar("whole_word_ids", default=False)
 # ... for such a table these Date/Time texts are errors, as the saved answers say: hour 24, and eight digits
 _POWER_BI_DATETIME_ERROR_RE = re.compile(
     r"[0-9]{8}|[0-9]{4}-[0-9]{2}-[0-9]{2}[ T]24:00(?::00(?:\.0+)?)?", re.ASCII)
@@ -6025,10 +6035,12 @@ _POWER_BI_DATETIME_ERROR_RE = re.compile(
 def date_rules(options: Mapping[str, Any]) -> Iterator[None]:
     """Read date text under the rules of the import ``options`` of a table."""
     token = _POWER_BI_DATES.set(bool(options.get("power_bi_dates")))
+    words = _WHOLE_WORD_IDS.set(bool(options.get("power_bi_typed")))
     try:
         yield
     finally:
         _POWER_BI_DATES.reset(token)
+        _WHOLE_WORD_IDS.reset(words)
 
 
 # OI-375: Date/Time text the saved answers settle beyond ISO: AM/PM and one-digit time parts after a date and one space
