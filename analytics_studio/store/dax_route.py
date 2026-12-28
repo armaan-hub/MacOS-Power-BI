@@ -1440,6 +1440,8 @@ _NUMBER_OPERATORS = {
     "equals": "=", "greater_than": ">", "greater_than_or_equal": ">=", "less_than": "<", "less_than_or_equal": "<=",
 }
 _TOKEN_PREFIX = "__npa_pqv1__:"
+_ASCII_UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_ASCII_LOWER = str.maketrans(_ASCII_UPPER, _ASCII_UPPER.lower())
 
 
 def _operator_label(operator: str) -> str:
@@ -1607,8 +1609,9 @@ def _exact_compare(cell: str, value: Decimal) -> str:
 
 
 def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str | None:
-    """SQL that keeps the rows the in-memory REPORT filter keeps (case-sensitive; a blank cell never matches a number
-    or date comparison), or None when this large table cannot say it."""
+    """SQL that keeps the rows the in-memory REPORT filter keeps (case-sensitive, but a text "is" / "is any of" folds
+    ASCII case, OI-203; a blank cell never matches a number or date comparison), or None when this large table cannot
+    say it."""
     operator = str(clause.get("operator", ""))
     cell = f"CAST({pq_plan.quote_identifier(column)} AS VARCHAR)"
     blank = f"({cell} IS NULL OR {cell} = '')"
@@ -1654,7 +1657,8 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
             # on the same column compares the cell text exactly, as in memory
             literal = {"true": "'TRUE'", "false": "'FALSE'"}.get(text.strip().casefold())
         else:
-            literal = pq_plan._text_literal(text)
+            fold = column_type == "text" and operator in ("equals", "is_any_of")
+            literal = pq_plan._text_literal(text.translate(_ASCII_LOWER) if fold else text)
         if literal is None:
             return None
         literals.append(literal)
@@ -1680,6 +1684,8 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
         typed = f"TRY_CAST({cell} AS DATE)"
     elif column_type == "boolean" and clause.get("fold"):
         typed = f"(CASE WHEN {blank} THEN NULL WHEN UPPER(TRIM({cell})) = 'TRUE' THEN 'TRUE' ELSE 'FALSE' END)"
+    elif column_type == "text" and operator in ("equals", "is_any_of"):
+        typed = f"translate({cell}, '{_ASCII_UPPER}', '{_ASCII_UPPER.lower()}')"
     else:
         typed = cell
     if multi or operator == "equals":
