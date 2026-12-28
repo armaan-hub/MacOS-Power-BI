@@ -3912,6 +3912,7 @@ class StudioController(QObject):
         table_id = self._active_model_table_id()
         if page is None or visual_name is None or not self._top_n_visual_ok(visual_name, table_id):
             return context, ""
+        pending: list[str] = []  # OI-700: every Top N, each ranked in the context without the others
         for item in page.get("visual_filters", []):
             if item.get("visual_name") != visual_name:
                 continue
@@ -3936,9 +3937,9 @@ class StudioController(QObject):
                     if base is not None and not isinstance(base, route.RouteRefusal):
                         ranked_in = (*base, *temporal)
             # OI-266: not ranked here (that reads the whole column): the store worker ranks it when the visual's request runs
-            return (*context, route.TopNPending(
-                column, order_column, clause.get("direction") == "bottom", int(clause.get("count", 0)), ranked_in)), ""
-        return context, ""
+            pending.append(route.TopNPending(
+                column, order_column, clause.get("direction") == "bottom", int(clause.get("count", 0)), ranked_in))
+        return (*context, *pending), ""
 
     def _nan_visual_refusal(self, title: str) -> str:
         """The sentence when a column this visual, its filters or its measures read holds a NaN cell, else empty."""
@@ -9423,12 +9424,11 @@ class StudioController(QObject):
         if len(top_rows) < len(all_rows):
             if not top_rows:
                 return {}
-            top_column = next(
-                str(item.get("column", "")) for item in page.get("visual_filters", [])
-                if item.get("visual_name") == visual_name
-                and any(clause.get("operator") == _REPORT_FILTER_TOP_N for clause in item.get("clauses", []))
-            )
-            kept[top_column] = {row.get(top_column) for row in top_rows}
+            for item in page.get("visual_filters", []):  # OI-700: every Top N column
+                if item.get("visual_name") == visual_name and any(
+                        clause.get("operator") == _REPORT_FILTER_TOP_N for clause in item.get("clauses", [])):
+                    top_column = str(item.get("column", ""))
+                    kept[top_column] = {row.get(top_column) for row in top_rows}
 
         cells: list[str] = []
         for binding in bindings:
@@ -9474,12 +9474,11 @@ class StudioController(QObject):
         if len(top_rows) < len(all_rows):
             if not top_rows:
                 return {}
-            top_column = next(
-                str(item.get("column", "")) for item in (self._active_page() or {}).get("visual_filters", [])
-                if item.get("visual_name") == visual_name
-                and any(clause.get("operator") == _REPORT_FILTER_TOP_N for clause in item.get("clauses", []))
-            )
-            kept[top_column] = {row.get(top_column) for row in top_rows}
+            for item in (self._active_page() or {}).get("visual_filters", []):  # OI-700: every Top N column
+                if item.get("visual_name") == visual_name and any(
+                        clause.get("operator") == _REPORT_FILTER_TOP_N for clause in item.get("clauses", [])):
+                    top_column = str(item.get("column", ""))
+                    kept[top_column] = {row.get(top_column) for row in top_rows}
         cells: list[str] = []
         for field_binding, binding in zip(field_bindings, bindings):
             measure_name = _visual_measure_name(binding)
@@ -9580,12 +9579,11 @@ class StudioController(QObject):
         source_rows = self._apply_visual_top_n_rows(visual_name, all_rows, bound_table_id)  # OI-589
         kept: dict[str, set[Any]] = {}  # OI-589: the Top N dropped rows, so every measure cell and total sees the kept members only
         if len(source_rows) < len(all_rows):
-            top_column = next(
-                str(item.get("column", "")) for item in page.get("visual_filters", [])
-                if item.get("visual_name") == visual_name
-                and any(clause.get("operator") == _REPORT_FILTER_TOP_N for clause in item.get("clauses", []))
-            )
-            kept[top_column] = {row.get(top_column) for row in source_rows}
+            for item in page.get("visual_filters", []):  # OI-700: every Top N column
+                if item.get("visual_name") == visual_name and any(
+                        clause.get("operator") == _REPORT_FILTER_TOP_N for clause in item.get("clauses", [])):
+                    top_column = str(item.get("column", ""))
+                    kept[top_column] = {row.get(top_column) for row in source_rows}
         related_axes: dict[str, str] = {}  # joined column name -> its dimension table (a measure cell filters it there)
         for related_binding in (row_binding, column_binding):  # UX9.2 D60: a Rows / Columns field of a related table joins in over the relationship
             if related_binding and related_binding[0] != bound_table_id and _visual_measure_name(related_binding[1]) is None:
@@ -29577,7 +29575,8 @@ class StudioController(QObject):
         active_table_id: str,
         only_column: str | None = None,
     ) -> list[dict[str, Any]]:
-        """The rows the visual's Top N keeps. `only_column`: apply it only when it filters that column."""
+        """The rows every visual Top N keeps (OI-700), each ranked on the rows the visual has before any Top N.
+        `only_column`: apply only the Top N that filters that column."""
         page = self._active_page()
         if page is None or self._store_tables_loaded():  # OI-202: the store has filtered; these rows are its groups
             return source_rows
@@ -29595,6 +29594,7 @@ class StudioController(QObject):
         if not legacy_region and not self._top_n_visual_ok(visual_name, active_table_id):
             return source_rows
 
+        kept_rows = source_rows
         for report_filter in page.get("visual_filters", []):
             if report_filter.get("visual_name") != visual_name:
                 continue
@@ -29617,7 +29617,7 @@ class StudioController(QObject):
             ):
                 continue
             if only_column is not None and target_column != only_column:
-                return source_rows
+                continue
 
             # OI-591: a highlighted chart keeps the items of its full bars, so the picked rows are not what is ranked
             rank_rows = source_rows
@@ -29639,11 +29639,11 @@ class StudioController(QObject):
             else:
                 ranked = sorted(totals.items(), key=lambda item: (-item[1], item[0].casefold(), item[0]))
             selected = {label for label, _ in ranked[:int(clause.get("count", 0))]}
-            return [
-                row for row in source_rows
+            kept_rows = [
+                row for row in kept_rows
                 if (str(row.get(target_column, "") or "Unknown").strip() or "Unknown") in selected
             ]
-        return source_rows
+        return kept_rows
 
     def _cancel_and_wait_worker(self) -> None:
         """Cancel any running report or preview worker task and wait for it to finish."""
