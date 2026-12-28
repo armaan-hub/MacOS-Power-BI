@@ -659,6 +659,9 @@ def _made_from_import(
         rows, column = rows[1:], source
     if _holds_values(rows, column):
         return False
+    result = list(result)
+    if _carried_row_by_row(rows, result, result_column):
+        return False
     values = [value for value in (row.get(result_column) for row in result)
               if value is not None and not isinstance(value, (str, PowerQueryCellError))]
     if values and all(isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
@@ -672,6 +675,30 @@ def _made_from_import(
     own = {value for row in rows for value in row.values()
            if isinstance(value, (int, float, Decimal, date, time, timedelta))}
     return any(not isinstance(value, Hashable) or value not in own for value in values)
+
+
+def _carried_row_by_row(
+    rows: list[dict[str, Any]], result: list[Mapping[str, Any]], result_column: str,
+) -> bool:
+    """UX26.B2 OI-668: every number of ``result_column`` is a number cell of the row it comes from (a step renamed or
+    copied that column), and the text of a column of that name does not read as it (a step typed that text)."""
+    before = {origin: row for row in rows for origin in getattr(row, "source_rows", ())}
+    pairs = []
+    for row in result:
+        value = row.get(result_column)
+        if value is None or isinstance(value, (str, PowerQueryCellError)):
+            continue
+        origins = getattr(row, "source_rows", ())
+        if len(origins) != 1 or origins[0] not in before:
+            return False
+        own = before[origins[0]]
+        if not any(isinstance(cell, (int, float, Decimal)) and not isinstance(cell, bool) and cell == value
+                   for cell in own.values()):
+            return False
+        pairs.append((own.get(result_column), value))
+    return bool(pairs) and not all(
+        isinstance(text, str) and _read_cell(text, "decimal_number", 1, result_column) == value
+        for text, value in pairs)
 
 
 def _holds_values(rows: Iterable[Mapping[str, Any]], column: str) -> bool:

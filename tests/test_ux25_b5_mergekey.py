@@ -1313,3 +1313,31 @@ def test_an_unrelated_number_column_does_not_hide_that_a_script_typed_the_key(
     want = sorted(OLD_WANT["inner"], key=str)
     assert rows_of(controller) == want
     assert reopened(studio, controller, tmp_path) == want
+
+
+# ---- UX26.B2 OI-668: a renamed number key beside a text column that holds all its values ------------------------------
+
+@pytest.mark.parametrize("case", ["script rename", "script duplicate", "duplicate column step", "rename step"])
+@pytest.mark.parametrize("kind", ["excel", "json"])
+def test_a_carried_number_key_beside_a_text_column_of_its_values_is_not_read(
+        studio, tmp_path, monkeypatch, kind, case) -> None:
+    """Number keys 1, 2, 3 against CSV text keys: no rows, the same as the merge without the step."""
+    controller = studio()
+    step = CARRIED[case][1]
+    rows = [("id", "code", "name"), (1, "1", "a"), (2, "2", "b"), (3, "3", "c")]
+    path = tmp_path / f"left.{FILE_KINDS[kind]}"
+    if kind == "excel":
+        book = openpyxl.Workbook()
+        book.active.title = "left"
+        for row in rows:
+            book.active.append(row)
+        book.save(path)
+    else:
+        path.write_text(json.dumps([dict(zip(rows[0], row)) for row in rows[1:]]))
+    assert controller._commit_import(path, parse_file(path, {})), controller.statusMessage
+    import_table(controller, tmp_path, "csv", "right")
+    edit(controller, lambda dialog: (select(dialog, "left"), add(dialog, dict(step))))
+    choose("inner", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    assert rows_of(controller) == []
+    assert reopened(studio, controller, tmp_path) == []
