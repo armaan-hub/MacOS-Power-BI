@@ -162,7 +162,7 @@ NUMERIC_FILTER_CONVERTED_TEXT = (
 # those cells and NULL elsewhere. The visible cell stays NULL. The name starts with "__", which no step can create.
 FAILED_FILTER_TEXT = (
     "This filter is not available for {column!r}: it holds cells that could not be converted, and the filter reports "
-    "an error for them."
+    "an error for them. Undo the type change first, then filter the column as text."
 )
 # OI-616: Power BI gives an error for a sort or a distinct over error cells (ep1_8, ep1_55), so both are refused
 FAILED_SORT_TEXT = (

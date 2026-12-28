@@ -123,3 +123,22 @@ def test_oi630_replaced_date_times_have_the_small_table_spelling(
         sweep.add(c, "table", [("Fields", "D"), ("Fields", "Amount")])
         got = sweep.settle(app, c, lambda x: x.visualTableData("v"))
         assert {r["values"][0]: int(r["values"][1]) for r in got["rows"]} == expected, c is large
+
+
+# ---- OI-552: the refusal of a filter on failed cells names a next step that works -------------------------------
+def test_oi552_the_failed_cell_filter_refusal_names_a_step_that_works(tmp_path_factory):
+    rows = [[["1", "2", "abc", ""][i % 4], "R", "1", "1"] for i in range(900)]
+    app, _small, large = pair(tmp_path_factory, ["V", "Region", "Amount", "Qty"], rows)
+
+    def run(call):
+        ok = call()
+        while large._large_import_job is not None:
+            app.processEvents()
+        return ok
+
+    assert run(lambda: large.setColumnType("V", "whole_number"))
+    run(lambda: large.filterActiveStoreRows("V", "greater_than", "1"))
+    assert "Undo the type change first, then filter the column as text." in large.statusMessage
+    assert run(lambda: large.undoActiveStoreStep())
+    assert run(lambda: large.filterActiveStoreRows("V", "equals", "1"))
+    assert "225 rows left" in large.statusMessage
