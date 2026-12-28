@@ -1189,9 +1189,9 @@ class _FirstGroups:
         return dataclasses.replace(plan, sql=sql)
 
 
-# OI-547: printable ASCII that starts with a letter: lower() and byte order are Python's casefold order, and no such cell
-# reads as a number (which would sort the column by numbers)
-_PLAIN_TEXT = " *[A-Za-z][ -~]*"
+# OI-547: printable ASCII and letters of any script, starting with a letter: `_casefold_sql` and byte order are Python's
+# casefold order, and no such cell reads as a number (which would sort the column by numbers)
+_PLAIN_TEXT = r" *\p{L}[ -~\p{L}\p{M}]*"
 
 
 class SortedKeep(int):
@@ -1240,7 +1240,12 @@ class _SortedGroups(_FirstGroups):
                     "LIMIT 1")):
             self.gave_up = True
             return Refusal("this sort needs every group")
-        by = (f"regexp_full_match({text}, ' *'), lower({text}) {self.order}, {text} {self.order}" if self.text_key >= 0
+        folded = ""
+        if self.text_key >= 0:
+            found = reader.execute(f"SELECT DISTINCT unnest(regexp_extract_all({text}, '[^\\x00-\\x7f]')) "
+                                   f"FROM ({plan.sql}) AS q(k, v)")
+            folded = _casefold_sql(text, {row[0] for row in found})
+        by = (f"regexp_full_match({text}, ' *'), {folded} {self.order}, {text} {self.order}" if self.text_key >= 0
               else f"CAST(v AS DOUBLE) {self.order} NULLS LAST")
         numbered = f"SELECT k, v, row_number() OVER () AS n FROM ({plan.sql}) AS q(k, v)"
         cut = (f"WITH r AS MATERIALIZED ({numbered}) SELECT k, v FROM r WHERE n IN (SELECT n FROM r ORDER BY "

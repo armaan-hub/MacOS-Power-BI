@@ -20,6 +20,11 @@ PLAIN = ["ant", "Ant", "ANT", "bee", "bee ", " bee", "Cat", "cat1", "c 12", "c 2
 OTHER = ["é", "straße", "STRASSE", "\U0001d400", "1", "10", "9", "\tbee", "(5)", "AED 5", "[x]", "_a", "ı"]
 
 
+# UX27.A4: letters of any script are cut too, where casefold is not lower() (sharp s, ligature, final sigma)
+LETTERS = ["Éclair", "éclair", "eclair", "straße", "Straße", "STRASSE", "strasse", "straz", "ﬁg", "fig", "ΟΔΟΣ", "οδος",
+           "οδός", "Żubr", "İstanbul", "ı", "\U0001d400", "e\u0301t", "ß", "ss"]
+
+
 def shown(answer, descending):
     """controller._apply_table_sort on the answer's text column."""
     text = lambda row: "" if row[0][0] is None else str(row[0][0])  # noqa: E731
@@ -49,7 +54,7 @@ def test_text_sorted_cut_is_the_full_path(tmp_path, seed):
         store.close()
 
 
-@pytest.mark.parametrize("extra,most", [(None, 400), ("é", None)])
+@pytest.mark.parametrize("extra,most", [(None, 400), ("é", 400), ("10", None)])
 def test_a_text_sorted_table_hands_python_few_rows(tmp_path, monkeypatch, extra, most):
     rows = [[f"item-{(i * 7919) % 20_000:05d}", "1", "1"] for i in range(20_000)] + ([[extra, "1", "1"]] if extra else [])
     store = open_store(tmp_path, "big", rows)
@@ -67,7 +72,7 @@ def test_a_text_sorted_table_hands_python_few_rows(tmp_path, monkeypatch, extra,
     finally:
         store.close()
     if most:
-        assert answer.total == 20_000 and len(answer.rows) == 51 and sum(handed) <= most, (answer.total, sum(handed))
+        assert answer.total == 20_000 + bool(extra) and len(answer.rows) == 51 and sum(handed) <= most, (answer.total, sum(handed))
     else:  # the old way: every group
         assert answer.total == 20_001 and len(answer.rows) == 20_001, (answer.total, len(answer.rows))
 
@@ -105,3 +110,19 @@ def test_a_text_sorted_table_in_the_app_reads_as_in_memory(table, monkeypatch, f
     assert [r["values"] for r in store["rows"]] == [r["values"] for r in memory["rows"]]
     assert store["total_rows"] == 200
     assert ([f for f in fields if f != "Amount"].index("City"), False) in cuts, cuts
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_text_sorted_cut_of_non_ascii_letters_is_the_full_path(tmp_path, seed):
+    rnd = random.Random(seed)
+    pool = PLAIN + LETTERS + [f"{rnd.choice(LETTERS)} {rnd.randrange(60):02d}" for _ in range(rnd.choice([0, 40, 150]))]
+    rows = [[rnd.choice(pool), str(rnd.randrange(-4, 5)), "1"] for _ in range(rnd.randrange(60, 600))]
+    store = open_store(tmp_path, "t", rows)
+    try:
+        full = ask(store, make_project(types=TYPES), VALUES[:1], sys.maxsize)
+        for descending in (False, True):
+            cut = ask(store, make_project(types=TYPES), VALUES[:1], dax_route.SortedKeep(51, descending, 0))
+            assert shown(cut, descending) == shown(full, descending), (seed, descending)
+            assert cut.total == full.total and len(cut.rows) <= 51
+    finally:
+        store.close()
