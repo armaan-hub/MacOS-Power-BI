@@ -157,20 +157,21 @@ class KeepRemoveRowsMenusTests(unittest.TestCase):
         action_map["removeRowsRemoveDuplicatesAction"].trigger()
         self.app.processEvents()
 
-        self.assertEqual(len(dialog._steps), 1)
-        self.assertEqual(dialog._steps[-1]["op"], "remove_duplicates")
+        # UX25 (plan 36.4 item 4, OI-616): Region holds failed cells, so the step is refused in words
+        self.assertEqual(dialog._steps, [])
+        self.assertIn("Removing duplicates is not available for 'Region'", dialog.error_label.text())
 
         # Remove Blank Rows
         action_map["removeRowsRemoveBlankRowsAction"].trigger()
         self.app.processEvents()
-        self.assertEqual(len(dialog._steps), 2)
+        self.assertEqual(len(dialog._steps), 1)
         self.assertEqual(dialog._steps[-1]["op"], "remove_blank_rows")
 
         # Remove Errors with Region selected
         self._select_columns(dialog, ["Region"])
         action_map["removeRowsRemoveErrorsAction"].trigger()
         self.app.processEvents()
-        self.assertEqual(len(dialog._steps), 3)
+        self.assertEqual(len(dialog._steps), 2)
         self.assertEqual(
             dialog._steps[-1],
             {"op": "remove_rows_with_errors", "columns": ["Region"]},
