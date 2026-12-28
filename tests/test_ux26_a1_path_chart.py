@@ -582,21 +582,14 @@ def _work(pid: str) -> Path:
     return work
 
 
-# OI-676: an XML record that leaves an element out is refused at import (needs file_import, track B). Power BI fills
-# null there: tests/pq_xml_tables_answers.json a01_mixed_sibling_names_T.
-OPEN: dict[tuple[str, str], str] = {(path_id(v, t), stage): "OI-676" for v, t in PATHS if (v + t) % 5 == 3 for stage in STAGES}
 # OI-677: the line chart itself shows "(Blank)" for a blank Date/time category; only its "Show as table" rows give an empty
 # label (needs controller._BLANK_CELL_TYPES).
-OPEN.update({("v4-none-folder", stage): "OI-677" for stage in STAGES})
-KNOWN_TEXT = {"OI-676": "different ordered field structure", "OI-677": "must read (Blank)"}  # what `why` must say
+OPEN: dict[tuple[str, str], str] = {("v4-none-folder", stage): "OI-677" for stage in STAGES}
+KNOWN_TEXT = {"OI-677": "must read (Blank)"}  # what `why` must say
 
 
 def for_known_reason(out: dict[str, tuple[str, str]], stage: str, row: str) -> bool:
-    text = KNOWN_TEXT[row]
-    if text in out[stage][1]:
-        return True
-    # a refused import ends the path: the later stages are not reached, and stage C says why
-    return row == "OI-676" and out[stage] == ("CANNOT-ASK", "not reached") and text in out["C"][1]
+    return KNOWN_TEXT[row] in out[stage][1]
 
 
 @pytest.mark.parametrize("v,t", PATHS, ids=[path_id(v, t) for v, t in PATHS])
