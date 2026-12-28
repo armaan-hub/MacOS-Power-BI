@@ -724,8 +724,10 @@ NULL_KEYS = {
 
 
 def warning(left, right):
+    # UX27.B1 OI-652: a text column keeps empty text, which is no null, so against it nothing matches
+    match = "No keys match." if "text" in (left, right) else "Only null or blank keys can match."
     return (f"The merge keys cannot be compared: num is {left} and num is {right}. "
-            "Only null or blank keys can match. Change one of them to the same type.")
+            f"{match} Change one of them to the same type.")
 
 
 def null_keys_pair(controller, tmp_path, case, steps=True):

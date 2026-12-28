@@ -3886,8 +3886,12 @@ def check_merge_keys(
             words = f"The merge keys cannot be compared: {keys[0]} is {left} and {keys[1]} is {right}. "
             if not all(any(row.get(key) in (None, "") for row in item.rows) for item, key in zip(inputs, keys)):
                 raise QueryError(words + "Change one of them to the same type.")
-            warning = warning or MergeKeyNotice(
-                words + "Only null or blank keys can match. Change one of them to the same type.")
+            # UX27.B1 OI-652: a null matches only a null; the empty text of a text column is not one
+            nulls = all(
+                any(row.get(key) is None or (name != "text" and row.get(key) == "") for row in item.rows)
+                for item, key, name in zip(inputs, keys, names))
+            match = "Only null or blank keys can match." if nulls else "No keys match."
+            warning = warning or MergeKeyNotice(words + match + " Change one of them to the same type.")
     return warning
 
 
