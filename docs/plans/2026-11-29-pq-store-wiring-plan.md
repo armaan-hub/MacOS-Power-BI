@@ -2104,3 +2104,7 @@ Fixed OI-551, OI-585; OI-547 refusal fixed (memory part open); OI-706 open (grou
 Task check: fast + sample. OPEN 79 -> 78.
 ## 13.381b UX27.B1 import and Merge / Append known rows (2026-12-28, iteration 684b)
 UX26.B3 and B4 merged; OI-681, 691, 673, 708, 669, 652, 660, 661 fixed; new OI-720, OI-721. Task check: fast + sample.
+
+## 13.381 UX27.A2 visuals (2026-12-28, iteration 684)
+
+Fixed OI-707, OI-701; OI-702 NEEDS-PBI-CHECK; new OI-712. Task check: fast. OPEN 78 -> 69 (with track B's fixes).
