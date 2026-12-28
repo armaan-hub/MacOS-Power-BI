@@ -598,6 +598,9 @@ ITEMS: dict[str, dict] = {
     "OI-704": _ui("sales.csv", [_load("sales.csv"), "With Enter Data make a table with one column holding the cell 0.1000000000000000000001.",
                                 "Set the column to Decimal Number, then to Text."],
                   "The text shown after the second change.", "the text of a long decimal; OPEN_ITEMS OI-704."),
+    "OI-678": _ui("sales.csv", [_load("sales.csv"), "In Power Query use Group By: Sum of a whole-number column.",
+                                "Apply and open the column's data type."],
+                  "The data type shown for the total column.", "the type of a Group By Sum total; OPEN_ITEMS OI-678."),
 }
 
 

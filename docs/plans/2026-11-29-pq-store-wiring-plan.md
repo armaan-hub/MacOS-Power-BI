@@ -2085,3 +2085,6 @@ OPEN 88 -> 85; store sweep SAME 104, DIFFERS 0, CRASH 0.
 ## 13.375b UX26.B2 cleaning, import and query leftovers (2026-12-28, iteration 680)
 
 Fixed OI-668, OI-671, OI-682, OI-683; OI-673 and OI-681 stay open (each fix tried and taken back). Task check: fast + sample.
+
+## 13.377 UX26.A4 path leftovers and sorted large tables (2026-12-28, iteration 681)
+Fixed OI-677, OI-679, OI-700, OI-705; OI-547 text sort cut in the store (part); OI-678 NEEDS-PBI-CHECK. Task check: fast + sample.
