@@ -2031,3 +2031,7 @@ OI-640 built and reverted: Apply needs controller._commit_transform_session to p
 ## 13.369 UX25.A2 large Replace Values and the refusals left in the cleaning table (2026-12-28, track A, iteration 669)
 FIXED OI-611, OI-616, OI-627; new OI-628 to OI-632. Task check: fast + sample.
 Replace compares values of the column's type in store/pq_plan.py; failed cells never match; Sort and Remove Duplicates over failed cells are refused.
+
+## 13.372b UX25.B4 Append limit, typed combine inputs, hierarchy picks (2026-12-28, iteration 670)
+FIXED OI-640, OI-641, OI-488, OI-529, OI-528; new OI-644 to OI-649, OI-602 reopened. Task check: fast + sample.
+One query-result limit (file_import.MAX_QUERY_ROWS = 200,000) apart from the import limit of 100,000.

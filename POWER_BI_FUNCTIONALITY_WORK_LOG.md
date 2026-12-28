@@ -3728,3 +3728,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-28 (UX25.B2): on files imported earlier, a cleaning step you add or edit now reads numbers, dates and true/false as values, and saved steps give the same result as before; sorting or removing duplicates on cells that failed to convert now says why it cannot (smaller tables).
 - 2026-12-28 (UX25.B3): no change you can see in the app; two more cleaning cases (removing duplicates and filtering over error cells) are now checked. The fix for merging on a key changed in one table only was built, failed review and was taken out again.
 - 2026-12-28 (UX25.A2): on large tables, Replace Values now works on number, date and true/false columns, decimal columns change to Whole number, and Sort / Remove Duplicates over cells that failed to convert are refused in words.
+
+- 2026-12-28 UX25.B4: Append and Merge can now give up to 200,000 rows; merging imported queries after a type change matches again; date columns filter with Greater than / Less than.
