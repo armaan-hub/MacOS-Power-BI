@@ -2088,3 +2088,6 @@ Fixed OI-668, OI-671, OI-682, OI-683; OI-673 and OI-681 stay open (each fix trie
 
 ## 13.377 UX26.A4 path leftovers and sorted large tables (2026-12-28, iteration 681)
 Fixed OI-677, OI-679, OI-700, OI-705; OI-547 text sort cut in the store (part); OI-678 NEEDS-PBI-CHECK. Task check: fast + sample.
+
+## 13.378b UX26.B4 rank 4: Replace Values, row limits (2026-12-28, iteration 682)
+Fixed OI-621, 622, 623, 646, 685 on parked branch ux26-b4-rank4clean; OI-649 closed, OI-624 moved; OI-570, 645, 673, 681 open; new OI-690, 691. Task check: fast + sample.
