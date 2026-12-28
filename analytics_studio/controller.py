@@ -2168,6 +2168,11 @@ def _report_month(value: Any) -> str | None:
     return None
 
 
+def _counts_as_value(value: Any) -> bool:
+    """A visual's Count: white space alone is blank, a no-break or ideographic space is a value (OI-190, as Power BI)."""
+    return bool(str(value).replace("\u00a0", "x").replace("\u3000", "x").strip())
+
+
 def _card_aggregate_text(values: list[Any], aggregation: str) -> str:
     """The text a card shows for one field over the given cells: Sum, Count or Average (the one-value card and the multi-value cards)."""
     if any(is_cell_error(value) for value in values):
@@ -7477,7 +7482,7 @@ class StudioController(QObject):
             aggregation = self._value_aggregation(visual, column)
             raw_values = [row.get(column) for row in source_rows]
             if aggregation == "count":
-                count = sum(value is not None and value != "" for value in raw_values)
+                count = sum(value is not None and _counts_as_value(value) for value in raw_values)
                 return Decimal(count) if count else Decimal(0)
             numbers = [number for value in raw_values if (number := _report_number(value)) is not None]
             if not numbers:
@@ -7846,7 +7851,7 @@ class StudioController(QObject):
                     bucket["number_count"] += numbers
                 continue
             if aggregation == "count":
-                if raw_value is not None and raw_value != "":
+                if raw_value is not None and _counts_as_value(raw_value):
                     bucket["value_count"] += 1
                 continue
             number = _report_number(raw_value)

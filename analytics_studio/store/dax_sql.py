@@ -303,6 +303,10 @@ def average_cast_sql(col: str, c_type: str | None, scale: int, is_parquet: bool,
 _PY_SPACE_CHARS_SQL = " || ".join(f"chr({i})" for i in range(0x3001) if chr(i).isspace())
 
 
+_VISUAL_BLANK_CHARS_SQL = " || ".join(
+    f"chr({i})" for i in range(0x3001) if chr(i).isspace() and i not in (0xA0, 0x3000))
+
+
 def aggregate_sql(
     agg: str,
     col: str | None,
@@ -416,8 +420,8 @@ def aggregate_sql(
         return f"SELECT {empty_guard}NULLIF({cnt_col}, 0){empty_end} FROM {t_q} {where_clause}"
 
     if overrides.get("visual_nonblank") and agg in ("COUNTA", "DISTINCTCOUNT"):
-        # a visual's Count / Distinct count skips blank cells; a text of only spaces is a value (OI-190), a typed cell of
-        # only white space is a blank, as the in-memory visuals do
+        # a visual's Count / Distinct count skips blank cells and cells of only white space, as the in-memory visuals do;
+        # a no-break or ideographic space is a value (OI-190)
         if agg == "DISTINCTCOUNT" and c_type in ("whole_number", "decimal_number"):
             cast_type = "HUGEINT" if c_type == "whole_number" else f"DECIMAL(38, {scale})"
             inner = f"COUNT(DISTINCT TRY_CAST(NULLIF({col}, '') AS {cast_type}))"
@@ -425,8 +429,7 @@ def aggregate_sql(
             raw = f"CAST({col} AS VARCHAR)"
             # text is folded; a date or True/False value counts as its own text (a number cast would make it NULL)
             value = make_fold_expr(col, agg, overrides) if agg == "DISTINCTCOUNT" and c_type == "text" else raw
-            kept = f"{raw} <> ''" if c_type == "text" else f"trim({raw}, {_PY_SPACE_CHARS_SQL}) <> ''"
-            filled = f"CASE WHEN {kept} THEN {value} END"
+            filled = f"CASE WHEN trim({raw}, {_VISUAL_BLANK_CHARS_SQL}) <> '' THEN {value} END"
             inner = f"COUNT({'DISTINCT ' if agg == 'DISTINCTCOUNT' else ''}{filled})"
         return f"SELECT {empty_guard}NULLIF({inner}, 0){empty_end} FROM {t_q} {where_clause}"
 
