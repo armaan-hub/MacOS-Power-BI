@@ -2058,3 +2058,6 @@ Opened OI-660, OI-661 (rank 4). Task check: fast + sample.
 
 ## 13.376b UX25.B8 OI-650 merge key of an old import (2026-12-28, iteration 674)
 PARKED on branch ux25-b8-oldimportkey (merge stop: UX25.A5 started). Task check: fast + sample; OI-650 fixed on the branch, opened OI-665, OI-666.
+
+## 13.377b UX25.B9 OI-665 script Change Type on an old import merge key (2026-12-28, iteration 675)
+PARKED on branch ux25-b9-scriptkey (merge stop: UX25.A5). Task check: fast + sample; OI-665 fixed for CSV on the branch, opened OI-667 (Excel/JSON text key).
