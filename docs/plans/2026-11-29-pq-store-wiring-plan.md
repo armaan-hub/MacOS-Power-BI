@@ -2136,3 +2136,6 @@ Parked on ux27-b5-pbidiffers: OI-203, OI-567, OI-513, OI-720 fixed; OI-190, OI-5
 ## 13.386 UX28.A1 large table and model (2026-12-29, iteration 688)
 Fixed OI-630, OI-552, OI-471, OI-092; parts of OI-714, OI-547, OI-192 (OI-192 now a user question). New OI-717..719. OPEN 65 -> 63.
 Review PASS, no MUST. Task check: fast + sample.
+
+## 13.387b UX28.B1 parked branch merged and its left rows (2026-12-29, iteration 689b)
+Parked branch in; OI-730, OI-731 fixed, OI-512 part fixed, part refused; OI-626 reverted; OI-190 NEEDS-PBI-CHECK. Task check: fast + sample.
