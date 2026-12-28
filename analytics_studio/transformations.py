@@ -994,6 +994,8 @@ def mark_new_steps(
             if any(types.get(name, "text") not in {"text", "any"} for name in columns_of(step, list(types))):
                 step["cells"] = "power_bi"
         old = changed[index]
+        if step["op"] == "uppercase_text" and "power_bi" in (new_step.get("cells"), (old or {}).get("cells")):
+            step["cells"] = "power_bi"  # OI-519: the writer saw numbers in a mixed column
         if "cells" not in step and old and old.get("cells") == "typed" and step["op"] in TYPED_CELL_OPS:
             step["cells"] = "typed"
         marked.append(step)
@@ -1043,7 +1045,8 @@ def validate_steps(
             validated.append(dict(step))
             continue
         mark = step.get("cells")
-        marked = (mark == "typed" and op in TYPED_CELL_OPS) or (mark == "power_bi" and op in _VALUE_STEP_COLUMNS)
+        marked = (mark == "typed" and op in TYPED_CELL_OPS) or (
+            mark == "power_bi" and (op in _VALUE_STEP_COLUMNS or op == "uppercase_text"))
         if marked:
             step = {key: value for key, value in step.items() if key != "cells"}
         if op == "remove_duplicates":
@@ -2737,6 +2740,9 @@ def _apply_transformations(
             for row in result.rows:
                 value = row[column]
                 if value is None or is_cell_error(value):
+                    continue
+                if op == "uppercase_text" and step.get("cells") == "power_bi" and isinstance(value, MixedNumber):
+                    row[column] = _not_text_error(value, "text")  # OI-519: Text.Upper refuses a number
                     continue
                 converted = transform_text(cell_to_text(value))
                 try:

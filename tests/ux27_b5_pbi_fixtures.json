@@ -15,5 +15,10 @@
    "equals EAST": 3,
    "in EAST, west": 5
   }
+ },
+ "OI-519_2": {
+  "source": "briefs/ux27_pbi/m3_pbi.json 'OI-519_2 cells'",
+  "question": "Text.Upper over an appended mixed column holding the number 2 and text",
+  "answer": "We cannot convert the value 2 to type Text."
  }
 }

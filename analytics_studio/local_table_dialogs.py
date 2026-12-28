@@ -15,6 +15,7 @@ from pathlib import Path
 from string import Template
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
+from analytics_studio.mixed_columns import MixedNumber
 from analytics_studio.m_engine.live_source_names import is_gap_message
 from uuid import uuid4
 
@@ -14194,6 +14195,9 @@ class TransformDataDialog(QDialog):
         at = self._insert_position()
         try:
             new_step = step if step is not None else self._create_step()
+            if new_step.get("op") == "uppercase_text" and any(
+                    isinstance(row.get(new_step.get("column")), MixedNumber) for row in self._replay(self._steps[:at]).rows):
+                new_step = {**new_step, "cells": "power_bi"}  # OI-519: a step saved before keeps the number as text
             next_steps = validate_steps(
                 [*self._steps[:at], new_step, *self._steps[at:]]
             )
