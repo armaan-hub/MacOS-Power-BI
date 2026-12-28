@@ -167,6 +167,7 @@ from analytics_studio.m_script_view import (
     PREVIEW_LIMIT, binding_expression, preview_step, shows_steps, step_names,
 )
 from analytics_studio.transformations import (
+    copy_rows,
     script_step_input,
     FILTER_OPERATORS_WITHOUT_VALUE,
     MAX_CONDITIONAL_CLAUSES,
@@ -12418,7 +12419,13 @@ class TransformDataDialog(QDialog):
     def accepted_queries(self) -> dict[str, dict[str, Any]] | None:
         if self.result() != QDialog.DialogCode.Accepted or self._accepted_queries is None:
             return None
-        return deepcopy(self._accepted_queries)
+        memo: dict[int, Any] = {}  # UX25.B6: the rows are copied the quick way, everything else by deepcopy
+        for query in self._accepted_queries.values():
+            for key in ("source_candidate", "candidate"):
+                rows = getattr(query.get(key), "rows", None)
+                if rows is not None and id(rows) not in memo:
+                    memo[id(rows)] = copy_rows(rows, memo)
+        return deepcopy(self._accepted_queries, memo)
 
     @property
     def accepted_parameters(self) -> list[dict[str, str]] | None:

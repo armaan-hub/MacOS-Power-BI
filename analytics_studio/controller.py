@@ -103,6 +103,7 @@ from analytics_studio.reference_script import (
 )
 from analytics_studio.query_functions import function_references
 from analytics_studio.power_query_values import (
+    NAN_CELL,
     cell_key,
     cell_to_text,
     is_cell_error,
@@ -1132,21 +1133,36 @@ def _candidate_snapshot_matches(
             )
         return cell_key(value)
 
-    def row_snapshot(candidate: ImportCandidate) -> tuple[Any, ...]:
-        return tuple(
-            tuple(sorted(
-                (str(column), cell_snapshot(value))
-                for column, value in row.items()
-            ))
-            for row in candidate.rows
-        )
+    def row_snapshot(row: dict[str, Any]) -> tuple[Any, ...]:
+        return tuple(sorted((str(column), cell_snapshot(value)) for column, value in row.items()))
+
+    def row_matches(one: dict[str, Any], two: dict[str, Any]) -> bool:
+        """UX25.B6: ``row_snapshot(one) == row_snapshot(two)``, stopping at the first different cell."""
+        if one.keys() != two.keys():
+            return row_snapshot(one) == row_snapshot(two)
+        for column, value in one.items():
+            if type(column) is not str:
+                return row_snapshot(one) == row_snapshot(two)
+            other = two[column]
+            if value is other:
+                # a NaN that is not the NaN cell never matched, not even itself
+                if value == value or value is NAN_CELL:
+                    continue
+            elif type(value) is str and type(other) is str:
+                if value == other:
+                    continue
+                return False
+            if cell_snapshot(value) != cell_snapshot(other):
+                return False
+        return True
 
     return (
         left.kind == right.kind
         and left.headers == right.headers
         and left.options == right.options
         and left.notices == right.notices
-        and row_snapshot(left) == row_snapshot(right)
+        and len(left.rows) == len(right.rows)
+        and all(map(row_matches, left.rows, right.rows))
     )
 
 

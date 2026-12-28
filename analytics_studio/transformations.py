@@ -199,6 +199,7 @@ from analytics_studio.file_import import (
     MAX_QUERY_ROWS,
     _IMPORT_RULES,
     ImportCandidate,
+    LineagedRow,
     lineaged_row,
     normalize_promoted_headers,
 )
@@ -1805,6 +1806,31 @@ def apply_transformations(
     return result
 
 
+# UX25.B6 OI-644: cell types that cannot change, so a row holding only these needs no deepcopy.
+_IMMUTABLE_CELLS = frozenset({str, int, float, bool, type(None), Decimal, date, datetime, time, timedelta})
+
+
+def copy_rows(rows: list[dict[str, Any]], memo: dict[int, Any] | None = None) -> list[dict[str, Any]]:
+    """``deepcopy(rows, memo)``, but quick for rows of immutable cells; any other row is still deep-copied."""
+    memo = {} if memo is None else memo
+    if type(rows) is not list:
+        return deepcopy(rows, memo)
+    out: list[dict[str, Any]] = []
+    immutable = _IMMUTABLE_CELLS.issuperset
+    for row in rows:
+        new = memo.get(id(row))
+        if new is None:
+            kind = type(row)
+            if (kind is LineagedRow or kind is dict) and immutable(map(type, row.values())):
+                new = dict(row) if kind is dict else LineagedRow(
+                    row, source_rows=row.source_rows, source_rows_truncated=row.source_rows_truncated)
+                memo[id(row)] = new
+            else:
+                new = deepcopy(row, memo)
+        out.append(new)
+    return out
+
+
 def _apply_transformations(
     candidate: ImportCandidate,
     steps: Any,
@@ -1866,7 +1892,7 @@ def _apply_transformations(
     result = ImportCandidate(
         kind=candidate.kind,
         headers=list(candidate.headers),
-        rows=deepcopy(candidate.rows),
+        rows=copy_rows(candidate.rows),
         options=deepcopy(candidate.options),
         notices=deepcopy(candidate.notices),
         source_id=candidate.source_id,
@@ -2538,37 +2564,19 @@ def infer_column_types(
     inferred = {header: "text" for header in headers}
     sample = rows[:sample_size]
     for header in headers:
-        if any(is_nested_cell(row.get(header)) for row in rows):
+        column = [row.get(header, "") for row in rows]  # UX25.B6: read once
+        if any(map(is_nested_cell, column)):
             inferred[header] = "any"  # UX6.3: a column of Record / List / Table cells (Power Query: type any, from docs)
             continue
         sample_cells = [
-            row.get(header, "") for row in sample
-            if row.get(header, "") not in (None, "")
-            and not is_cell_error(row.get(header, ""))
+            value for value in column[:sample_size]
+            if value not in (None, "") and not is_cell_error(value)
         ]
-        all_cells = [
-            row.get(header, "") for row in rows
-            if row.get(header, "") not in (None, "")
-            and not is_cell_error(row.get(header, ""))
-        ]
-        sample_values = [
-            cell_to_text(row.get(header, "")).strip()
-            for row in sample
-            if row.get(header, "") not in (None, "")
-            and not is_cell_error(row.get(header, ""))
-        ]
-        all_values = [
-            cell_to_text(row.get(header, "")).strip()
-            for row in rows
-            if row.get(header, "") not in (None, "")
-            and not is_cell_error(row.get(header, ""))
-        ]
-        if not sample_values:
-            if import_rules >= 2 and not any(
-                row.get(header, "") not in (None, "") for row in rows
-            ):
+        if not sample_cells:
+            if import_rules >= 2 and not any(value not in (None, "") for value in column):
                 inferred[header] = "any"  # rules 2: a column of only nulls (from docs, not measured)
             continue
+        all_cells = [value for value in column if value not in (None, "") and not is_cell_error(value)]
 
         native_type = _infer_native_type(sample_cells)
         if native_type is not None and _infer_native_type(all_cells) == native_type:
@@ -2577,8 +2585,12 @@ def infer_column_types(
             # checks below because their original type carries no type signal.
             inferred[header] = native_type
             continue
+        if _is_identifier_column(header, []):  # the name alone decides: no cell is turned into text
+            continue
+        all_values = [cell_to_text(value).strip() for value in all_cells]
         if _is_identifier_column(header, all_values):
             continue
+        sample_values = all_values[:len(sample_cells)]  # the sample's cells are the first of all the cells
 
         lowered = {value.casefold() for value in sample_values}
         if lowered <= {"true", "false"}:
@@ -2607,10 +2619,11 @@ def infer_column_types(
                         candidate_type = "whole_number"
                     else:
                         candidate_type = "decimal_number"
-        if (
-            candidate_type is not None
-            and count_conversion_errors(all_cells, candidate_type) == 0
-        ):
+        if candidate_type is None:
+            continue
+        # Only "no errors" is used, so equal text values are tried once.
+        checked = dict.fromkeys(all_cells) if all(type(value) is str for value in all_cells) else all_cells
+        if count_conversion_errors(checked, candidate_type) == 0:
             inferred[header] = candidate_type
     return inferred
 
@@ -4131,7 +4144,7 @@ def _transform_column_function(
     if step["function"] in _RIBBON_TRIG:
         values = _ribbon_trig_column(candidate, step["function"], column, column_types)
         if values is not None:
-            rows = deepcopy(candidate.rows)
+            rows = copy_rows(candidate.rows)
             for row, value in zip(rows, values):
                 row[column] = value
             return ImportCandidate(
@@ -5186,8 +5199,12 @@ def _convert_null_cell(source: str, target_type: str) -> bool:
 def _convert_column(rows: list[dict[str, Any]], column: str, target_type: str) -> None:
     target_type = canonical_column_type(target_type)
     converted_values: list[Any] = []
+    done: dict[str, Any] = {}  # UX25.B6: an equal text converts to the same value; failures are never kept
     for row_index, row in enumerate(rows, 1):
         value = row[column]
+        if type(value) is str and value in done:
+            converted_values.append(done[value])
+            continue
         if is_nonfinite_cell(value) and target_type == "decimal_number":
             converted_values.append(value)  # OI-051: stays the NaN cell
             continue
@@ -5202,9 +5219,10 @@ def _convert_column(rows: list[dict[str, Any]], column: str, target_type: str) -
             converted_values.append(None)
             continue
         try:
-            converted_values.append(
-                _convert_value(value, target_type, row_index, column)
-            )
+            converted = _convert_value(value, target_type, row_index, column)
+            converted_values.append(converted)
+            if type(value) is str:
+                done[value] = converted
         except UnsupportedTextConversion:
             raise  # UX7.3 C: a value the engine has no measured answer for refuses the step
         except TransformationError as exc:

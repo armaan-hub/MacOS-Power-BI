@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from copy import deepcopy
 from typing import Any, Sequence
 
 from analytics_studio.file_import import (
     MAX_COLUMNS, MAX_DATA_ROWS, MAX_QUERY_ROWS, MAX_STEP_CELLS, ImportCandidate, lineaged_row,
 )
 from analytics_studio.power_query_values import cell_key, is_cell_error
+from analytics_studio.transformations import copy_rows
 
 
 # OI-477: an appended or merged table is a step result, so it may hold what a step may hold.
@@ -70,7 +70,7 @@ def append_candidates(candidates: Sequence[ImportCandidate]) -> ImportCandidate:
     rows = []
     for candidate in candidates:
         missing = [header for header in headers if header not in candidate.headers]
-        for row in deepcopy(candidate.rows):
+        for row in copy_rows(candidate.rows):
             for header in missing:
                 row[header] = None
             rows.append(row)

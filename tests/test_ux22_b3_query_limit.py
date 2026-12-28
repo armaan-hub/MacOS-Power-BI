@@ -55,7 +55,7 @@ def test_append_over_the_step_limit_is_refused_before_any_row_is_copied(monkeypa
     def copied(_value):
         raise AssertionError("rows were copied before the limit was checked")
 
-    monkeypatch.setattr(query_engine, "deepcopy", copied)
+    monkeypatch.setattr(query_engine, "copy_rows", copied)
     with pytest.raises(QueryError, match="The appended table exceeds the 2,000,000-cell limit."):
         append_candidates(sources)
 
