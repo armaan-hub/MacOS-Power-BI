@@ -8612,7 +8612,9 @@ class StudioController(QObject):
         plan_measures, dimension_id, dimension_column = plan
         related_sums = self._plan_related_sums(visual, field_bindings)
         sums = related_sums[0] if related_sums else {}
-        source_rows = rows_by_table.get(dimension_id, [])
+        source_rows = self._apply_visual_top_n_rows(  # OI-633
+            str(visual.get("title", "")), rows_by_table.get(dimension_id, []), dimension_id,
+        )
         page = self._active_page()
         has_highlight = any(
             selected
@@ -9411,6 +9413,18 @@ class StudioController(QObject):
             return {}
         related_sums = self._plan_related_sums(visual, field_bindings)
         sums = related_sums[0] if related_sums else {}
+        kept: dict[str, set[Any]] = {}  # OI-633: the Top N dropped rows, so each total sees the kept members only
+        all_rows = rows_by_table.get(plan[1], [])
+        top_rows = self._apply_visual_top_n_rows(visual_name, all_rows, plan[1])
+        if len(top_rows) < len(all_rows):
+            if not top_rows:
+                return {}
+            top_column = next(
+                str(item.get("column", "")) for item in (self._active_page() or {}).get("visual_filters", [])
+                if item.get("visual_name") == visual_name
+                and any(clause.get("operator") == _REPORT_FILTER_TOP_N for clause in item.get("clauses", []))
+            )
+            kept[top_column] = {row.get(top_column) for row in top_rows}
         cells: list[str] = []
         for field_binding, binding in zip(field_bindings, bindings):
             measure_name = _visual_measure_name(binding)
@@ -9420,7 +9434,7 @@ class StudioController(QObject):
                 continue
             try:
                 value = self._measure_value_for_visual_group(
-                    name, context, set(filter_table_ids), {}, plan[1], definition=sums.get(name),
+                    name, context, set(filter_table_ids), dict(kept), plan[1], definition=sums.get(name),
                 )
             except (LargeTableError, MeasureError, KeyError, RelationshipError, TypeError, ValueError):
                 cells.append("Error")
