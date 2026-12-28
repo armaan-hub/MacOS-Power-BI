@@ -617,7 +617,7 @@ def test_a_saved_replace_still_replaces_after_the_file_respells_the_number(cells
     respelled = ImportCandidate(kind="csv", headers=["V"], rows=[{"V": v} for v in ("1.50", "2.5", "")],
                                 options=new_import_options(), notices=[])
     result = transformations.apply_transformations(respelled, [step], initial_types={"V": "decimal_number"})
-    assert [row["V"] for row in result.rows] == ["9", "2.5", ""]
+    assert [row["V"] for row in result.rows] == ["9", Decimal("2.5"), None]
 
 
 CASES = ([("small", c, k) for c in SMALL_COMMANDS for k in SMALL_KINDS]

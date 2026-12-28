@@ -2101,7 +2101,9 @@ def _apply_transformations(
         mode = "power_bi" if typed_import or step.get("cells") == "power_bi" else step.get("cells")
         loaded_rows = result.rows
         loaded_of: dict[int, dict[str, Any]] = {}  # id of a read copy -> its loaded row
-        if mode == "power_bi" and op in _COMPARE_STEPS:
+        # UX26.B2 OI-681: a new import's Merge / Append reads every input (read_combine_inputs), so its steps keep
+        # the values they read; a table without that option still hands the loaded cells on
+        if mode == "power_bi" and not typed_import and op in _COMPARE_STEPS:
             result.rows = [dict(row) for row in loaded_rows]
             loaded_of = {id(copy): row for copy, row in zip(result.rows, loaded_rows)}
         if mode:
