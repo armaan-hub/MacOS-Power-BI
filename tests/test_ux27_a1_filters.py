@@ -112,3 +112,24 @@ def test_a_two_field_slicer_shows_its_first_level_and_filters(two, size, tmp_pat
     assert c.open_project_path(out), c.statusMessage
     assert _card(app, c, "k") == want, c.statusMessage
     assert _two_labels(app, c) == ["R0", "R1", "R2"]
+
+
+# ---- OI-547: the ranking of a Top N has the time of the query it serves ----------------------------------------------------
+def test_a_top_n_is_ranked_within_the_callers_budget(two, monkeypatch):
+    from analytics_studio.store import dax_route
+
+    c = two[2]
+    real, budgets = dax_route.route_top_n, []
+
+    def spy(*args, **kwargs):
+        budgets.append(kwargs.get("budget_s", dax_route.DEFAULT_BUDGET_S))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(dax_route, "route_top_n", spy)
+    dax_route._TOP_N_CACHE.clear()
+    answer = dax_route.route_rows(
+        c._project, (("sales", "Region", None),), (("n", "SUM(sales[Amount])"),), project_store=c._project_store,
+        filter_context=(dax_route.TopNPending("City", "Amount", False, 1, ()),), candidates=c._loaded_candidates,
+        budget_s=dax_route.BACKGROUND_BUDGET_S)
+    assert not isinstance(answer, dax_route.RouteRefusal), answer.message
+    assert budgets == [dax_route.BACKGROUND_BUDGET_S]

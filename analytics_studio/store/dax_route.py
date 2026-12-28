@@ -893,7 +893,7 @@ def route_measure(
 
     filter_context = resolve_pending(
         project, filter_context, project_store=project_store, reader=reader, cancel=cancel, deadline=deadline,
-        candidates=candidates)
+        candidates=candidates, budget_s=budget_s)
     if isinstance(filter_context, RouteRefusal):
         return filter_context
 
@@ -1314,7 +1314,7 @@ def route_rows(
         return RouteRefusal(shape.reason, shape.reason, CODE_SHAPE)
     filter_context = resolve_pending(
         project, filter_context, project_store=project_store, reader=reader, cancel=cancel, deadline=deadline,
-        candidates=candidates)
+        candidates=candidates, budget_s=budget_s)
     if isinstance(filter_context, RouteRefusal):
         return filter_context
     model_table = next(t for t in _model(project)["tables"] if isinstance(t, Mapping))
@@ -1845,6 +1845,7 @@ _TOP_N_LOCK = threading.Lock()
 def resolve_pending(
     project: Mapping[str, Any], filter_context: tuple[str, ...], *, project_store: Any, reader: Any = None,
     cancel: threading.Event | None = None, deadline: float | None = None, candidates: Mapping[str, Any] | None = None,
+    budget_s: float = DEFAULT_BUDGET_S,
 ) -> tuple[str, ...] | RouteRefusal:
     """The filter context with each `TopNPending` ranked and each `CellFilterPending` compiled (a RowCondition). The
     answer is kept until the store, the table's version or the filter changes, so a page does the work once."""
@@ -1877,13 +1878,14 @@ def resolve_pending(
                 try:
                     ranked = route_cell_filter(
                         project, item.column, item.keep, project_store=project_store, candidates=candidates,
-                        reader=reader)
+                        reader=reader, budget_s=budget_s)
                 except Exception as exc:  # nothing from the large-table path may escape into a refresh
                     return RouteRefusal(f"The filters could not be read ({type(exc).__name__}).", str(exc), CODE_PLAN)
             else:
                 ranked = route_top_n(
                     project, item.column, item.order_column, item.bottom, item.count, project_store=project_store,
                     filter_context=item.base, candidates=candidates, reader=reader, cancel=cancel, deadline=deadline,
+                    budget_s=budget_s,  # OI-547: the ranking has the time its caller has, not the 0.5 s default
                 )
             if isinstance(ranked, RouteRefusal):
                 return ranked
@@ -1950,6 +1952,7 @@ def route_top_n(
     project: Mapping[str, Any] | RouteSnapshot, column: str, order_column: str, bottom: bool, count: int, *,
     project_store: Any, filter_context: tuple[str, ...] = (), candidates: Mapping[str, Any] | None = None,
     reader: Any = None, cancel: threading.Event | None = None, deadline: float | None = None,
+    budget_s: float = DEFAULT_BUDGET_S,
 ) -> RowCondition | RouteRefusal:
     """OI-202: a Top N filter as a row condition. The store adds up `order_column` for each cell of `column` (after the
     other filters); the labels are then merged and ranked as the in-memory filter does (blank cells are "Unknown",
@@ -1971,7 +1974,7 @@ def route_top_n(
     answer = route_rows(
         project, ((table, column, "raw"),), (("total", f"SUM({_dax_column(table, order_column)})"),),
         project_store=project_store, filter_context=filter_context, candidates=candidates, limit=sys.maxsize,
-        reader=reader, cancel=cancel, deadline=deadline, shape_plan=cut,
+        reader=reader, cancel=cancel, deadline=deadline, shape_plan=cut, budget_s=budget_s,
     )
     if isinstance(answer, RouteRefusal):
         return answer
