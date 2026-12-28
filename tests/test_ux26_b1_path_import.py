@@ -676,11 +676,11 @@ _OPEN_ROWS = {
 }
 # case id -> (column with the OI-681 symptom, column with the OI-682 symptom); stage E only, stage M passes for each
 OPEN = {f"{path}-E": columns for path, columns in {
-    "csv-replace-Day": ("Day", None), "xml-sort-Day": ("Day", None),
+    "csv-replace-Day": ("Day", None), "csv-filter-At": ("At", None), "xml-sort-Day": ("Day", None),
     "xml-filter-Qty": ("Qty", None), "folder-replace-Qty": ("Qty", None), "folder-sort-At": ("At", None),
     "folder-filter-Price": ("Price", None),
     "xml-typeappend-Qty": ("Qty", None), "folder-typeappend-Qty": ("Qty", None),
-        "xml-dedupe-Price": ("Price", None), "folder-dedupe-Day": ("Day", None),
+        "csv-dedupe-Flag": ("Flag", None), "xml-dedupe-Price": ("Price", None), "folder-dedupe-Day": ("Day", None),
 }.items()}
 
 
