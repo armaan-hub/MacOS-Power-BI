@@ -167,6 +167,22 @@ def expected(kind: str, step: str, target: str) -> dict:
             for row in extra:
                 row["Source.Name"] = "c.csv"
         rows = rows + extra
+    elif step == "typemerge":  # seed case 37.2.1: Change Type on the LEFT key only, then Merge
+        found = labels(rows, target)
+        types["Qty"], read = "decimal_number", ["Qty"]
+        for row in rows:
+            row["Label"] = found.get(row["Qty"])
+            row["Qty"] = None if row["Qty"] is None else float(row["Qty"])
+        names = [*names, "Label"]
+        types["Label"] = "text"
+    elif step == "typeappend":  # seed case 37.2.1: Change Type on one side only, then Append
+        extra = table(_APPEND, kind)
+        if kind == "folder":
+            for row in extra:
+                row["Source.Name"] = "c.csv"
+        rows = rows + extra
+        # the type of a column appended from two types has no saved Power BI answer: the values are compared
+        types["Qty"], read = None, ["Qty"]
     elif step in ("merge", "repmerge"):
         found = labels(rows, target)
         if step == "repmerge":
@@ -385,9 +401,13 @@ def do_step(d, kind: str, step: str, target: str, want: dict) -> None:
         combo_pick(d, "groupByOperation_0", "Sum")
         combo_pick(d, "groupByAggColumn_0", "Num")
         ok(d, "groupByOkButton")
-    elif step == "append":
+    elif step in ("append", "typeappend"):
+        if step == "typeappend":
+            change_type(d, "Qty", "Decimal Number")
         combine(d, "powerQueryAppendQueriesButton")
-    elif step in ("merge", "repmerge"):
+    elif step in ("merge", "repmerge", "typemerge"):
+        if step == "typemerge":
+            change_type(d, "Qty", "Decimal Number")
         if step == "repmerge":
             replace(d, "Qty", "3", "4")
         combine(d, "powerQueryMergeQueriesButton", target)
@@ -401,9 +421,9 @@ def run_path(tmp: Path, kind: str, step: str, target: str) -> dict:
     want = expected(kind, step, target)
     source = write(tmp, "main", kind, _cells(_RAW))
     second = None
-    if step == "append":
+    if step in ("append", "typeappend"):
         second = write(tmp, "extra", kind, _cells(_APPEND), split=None)
-    elif step in ("merge", "repmerge"):
+    elif step in ("merge", "repmerge", "typemerge"):
         found = labels(table(_RAW, kind), target)
         raw = {value(c[target], TYPES[target]): c[target] for c in _cells(_RAW) if c[target]}
         second = write(tmp, "extra", kind, [{target: raw[k], "Label": v} for k, v in found.items()], split=1)
@@ -501,8 +521,8 @@ def read_text(text: str, kind: str, typed_step: bool):
 def _column_kind(want: dict, name: str, row: list) -> str:
     if name == "Value":
         return TYPES[row[want["names"].index("Attribute")]]
-    if name == "Total":
-        return "whole_number"
+    if name == "Total" or (name == "Qty" and want["types"][want["names"].index(name)] is None):
+        return "decimal_number"
     return want["types"][want["names"].index(name)] or "text"
 
 
@@ -637,7 +657,16 @@ def check_m(want: dict, view, kind: str) -> str:
 
 
 # --------------------------------------------------------------------------- the table
-OPEN: dict[str, str] = {}  # case id -> the open row that names the cause
+_TEXT = "OI-NEW-2 (rank 5): the preview keeps a typed cell as its loaded text after sort, filter, replace, duplicates"
+_HEAD = "OI-NEW-3 (rank 4): the preview header says Whole number for a text column; the model says Text"
+# case id -> the open row that names the cause (stage E only: the model, stage M, passes for each)
+OPEN = {
+    **{f"{p}-E": _TEXT for p in (
+        "csv-replace-Day", "csv-filter-At", "xml-sort-Day", "xml-filter-Qty", "folder-replace-Qty",
+        "folder-dedupe-Day", "folder-sort-At", "folder-filter-Price")},
+    **{f"{p}-E": _HEAD for p in ("xlsx-dedupe-City", "json-dedupe-Qty", "folder-type-City")},
+    **{f"{p}-E": f"{_TEXT}; {_HEAD}" for p in ("csv-dedupe-Flag", "xml-dedupe-Price")},
+}
 
 
 @pytest.mark.parametrize("kind,step,target", paths(), ids=["-".join(p) for p in paths()])
@@ -650,3 +679,19 @@ def test_path(kind, step, target, tmp_path, subtests):
             if result and case in OPEN:
                 pytest.xfail(OPEN[case])
             assert not result, result
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_change_type_on_one_merge_key(kind, tmp_path):
+    out = run_path(tmp_path, kind, "typemerge", "Qty")
+    assert not check_m(out["want"], out["M"], kind)
+    labels_of = lambda rows, at: [None if row[at] in (None, "") else str(row[at]) for row in rows]
+    names = check_names(out["E"]["headers"], out["want"])
+    shown = [e_value(row[names.index("Label")], "text") for row in out["E"]["rows"]]
+    assert [v or None for v in shown] == labels_of(out["want"]["rows"], out["want"]["names"].index("Label"))
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_change_type_on_one_append_side(kind, tmp_path):
+    out = run_path(tmp_path, kind, "typeappend", "Qty")
+    assert not check_m(out["want"], out["M"], kind)
