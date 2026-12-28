@@ -29140,6 +29140,18 @@ class StudioController(QObject):
                                                   for seg in (row.get("segments") or [])} for row in rows}, {
             str(row.get("key", "")): str(row.get("label", "")) for row in rows}), ""
 
+    def _probe_series(self, visual: dict[str, Any], fields: dict[str, Any]) -> list[dict[str, Any]]:
+        """The series of a small-table visual as if it held only these wells; filters and selection apply as to itself."""
+        page = self._active_page()
+        probe = {**deepcopy(visual), "fields": deepcopy(fields)}
+        visuals = page["visuals"]
+        page["visuals"] = [probe if item is visual else item for item in visuals]
+        try:
+            with self._marking_blanks(), self._star_view(probe):
+                return self.visualSeries(probe["title"])
+        finally:
+            page["visuals"] = visuals
+
     def export_visual_data_path(self, visual_name: str, path: Path) -> bool:
         """UX10.2: write a chart's data as UTF-8 CSV: the headers and rows of Show as table (cross filters, slicers and the
         drill level as on screen), every row, numbers unformatted with a dot."""
@@ -29172,6 +29184,11 @@ class StudioController(QObject):
             str(segment.get("label", "")) for row in series if own is None for segment in (row.get("segments") or [])
         ))
         split_by = fields.get("Legend") or fields.get("Breakdown")
+        # OI-445c: a small treemap with an all-blank Legend and no value draws nothing; its categories are still the data
+        if (not series and own is None and not large and visual.get("type") == "treemap" and split_by and category_well
+                and not value_well and all(row.get("label") in ("", BLANK_MEMBER_LABEL)
+                                           for row in self._probe_series(visual, {"X-axis": split_by}))):
+            series = self._probe_series(visual, {"X-axis": category_well})
         blank_legend = bool(split_by) and segments == [""]  # OI-445: every Legend cell is blank
         if own is None and (split_by or len(segments) <= 1):  # OI-293: every value column is exported
             self._mark_keys = True

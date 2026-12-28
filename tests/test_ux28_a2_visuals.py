@@ -129,3 +129,16 @@ def test_an_export_with_an_all_blank_legend_writes_every_value_column(tmp_path_f
         out = tmp_path / f"{size}.csv"
         assert controller.export_visual_data_path("v", str(out)), controller.statusMessage
         assert out.read_text(encoding="utf-8-sig").splitlines() == right, size
+
+
+def test_a_treemap_export_with_an_all_blank_legend_and_no_value_writes_the_categories(tmp_path_factory, tmp_path):
+    rows = [[f"R{i % 3}", "", "1", "2"] for i in range(900)]
+    both = pair(tmp_path_factory, ["Region", "E", "Amount", "Qty"], rows)
+    right = ["Region,Value", "R0,300", "R1,300", "R2,300"]  # plain Python: 300 rows of each region
+    for size, controller in zip(("memory", "large"), both[1:]):
+        sweep.reset(controller)
+        sweep.add(controller, "treemap", [("X-axis", "Region"), ("Legend", "E")])
+        sweep.settle(both[0], controller, lambda c: c.visualSeries("v"))
+        out = tmp_path / f"{size}.csv"
+        assert controller.export_visual_data_path("v", str(out)), controller.statusMessage
+        assert out.read_text(encoding="utf-8-sig").splitlines() == right, size
