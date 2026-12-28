@@ -148,7 +148,12 @@ def until(d, ctx, label: str, started: float, limit: float, probe) -> None:
         earlier = sum(spent or 0.0 for at, spent, _ in log[:mark] if at > started)
         blocked = sum(wait for i, (_, spent, wait) in enumerate(log[mark:]) if i == 0 or spent is not None)
         judged = seen - earlier + blocked
+
+        def note() -> None:  # OI-618: every large step shows its wall time beside the time it is judged on
+            print(f"{ctx.jid} judged {label}: wall {after:.1f} s, judged {judged:.1f} s", flush=True)
+
         if not wrong:
+            note()
             record(ctx, label, seen)
             if after > limit >= judged:
                 print(f"{ctx.jid} driver slow: {label} wall {after:.1f} s, driver {after - judged:.1f} s, "
@@ -158,12 +163,15 @@ def until(d, ctx, label: str, started: float, limit: float, probe) -> None:
             return
         sentence = refusal(d)
         if sentence:
+            note()
             record(ctx, label, seen)
             ctx.check(False, f"missing feature: {sentence}")
         if wrong.startswith("missing feature:"):
+            note()
             record(ctx, label, seen)
             ctx.check(False, wrong)
         if judged > limit:
+            note()
             record(ctx, label, seen)
             ctx.check(False, f"app defect: {label} not shown within {limit:g} s: {wrong}; status {status_line(d)!r}")
         time.sleep(0.5)

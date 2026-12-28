@@ -53,3 +53,10 @@ def test_oi434_a_blank_tile_of_a_date_without_a_value_is_no_finding():
     rows = [{"Date": "2025-01-23", "Value1": ""}, {"Date": "2025-01-24", "Value1": "3"}]
     items = [{"title": "2025-01-23", "value": "\u2014"}, {"title": "2025-01-24", "value": "\u2014"}, {"title": "1999-01-01", "value": "\u2014"}]
     assert charts.blank_free_items(items, rows, "Date", {"2025-01-24": 3.0}) == items[1:]
+
+
+def test_oi618_every_large_step_logs_wall_and_judged_time(monkeypatch, tmp_path, capsys):
+    from tests.test_ux21_b3_driver_time import _steps
+
+    _steps(monkeypatch, tmp_path, 3.0, [(2.0, 2.0, 0.0)])  # app 3 s, one read of 2 s: far under the limit
+    assert "D83 judged table: wall 5.0 s, judged 3.0 s" in capsys.readouterr().out
