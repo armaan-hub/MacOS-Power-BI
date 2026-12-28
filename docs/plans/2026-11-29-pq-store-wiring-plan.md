@@ -2108,3 +2108,6 @@ UX26.B3 and B4 merged; OI-681, 691, 673, 708, 669, 652, 660, 661 fixed; new OI-7
 ## 13.381 UX27.A2 visuals (2026-12-28, iteration 684)
 
 Fixed OI-707, OI-701; OI-702 NEEDS-PBI-CHECK; new OI-712. Task check: fast. OPEN 78 -> 69 (with track B's fixes).
+
+## 13.382b UX27.B2 Power Query steps and cleaning known rows (2026-12-28, iteration 685b)
+Fixed OI-690, 721, 645, 570; OI-654 re-check; OI-432, 322 NEEDS-PBI-CHECK; new OI-722 to 727. Task check: fast + sample.

@@ -505,6 +505,12 @@ ITEMS: dict[str, dict] = {
     "OI-429": _ui("sales.csv", ['Get data > Text/CSV, leave one cell of a number column empty, Change type on that column, Close & Apply.', 'In the Filters pane pick Advanced filtering, "is", and type (Null) in the box; then try the same value from the Basic filtering list.'],
                   'Screenshot of the filter card and the visual after each of the two.',
                   'a typed (Null) in a number filter; OPEN_ITEMS OI-429.'),
+    "OI-322": _item(M, "types_probe.csv", ["After 2027-01-01 run query_OI-322.m with tools/m_oracle_diff.py."],
+                    "The answer exactly as returned (date or error text), and the day of asking.",
+                    "whether a year-less date text gets the current year or a fixed one; OPEN_ITEMS OI-322.",
+                    query='// ' + PACK + ' is not read: the query builds its own rows\n'
+                          'List.Transform({"Jan 5"}, each try Table.TransformColumnTypes(#table({"a"}, {{_}}), '
+                          '{{"a", type date}}){0}[a])'),
     "OI-374": _item(M, "types_probe.csv", ["After 2027-01-01 run query_OI-374.m with tools/m_oracle_diff.py."],
                     "The six answers exactly as returned (date or error text), and the day of asking.",
                     "the year a year-less date text gets (also OI-322); OPEN_ITEMS OI-374.",
