@@ -1286,3 +1286,28 @@ def test_text_a_step_parsed_into_a_new_key_column_still_matches(studio, tmp_path
     want = sorted(OLD_WANT["inner"], key=str)
     assert rows_of(controller) == want
     assert reopened(studio, controller, tmp_path) == want
+
+
+@pytest.mark.parametrize("kind", ["excel", "json"])
+def test_an_unrelated_number_column_does_not_hide_that_a_script_typed_the_key(
+        studio, tmp_path, monkeypatch, kind) -> None:
+    """Text keys "1", "2", "3" beside a number column 1, 2, 3: the typed key still matches the CSV text key."""
+    controller = studio()
+    rows = [("num", "name", "line"), ("1", "a", 1), ("2", "b", 2), ("3", "c", 3)]
+    path = tmp_path / f"left.{FILE_KINDS[kind]}"
+    if kind == "excel":
+        book = openpyxl.Workbook()
+        book.active.title = "left"
+        for row in rows:
+            book.active.append(row)
+        book.save(path)
+    else:
+        path.write_text(json.dumps([dict(zip(rows[0], row)) for row in rows[1:]]))
+    assert controller._commit_import(path, parse_file(path, {})), controller.statusMessage
+    import_table(controller, tmp_path, "csv", "right")
+    edit(controller, lambda dialog: (select(dialog, "left"), add(dialog, dict(HOW["script typed"]))))
+    choose("inner", monkeypatch)
+    assert controller.merge_queries_dialog(), controller.statusMessage
+    want = sorted(OLD_WANT["inner"], key=str)
+    assert rows_of(controller) == want
+    assert reopened(studio, controller, tmp_path) == want
