@@ -5041,6 +5041,11 @@ class StudioController(QObject):
                 return set(self._store_converted_columns(source["store"])) | self._store_typed_text_columns(source["store"])
         return set()
 
+    def _store_blank_keeps_days(self, column: str) -> bool:
+        """OI-717: True when a large table's None stands for the empty text the small table holds, which keeps a Date
+        axis on its days (OI-451). A converted column's None is a real blank in both tables, so it groups as usual."""
+        return self._store_rows is not None and column not in self._store_null_columns(self._store_table())
+
     def _store_typed_text_columns(self, record: dict[str, Any]) -> set[str]:
         """UX25.A5: a true/false column changed to Text is not in ``converted_columns``, but its blanks were written as
         NULL (a text column keeps ""). So: the columns a Change type to Text step names that hold a NULL cell."""
@@ -9708,19 +9713,20 @@ class StudioController(QObject):
         ):
             # UX6.2 CG-008: a Date field in Rows groups by year, or by month when every day is in one year, as a chart's Date axis does
             # (Power BI's date hierarchy shows the Year level first; from docs, not measured)
-            grouped_dates = _date_axis_groups(source_rows, row_field, none_is_cell=self._store_rows is not None)
+            grouped_dates = _date_axis_groups(source_rows, row_field, none_is_cell=self._store_blank_keeps_days(row_field))
             if grouped_dates is not None:
                 source_rows, date_members, date_order = grouped_dates
         column_date_order: dict[tuple[Any, ...], tuple[str, tuple]] | None = None
+        column_members: dict[tuple[Any, ...], set[Any]] | None = None
         if (
             column_field and visual.get("matrix_column_date_group") and column_binding and not _visual_measure_name(column_field)
             and column_binding[0] == bound_table_id and self._model_column_type(bound_table_id, column_field) in {"date", "datetime"}
             and not self._is_related_column(column_field)
         ):
             # UX9.2 D60: a Date field added to Columns groups by year (month when every day is in one year), as a Date in Rows does
-            grouped_columns = _date_axis_groups(source_rows, column_field, none_is_cell=self._store_rows is not None)
+            grouped_columns = _date_axis_groups(source_rows, column_field, none_is_cell=self._store_blank_keeps_days(column_field))
             if grouped_columns is not None:
-                source_rows, _column_members, column_date_order = grouped_columns
+                source_rows, column_members, column_date_order = grouped_columns
 
         from collections import defaultdict
         from decimal import Decimal
@@ -9829,6 +9835,8 @@ class StudioController(QObject):
                 for key, (row_raw_values, column_raw_values) in raw_values_by_cell.items():
                     if date_members is not None:  # the group's own days, not the group label
                         row_raw_values = set().union(*(date_members.get(cell_key(value), {value}) for value in row_raw_values))
+                    if column_members is not None:  # OI-717: so are a Date column's
+                        column_raw_values = set().union(*(column_members.get(cell_key(value), {value}) for value in column_raw_values))
                     # a Total row / column evaluates the measure over every member of that field (no filter on it)
                     filters = {} if key[0] == _MATRIX_TOTAL_KEY else {row_field: row_raw_values}
                     if column_field and key[1] != _MATRIX_TOTAL_KEY:
@@ -31065,7 +31073,7 @@ class StudioController(QObject):
             and self._model_column_type(bound_table_id, x_col) in {"date", "datetime"}
             and not self._is_related_column(x_col)
         ):
-            grouped_dates = _date_axis_groups(visual_rows, x_col, none_is_cell=self._store_rows is not None)
+            grouped_dates = _date_axis_groups(visual_rows, x_col, none_is_cell=self._store_blank_keeps_days(x_col))
             if grouped_dates is not None:  # UX2.2: a Date axis groups by year, or by month within one year
                 visual_rows, date_members, date_order = grouped_dates
         y_bindings = [_visual_well_binding([item], bound_table_id) for item in y_axis]
