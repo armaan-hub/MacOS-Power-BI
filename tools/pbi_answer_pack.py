@@ -478,6 +478,14 @@ ITEMS: dict[str, dict] = {
     "OI-500": _ui("sales.csv", [_load("sales.csv"), 'In Power Query add a Custom Column `if [<a number column>] > 1 then "x" else 2`, then look at the column header icon and at how numbers are aligned in this and in a whole number column.'],
                   'Screenshot: both column headers and the cells.',
                   'header icon of an Any column, alignment of numbers in the preview; OPEN_ITEMS OI-500.'),
+    "OI-432": _item(M, "types_probe.csv", ["Run query_OI-432.m with tools/m_oracle_diff.py; row 2 holds a real error value in Amount_1. It returns each row's four statistics or the error message."],
+                    "For every row and statistic the value, or its error message, exactly.",
+                    "Add Column > Statistics over an error cell; OPEN_ITEMS OI-432.",
+                    query='// ' + PACK + ' is not read: the query builds its own rows\n'
+                          'let t = #table({"Amount_1", "Qty"}, {{5, 10}, {error "Cannot convert value five", 7}}),\n'
+                          '    stats = {List.NonNullCount, each List.Count(List.Distinct(_)), List.Median, List.Min},\n'
+                          '    one = (r, f) => let x = try f({r[Amount_1], r[Qty]}) in if x[HasError] then x[Error][Message] else x[Value]\n'
+                          'in List.Transform(Table.ToRecords(t), (r) => List.Transform(stats, (f) => one(r, f)))'),
     "OI-453": _ui("sales.csv", [_load("sales.csv"), "Make a date/time column, add a pie chart with it as Legend, then a column chart with it as Legend."],
                   "Screenshot of both legends: the full date/time, or a date hierarchy level.",
                   "date/time Legend on a pie and a column chart; OPEN_ITEMS OI-453."),
