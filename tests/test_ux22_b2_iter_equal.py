@@ -72,3 +72,31 @@ def answer(expression: str) -> list[str]:
 @pytest.mark.parametrize("expression", EXPRESSIONS)
 def test_answer_equals_the_fix37_answer(expression: str) -> None:
     assert answer(expression) == json.loads(ANSWERS.read_text())[expression]
+
+
+def _per_row() -> dict[str, float]:
+    """UX28.A3 OI-515: a table built per row, and a VAR name bound again inside a loop. Plain Python; a blank price is 0 in arithmetic."""
+    rows, products = _rows()
+    cost = {p["product_id"]: float(p["cost"]) for p in products}
+    qty = [int(r["qty"]) for r in rows]
+    price = [float(r["price"] or 0) for r in rows]
+    both = sum(q * p for q, p in zip(qty, price))
+    return {
+        'SUMX(Sales, SUMX(ROW("a", Sales[qty] * 2), [a]))': 2.0 * sum(qty),
+        'SUMX(Sales, SUMX(ADDCOLUMNS(ROW("q", Sales[qty]), "d", [q] * Sales[price]), [d]))': both,
+        'SUMX(Sales, SUMX(SELECTCOLUMNS(FILTER(Product, Product[product_id] = Sales[product_id]), "c", Product[cost] * Sales[qty]), [c]))':
+            sum(cost[r["product_id"]] * q for r, q in zip(rows, qty)),
+        "VAR k = 100 RETURN SUMX(Sales, VAR k = Sales[qty] RETURN k * Sales[price]) + k": both + 100,
+        "SUMX(Sales, VAR k = Sales[qty] RETURN k) + SUMX(Sales, VAR k = Sales[price] RETURN k)": sum(qty) + sum(price),
+        "VAR k = 100 RETURN AVERAGEX(Sales, VAR k = Sales[qty] * 2 RETURN k) + k": 2.0 * sum(qty) / len(qty) + 100,
+    }
+
+
+PER_ROW = _per_row()
+
+
+@pytest.mark.parametrize("expression", PER_ROW)
+def test_a_table_built_per_row_and_a_rebound_var(expression: str) -> None:
+    got = answer(expression)
+    assert got[0] == "value", got
+    assert float(got[2]) == pytest.approx(PER_ROW[expression], rel=1e-9)
