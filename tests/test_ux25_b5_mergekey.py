@@ -17,7 +17,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QMessageBox
+from PySide6.QtWidgets import QDialog, QLabel, QMessageBox
 
 from analytics_studio import local_table_dialogs
 from analytics_studio.file_import import parse_file
@@ -1493,3 +1493,18 @@ def test_a_key_past_float_range_does_not_break_the_old_merge_rule(huge):
     from analytics_studio.transformations import _made_from_import
     # the column is not in the import's cells and holds no text's number: made from nothing the file held
     assert _made_from_import([], [{"code": "1"}], "k", [{"k": huge}], "k") is True
+
+
+def test_the_key_hint_agrees_with_what_a_null_key_matches(studio, tmp_path, monkeypatch) -> None:
+    """UX27.B1 OI-660: null matches null (test_null_keys_on_both_sides_still_match), so the hint must not deny it."""
+    controller = studio()
+    typed_blanks(controller, tmp_path, ("1", ""), ("2026-01-05", ""))
+    hints = []
+
+    def look(dialog):
+        hints.extend(w.text() for w in dialog.findChildren(QLabel) if "compare exactly" in w.text())
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(local_table_dialogs.MergeQueriesDialog, "exec", look)
+    assert not controller.merge_queries_dialog()
+    assert len(hints) == 1 and hints[0].endswith("a null key matches only a null key.")

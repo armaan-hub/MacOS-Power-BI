@@ -4327,7 +4327,7 @@ class MergeQueriesDialog(QDialog):
         layout.addWidget(key_title)
         key_help = QLabel(
             "Add one or more column pairs. Each left column matches the right column on its row. "
-            "Values compare exactly; blank keys do not match."
+            "Values compare exactly; a null key matches only a null key."
         )
         key_help.setWordWrap(True)
         key_help.setStyleSheet("color: #526477;")
