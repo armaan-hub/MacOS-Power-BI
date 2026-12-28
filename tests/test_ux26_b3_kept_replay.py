@@ -41,7 +41,20 @@ def _apply(box):
 
 TRIM = {"op": "trim_text", "column": "t"}
 UPPER = {"op": "uppercase_text", "column": "t"}
-SORT = {"op": "sort_rows", "column": "t", "direction": "asc"}
+SORT = {"op": "sort_rows", "column": "n", "direction": "asc"}
+KEEP = {"op": "keep_top_rows", "count": 5}
+
+
+def _by_n(rows):
+    return sorted(rows, key=lambda pair: pair[1])
+
+
+def _edit_count(box, index, count):
+    """What Save in the step's settings does: the form of the selected step, then _update_selected_step."""
+    box._select_step_row(index)
+    assert box.operation_combo.currentData() == "keep_top_rows"
+    box.value_edit.setText(str(count))
+    assert box._update_selected_step(), box.error_label.text()
 
 
 def test_apply_takes_the_replayed_preview_without_a_replay(dialog, monkeypatch):
@@ -52,26 +65,61 @@ def test_apply_takes_the_replayed_preview_without_a_replay(dialog, monkeypatch):
     assert seen == []
 
 
-@pytest.mark.parametrize("change", ["earlier step deleted", "step moved", "undo", "last step edited"])
-def test_after_a_change_the_cells_are_those_of_the_steps_as_they_are(dialog, change):
+@pytest.mark.parametrize("change", ["earlier step deleted", "undo"])
+def test_after_a_step_is_removed_the_cells_are_those_of_the_steps_left(dialog, change):
     assert dialog._add_step(dict(UPPER))
     assert dialog._add_step(dict(TRIM))
-    expected = [(t.strip().upper(), n) for t, n in ROWS]
     if change == "earlier step deleted":
         dialog._select_step_row(0)
-        dialog._remove_step()
         expected = [(t.strip(), n) for t, n in ROWS]
-    elif change == "step moved":
-        dialog._select_step_row(1)
-        dialog._move_step(-1)
-    elif change == "undo":
-        dialog._select_step_row(1)
-        dialog._remove_step()
-        expected = [(t.upper(), n) for t, n in ROWS]
     else:
-        assert dialog._add_step(dict(SORT))
-        expected = sorted(expected, key=lambda pair: pair[0])
+        dialog._select_step_row(1)
+        expected = [(t.upper(), n) for t, n in ROWS]
+    dialog._remove_step()
     assert _apply(dialog) == expected
+
+
+def test_after_a_step_is_moved_the_cells_are_those_of_the_new_order(dialog):
+    assert dialog._add_step(dict(KEEP))
+    assert dialog._add_step(dict(SORT))
+    dialog._select_step_row(1)
+    dialog._move_step(-1)
+    assert _by_n(ROWS)[:5] != _by_n(ROWS[:5])
+    assert _apply(dialog) == _by_n(ROWS)[:5]
+
+
+def test_after_an_earlier_step_is_edited_the_cells_follow(dialog):
+    assert dialog._add_step(dict(KEEP))
+    assert dialog._add_step(dict(SORT))
+    _edit_count(dialog, 0, 3)
+    assert _apply(dialog) == _by_n(ROWS[:3])
+
+
+def test_after_the_last_step_is_edited_the_cells_follow(dialog):
+    assert dialog._add_step(dict(SORT))
+    assert dialog._add_step(dict(KEEP))
+    _edit_count(dialog, 1, 3)
+    assert _apply(dialog) == _by_n(ROWS)[:3]
+
+
+def test_after_a_query_switch_each_query_gets_its_own_cells(dialog, monkeypatch):
+    assert dialog._add_step(dict(TRIM))
+    first = dialog._active_query_id
+    dialog._duplicate_selected_query()
+    second = dialog._active_query_id
+    assert second != first
+    assert dialog._add_step(dict(UPPER))
+    dialog.query_list.setCurrentRow(dialog._query_order.index(first))
+    assert dialog._active_query_id == first
+    seen = _count(monkeypatch)
+    dialog._accept_candidate()
+    assert dialog.result() == QDialog.DialogCode.Accepted, dialog.error_label.text()
+    cells = {key: [(row["t"], row["n"]) for row in query["candidate"].rows]
+             for key, query in dialog.accepted_queries.items()}
+    assert cells == {first: [(t.strip(), n) for t, n in ROWS],
+                     second: [(t.strip().upper(), n) for t, n in ROWS]}
+    # only the query that is not on screen is replayed
+    assert [[step["op"] for step in steps] for steps in seen] == [["trim_text", "uppercase_text"]]
 
 
 @pytest.mark.parametrize("what", ["steps", "preview", "source", "parameters", "types"])
