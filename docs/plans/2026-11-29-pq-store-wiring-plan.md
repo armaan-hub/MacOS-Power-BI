@@ -2043,3 +2043,7 @@ Between bounds on fixed decimal and percentage columns are marked and compared a
 ## 13.373b UX25.B5 Merge keys that cannot be compared (2026-12-28, iteration 671)
 A typed-key family (118 cases) confirms OI-640; a pair that cannot match is now refused in words, except anti and full outer joins and null keys on both sides.
 Left: OI-650 to OI-655. Task check: fast + sample.
+
+## 13.374b UX25.B6 Editor Sort on large appended queries (2026-12-28, iteration 672)
+Faster row copy, column typing and table compare; OI-644 FIXED (100,000 rows 23.6 -> 9.2 s), no result changed.
+Left: OI-656 (200,000 rows over 15 s for Remove Duplicates), OI-657. Task check: fast + sample.
