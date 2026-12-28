@@ -2035,3 +2035,7 @@ Replace compares values of the column's type in store/pq_plan.py; failed cells n
 ## 13.372b UX25.B4 Append limit, typed combine inputs, hierarchy picks (2026-12-28, iteration 670)
 FIXED OI-640, OI-641, OI-488, OI-529, OI-528; new OI-644 to OI-649, OI-602 reopened. Task check: fast + sample.
 One query-result limit (file_import.MAX_QUERY_ROWS = 200,000) apart from the import limit of 100,000.
+
+## 13.370 UX25.A3 ranges on every number type, totals follow Top N (2026-12-28, iteration 670)
+FIXED OI-592, OI-593, OI-594, OI-540; new OI-633 to OI-638. Task check: fast.
+Between bounds on fixed decimal and percentage columns are marked and compared as numbers; other filter readers are unchanged.

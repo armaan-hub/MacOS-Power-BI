@@ -590,6 +590,8 @@ ITEMS: dict[str, dict] = {
                   "The products shown after the drill, and every cell and total of the matrix.", "whether Top N ranks the drilled rows and whether ALL() ignores a visual Top N; OPEN_ITEMS OI-595."),
     "OI-626": _ui("sales.csv", [_load("sales.csv"), "In Power Query, add a column holding 1234567890123456789, 0.0000001234 and 0.12345678901234567 typed as Decimal Number and a date/time 2026-01-05 08:30:00.250, then change both columns to Text."],
                   "The text of every cell.", "Power BI's text form of extreme numbers and fractional seconds; OPEN_ITEMS OI-626."),
+    "OI-637": _ui("sales.csv", [_load("sales.csv"), "Column chart of SUM(Amount) by Product with Region as Small multiples; add a visual level Top 2 on Product by SUM(Amount)."],
+                  "The products and values shown in each small multiple.", "whether Top N ranks inside each small multiple or over the whole visual; OPEN_ITEMS OI-637."),
 }
 
 
