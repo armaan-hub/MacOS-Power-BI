@@ -2047,3 +2047,7 @@ Left: OI-650 to OI-655. Task check: fast + sample.
 ## 13.374b UX25.B6 Editor Sort on large appended queries (2026-12-28, iteration 672)
 Faster row copy, column typing and table compare; OI-644 FIXED (100,000 rows 23.6 -> 9.2 s), no result changed.
 Left: OI-656 (200,000 rows over 15 s for Remove Duplicates), OI-657. Task check: fast + sample.
+
+## 13.371 UX25.A4 chart option table all PASS, Highlight on large maps, audit and review rows (2026-12-28, iteration 671)
+
+FIXED OI-588, OI-562, OI-583, OI-633, OI-634, OI-617, OI-632; CLOSED by re-check OI-635; opened OI-639, OI-660, OI-661. Chart option table 178 of 178 PASS; task check: fast + sample.
