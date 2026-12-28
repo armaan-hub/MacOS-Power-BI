@@ -2102,3 +2102,5 @@ Fixed OI-621, 622, 623, 646, 685 on parked branch ux26-b4-rank4clean; OI-649 and
 
 Fixed OI-551, OI-585; OI-547 refusal fixed (memory part open); OI-706 open (group clears on large tables); new OI-711.
 Task check: fast + sample. OPEN 79 -> 78.
+## 13.381b UX27.B1 import and Merge / Append known rows (2026-12-28, iteration 684b)
+UX26.B3 and B4 merged; OI-681, 691, 673, 708, 669, 652, 660, 661 fixed; new OI-720, OI-721. Task check: fast + sample.

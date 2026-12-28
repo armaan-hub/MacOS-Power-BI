@@ -148,6 +148,7 @@ DATA = {
     "case_text.csv": lambda: _csv("Id,Name,Amount", "1,east,10", "2,East,20", "3,EAST,30", "4,west,40"),
     "negative_slices.csv": lambda: _csv("Category,Amount", "Alpha,500", "Beta,300", "Gamma,-200", "Delta,-800"),
     "spaces.csv": lambda: _csv("Id,Label,Amount", "1,a,10", "2,\u00a0,20", "3,\u3000,30", "4, ,40", "5,,50"),
+    "text_records.xml": lambda: b"<r><a>x</a><a>y</a></r>",
 }
 
 
@@ -606,6 +607,8 @@ ITEMS: dict[str, dict] = {
     "OI-678": _ui("sales.csv", [_load("sales.csv"), "In Power Query use Group By: Sum of a whole-number column.",
                                 "Apply and open the column's data type."],
                   "The data type shown for the total column.", "the type of a Group By Sum total; OPEN_ITEMS OI-678."),
+    "OI-720": _ui("text_records.xml", [_load("text_records.xml") + " (XML)."],
+                  "The columns, rows and any error text.", "what an XML file with two text-only records loads; OPEN_ITEMS OI-720."),
 }
 
 
