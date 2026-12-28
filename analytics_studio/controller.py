@@ -17433,7 +17433,6 @@ class StudioController(QObject):
             # cells of the column (the count the note is about).
             lost_cells = 0
             values_count = 0
-            too_large = False
             if isinstance(plan, PlanNeedsFacts):
                 # A numeric or date filter, or a sort: read the facts of the PREVIOUS table (immutable, the table the
                 # new one is built from, under this job's lease), then plan again. Facts are never stored in the step.
@@ -17489,7 +17488,6 @@ class StudioController(QObject):
                             f"SELECT count(*) FROM {quote_identifier(new_table)} WHERE {quote_identifier(mark)}"
                         )
                         lost_cells = int(marked[0][0])
-                        too_large = True  # OI-628: these cells failed for their size only, no regional form
                 stats = store_stats.compute_table_stats(
                     store,
                     new_table,
@@ -17520,7 +17518,6 @@ class StudioController(QObject):
                 "row_count": row_count,
                 "stats": stats,
                 "lost_cells": lost_cells,
-                "too_large": too_large,
                 "values_count": values_count,
                 "marked_columns": marked_columns,
             }
@@ -18012,7 +18009,7 @@ class StudioController(QObject):
             if result.get("lost_cells"):
                 lost_note = (
                     f"; {result['lost_cells']:,} of {result['values_count']:,} values could not be converted and are "
-                    f"now empty{'' if result.get('too_large') else self._regional_clause(result['step']['type'])}"
+                    f"now empty{self._regional_clause(result['step']['type'])}"
                 )
         elif kind == "remove_duplicates":
             step_text = f"Removed {self._counted(old_candidate.row_count - result['row_count'], 'duplicate row')}"

@@ -66,7 +66,8 @@ def test_the_small_table_gives_the_same_cells() -> None:
 
 
 CHANGED = "Changed the type of 'V' to Whole number"
-NOTE = " values could not be converted and are now empty"  # OI-628: too large only, no regional clause
+NOTE = (" values could not be converted and are now empty"
+        " (forms that depend on a regional setting, such as 1.000,50, are not converted yet)")
 
 
 @pytest.mark.parametrize("cells, said", [
