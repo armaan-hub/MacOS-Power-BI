@@ -684,6 +684,8 @@ def _script_carries(script: str) -> list[tuple[str, str]]:
     """UX26.B4 OI-685: (function, arguments after the table) of each rename or duplicate call in a script, the call
     that runs last first (it closes last), so a call nested in another one is read too."""
     found: list[tuple[int, str, str]] = []
+    # comments are read past (a quote or bracket in one is no mark); text in quotes stays
+    script = re.sub(r'("(?:[^"]|"")*")|//[^\n]*|/\*[\s\S]*?\*/', lambda match: match.group(1) or " ", script)
     for call in re.finditer(r"Table\.(RenameColumns|DuplicateColumn)\s*\(", script):
         depth, comma = 1, None
         for token in re.compile(r'"(?:[^"]|"")*"|[(){}\[\],]').finditer(script, call.end()):

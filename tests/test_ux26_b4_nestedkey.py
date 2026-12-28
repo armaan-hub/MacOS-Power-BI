@@ -29,3 +29,14 @@ def test_a_nested_carry(studio, tmp_path, monkeypatch, kind, case) -> None:
 def test_a_nested_carry_beside_a_text_column(studio, tmp_path, monkeypatch, kind, case) -> None:
     monkeypatch.setitem(CARRIED, case, (("id", "name"), script_step(NESTED[case])))
     run_beside(studio, tmp_path, monkeypatch, kind, case)
+
+
+@pytest.mark.parametrize("script", [
+    'Table.RenameColumns(Source /* 12" pipe */, {{"num", "id"}})',
+    'Table.RenameColumns(Source, {{"num", "id"}} // it\'s (new\n)',
+    'Table.RenameColumns(Source, /* "a", */ {{"num", "id"}})',
+])
+def test_a_comment_in_the_call_does_not_hide_the_rename(script):
+    from analytics_studio.transformations import _carried_source
+
+    assert _carried_source([{"op": "m_script", "script": script}], "id") == "num"
