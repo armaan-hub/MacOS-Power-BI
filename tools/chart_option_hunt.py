@@ -45,6 +45,13 @@ NO_CANVAS_TYPES = {"card", "multiRowCard", "slicer", "table", "matrix", "map", "
 CARD_PREFIXES = ("chartCard_", "tableCard_", "matrixCard_", "cardVisual_", "slicerBody_")
 RANK = {"CRASH": 0, "FINDING": 1, "NOT-DRIVEN": 2, "NO VALUE SHOWN": 3, "NOT-OFFERED": 4, "THINNED": 5, "PASS": 6}
 PERCENT_TYPES = {"pie", "donut", "bar100", "column100", "area100"}
+# OI-434: the types whose drawn points add up to the sum of the rows (all hunt values are sums). Card, gauge, KPI, table, matrix,
+# waterfall and donut have their own total check; slicer draws no number.
+DRAWN_TOTAL_TYPES = {"bar", "column", "stackedBar", "stackedColumn", "line", "area", "stackedArea", "ribbon", "funnel", "treemap",
+                     "pie", "lineStackedColumn", "lineClusteredColumn", "map", "filledMap", "shapeMap", "multiRowCard"}
+NO_DRAWN_TOTAL = {"scatter": "a scatter point is one category's X and Y, their sum is nothing the chart shows",
+                  "bar100": "a 100% chart draws shares", "column100": "a 100% chart draws shares",
+                  "area100": "a 100% chart draws shares"}
 EMPTY_MESSAGES = ("No data is available yet", "Add fields to display rows", "The visual data could not be read.")
 WINDOW_SIZE = (1800, 900)
 
@@ -1256,6 +1263,35 @@ class ChartHunt:
             return True, ""
         return False, f"{type_id}: no hover tooltip, readable labels or export data available to verify values"
 
+    def _check_drawn_total(self, cell: dict[str, Any], ref: RefModel, clicks: list[str], references: dict[str, Any],
+                           diffs: list[str]) -> None:
+        """OI-434: the points of the visual (its Export data) add up to the plain-Python sum of the rows. It only adds
+        differences: `compared` is left alone, so a cell that showed no value cannot pass because of this."""
+        type_id = cell["type"]
+        if type_id not in DRAWN_TOTAL_TYPES:
+            if type_id in NO_DRAWN_TOTAL:
+                references["drawn_total"] = f"not totalled: {NO_DRAWN_TOTAL[type_id]}"
+            return
+        exported = self._try_export(cell["id"], clicks)
+        if not exported:
+            references["drawn_total"] = "not totalled: Export data gave no file"
+            return
+        header, totals = exported[0], {}
+        for col in ("Value1", "Value2"):
+            if col not in header:
+                continue
+            i = header.index(col)
+            cells = [row[i] for row in exported[1:] if len(row) > i and row[i] != ""]
+            try:
+                totals[col] = sum(float(text.replace(",", "")) for text in cells)
+            except ValueError:
+                diffs.append(f"export {col} holds a cell that is not a number")
+                continue
+            want = ref.py_total(col)
+            if abs(totals[col] - want) > 1e-6 * max(1.0, abs(want)):
+                diffs.append(f"total of the drawn {col} points is {totals[col]:.10g}, the rows add up to {want:.10g}")
+        references["drawn_total"] = totals or f"not totalled: no value column in the export {header}"
+
     def _try_export(self, cell_id: str, clicks: list[str]) -> list[list[str]] | None:
         from studio_drive import DriveError
 
@@ -1264,6 +1300,7 @@ class ChartHunt:
         export_dir = self.out_dir / "exports"
         export_dir.mkdir(parents=True, exist_ok=True)
         export_path = export_dir / f"{cell_id}.csv"
+        export_path.unlink(missing_ok=True)  # never judge the file of an earlier run
         try:
             d.click("name=visualHeader_more")
             d.wait("idle")
@@ -1873,6 +1910,8 @@ class ChartHunt:
                         cell, card_node, ref, res["clicks"], res["numbers_shown"],
                         res["references"], res["differences"], res["rounding"],
                     )
+                    if ok_read:
+                        self._check_drawn_total(cell, ref, res["clicks"], res["references"], res["differences"])
                     if not ok_read:
                         res["status"] = "NOT-DRIVEN"
                         res["reason"] = read_msg
