@@ -48,7 +48,7 @@ def test_the_one_value_refusal_is_singular_and_keeps_the_regional_hint(tmp_path:
         assert convert(controller, sid, "w", type_name) is True
         wait_for_job(controller)
         label = REGIONAL_TYPES[type_name]
-        assert controller.statusMessage == f"The only value in this column cannot be converted to {label}{REGIONAL[type_name]}."
+        assert controller.statusMessage == f"The only value in this column cannot be converted to {label}{REGIONAL[type_name]}. Column 'w' was not changed: replace its values first, or keep it as text."
         assert "derived" not in controller._project["data_sources"][0]["store"]
     finally:
         controller._close_project_store()
@@ -63,6 +63,7 @@ def test_the_plural_refusal_keeps_the_regional_hint_and_writes_nothing(tmp_path:
         wait_for_job(controller)
         assert controller.statusMessage == (
             f"None of the 3 values in this column can be converted to {REGIONAL_TYPES[type_name]}{REGIONAL[type_name]}."
+            " Column 'w' was not changed: replace its values first, or keep it as text."
         )
         assert store_cells(controller) == before
     finally:
@@ -74,7 +75,7 @@ def test_the_true_false_refusal_has_no_regional_hint(tmp_path: Path) -> None:
     try:
         assert convert(controller, sid, "w", "boolean") is True
         wait_for_job(controller)
-        assert controller.statusMessage == "None of the 3 values in this column can be converted to True/False."
+        assert controller.statusMessage == "None of the 3 values in this column can be converted to True/False. Column 'w' was not changed: replace its values first, or keep it as text."
     finally:
         controller._close_project_store()
 

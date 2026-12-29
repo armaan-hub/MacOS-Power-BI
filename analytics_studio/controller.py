@@ -17762,15 +17762,16 @@ class StudioController(QObject):
         return cls.REGIONAL_CLAUSE.format(form=form) if form else ""
 
     @classmethod
-    def _none_converts_text(cls, values: int, type_name: str) -> str:
+    def _none_converts_text(cls, values: int, type_name: str, column: str) -> str:
         """The all-fail refusal (P1 item 2, P2 items 1 and 2): singular for one value."""
         from analytics_studio.store.pq_plan import convert_type_label
 
         label = convert_type_label(type_name)
         clause = cls._regional_clause(type_name)
+        todo = f"Column {column!r} was not changed: replace its values first, or keep it as text."  # OI-752
         if values == 1:
-            return f"The only value in this column cannot be converted to {label}{clause}."
-        return f"None of the {values:,} values in this column can be converted to {label}{clause}."
+            return f"The only value in this column cannot be converted to {label}{clause}. {todo}"
+        return f"None of the {values:,} values in this column can be converted to {label}{clause}. {todo}"
 
     @staticmethod
     def _counted(number: int, noun: str) -> str:
@@ -18063,7 +18064,7 @@ class StudioController(QObject):
                     if not value_convert and facts.non_empty > 0 and facts.safe_ok == 0 and not getattr(facts, "answers", ()):
                         # P1 item 2: every non-blank value would become NULL: refused before anything is written
                         raise StoreError(
-                            StudioController._none_converts_text(facts.non_empty, step["type"])
+                            StudioController._none_converts_text(facts.non_empty, step["type"], step["column"])
                         )
                     lost_cells = 0 if value_convert else facts.non_empty - facts.safe_ok
             if isinstance(plan, PlanRefusal):

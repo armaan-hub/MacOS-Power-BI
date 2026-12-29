@@ -55,6 +55,7 @@ def test_a_column_where_nothing_converts_is_refused_before_anything_is_written(t
         wait_for_job(controller)
         assert controller.statusMessage == (
             f"None of the 10 values in this column can be converted to {convert_type_label(type_name)}{_clause(type_name)}."
+            " Column 'w' was not changed: replace its values first, or keep it as text."
         )
         assert record(controller).get("derived") is None, "no step was written"
         assert store_cells(controller) == cells_before
@@ -71,6 +72,7 @@ def test_the_retry_on_another_column_works_after_the_refusal(tmp_path: Path) -> 
         wait_for_job(controller)
         assert controller.statusMessage == (
             "None of the 10 values in this column can be converted to Whole number" + _clause("whole_number") + "."
+            " Column 'w' was not changed: replace its values first, or keep it as text."
         )
         assert convert(controller, sid, "n", "whole_number") is True, controller.statusMessage
         assert controller.statusMessage == "Changed the type of 'n' to Whole number; 10 rows left."

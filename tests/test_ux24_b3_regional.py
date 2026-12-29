@@ -24,6 +24,7 @@ def test_the_note_names_a_form_this_type_refuses(tmp_path: Path, type_name: str,
         assert controller.statusMessage == (
             f"None of the 2 values in this column can be converted to {LABELS[type_name]} (forms that depend on a "
             f"regional setting, such as {NAMED[type_name]}, are not converted yet)."
+            " Column 'w' was not changed: replace its values first, or keep it as text."
         )
     finally:
         controller._close_project_store()
