@@ -31,7 +31,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from analytics_studio import dax_dates
 from analytics_studio.large_table_error import LargeTableError
-from analytics_studio.measures import MeasureError, parse_expression
+from analytics_studio.measures import MeasureError, _binary_value, parse_expression
 from analytics_studio.store import dax_sql, dax_whitelist, pq_plan, star
 from analytics_studio.store.base import StoreBusyError, StoreError
 from analytics_studio.store.dax_sql import (
@@ -704,6 +704,76 @@ def _beside_table(expression: str, measures: Mapping[str, str], table: str, othe
                 pending.append(folded[reference])
     named = (tables_named(expression, measures) or set()) & wanted  # a whole table named by itself: COUNTROWS(cust)
     return next((str(name).strip() for name in others if str(name).strip().casefold() in named), "")
+
+
+_SPLIT_AGGREGATES = frozenset({"SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "DISTINCTCOUNT"})
+
+
+def split_by_table(
+    expression: str, measures: Mapping[str, str], large: str, tables: Mapping[str, tuple[str, Mapping[str, str]]],
+) -> tuple[Any, list[tuple[str, str]]] | None:
+    """OI-192: a measure over the large table AND small tables beside it, split into (tree, parts). Each part is (table,
+    expression) and names that one table; `combine_parts` puts the answers of the parts together. None: not such a measure.
+
+    Only plain aggregates of one column (SUM, AVERAGE, MIN, MAX of a number column; COUNT, COUNTA, DISTINCTCOUNT),
+    COUNTROWS of a table, + - * /, DIVIDE of two, unary minus, numbers and measures made of these are split. Anything
+    else keeps the refusal in words. `tables` is {casefolded name: (name, column types)} of the large and small tables.
+    """
+    folded = {key.casefold(): body for key, body in measures.items()}
+    parts: list[tuple[str, str]] = []
+
+    def part(owner: str, text: str) -> tuple[str, int]:
+        parts.append((owner, text))
+        return ("part", len(parts) - 1)
+
+    def walk(node: Any, seen: tuple[str, ...]) -> Any:
+        kind = node[0]
+        if kind == "number":
+            return ("number", node[1])
+        if kind == "binary" and node[1] in {"+", "-", "*", "/"}:
+            return (node[1], walk(node[2], seen), walk(node[3], seen))
+        if kind == "unary" and node[1] == "-":
+            return ("negate", walk(node[2], seen))
+        if kind == "reference" and not node[1]:  # a measure used by name is opened up
+            name = str(node[2]).casefold()
+            if name not in folded or name in seen:
+                raise ValueError(name)
+            return walk(parse_expression(folded[name]), (*seen, name))
+        if kind == "call" and node[1] == "DIVIDE" and len(node[2]) == 2:
+            return ("DIVIDE", walk(node[2][0], seen), walk(node[2][1], seen))
+        if kind == "call" and node[1] == "COUNTROWS" and len(node[2]) == 1 and node[2][0][0] == "table":
+            owner = tables[str(node[2][0][1]).strip().casefold()][0]
+            return part(owner, f"COUNTROWS({_dax_name(owner)})")
+        if kind == "call" and node[1] in _SPLIT_AGGREGATES and len(node[2]) == 1 and node[2][0][0] == "reference":
+            owner, types = tables[str(node[2][0][1]).strip().casefold()]
+            column = next(c for c in types if c.casefold() == str(node[2][0][2]).strip().casefold())
+            if node[1] in {"SUM", "AVERAGE", "MIN", "MAX"} and types[column] not in {"whole_number", "decimal_number"}:
+                raise ValueError(column)
+            return part(owner, f"{node[1]}({_dax_column(owner, column)})")
+        raise ValueError(kind)
+
+    try:
+        tree = walk(parse_expression(expression), ())
+    except (MeasureError, KeyError, StopIteration, ValueError, RecursionError):
+        return None
+    owners = {owner.casefold() for owner, _text in parts}
+    return (tree, parts) if large.casefold() in owners and owners - {large.casefold()} else None
+
+
+def combine_parts(tree: Any, answers: Sequence[Decimal | None]) -> Decimal | None:
+    """OI-192: the tree of `split_by_table` over the answers of its parts, with the in-memory engine's own arithmetic."""
+    kind = tree[0]
+    if kind == "number":
+        return tree[1]
+    if kind == "part":
+        return answers[tree[1]]
+    if kind == "negate":
+        value = combine_parts(tree[1], answers)
+        return None if value is None else value.copy_negate()
+    left, right = combine_parts(tree[1], answers), combine_parts(tree[2], answers)
+    if kind == "DIVIDE":
+        return None if right is None or right == 0 else _binary_value("/", left, right)
+    return _binary_value(kind, left, right)
 
 
 def tables_named(expression: str, measures: Mapping[str, str]) -> set[str] | None:

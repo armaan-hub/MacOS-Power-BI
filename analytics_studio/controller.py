@@ -3518,12 +3518,36 @@ class StudioController(QObject):
         "Target goals", "Values", "Size",
     })
 
+    def _split_measure_refusal(self, visual: dict[str, Any]) -> str:
+        """OI-192: only a one-field card puts the parts of a measure over both tables together yet; any other visual
+        that holds one says so in words."""
+        if visual.get("type") == "card" and len(visual.get("fields", {}).get("Fields", [])) == 1:
+            return ""
+        by_name: dict[str, str] | None = None
+        for items in visual.get("fields", {}).values():
+            for item in items if isinstance(items, list) else []:
+                name = _visual_measure_name(_visual_field_column(item))
+                if name is None:
+                    continue
+                by_name = self._store_measure_map() if by_name is None else by_name
+                text = next((body for key, body in by_name.items() if key.casefold() == name.casefold()), "")
+                found = self._split_measure(text, by_name) if text else None
+                if found:
+                    large = str((self._store_table() or {}).get("name", ""))
+                    other = next(owner for owner, _text in found[1] if owner.casefold() != large.casefold())
+                    return (f"{visual.get('title', '')}: {name} cannot be computed on a large table yet: it uses table "
+                            f"{other}, which sits beside the large table {large}; only a card with one field shows it.")
+        return ""
+
     def _star_visual_refusal(self, visual: dict[str, Any]) -> str:
         """Why the wide copy cannot answer this visual, or the empty text: a sum over a small table's column would
         repeat its values once per large-table row, and a visual of small tables only has no large-table question."""
         small = self._small_table_ids()
         if not small or visual.get("type") == "slicer":
             return ""
+        split_words = self._split_measure_refusal(visual)
+        if split_words:
+            return split_words
         unlinked, mixed = self._unlinked_table_ids(), ""
         title, bound = str(visual.get("title", "")), str(visual.get("table_id") or self._active_model_table_id())
         fact_seen, small_seen = False, False
@@ -3792,6 +3816,120 @@ class StudioController(QObject):
             if isinstance(t, dict) and str(t.get("id") or t.get("source_id")) in self._small_table_ids()
         }
         return small[next(iter(owners))] if len(owners) == 1 and next(iter(owners)) in small else ""
+
+    def _split_measure(self, expression: str, measures: dict[str, str]) -> tuple[Any, list[tuple[str, str]]] | None:
+        """OI-192: (tree, parts) of a DAX measure over the large table and a small table beside it, else None."""
+        table = self._store_table() if self._star_fact() is not None else None
+        if table is None:
+            return None
+        small_ids = self._small_table_ids()
+        tables = {
+            str(t.get("name", "")).strip().casefold(): (str(t.get("name", "")), dict(t.get("column_types", {})))
+            for t in self._project.get("model", {}).get("tables", [])
+            if isinstance(t, dict) and str(t.get("id") or t.get("source_id")) in small_ids
+        }
+        large = str(table.get("name", ""))
+        tables[large.strip().casefold()] = (large, dict(table.get("column_types", {})))
+        owners = self._dax_route().tables_named(expression, measures) or set()
+        if large.strip().casefold() not in owners or len(owners) < 2:
+            return None  # a measure of one table goes the old way
+        return self._dax_route().split_by_table(expression, measures, large.strip(), tables)
+
+    def _small_table_id(self, name: str) -> str:
+        """The id of the small table of this name, empty for the large one."""
+        small_ids = self._small_table_ids()
+        return next((
+            str(t.get("id") or t.get("source_id")) for t in self._project.get("model", {}).get("tables", [])
+            if isinstance(t, dict) and str(t.get("name", "")).casefold() == name.casefold()
+            and str(t.get("id") or t.get("source_id")) in small_ids), "")
+
+    def _split_pick_sources(self, visual_name: str) -> list[tuple[dict[str, Any], list[tuple[str, Any]]]]:
+        """OI-192: (visual, [(well, field)] it groups by) of each other visual of the page with a pick."""
+        found = []
+        for source in (self._active_page() or {}).get("visuals", []):
+            if source.get("title") == visual_name or not self._cross_filters.get(source.get("title")):
+                continue
+            found.append((source, [
+                (well, item) for well, items in source.get("fields", {}).items()
+                if well in self._SPLIT_PICK_WELLS or (well == "Fields" and source.get("type") in {"slicer", "table"})
+                for item in (items if isinstance(items, list) else [])
+                if _visual_measure_name(_visual_field_column(item)) is None]))
+        return found
+
+    _SPLIT_PICK_WELLS = frozenset({"X-axis", "Legend", "Column legend", "Rows", "Columns", "Details", "Breakdown", "Location"})
+
+    def _split_pick_tables(self, source: dict[str, Any], grouped: list[tuple[str, Any]]) -> set[str]:
+        bound = str(source.get("table_id") or self._active_model_table_id())
+        return {str(item.get("table_id", bound)) if isinstance(item, dict) else bound for _well, item in grouped}
+
+    def _split_pick_refusal(self, visual_name: str) -> str:
+        """OI-192: a pick by several columns of which some are a small table's cannot be told apart for the small parts."""
+        small = self._small_table_ids()
+        for source, grouped in self._split_pick_sources(visual_name):
+            if len(grouped) > 1 and self._split_pick_tables(source, grouped) & small:
+                return (f"{visual_name}: the pick on {source.get('title', '')} filters by several fields, which a measure "
+                        "over both the large and a small table cannot use yet.")
+        return ""
+
+    def _small_part_values(
+        self, parts: list[tuple[str, str]], visual_name: str, include_highlights: bool
+    ) -> dict[int, Decimal | None]:
+        """OI-192: {part index: value} of the small-table parts, in memory under the visual's filters on those tables only."""
+        asked = [(index, owner, self._small_table_id(owner), text) for index, (owner, text) in enumerate(parts)]
+        found: dict[int, Decimal | None] = {}
+        page = self._active_page() or {}
+        visual = next((v for v in page.get("visuals", []) if v.get("title") == visual_name), None)
+        if visual is None:
+            return found
+        picks, small = self._cross_filters, self._small_table_ids()
+        kept = dict(picks)
+        changed: list[tuple[dict[str, Any], dict[str, Any]]] = [(visual, dict(visual))]
+        for source, grouped in self._split_pick_sources(visual_name):
+            tables = self._split_pick_tables(source, grouped)
+            if len(grouped) == 1 and tables <= small:  # a pick on a small table's column: the source stands on it
+                changed.append((source, dict(source)))
+                well, item = grouped[0]
+                source["table_id"] = next(iter(tables))
+                source["fields"] = {well: [item]}
+            else:  # a large table's columns: a filter does not go from the large table to a small one
+                kept.pop(source.get("title"), None)
+        self._cross_filters = kept
+        try:
+            with self._small_tables_only():
+                for index, owner, table_id, text in asked:
+                    if not table_id:
+                        continue
+                    visual["table_id"] = table_id  # as _small_model: the picks on that table reach the card
+                    self._report_filter_context_cache.clear()
+                    rows_by_table, context, filter_ids = self._report_filter_context(
+                        visual_name, include_highlights=include_highlights)
+                    name = f"__part_{index}"
+                    found[index] = evaluate_measures(
+                        [{"name": name, "expression": text}], rows_by_table.get(table_id, []), self._headers, owner,
+                        measure_names=[name], table_context=context,
+                        relationships=self._project.get("model", {}).get("relationships", []),
+                        filter_table_ids=filter_ids, active_table_id=table_id,
+                    )[name]
+        finally:
+            self._cross_filters = picks
+            for changed_visual, saved in reversed(changed):
+                changed_visual.clear()
+                changed_visual.update(saved)
+            self._report_filter_context_cache.clear()
+        return found
+
+    def _validate_split_measure(
+        self, candidate_measures: list[dict[str, Any]], measure: dict[str, Any], parts: list[tuple[str, str]]
+    ) -> None:
+        """OI-192: each part of a measure over both is checked where it is computed: in memory or by the store."""
+        fact_id = self._fact_table_id()
+        for index, (owner, text) in enumerate(parts):
+            table_id = self._small_table_id(owner)
+            part = {**measure, "name": f"__part_{index}", "expression": text, "home_table_id": table_id or fact_id}
+            if table_id:
+                self._validate_small_measure([*candidate_measures, part], part, table_id)
+            else:
+                self._validate_store_measures([*candidate_measures, part], [part["name"]])
 
     @contextlib.contextmanager
     def _small_tables_only(self) -> Any:
@@ -4252,12 +4390,23 @@ class StudioController(QObject):
         route = self._dax_route()
         values: list[tuple[str, str]] = []
         measure_aliases: dict[str, str] = {}
+        split: tuple[str, Any, list[tuple[str, str]]] | None = None
         for index, (_table_id, field) in enumerate(bindings):
             measure = _visual_measure_name(field)
             if measure is not None:
                 alias = f"__measure_{index}"
                 measure_aliases[measure.casefold()] = alias
-                values.append((alias, measure))
+                by_name = self._store_measure_map() if card else {}
+                text = next((body for key, body in by_name.items() if key.casefold() == measure.casefold()), "")
+                found = self._split_measure(text, by_name) if text else None
+                if found is None:
+                    values.append((alias, measure))
+                elif self._split_pick_refusal(visual_name):
+                    return None, self._split_pick_refusal(visual_name)
+                else:  # OI-192: the store computes the large parts; _store_answer_rows puts the small ones to them
+                    split = (alias, *found)
+                    values += [(f"__part_{i}", body) for i, (owner, body) in enumerate(found[1])
+                               if not self._small_table_id(owner)]
                 continue
             if field in group_columns:
                 return None, f"{visual_name} uses one field both to group and as the value, which large tables do not support yet."
@@ -4285,6 +4434,7 @@ class StudioController(QObject):
             "measure_name": None, "include_highlights": include_highlights,
             "column_type": str(types.get(x_col, "text")) if x_col else "text",
             "groups": groups, "values": tuple(values), "measure_aliases": tuple(measure_aliases.items()),
+            "split": split,
             "limit": 1 << 40,  # OI-290, OI-323: memory draws every group of a chart, on a number or a text axis
         }, ""
 
@@ -4720,6 +4870,13 @@ class StudioController(QObject):
         """The rows the builders run on, from one answer of the large table."""
         columns = [column for _table, column, _grain in spec["groups"]]
         rows = [{**dict(zip(columns, labels)), **values} for labels, values in answer.rows]
+        if spec.get("split"):  # OI-192: one value (a card): the large parts are in the row, the small ones are asked now
+            alias, tree, parts = spec["split"]
+            values = self._small_part_values(parts, spec["visual_name"], bool(spec.get("include_highlights")))
+            row = rows[0] if rows else {}
+            for index in range(len(parts)):
+                values.setdefault(index, None if row.get(f"__part_{index}") is None else Decimal(str(row[f"__part_{index}"])))
+            rows = [{**row, alias: self._dax_route().combine_parts(tree, [values[i] for i in range(len(parts))])}]
         grains = {
             frozenset(names): [{**dict(zip(names, labels)), **values} for labels, values in found]
             for names, found in answer.extra
@@ -4727,7 +4884,7 @@ class StudioController(QObject):
         return {
             "table_id": spec["bound_table_id"], "rows": rows, "columns": columns,
             "total": answer.total, "grains": grains,
-            "headers": columns + [alias for alias, _ in spec["values"]],
+            "headers": columns + [alias for alias, _ in spec["values"]] + ([spec["split"][0]] if spec.get("split") else []),
             "measures": dict(spec["measure_aliases"]),
             "column_types": dict((self._store_table() or {}).get("column_types", {})),
             "include_highlights": bool(spec.get("include_highlights")),
@@ -21296,8 +21453,13 @@ class StudioController(QObject):
             candidate_measures = [*current, measure]
             small_measure = self._small_measure_table(measure["expression"], {str(m["name"]): str(m["expression"]) for m in candidate_measures}) \
                 if self._store_tables_loaded() else ""
+            split = self._split_measure(
+                measure["expression"], {str(m["name"]): str(m["expression"]) for m in candidate_measures}) \
+                if self._store_tables_loaded() else None
             if small_measure:
                 self._validate_small_measure(candidate_measures, measure, small_measure)
+            elif split:
+                self._validate_split_measure(candidate_measures, measure, split[1])
             elif self._store_tables_loaded():
                 # A large table: the store must be able to compute it, or the card would refuse for ever.
                 self._validate_store_measures(candidate_measures, [measure["name"]])
@@ -21401,8 +21563,11 @@ class StudioController(QObject):
                 for checked in [measure["name"], *dependents]:  # OI-192: a measure of one small table is checked in memory, as at New measure
                     item = next(m for m in candidate_measures if str(m["name"]).casefold() == str(checked).casefold())
                     small = self._small_measure_table(str(item["expression"]), by_name)
+                    split = None if small else self._split_measure(str(item["expression"]), by_name)
                     if small:
                         self._validate_small_measure(candidate_measures, item, small)
+                    elif split:
+                        self._validate_split_measure(candidate_measures, item, split[1])
                     else:
                         stored.append(checked)
                 if stored:
