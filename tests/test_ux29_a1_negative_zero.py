@@ -39,9 +39,10 @@ def test_a_number_column_typed_by_the_import_keeps_its_spellings_on_both(tmp_pat
     assert shown[0] == shown[1]
 
 
-# cells (one more cell fails the Change Type), the label of a list (the last row's), the label of a bar (the first row's)
-SPELLINGS = [(["2.5", "2.50"], "2.50", "2.5"), (["2.50", "2.5"], "2.5", "2.50"), (["-0", "0"], "0", "-0"),
-             (["0", "-0"], "-0", "0"), (["1.5e1", "15.0"], "15.0", "15"), (["15.0", "15"], "15", "15.0")]
+# cells (one more cell fails the Change Type), the label of a list, the label of a bar: UX30 NUMBER RULE, the text of the
+# number whatever the row order (plain Decimal; -0 is "0" as the saved answer UX30_A1_2_dax_out.json "items")
+SPELLINGS = [(["2.5", "2.50"], "2.5", "2.5"), (["2.50", "2.5"], "2.5", "2.5"), (["-0", "0"], "0", "0"),
+             (["0", "-0"], "0", "0"), (["1.5e1", "15.0"], "15", "15"), (["15.0", "15"], "15", "15")]
 
 
 @pytest.mark.parametrize("cells, listed, barred", SPELLINGS, ids=["-".join(case[0]) for case in SPELLINGS])

@@ -1420,8 +1420,8 @@ def route_rows(
                 found = dax_sql.number_grain(reader, physical, column)
             except StoreError as exc:
                 return RouteRefusal("The large table could not be read.", str(exc), CODE_PLAN)
-            if type(found) is str:
-                return RouteRefusal(found, "too many odd number cells", CODE_TOO_MANY)
+            except ValueError as exc:
+                return RouteRefusal(str(exc), "too many odd number cells", CODE_TOO_MANY)
             grain = grain if found is None else found
         graded.append((table, column, grain))
     groups = graded
@@ -2113,7 +2113,19 @@ def route_top_n(
     literals = [pq_plan._text_literal(raw) for name in ranked[:count] for raw in spellings[name]]
     if any(literal is None for literal in literals):
         return _filter_refusal(column, "Top N", "one of its values cannot be named")
-    cell = f"COALESCE(CAST({pq_plan.quote_identifier(column)} AS VARCHAR), '')"
+    stored = pq_plan.quote_identifier(column)
+    if str(types.get(column)) in ("whole_number", "decimal_number"):
+        # UX30: the groups above are numbers (number_rule), so a row is matched by its number's text, not its spelling
+        try:
+            with project_store.read_lease() if reader is None else contextlib.nullcontext(reader) as leased:
+                grain = dax_sql.number_grain(leased, physical, column)
+        except (StoreBusyError, StoreError):
+            return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
+        except ValueError as exc:
+            return RouteRefusal(str(exc), "too many odd number cells", CODE_TOO_MANY)
+        if isinstance(grain, dax_sql.NumberGrain):
+            stored = dax_sql._number_text_sql(stored, grain.odd)
+    cell = f"COALESCE(CAST({stored} AS VARCHAR), '')"
     return RowCondition(table, column, f"{cell} IN ({', '.join(literals)})" if literals else "FALSE")
 
 

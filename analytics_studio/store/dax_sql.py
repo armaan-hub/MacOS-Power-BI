@@ -2376,23 +2376,24 @@ def _odd_number_cells(cells: tuple[str, ...]) -> tuple[bool, tuple[tuple[str, st
     return marked, tuple(pairs)
 
 
-def number_grain(store: Any, physical: str, column: str) -> NumberGrain | str | None:
+def number_grain(store: Any, physical: str, column: str) -> NumberGrain | None:
     """UX30: the grain of a number column over the WHOLE table: NumberGrain when it needs the number rule (one number
-    written in two ways, exponent text, or a zero with a minus), None when it does not, a sentence when it cannot."""
+    written in two ways, exponent text, or a zero with a minus), None when it does not. ValueError: a sentence for the
+    user, when the column cannot be grouped."""
     g_col, table = quote_identifier(column), quote_identifier(physical)
     found = table_fact(store, physical, (
         f"SELECT DISTINCT {g_col} FROM {table} WHERE {g_col} IS NOT NULL "
         f"AND NOT regexp_full_match({g_col}, '{_PLAIN_NUMBER}') LIMIT {NUMBER_ODD_CELLS_MAX + 1}"))
     if len(found) > NUMBER_ODD_CELLS_MAX:
-        return (f"The column '{column}' holds more than {NUMBER_ODD_CELLS_MAX:,} numbers written in unusual ways, "
-                "so a large table cannot group them.")
+        raise ValueError(f"The column '{column}' holds more than {NUMBER_ODD_CELLS_MAX:,} numbers written in unusual "
+                         "ways, so a large table cannot group them.")
     marked, pairs = _odd_number_cells(tuple(str(cell) for (cell,) in found))
     odd = None
     if pairs:
         cells = _text_literal(chr(31).join(cell for cell, _ in pairs))
         texts = _text_literal(chr(31).join(text for _, text in pairs))
         if cells is None or texts is None or any(chr(31) in cell for cell, _ in pairs):
-            return f"The column '{column}' holds a cell a large table cannot name, so it cannot group it."
+            raise ValueError(f"The column '{column}' holds a cell a large table cannot name, so it cannot group it.")
         odd = (cells, texts)
     if not marked:
         label = _number_text_sql('"__c"', odd)

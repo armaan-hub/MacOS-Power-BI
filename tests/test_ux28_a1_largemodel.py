@@ -33,8 +33,7 @@ def test_oi714_change_type_to_decimal_takes_exponent_text(tmp_path_factory, cell
         memory, store = drawn(both, lambda c: sweep.add(c, "slicer", [("Fields", "V")]),
                               lambda c: c.slicerItems("v", ""))
         labels = [[i["label"] for i in items if i["label"] not in ("", "(null)")] for items in (memory, store)]
-        # the small slicer shows "-0" and "0" as one item, the large one as two (so for plain "0"/"-0" cells too)
-        assert [x for x in labels[1] if x != "0"] == labels[0]
+        assert labels[1] == labels[0] and labels[0].count("0") == 1 and "-0" not in labels[0]  # UX30: one zero
 
 
 @pytest.mark.parametrize("cell", ["1e-7", "1e3", "+2E2"])  # the small table writes these with an exponent
