@@ -195,22 +195,31 @@ def _cells_of(mode: str, case: str, bad: bool) -> list[str]:
     return cells
 
 
-def _number_column(side: Side, column: str) -> bool:
+def _column_type(side: Side, column: str) -> str:
     for table in side.c._table_catalog:
         types = table.get("columnTypes", {})
         if column in types:
-            return types[column] in ("whole_number", "decimal_number")
-    return False
+            return types[column]
+    return ""
 
 
-def _judge(question: str, mode: str, cells: list[str], small, large, typed: bool) -> str:
+def _number_column(side: Side, column: str) -> bool:
+    return _column_type(side, column) in ("whole_number", "decimal_number")
+
+
+_WHOLE_TOP = Decimal(9223372036854775807)  # beyond it a Change Type to Whole number gives an error cell: no value
+
+
+def _judge(question: str, mode: str, cells: list[str], small, large, typed: bool, whole: bool = False) -> str:
     if isinstance(large, tuple) and large[0] == "REFUSED":
         return "REFUSED"
     if not typed:
         return "SAME" if small == large else "DIFFERS"
     numbers = [n for n in (_number(cell) for cell in cells) if n is not None]
     if mode == "whole":
-        numbers = [n.quantize(Decimal(1), rounding=ROUND_HALF_EVEN, context=_WIDE) for n in numbers]
+        numbers = [n.quantize(Decimal(1), rounding=ROUND_HALF_EVEN, context=_WIDE) for n in numbers
+                   if abs(n) <= _WHOLE_TOP]
+    text_of = (lambda n: format(n, "f")) if whole else _text  # a whole number is written with all its digits
     rule = _needs_rule(cells)
     want = Counter(set(numbers))
     if question in ("sum", "table"):
@@ -221,6 +230,8 @@ def _judge(question: str, mode: str, cells: list[str], small, large, typed: bool
                                                  abs(float(as_number(small)) - float(total)) <= abs(float(total)) * 1e-9 + 0.006))
         return "SAME" if ok else "DIFFERS"
     if question == "distinct count":
+        if not numbers:  # a column without any value: what both sizes count is what counts
+            return "SAME" if small == large else "DIFFERS"
         blank = len(numbers) < len(cells)
         ok = small == large and small and small[0] in (str(len(want) + blank), str(len(want)))
         return "SAME" if ok else "DIFFERS"
@@ -230,11 +241,11 @@ def _judge(question: str, mode: str, cells: list[str], small, large, typed: bool
     if question == "top n":
         return "SAME" if labels else "DIFFERS"
     if question == "filter search":
-        expected = Counter(n for n in want if "5" in _text(n))
+        expected = Counter(n for n in want if "5" in text_of(n))
         return "SAME" if not rule or _numbers(labels) == expected else "DIFFERS"
     if _numbers(labels) != want:
         return "DIFFERS"
-    if rule and sorted(x for x in labels if _number(x) is not None) != sorted(_text(n) for n in want):
+    if rule and sorted(x for x in labels if _number(x) is not None) != sorted(text_of(n) for n in want):
         return "DIFFERS"
     if question in ("column", "table", "matrix", "legend", "pick"):
         count = Counter(numbers)
@@ -264,7 +275,8 @@ def _run_mode(mode: str, bad: bool, questions=QUESTIONS, only=None, deadline=Non
             for side in (small, large):
                 ok = side.c.setColumnType(column, f"{mode}_number")
                 settle(app, side.c)
-                if side.kind == "large" and (not ok or not _number_column(side, column)):
+                # a large table that refuses in words keeps the old type: ask for the new type itself
+                if side.kind == "large" and (not ok or _column_type(side, column) != f"{mode}_number"):
                     refused.add(column)
     results = {}
     if "saved pick" in questions:  # first, on controllers no other question has touched
@@ -279,8 +291,12 @@ def _run_mode(mode: str, bad: bool, questions=QUESTIONS, only=None, deadline=Non
                 results[(mode, question, case, bad)] = ("REFUSED", None, "change type refused")
                 continue
             got = [_ask(side, column, question) for side in (small, large)]
-            results[(mode, question, case, bad)] = (_judge(question, mode, cells, *got, typed), got[0], got[1])
+            whole = _column_type(small, column) == "whole_number"
+            results[(mode, question, case, bad)] = (_judge(question, mode, cells, *got, typed, whole), got[0], got[1])
     return results
+
+
+SLICERS_PER_PAGE = 12  # all picks of one page filter each other: one bad column must not hide every other one
 
 
 def _saved_picks(app, small, large, mode, bad, names, cases, refused):
@@ -289,10 +305,14 @@ def _saved_picks(app, small, large, mode, bad, names, cases, refused):
     for side in (small, large):
         c = side.c
         sweep.reset(c)
-        picked = {}
+        picked, page_of = {}, {}
         for column in names:
             if column in refused:
                 continue
+            if page_of and len(page_of) % SLICERS_PER_PAGE == 0:
+                c.add_page()
+                c.setActivePage(len(c._project["report"]["pages"]) - 1)
+            page_of[column] = len(c._project["report"]["pages"]) - 1
             title = f"s_{column}"
             sweep.add(c, "slicer", [("Fields", column)], title=title)
             labels = [str(i["label"]) for i in side.read(lambda c: c.slicerItems(title, ""))]
@@ -303,15 +323,19 @@ def _saved_picks(app, small, large, mode, bad, names, cases, refused):
             if wanted:
                 picked[column] = wanted[0]
         for column, label in picked.items():
+            c.setActivePage(page_of[column])
             c.selectVisual("")
             c.toggle_cross_filter(f"s_{column}", label)
         path = Path(tempfile.mkdtemp()) / "p.npa"
         assert c._save_to(path), c.statusMessage
         assert c.open_project_path(path), c.statusMessage
         settle(app, c)
-        answers.append({column: [_as_label(i["label"]) for i in
-                                 side.read(lambda c: c.slicerItems(f"s_{column}", "")) if i["selected"]]
-                        for column in picked})
+        ticked = {}
+        for column in picked:
+            c.setActivePage(page_of[column])
+            ticked[column] = [_as_label(i["label"]) for i in
+                              side.read(lambda c: c.slicerItems(f"s_{column}", "")) if i["selected"]]
+        answers.append(ticked)
     out = {}
     for column in sorted(set(answers[0]) | set(answers[1])):
         a, b = answers[0].get(column), answers[1].get(column)
