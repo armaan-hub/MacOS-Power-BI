@@ -50,3 +50,15 @@ def test_a_number_too_large_for_a_whole_number_is_counted_as_a_failed_cell():
     (_, _, small_message), (large_type, _, large_message) = _convert(["1e30", "8", ""], "whole_number")
     assert large_type == "whole_number"
     assert "1 " in large_message and "could not" in large_message, (small_message, large_message)
+
+
+# OI-786: the Data view of a large table shows a converted date/time with a space; the stored cell keeps its T.
+def test_a_converted_date_time_is_shown_with_a_space_and_stored_with_a_t():
+    cells = ["2026-01-05 08:30:00", "2026-01-05 08:30:00.25", "2026-01-06 10:00:00+04:00", "abc"]
+    app, _, large = pair("Q,c\n" + "".join(f"{i},{c}\n" for i, c in enumerate(cells)))
+    assert large.setColumnType("c", "datetime"), large.statusMessage
+    settle(app, large)
+    view = large.dataModel
+    assert [view.data(view.index(i, 1)) for i in range(view.rowCount())] == [
+        "2026-01-05 08:30:00", "2026-01-05 08:30:00.250000", "2026-01-06 10:00:00+04:00", ""]
+    assert column(app, large, "c")[0] == "2026-01-05T08:30:00"

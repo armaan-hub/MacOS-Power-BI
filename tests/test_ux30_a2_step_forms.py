@@ -62,7 +62,6 @@ for name in ("boolean", "boolean > text", "boolean > whole_number", "boolean > d
              "text > date", "whole_number > date", "none converts: whole_number", "none converts: decimal_number",
              "none converts: date", "none converts: datetime"):
     OPEN[name] = _NONE
-OPEN["datetime"] = "OI-755: a date/time written with a space is shown with a T on a large table"
 OPEN["text"] = "OI-755: a cell of spaces or \"null\""
 OPEN["decimal_number"] = "OI-760: one number in two spellings is refused"
 for name in ("decimal_number > rename > text", "decimal_number > sort asc", "decimal_number > sort desc"):
@@ -140,6 +139,9 @@ def results(names=None) -> dict[tuple[str, str], tuple]:
         ids = "id" if any(s[0] == "rename" for s in steps) else "q"
         a, b = column(app, small, ids), column(app, large, ids)
         x, y = column(app, small, "c"), column(app, large, "c")
+        if steps[-1] == ("type", "datetime"):  # OI-786: a date/time is compared as the Data view shows it
+            view = large.dataModel
+            y = [view.data(view.index(i, 1)) for i in range(view.rowCount())]
         if steps[-1][0] != "type":
             order = [int(v) for v in a], [int(v) for v in b]
             out[(name, "rows")] = ("SAME" if order[0] == order[1] else "DIFFERS", *order)

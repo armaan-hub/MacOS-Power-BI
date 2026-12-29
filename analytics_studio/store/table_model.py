@@ -158,6 +158,10 @@ def _is_infra_error(exc: BaseException) -> bool:
     return "store is busy" in message or "Store is closed" in message
 
 
+# OI-786: a date/time cell as a large Change Type stores it
+_STORED_MOMENT_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([+-][0-9]{2}:[0-9]{2}(:[0-9]{2})?)?")
+
+
 class StoreTableModel(QAbstractTableModel):
     """Read-only table preview backed by DuckStore, showing one bounded 500-row page at a time."""
 
@@ -2068,6 +2072,9 @@ class StoreTableModel(QAbstractTableModel):
         if isinstance(converted, datetime):
             # CL-017: same Data view text as CsvTableModel (a space, no `T`; display only)
             return converted.isoformat(sep=" ", timespec="seconds") if converted.microsecond == 0 else converted.isoformat(sep=" ")
+        if (isinstance(converted, str) and self._column_types.get(header) == "datetime"
+                and _STORED_MOMENT_RE.fullmatch(converted)):
+            return converted.replace("T", " ")  # OI-786: a converted cell is stored with a T; CL-017 shows a space
         return cell_to_text(converted)
 
     @Slot(int, result=bool)
