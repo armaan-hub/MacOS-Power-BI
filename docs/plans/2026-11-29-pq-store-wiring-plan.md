@@ -2213,3 +2213,7 @@ Full gate PASSED on run 2 (run 1: 4 failing, test code fixed). Installer from 88
 ## 13.401 UX31.A1 amounts with commas, zero and blank (2026-12-30, iteration 700)
 Merged (3a036f9): OI-791 and OI-792 fixed; OI-755 form table DIFFERS 8, REFUSED 399; OI-763 sums say why; OI-793 opened.
 Task check: fast + sample. Sort part of OI-763 and the refused conversions go to UX31.A2.
+
+## 13.401b UX31.B1 cards and the blank group (2026-12-30, iteration 700b)
+
+FIXED OI-802, 803, 805, 806, 807; OI-808 parked for Power BI; OI-809 to OI-813 opened; OPEN 28 to 31. Task check: fast + sample; two rounds, Thinker PASS.
