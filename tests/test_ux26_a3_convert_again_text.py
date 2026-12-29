@@ -25,7 +25,9 @@ CASES = {
 # OI-762: what setColumnType(first) then setColumnType(text) gives on a SMALL table (ux30_data/OI-762_cases_run.py)
 AGAIN = {
     "whole_number": ["007", "-3", None, "12"],
-    "decimal_number": ["1234.5", "0", None, "2.25"],  # this fixture types the column at import: the number's text
+    # this fixture imports with empty options (no power_bi_typed), so the Text step is not marked pbi_text: the number's
+    # text "0", the same as before OI-762 (CASES). A new typed import writes "-0" on both sizes (OI-762_cases_run.py)
+    "decimal_number": CASES["decimal_number"][1],
     "date": ["1/5/2024", "12/31/2024", None, "3/2/2026"],
     "datetime": ["1/5/2024 1:45:30 PM", "12/31/2024 12:00:00 AM", None, "3/2/2026 9:05:00 AM"],
     "boolean": ["true", "false", None, "true"],

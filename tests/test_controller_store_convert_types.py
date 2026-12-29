@@ -250,6 +250,9 @@ def test_reload_clears_the_log_and_the_column_can_be_converted_again(tmp_path: P
     controller, sid = _make(tmp_path)
     try:
         assert convert(controller, sid, "whole", "whole_number") is True
+        cells = store_cells(controller)
+        assert convert(controller, sid, "whole", "whole_number") is True, controller.statusMessage  # OI-762
+        assert record(controller)["derived"]["steps"] == [_step("whole", "whole_number")] and store_cells(controller) == cells
 
         def question(parent, title, text, *args, **kwargs):
             return QMessageBox.StandardButton.Yes
@@ -357,9 +360,10 @@ def test_convert_again_is_refused_for_every_target_by_the_step_log(tmp_path: Pat
             assert cells == small
         else:  # other columns stay as loaded; a year below 1000 is written 0009 on large, 9 in memory (reported)
             assert [row[:at] + row[at + 1:] for row in cells] == [row[:at] + row[at + 1:] for row in raw]
-            # a fraction of a second stays as written on large (isoformat in memory): reported, not asserted here
-            kept = [i for i, row in enumerate(raw) if "." not in str(row[at]) and "/9 " not in f"{small[i][at]} "]
-            assert kept and [cells[i][at] for i in kept] == [small[i][at] for i in kept]
+            # large's two known differences from that text: a fraction of a second stays as written, year 9 is 0009
+            want = [row[at] if "." in str(row[at]) else f"{small[i][at]} ".replace("/9 ", "/0009 ")[:-1]
+                    for i, row in enumerate(raw)]
+            assert [row[at] for row in cells] == want
     finally:
         controller._close_project_store()
 
