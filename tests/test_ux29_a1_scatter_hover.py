@@ -10,6 +10,7 @@ from PySide6.QtCore import QPoint, QPointF
 from PySide6.QtQml import QQmlExpression, qmlContext
 
 import test_ux8_tooltip_pages as ux85
+from test_ux19_a3_large import pair, sweep
 from test_ux9_charts import _popup_text, _shot
 
 SHOTS = os.environ.get("UX29_PNG_DIR")
@@ -59,3 +60,24 @@ def test_hovering_a_scatter_point_reads_its_fields(tmp_path: Path, legend: bool)
             _shot(win, f"A1_OI-450_{'legend' if legend else 'size'}")
     finally:
         win.close()
+
+
+@pytest.mark.parametrize("legend", [False, True], ids=["details", "details-and-legend"])
+def test_a_large_table_scatter_point_reads_the_plain_sums(tmp_path_factory, legend: bool) -> None:
+    # Amount and Qty: the measures the pair builder makes need them
+    both = pair(tmp_path_factory, ["Region", "Product", "Units", "Sales", "Amount", "Qty"],
+                [[str(v) for v in row] + ["1", "1"] for row in ux85.ROWS])
+    controller = both[2]
+    sweep.reset(controller)
+    wells = [("X-axis", "Sales"), ("Y-axis", "Units"), ("Details", "Region")] + ([("Legend", "Product")] if legend else [])
+    sweep.add(controller, "scatter", wells)
+    points = sweep.settle(both[0], controller, lambda c: c.visualScatterData("v"))
+    assert len(points) == len({(r[0], r[1] if legend else "") for r in ux85.ROWS})
+    for point in points:
+        region, group = point["id"].split("|")[:2]
+        rows = [r for r in ux85.ROWS if r[0] == region and (not legend or r[1] == group)]
+        expected = [("Region", region)] + ([("Product", group)] if legend else []) \
+            + [("Sales", f"{sum(r[3] for r in rows):,}"), ("Units", f"{sum(r[2] for r in rows):,}")]
+        content = controller.defaultTooltipContent("v", point["id"])
+        assert content["ok"]
+        assert [(row["name"], row["value"]) for row in content["rows"]] == expected

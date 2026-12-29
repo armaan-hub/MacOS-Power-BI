@@ -13646,7 +13646,8 @@ class StudioController(QObject):
         visual = next((item for item in (page.get("visuals", []) if page else [])
                        if isinstance(item, dict) and item.get("title") == visual_title), None)
         if visual is None or str(visual.get("type", "")) not in tooltip_pages.DEFAULT_TOOLTIP_TYPES or (
-            self._store_tables_loaded() and visual.get("type") not in self._STORE_ROWS_TYPES  # UX11.2: the series is there
+            # UX11.2: the series is there; OI-450: a scatter's points are too
+            self._store_tables_loaded() and visual.get("type") not in self._STORE_ROWS_TYPES | {"scatter"}
         ):
             return none
         if visual.get("type") == "scatter":
