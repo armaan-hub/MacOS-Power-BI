@@ -1,4 +1,5 @@
 # Power BI Functionality Work Log
+- 2026-12-29 (UX28.A4): applying a bookmark no longer clears date picks; a chart export with a blank Legend now writes its rows; large and small tables write the same text for numbers and date/times in new Change Type steps (a few odd cells still differ).
 - 2026-12-28 (UX27.A1): a Between slicer box or handle nobody touched stays open-ended; a two-field slicer now shows and filters on large tables; a large Top N by a decimal column answers instead of stopping after half a second.
 
 **Snapshot date:** 2026-10-21

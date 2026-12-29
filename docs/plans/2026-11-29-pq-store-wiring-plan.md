@@ -2155,3 +2155,6 @@ Fixed OI-729, 625, 686, 718, 726, 653, 614; closed OI-647, 648; OI-560 NEEDS-PBI
 Left: OI-328, 410, 434, 455, 544, 619, 687; new OI-742.
 ## 13.390b UX28.B4 rows that wait for Power BI, rest of track B (2026-12-29, iteration 692b)
 FIXED OI-737, OI-684; OI-512 and OI-666 wait for a user decision; OI-626, OI-735 handed to track A. briefs/UX28_WINDOW_QUESTIONS.md holds the 100 waiting rows. Task check: fast.
+
+## 13.389 UX28.A4 rest of track A (2026-12-29, iteration 691)
+FIXED OI-740, 741, 626, 735; closed OI-733; new OI-743, 744 (rank 2). OPEN 25 -> 22. Task check: fast + sample; 14 tests red on fix37 before and after (OI-736).
