@@ -3774,3 +3774,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-29 (UX28.B4): the Merge window stays readable under a dark system colour theme; one list of questions for Power BI Desktop now covers every row that waits for it
 
 - 2026-12-29: finished the last big fix-only round (UX28): 25 known problems remain open (71 before), a new Mac installer was built and a 15-minute check list written; the full check passed on its second run.
+- 2026-12-29 (UX29.A1): charts and large tables: a chart with an empty Legend column and no values now counts the rows on small and large tables alike, -0 and 0 are one item on large tables too, large tables answer MEDIAN in a Table, scatter points show a hover popup, and a table name that needs quotes is explained. Five related problems were written down for later.

@@ -2161,3 +2161,7 @@ FIXED OI-740, 741, 626, 735; closed OI-733; new OI-743, 744 (rank 2). OPEN 25 ->
 
 ## 13.390 UX28.A5 chapter close (2026-12-29, iteration 692)
 Full gate 1 red, one fixer round (large Change Type to Decimal wrote another cell than the small table; dialog placeholder contrast), gate 2 PASSED. OPEN 71 -> 25; .dmg, check list and left-for-2027-01-09 list written.
+
+## 13.392 UX29.A1 charts and large-table visuals (2026-12-29, iteration 693)
+FIXED OI-744, 747, 748, 450; OI-715 NEEDS-PBI-CHECK; OI-547 narrowed to number-like text sort; OI-749 built then reverted (baseline not named).
+OPEN 25 -> 25 (new OI-751 to 755). Task check: fast + sample.
