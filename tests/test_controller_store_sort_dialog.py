@@ -188,8 +188,9 @@ def test_a_refusal_found_only_in_the_job_closes_the_dialog_and_shows_in_the_stat
         click(window, "dataViewSortRowsOk")
         _wait(window, controller)
         assert visible(window, "dataViewSortRowsDialog") is False, "the dialog closed when the job started"
-        assert controller.statusMessage == EXOTIC
-        assert status_bar_shows(window, EXOTIC), "the text must be visible in the real status line"
+        words = EXOTIC + " Column 'x', row 1 holds '1e5': remove or replace it first."
+        assert controller.statusMessage == words
+        assert status_bar_shows(window, words), "the text must be visible in the real status line"
         assert "derived" not in record(controller) and table_rows(controller) == before
         assert controller._large_import_job is None and controller._project_store.is_commit_pending is False
         assert no_modal_window_left(window)

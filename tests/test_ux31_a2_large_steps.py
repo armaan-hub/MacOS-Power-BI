@@ -80,3 +80,30 @@ def test_one_number_in_two_spellings_converts_and_is_one_slicer_item(cells, item
     sweep.add(large, "slicer", [("Fields", "V")])
     labels = sweep.settle(app, large, lambda c: [item["label"] for item in c.slicerItems("v", "")])
     assert len([x for x in labels if x not in ("", "<blank>", "(Blank)", "(null)")]) == items, labels
+
+
+# OI-763: the refusals that stay name the column, the first such cell and what to do.
+@pytest.mark.parametrize("cell", ["1e30", "1e-30"])
+@pytest.mark.parametrize("step", ["sort", "filter"])
+def test_a_number_outside_the_exact_range_is_refused_in_words_that_name_it(cell, step):
+    app, _, large = pair(f"q,c\n0,5\n1,{cell}\n2,2\n")
+    assert large.setColumnType("c", "decimal_number"), large.statusMessage
+    settle(app, large)
+    sid = large._active_source_id
+    if step == "sort":
+        large.sortStoreRows(sid, "c", "asc")
+    else:
+        large.filterStoreRows(sid, "c", "greater_than", "3")
+    settle(app, large)
+    stored = column(app, large, "c")[1]
+    assert f"Column 'c', row 2 holds '{stored}': remove or replace it first." in large.statusMessage
+    assert column(app, large, "q") == ["0", "1", "2"] or column(app, large, "q") == [0, 1, 2]
+
+
+def test_a_sort_of_a_column_with_failed_cells_names_the_first_row():
+    app, _, large = pair("q,c\n0,5\n1,abc\n2,xyz\n")
+    assert large.setColumnType("c", "decimal_number"), large.statusMessage
+    settle(app, large)
+    large.sortStoreRows(large._active_source_id, "c", "asc")
+    settle(app, large)
+    assert large.statusMessage.endswith("Replace or remove the errors first. The first one is in row 2.")

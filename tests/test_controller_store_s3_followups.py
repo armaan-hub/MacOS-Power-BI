@@ -62,7 +62,7 @@ def test_100001_unusual_cells_then_a_bad_cell_give_the_run_cap_refusal(tmp_path:
 
 def test_100000_unusual_cells_and_no_bad_cell_give_the_unusual_form_refusal(tmp_path: Path) -> None:
     text = _filter_text(tmp_path, _column_rows(100_000, None))
-    assert text == pq_plan.EXOTIC_NUMBER_TEXT
+    assert text == pq_plan.EXOTIC_NUMBER_TEXT + " Column 'w', row 1 holds '1e5': remove or replace it first."
 
 
 def test_100001_unusual_cells_and_no_bad_cell_give_the_run_cap_refusal(tmp_path: Path) -> None:

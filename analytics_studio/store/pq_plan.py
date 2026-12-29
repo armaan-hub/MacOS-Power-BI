@@ -458,6 +458,16 @@ def _filter_condition(column_q: str, operator: str, literal: str | None) -> str:
     raise ValueError(f"not a text filter operator: {operator!r}")
 
 
+def refusal_words(reason: str, step: dict[str, Any], facts: Any = None, failed_rn: int | None = None) -> str:
+    """OI-763: a sort or number filter refusal names the column, the first such cell and what to do."""
+    first = getattr(facts, "first_exotic", None)
+    if reason in (EXOTIC_NUMBER_TEXT, SORT_EXOTIC_NUMBER_TEXT) and first is not None:
+        return f"{reason} Column {facts.column!r}, row {first[0] + 1} holds {first[1]!r}: remove or replace it first."
+    if failed_rn is not None and reason == FAILED_SORT_TEXT.format(column=step.get("column")):
+        return f"{reason} The first one is in row {failed_rn + 1}."
+    return reason
+
+
 def _exact_exponents(column: str, facts: Any, types: dict[str, str] | None) -> bool:
     """OI-763: every unusual cell of a Decimal number column is exponent text that the DECIMAL cast reads exactly."""
     return (types or {}).get(column) == "decimal_number" and facts.exotic == getattr(facts, "exponent", 0)

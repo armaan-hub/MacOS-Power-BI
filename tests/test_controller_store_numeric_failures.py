@@ -207,7 +207,7 @@ def test_the_cell_is_shown_the_way_python_writes_it(tmp_path: Path) -> None:
 def test_a_number_in_an_unusual_form_is_refused_by_name(tmp_path: Path, operator: str) -> None:
     controller, sid = _make(tmp_path)
     try:
-        _failed(controller, sid, "w", operator, "2", "The column holds numbers in a form the store cannot compare exactly yet.")
+        _failed(controller, sid, "w", operator, "2", "The column holds numbers in a form the store cannot compare exactly yet." + " Column 'w', row 3 holds '1e5': remove or replace it first.")
     finally:
         controller._close_project_store()
 
@@ -218,7 +218,7 @@ def test_a_bad_cell_wins_over_an_unusual_form_that_comes_first(tmp_path: Path) -
     try:
         # column w holds "1e5" but no bad cell; column v holds a bad cell: the bad cell's engine text is the answer.
         _failed(controller, sid, "v", "greater_than", "0", "Value 'oops' in row 2 of column 'v' is not a valid number.")
-        _failed(controller, sid, "w", "greater_than", "0", pq_plan.EXOTIC_NUMBER_TEXT)
+        _failed(controller, sid, "w", "greater_than", "0", pq_plan.EXOTIC_NUMBER_TEXT + " Column 'w', row 1 holds '1e5': remove or replace it first.")
     finally:
         controller._close_project_store()
 
@@ -491,7 +491,7 @@ def test_commit_pending_is_cleared_after_every_kind_of_job_failure(tmp_path: Pat
     try:
         _failed(controller, sid, "v", "greater_than", "2", "Value 'oops' in row 4 of column 'v' is not a valid number.")
         assert controller._project_store.is_commit_pending is False
-        _failed(controller, sid, "w", "greater_than", "2", pq_plan.EXOTIC_NUMBER_TEXT)
+        _failed(controller, sid, "w", "greater_than", "2", pq_plan.EXOTIC_NUMBER_TEXT + " Column 'w', row 3 holds '1e5': remove or replace it first.")
         assert controller._project_store.is_commit_pending is False
         _failed(controller, sid, "v", "greater_than", "0.1234567890123456789",
                 "Value 'oops' in row 4 of column 'v' is not a valid number.")

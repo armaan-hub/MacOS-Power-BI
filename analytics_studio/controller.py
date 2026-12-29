@@ -17930,7 +17930,7 @@ class StudioController(QObject):
         from analytics_studio.store.base import StoreError
         from analytics_studio.store.derived_state import next_derived_table_name
         from analytics_studio.store.jobs import ProgressDialogBinder, StoreJob
-        from analytics_studio.store.pq_plan import PlanNeedsFacts, PlanRefusal, plan_step
+        from analytics_studio.store.pq_plan import PlanNeedsFacts, PlanRefusal, plan_step, refusal_words
 
         texts = self._STORE_STEP_KINDS[kind]
         source, step, refusal = self._store_step_refusal(
@@ -18005,13 +18005,17 @@ class StudioController(QObject):
                     raise StoreError(CONVERT_AGAIN_TEXT)
             # A mark column can outlive its failed cells (rows removed): only a TRUE cell is a reason to refuse
             failed = set()
+            failed_rn: dict[str, int] = {}
+            facts = None
             if step["op"] in ("filter_rows", "remove_duplicates", "sort_rows"):
                 for name, mark in marks.items():
                     found = store.execute(
-                        f"SELECT count(*) FROM {quote_identifier(previous_table)} WHERE {quote_identifier(mark)}"
+                        f'SELECT count(*), min("__rn") FROM {quote_identifier(previous_table)} '
+                        f"WHERE {quote_identifier(mark)}"
                     )
                     if found[0][0]:
                         failed.add(name)
+                        failed_rn[name] = found[0][1]
             if step["op"] == "remove_duplicates":
                 # Copies that Fill made of one failed cell are one value for the engine; the mark cannot tell them apart
                 filled = filled_columns(derived.get("steps", []))
@@ -18064,7 +18068,7 @@ class StudioController(QObject):
                     lost_cells = 0 if value_convert else facts.non_empty - facts.safe_ok
             if isinstance(plan, PlanRefusal):
                 # Reaches the user through the failed signal (the status line); no table exists yet.
-                raise StoreError(plan.reason)
+                raise StoreError(refusal_words(plan.reason, step, facts, failed_rn.get(step.get("column"))))
             new_table = next_derived_table_name(source_id, store.table_names(), generation=generation)
             try:
                 report(texts["progress"])

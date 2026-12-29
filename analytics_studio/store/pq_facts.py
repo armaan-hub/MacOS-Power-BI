@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from datetime import timedelta
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any, Callable, Iterable, Sequence
 
@@ -76,6 +76,8 @@ class NumericFacts:
     exotic: int
     run_capped: bool
     exponent: int = 0  # OI-763: how many of the exotic cells are exact exponent text
+    # OI-763: (``__rn``, cell) of the first such cell the store cannot compare, for the refusal's words
+    first_exotic: tuple[int, str] | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -111,6 +113,7 @@ class NumericFactsQuery:
         first_bad_rn: int | None = None
         first_bad_cell: str | None = None
         exotic = exponent = 0
+        first_exotic: tuple[int, str] | None = None
         run_capped = False
         if non_empty > safe:
             rows = iter(odd_rows())
@@ -129,7 +132,10 @@ class NumericFactsQuery:
                         first_bad_rn, first_bad_cell = int(rn), str(cell)
                         break
                     exotic += 1
-                    exponent += bool(_SAFE_EXPONENT_CELL.fullmatch(cell))
+                    readable = bool(_SAFE_EXPONENT_CELL.fullmatch(cell))
+                    exponent += readable
+                    if first_exotic is None or (not readable and _SAFE_EXPONENT_CELL.fullmatch(first_exotic[1])):
+                        first_exotic = (int(rn), str(cell))
                     if exotic > run_cap:
                         run_capped = True
                         break
@@ -147,6 +153,7 @@ class NumericFactsQuery:
             exotic=exotic,
             run_capped=run_capped,
             exponent=exponent,
+            first_exotic=first_exotic,
         )
 
 

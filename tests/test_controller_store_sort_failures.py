@@ -217,7 +217,7 @@ def test_numbers_in_unusual_forms_are_refused_by_name_in_the_status_line(tmp_pat
     controller, sid = _make(tmp_path)
     try:
         for direction in ("asc", "desc"):
-            _failed(controller, sid, "x", direction, EXOTIC)
+            _failed(controller, sid, "x", direction, EXOTIC + " Column 'x', row 3 holds '1e5': remove or replace it first.")
     finally:
         controller._close_project_store()
 
@@ -298,7 +298,7 @@ def test_a_text_column_changed_to_a_number_type_sorts_as_numbers(tmp_path: Path)
 def test_after_a_job_refusal_a_sort_on_another_column_works(tmp_path: Path) -> None:
     controller, sid = _make(tmp_path)
     try:
-        _failed(controller, sid, "x", "asc", EXOTIC)
+        _failed(controller, sid, "x", "asc", EXOTIC + " Column 'x', row 3 holds '1e5': remove or replace it first.")
         assert run(controller, "sortStoreRows", sid, "v", "desc") is True, controller.statusMessage
         assert [r[1] for r in table_rows(controller)] == ["100", "33", "10", "9", "2"]
     finally:
@@ -310,7 +310,7 @@ def test_a_job_refusal_after_a_successful_step_keeps_that_steps_undo_record(tmp_
     try:
         assert keep_top(controller, sid, 4) is True
         record_object = controller._store_undo[sid]
-        _failed(controller, sid, "x", "asc", EXOTIC)
+        _failed(controller, sid, "x", "asc", EXOTIC + " Column 'x', row 3 holds '1e5': remove or replace it first.")
         assert controller._store_undo[sid] is record_object and controller.canUndoStoreStep is True
         assert controller.undoLastStoreStep(sid) is True
         assert controller._active_store_candidate.row_count == len(ROWS)
@@ -396,7 +396,7 @@ def test_a_failure_in_the_store_validation_drops_the_new_table(tmp_path: Path, m
 def test_commit_pending_is_cleared_after_every_kind_of_job_failure(tmp_path: Path) -> None:
     controller, sid = _make(tmp_path)
     try:
-        _failed(controller, sid, "x", "asc", EXOTIC)
+        _failed(controller, sid, "x", "asc", EXOTIC + " Column 'x', row 3 holds '1e5': remove or replace it first.")
         _connection(controller).execute("SET default_collation='nocase'")
         _failed(controller, sid, "v", "desc", _guard_text("nocase", "ascending"))
         assert controller._project_store.is_commit_pending is False

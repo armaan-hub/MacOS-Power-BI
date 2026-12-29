@@ -29,7 +29,8 @@ def start(tmp_path, cells):
 
 
 @pytest.mark.parametrize("slot,args,sentence", [
-    ("sortStoreRows", ("V", "asc"), SORT), ("sortStoreRows", ("V", "desc"), SORT),
+    ("sortStoreRows", ("V", "asc"), SORT + " The first one is in row 2."),
+    ("sortStoreRows", ("V", "desc"), SORT + " The first one is in row 2."),
     ("removeStoreDuplicates", (["V"],), DEDUPE), ("removeStoreDuplicates", (["K", "V"],), DEDUPE),
     ("removeStoreDuplicates", ([],), DEDUPE),
 ])
