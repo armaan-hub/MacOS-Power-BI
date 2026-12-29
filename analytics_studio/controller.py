@@ -16975,6 +16975,8 @@ class StudioController(QObject):
             # The plan runs first, even for a column that is not there: the engine's own step texts (a missing column,
             # an empty name, a bad type) are the answer, then the named refusal of a type the store cannot convert to.
             step = {"op": "convert_type", "column": column, "type": str(type_name if type_name is not None else "")}
+            if step["type"] == "text" and candidate.options.get("power_bi_typed"):
+                step["cells"] = "pbi_text"  # OI-626: as mark_new_steps marks it on a small table
             refused = plan_step(str(store_record["table"]), headers, step)
             # The five types answer "needs facts" (a PlanRefusal subclass): no refusal here, the job reads the facts.
             if not isinstance(refused, PlanNeedsFacts) and isinstance(refused, PlanRefusal):
@@ -27122,7 +27124,7 @@ class StudioController(QObject):
         ``power_bi_typed``) or a step marked ``cells: power_bi``. The source record saves them for the next open."""
         previous = self._raw_candidates.get(str(source.get("id", "")))
         if previous is None or not (previous.options.get("power_bi_typed") or any(
-                step.get("cells") == "power_bi" for step in source.get("transform_steps", []))):
+                step.get("cells") in ("power_bi", "pbi_text") for step in source.get("transform_steps", []))):
             return {}
         before = source_types_of_candidate(previous)
         return self._type_blank_columns(refreshed, before)

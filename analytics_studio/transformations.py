@@ -914,12 +914,39 @@ def power_bi_text(value: Any) -> str:
     return cell_to_text(value)
 
 
+def _new_step_text(value: Any) -> str:
+    """OI-626: the text of a Change Type step marked ``cells: pbi_text`` (added from UX28 on); older steps keep
+    ``power_bi_text``. Forms of briefs/ux27_pbi/m_pbi.json 'OI-626 numbers to text' / 'OI-626 datetime to text'."""
+    if isinstance(value, datetime) and value.tzinfo is None and value.microsecond == 250_000:
+        return power_bi_text(value.replace(microsecond=0))
+    if isinstance(value, (float, Decimal)) and math.isfinite(float(value)):
+        size = abs(float(value))
+        if 1e15 <= size < 1e16 and value == int(value):
+            return str(int(value))
+        if size and size < 0.0001:
+            text = format(float(value), ".15g")
+            if float(text) == float(value):
+                return text.replace("e", "E")
+        if isinstance(value, Decimal) and size < 1 and len(value.as_tuple().digits) == 17:
+            return format(value, "f")  # the source's 17 digits, not the double's
+    return power_bi_text(value)
+
+
+def _is_to_text_step(step: dict[str, Any]) -> bool:
+    if step["op"] == "convert_type":
+        return canonical_column_type(step.get("type")) == "text"
+    return step["op"] == "transform_column_types" and not step.get("retag") and any(
+        canonical_column_type(kind) == "text" for _, kind in step["columns"])
+
+
 def _column_text(value: Any, power_bi: bool) -> str:
     """The text a text filter or Merge Columns sees: a true/false of a ``power_bi`` table is true / false (c0561)."""
     return power_bi_text(value) if power_bi and isinstance(value, bool) else cell_to_text(value)
 
 
-def _values_before_change_type(rows: list[dict[str, Any]], column: str, type_name: str) -> None:
+def _values_before_change_type(
+    rows: list[dict[str, Any]], column: str, type_name: str, new_text: bool = False,
+) -> None:
     """``power_bi`` cells only: Change Type takes a true/false as 1 / 0 (c0603) and writes the en-US text of a value."""
     target = canonical_column_type(type_name)
     for row in rows:
@@ -927,7 +954,7 @@ def _values_before_change_type(rows: list[dict[str, Any]], column: str, type_nam
         if value is None or isinstance(value, str) or is_cell_error(value) or is_nonfinite_cell(value):
             continue
         if target == "text" and isinstance(value, (bool, date, time, timedelta, int, float, Decimal)):
-            row[column] = power_bi_text(value)
+            row[column] = (_new_step_text if new_text else power_bi_text)(value)
         elif isinstance(value, bool) and target in {"whole_number", "decimal_number"}:
             row[column] = int(value) if target == "whole_number" else Decimal(int(value))
 
@@ -1000,6 +1027,8 @@ def mark_new_steps(
             step["cells"] = "power_bi"  # OI-519: the writer saw numbers in a mixed column
         if "cells" not in step and old and old.get("cells") == "typed" and step["op"] in TYPED_CELL_OPS:
             step["cells"] = "typed"
+        if _is_to_text_step(step) and (options.get("power_bi_typed") or step.get("cells") == "power_bi"):
+            step["cells"] = "pbi_text"  # OI-626: only a step added or edited now
         marked.append(step)
     return marked, added
 
@@ -1048,6 +1077,7 @@ def validate_steps(
             continue
         mark = step.get("cells")
         marked = (mark == "typed" and op in TYPED_CELL_OPS) or (
+            mark == "pbi_text" and op in {"convert_type", "transform_column_types"}) or (
             mark == "power_bi" and (op in _VALUE_STEP_COLUMNS or op == "uppercase_text"))
         if marked:
             step = {key: value for key, value in step.items() if key != "cells"}
@@ -2262,7 +2292,7 @@ def _apply_transformations(
         op = step["op"]
         if op == "m_sparse_boundary_helper":
             continue
-        mode = "power_bi" if typed_import or step.get("cells") == "power_bi" else step.get("cells")
+        mode = "power_bi" if typed_import or step.get("cells") in ("power_bi", "pbi_text") else step.get("cells")
         loaded_rows = result.rows
         loaded_of: dict[int, dict[str, Any]] = {}  # id of a read copy -> its loaded row
         if mode == "power_bi" and op in _COMPARE_STEPS:
@@ -2609,7 +2639,7 @@ def _apply_transformations(
                 # as the import parsed them, as before the import steps were stored.
                 if step.get("retag") is not True:
                     if mode == "power_bi":
-                        _values_before_change_type(result.rows, type_column, type_name)
+                        _values_before_change_type(result.rows, type_column, type_name, step.get("cells") == "pbi_text")
                     _convert_column(result.rows, type_column, type_name)
             _check_candidate_limits(result.headers, result.rows)
             continue
@@ -2668,7 +2698,7 @@ def _apply_transformations(
                     if isinstance(row[column], bool):
                         row[column] = int(row[column]) if target == "whole_number" else Decimal(int(row[column]))
             if mode == "power_bi":
-                _values_before_change_type(result.rows, column, step["type"])
+                _values_before_change_type(result.rows, column, step["type"], step.get("cells") == "pbi_text")
             _convert_column(result.rows, column, step["type"])
         elif op == "convert_type_using_locale":
             if mode == "power_bi" and canonical_column_type(step["type"]) != "text":  # text: the culture's own form

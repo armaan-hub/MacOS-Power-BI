@@ -1194,7 +1194,7 @@ def _rounded_whole_sql(value: str) -> tuple[str, str]:
     return f"CASE WHEN {over} THEN NULL ELSE {text} END", over
 
 
-def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
+def _typed_convert_sql(source: str, target: str, value: str, cell: str, new_text: bool = False) -> str:
     """The SQL of a value convert. ``value`` is the cell in the normal form of ``source`` (``_convert_value_sql``);
     ``cell`` is the cell itself, kept where the normal form is not one a saved answer covers."""
     if source == "decimal_number" and target == "whole_number":
@@ -1209,6 +1209,17 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
             f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}') "
             f"THEN strftime(CAST({value} AS DATE), '%-m/%-d/%Y') ELSE {cell} END"
         )
+    if new_text and source == "datetime":  # OI-626: a step added from UX28 on writes .25 s left out
+        quarter = (
+            f"regexp_full_match({cell}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}[ T][0-9:]{{8}}[.]250*') "
+            f"AND TRY_CAST({cell} AS TIMESTAMP) IS NOT NULL"
+        )
+        return (
+            f"CASE WHEN {quarter} THEN strftime(TRY_CAST(substr({cell}, 1, 19) AS TIMESTAMP), "
+            f"'%-m/%-d/%Y %-I:%M:%S %p') ELSE {_typed_convert_sql(source, target, value, cell)} END"
+        )
+    if new_text and source == "decimal_number":
+        return _new_number_text_sql(cell, _typed_convert_sql(source, target, value, cell))
     if source == "datetime":  # a fraction of a second has no saved answer: the cell keeps its text
         return (
             f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}T[0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}') "
@@ -1227,9 +1238,38 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
     return f"CASE WHEN {convert_safe_sql(source, cell)} THEN {text} ELSE {cell} END"
 
 
+def _new_number_text_sql(cell: str, other: str) -> str:
+    """OI-626: 1.234E-07 and 1500000000000000, read from the cell's own text (the store has no plain form of these)."""
+    plain = f"regexp_replace(trim({cell}), '^[+]', '')"
+    sign = f"CASE WHEN {plain} LIKE '-%' THEN '-' ELSE '' END"
+    # under 0.0001, written out: 0.0000001234
+    zeros = f"length(regexp_extract({plain}, '[.](0*)', 1))"
+    small = f"rtrim(regexp_extract({plain}, '[.]0*([1-9][0-9]*)', 1), '0')"
+    # written with an exponent: 1.234e-7, 1.5E+15
+    lead = f"regexp_extract({plain}, '^-?([1-9])', 1)"
+    rest = f"rtrim(regexp_extract({plain}, '^-?[1-9][.]([0-9]*)', 1), '0')"
+    power = f"TRY_CAST(regexp_extract({plain}, '[eE][+-]?([0-9]+)$', 1) AS INTEGER)"
+
+    def tiny(first: str, tail: str, exponent: str) -> str:
+        return (
+            f"{sign} || {first} || CASE WHEN length({tail}) > 0 THEN '.' || {tail} ELSE '' END || 'E-' || "
+            f"CASE WHEN {exponent} < 10 THEN '0' ELSE '' END || CAST({exponent} AS VARCHAR)"
+        )
+
+    return (
+        f"CASE WHEN regexp_full_match({plain}, '-?0?[.]0000[0-9]*[1-9][0-9]*') "
+        f"AND length({small}) <= {_TEXT_DECIMAL_DIGITS} "
+        f"THEN {tiny(f'substr({small}, 1, 1)', f'substr({small}, 2)', f'({zeros} + 1)')} "
+        f"WHEN regexp_full_match({plain}, '-?[1-9]([.][0-9]*)?[eE]-[0-9]+') AND {power} BETWEEN 5 AND 300 "
+        f"AND length({rest}) < {_TEXT_DECIMAL_DIGITS} THEN {tiny(lead, rest, power)} "
+        f"WHEN regexp_full_match({plain}, '-?[1-9]([.][0-9]*)?[eE][+]?15') AND length({rest}) < {_TEXT_DECIMAL_DIGITS} "
+        f"THEN {sign} || {lead} || rpad({rest}, 15, '0') ELSE {other} END"
+    )
+
+
 def _plan_typed_convert(
     table_name: str, hdrs: list[str], column: str, source: str, target: str, facts: Any,
-    marks: dict[str, str], types: dict[str, str] | None,
+    marks: dict[str, str], types: dict[str, str] | None, new_text: bool = False,
 ) -> PlanSql | PlanRefusal:
     """A value convert from a typed column (decimal number to whole number rounds). The facts, when needed, are those of the SOURCE type: is every cell a
     readable value of its own type? Text needs them only for dates (the engine's answers for other date shapes) and
@@ -1260,7 +1300,7 @@ def _plan_typed_convert(
     value, join, _ = built
     converted = (
         f"CASE WHEN {column_q} IS NULL OR {convert_null_sql(source, column_q)} THEN NULL "
-        f"ELSE {_typed_convert_sql(source, target, value, column_q)} END"
+        f"ELSE {_typed_convert_sql(source, target, value, column_q, new_text)} END"
     )
     items = [f"{converted} AS {column_q}" if h == column else _cell_item(h, types) for h in hdrs]
     items += _passengers(hdrs, marks)
@@ -1319,7 +1359,8 @@ def _plan_convert_type(
     q_table = quote_identifier(table_name)
     source = (types or {}).get(column, "text")
     if source in CONVERT_PLANNED_TYPES and _is_value_convert(source, vstep["type"]):
-        return _plan_typed_convert(table_name, hdrs, column, source, vstep["type"], facts, marks, types)
+        return _plan_typed_convert(table_name, hdrs, column, source, vstep["type"], facts, marks, types,
+                                   vstep.get("cells") == "pbi_text")
     select_items = [*(_cell_item(h, types) for h in hdrs), *_passengers(hdrs, marks)]
     if vstep["type"] == CONVERT_TYPE_TEXT:
         sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
