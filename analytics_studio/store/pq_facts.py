@@ -32,6 +32,7 @@ from analytics_studio.store.pq_plan import (  # noqa: F401
     convert_null_sql,
     convert_safe_sql,
     date_cell_ok_sql,
+    number_cell_sql,
     quote_identifier,
 )
 
@@ -149,10 +150,12 @@ class NumericFactsQuery:
         )
 
 
-def numeric_facts_query(table_name: str, column: str) -> NumericFactsQuery:
+def numeric_facts_query(table_name: str, column: str, grouped: bool = False) -> NumericFactsQuery:
     """The facts queries for ``column`` of ``table_name`` (a store table with the hidden dense ``__rn`` column)."""
     q_table = quote_identifier(table_name)
     q_col = quote_identifier(column)
+    if grouped:  # a number column: a cell with thousands commas is read without them
+        q_col = number_cell_sql(q_col)
     pattern = "'" + SAFE_NUMBER_PATTERN.replace("'", "''") + "'"
     non_empty = f"{q_col} IS NOT NULL AND {q_col} <> ''"
     safe = f"regexp_full_match({q_col}, {pattern})"

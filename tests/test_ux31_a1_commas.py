@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parent / "tools")]
 
 import store_sweep as sweep  # noqa: E402
-from ux28_b4_large_pair import pair  # noqa: E402
+from ux28_b4_large_pair import pair, settle  # noqa: E402
 
 from analytics_studio.controller import _VISUAL_MEASURE_PREFIX  # noqa: E402
 from analytics_studio.store import dax_sql  # noqa: E402
@@ -109,3 +109,21 @@ def test_a_text_column_keeps_its_commas():
         sweep.add(c, "slicer", [("Fields", "T")], title="s")
         labels = [str(i["label"]) for i in sweep.settle(app, c, lambda c: c.slicerItems("s", ""))]
         assert sorted(labels) == ["1,000", "abc"]
+
+
+@pytest.mark.parametrize("step", ["sort", "filter"])
+def test_power_query_steps_read_commas_of_a_number_column(step):
+    """Sort rows and Filter rows of a large number column: by number, as on a small table (not by text, not refused)."""
+    app, _small, large = pair('G,Q,A\nx,1,"1,234.50"\ny,1,"2,000.00"\nx,1,15.25\nz,1,900\n')
+    source = large._active_source_id
+    if step == "sort":
+        assert large.sortStoreRows(source, "A", "asc"), large.statusMessage
+        want = ["15.25", "900", "1,234.50", "2,000.00"]
+    else:
+        assert large.filterStoreRows(source, "A", "greater_than", "1000"), large.statusMessage
+        want = ["1,234.50", "2,000.00"]
+    settle(app, large)
+    model = large.dataModel
+    for _ in range(50):
+        app.processEvents()
+    assert [str(model.data(model.index(row, 2))) for row in range(model.rowCount())] == want, large.statusMessage

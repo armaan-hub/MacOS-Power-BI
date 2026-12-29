@@ -268,6 +268,25 @@ class PlanNeedsFacts(PlanRefusal):
     column: str = ""
     kind: str = "numeric_column"
     target: str = ""  # kind "convert_column": the canonical type the column is converted to
+    grouped: bool = False  # kind "numeric_column": a number column, so "1,234.50" is a number
+
+
+# UX31 (OI-755): digits with well-formed thousands commas ("1,234.50", never "1,23"), as number_rule.py reads them
+_GROUPED_NUMBER = r"\s*[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?([eE][+-]?[0-9]+)?\s*"
+
+
+def grouped_cell_sql(col: str) -> str:
+    return f"(strpos({col}, ',') > 0 AND regexp_full_match({col}, '{_GROUPED_NUMBER}'))"
+
+
+def number_cell_sql(col: str) -> str:
+    """The text of a number cell ready to cast: its thousands commas out. Every cast of a stored number cell uses it."""
+    return f"CASE WHEN {grouped_cell_sql(col)} THEN replace({col}, ',', '') ELSE {col} END"
+
+
+def _number_typed(column: str, types: dict[str, str] | None) -> bool:
+    """A column of a number type: its cells are read with their thousands commas taken out (number_cell_sql)."""
+    return (types or {}).get(column) in ("whole_number", "decimal_number")
 
 
 def quote_identifier(name: str) -> str:
@@ -482,7 +501,8 @@ def _plan_numeric_filter(
         return header_refusal
     if facts is None:
         return PlanNeedsFacts(
-            f"Filter operator {operator!r} {NEEDS_TYPED_COLUMN_TEXT}", None, table=table_name, column=column
+            f"Filter operator {operator!r} {NEEDS_TYPED_COLUMN_TEXT}", None, table=table_name, column=column,
+            grouped=_number_typed(column, types),
         )
     if getattr(facts, "table", None) != table_name or getattr(facts, "column", None) != column:
         return PlanRefusal(FACTS_MISMATCH_TEXT)
@@ -507,6 +527,8 @@ def _plan_numeric_filter(
     if literal is None:
         return PlanRefusal(VALUE_DIGITS_TEXT)
     column_q = cell_sql(column, types)
+    if _number_typed(column, types):
+        column_q = number_cell_sql(column_q)
     condition = (
         f"CASE WHEN {column_q} IS NULL OR {column_q} = '' THEN false "
         f"ELSE CAST(trim({column_q}) AS DECIMAL(38,18)) {NUMERIC_COMPARE_SYMBOL[operator]} "
@@ -676,6 +698,8 @@ def _sort_select(
       controller's job also refuses to run when the settings are not the defaults (a first line of defence).
     """
     column_q = cell_sql(column, types)
+    if numeric and _number_typed(column, types):
+        column_q = number_cell_sql(column_q)
     empty = f"{column_q} IS NULL OR {column_q} = ''"
     if numeric:
         key = f"CASE WHEN {empty} THEN NULL ELSE CAST(trim({column_q}) AS DECIMAL(38,18)) END"
@@ -719,7 +743,8 @@ def _plan_sort(
         return PlanSql(select_sql=_sort_select(hdrs, table_name, column, False, direction, marks, types), out_headers=hdrs)
     if facts is None:
         return PlanNeedsFacts(
-            f"Sort rows {NEEDS_TYPED_COLUMN_TEXT}", None, table=table_name, column=column
+            f"Sort rows {NEEDS_TYPED_COLUMN_TEXT}", None, table=table_name, column=column,
+            grouped=_number_typed(column, types),
         )
     if getattr(facts, "table", None) != table_name or getattr(facts, "column", None) != column:
         return PlanRefusal(FACTS_MISMATCH_TEXT)

@@ -18153,7 +18153,7 @@ class StudioController(QObject):
 
         if cancel.is_set():
             raise ImportCancelledError("Operation canceled.")
-        query = pq_facts.numeric_facts_query(needs.table, needs.column)
+        query = pq_facts.numeric_facts_query(needs.table, needs.column, needs.grouped)
         stop = threading.Event()
 
         def watch() -> None:

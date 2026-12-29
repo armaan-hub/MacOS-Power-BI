@@ -31,7 +31,7 @@ from analytics_studio import dax_dates, dax_typed, number_rule
 from analytics_studio.measures import MeasureError, parse_expression
 from analytics_studio.store import dax_arith
 from analytics_studio.store.base import StoreError
-from analytics_studio.store.pq_plan import _text_literal
+from analytics_studio.store.pq_plan import _text_literal, grouped_cell_sql, number_cell_sql
 from analytics_studio.store.dax_whitelist import (
     ITERATOR_FUNCTIONS,
     MAX_PREDICATES,
@@ -277,19 +277,6 @@ def build_where_clause(
             where_clause = f"WHERE {cast_w} = 999999"
 
     return where_clause
-
-
-# UX31 (OI-755): digits with well-formed thousands commas ("1,234.50", never "1,23"), as number_rule.py reads them
-_GROUPED_NUMBER = r"\s*[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?([eE][+-]?[0-9]+)?\s*"
-
-
-def grouped_cell_sql(col: str) -> str:
-    return f"(strpos({col}, ',') > 0 AND regexp_full_match({col}, '{_GROUPED_NUMBER}'))"
-
-
-def number_cell_sql(col: str) -> str:
-    """The text of a number cell ready to cast: its thousands commas out. Every cast of a stored number cell uses it."""
-    return f"CASE WHEN {grouped_cell_sql(col)} THEN replace({col}, ',', '') ELSE {col} END"
 
 
 def _pq_dec(c: str, scale: int, overrides: dict[str, Any]) -> str:
