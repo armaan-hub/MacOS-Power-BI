@@ -735,43 +735,31 @@ def test_change_type_on_one_append_side(kind, tmp_path, subtests):
         assert not check_m(out["want"], out["M"], kind)
 
 
-# --------------------------------------------------------------------------- python3 tests/test_ux26_b1_path_import.py [filter ...]
-def all_cases() -> list[tuple[str, str, str]]:
-    return paths() + [(kind, step, "Qty") for step in ("typemerge", "typeappend") for kind in KINDS]
-
-
-def judge_case(out: dict, kind: str, case: str = "") -> dict[str, tuple[str, str]]:
-    """Stage -> (PASS / FAIL, why) of one run_path result."""
-    found = {"E": check_e(out["want"], out["E"], OPEN.get(f"{case}-E", (None, None))), "M": check_m(out["want"], out["M"], kind)}
-    return {stage: ("FAIL" if why else "PASS", why) for stage, why in found.items()}
-
-
-if __name__ == "__main__":
+if __name__ == "__main__":  # plan 37.3 rule 3: the three counts, by stage; words on the command line pick cases
     from concurrent.futures import ProcessPoolExecutor
 
-    root = Path(__file__).resolve().parent.parent
-    sys.path[:0] = [str(root), str(root / "tools")]
+    chosen = [*paths(), *((kind, step, "Qty") for kind in KINDS for step in ("typemerge", "typeappend"))]
+    chosen = [c for c in chosen if not sys.argv[1:] or any(word in "-".join(c) for word in sys.argv[1:])]
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    chosen = [c for c in all_cases() if not sys.argv[1:] or any(w in "-".join(c) for w in sys.argv[1:])]
     counts = {stage: {"PASS": 0, "FAIL": 0, "CANNOT-ASK": 0} for stage in ("E", "M")}
-    with tempfile.TemporaryDirectory() as work, ProcessPoolExecutor(int(os.environ.get("UX26_B1_JOBS", "2"))) as pool:
+    with tempfile.TemporaryDirectory() as base, ProcessPoolExecutor(int(os.environ.get("UX26_B1_JOBS", "6"))) as pool:
         jobs = {}
         for case in chosen:
-            (folder := Path(work) / "-".join(case)).mkdir()
-            jobs[case] = pool.submit(run_path, folder, *case)
-        for case, job in jobs.items():
-            name = "-".join(case)
+            folder = Path(base) / "-".join(case)
+            folder.mkdir()
+            jobs["-".join(case)] = (case[0], pool.submit(run_path, folder, *case))
+        for name, (kind, job) in jobs.items():
             try:
-                out = job.result(timeout=600)
-                judged = judge_case(out, case[0], name)
+                out = job.result(timeout=900)
                 for column, why in out["want"]["cannot_ask"].items():
                     counts["E"]["CANNOT-ASK"] += 1
                     print(f"{name} CANNOT-ASK type of {column}: {why}", flush=True)
-            except Exception as exc:  # noqa: BLE001
-                judged = {stage: ("FAIL", f"{type(exc).__name__}: {exc}") for stage in counts}
-            for stage, (status, why) in judged.items():
-                counts[stage][status] += 1
+                results = {"E": check_e(out["want"], out["E"]), "M": check_m(out["want"], out["M"], kind)}
+            except Exception as exc:  # noqa: BLE001 - a driver or app failure fails both stages of the case
+                results = dict.fromkeys(counts, f"{type(exc).__name__}: {str(exc)[:300]}")
+            for stage, why in results.items():
+                counts[stage]["FAIL" if why else "PASS"] += 1
                 if why:
-                    print(f"{name} {stage} {status}: {why}", flush=True)
+                    print(f"{name} {stage} FAIL: {why}", flush=True)
     for stage, row in counts.items():
-        print(stage, row, flush=True)
+        print(stage, row)
