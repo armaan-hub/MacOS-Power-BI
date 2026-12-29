@@ -245,6 +245,9 @@ def pytest_exception_interact(node, call, report) -> None:
 def pytest_runtest_makereport(item, call):
     """A listed slow test that now runs in under half the normal limit fails: it leaves tests/slow_tests.txt."""
     report = (yield)
+    # OI-757: a marked xfail that ran was timed like any test; pytest.xfail() stops early and run=False never gets here
+    report.xfail_ran = (call.when == "call" and item.get_closest_marker("xfail") is not None
+                        and not (call.excinfo and isinstance(call.excinfo.value, pytest.xfail.Exception)))
     listed = _LISTED.get(item.nodeid)
     if listed and call.when == "call" and report.passed and call.duration < _DEFAULT_LIMIT / 2:
         report.outcome = "failed"
@@ -273,7 +276,7 @@ _skipped_files: set[str] = set()
 def pytest_runtest_logreport(report) -> None:
     name = report.nodeid.split("::")[0]
     _file_seconds[name] = _file_seconds.get(name, 0.0) + report.duration
-    if report.skipped:
+    if report.skipped and not getattr(report, "xfail_ran", False):
         _skipped_files.add(name)
     else:
         _test_seconds[report.nodeid] = _test_seconds.get(report.nodeid, 0.0) + report.duration

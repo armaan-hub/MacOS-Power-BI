@@ -284,6 +284,24 @@ def test_a_file_with_a_skipped_test_is_never_flagged(tmp_path, body, workers):
     assert run.returncode in (0, 5), run.stdout + run.stderr  # 5: a skipped module collects no test
 
 
+# OI-757: an expected failure ran and was timed; only one that never ran (or stopped itself) measured nothing
+XFAIL = "import pytest\n\n\ndef test_a():\n    pass\n\n\n@pytest.mark.xfail(strict=True)\ndef test_b():\n    assert False\n"
+NOT_RUN = {"run=False": "import pytest\n\n\ndef test_a():\n    pass\n\n\n@pytest.mark.xfail(run=False)\ndef test_b():\n    pass\n",
+           "in the test": "import pytest\n\n\ndef test_a():\n    pytest.xfail('later')\n"}
+
+
+@pytest.mark.parametrize("workers", [(), ("-n", "2")])
+def test_a_quick_file_with_an_xfail_test_is_flagged(tmp_path, workers):
+    run = child(tmp_path, XFAIL, *workers, hooks=LISTED_FILE, ANALYTICS_STUDIO_TEST_LIMIT="4")
+    assert run.returncode == 1 and STALE in run.stdout and "1 xfailed" in run.stdout, run.stdout + run.stderr
+
+
+@pytest.mark.parametrize("body", NOT_RUN.values(), ids=NOT_RUN)
+def test_a_file_whose_xfail_test_did_not_run_is_never_flagged(tmp_path, body):
+    run = child(tmp_path, body, hooks=LISTED_FILE, ANALYTICS_STUDIO_TEST_LIMIT="4")
+    assert run.returncode == 0 and "xfailed" in run.stdout and STALE not in run.stdout, run.stdout + run.stderr
+
+
 @pytest.mark.parametrize("partial", [("-k", "test_a"), ("--deselect", "test_planted.py::test_b"), ("-m", "not nothing"), ("--setup-only",)])
 def test_a_partial_run_never_flags_a_whole_file_line(tmp_path, partial):
     run = child(tmp_path, QUICK, *partial, hooks=LISTED_FILE, ANALYTICS_STUDIO_TEST_LIMIT="4")
