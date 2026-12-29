@@ -301,3 +301,33 @@ def test_large_products_read_as_the_in_memory_engine_reads_them(app, model, tmp_
         assert card(app, controller, expression) == card(app, memory, expression)
     finally:
         memory._close_project_store()
+
+
+@pytest.mark.parametrize("related", [False, True], ids=["beside", "related"])
+def test_counts_of_a_column_with_blanks_read_as_in_memory(app, tmp_path_factory, monkeypatch, related):  # noqa: F811
+    rows = [[key or "C7", "" if i % 7 == 0 else channel,  # a key in every row: an all-empty row is not imported
+             "" if i % 5 == 0 else value] for i, (key, channel, value) in enumerate(star.SALES)]
+    monkeypatch.setattr(star, "SALES", rows)
+    cells = {name: [row[at] for row in rows] for name, at in (("Channel", 1), ("Amount", 2))}
+    wanted = {}
+    for column, found in cells.items():
+        wanted[f"DISTINCTCOUNT(sales[{column}])"] = len(set(found))  # a blank is one of the values
+        # empty text is a value to COUNTA, a blank number is not
+        wanted[f"COUNTA(sales[{column}])"] = len(found) if column == "Channel" else sum(cell != "" for cell in found)
+    measures = {f"M{at}": f"{text} + 0*SUM(customers[Credit])" for at, text in enumerate(wanted)}
+    shown = {}
+    for size in ("large", "memory"):
+        controller = make(app, tmp_path_factory.mktemp(size), size, related)
+        try:
+            cards = [number(card(app, controller, text, name)) for name, text in measures.items()]
+            star.add(controller, "gauge", "g", [("Value", "sales", "__dax_measure__:M0"),
+                                                ("Maximum", "sales", "__dax_measure__:M1"),
+                                                ("Target", "sales", "__dax_measure__:M2")])
+            data = star.pump(app, controller, lambda c: c.visualGaugeData("g"))
+            assert data["has_value"], (data, controller.statusMessage)
+            shown[size] = cards, [data["value"], data["maximum"], data["target"]]
+        finally:
+            controller._close_project_store()
+    want = list(wanted.values())
+    assert shown["memory"] == (want, want[:3])
+    assert shown["large"] == shown["memory"]
