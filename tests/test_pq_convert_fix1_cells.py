@@ -119,9 +119,8 @@ ONE_DIGIT_FRACTION = ["2026-01-05 10:00:30.5", "2026-01-05T10:00:30.5"]
 def test_an_hour_of_24_is_an_unusual_form_for_datetime_and_an_error_cell_for_date(tmp_path, cell):
     # Slice F2-2: the engine fails a DATE convert of any text with a time part, so for DATE the cell is an error cell.
     assert engine_converts(cell, "datetime") and not engine_converts(cell, "date")
-    res = run(make_store(tmp_path / "dt", ["2026-01-05", cell]), "datetime")
-    assert type(res) is pq_plan.PlanRefusal and res.expected_error is None
-    assert res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
+    res = run(make_store(tmp_path / "dt", ["2026-01-05", cell]), "datetime")  # UX31 OI-755: the small table's cells
+    assert res == [engine_text("2026-01-05", "datetime"), engine_text(cell, "datetime", 2)]
     assert run(make_store(tmp_path / "d", ["2026-01-05", cell]), "date") == ["2026-01-05", engine_text(cell, "date", 2)]
 
 
@@ -163,5 +162,4 @@ def test_a_hour_of_23_beside_a_hour_of_24_still_converts_only_when_no_24_is_pres
     store = make_store(tmp_path, cells)
     assert run(store, "datetime") == [engine_text(c, "datetime") for c in cells]
     store2 = make_store(tmp_path / "b", cells + ["2026-01-05T24:00"])
-    res = run(store2, "datetime")
-    assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
+    assert run(store2, "datetime") == [engine_text(c, "datetime") for c in cells + ["2026-01-05T24:00"]]

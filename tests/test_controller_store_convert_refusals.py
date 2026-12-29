@@ -8,6 +8,7 @@ engine's own answer is measured in every test, never assumed.
 from __future__ import annotations
 
 from decimal import Decimal
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -159,23 +160,17 @@ def test_a_column_with_one_unconvertible_cell_converts_it_to_null_with_the_statu
 
 
 @pytest.mark.parametrize("type_name", ["date", "datetime"])
-def test_an_aware_datetime_is_refused_by_the_plans_unusual_form_text_and_the_engine_succeeds(
+def test_an_aware_datetime_takes_the_engines_cells(  # UX31 OI-755: a refusal before
     tmp_path: Path, type_name: str
 ) -> None:
-    # P1: for date the last row holds a date (the column is not all-unconvertible any more); datetime is unchanged
+    # P1: for date the last row holds a date (the column is not all-unconvertible any more)
     rows = _with_cell(ROWS_G, "aware", 4, "2026-01-06") if type_name == "date" else ROWS_G
     controller, sid = make_controller(tmp_path, HEADERS_G, rows)
     try:
-        kind, out = engine_text(rows, [_step("aware", type_name)], HEADERS_G)
-        assert kind == "ok", "the engine succeeds on this column, so a named refusal is allowed"
-        if type_name == "date":
-            # the engine fails every time-part cell; the store cannot read an aware cell as a date/time: refused in words
-            assert all(row[3].startswith("Error: Cannot convert value") for row in out[:4])
-            assert out[4][3] == "2026-01-06"
-            _refused_in_the_job(controller, sid, "aware", type_name, FAILED + UNUSUAL)
-            return
-        assert not any(row[3].startswith("Error: ") for row in out)
-        _refused_in_the_job(controller, sid, "aware", type_name, FAILED + UNUSUAL)
+        assert convert(controller, sid, "aware", type_name) is True, controller.statusMessage
+        moments = [datetime.fromisoformat(row[3]) for row in rows]  # the date of each value, or the value itself
+        expected = [m.date().isoformat() if type_name == "date" else m.isoformat() for m in moments]
+        assert _store_column_with_nulls(controller, "aware") == expected
     finally:
         controller._close_project_store()
 
@@ -211,8 +206,9 @@ def test_a_table_over_the_facts_cap_is_refused_by_the_plans_cap_text_and_a_clean
     ("aware", "datetime"),
 ])
 def test_after_a_refusal_a_retry_of_a_clean_column_works_and_leaves_no_trace_of_the_refusal(
-    tmp_path: Path, refused_column: str, type_name: str
+    tmp_path: Path, refused_column: str, type_name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(pq_facts, "CONVERT_RUN_CAP", 0)  # UX31 OI-755: an aware cell converts now
     controller, sid = _make(tmp_path)
     try:
         assert controller.convertStoreColumnType(sid, refused_column, type_name) is True
@@ -227,6 +223,7 @@ def test_after_a_refusal_a_retry_of_a_clean_column_works_and_leaves_no_trace_of_
 
 
 def test_a_refused_convert_builds_no_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pq_facts, "CONVERT_RUN_CAP", 0)  # UX31 OI-755: an aware cell converts now
     controller, sid = _make(tmp_path)
     try:
         built = count_ctas(monkeypatch)

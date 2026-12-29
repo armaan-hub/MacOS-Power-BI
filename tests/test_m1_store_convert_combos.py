@@ -19,7 +19,8 @@ from PySide6.QtTest import QTest
 import pytest
 
 from analytics_studio.controller import StudioController
-from analytics_studio.store.pq_plan import convert_type_label
+from analytics_studio.store import pq_facts
+from analytics_studio.store.pq_plan import CONVERT_RUN_CAP_TEXT, convert_type_label
 from tests.store_convert_types_support import (
     CHANGED,
     FIVE,
@@ -214,19 +215,20 @@ def test_the_ribbon_combo_is_disabled_for_a_converted_column_and_enabled_after_u
         controller._close_project_store()
 
 
-def test_a_refused_change_shows_the_refusal_leaves_everything_and_restores_the_combo(tmp_path: Path) -> None:
+def test_a_refused_change_shows_the_refusal_leaves_everything_and_restores_the_combo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     rows = [list(row) for row in ROWS_K]
-    rows[0][INDEX_OF["stamp"]] = "2026-01-05T10:00:30+04:00"  # an aware datetime: refused by name
+    rows[0][INDEX_OF["stamp"]] = "2026-01-05T10:00:30+04:00"  # an aware datetime: an odd cell
     controller, sid = _make(tmp_path, rows)
     window = Window(controller)
     try:
         _text_first(controller, sid, "stamp")
+        monkeypatch.setattr(pq_facts, "CONVERT_RUN_CAP", 0)  # UX31 OI-755: the refusal left is the odd cell cap
         before = store_cells(controller)
         types_before = types_everywhere(controller)
         _pick_and_apply(window, "stamp", "datetime")
         wait_for_job(controller)
         window.process()
-        assert controller.statusMessage == BAD_VALUES
+        assert controller.statusMessage == CONVERT_RUN_CAP_TEXT
         # OI-632: plan 36.3 (5), the column already changed to Text holds the en-US text of each value; the aware cell is no value
         stamp, expected = INDEX_OF["stamp"], cells_text(rows)
         undecided = set()  # what a fraction of a second reads as is not decided here: that cell is compared to `before` only

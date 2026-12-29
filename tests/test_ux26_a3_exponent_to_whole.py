@@ -50,10 +50,9 @@ def test_many_exponent_cells_go_through_the_join(tmp_path: Path) -> None:
         controller._close_project_store()
 
 
-def test_an_exponent_too_large_to_write_out_stays_refused(tmp_path: Path) -> None:
+def test_an_exponent_too_large_for_a_whole_number_is_a_failed_cell(tmp_path: Path) -> None:  # UX31 OI-755
     controller = _run(tmp_path, ["2.5", "1e45"])
     try:
-        assert controller.statusMessage == UNUSUAL
-        assert [row[1] for row in store_cells(controller)] == ["2.5", "1e45"]
+        assert [row[1] for row in store_cells(controller)] == ["2", ""], controller.statusMessage
     finally:
         controller._close_project_store()

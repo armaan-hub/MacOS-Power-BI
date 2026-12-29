@@ -47,14 +47,17 @@ _SAFE_EXPONENT_CELL = re.compile(r"-?[0-9](\.[0-9]{0,8})?E(\+(1[0-8]|[0-9])|-(10
 # reader examines. More than this refuses by name: a column with that many unusual number forms is not compared.
 RUN_CAP = 100_000
 
-# OI-703: a plain decimal or exponent cell; other odd forms keep the refusal of a Whole number convert
-_DECIMAL_OR_EXPONENT_CELL = re.compile(r" *[+-]?(([0-9]+\.[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+) *")
-# OI-764: "1,234.50" to Whole number and "2026-01-05 08:30:00.5" to Date/time take the engine's answer too.
-# Not hour 24: Power BI fails "2026-01-05 24:00:00.000" (pq_convert_answers.json), the engine gives the next day.
-_GROUPED_DECIMAL_CELL = re.compile(r" *[+-]?[0-9]{1,3}(,[0-9]{3})+\.[0-9]* *")
-_FRACTION_MOMENT_CELL = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ T]([01][0-9]|2[0-3]):[0-9]{2}:[0-9]{2}\.[0-9]{1,6}")
-_NUMBER_CELL = re.compile(r"\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*")
 _EXPONENT_CELL = re.compile(r"\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)[eE][+-]?[0-9]+\s*")
+
+
+def _plain_digits(number: Decimal) -> str:
+    """The digits of a converted Decimal number without an exponent, for the whole number rounding in SQL. Past 30
+    places a number is out of the whole number range (a failed cell) or rounds to 0: a short text says the same."""
+    if number.adjusted() >= 30:
+        return ("-" if number < 0 else "") + "1" + "0" * 30
+    if number.adjusted() <= -30:
+        return "0"
+    return format(number, "f")
 
 
 @dataclass(frozen=True)
@@ -495,34 +498,19 @@ class ConvertFactsQuery:
                         unusual += 1
                         if len(samples) < CONVERT_SAMPLES:
                             samples.append(cell)
-                        if self.target == "duration" and isinstance(value, timedelta) and len(answers) < CONVERT_ANSWER_CAP:
-                            answers.append((cell, value // timedelta(microseconds=1)))
-                        elif (
-                            # OI-629: an exponent cell as its exact digits (no double); a huge or tiny one has none
-                            self.target == "decimal_number" and len(answers) < CONVERT_ANSWER_CAP
-                            and _NUMBER_CELL.fullmatch(cell)
-                        ):
-                            # OI-714: every number cell has an answer (the small table's text is made by the plan);
-                            # the exact plain digits only for an exponent cell that is not huge or tiny (OI-629)
-                            looks = _EXPONENT_CELL.fullmatch(cell)
-                            exact = looks and -30 < value.adjusted() < 30
-                            answers.append((cell, format(value, "f") if exact else ""))
+                        if len(answers) >= CONVERT_ANSWER_CAP:
+                            continue
+                        # UX31 OI-755: EVERY odd cell the small table converts keeps the small table's answer
+                        if self.target == "duration":
+                            if isinstance(value, timedelta):
+                                answers.append((cell, value // timedelta(microseconds=1)))
+                        elif self.target == "decimal_number":
+                            # OI-714: the plan makes the small table's text; here the exact plain digits (OI-629)
+                            answers.append((cell, _plain_digits(value)))
                             odd_values.append(value)
-                            newly_allowed = newly_allowed or not exact or "E" in str(value)
-                        elif (self.target == "whole_number" and len(answers) < CONVERT_ANSWER_CAP
-                              and (_DECIMAL_OR_EXPONENT_CELL.fullmatch(cell) or _GROUPED_DECIMAL_CELL.fullmatch(cell))):
-                            answers.append((cell, cell_to_text(value)))  # OI-703: "2.5", "1e3" beside text
-                        elif (
-                            self.target in ("date", "datetime")
-                            and len(answers) < CONVERT_ANSWER_CAP
-                            # OI-447: month-name text to Date takes the engine's answer too
-                            and (
-                                (self.target == "date" and cell.strip()[:1].isalpha())
-                                or not engine.date_text_read_before_oi322(cell, self.target)
-                                or (self.target == "datetime" and _FRACTION_MOMENT_CELL.fullmatch(cell))
-                            )
-                        ):
-                            answers.append((cell, cell_to_text(value)))  # OI-322
+                            newly_allowed = newly_allowed or "E" in str(value) or bool(_EXPONENT_CELL.fullmatch(cell))
+                        else:
+                            answers.append((cell, cell_to_text(value)))
             finally:
                 close = getattr(rows, "close", None)
                 if callable(close):

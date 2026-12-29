@@ -1191,14 +1191,12 @@ def _converted_cell_sql(
     # OI-629: ``exponents`` (decimal number to Whole number) takes the facts' exact digits of an exponent cell
     # OI-703: ``whole`` (Change Type on text) takes the engine's whole number of a cell such as "2.5" or "1e3"
     wanted = (target in ("duration", "date", "datetime", "text_datetime", "text_decimal_number") or (exponents and target == "decimal_number")
-              or (whole and target in ("whole_number", "decimal_number")))
+              or (whole and target in ("whole_number", "decimal_number", "boolean")))
     answers = facts.answers if facts is not None and wanted else ()
     if whole and target == "decimal_number":
         if facts is not None and facts.split:
             return PlanRefusal(CONVERT_UNUSUAL_TEXT)  # a large visual would show one number as two items
         answers = _change_type_decimals(answers)
-    elif exponents and target == "decimal_number":
-        answers = tuple(answer for answer in answers if answer[1])  # OI-629: only a cell with exact plain digits
     if facts is not None and facts.unusual > len(answers) and not keep_unreadable:
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
     if any(_text_literal(cell) is None for cell, _ in answers):

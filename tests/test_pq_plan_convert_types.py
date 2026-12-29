@@ -198,15 +198,11 @@ def test_every_safe_form_converts_to_the_exact_text_of_the_engine(tmp_path, type
     ("datetime", "2026-01-05T10:00:00+04:00"),
 ])
 def test_an_aware_datetime_is_an_unusual_form_so_no_zone_shift_can_happen(tmp_path, type_name, cell):
-    store, headers = make_store(tmp_path, ["2026-01-05", cell])
+    store, headers = make_store(tmp_path, ["2026-01-05", cell])  # UX31 OI-755: the small table's cells, offset kept
     res = run(store, headers, convert("v", type_name))
+    assert res == engine_cells(headers, ["2026-01-05", cell], convert("v", type_name))
     if type_name == "date":
-        # Slice F2-2: the engine fails a DATE convert of text with a time part, so the cell is the engine's error cell.
-        assert res == engine_cells(headers, ["2026-01-05", cell], convert("v", "date"))
         assert res[1] is None
-        return
-    assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
-    assert res.expected_error is None
 
 
 def test_decimal_zero_forms_keep_the_sign_and_all_zero_values_collapse(tmp_path):
@@ -238,9 +234,8 @@ def test_decimal_values_the_engine_writes_in_scientific_form_take_the_engines_te
 def test_a_cell_outside_the_safe_form_that_the_engine_converts_is_an_unusual_form_refusal(tmp_path, type_name, cell):
     assert engine_cells(["id", "v"], [cell], convert("v", type_name))[0].startswith("Error") is False
     store, headers = make_store(tmp_path, ["x", cell, ""])
-    res = run(store, headers, convert("v", type_name))
-    assert type(res) is pq_plan.PlanRefusal and res.expected_error is None
-    assert res.reason == pq_plan.CONVERT_UNUSUAL_TEXT == "The column holds values in a form the store cannot convert exactly yet."
+    step = convert("v", type_name)  # UX31 OI-755: a refusal before; the small table's cells now
+    assert run(store, headers, step) == engine_cells(headers, ["x", cell, ""], step)
 
 
 def test_a_fraction_date_time_takes_the_engines_text(tmp_path):  # UX29.B3 OI-764
@@ -432,18 +427,16 @@ def test_the_safe_patterns_are_the_plans_and_are_matched_as_a_whole_cell():
     ("datetime", "2026-01-05 10:00\n"),
 ])
 def test_a_final_newline_is_not_safe_although_a_dollar_pattern_would_accept_it(tmp_path, type_name, cell):
-    store, headers = make_store(tmp_path, [cell])
-    res = run(store, headers, convert("v", type_name))
-    assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
+    store, headers = make_store(tmp_path, [cell])  # UX31 OI-755: the small table's cell, not the SQL cast
+    assert run(store, headers, convert("v", type_name)) == engine_cells(headers, [cell], convert("v", type_name))
 
 
 @pytest.mark.parametrize("type_name,cell,expected", [
     ("whole_number", " 5", None), ("boolean", "true ", None), ("whole_number", "5\t", None),
 ])
 def test_tabs_and_nbsp_around_a_cell_are_not_trimmed_by_the_store_so_they_are_unusual_forms(tmp_path, type_name, cell, expected):
-    store, headers = make_store(tmp_path, [cell])
-    res = run(store, headers, convert("v", type_name))
-    assert res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
+    store, headers = make_store(tmp_path, [cell])  # UX31 OI-755: the small table's cell, not the SQL cast
+    assert run(store, headers, convert("v", type_name)) == engine_cells(headers, [cell], convert("v", type_name))
 
 
 def test_the_value_is_trimmed_before_it_is_cast(tmp_path):

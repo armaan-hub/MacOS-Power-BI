@@ -1,0 +1,52 @@
+"""UX31.A2: steps of a large table. Expected cells are written by hand from the step's rule."""
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+
+from ux28_b4_large_pair import column, pair, settle
+
+
+def _convert(cells: list[str], kind: str):
+    app, small, large = pair("Q,c\n" + "".join(f'{i},"{c}"\n' for i, c in enumerate(cells)))
+    out = []
+    for controller in (small, large):
+        ok = controller.setColumnType("c", kind)
+        settle(app, controller)
+        assert ok, controller.statusMessage
+        out.append((controller._active_column_type_map()["c"], column(app, controller, "c"), controller.statusMessage))
+    return out
+
+
+def _texts(cells):
+    return ["" if c is None else str(c) for c in cells]
+
+
+# OI-755 rest: every odd cell the small table converts keeps its answer on a large table.
+@pytest.mark.parametrize("cells, kind, expected", [
+    (["7.", "8", ""], "whole_number", ["7", "8", ""]),
+    ([".5", "8", ""], "whole_number", ["0", "8", ""]),
+    (["0.0000001", "8", ""], "whole_number", ["0", "8", ""]),
+    (["1e30", "8", ""], "whole_number", ["", "8", ""]),
+    (["-1e30", "8", ""], "whole_number", ["", "8", ""]),
+    (["1234.5", "8", ""], "whole_number", ["1234", "8", ""]),
+    (["2026-01-05T10:00", "2026-01-06 10:00:00", "abc", ""], "datetime",
+     ["2026-01-05T10:00:00", "2026-01-06T10:00:00", "", ""]),
+    (["2026-01-05 10:00:00.1234567", "2026-01-06 10:00:00", "abc", ""], "datetime",
+     ["2026-01-05T10:00:00.123456", "2026-01-06T10:00:00", "", ""]),  # OI-784: keeps six digits (OI-569)
+    (["20260105", "Jan 5 2026", "abc", ""], "date", ["2026-01-05", "2026-01-05", "", ""]),
+    (["true\t", "FALSE", "abc", ""], "boolean", ["TRUE", "FALSE", "", ""]),
+])
+def test_an_odd_cell_the_small_table_converts_keeps_its_answer(cells, kind, expected):
+    (small_type, _, _), (large_type, large_cells, message) = _convert(cells, kind)
+    assert (small_type, large_type) == (kind, kind), message
+    assert _texts(large_cells) == expected
+
+
+def test_a_number_too_large_for_a_whole_number_is_counted_as_a_failed_cell():
+    (_, _, small_message), (large_type, _, large_message) = _convert(["1e30", "8", ""], "whole_number")
+    assert large_type == "whole_number"
+    assert "1 " in large_message and "could not" in large_message, (small_message, large_message)

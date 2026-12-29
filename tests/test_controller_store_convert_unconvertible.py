@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 
+from analytics_studio.power_query_values import cell_to_text
+from analytics_studio.transformations import _convert_value
 from analytics_studio.controller import StudioController
 from analytics_studio.store.pq_plan import convert_type_label
 from analytics_studio.file_import import ImportCandidate, parse_file
@@ -377,10 +379,13 @@ def test_a_source_cell_that_already_holds_the_error_text_is_refused_as_converted
     "2026-01-05T10:00:00+02:00",  # an aware datetime
     "2026-01-05 10:00:00.1234567",  # a 7-digit fraction (up to 6 convert since UX29.B3 OI-764)
 ])
-def test_an_unusual_datetime_form_is_refused_by_name_even_beside_an_unconvertible_cell(tmp_path: Path, cell: str) -> None:
-    controller, sid = _make(tmp_path, "v", ["2026-01-05 10:00:00", cell, "abc", ""])
+def test_an_unusual_datetime_form_takes_the_engines_cell_beside_an_unconvertible_cell(tmp_path: Path, cell: str) -> None:
+    cells = ["2026-01-05 10:00:00", cell, "abc", ""]  # UX31 OI-755 / OI-784: a refusal before
+    controller, sid = _make(tmp_path, "v", cells)
     try:
-        _refused_in_the_job(controller, sid, "v", "datetime", pq_plan.CONVERT_UNUSUAL_TEXT)
+        assert convert(controller, sid, "v", "datetime") is True, controller.statusMessage
+        expected = [cell_to_text(_convert_value(c, "datetime", 1, "v")) for c in cells[:2]] + [None, None]
+        assert [row[1] for row in _store(controller)] == expected
     finally:
         controller._close_project_store()
 

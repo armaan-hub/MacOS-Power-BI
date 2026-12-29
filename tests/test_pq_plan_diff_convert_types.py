@@ -79,7 +79,7 @@ def test_the_tool_exits_zero_on_the_convert_sweep_meets_every_floor_and_leaks_no
         assert match, f"no row for {type_name}:\n{out[-2500:]}"
         same, refused, error_same, differs, crash, with_errors = (int(match.group(i)) for i in range(1, 7))
         assert same >= 3 and with_errors >= 2 and differs == 0 and crash == 0
-        for kind in pq_plan_diff.CONVERT_NEW_REFUSAL_KINDS:
+        for kind in ("run-cap", "converted-again"):  # UX31 OI-755: the pools' odd cells convert, no unusual-form
             assert re.search(rf"'{kind}': [1-9]", match.group(7)), (type_name, kind, match.group(7))
     assert "convert_type rewriting types, run after an earlier step" in out
 
@@ -221,7 +221,7 @@ def test_check_step_gives_engine_error_same_for_a_missing_column_and_a_bad_type(
 def test_check_step_refuses_by_name_where_the_engine_succeeds_and_the_condition_holds(tmp_path):
     store, headers, rows = _store(tmp_path, ["true", "\ttrue"])
     status, detail, _ = pq_plan_diff.check_step(headers, rows, store, "t", _step("boolean"), "out")
-    assert (status, detail) == ("refused", pq_plan.CONVERT_UNUSUAL_TEXT)
+    assert status == "same", detail  # UX31 OI-755: a refusal before
 
 
 # --- deliberately wrong plans make the tool exit non-zero -------------------------------------------------------------

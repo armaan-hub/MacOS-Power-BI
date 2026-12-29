@@ -4080,7 +4080,8 @@ def run_sweeps(
                         if c["same-with-errors"] < 2:
                             tally.fail(f"FLOOR: convert to {typ} has {c['same-with-errors']} 'same' with unconvertible cells (NULL in the store) < 2 at rows={rows}")
                         for kind in CONVERT_NEW_REFUSAL_KINDS:
-                            if c["refusal:" + kind] < 1:
+                            # UX31 OI-755: an odd cell the engine converts is converted now, so the pools need not meet it
+                            if kind != "unusual-form" and c["refusal:" + kind] < 1:
                                 tally.fail(f"FLOOR: convert to {typ} met no named refusal of the kind {kind} at rows={rows}")
                         if c["same-with-nulls"] < 1:
                             tally.fail(f"FLOOR: convert to {typ} has no 'same' case with a null cell at rows={rows}")
