@@ -503,6 +503,8 @@ def test_no_pandas_import_in_analytics_studio() -> None:
     app_dir = Path(__file__).resolve().parent.parent / "analytics_studio"
     offenders: list[str] = []
     for py_file in sorted(app_dir.rglob("*.py")):
+        if py_file.name.startswith("._"):  # macOS metadata files (OI-801)
+            continue
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):

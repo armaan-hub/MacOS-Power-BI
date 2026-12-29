@@ -233,7 +233,7 @@ class BaselineSizeTest(unittest.TestCase):
             self.skipTest("no baselines written yet (run --accept)")
         from PySide6.QtGui import QImage
 
-        files = sorted(BASELINES.rglob("*.png"))
+        files = sorted(p for p in BASELINES.rglob("*.png") if not p.name.startswith("._"))  # macOS metadata (OI-801)
         self.assertTrue(files, "the baseline folder exists but holds no PNG")
         total = sum(path.stat().st_size for path in files)
         self.assertLess(total, BASELINE_TOTAL_CAP, f"baselines total {total} bytes")

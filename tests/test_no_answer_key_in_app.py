@@ -29,6 +29,8 @@ class NoAnswerKeyInAppTest(unittest.TestCase):
     def test_app_code_never_reads_saved_power_bi_answers(self) -> None:
         offences = []
         for path in sorted(APP.rglob("*.py")):
+            if path.name.startswith("._"):  # macOS metadata files (OI-801)
+                continue
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             docstrings = _docstring_nodes(tree)
             for node in ast.walk(tree):
