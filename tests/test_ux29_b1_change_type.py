@@ -3,6 +3,8 @@
 OI-743: the reference is the small table's cell on fix37 (no saved answer for these forms); the expected texts below
 are the source digits, ``'%.17g' % x``, ``'%.15g' % x`` with a capital E, and ``datetime.isoformat()``. The fixtures in
 tests/fixtures/ux29_b1 are projects saved by the fix37 code with a step that has no ``cells: pbi_text`` mark."""
+import json
+import os
 import random
 import shutil
 import sys
@@ -92,6 +94,12 @@ def test_a_project_saved_by_fix37_keeps_its_cells(name, size, tmp_path):
     app = QApplication.instance() or QApplication([])
     for file in (Path(__file__).parent / "fixtures" / "ux29_b1").glob(f"{name}_unmarked_{size}.npa*"):
         shutil.copy(file, tmp_path / file.name)
+    # the CSV the project was saved from, with the saved time, so that the source counts as unchanged
+    source = shutil.copy(Path(__file__).parent / "fixtures" / "ux29_b1" / f"{name}_sales.csv", tmp_path)
+    saved = json.loads((tmp_path / f"{name}_unmarked_large.npa").read_text("utf-8")) if size == "large" else None
+    if saved:
+        mtime = saved["data_sources"][0]["store"]["fingerprint"]["mtime_ns"]
+        os.utime(source, ns=(mtime, mtime))
     c = StudioController(app, QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat))
     c._effective_app_data_dir = lambda: str(tmp_path)
     with patch("analytics_studio.controller.QMessageBox"):

@@ -12,7 +12,7 @@
       "id": "97f9a7b0-ef2a-4b42-9548-f887f5938e48",
       "name": "sales.csv",
       "kind": "csv",
-      "path": "/private/var/folders/s2/9xdl2vd14nj2jlfypqbkz4th0000gn/T/tmpqhbhe3uv/sales.csv",
+      "path": "datetime_sales.csv",
       "parser_options": {
         "delimiter": ",",
         "encoding": "utf-8-sig",
