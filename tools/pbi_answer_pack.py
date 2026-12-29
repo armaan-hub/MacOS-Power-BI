@@ -675,6 +675,11 @@ ITEMS: dict[str, dict] = {
                   "Add a text column with 0.1234567890123456, -0, 0, and date/times with a .5 and a .025 second fraction.",
                   "Set it to Decimal number (date/times: Date/Time), then to Text; put the number column in a slicer."],
                   "The text of every cell after each step and the slicer's items.", "the text of long decimals, second fractions and -0; OPEN_ITEMS OI-767."),
+    "OI-808": _ui("sales.csv", [_load("sales.csv"),
+                  "With Enter Data make Customers (ID, Segment): C1 Retail, C2 Trade, C3 with an empty Segment; and Orders (CustomerID, Amount): C1 10, C2 20, C3 5, C9 40, one blank CustomerID with 80.",
+                  "Relate Customers[ID] to Orders[CustomerID] (one to many). Add a clustered column chart (X-axis Segment, Y-axis Sum of Amount) and a matrix (Rows Segment, Values Sum of Amount)."],
+                  "For the chart and the matrix: every blank item, its label and value.",
+                  "whether an empty cell and the unmatched keys are one blank item or two; OPEN_ITEMS OI-808."),
 }
 
 
