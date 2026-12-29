@@ -333,6 +333,13 @@ def test_date_axis_of_one_year_with_blank_dates(tmp_path: Path):
     assert got == store_sweep.settle(app, memory, lambda c: c.visualSeries("v"))
     blank = sum(Decimal(row[amount]) for row in data if not row[date] and row[amount])
     total = sum(Decimal(row[amount]) for row in data if row[amount])
-    print([(p["label"], p["value"]) for p in got][:4], len(got), blank)
     assert sum(p["value"] for p in got) == pytest.approx(float(total))
     assert [p["value"] for p in got if p["label"] in ("", "(Blank)")] == [pytest.approx(float(blank))]
+    # UX29.A2 OI-742: every bar against plain Python on the rows (a column with a blank cell keeps its days, OI-451)
+    want: dict = defaultdict(Decimal)
+    for row in data:
+        if row[amount]:
+            want[row[date] or "(Blank)"] += Decimal(row[amount])
+    assert len(got) == len({row[date] for row in data})
+    bars = {p["label"]: p["value"] for p in got}
+    assert bars == {label: pytest.approx(float(want[label])) for label in bars} and set(want) <= set(bars)

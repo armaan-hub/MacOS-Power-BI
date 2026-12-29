@@ -386,8 +386,9 @@ def check_panel_points(drawn: dict[str, int], want: dict[str, int], more: int = 
     expected = {normalize_cat(k): v for k, v in want.items()}
     wrong = [f"panel {title!r} draws {n} points, expected {expected.get(normalize_cat(title), 0)}"
              for title, n in drawn.items() if n != expected.get(normalize_cat(title), 0)]
-    if len(drawn) + more < len(want):
-        wrong.append(f"a panel is missing: {len(drawn)} drawn and +{more} more, expected {len(want)} panels")
+    if len(drawn) + more != len(want):  # OI-742: a "+N more" count that is too high is as wrong as one too low
+        fault = "a panel is missing" if len(drawn) + more < len(want) else "a panel count is wrong"
+        wrong.append(f"{fault}: {len(drawn)} drawn and +{more} more, expected {len(want)} panels")
     return wrong
 
 

@@ -735,19 +735,20 @@ def test_change_type_on_one_append_side(kind, tmp_path, subtests):
         assert not check_m(out["want"], out["M"], kind)
 
 
-if __name__ == "__main__":  # plan 37.3 rule 3: the three counts, by stage; words on the command line pick cases
+def main(argv: list[str], run=run_path, pool=None) -> int:
+    """plan 37.3 rule 3: the three counts, by stage; words on the command line pick cases. Exit 1 on any FAIL (OI-742)."""
     from concurrent.futures import ProcessPoolExecutor
 
     chosen = [*paths(), *((kind, step, "Qty") for kind in KINDS for step in ("typemerge", "typeappend"))]
-    chosen = [c for c in chosen if not sys.argv[1:] or any(word in "-".join(c) for word in sys.argv[1:])]
+    chosen = [c for c in chosen if not argv or any(word in "-".join(c) for word in argv)]
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     counts = {stage: {"PASS": 0, "FAIL": 0, "CANNOT-ASK": 0} for stage in ("E", "M")}
-    with tempfile.TemporaryDirectory() as base, ProcessPoolExecutor(int(os.environ.get("UX26_B1_JOBS", "6"))) as pool:
+    with tempfile.TemporaryDirectory() as base, (pool or ProcessPoolExecutor)(int(os.environ.get("UX26_B1_JOBS", "6"))) as workers:
         jobs = {}
         for case in chosen:
             folder = Path(base) / "-".join(case)
             folder.mkdir()
-            jobs["-".join(case)] = (case[0], pool.submit(run_path, folder, *case))
+            jobs["-".join(case)] = (case[0], workers.submit(run, folder, *case))
         for name, (kind, job) in jobs.items():
             try:
                 out = job.result(timeout=900)
@@ -763,3 +764,8 @@ if __name__ == "__main__":  # plan 37.3 rule 3: the three counts, by stage; word
                     print(f"{name} {stage} FAIL: {why}", flush=True)
     for stage, row in counts.items():
         print(stage, row)
+    return 1 if any(row["FAIL"] for row in counts.values()) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
