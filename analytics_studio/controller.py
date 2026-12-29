@@ -31234,13 +31234,6 @@ class StudioController(QObject):
         groups: set[tuple[tuple[Any, ...], tuple[Any, ...]]] = set()
         category_values: dict[tuple[Any, ...], Any] = {}
         legend_values: dict[tuple[Any, ...], Any] = {}
-        for row in visual_rows:
-            category = row.get(category_column)
-            legend = row.get(legend_column) if legend_column else ""
-            category_key, legend_key = cell_key(category), cell_key(legend)
-            category_values.setdefault(category_key, category)
-            legend_values.setdefault(legend_key, legend)
-            groups.add((category_key, legend_key))
         # BLANK1: the member is a sentinel key; it never enters category_values/legend_values (sort order stays clean).
         # The group filter reaches only the bound table, so the axis (and a stacked legend) must be columns of it.
         blank_possible = category_model_table_id == group_table_id and (
@@ -31250,6 +31243,23 @@ class StudioController(QObject):
         legend_blank = bool(legend_column) and blank_possible and self._has_blank_member(
             group_table_id, str(legend_column), table_context,
         )
+        # OI-805: beside a member, the column's own blank cells are that member (one (Blank), not two)
+        fold_category = category_blank and category_filters is None and self._store_rows is None
+        fold_legend = legend_blank and self._store_rows is None
+        category_cells = legend_cells = False  # whether the member holds cells too
+        for row in visual_rows:
+            category = row.get(category_column)
+            legend = row.get(legend_column) if legend_column else ""
+            category_key, legend_key = cell_key(category), cell_key(legend)
+            if fold_category and category == "":
+                category_key, category_cells = BLANK_MEMBER_KEY, True
+            else:
+                category_values.setdefault(category_key, category)
+            if fold_legend and legend == "":
+                legend_key, legend_cells = BLANK_MEMBER_KEY, True
+            else:
+                legend_values.setdefault(legend_key, legend)
+            groups.add((category_key, legend_key))
         if category_blank:
             real_legends = {legend for _, legend in groups} if legend_column else {cell_key("")}
             groups |= {
@@ -31266,18 +31276,20 @@ class StudioController(QObject):
             tuple[tuple[Any, ...], tuple[Any, ...]], Decimal | None
         ] = {}
         for category_key, legend_key in groups:
-            category_filter: Any = (
-                _BLANK_MEMBER if category_key == BLANK_MEMBER_KEY else category_values[category_key]
-            )
+            category_filter: Any = category_values.get(category_key)
+            if category_key == BLANK_MEMBER_KEY:
+                # OI-805: None reaches the rows with no match, "" the blank cells (with the days of a date axis's blank group)
+                category_filter = (
+                    {None, "", *(category_members or {}).get(cell_key(""), ())} if category_cells else _BLANK_MEMBER)
             if category_members is not None and category_key in category_members:
                 category_filter = set(category_members[category_key])  # UX2.2: a date group is all its days
             filters = {category_column: category_filter}
             if category_filters is not None and category_key in category_filters:
                 filters = {column: set(values) for column, values in category_filters[category_key].items()}  # UX6.6: drill path
             if stacked and legend_column:
-                filters[legend_column] = (
-                    _BLANK_MEMBER if legend_key == BLANK_MEMBER_KEY else legend_values[legend_key]
-                )
+                filters[legend_column] = legend_values.get(legend_key)
+                if legend_key == BLANK_MEMBER_KEY:
+                    filters[legend_column] = {None, ""} if legend_cells else _BLANK_MEMBER
             grouped_values[(category_key, legend_key)] = self._measure_value_for_visual_group(
                 measure_name, table_context, set(filter_table_ids), filters,
                 group_table_id, blank_member_drawn,
@@ -31313,7 +31325,7 @@ class StudioController(QObject):
                         "label": _category_label(category),
                         "value": float(value),
                     }
-                    if category == BLANK_MEMBER_KEY:
+                    if category == BLANK_MEMBER_KEY and not category_cells:
                         point["blank_member"] = True
                     text = _chart_value_text(value, format_string)
                     if text is not None:
@@ -31363,7 +31375,7 @@ class StudioController(QObject):
                 "value": float(total),
                 "segments": segments,
             }
-            if category == BLANK_MEMBER_KEY:
+            if category == BLANK_MEMBER_KEY and not category_cells:
                 point["blank_member"] = True
             total_text = _chart_value_text(total, format_string)
             if total_text is not None:
@@ -31699,6 +31711,11 @@ class StudioController(QObject):
                     continue  # no saved relationship: the binding is ignored, the column resolves on the bound table (as fix37)
                 visual_rows = joined[0]
                 related_axis = True
+                if any(row.get(joined[1]) is None for row in visual_rows):
+                    # OI-805: no match (None) and a blank cell ("") are one (Blank) group, as for a measure
+                    for row in visual_rows:
+                        if row.get(joined[1]) == "":
+                            row[joined[1]] = None
                 if role == "x":
                     x_col = joined[1]
                 else:

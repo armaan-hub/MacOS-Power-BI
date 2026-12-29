@@ -138,3 +138,79 @@ def test_oi802_a_card_refused_in_words_writes_no_file(app, tmp_path, monkeypatch
         assert not path.exists() and "cannot be computed on a large table" in controller.statusMessage
     finally:
         controller._close_project_store()
+
+
+def points(app, controller, kind: str, title: str, wells) -> list[dict]:  # noqa: F811
+    star.add(controller, kind, title, wells)
+    found = star.pump(app, controller, lambda c: c.visualSeries(title))
+    assert found, controller.statusMessage
+    return found
+
+
+SEGMENT = ("customers", "Segment")
+C9 = [EMPTY]  # a blank Segment without sales
+C7 = [["C7", "", "UK", "g", "7"]]  # a blank Segment with sales, beside the sales with a blank key
+
+
+@pytest.mark.parametrize("extra", [C9, C7], ids=["no-sales", "with-sales"])
+@pytest.mark.parametrize("kind", ["column", "bar", "line"])
+@pytest.mark.parametrize("measure", ["Mixed", "Am"])
+def test_oi805_one_blank_bar_of_a_measure_and_its_click(app, tmp_path, monkeypatch, measure, kind, extra):  # noqa: F811
+    controller = model_with(app, tmp_path, "memory", monkeypatch, extra)
+    try:
+        found = points(app, controller, kind, "chart", [("X-axis", *SEGMENT), ("Y-axis", "sales", f"__dax_measure__:{measure}")])
+        blanks = [p for p in found if p["label"] in ("", "(Blank)")]
+        assert [(p["label"], Decimal(str(p["value"]))) for p in blanks] == [("(Blank)", blank_group(measure))], found
+        assert len(found) == 4
+        table = controller.visualTableSeries("chart")
+        assert [p["label"] for p in table] == [p["label"] for p in found]
+        path = tmp_path / "chart.csv"
+        assert controller.export_visual_data_path("chart", path), controller.statusMessage
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            lines = [row for row in csv.reader(stream) if row[0] in ("", "(Blank)")]
+        assert lines == [["(Blank)", plain(blank_group(measure))]]
+        star.add(controller, "card", "after", [("Fields", "sales", f"__dax_measure__:{measure}")])
+        controller.selectVisual("")
+        controller.toggle_cross_filter("chart", "(Blank)")
+        data = star.pump(app, controller, lambda c: c.visualCardData("after"))
+        assert number(data["value"]) == blank_group(measure), controller.statusMessage
+    finally:
+        controller._close_project_store()
+
+
+def test_oi805_one_blank_legend_entry(app, tmp_path, monkeypatch):  # noqa: F811
+    controller = model_with(app, tmp_path, "memory", monkeypatch, C7)
+    try:
+        found = points(app, controller, "stackedColumn", "chart", [
+            ("X-axis", "customers", "Country"), ("Y-axis", "sales", "__dax_measure__:Am"), ("Legend", *SEGMENT)])
+        segments = {(p["label"], s["label"]): Decimal(str(s["value"])) for p in found for s in p["segments"]}
+        assert "" not in {legend for _, legend in segments}, segments
+        unmatched = blank_group("Am") - sum(Decimal(row[2]) for row in star.SALES if row[0] == "C7")
+        assert segments[("(Blank)", "(Blank)")] == unmatched
+        assert segments[("UK", "(Blank)")] == sum(Decimal(row[2]) for row in star.SALES if row[0] == "C7")
+    finally:
+        controller._close_project_store()
+
+
+def test_oi805_one_blank_bar_of_a_column_sum_and_its_click(app, tmp_path, monkeypatch):  # noqa: F811
+    controller = model_with(app, tmp_path, "memory", monkeypatch, C7)
+    try:
+        found = points(app, controller, "column", "chart", [("X-axis", *SEGMENT), ("Y-axis", "sales", "Amount")])
+        blanks = [(p["label"], Decimal(str(p["value"]))) for p in found if p["label"] in ("", "(Blank)")]
+        assert blanks == [("(Blank)", blank_group("Am"))], found
+        star.add(controller, "card", "after", [("Fields", "sales", "__dax_measure__:Am")])
+        controller.selectVisual("")
+        controller.toggle_cross_filter("chart", "(Blank)")
+        data = star.pump(app, controller, lambda c: c.visualCardData("after"))
+        assert number(data["value"]) == blank_group("Am"), controller.statusMessage
+    finally:
+        controller._close_project_store()
+
+
+def test_oi805_a_blank_cell_of_the_charts_own_table_is_unchanged(app, tmp_path, monkeypatch):  # noqa: F811
+    controller = model_with(app, tmp_path, "memory", monkeypatch, C9)
+    try:
+        found = points(app, controller, "column", "chart", [("X-axis", *SEGMENT), ("Y-axis", "customers", "Credit")])
+        assert {p["label"]: p["value"] for p in found} == {"Public": 110, "Trade": 70, "Retail": 30, "": 7}
+    finally:
+        controller._close_project_store()
