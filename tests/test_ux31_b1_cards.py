@@ -260,3 +260,37 @@ def test_oi806_a_pick_of_a_segment_leaves_no_blank_line(app, tmp_path, monkeypat
         assert number(total[1]) == retail
     finally:
         controller._close_project_store()
+
+
+@pytest.mark.parametrize("extra", [C9, C7], ids=["no-sales", "with-sales"])
+@pytest.mark.parametrize("value,measure", [("__dax_measure__:Mixed", "Mixed"), ("__dax_measure__:Am", "Am"), ("Amount", "Am")])
+def test_oi805_a_bookmark_saved_with_the_empty_bar_keeps_its_pick(app, tmp_path, monkeypatch, value, measure, extra):  # noqa: F811
+    controller = model_with(app, tmp_path, "memory", monkeypatch, extra)
+    try:
+        points(app, controller, "column", "chart", [("X-axis", *SEGMENT), ("Y-axis", "sales", value)])
+        star.add(controller, "card", "after", [("Fields", "sales", f"__dax_measure__:{measure}")])
+        controller.selectVisual("")
+        controller.toggle_cross_filter("chart", "(Blank)")
+        bookmark = controller.addBookmark()
+        saved = controller._bookmark(bookmark)["cross_filters"]
+        visual_id = next(key for key, picked in saved.items() if picked == ["(Blank)"])
+        saved[visual_id] = [""]  # as fix37 saved a pick on the separate empty bar
+        assert controller.applyBookmark(bookmark)
+        data = star.pump(app, controller, lambda c: c.visualCardData("after"))
+        assert number(data["value"]) == blank_group(measure), controller.statusMessage
+        assert controller._cross_filters["chart"] == ["(Blank)"] and "cleared" not in controller.statusMessage
+    finally:
+        controller._close_project_store()
+
+
+def test_oi805_a_bookmark_keeps_the_empty_bar_of_the_charts_own_table(app, tmp_path, monkeypatch):  # noqa: F811
+    controller = model_with(app, tmp_path, "memory", monkeypatch, C9)
+    try:
+        points(app, controller, "column", "chart", [("X-axis", *SEGMENT), ("Y-axis", "customers", "Credit")])
+        controller.selectVisual("")
+        controller.toggle_cross_filter("chart", "")
+        bookmark = controller.addBookmark()
+        assert controller.applyBookmark(bookmark)
+        assert controller._cross_filters["chart"] == [""] and "cleared" not in controller.statusMessage
+    finally:
+        controller._close_project_store()

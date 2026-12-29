@@ -13300,7 +13300,14 @@ class StudioController(QObject):
                 visual = by_id.get(visual_id)
                 if visual is not None and str(visual["title"]) in lost:
                     title = str(visual["title"])
-                    if self._bookmark_pick_is_drawn(visual, held[0].get(title, [])):
+                    picked = held[0].get(title, [])
+                    # OI-805: a pick saved on the separate "" bar of a related column is the one (Blank) bar now; a chart
+                    # that still draws "" (a blank cell of its own table) keeps it, as that pick is drawn
+                    renamed = list(dict.fromkeys(BLANK_MEMBER_LABEL if label == "" else label for label in picked))
+                    if self._bookmark_pick_is_drawn(visual, picked):
+                        lost.remove(title)
+                    elif renamed != picked and self._bookmark_pick_is_drawn(visual, renamed):
+                        held[0][title] = renamed
                         lost.remove(title)
         finally:
             self._cross_filters, page["filters"], page["visual_filters"], report["filters"] = held
