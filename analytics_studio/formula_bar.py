@@ -16,7 +16,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtWidgets import QMessageBox
 
 from analytics_studio import dax_intellisense
-from analytics_studio.measures import MeasureError
+from analytics_studio.measures import MeasureError, unquoted_table_hint
 
 if TYPE_CHECKING:  # pragma: no cover
     from analytics_studio.controller import StudioController
@@ -465,7 +465,8 @@ class FormulaBarController(QObject):
                 home_table_id=self._home_table_id or None,
             )
         except (MeasureError, ValueError, TypeError, KeyError) as exc:
-            return name, expression, str(exc)
+            tables = [str(t.get("name", "")) for t in self._studio._project.get("model", {}).get("tables", [])]
+            return name, expression, unquoted_table_hint(str(exc), expression, tables)  # OI-747
         return name, expression, ""
 
     @Slot(result=str)
