@@ -358,7 +358,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             idle_s = float(os.environ.get("STUDIO_DRIVE_IDLE_S") or IDLE_TIMEOUT_S)
         except ValueError:
-            print("error: STUDIO_DRIVE_IDLE_S must be a number of seconds", file=sys.stderr)
+            idle_s = 0.0
+        if not idle_s > 0:  # without a limit nothing would ever end an app that the command line started
+            print("error: STUDIO_DRIVE_IDLE_S must be a number of seconds, more than 0", file=sys.stderr)
             return 1
         driver = StudioDriver(palette=ns.palette, project=ns.project, app=ns.app, onscreen=ns.onscreen, out=out,
                               session=session_file, owner=ns.owner, idle_s=idle_s)

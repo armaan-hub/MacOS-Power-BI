@@ -127,6 +127,15 @@ class DriveExitTests(unittest.TestCase):
         finally:
             _kill(app)
 
+    def test_cli_refuses_an_idle_time_of_zero(self) -> None:
+        done = self._cli("start", STUDIO_DRIVE_IDLE_S="0")
+        app = json.loads(done.stdout)["pid"] if done.returncode == 0 else None
+        try:
+            self.assertEqual(done.returncode, 1, done.stdout)
+            self.assertIn("more than 0", done.stderr)
+        finally:
+            _kill(app)
+
     def test_cli_owner(self) -> None:
         app = None
         owner = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
