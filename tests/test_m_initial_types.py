@@ -42,7 +42,7 @@ class EveryCallSitePassesTypesTests(unittest.TestCase):
     def test_every_apply_transformations_call_in_the_app_passes_initial_types(self) -> None:
         missing = []
         for path in sorted(PACKAGE.glob("*.py")):
-            if path.name == "transformations.py":
+            if path.name == "transformations.py" or path.name.startswith("._"):  # macOS metadata files (OI-801)
                 continue
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if (
