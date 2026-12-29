@@ -358,10 +358,12 @@ def test_convert_again_is_refused_for_every_target_by_the_step_log(tmp_path: Pat
         at = next(i for i, (a, b) in enumerate(zip(small[0], raw[0])) if a != b) if column in ("day", "stamp") else None
         if at is None:
             assert cells == small
-        else:  # other columns stay as loaded; a year below 1000 is written 0009 on large, 9 in memory (reported)
+        else:  # other columns stay as loaded
             assert [row[:at] + row[at + 1:] for row in cells] == [row[:at] + row[at + 1:] for row in raw]
-            # large's two known differences from that text: a fraction of a second stays as written, year 9 is 0009
-            want = [row[at] if "." in str(row[at]) else f"{small[i][at]} ".replace("/9 ", "/0009 ")[:-1]
+            # large's known differences from that text: a fraction of a second stays as written; a date/time of year 9
+            # is 0009 (a date is written as the small table writes it since OI-789)
+            want = [row[at] if "." in str(row[at]) else
+                    small[i][at] if column == "day" else f"{small[i][at]} ".replace("/9 ", "/0009 ")[:-1]
                     for i, row in enumerate(raw)]
             assert [row[at] for row in cells] == want
     finally:

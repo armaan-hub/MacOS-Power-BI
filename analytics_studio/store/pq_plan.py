@@ -1278,7 +1278,8 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
     if source == "date":
         return (
             f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}') "
-            f"THEN strftime(CAST({value} AS DATE), '%-m/%-d/%Y') ELSE {cell} END"
+            # OI-789: the year without leading zeros, as the small table's text writes it (6/1/9)
+            f"THEN strftime(CAST({value} AS DATE), '%-m/%-d/') || CAST(year(CAST({value} AS DATE)) AS VARCHAR) ELSE {cell} END"
         )
     if source == "datetime":  # a fraction of a second has no saved answer: the cell keeps its text
         return (
