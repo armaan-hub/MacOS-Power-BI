@@ -3952,6 +3952,16 @@ class StudioController(QObject):
             else:
                 self._validate_store_measures([*candidate_measures, part], [part["name"]])
 
+    @staticmethod
+    def _measures_off_home(measures: list[Any], table_id: str) -> list[Any]:
+        """OI-759: a home table only says where a measure is listed. While that table is out of the model, its
+        measures stay and lose the home, so that the check of the home tables does not refuse them."""
+        return [
+            {key: value for key, value in m.items() if key != "home_table_id"}
+            if isinstance(m, dict) and str(m.get("home_table_id", "")) == table_id else m
+            for m in measures
+        ]
+
     @contextlib.contextmanager
     def _small_tables_only(self) -> Any:
         """While the block runs, the large table is not there (as in _small_model, without a visual): a measure over a small table is evaluated in memory."""
@@ -3968,8 +3978,7 @@ class StudioController(QObject):
                 r for r in model.get("relationships") or []
                 if fact_id not in (str(r.get("from_table_id", "")), str(r.get("to_table_id", "")))
             ],
-            "measures": [  # OI-192: a measure whose home is the large table cannot be read while it is out
-                m for m in model.get("measures", []) if not isinstance(m, dict) or str(m.get("home_table_id", "")) != fact_id],
+            "measures": self._measures_off_home(model.get("measures", []), fact_id),
         }}
         self._loaded_candidates = {k: c for k, c in candidates.items() if k != found[0]}
         self._report_filter_context_cache.clear()
@@ -4003,8 +4012,7 @@ class StudioController(QObject):
                 r for r in model.get("relationships") or []
                 if fact_id not in (str(r.get("from_table_id", "")), str(r.get("to_table_id", "")))
             ],
-            "measures": [  # OI-192: a measure whose home is the large table cannot be read while it is out
-                m for m in model.get("measures", []) if not isinstance(m, dict) or str(m.get("home_table_id", "")) != fact_id],
+            "measures": self._measures_off_home(model.get("measures", []), fact_id),
         }}
         self._loaded_candidates = {k: c for k, c in candidates.items() if k != found[0]}
         visual["table_id"] = table_id
@@ -21313,6 +21321,11 @@ class StudioController(QObject):
         )
         by_name = {str(item["name"]): str(item["expression"]) for item in candidate_measures}
         route = self._dax_route()
+        small = self._small_measure_table(str(measure["expression"]), by_name)
+        if small:  # OI-759: a measure of one small table is computed in memory, as at New measure
+            return _format_report_number(
+                self._validate_small_measure(candidate_measures, measure, small),
+                self._measure_format(editing_name) if editing_name else None)
         split = self._split_measure(str(measure["expression"]), by_name)
         if split:  # OI-192: the large parts from the store, the small ones in memory, as a card does
             values = self._small_part_values(split[1], "", False)
@@ -21348,7 +21361,8 @@ class StudioController(QObject):
         # defence in depth: _build_preview_inputs refuses too
         if self._store_tables_loaded():
             if self._store_s1():
-                if self._store_async and not self._split_measure(expression, self._store_measure_map()):
+                if self._store_async and not self._small_measure_table(expression) \
+                        and not self._split_measure(expression, self._store_measure_map()):
                     self._submit_store_preview(name, expression, on_done, editing_name, home_table_id)
                     return
                 # The synchronous mode: the preview runs here, on the window thread, on its own reader.
@@ -21447,22 +21461,25 @@ class StudioController(QObject):
             editing_name=editing_name, home_table_id=home_table_id,
         )
 
-    def _validate_small_measure(self, candidate_measures: list[dict[str, Any]], measure: dict[str, Any], table_id: str) -> None:
+    def _validate_small_measure(
+        self, candidate_measures: list[dict[str, Any]], measure: dict[str, Any], table_id: str
+    ) -> Decimal | None:
         """OI-192: a measure that names one small table beside the large one is computed in memory over that table."""
         needed = [measure]
         for held in needed:  # the measure and the measures it uses (the others may belong to the large table)
             text = str(held["expression"]).casefold()
             needed += [m for m in candidate_measures if m not in needed and f"[{str(m['name']).casefold()}]" in text]
+        needed = self._measures_off_home(needed, self._fact_table_id())  # read before the large table is taken out
         with self._small_tables_only():
             filtered_rows_by_table, measure_table_context, filter_table_ids = self._report_filter_context()
-            evaluate_measures(
+            return evaluate_measures(
                 needed, filtered_rows_by_table.get(table_id, []), self._headers, str(next(
                     (t.get("name", "") for t in self._project.get("model", {}).get("tables", [])
                      if str(t.get("id") or t.get("source_id")) == table_id), "")),
                 measure_names=[measure["name"]], table_context=measure_table_context,
                 relationships=self._project.get("model", {}).get("relationships", []),
                 filter_table_ids=filter_table_ids, active_table_id=table_id,
-            )
+            )[measure["name"]]
 
     def create_measure(
         self,
