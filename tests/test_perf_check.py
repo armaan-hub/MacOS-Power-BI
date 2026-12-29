@@ -25,14 +25,22 @@ def test_perf_check_fast_formula(monkeypatch) -> None:
         assert row["peak_mb"] > 0
         assert row["value"] != ""
 
-        # A subsequent run with higher memory allocation reports higher peak,
-        # and a third run back at 0 does not inherit the previous run's peak.
-        monkeypatch.setenv(perf_check.ALLOC_ENV, "50")
-        large_rows = perf_check.main(["--sizes", "200", "--only", "SUM"])
-        monkeypatch.setenv(perf_check.ALLOC_ENV, "0")
-        small_rows = perf_check.main(["--sizes", "200", "--only", "SUM"])
-        assert large_rows[0]["peak_mb"] >= row["peak_mb"] + 40
-        assert small_rows[0]["peak_mb"] < large_rows[0]["peak_mb"] - 30
+        def run(alloc_mb: str) -> dict:
+            monkeypatch.setenv(perf_check.ALLOC_ENV, alloc_mb)
+            return perf_check.main(["--sizes", "200", "--only", "SUM"])[0]
+
+        # A subsequent run with higher memory allocation reports higher memory,
+        # and a third run back at 0 does not inherit the previous run's.
+        # OI-328: 50 MB is read from the child's own allocation count; two processes' peak RSS differ by more than that by chance
+        monkeypatch.setenv(perf_check.TRACE_ENV, "1")
+        base, large, small = run("0"), run("50"), run("0")
+        assert large["alloc_mb"] >= base["alloc_mb"] + 40
+        assert small["alloc_mb"] < large["alloc_mb"] - 30
+        # the "peak MB" column itself (the child's peak, never an earlier child's), with a plant far above the noise
+        monkeypatch.setenv(perf_check.TRACE_ENV, "0")
+        large, small = run("200"), run("0")
+        assert large["peak_mb"] >= row["peak_mb"] + 40
+        assert small["peak_mb"] < large["peak_mb"] - 30
 
         saved = json.loads(Path(out_json).read_text(encoding="utf-8"))
         assert len(saved) == 1

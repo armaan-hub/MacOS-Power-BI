@@ -25,6 +25,7 @@ import random
 import resource
 import sys
 import time
+import tracemalloc
 from pathlib import Path
 
 from analytics_studio.measures import MeasureError, evaluate_measures
@@ -57,6 +58,9 @@ BIG_SIZES = [10_000_000, 100_000_000, 1_000_000_000]
 # Test hook: a child that sleeps this many seconds before evaluating, so the timeout path can be exercised quickly.
 SLEEP_ENV = "PERF_CHECK_SLEEP_SECONDS"
 ALLOC_ENV = "PERF_CHECK_ALLOC_MB"
+# Test hook (OI-328): the child also counts its own allocations (row "alloc_mb", tracemalloc's peak). Peak RSS of two processes is
+# noisy and cannot show a small difference; this is exact. Off by default: tracing slows the evaluation that "seconds" times.
+TRACE_ENV = "PERF_CHECK_TRACE_ALLOC"
 
 COLUMNS = [("size", "size"), ("name", "name"), ("seconds", "seconds"), ("peak_mb", "peak MB"),
            ("status", "status"), ("value", "value")]
@@ -89,6 +93,9 @@ def _child_run(payload: tuple[int, str, str], reply) -> None:
     sleep_seconds = float(os.environ.get(SLEEP_ENV, "0") or 0)
     if sleep_seconds > 0:
         time.sleep(sleep_seconds)
+    trace = os.environ.get(TRACE_ENV) == "1"
+    if trace:
+        tracemalloc.start()
     alloc_mb = float(os.environ.get(ALLOC_ENV, "0") or 0)
     _holder = bytearray(int(alloc_mb * 1024 * 1024)) if alloc_mb > 0 else None
     rows = build_rows(row_count)
@@ -107,7 +114,8 @@ def _child_run(payload: tuple[int, str, str], reply) -> None:
         status, value = "crash", repr(error)
     seconds = round(time.perf_counter() - started, 3)
     raw_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    reply.send({"seconds": seconds, "status": status, "value": value[:40], "raw_rss": raw_rss})
+    traced = {"alloc_mb": round(tracemalloc.get_traced_memory()[1] / (1024 * 1024), 1)} if trace else {}
+    reply.send({"seconds": seconds, "status": status, "value": value[:40], "raw_rss": raw_rss, **traced})
     reply.close()
 
 
@@ -133,6 +141,8 @@ def run_one(row_count: int, name: str, expression: str, timeout: float) -> dict:
         result = reader.recv()
         peak = peak_mb(result.get("raw_rss")) if result.get("raw_rss") is not None else ""
         row.update(seconds=result["seconds"], status=result["status"], value=result["value"][:40], peak_mb=peak)
+        if "alloc_mb" in result:
+            row["alloc_mb"] = result["alloc_mb"]
     else:
         row["status"] = "crash"
         row["value"] = f"child exited {process.exitcode} without a result"[:40]
