@@ -1967,6 +1967,13 @@ def _report_field(headers: list[str], role: str) -> str | None:
     return None
 
 
+def _row_group_name(row: dict[str, Any], column: str) -> str:
+    """The name a row stands under in a Top N or a region total: only no cell, or a text of spaces, is "Unknown".
+    The number 0 is "0" (OI-792)."""
+    value = row.get(column)
+    return ("" if value is None else str(value)).strip() or "Unknown"
+
+
 def _report_number(value: Any) -> Decimal | None:
     if value is None or is_cell_error(value):
         return None
@@ -30372,7 +30379,7 @@ class StudioController(QObject):
                     rank_rows = [row for row in rank_rows if cell_key(row.get(small)) in panels]
             totals: defaultdict[str, Decimal] = defaultdict(Decimal)
             for row in rank_rows:
-                label = str(row.get(target_column, "") or "Unknown").strip() or "Unknown"
+                label = _row_group_name(row, target_column)
                 amount = _report_number(row.get(order_column, ""))
                 if amount is not None:
                     totals[label] += amount
@@ -30383,7 +30390,7 @@ class StudioController(QObject):
             selected = {label for label, _ in ranked[:int(clause.get("count", 0))]}
             kept_rows = [
                 row for row in kept_rows
-                if (str(row.get(target_column, "") or "Unknown").strip() or "Unknown") in selected
+                if _row_group_name(row, target_column) in selected
             ]
         return kept_rows
 
@@ -30408,7 +30415,7 @@ class StudioController(QObject):
             return table_context, filter_table_ids
 
         def label(row: dict[str, Any], column: str) -> str:
-            return str(row.get(column, "") or "Unknown").strip() or "Unknown"
+            return _row_group_name(row, column)
 
         changed = None
         for column in columns:
@@ -30583,7 +30590,7 @@ class StudioController(QObject):
                     if month:
                         monthly[month] += amount
                     if region_column:
-                        region = str(row.get(region_column, "") or "Unknown").strip() or "Unknown"
+                        region = _row_group_name(row, region_column)
                         regions[region] += amount
             return (
                 [{"label": key, "value": float(value)} for key, value in sorted(monthly.items())],
@@ -30804,7 +30811,7 @@ class StudioController(QObject):
                     if month:
                         monthly[month] += amount
                     if region_column:
-                        region = str(row.get(region_column, "") or "Unknown").strip() or "Unknown"
+                        region = _row_group_name(row, region_column)
                         regions[region] += amount
             return (
                 [{"label": key, "value": float(value)} for key, value in sorted(monthly.items())],
