@@ -54,6 +54,9 @@ OPEN: dict[tuple[str, str, str, bool], str] = {
     # OI-755: Top N 1 of a converted column of zeros keeps the blank row on a small table, not on a large one
     ("decimal", "top n", "pair 0|-0", False): "blank beside zero in Top N",
     ("decimal", "top n", "pair 0|-0", True): "blank beside zero in Top N",
+    # a large SUM leaves a "1,000" cell out (review 1, for OPEN_ITEMS); the pick of the same column keeps both rows
+    ("import", "sum", "pair 1000|1,000", False): "large SUM and comma cells",
+    ("import", "table", "pair 1000|1,000", False): "large SUM and comma cells",
 }
 
 _WIDE = Context(prec=80)
@@ -343,7 +346,7 @@ def report(results):
 # The pytest run: a slice that stays under three minutes. The whole table is `python3 tests/test_ux30_a1_number_forms.py`.
 SLICE = [
     "pair 7|7.0", "pair 0|-0", "pair 2.5|2.50", "pair 1e3|1000", "pair 1.5e1|15", "pair 0.0000001|0.00000010",
-    "one 1e-7", "one 1e30", "one 007", "pair 0.5|0.50",
+    "one 1e-7", "one 1e30", "one 007", "pair 0.5|0.50", "pair 1000|1,000",
 ]
 
 
