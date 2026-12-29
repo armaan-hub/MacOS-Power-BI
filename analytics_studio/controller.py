@@ -16854,6 +16854,13 @@ class StudioController(QObject):
             return set()
         return self._source_duration_columns(self._active_source_id)
 
+    def _store_logical_columns(self) -> set[str]:
+        """OI-735: the true/false columns of the shown large table of a new import (``power_bi_ux28``)."""
+        candidate = self._active_store_candidate
+        if candidate is None or not candidate.options.get("power_bi_ux28"):
+            return set()
+        return {name for name, kind in self._active_column_type_map().items() if kind == "boolean"}
+
     def _source_duration_columns(self, source_id: object) -> set[str]:
         """OI-227: the same for any large table, shown or not (empty for a table held in memory)."""
         source = next((
@@ -29671,6 +29678,7 @@ class StudioController(QObject):
             reuse = old_model is not None and old_model._store is parsed.session.store
             model = old_model if reuse else StoreTableModel(parsed.session.store, parent=self)
             model.duration_columns = self._store_duration_columns
+            model.logical_columns = self._store_logical_columns
             try:
                 success = model.replace_store(
                     table_name=parsed.store_table,
