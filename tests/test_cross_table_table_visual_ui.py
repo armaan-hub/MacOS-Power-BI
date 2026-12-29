@@ -355,7 +355,7 @@ class CrossTableTableVisualUiTests(unittest.TestCase):
             engine.deleteLater()
             self.app.processEvents()
 
-    def test_table_card_explains_unmatched_fact_keys_without_partial_totals(self) -> None:
+    def test_table_card_shows_unmatched_fact_keys_in_its_blank_line(self) -> None:
         controller, _regions_path, _orders_path, regions_id, _orders_id = self._controller(
             orphan_fact_key=True
         )
@@ -369,19 +369,15 @@ class CrossTableTableVisualUiTests(unittest.TestCase):
             root = window.contentItem()
             card = _quick_item_named(root, "tableCard_Orders by region")
             self.assertIsNotNone(card)
-            error = str(card.property("tableError") or "")
-            self.assertTrue(
-                "unmatched" in error.casefold() or "orphan" in error.casefold(),
-                f"Expected a readable unmatched-key diagnostic, got {error!r}.",
+            # UX31.B1 OI-806: order 103 (RegionID 99, amount 7) is the blank line, beside East 15 and West 20
+            self.assertEqual(str(card.property("tableError") or ""), "")
+            self.assertEqual(
+                [list(row["values"]) for row in controller.visualTableData("Orders by region")["rows"]],
+                [["15", "East"], ["20", "West"], ["7", ""]],
             )
-            self.assertEqual(controller.visualTableData("Orders by region")["rows"], [])
-            visible_error_text = [
-                str(item.property("text"))
-                for item in _quick_items(card)
-                if item.isVisible() and item.metaObject().indexOfProperty("text") >= 0
-            ]
-            self.assertTrue(any(error in text for text in visible_error_text))
-            self.assertIsNone(_quick_item_named(root, "tableRow_Orders by region_0"))
+            blank_row = _quick_item_named(root, "tableRow_Orders by region_2")
+            self.assertIsNotNone(blank_row)
+            self.assertEqual(list(blank_row.property("rowData")["values"]), ["7", ""])
         finally:
             controller._dirty = False
             window.close()

@@ -330,21 +330,10 @@ class CrossTableTableVisualLifecycleTests(unittest.TestCase):
         with patch("analytics_studio.controller.QMessageBox.critical"):
             controller.refresh_all_sources()
 
+        # UX31.B1 OI-806: the rows of key 99 are the blank line, so nothing disappears
         data = controller.visualTableData("Orders by region")
-        if data.get("error"):
-            self.assertEqual(data["rows"], [])
-            self.assertRegex(
-                str(data["error"]).casefold(),
-                r"unmatched|orphan|key|relationship|region",
-            )
-        else:
-            # A refresh-time rejection may retain the prior valid snapshot, but
-            # must explain why it did not apply the source containing key 99.
-            self.assertEqual(data, prior_data)
-            self.assertRegex(
-                controller.sourceWarning.casefold(),
-                r"could not refresh|unmatched|orphan|key|relationship",
-            )
+        self.assertFalse(data.get("error"), data)
+        self.assertEqual(self.grouped_region_rows(data), {"East": ["15", "East"], "West": ["20", "West"], "": ["900", ""]})
 
     def test_duplicate_dimension_key_is_rejected_by_relationship_workflow(self) -> None:
         self.regions_path.write_text(
@@ -544,7 +533,7 @@ class CrossTableTableVisualLifecycleTests(unittest.TestCase):
         self.assertEqual(visual.get("table_id"), orders_id)
         self.assertEqual(visual["fields"]["X-axis"], fields_before)
 
-    def test_multiple_related_measures_fail_closed_with_orphan_fact_keys(self) -> None:
+    def test_multiple_related_measures_show_orphan_fact_keys_in_the_blank_line(self) -> None:
         self.orders_path.write_text(
             "OrderID,RegionID,Amount\n"
             "100,1,10\n101,1,5\n102,2,20\n103,99,900\n",
@@ -571,9 +560,12 @@ class CrossTableTableVisualLifecycleTests(unittest.TestCase):
         controller.add_field_to_well("Fields", "__dax_measure__:Order Amount Copy")
 
         data = controller.visualTableData("Two measures")
-        self.assertEqual(data["rows"], [])
-        # UX9.2: two measures of one fact table by one related dimension are supported; the orphan key (RegionID 99) still fails closed
-        self.assertRegex(str(data.get("error", "")).casefold(), r"unmatched fact relationship keys")
+        # UX31.B1 OI-806: the orphan key (RegionID 99) is no refusal any more; its 900 is the blank line
+        self.assertFalse(data.get("error"), data)
+        self.assertEqual(
+            [list(row["values"]) for row in data["rows"]],
+            [["East", "15", "15"], ["West", "20", "20"], ["", "900", "900"]],
+        )
 
 
 if __name__ == "__main__":
