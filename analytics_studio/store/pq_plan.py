@@ -275,13 +275,20 @@ class PlanNeedsFacts(PlanRefusal):
 _GROUPED_NUMBER = r"\s*[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?([eE][+-]?[0-9]+)?\s*"
 
 
+def _stripped_sql(col: str) -> str:
+    """A number cell without the white space Python's strip() removes, as number_rule.py reads it (a no-break space)."""
+    return f"trim({col}, {_text_literal(PY_WHITESPACE)})"
+
+
 def grouped_cell_sql(col: str) -> str:
-    return f"(strpos({col}, ',') > 0 AND regexp_full_match({col}, '{_GROUPED_NUMBER}'))"
+    return f"(strpos({col}, ',') > 0 AND regexp_full_match({_stripped_sql(col)}, '{_GROUPED_NUMBER}'))"
 
 
 def number_cell_sql(col: str) -> str:
-    """The text of a number cell ready to cast: its thousands commas out. Every cast of a stored number cell uses it."""
-    return f"CASE WHEN {grouped_cell_sql(col)} THEN replace({col}, ',', '') ELSE {col} END"
+    """The text of a number cell ready to cast: outer white space and thousands commas out. Every cast of a stored
+    number cell uses it."""
+    cell = _stripped_sql(col)
+    return f"CASE WHEN {grouped_cell_sql(col)} THEN replace({cell}, ',', '') ELSE {cell} END"
 
 
 def _number_typed(column: str, types: dict[str, str] | None) -> bool:
