@@ -9019,11 +9019,11 @@ class StudioController(QObject):
             grouped_rows.setdefault(key, row)
             group_values.setdefault(key, value)
 
-        # OI-806: fact rows with no match and no blank cell to hold them get a line of their own, as a chart and a large
-        # table draw it (a column sum without a measure is left as it was)
+        # OI-806/807: fact rows with no match and no blank cell to hold them get a line of their own, as a chart and a large
+        # table draw it (measures and related column sums)
         member: tuple[Any, ...] | None = None
         if (
-            not sums and cell_key(None) not in grouped_rows and cell_key("") not in grouped_rows
+            cell_key(None) not in grouped_rows and cell_key("") not in grouped_rows
             and len(source_rows) == len(rows_by_table.get(dimension_id, []))  # not under a Top N
             and self._has_blank_member(dimension_id, dimension_column, table_context)
         ):
@@ -10031,6 +10031,14 @@ class StudioController(QObject):
 
         value_cells: dict[str, dict[tuple[tuple[Any, ...], tuple[Any, ...]], Any]] = {}  # per value field: cell -> number
         error_cells: dict[str, dict[tuple[tuple[Any, ...], tuple[Any, ...]], str]] = {}
+        member = self._blank_member_row(  # OI-807: the measure cells of this row are asked like any other blank member's
+            bound_table_id, [row_field, column_field], [name for name in map(_visual_measure_name, value_fields) if name],
+            source_rows, rows_by_table, measure_context, filter_table_ids)
+        if member and column_field and column_field not in member:
+            member = None  # a Columns field that has no blank member of its own gets no extra column
+        if member:
+            source_rows = [*source_rows, member]
+            blank_dates |= set(member)  # its header is empty, as the blank cells' is, not "(null)"
         for row in source_rows:
             row_value = row.get(row_field)
             column_value = row.get(column_field) if column_field else None
@@ -10490,7 +10498,10 @@ class StudioController(QObject):
             return base
         groups: dict[str, list[dict[str, Any]]] = {}
         raw_key: dict[str, Any] = {}
-        for row in rows:
+        member = self._blank_member_row(  # OI-807
+            bound_table_id, [category], [name for name in map(_visual_measure_name, map(_visual_field_column, others)) if name],
+            rows, rows_by_table, measure_context, filter_table_ids)
+        for row in [*rows, *([member] if member else [])]:
             key = _card_group_label(row.get(category))
             groups.setdefault(key, []).append(row)
             raw_key.setdefault(key, row.get(category))
@@ -31229,6 +31240,27 @@ class StudioController(QObject):
             return table_id in unknown_member_table_ids(table_context, direct)
         except RelationshipError as exc:
             raise MeasureError(f"Could not inspect model relationships: {exc}") from exc
+
+    def _blank_member_row(
+        self, table_id: str, fields: list[str], measures: list[str], rows: list[dict[str, Any]],
+        rows_by_table: dict[str, list[dict[str, Any]]], table_context: list[dict[str, Any]], filter_table_ids: set[str],
+    ) -> dict[str, Any] | None:
+        """OI-807: the empty row a multi-row card or a matrix adds for the fact rows with no match, when no blank cell of
+        its grouping columns holds them already (the chart's BLANK1 rule). None: nothing to add."""
+        if self._store_rows is not None or len(rows) != len(rows_by_table.get(table_id, [])):  # large, or under a Top N
+            return None
+        names = [name for name in fields if name and self._has_blank_member(table_id, name, table_context)]
+        if not names or any(not cell_to_text(row.get(name)).strip() for name in names for row in rows):
+            return None
+        for measure_name in measures:
+            try:
+                if self._measure_value_for_visual_group(
+                    measure_name, table_context, set(filter_table_ids), {names[0]: _BLANK_MEMBER}, table_id,
+                ) is not None:
+                    return {name: None for name in names}
+            except (MeasureError, KeyError, RelationshipError, TypeError, ValueError):
+                continue  # the visual says it in words where it evaluates the measure
+        return None
 
     def _measure_visual_series(
         self,

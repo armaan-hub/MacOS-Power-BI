@@ -294,3 +294,67 @@ def test_oi805_a_bookmark_keeps_the_empty_bar_of_the_charts_own_table(app, tmp_p
         assert controller._cross_filters["chart"] == [""] and "cleared" not in controller.statusMessage
     finally:
         controller._close_project_store()
+
+
+def grouped(app, controller, kind: str, measure: str, title: str) -> dict[str, Decimal]:  # noqa: F811
+    value = ("sales", "Amount") if measure == "column" else ("sales", f"__dax_measure__:{measure}")
+    if kind == "multiRowCard":
+        return {k: number(v[0]) for k, v in cards(app, controller, title, [("customers", "Segment"), value]).items()}
+    if kind == "table":
+        rows, _ = table_rows(app, controller, title, [("customers", "Segment"), value])
+    else:
+        star.add(controller, "matrix", title, [("Rows", "customers", "Segment"), ("Values", *value)])
+        data = star.pump(app, controller, lambda c: c.visualMatrixData(title))
+        rows = [row["values"] for row in data["rows"]]
+        assert rows, data
+    return {("(Blank)" if label == "" else label): number(found) for label, found in rows}
+
+
+def table_rows(app, controller, title: str, wells):  # noqa: F811
+    star.add(controller, "table", title, [("Fields", t, f) for t, f in wells])
+    data = star.pump(app, controller, lambda c: c.visualTableData(title))
+    return [tuple(row["values"]) for row in data["rows"]], data
+
+
+@pytest.mark.parametrize("kind,measure", [
+    ("multiRowCard", "Mixed"), ("multiRowCard", "Am"), ("matrix", "Mixed"), ("matrix", "Am"), ("table", "column")])
+def test_oi807_unmatched_keys_get_a_blank_line_without_a_blank_segment(app, tmp_path, monkeypatch, kind, measure):  # noqa: F811
+    controller = model_with(app, tmp_path, "memory", monkeypatch, [])
+    try:
+        found = grouped(app, controller, kind, measure, "v")
+        credit = sum(Decimal(row[4]) for row in star.CUSTOMERS[1:]) if measure == "Mixed" else 0
+        assert len(found) == 4 and found["(Blank)"] == blank_group("Am"), found
+        assert sum(found.values()) == sum(Decimal(row[2]) for row in star.SALES) + credit
+        if kind == "matrix":  # a pick of the blank row filters to the rows with no match
+            star.add(controller, "card", "after", [("Fields", "sales", f"__dax_measure__:{measure}")])
+            controller.selectVisual("")
+            controller.toggle_cross_filter("v", "")
+            data = star.pump(app, controller, lambda c: c.visualCardData("after"))
+            assert number(data["value"]) == blank_group(measure), controller.statusMessage
+            controller.toggle_cross_filter("v", "")
+        star.add(controller, "slicer", "s", [("Fields", "customers", "Segment")])
+        star.pump(app, controller, lambda c: c.slicerItems("s", ""))
+        controller.selectVisual("")
+        controller.toggle_cross_filter("s", "Retail")  # a filter that excludes blank hides the line
+        assert set(grouped(app, controller, kind, measure, "picked")) == {"Retail"}
+    finally:
+        controller._close_project_store()
+
+
+@pytest.mark.parametrize("kind", ["multiRowCard", "matrix"])
+def test_oi807_no_blank_line_without_unmatched_keys_or_on_a_dimension_only_measure(app, tmp_path, monkeypatch, kind):  # noqa: F811
+    controller = model_with(app, tmp_path, "memory", monkeypatch, [])
+    try:
+        home = star.ids(controller)[0]
+        assert controller.create_measure("Owed", "SUM(customers[Credit])", home_table_id=home), controller.statusMessage
+        assert "(Blank)" not in grouped(app, controller, kind, "Owed", "dim")
+    finally:
+        controller._close_project_store()
+    known = {row[0].casefold() for row in star.CUSTOMERS[1:]}
+    monkeypatch.setattr(star, "SALES", [row for row in star.SALES if row[0].casefold() in known])
+    (tmp_path / "matched").mkdir()
+    controller = model_with(app, tmp_path / "matched", "memory", monkeypatch, [])
+    try:
+        assert "(Blank)" not in grouped(app, controller, kind, "Am", "matched")
+    finally:
+        controller._close_project_store()
