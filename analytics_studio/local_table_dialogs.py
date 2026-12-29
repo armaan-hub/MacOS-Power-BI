@@ -5784,7 +5784,9 @@ class TransformDataDialog(QDialog):
                     # even when its source could not be loaded for this session.
                     query_steps = validate_steps(query.get("steps", []))
                     preview_candidate = candidate
-                    step_metadata: list[dict[str, Any]] = []
+                    step_metadata: list[dict[str, Any]] = validate_applied_step_metadata(
+                        query.get("step_metadata", []), len(query_steps)
+                    )
                 else:
                     query_steps = validate_steps(query.get("steps", []))
                     preview_candidate = apply_transformations(
@@ -10841,8 +10843,15 @@ class TransformDataDialog(QDialog):
 
     def _save_active_query_state(self) -> None:
         state = self._query_states.get(self._active_query_id)
-        if state is None or state.get("is_unavailable"):
+        if state is None:
             return
+        if state.get("is_unavailable"):
+            if self._steps == state["steps"]:
+                return
+            # OI-768: a step was removed: the query is edited like any other; a step that still fails blocks Apply
+            state["is_unavailable"] = False
+            state.pop("preview_error", None)
+            self._set_query_editing_enabled(True)
         state["name"] = self.query_name_edit.text()
         state["description"] = self.query_description_edit.toPlainText()
         state["steps"] = deepcopy(self._steps)
@@ -11219,6 +11228,11 @@ class TransformDataDialog(QDialog):
         self._step_metadata = deepcopy(query["step_metadata"])
         self._preview_candidate = query["preview_candidate"]
         self._step_error = query.get("step_error")
+        if query.get("is_unavailable") and self._source_candidate.headers:
+            # OI-768: mark the step that fails, so the step list shows it and never replays past it
+            self._step_error = self._find_step_error(self._steps)
+            if self._step_error is not None:
+                self._preview_candidate = self._last_good_preview(self._step_error[0])
         blockers = [
             QSignalBlocker(widget)
             for widget in (
@@ -11334,10 +11348,14 @@ class TransformDataDialog(QDialog):
         self.query_refresh_included_checkbox.setEnabled(is_saved_query)
 
     def _set_query_editing_enabled(self, enabled: bool) -> None:
-        """Keep unavailable query records visible for removal without editing them."""
+        """Keep unavailable query records visible for removal without editing them.
+
+        OI-768: when the source loaded and only the saved steps fail, the step list stays usable to remove one."""
         self.query_settings_panel.setEnabled(enabled)
         self.ribbon_tabs.setEnabled(enabled)
-        self.steps_panel.setEnabled(enabled)
+        self.steps_panel.setEnabled(
+            enabled or bool(self._source_candidate.headers and self._steps and self._step_error)
+        )
         self.editor_panel.setEnabled(enabled)
 
     def _parameter_values(self) -> dict[str, Any]:
@@ -14384,6 +14402,7 @@ class TransformDataDialog(QDialog):
             self._refresh_preview()
             self._configure_editor()
             self._select_step_row(min(index, len(self._steps) - 1))
+            self._save_repaired_query()
             return
         self._step_error = None
         self._preview_candidate = transformed
@@ -14391,6 +14410,12 @@ class TransformDataDialog(QDialog):
         self._refresh_preview()
         self._configure_editor()
         self._select_step_row(min(index, len(self._steps) - 1))
+        self._save_repaired_query()
+
+    def _save_repaired_query(self) -> None:
+        """OI-768: an unavailable query whose step was just removed becomes editable at once."""
+        if self._query_states.get(self._active_query_id, {}).get("is_unavailable"):
+            self._save_active_query_state()
 
     def _find_step_error(self, steps: list[dict[str, Any]]) -> tuple[int, str] | None:
         """(index, message) of the first step whose result fails, or None when every step works.

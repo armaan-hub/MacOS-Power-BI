@@ -19968,13 +19968,17 @@ class StudioController(QObject):
                         "query_definition": deepcopy(
                             query_source.get("query_definition", {})
                         ),
-                        "source_record": deepcopy(query_source),
+                        "source_record": (
+                            presented_record if presented is not None else deepcopy(query_source)
+                        ),
                         "candidate": unavailable,
                         "source_candidate": query_candidate,
-                        "source_column_types": {},
+                        "import_step_count": len(import_steps),  # UX2.4b
+                        # OI-768: the types and step records the editor needs to remove the step that fails
+                        "source_column_types": source_column_types,
                         "column_types": {},
                         "steps": query_steps,
-                        "step_metadata": [],
+                        "step_metadata": [{} for _ in import_steps] + deepcopy(query_source.get("step_metadata", [])),
                         "m_script": query_source.get("m_script"),
                         "is_unavailable": True,
                         "preview_error": str(exc),
