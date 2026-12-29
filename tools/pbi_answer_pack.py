@@ -644,6 +644,14 @@ ITEMS: dict[str, dict] = {
                   "In Power Query, set one column to type Date, select it and a text column, and run Merge Columns with a comma."],
                   "The M of the step in the formula bar and the text of every merged cell.",
                   "how a Date column is written by Merge Columns; OPEN_ITEMS OI-560."),
+    "OI-745": _ui("sales.csv", [_load("sales.csv"),
+                  "Add a column of names with upper case, lower case and accented letters.",
+                  "In the filter pane filter it with 'is' for a lower-case spelling, then with 'is not'."],
+                  "The rows kept by each filter.", "whether text filters ignore case; OPEN_ITEMS OI-745."),
+    "OI-746": _ui("sales.csv", [_load("sales.csv"),
+                  "Add a true/false column whose cells are all TRUE.",
+                  "In Power Query run Replace Values, TRUE with false."],
+                  "The text of every cell after the step.", "how a replaced true/false cell is spelled; OPEN_ITEMS OI-746."),
 }
 
 
