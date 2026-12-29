@@ -108,3 +108,69 @@ def test_a_project_saved_by_fix37_keeps_its_cells(name, size, tmp_path):
                                 "1/5/2026 1:45:30 PM"],
     }
     assert column(app, c, "V") == expected[name, size]
+
+
+SECOND = ["2.5", "007", "1.50", "1e3", "abc", "2026-01-05", "null", "007"]
+
+
+NUMBERS = ["2.5", "007", "1.50", "1e3", "null", "007"]
+
+
+def _cells(app, controller):
+    return [None if value is None else str(value) for value in column(app, controller, "V")]
+
+
+def _do(app, controller, action):
+    assert action(), controller.statusMessage
+    settle(app, controller)
+
+
+@pytest.mark.parametrize("chain", [
+    ["decimal_number", "whole_number"], ["decimal_number", "text"], ["whole_number", "decimal_number"],
+    ["decimal_number", "text", "whole_number"], ["whole_number", "decimal_number", "whole_number", "text"],
+])
+def test_oi485_a_second_change_type_answers_as_the_small_table(chain):
+    """OI-485: the reference is the small table, which reads the original text again."""
+    app, small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in SECOND))
+    for controller in (small, large):
+        for kind in chain:
+            _do(app, controller, lambda: controller.setColumnType("V", kind))
+    assert _cells(app, large) == _cells(app, small), large.statusMessage
+    if chain[-1] == "text":
+        assert _cells(app, large) == SECOND  # the file's text again
+
+
+def test_oi485_undo_save_and_remove_duplicates_after_a_second_change_type(tmp_path):
+    from unittest.mock import patch
+
+    app, _small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in NUMBERS))
+    original = _cells(app, large)
+    _do(app, large, lambda: large.setColumnType("V", "decimal_number"))
+    _do(app, large, lambda: large.setColumnType("V", "whole_number"))
+    source = next(s for s in large._project["data_sources"] if s["id"] == large._active_source_id)
+    assert [s["type"] for s in source["store"]["derived"]["steps"]] == ["whole_number"]
+    _do(app, large, lambda: large.undoLastStoreStep(large._active_source_id))
+    assert _cells(app, large) == original
+
+    _do(app, large, lambda: large.setColumnType("V", "decimal_number"))
+    _do(app, large, lambda: large.setColumnType("V", "whole_number"))
+    _do(app, large, lambda: large.removeStoreDuplicates(large._active_source_id, ["V"]))
+    # plain Python: 2.5 -> 2 (half to even), 007 -> 7, 1.50 -> 2, 1e3 -> 1000, null -> blank
+    assert _cells(app, large) == ["2", "7", "1000", None], large.statusMessage
+
+    saved = tmp_path / "p.npa"
+    with patch("analytics_studio.controller.QMessageBox"):
+        assert large._save_to(saved), large.statusMessage
+        assert large.open_project_path(saved), large.statusMessage
+        settle(app, large)
+    assert _cells(app, large) == ["2", "7", "1000", None], large.statusMessage
+
+
+def test_oi485_still_refused_in_words_when_the_last_step_is_another_one():
+    app, _small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in SECOND))
+    _do(app, large, lambda: large.setColumnType("V", "decimal_number"))
+    _do(app, large, lambda: large.setColumnType("Qty", "text"))
+    before = _cells(app, large)
+    assert not large.setColumnType("V", "whole_number")
+    assert "already converted" in large.statusMessage
+    assert _cells(app, large) == before
