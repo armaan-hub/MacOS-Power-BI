@@ -144,7 +144,7 @@ def _ask(side: Side, column: str, question: str):
         out = [str(r["values"][1]) for r in got.get("rows", [])]
     elif question == "matrix":
         got = side.draw("matrix", [("Rows", column), ("Values", "Q")], lambda c: c.visualMatrixData("v"))
-        out = [(_as_label(r.get("category")), str(r.get("values", [""])[0])) for r in got.get("rows", [])]
+        out = [(_as_label(r.get("category")), str(r.get("values", [""])[-1])) for r in got.get("rows", [])]
     elif question == "filter list":
         out = [_as_label(i["label"]) for i in side.read(lambda c: c.pageFilterValues(side.table(), column))]
     elif question == "filter search":
@@ -171,7 +171,7 @@ def _ask(side: Side, column: str, question: str):
     elif question == "distinct count":
         got = side.draw("matrix", [("Rows", "G"), ("Values", column)], lambda c: c.visualMatrixData("v"),
                         agg={("Values", column): "distinctcount"})
-        out = [str(r.get("values", [""])[0]) for r in got.get("rows", [])]
+        out = [str(r.get("values", [""])[-1]) for r in got.get("rows", [])]
     else:
         got = side.draw("card", [("Fields", column)], lambda c: c.visualCardData("v"),
                         agg={("Fields", column): "sum"})
