@@ -150,6 +150,9 @@ DATA = {
     "spaces.csv": lambda: _csv("Id,Label,Amount", "1,a,10", "2,\u00a0,20", "3,\u3000,30", "4, ,40", "5,,50"),
     "note.csv": lambda: _csv("Note,n", "Paid,1", " ,2", ",3"),
     "text_records.xml": lambda: b"<r><a>x</a><a>y</a></r>",
+    # one year (2024), five days in every month, a blank date on every tenth row
+    "year_blank_dates.csv": lambda: _csv("Id,When,Amount", *(
+        f"{i + 1},{'' if i % 10 == 9 else f'2024-{i % 12 + 1:02d}-{(i // 12) * 6 + 1:02d}'},{(i % 7) * 10 + 5}" for i in range(60))),
 }
 
 
@@ -645,6 +648,12 @@ ITEMS: dict[str, dict] = {
                   "In Power Query, set one column to type Date, select it and a text column, and run Merge Columns with a comma."],
                   "The M of the step in the formula bar and the text of every merged cell.",
                   "how a Date column is written by Merge Columns; OPEN_ITEMS OI-560."),
+    "OI-619": _ui("year_blank_dates.csv", [
+                  _load("year_blank_dates.csv") + " When is Date; some cells are blank.",
+                  "Clustered column chart: X-axis When (the field itself, not its Date Hierarchy), Y-axis Sum of Amount. Change no axis setting.",
+                  "Then remove the rows with a blank When in Power Query, Apply, and look at the same chart again."],
+                  "Both times: a screenshot, the X-axis type, and whether the points or labels are days, months or another grain; where the blank dates are drawn.",
+                  "the grain of a date axis over one year of dates that has blank dates; OPEN_ITEMS OI-619."),
     "OI-745": _ui("sales.csv", [_load("sales.csv"),
                   "Add a column of names with upper case, lower case and accented letters.",
                   "In the filter pane filter it with 'is' for a lower-case spelling, then with 'is not'."],
