@@ -171,6 +171,7 @@ class StoreTableModel(QAbstractTableModel):
     filterChanged = Signal()
     duration_columns: Callable[[], set[str]] | None = None  # OI-102, set by the controller
     logical_columns: Callable[[], set[str]] | None = None  # OI-735, set by the controller
+    moment_columns: Callable[[], set[str]] | None = None  # OI-786, set by the controller
     storeError = Signal(str)
 
     def __init__(self, store: DuckStore, parent: QObject | None = None) -> None:
@@ -2072,7 +2073,7 @@ class StoreTableModel(QAbstractTableModel):
         if isinstance(converted, datetime):
             # CL-017: same Data view text as CsvTableModel (a space, no `T`; display only)
             return converted.isoformat(sep=" ", timespec="seconds") if converted.microsecond == 0 else converted.isoformat(sep=" ")
-        if (isinstance(converted, str) and self._column_types.get(header) == "datetime"
+        if (isinstance(converted, str) and self.moment_columns is not None and header in self.moment_columns()
                 and _STORED_MOMENT_RE.fullmatch(converted)):
             return converted.replace("T", " ")  # OI-786: a converted cell is stored with a T; CL-017 shows a space
         return cell_to_text(converted)

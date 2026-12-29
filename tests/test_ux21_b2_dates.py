@@ -85,7 +85,7 @@ def test_oi375_the_large_table_facts_follow_the_option(new_import, fails):
 
 
 # end to end: a large (store) import keeps the option and Change type on the stored table follows it
-@pytest.mark.parametrize("new_import, want", [(True, None), (False, "2026-01-05 24:00")])  # old: the store refuses, as before
+@pytest.mark.parametrize("new_import, want", [(True, None), (False, "2026-01-06T00:00:00")])  # UX31 OI-755: old import, the small table's next day
 def test_oi375_a_large_import_converts_as_its_options_say(qapp, tmp_path, new_import, want):  # noqa: F811
     path = tmp_path / "big.csv"
     path.write_text("d,n\n" + "2026-01-05 10:00,1\n" * 600 + "2026-01-05 24:00,2\n", encoding="utf-8")

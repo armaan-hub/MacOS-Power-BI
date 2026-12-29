@@ -17222,6 +17222,18 @@ class StudioController(QObject):
             return set()
         return {name for name, kind in self._active_column_type_map().items() if kind == "boolean"}
 
+    def _store_moment_columns(self) -> set[str]:
+        """OI-786: the columns of the shown large table that a Change Type made date/time (stored with a T)."""
+        candidate = self._active_store_candidate
+        if candidate is None:
+            return set()
+        source = next((item for item in self._project.get("data_sources", [])
+                       if item.get("id") == self._active_source_id), None)
+        record = source.get("store") if source else None
+        if not isinstance(record, dict):
+            return set()
+        return {name for name, kind in self._store_converted_columns(record).items() if kind == "datetime"}
+
     def _source_duration_columns(self, source_id: object) -> set[str]:
         """OI-227: the same for any large table, shown or not (empty for a table held in memory)."""
         source = next((
@@ -17556,7 +17568,10 @@ class StudioController(QObject):
         source = self._active_store_candidate
         if (str(operator) in as_date and source is not None and str(source_ref) == self._active_source_id
                 and source.model_types.get(str(column)) == "datetime"):
-            operator = as_date[str(operator)]
+            from analytics_studio.transformations import _parse_row_date_or_datetime
+
+            if _parse_row_date_or_datetime(str(value)) is not None:  # "3" keeps the number refusal, as the engine
+                operator = as_date[str(operator)]
         return self._run_store_step(
             "filter_rows", str(source_ref), str(column), operator=str(operator), value=str(value)
         )
@@ -30308,6 +30323,7 @@ class StudioController(QObject):
             model = old_model if reuse else StoreTableModel(parsed.session.store, parent=self)
             model.duration_columns = self._store_duration_columns
             model.logical_columns = self._store_logical_columns
+            model.moment_columns = self._store_moment_columns
             try:
                 success = model.replace_store(
                     table_name=parsed.store_table,
