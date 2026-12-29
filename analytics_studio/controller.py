@@ -12986,6 +12986,7 @@ class StudioController(QObject):
         """OI-600: put back the drill state of each picked chart, then drop a pick whose label the chart does not draw
         now (its fields may have changed since the bookmark was taken). True when a pick was dropped."""
         dropped = False
+        lost: list[str] = []
         for visual_id in picks:
             visual = by_id.get(visual_id)
             if visual is None:
@@ -13000,13 +13001,47 @@ class StudioController(QObject):
                     for key in self._BOOKMARK_DRILL_KEYS:
                         visual.pop(key, None)
                     visual.update({k: v for k, v in state.items() if k in self._BOOKMARK_DRILL_KEYS})
-            title = str(visual["title"])
-            if not self._bookmark_pick_is_drawn(visual, self._cross_filters.get(title, [])):
-                self._cross_filters.pop(title, None)
+        # OI-741: a pick goes only when its chart has no point for it both under the bookmark's picks and filters (a date axis
+        # filtered to one year draws months) and without any (another pick or a filter does not take a pick away in use)
+        for visual_id in picks:
+            visual = by_id.get(visual_id)
+            if visual is not None:
+                title = str(visual["title"])
+                picked = self._cross_filters.get(title, [])
+                if not self._bookmark_pick_is_drawn(visual, picked) and not self._bookmark_series_holds(title, picked):
+                    lost.append(title)
+        if not lost:
+            return False
+        page = self._active_page() or {}
+        report = self._project["report"]
+        held = (self._cross_filters, page.get("filters", []), page.get("visual_filters", []), report.get("filters", []))
+        self._cross_filters, page["filters"], page["visual_filters"], report["filters"] = {}, [], [], []
+        self._report_filter_context_cache.clear()
+        try:
+            for visual_id in picks:
+                visual = by_id.get(visual_id)
+                if visual is not None and str(visual["title"]) in lost:
+                    title = str(visual["title"])
+                    if self._bookmark_pick_is_drawn(visual, held[0].get(title, [])):
+                        lost.remove(title)
+        finally:
+            self._cross_filters, page["filters"], page["visual_filters"], report["filters"] = held
+            self._report_filter_context_cache.clear()
+        for title in lost:
+            if self._cross_filters.pop(title, None) is not None:
                 dropped = True
         if dropped:
             self._report_filter_context_cache.clear()
         return dropped
+
+    def _bookmark_series_holds(self, title: str, picked: list[str]) -> bool:
+        """OI-741: True when the drawn series has a point for every one of these labels."""
+        self._store_visual_batch_deadline = None
+        background, self._store_async = self._store_async, False
+        try:
+            return set(picked) <= {str(point.get("label")) for point in self.visualSeries(title)}
+        finally:
+            self._store_async = background
 
     def _bookmark_one_level(self, visual: dict[str, Any]) -> tuple[list[dict[str, Any]] | None, None] | None:
         """OI-600: the single axis column of a chart without a hierarchy, as one level (None when not known).
