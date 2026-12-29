@@ -126,13 +126,13 @@ class BlankMemberTests(unittest.TestCase):
         self.assertEqual(sum(float(item["value"]) for item in series), 45.0)  # the card: SUM over all 5 rows
         self.assertTrue(series[0].get("blank_member"))
 
-    def test_real_empty_text_name_keeps_only_its_own_rows(self) -> None:
+    def test_real_empty_text_name_and_the_unmatched_rows_are_one_blank(self) -> None:
         products = PRODUCTS + [{"ProductID": "3", "Name": "", "Category": "Misc"}]
         sales = SALES + [{"ProductID": "3", "Qty": 4}]
         series = self.bars(products=products, sales=sales)
-        # "" sorts before the other names; the "" bar holds only its own 4 rows, never the unmatched 10
-        self.assertEqual(_pairs(series), [(BLANK_MEMBER_LABEL, 10.0), ("", 4.0), ("Alpha", 30.0), ("Beta", 5.0)])
-        self.assertFalse(series[1].get("blank_member", False))
+        # UX31.B1 OI-805: the "" name's own 4 rows and the unmatched 10 are one (Blank) bar, which can be clicked
+        self.assertEqual(_pairs(series), [(BLANK_MEMBER_LABEL, 14.0), ("Alpha", 30.0), ("Beta", 5.0)])
+        self.assertFalse(series[0].get("blank_member", False))
 
     def test_filter_on_the_same_column_hides_the_blank_member(self) -> None:
         series = self.bars(product_extra={"filter_column_blank_allowed": {"Name": False}})
