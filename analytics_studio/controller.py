@@ -17013,14 +17013,7 @@ class StudioController(QObject):
         ):
             return None, None, "The large-data store is busy. Try again in a moment."
         headers = [str(h) for h in store_record.get("headers", [])]
-        types = candidate.model_types
-        base = self._store_convert_base(source_id, column) if kind == "convert_type" else None
-        if base is not None:  # OI-485: this Change Type is planned on the table from before the last one
-            source = next(s for s in base.before_project["data_sources"] if s.get("id") == source_id)
-            store_record = source["store"]
-            headers = [str(h) for h in store_record.get("headers", [])]
-            types = base.before_candidate.model_types
-        plan_step = functools.partial(plan_step, types=dict(types))  # the typed-cell reader
+        plan_step = functools.partial(plan_step, types=dict(candidate.model_types))  # the typed-cell reader
         removed_columns = [column]
         step: dict[str, Any]
         if kind in ("keep_top_rows", "remove_top_rows"):
@@ -17511,23 +17504,6 @@ class StudioController(QObject):
             return int(value.strip())
         return None
 
-    def _store_convert_base(self, source_id: str, column: str) -> "_StoreUndoRecord | None":
-        """OI-485: the undo record when the LAST step of the table is the Change Type of ``column``: a Change Type after
-        it reads the table from before that step, as a small table reads the original text again. None after a save (the
-        earlier table is not held any more) and in every other case."""
-        record = self._store_undo.get(source_id)
-        if (record is None or record.saved or record.saves != self._store_save_count
-                or record.after_candidate is not self._active_store_candidate):
-            return None
-        steps = []
-        for project in (self._project, record.before_project):
-            source = next((s for s in project.get("data_sources", []) if s.get("id") == source_id), {})
-            steps.append(((source.get("store") or {}).get("derived") or {}).get("steps") or [])
-        now, earlier = steps
-        if not now or now[:-1] != earlier or now[-1].get("op") != "convert_type" or now[-1].get("column") != column:
-            return None
-        return record
-
     def _move_replaces_last_step(self, source_id: str, store_record: dict[str, Any], column: str) -> bool:
         """True when the last recorded step is the move of ``column`` that made the table as it is now.
 
@@ -17599,11 +17575,6 @@ class StudioController(QObject):
         previous_table = str(store_record["table"])
         generation = int(store_record.get("generation", 1) or 1)
         previous_types = dict(candidate.model_types)
-        live_table = previous_table
-        base = self._store_convert_base(source_id, column) if kind == "convert_type" else None
-        if base is not None:  # OI-485: ``source`` is the record from before the last Change Type
-            previous_types = dict(base.before_candidate.model_types)
-            live_table = str(self._active_store_candidate.store_table)
         collapse = kind == "reorder_columns" and self._move_replaces_last_step(source_id, store_record, column)
         options = dict(candidate.options)  # OI-375: not the candidate itself, the job's closure must not hold it
 
@@ -17764,9 +17735,7 @@ class StudioController(QObject):
                 "direction": direction,
                 "collapse": collapse,
                 "step": step,
-                "previous_table": live_table,
-                "replaces": base,
-                "base_store": store_record,
+                "previous_table": previous_table,
                 "table": new_table,
                 "headers": list(plan.out_headers),
                 "physical_types": physical_types,
@@ -18073,9 +18042,8 @@ class StudioController(QObject):
             return False
 
         # Build the next project first (record, then remap, the order the kernel states); nothing live changes until it validates.
-        replaces = result.get("replaces")
         try:
-            base_store = result["base_store"] if replaces is not None else source["store"]
+            base_store = source["store"]
             if result.get("collapse"):
                 # A move that replaces the move before it: record one reorder step that ends in the same column order.
                 base_store = deepcopy(base_store)
@@ -18301,20 +18269,17 @@ class StudioController(QObject):
             # not a step), so the grid can show fewer rows than the status says are left: say so. A step that removed
             # no row leaves nothing to explain.
             message = f"{message} {self._GRID_FILTER_STILL_ON_TEXT}"
-        before = {"before_project": old_project, "before_candidate": old_candidate,
-                  "before_headers": old_headers_live, "before_dirty": old_dirty, "grid_view": grid_view}
-        undone = result
-        # OI-485: the new Change Type takes the place of the last one, so Undo goes back to before both. Only when
-        # nothing else changed since: the undo restores the whole project.
-        whole = replaces is not None and self._project_fingerprint_difference(replaces.after_project, old_project) is None
-        if whole:
-            before = {name: getattr(replaces, name) for name in before}
-            undone = {**result, "previous_table": replaces.previous_table}
         undo_note = self._remember_store_undo(
-            undone, step_text=step_text, after_project=next_project, after_candidate=new_candidate, **before,
+            result,
+            step_text=step_text,
+            before_project=old_project,
+            before_candidate=old_candidate,
+            before_headers=old_headers_live,
+            before_dirty=old_dirty,
+            grid_view=grid_view,
+            after_project=next_project,
+            after_candidate=new_candidate,
         )
-        if whole:
-            self._store_undo[source_id].tables_to_drop.extend(replaces.tables_to_drop)
         if undo_note:
             message = f"{message} {undo_note}"
         self.stateChanged.emit()
