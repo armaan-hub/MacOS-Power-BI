@@ -2234,3 +2234,55 @@ Track A: 5 h 15 of fixing and 1 h 30 for the close = 6 h 45; 7 h 45 with a red g
 - HALF OF RANK 5 NEEDS A3 TO WORK. If the timing rows show red again, A3 spends its time on one cause and the target is likely missed.
 - THE SECOND DATE DEPENDS ON THE USER. After this chapter about 95 rows still wait for Power BI, nearly all for the window (guess, from 39.2.6). By the head's meaning they are "closed: named with the blocker", but nobody will know the right answer until someone answers the window questions.
 - WORK ON THE REPLAY CAN SHOW OLD CELLS. B2 therefore tests every way a kept result can go stale.
+
+## 40. Stage UX29: Fix-only, zero defects for the release of 2 January, two tracks (plan 13.391, Team-Planner, 2026-12-29)
+Input: briefs/PLAN_UX29_planner_brief.md. Dates given to the user: release 2027-01-02 (no serious fixable defect, installer), all known rows closed 2027-01-09, wrap by 2027-01-15. Standing decisions: one full gate per chapter; the Sonnet fixer writes all code until 2027-01-02; two tracks; only the user starts, resumes or stops the VM; no driving of the Power BI window, no on-screen runs of our app. Rules: briefs/UX29_RUNBLOCK.md (track A), briefs/UX29_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+### 40.1 The head's decisions
+1. "Closed" = FIXED, closed by re-check, or named with the exact blocker (Power BI, a date, a user decision). Fix-only.
+2. TARGET at the close: zero OPEN rows of rank 1 to 4 with a fixable part; rank 5 and unranked: every fixable row run, at most 5 left OPEN.
+3. The close builds the release installer (.dmg) and the short check list for the user.
+4. OI-512 and OI-666 wait for the user: no code.
+5. Rows that wait for Power BI: only what a headless or a saved answer decides.
+6. No row list in the briefs; every task reads OPEN_ITEMS.md at its start.
+7. Two to three fix tasks per track, 1 h 30 at most, and the close on track A; under 7 hours.
+8. Kept: every row is run first through the real app path; wide function lists; EXPECTATION RULE, MERGE STOP, THIRD ROUND RULE, QUIET TIME; one gate, at most one fix round and one second gate.
+
+### 40.2 What the Planner found (read only, 2026-12-29 05:50 to 05:57, inside the UX28 close; no app, test or gate was run)
+1. fix37 55253053 has 24 OPEN rows (UX28 started with 71): rank 2 = 2 (OI-743, 744), rank 4 = 4 (OI-192, 547, 714, 728), rank 5 = 18. The close of UX28 can still change this.
+2. The audit of UX28 sent OI-192 back to OPEN: only time was left, and time is not a blocker. So "a speed or size problem becomes a question to the user" is not a way out in this chapter.
+3. 14 convert tests are red on fix37 (OI-736); the first gate of UX28 will most likely fail on them.
+4. OI-743, 714, 736 and 485 share one subject: a large table rebuilds the text of odd numbers form by form in SQL, the small table has one function. The large path can already join answers of the small engine for dates and durations.
+5. OI-728, 689 and 657: Close & Apply replays the saved steps of EVERY query of the session, also of queries nobody changed and of queries nothing reads later. That is work with no use, and a different idea from UX28.B2's.
+6. OI-192: both halves exist (a measure on the small table alone, a measure on the large table alone); what is missing is splitting one formula into the two and joining the finished numbers.
+7. OI-687 and OI-738 have one cause: two test files need 1483 s and 1099 s of worker time, so no mixed list with them ends in 900 s.
+8. The VM was running at 05:55, so headless questions can be asked; no task needs it.
+
+### 40.3 Decisions of the Planner (the user may overrule any)
+1. store/pq_plan.py and store/pq_facts.py belong to track B in this chapter, so that one task owns both sides of Change Type.
+2. Without a Power BI answer the small table's cell is right and the large table follows it.
+3. OI-744: an all-blank Legend draws one blank series with the row counts, as a partly blank Legend already does. What Power BI draws there becomes one window question.
+4. OI-547: each left shape is measured at 600,000 groups first; inside 5 s it is closed with the seconds, not rebuilt.
+5. OI-192 is built in three steps (one value, one category, Table and Matrix) and only for measures that are refused today. NOT PASS = taken out whole. This replaces 39.3.1 (at most 40 coder minutes, else a question).
+6. A row over its time limit stays OPEN and NOT BLOCKED; it is not moved to the user.
+7. If the gate of this chapter fails twice, its .dmg is not the release: the newest .dmg whose own gate passed is.
+
+### 40.4 Tasks
+| Task | Area | Budget | Code |
+|---|---|---|---|
+| UX29.A1 charts and large-table visuals | OI-744, 547 first | 1 h 30 | VISUALS, FILTERS, LARGE TABLE lists, dax_*, qml |
+| UX29.A2 tests and tools | timing, gaps, false reports | 1 h 15 | tests/, tools/, drive/ |
+| UX29.A3 one measure over two tables, rest of track A | rank 1 to 3 left first, then OI-192 | 1 h 30 | dax_route.py, the whole track A list |
+| UX29.A4 CHAPTER CLOSE | audit, one full gate, sweeps, release .dmg, check list | 1 h 30 (+1 h if red) | gate and audit fixes only |
+| UX29.B1 Change Type, large = small | OI-743, 714, 736 | 1 h 30 | transformations.py, store/pq_plan.py, pq_facts.py |
+| UX29.B2 Close & Apply | one replay per change | 1 h 30 | EDITOR list |
+| UX29.B3 rest of track B, rows an answer decides | window list brought up to date | 1 h | the whole track B list |
+
+Track A: 4 h 15 of fixing and 1 h 30 for the close = 5 h 45; 6 h 45 with a red gate. Track B: 4 h. Third rounds and the closing wait come on top.
+
+### 40.5 Risks
+- ZERO RANK 4 MAY BE MISSED. OI-192 was guessed at more than 150 minutes and OI-728 needs about 1.8 s less at 100,000 rows. Whatever is left is printed as missed.
+- OI-192 IS THE LARGEST CHANGE, DAYS BEFORE A RELEASE. So it touches only what is refused today, comes last, and is taken out whole when the review does not pass.
+- AT MOST 5 RANK 5 ROWS OPEN NEEDS A2 TO WORK: ten of the 18 are rows of tests and tools.
+- NEW ANSWERS CAN OPEN NEW ROWS. A headless answer that differs from the app is a real defect and raises the count; that is wanted.
+- "ZERO DEFECTS" MEANS ZERO KNOWN FIXABLE ONES. About 100 rows still wait for Power BI, nearly all for the window. Nobody knows today whether the app is right there; the check list says so in plain words.
