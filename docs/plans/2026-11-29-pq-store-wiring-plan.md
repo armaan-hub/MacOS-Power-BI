@@ -2184,3 +2184,7 @@ OI-764 fixed, OI-760 and OI-763 fixed in part; OI-768 built, review NOT PASS, no
 ## 13.394 UX29.A3 one measure over two tables, step (a) (2026-12-29, iteration 695)
 
 OI-754 and OI-761 fixed; OI-192 step (a) except KPI merged, row stays OPEN; 6 rows opened. Task check: fast + sample.
+
+## 13.395 UX29.A4 chapter close (2026-12-29, iteration 696)
+
+Audit, full gate (failed, one fix round, passed), sweeps, installer from ca9f59c, check list. OPEN 25 -> 30; rank 1-4 target not met.
