@@ -458,22 +458,6 @@ class SnapshotTable:
     column_types: tuple[tuple[str, str], ...]
     has_calculated_columns: bool
     wide_columns: tuple[str, ...] = ()
-    converted_numbers: tuple[tuple[str, bool], ...] = ()  # OI-748: see _converted_numbers
-
-
-def _converted_numbers(project: Mapping[str, Any], table: Mapping[str, Any]) -> dict[str, bool]:
-    """OI-748: {column: has failed cells} of the number columns a Change Type step made. In memory those cells are
-    numbers, not the cell text, so a group of them is a group of numbers ("-0" and "0" are one)."""
-    if "converted_numbers" in table:  # the view of a RouteSnapshot
-        return dict(table["converted_numbers"])
-    source_id = str(table.get("source_id") or table.get("id") or "")
-    types = table.get("column_types", {})
-    for source in project.get("data_sources", []):
-        if isinstance(source, Mapping) and str(source.get("id", "")) == source_id:
-            marks = ((source.get("store") or {}).get("derived") or {}).get("failed_marks") or {}
-            return {column: bool(failed) for column, failed in marks.items()
-                    if types.get(column) in ("whole_number", "decimal_number")}
-    return {}
 
 
 @dataclass(frozen=True)
@@ -512,8 +496,6 @@ class RouteSnapshot:
                 record["source_id"] = table.source_id
             if table.wide_columns:
                 record["wide_columns"] = list(table.wide_columns)
-            if table.converted_numbers:
-                record["converted_numbers"] = dict(table.converted_numbers)
             if table.has_calculated_columns:
                 record["calculated_columns"] = [{"name": "calculated column"}]
             tables.append(record)
@@ -547,7 +529,6 @@ def snapshot_for_route(project: Mapping[str, Any], candidates: Mapping[str, Any]
             column_types=tuple((str(c), str(t)) for c, t in dict(table.get("column_types", {}) or {}).items()),
             has_calculated_columns=bool(table.get("calculated_columns")),
             wide_columns=tuple(table.get("wide_columns") or ()),
-            converted_numbers=tuple(_converted_numbers(project, table).items()),
         ))
     sources = tuple(
         SnapshotSource(source_id, physical, kind, wide_error=getattr((candidates or {}).get(source_id), "wide_error", ""))
@@ -1400,7 +1381,6 @@ def route_rows(
     plain_sums: tuple[str, ...] = (),
     nonblank: tuple[str, ...] = (),
     shape_plan: Callable[[Any, Any], Any] | None = None,
-    last_spelling: bool = False,
 ) -> RowsAnswer | RouteRefusal:
     """Every value of `values` (alias, measure name or expression) grouped by `groups` (table, column, grain).
 
@@ -1415,7 +1395,7 @@ def route_rows(
                 return route_rows(
                     project, groups, values, project_store=project_store, filter_context=filter_context,
                     reader=leased, cancel=cancel, budget_s=budget_s, limit=limit, deadline=deadline, candidates=candidates,
-                    keep=keep, plain_sums=plain_sums, nonblank=nonblank, shape_plan=shape_plan, last_spelling=last_spelling,
+                    keep=keep, plain_sums=plain_sums, nonblank=nonblank, shape_plan=shape_plan,
                 )
         except StoreBusyError:
             return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
@@ -1433,9 +1413,18 @@ def route_rows(
     info = _store_info_by_source(project, candidates)
     physical = info[str(model_table.get("source_id") or model_table.get("id") or "")][0]
     own_types = dict(model_table.get("column_types", {}))
-    converted = _converted_numbers(project, model_table)
-    groups = [(table, column, "number" if grain == "raw" and column in converted else grain)
-              for table, column, grain in groups]
+    graded = []
+    for table, column, grain in groups:  # UX30: a number column is grouped by its number (number_rule)
+        if grain == "raw" and own_types.get(column) in ("whole_number", "decimal_number"):
+            try:
+                found = dax_sql.number_grain(reader, physical, column)
+            except StoreError as exc:
+                return RouteRefusal("The large table could not be read.", str(exc), CODE_PLAN)
+            if type(found) is str:
+                return RouteRefusal(found, "too many odd number cells", CODE_TOO_MANY)
+            grain = grain if found is None else found
+        graded.append((table, column, grain))
+    groups = graded
     for _table, column, _grain in groups:
         # OI-780: an untyped column without one value is grouped as text (one blank member), as in memory
         if own_types.get(column) == "any" and _all_blank(reader, physical, column, "any"):
@@ -1511,10 +1500,6 @@ def route_rows(
                 dict(dax_sql.table_fact(reader, physical, dax_sql.boolean_dictionary_sql(physical, column)))
                 if kind == "boolean" and grain != "raw" else None  # OI-264: a yes/no axis says the cell's own spelling
             )
-            if grain == "number":  # OI-748: one label per number: "-0" where a cell failed (as in memory), else "0"
-                spellings[-1] = _spelling_book(
-                    reader, physical, dax_sql.number_dictionary_sql(physical, column, converted[column], last_spelling),
-                    {members[index] or "" for _key, _found, members in shown})
         empty = [own_types.get(column) != "any" and _all_blank(reader, physical, column, own_types.get(column, "text"))
                  for _t, column, _g in items]
         rows = []
@@ -2245,7 +2230,7 @@ def route_distinct_values(
         answer = route_rows(
             project, ((table, column, "raw"),), (("rows", f"COUNTROWS({_dax_name(table)})"),), project_store=project_store,
             filter_context=filter_context, budget_s=budget_s, deadline=deadline, candidates=candidates, limit=MAX_GROUPS,
-            reader=reader, cancel=cancel, last_spelling=True,  # OI-761: a list of values, as memory spells it
+            reader=reader, cancel=cancel,
         )
         if isinstance(answer, RouteRefusal):
             return answer

@@ -20,16 +20,18 @@ route builds a new plan on every call and its cache key holds the table version,
 from __future__ import annotations
 
 import datetime as _dt
+import functools
 import math
 import string
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any, Callable, Mapping
 
-from analytics_studio import dax_dates, dax_typed
+from analytics_studio import dax_dates, dax_typed, number_rule
 from analytics_studio.measures import MeasureError, parse_expression
 from analytics_studio.store import dax_arith
 from analytics_studio.store.base import StoreError
+from analytics_studio.store.pq_plan import _text_literal
 from analytics_studio.store.dax_whitelist import (
     ITERATOR_FUNCTIONS,
     MAX_PREDICATES,
@@ -2319,22 +2321,85 @@ def boolean_dictionary_sql(physical: str, column: str) -> str:
     )
 
 
-def _number_text_sql(g_col: str) -> str:
-    """OI-748: one text per number of a converted column: no trailing decimal zeros, and "-0" is "0"."""
-    short = rf"regexp_replace({g_col}, '(\.[0-9]*[1-9])0+$|\.0*$', '\1')"
-    return rf"regexp_replace({short}, '^-0$', '0')"
+# UX30: a cell whose number text is the cell without its closing zeros: digits, one point, at least 0.0001, below 1e15, and 0
+_PLAIN_NUMBER = r"0(\.0*)?|-?[1-9][0-9]{0,14}(\.[0-9]*)?|-?0\.0{0,3}[1-9][0-9]*"
+NUMBER_ODD_CELLS_MAX = 1_000_000
 
 
-def number_dictionary_sql(physical: str, column: str, failed: bool, last: bool = False) -> str:
-    """OI-748: (number text, spelling) over the WHOLE table. OI-761: a column with failed cells shows one of its cells as
-    memory does: the first row's on a chart, the last row's in a list of values (`last`)."""
-    g_col = quote_identifier(column)
-    number = _number_text_sql(g_col)
-    pick = f"{'arg_max' if last else 'arg_min'}({g_col}, {STORE_ORDER_COLUMN})" if failed else f"MAX({g_col})"
+class NumberGrain(str):
+    """The group grain "number" of a column that needs the number rule, with the cells SQL cannot write itself: `odd`
+    is (cells, their number texts), each joined as one text."""
+
+    odd: tuple[str, str] | None = None
+
+    def __new__(cls, odd: tuple[str, str] | None) -> "NumberGrain":
+        grain = super().__new__(cls, "number")
+        grain.odd = odd
+        return grain
+
+    def __eq__(self, other: object) -> bool:
+        return self.odd == other.odd if isinstance(other, NumberGrain) else str.__eq__(self, other)
+
+    def __ne__(self, other: object) -> bool:
+        return not self.__eq__(other)
+
+    __hash__ = str.__hash__
+
+
+def _number_text_sql(g_col: str, odd: tuple[str, str] | None = None) -> str:
+    """UX30 (number_rule): the one SQL form of the text of a cell's number. A plain cell loses its closing zeros here; any
+    other cell takes the answer number_rule.py gave for it (`odd`), or stays as it is."""
+    rest = g_col
+    if odd is not None:
+        rest = (
+            f'COALESCE((SELECT "__m"."__t" FROM (SELECT unnest(string_split({odd[0]}, chr(31))) AS "__k", '
+            f'unnest(string_split({odd[1]}, chr(31))) AS "__t") AS "__m" WHERE "__m"."__k" = {g_col}), {g_col})'
+        )
     return (
-        f"SELECT {number} AS g, {pick} AS k FROM {quote_identifier(physical)} "
-        f"WHERE {g_col} IS NOT NULL GROUP BY {number}"
+        f"CASE WHEN regexp_full_match({g_col}, '{_PLAIN_NUMBER}') THEN CASE WHEN strpos({g_col}, '.') > 0 "
+        f"THEN rtrim(rtrim({g_col}, '0'), '.') ELSE {g_col} END ELSE {rest} END"
     )
+
+
+@functools.lru_cache(maxsize=8)
+def _odd_number_cells(cells: tuple[str, ...]) -> tuple[bool, tuple[tuple[str, str], ...]]:
+    """(one of them is exponent text or a zero with a minus, (cell, number text) of those written otherwise)."""
+    marked, pairs = False, []
+    for cell in cells:
+        number = number_rule.number_of(cell)
+        if number is None:
+            continue
+        marked = marked or "e" in cell or "E" in cell or (not number and cell.lstrip().startswith("-"))
+        text = number_rule.number_text(number)
+        if text != cell:
+            pairs.append((cell, text))
+    return marked, tuple(pairs)
+
+
+def number_grain(store: Any, physical: str, column: str) -> NumberGrain | str | None:
+    """UX30: the grain of a number column over the WHOLE table: NumberGrain when it needs the number rule (one number
+    written in two ways, exponent text, or a zero with a minus), None when it does not, a sentence when it cannot."""
+    g_col, table = quote_identifier(column), quote_identifier(physical)
+    found = table_fact(store, physical, (
+        f"SELECT DISTINCT {g_col} FROM {table} WHERE {g_col} IS NOT NULL "
+        f"AND NOT regexp_full_match({g_col}, '{_PLAIN_NUMBER}') LIMIT {NUMBER_ODD_CELLS_MAX + 1}"))
+    if len(found) > NUMBER_ODD_CELLS_MAX:
+        return (f"The column '{column}' holds more than {NUMBER_ODD_CELLS_MAX:,} numbers written in unusual ways, "
+                "so a large table cannot group them.")
+    marked, pairs = _odd_number_cells(tuple(str(cell) for (cell,) in found))
+    odd = None
+    if pairs:
+        cells = _text_literal(chr(31).join(cell for cell, _ in pairs))
+        texts = _text_literal(chr(31).join(text for _, text in pairs))
+        if cells is None or texts is None or any(chr(31) in cell for cell, _ in pairs):
+            return f"The column '{column}' holds a cell a large table cannot name, so it cannot group it."
+        odd = (cells, texts)
+    if not marked:
+        label = _number_text_sql('"__c"', odd)
+        marked = bool(table_fact(store, physical, (
+            f'SELECT 1 FROM (SELECT DISTINCT {g_col} AS "__c" FROM {table} WHERE {g_col} IS NOT NULL) AS "__d" '
+            f"GROUP BY {label} HAVING count(*) > 1 LIMIT 1")))
+    return NumberGrain(odd) if marked else None
 
 
 def _multi_group_sql(resolved: list[tuple[Any, str | None]], overrides: Mapping[str, Any]) -> tuple[str, str, str, str]:
@@ -2346,7 +2411,8 @@ def _multi_group_sql(resolved: list[tuple[Any, str | None]], overrides: Mapping[
             members.append(f"c{index} := {quote_identifier(column.column)}")
             continue
         if grain == "number":
-            members.append(f"c{index} := {_number_text_sql(quote_identifier(column.column))}")
+            odd = getattr(grain, "odd", None)
+            members.append(f"c{index} := {_number_text_sql(quote_identifier(column.column), odd)}")
             continue
         expr = _group_key_sql(quote_identifier(column.column), column.col_type, STORE_ORDER_COLUMN, overrides)[0]
         if grain and grain.startswith("parts:"):
