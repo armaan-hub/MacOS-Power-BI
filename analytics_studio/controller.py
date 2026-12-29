@@ -8841,12 +8841,10 @@ class StudioController(QObject):
                 if key in dimension_keys:
                     return "The dimension relationship key must contain unique values."
                 dimension_keys.add(key)
+            # OI-806: a blank or unknown fact key is no refusal, its rows are the (Blank) line, as in the matrix;
+            # a key that cannot be read as the column's type still is
             for row in fact["rows"]:
-                key = _relationship_value_key(row.get(fact_column), fact_type)
-                if key[0] in {"null", "empty"}:
-                    return "The fact relationship key contains a blank value."
-                if key not in dimension_keys:
-                    return "Unmatched fact relationship keys prevent this visual from rendering."
+                _relationship_value_key(row.get(fact_column), fact_type)
         except RelationshipError as exc:
             return str(exc)
         return None
@@ -9021,8 +9019,20 @@ class StudioController(QObject):
             grouped_rows.setdefault(key, row)
             group_values.setdefault(key, value)
 
+        # OI-806: fact rows with no match and no blank cell to hold them get a line of their own, as a chart and a large
+        # table draw it (a column sum without a measure is left as it was)
+        member: tuple[Any, ...] | None = None
+        if (
+            not sums and cell_key(None) not in grouped_rows and cell_key("") not in grouped_rows
+            and len(source_rows) == len(rows_by_table.get(dimension_id, []))  # not under a Top N
+            and self._has_blank_member(dimension_id, dimension_column, table_context)
+        ):
+            member = BLANK_MEMBER_KEY
+            grouped_rows[member], group_values[member] = {dimension_column: ""}, ""
+
         rows: list[dict[str, object]] = []
-        for key in list(grouped_rows)[:self._table_row_limit(visual)]:
+        limit = self._table_row_limit(visual)
+        for key in list(grouped_rows)[:limit]:
             measure_values: dict[str, Any] = {}
             for measure_name in dict.fromkeys(plan_measures):
                 try:
@@ -9030,7 +9040,7 @@ class StudioController(QObject):
                         measure_name,
                         table_context,
                         set(filter_table_ids),
-                        {dimension_column: group_values[key]},
+                        {dimension_column: _BLANK_MEMBER if key == member else group_values[key]},
                         dimension_id,
                         definition=sums.get(measure_name),
                     )
@@ -9062,6 +9072,9 @@ class StudioController(QObject):
                 else:
                     values.append(self._table_column_text(visual, binding, column, grouped_rows[key].get(column)))
                     raw_numbers.append(_conditional_format_number(grouped_rows[key].get(column)))
+            if key == member and all(value is None for value in measure_values.values()):
+                del grouped_rows[member]  # no row passes the filters: no line
+                continue
             rows.append({
                 "values": values,
                 "category": _report_cell_text(group_values[key]),

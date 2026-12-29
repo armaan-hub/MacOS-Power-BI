@@ -214,3 +214,49 @@ def test_oi805_a_blank_cell_of_the_charts_own_table_is_unchanged(app, tmp_path, 
         assert {p["label"]: p["value"] for p in found} == {"Public": 110, "Trade": 70, "Retail": 30, "": 7}
     finally:
         controller._close_project_store()
+
+
+def table(app, controller, wells) -> tuple[list[tuple[str, ...]], list[str]]:  # noqa: F811
+    # a related-table Table has its Total row only with Format > Totals on (UX10.3 D75)
+    star.add(controller, "table", "t", [("Fields", table_name, field) for table_name, field in wells], table_totals=True)
+    data = star.pump(app, controller, lambda c: c.visualTableData("t"))
+    assert data.get("rows"), data
+    total = star.pump(app, controller, lambda c: c.visualTableTotals("t"))
+    return [tuple(row["values"]) for row in data["rows"]], total.get("cells", [])
+
+
+@pytest.mark.parametrize("extra", [C9, []], ids=["blank-segment", "unmatched-only"])
+@pytest.mark.parametrize("size,measure", [("memory", "Mixed"), ("memory", "Am"), ("large", "Am")])
+def test_oi806_a_table_keeps_the_rows_with_a_blank_key_in_its_blank_line(app, tmp_path, monkeypatch, size, measure, extra):  # noqa: F811
+    controller = model_with(app, tmp_path, size, monkeypatch, extra)
+    try:
+        rows, total = table(app, controller, [("customers", "Segment"), ("sales", f"__dax_measure__:{measure}")])
+        found = {label: number(value) for label, value in rows}
+        assert len(found) == len(rows) == 4 and found[""] == blank_group(measure), rows
+        credit = sum(Decimal(row[4]) for row in star.CUSTOMERS[1:]) if measure == "Mixed" else 0
+        everything = sum(Decimal(row[2]) for row in star.SALES) + credit
+        assert total[0] == "Total" and number(total[1]) == everything == sum(found.values())
+        star.add(controller, "card", "after", [("Fields", "sales", f"__dax_measure__:{measure}")])
+        assert number(star.pump(app, controller, lambda c: c.visualCardData("after"))["value"]) == everything
+        if size == "memory":  # a large table refuses a pick in a Table, in words, as before
+            controller.selectVisual("")
+            controller.toggle_cross_filter("t", "")
+            data = star.pump(app, controller, lambda c: c.visualCardData("after"))
+            assert number(data["value"]) == blank_group(measure), controller.statusMessage
+    finally:
+        controller._close_project_store()
+
+
+def test_oi806_a_pick_of_a_segment_leaves_no_blank_line(app, tmp_path, monkeypatch):  # noqa: F811
+    controller = model_with(app, tmp_path, "memory", monkeypatch, [])
+    try:
+        star.add(controller, "slicer", "s", [("Fields", "customers", "Segment")])
+        star.pump(app, controller, lambda c: c.slicerItems("s", ""))
+        controller.selectVisual("")
+        controller.toggle_cross_filter("s", "Retail")
+        rows, total = table(app, controller, [("customers", "Segment"), ("sales", "__dax_measure__:Am")])
+        retail = sum(Decimal(row[2]) for row in star.SALES if star.by_segment(row) == "Retail")
+        assert [(label, number(value)) for label, value in rows] == [("Retail", retail)]
+        assert number(total[1]) == retail
+    finally:
+        controller._close_project_store()
