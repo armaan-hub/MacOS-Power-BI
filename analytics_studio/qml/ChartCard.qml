@@ -4872,8 +4872,8 @@ Rectangle {
                     nearestDistance = distance
                 }
             }
-            if (nearest)
-                root.pointHit(nearest.label)
+            if (nearest)  // OI-450: the Default hover popup asks by point, as two points can share a label
+                root.pointHit(root.hoverProbe && root.defaultTooltip ? nearest.id : nearest.label)
             return
         } else if (root.chartType === "treemap") {
             const plotLeft = 38

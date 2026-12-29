@@ -13632,6 +13632,8 @@ class StudioController(QObject):
             self._store_tables_loaded() and visual.get("type") not in self._STORE_ROWS_TYPES  # UX11.2: the series is there
         ):
             return none
+        if visual.get("type") == "scatter":
+            return self._scatter_tooltip(visual, str(label))
         row = next((item for item in self._generate_dynamic_visual_series(visual_title) if str(item.get("label", "")) == str(label)), None)
         if row is None:
             return none
@@ -13665,6 +13667,21 @@ class StudioController(QObject):
                 rows.append({"name": name, "value": _text(segment)})
         else:
             rows.append({"name": value_names[0] if value_names else "Value", "value": _text(row)})
+        return {"ok": True, "rows": rows}
+
+    def _scatter_tooltip(self, visual: dict[str, Any], point_id: str) -> dict[str, Any]:
+        """OI-450: the Default hover popup of one scatter point: its Details and Legend members, then X, Y and Size."""
+        point = next((item for item in self.visualScatterData(str(visual["title"])) if str(item.get("id", "")) == point_id), None)
+        if point is None:
+            return {"ok": False, "rows": []}
+        fields = visual.get("fields", {})
+        rows: list[dict[str, str]] = []
+        for well, key in (("Details", "label"), ("Legend", "group"), ("X-axis", "x"), ("Y-axis", "y"), ("Size", "size")):
+            if not fields.get(well) or key not in point:
+                continue
+            value = point[key]
+            text = str(value) if isinstance(value, str) else _format_report_number(Decimal(repr(value)))
+            rows.append({"name": _visual_field_column(fields[well][0]), "value": text})
         return {"ok": True, "rows": rows}
 
     @Slot(result=bool)

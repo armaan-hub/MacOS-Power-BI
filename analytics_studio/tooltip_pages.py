@@ -24,7 +24,7 @@ TOOLTIP_TYPES = (TOOLTIP_TYPE_DEFAULT, TOOLTIP_TYPE_PAGE)
 # column, bar, clustered and stacked types; UX9.4 B4 (OI-108): line and area points, pie and donut slices too
 TOOLTIP_VISUAL_TYPES = frozenset({"column", "bar", "stackedColumn", "stackedBar", "column100", "bar100", "line", "area", "pie", "donut"})
 # UX9.4 B1: the types whose data points show the Default hover popup (category and value fields of the hovered point)
-DEFAULT_TOOLTIP_TYPES = frozenset({"column", "bar", "stackedColumn", "stackedBar", "column100", "bar100", "line", "area", "pie", "donut"})
+DEFAULT_TOOLTIP_TYPES = frozenset({"column", "bar", "stackedColumn", "stackedBar", "column100", "bar100", "line", "area", "pie", "donut", "scatter"})
 
 
 def validate_page(setup: Any) -> str:

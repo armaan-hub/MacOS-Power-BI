@@ -3252,7 +3252,7 @@ ApplicationWindow {
                                                     // UX9.4 B1 (OI-096): the Default tooltip shows the category and value fields of the hovered point
                                                     defaultTooltip: tooltipPageId === ""
                                                         && ["column", "bar", "stackedColumn", "stackedBar", "column100", "bar100",
-                                                            "line", "area", "pie", "donut"].indexOf(String(modelData.type)) >= 0
+                                                            "line", "area", "pie", "donut", "scatter"].indexOf(String(modelData.type)) >= 0
                                                     onTooltipHover: function(label, sceneX, sceneY) {
                                                         const origin = reportChartCard.mapToItem(null, 0, 0)
                                                         mainWindow.tooltipHoverAt(String(modelData.title), label, sceneX, sceneY,
