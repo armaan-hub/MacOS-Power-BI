@@ -2172,3 +2172,7 @@ Task check: fast + sample. Left OI-485; new rows OI-760 to OI-767.
 
 ## 13.393b UX29.B2 Close & Apply replays a changed query once (2026-12-29, iteration 694b)
 OI-689 FIXED (saved steps are replayed only when a later query reads them); OI-728 and OI-657 stay OPEN over 5 s (after-timings taken under load, time again alone). Task check: fast + sample; review PASS; OI-768 opened.
+
+## 13.393 UX29.A2 tests and tools (2026-12-29, iteration 694)
+OI-756, 328, 410, 434, 742 FIXED (test tools), OI-455, 544, 687, 738 closed by re-check, OI-619 NEEDS-PBI-CHECK, OI-757 opened; OPEN 30 -> 22.
+Task check: fast. A driven app is tied to its driver process (analytics_studio/drive/watch.py).
