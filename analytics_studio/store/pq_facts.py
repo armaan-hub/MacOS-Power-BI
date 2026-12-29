@@ -48,9 +48,10 @@ RUN_CAP = 100_000
 
 # OI-703: a plain decimal or exponent cell; other odd forms keep the refusal of a Whole number convert
 _DECIMAL_OR_EXPONENT_CELL = re.compile(r" *[+-]?(([0-9]+\.[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+) *")
-# OI-764: "1,234.50" to Whole number and "2026-01-05 08:30:00.5" to Date/time take the engine's answer too
+# OI-764: "1,234.50" to Whole number and "2026-01-05 08:30:00.5" to Date/time take the engine's answer too.
+# Not hour 24: Power BI fails "2026-01-05 24:00:00.000" (pq_convert_answers.json), the engine gives the next day.
 _GROUPED_DECIMAL_CELL = re.compile(r" *[+-]?[0-9]{1,3}(,[0-9]{3})+\.[0-9]* *")
-_FRACTION_MOMENT_CELL = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{1,6}")
+_FRACTION_MOMENT_CELL = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ T]([01][0-9]|2[0-3]):[0-9]{2}:[0-9]{2}\.[0-9]{1,6}")
 _NUMBER_CELL = re.compile(r"\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*")
 _EXPONENT_CELL = re.compile(r"\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)[eE][+-]?[0-9]+\s*")
 
