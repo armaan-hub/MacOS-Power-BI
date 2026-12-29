@@ -8627,6 +8627,19 @@ def _rewrite_total_td(node: Any, filter_position: bool = False) -> Any:
     return tuple(_rewrite_total_td(child) if isinstance(child, (tuple, list)) else child for child in node)
 
 
+def unquoted_table_hint(message: str, expression: str, table_names: Iterable[str]) -> str:
+    """OI-747: SUM(Append query[amount]) is read as a function APPEND: say the table name needs its quotes."""
+    found = re.match(r"Function (\S+) is not supported", message)
+    if found:
+        for name in table_names:
+            words = str(name).split()
+            if len(words) > 1 and words[0].upper() == found[1].upper() and re.search(
+                    r"(?<!['\w])" + r"\s+".join(map(re.escape, words)) + r"(?!['\w])", expression, re.IGNORECASE):
+                quoted = str(name).replace("'", "''")
+                return f"The table name {name} needs single quotes: write '{quoted}'."
+    return message
+
+
 def parse_expression(expression: str) -> tuple[Any, ...]:
     """Parse one supported DAX expression into a safe internal tree."""
     return _Parser(tokenize(expression)).parse()

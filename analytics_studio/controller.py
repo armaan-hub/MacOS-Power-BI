@@ -157,6 +157,7 @@ from analytics_studio.measures import (
     escape_bracket_name,
     normalize_measure,
     rename_table_references,
+    unquoted_table_hint,
     tokenize,
     validate_calculated_columns,
 )
@@ -21284,7 +21285,8 @@ class StudioController(QObject):
             next_project.setdefault("model", {}).setdefault("measures", []).append(measure)
             next_project = validate_project(next_project)
         except (MeasureError, ProjectFileError, StopIteration, TypeError, ValueError) as exc:
-            self._set_status(f"Could not create measure: {exc}")
+            tables = [str(t.get("name", "")) for t in self._project.get("model", {}).get("tables", [])]
+            self._set_status(f"Could not create measure: {unquoted_table_hint(str(exc), str(expression), tables)}")
             return False
 
         self._project = next_project
@@ -21406,7 +21408,8 @@ class StudioController(QObject):
                         visual.get("field_aggregations", {}).pop(old_binding, None)
             next_project = validate_project(next_project)
         except (MeasureError, ProjectFileError, StopIteration, TypeError, ValueError) as exc:
-            self._set_status(f"Could not update measure: {exc}")
+            tables = [str(t.get("name", "")) for t in self._project.get("model", {}).get("tables", [])]
+            self._set_status(f"Could not update measure: {unquoted_table_hint(str(exc), str(expression), tables)}")
             return False
 
         self._project = next_project
