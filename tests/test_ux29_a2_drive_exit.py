@@ -124,6 +124,8 @@ class DriveExitTests(unittest.TestCase):
             self.assertIn("timed out", (waited.stdout + waited.stderr).lower())
             self.assertTrue(_alive(app), "the app quit during a long wait")
             self.assertTrue(_gone_within(app, 20), f"app {app} still runs after the idle time")
+            later = self._cli("snapshot")  # OI-757: the next command says why the app is not there
+            self.assertIn("quit by itself: no request for 5 s", later.stdout + later.stderr)
         finally:
             _kill(app)
 

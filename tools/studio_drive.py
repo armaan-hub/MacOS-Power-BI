@@ -55,6 +55,16 @@ def default_out() -> Path:
     return Path(os.environ.get("STUDIO_DRIVE_OUT") or Path(tempfile.gettempdir()) / "studio_drive")
 
 
+def _quit_reason(session: dict[str, Any]) -> str:
+    """OI-757: what the app wrote when it ended itself (analytics_studio/drive/watch.py); "" when it did not."""
+    try:
+        text = Path(session["log"]).read_text(encoding="utf-8", errors="replace")
+    except (KeyError, OSError):
+        return ""
+    reasons = [line[len("DRIVE EXIT "):].strip() for line in text.splitlines() if line.startswith("DRIVE EXIT ")]
+    return f" (the app quit by itself: {reasons[-1]})" if reasons else ""
+
+
 class StudioDriver:
     """One running app. Use as a context manager, or call start() and stop() yourself."""
 
@@ -173,7 +183,7 @@ class StudioDriver:
             try:
                 sock.connect(session["socket"])
             except OSError as exc:
-                raise DriveError(f"cannot reach the app at {session['socket']}: {exc}") from exc
+                raise DriveError(f"cannot reach the app at {session['socket']}{_quit_reason(session)}: {exc}") from exc
             sock.sendall((json.dumps(message) + "\n").encode("utf-8"))
             buffer = b""
             while b"\n" not in buffer:
