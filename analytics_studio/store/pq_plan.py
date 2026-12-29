@@ -1257,7 +1257,7 @@ def _new_number_text_sql(cell: str, other: str) -> str:
         )
 
     return (
-        f"CASE WHEN regexp_full_match({plain}, '-?0?[.]0000[0-9]*[1-9][0-9]*') "
+        f"CASE WHEN regexp_full_match({plain}, '-?0*[.]0000[0-9]*[1-9][0-9]*') "
         f"AND length({small}) <= {_TEXT_DECIMAL_DIGITS} "
         f"THEN {tiny(f'substr({small}, 1, 1)', f'substr({small}, 2)', f'({zeros} + 1)')} "
         f"WHEN regexp_full_match({plain}, '-?[1-9]([.][0-9]*)?[eE]-[0-9]+') AND {power} BETWEEN 5 AND 300 "
