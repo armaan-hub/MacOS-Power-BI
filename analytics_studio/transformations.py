@@ -1027,7 +1027,7 @@ def mark_new_steps(
             step["cells"] = "power_bi"  # OI-519: the writer saw numbers in a mixed column
         if "cells" not in step and old and old.get("cells") == "typed" and step["op"] in TYPED_CELL_OPS:
             step["cells"] = "typed"
-        if _is_to_text_step(step) and (options.get("power_bi_typed") or step.get("cells") == "power_bi"):
+        if _is_to_text_step(step) and options.get("power_bi_typed"):
             step["cells"] = "pbi_text"  # OI-626: only a step added or edited now
         marked.append(step)
     return marked, added
