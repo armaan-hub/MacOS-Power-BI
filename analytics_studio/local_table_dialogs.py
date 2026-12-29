@@ -168,6 +168,7 @@ from analytics_studio.m_script_view import (
     PREVIEW_LIMIT, binding_expression, preview_step, shows_steps, step_names,
 )
 from analytics_studio.transformations import (
+    gc_paused,
     max_row_count,
     row_limit_of,
     MAX_DELIMITER_OCCURRENCE,
@@ -14221,6 +14222,7 @@ class TransformDataDialog(QDialog):
             self._render_group_aggregations()
         self._clear_error()
 
+    @gc_paused()
     @_one_replay
     def _add_step(
         self,

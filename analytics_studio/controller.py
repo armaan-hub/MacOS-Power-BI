@@ -215,6 +215,7 @@ from analytics_studio.transformations import (
     SUPPORTED_COLUMN_TYPES,
     SUPPORTED_MODEL_COLUMN_TYPES,
     TransformationError,
+    gc_paused,
     CalculatedInputTypeNotice,
     apply_transformations,
     canonical_column_type,
@@ -23690,6 +23691,7 @@ class StudioController(QObject):
         query_results: dict[str, dict[str, Any]],
         query_parameters: list[dict[str, str]] | None,
         query_functions: list[dict[str, str]] | None,
+        parsed_once: dict[str, tuple[Any, ...]] | None = None,
     ) -> dict[str, dict[str, Any]] | None:
         """UX2.4b: a session result for a source that was shown with its import steps. While the list still starts with
         exactly those steps, the source is stored as the plain parse plus the steps after them (the table it always had);
@@ -23769,6 +23771,7 @@ class StudioController(QObject):
                 fresh_raw = self._raw_candidate_for_source(
                     {**plain_record, "parser_options": dict(info["raw_options"]), "transform_steps": []}
                 )
+                stamp = self._file_stamp(plain_record)  # taken before the read: a later change is read again
                 plain = self._session_raw_candidate_for_source(plain_record)
                 # The session's raw copy carries the plain parse's notices (_present_load_import); build the fresh copy the same way.
                 fresh_raw.notices = list(plain.notices)
@@ -23778,8 +23781,11 @@ class StudioController(QObject):
                     )
                     return None
                 user_steps = validate_steps(steps[count:])
+                plain_types = source_types_of_candidate(plain)
+                if parsed_once is not None and stamp is not None and query_id == str(plain_record.get("id", "")):
+                    parsed_once[query_id] = (stamp, plain, plain_types)
                 transformed = apply_transformations(
-                    plain, user_steps, parameters=parameters, initial_types=source_types_of_candidate(plain),
+                    plain, user_steps, parameters=parameters, initial_types=plain_types,
                 )
             except (OSError, ProjectFileError, QueryError, TransformationError, TypeError, ValueError) as exc:
                 self._set_status(f"Could not apply the steps of {plain_record.get('name', query_id)!r}: {exc}")
@@ -25301,6 +25307,21 @@ class StudioController(QObject):
         names = ", ".join(sorted(failures.values()))
         return f"Applied the Power Query changes, but some queries kept their stored rows. {names}"
 
+    def _file_stamp(self, source: dict[str, Any]) -> tuple[Any, ...] | None:
+        """OI-728: what a parse of a local CSV or Excel source is made of: the record read and the file's size and
+        time. None when there is no such file, and then nothing is kept."""
+        if source.get("kind") not in {"csv", "excel"} or source.get("store"):
+            return None
+        try:
+            path = self._resolved_source_path(source)
+            info = os.stat(path)
+        except (OSError, KeyError, ValueError, ProjectFileError):
+            return None
+        return (
+            source.get("kind"), str(path), repr(source.get("parser_options")), _source_import_rules(source),
+            info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+        )
+
     def _resolved_source_path(self, source: dict[str, Any]) -> Path:
         stored_path = str(source["path"])
         if self._project_path is not None:
@@ -25614,6 +25635,7 @@ class StudioController(QObject):
                 return False
         return True
 
+    @gc_paused()
     def _commit_transform_session(
         self,
         query_results: dict[str, dict[str, Any]],
@@ -25626,7 +25648,8 @@ class StudioController(QObject):
         if self._store_tables_loaded():
             self._set_status(self._large_data_refusal("Power Query transformations"))
             return False
-        normalised = self._normalise_presented_imports(query_results, query_parameters, query_functions)
+        parsed_once: dict[str, tuple[Any, ...]] = {}  # OI-728: the plain parses of this Apply only
+        normalised = self._normalise_presented_imports(query_results, query_parameters, query_functions, parsed_once)
         if normalised is None:
             return False
         query_results = normalised
@@ -26216,6 +26239,7 @@ class StudioController(QObject):
             source_id = str(source.get("id", ""))
             if source_id not in query_results:
                 continue
+            parsed_types: dict[str, str] | None = None
             result = query_results[source_id]
             if source_id not in source_by_id:
                 self._set_status("A query was removed while the Power Query session was open.")
@@ -26408,7 +26432,12 @@ class StudioController(QObject):
                     # another query cannot re-run Number.Random() and fail here.
                     raw_candidate = result["source_candidate"]
                 else:
-                    raw_candidate = self._session_raw_candidate_for_source(source)
+                    # OI-728: a file is parsed once per Apply; a file, path or option that changed is read again
+                    parsed = parsed_once.pop(source_id, None)
+                    if parsed is not None and parsed[0] == self._file_stamp(source):
+                        raw_candidate, parsed_types = parsed[1], parsed[2]
+                    else:
+                        raw_candidate = self._session_raw_candidate_for_source(source)
                 previewed_source = result.get("source_candidate")
                 previewed_result = result.get("candidate")
                 is_staged_reference_or_duplicate = (
@@ -26530,7 +26559,10 @@ class StudioController(QObject):
                 else:
                     # Keep commit-time validation aligned with the types shown
                     # in the editor preview for root and combined queries.
-                    initial_types = source_types_of_candidate(raw_candidate)
+                    initial_types = (
+                        dict(parsed_types) if parsed_types is not None
+                        else source_types_of_candidate(raw_candidate)
+                    )
                 transformed = apply_transformations(
                     raw_candidate, validated,
                     parameters=parameter_values(session_project.get("query_parameters", []), session_project.get("query_functions", [])),

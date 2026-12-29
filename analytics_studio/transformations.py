@@ -171,6 +171,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import gc
 import json
 import math
 import re
@@ -2118,6 +2119,19 @@ def row_limit_of(candidate: Any) -> int:
 
 def _row_limit() -> int:
     return _ROW_LIMIT.get() or MAX_DATA_ROWS  # the import limit is read now: the store diff tool raises it
+
+
+@contextlib.contextmanager
+def gc_paused() -> Iterator[None]:
+    """OI-728, OI-657: no cycle collection inside one user action. A large table allocates millions of cells and each
+    collection walks all of them again; no result depends on it, and the collector is on again when the action ends."""
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if was_enabled:
+            gc.enable()
 
 
 def apply_transformations(
