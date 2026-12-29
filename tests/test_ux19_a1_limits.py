@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from tools import parity_check
 from tests.conftest import MAX_LIMIT_S, TEST_LIMIT_S, slow_tests
 
@@ -229,3 +231,58 @@ def test_the_theme_sets_the_style_only_when_it_is_not_fusion(tmp_path):
     run = subprocess.run([sys.executable, "-c", THEME], capture_output=True, text=True, timeout=60, cwd=tmp_path,
                          env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": str(ROOT)})
     assert "THEME OK" in run.stdout, run.stderr
+
+
+# ---- UX29.A2 OI-410: a hang at session finish, and a whole-file slow_tests line that is no longer needed ----
+FINISH_HOOKS = HOOKS + "from tests.conftest import pytest_runtest_logreport, pytest_sessionfinish\n"
+HANG_AT_FINISH = '''
+import time
+
+
+class Hang:
+    def pytest_sessionfinish(self):
+        time.sleep(600)
+
+
+def pytest_configure(config):
+    config.pluginmanager.register(Hang())
+'''
+
+
+def test_a_hang_at_session_finish_is_stopped(tmp_path):
+    run = child(tmp_path, "def test_one():\n    pass\n", hooks=FINISH_HOOKS + HANG_AT_FINISH, ANALYTICS_STUDIO_TEST_LIMIT="5")
+    assert run.returncode != 0 and "test_planted.py::test_one PASSED" in run.stdout, run.stdout + run.stderr
+    kept = "".join(path.read_text("utf-8") for path in (tmp_path / "hangs").glob("hang_*.txt"))
+    assert "session finish | limit 5 s" in kept and "test_planted.py\"" not in kept and "conftest.py" in kept, kept
+
+
+LISTED_FILE = FINISH_HOOKS + 'import tests.conftest as limits\nlimits._LISTED = {"test_planted.py": (100.0, 200.0)}\n'
+QUICK = "def test_a():\n    pass\n\n\ndef test_b():\n    pass\n"
+SLOW = "import time\n\n\ndef test_a():\n    pass\n\n\ndef test_b():\n    time.sleep(3)\n"
+STALE = "FAILED test_planted.py - no test of the file took"
+
+
+@pytest.mark.parametrize("workers", [(), ("-n", "2")])
+def test_a_whole_file_line_that_is_no_longer_needed_fails_the_run(tmp_path, workers):
+    run = child(tmp_path, QUICK, *workers, hooks=LISTED_FILE, ANALYTICS_STUDIO_TEST_LIMIT="4")
+    assert run.returncode == 1 and STALE in run.stdout and "2 passed" in run.stdout, run.stdout + run.stderr
+    run = child(tmp_path, SLOW, *workers, hooks=LISTED_FILE, ANALYTICS_STUDIO_TEST_LIMIT="4")
+    assert run.returncode == 0 and STALE not in run.stdout, run.stdout + run.stderr  # one test still needs the line
+
+
+@pytest.mark.parametrize("partial", [("-k", "test_a"), ("--deselect", "test_planted.py::test_b"), ("-m", "not nothing")])
+def test_a_partial_run_never_flags_a_whole_file_line(tmp_path, partial):
+    run = child(tmp_path, QUICK, *partial, hooks=LISTED_FILE, ANALYTICS_STUDIO_TEST_LIMIT="4")
+    assert run.returncode == 0 and STALE not in run.stdout, run.stdout + run.stderr
+
+
+def test_one_test_id_never_flags_a_whole_file_line(tmp_path):
+    (tmp_path / "conftest.py").write_text(LISTED_FILE, "utf-8")
+    (tmp_path / "test_planted.py").write_text(QUICK, "utf-8")
+    environment = {**os.environ, "PYTHONPATH": str(ROOT), "ANALYTICS_STUDIO_TEST_LIMIT": "4",
+                   "ANALYTICS_STUDIO_HANG_DIR": str(tmp_path / "hangs")}
+    environment.pop("PYTEST_XDIST_WORKER", None)
+    run = subprocess.run([sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--rootdir", str(tmp_path), "-v",
+                          str(tmp_path / "test_planted.py") + "::test_a"], cwd=tmp_path, env=environment,
+                         capture_output=True, text=True, timeout=90)
+    assert run.returncode == 0 and STALE not in run.stdout, run.stdout + run.stderr

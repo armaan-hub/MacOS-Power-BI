@@ -255,6 +255,7 @@ def pytest_runtest_makereport(item, call):
 
 def pytest_configure(config) -> None:
     """Name what a test leaves behind (LEAK_CHECK=strict|record|off; strict by default). See tests/leak_check.py."""
+    # LEAK_CHECK=off is an off switch only: nothing is checked and nothing is freed (OI-410).
     from tests import leak_check
 
     if hasattr(config, "workerinput"):
@@ -264,11 +265,36 @@ def pytest_configure(config) -> None:
 
 
 _file_seconds: dict[str, float] = {}
+_test_seconds: dict[str, float] = {}  # setup + call + teardown: a class setup counts, the limit covers it too
+_failed_files: set[str] = set()
 
 
 def pytest_runtest_logreport(report) -> None:
     name = report.nodeid.split("::")[0]
     _file_seconds[name] = _file_seconds.get(name, 0.0) + report.duration
+    if not report.skipped:
+        _test_seconds[report.nodeid] = _test_seconds.get(report.nodeid, 0.0) + report.duration
+    if report.failed:
+        _failed_files.add(name)
+
+
+def stale_file_lines(session, exitstatus: int) -> list[str]:
+    """Listed whole files of which every test ran in under half the normal limit (OI-410). Only a full run of the file can
+    say so: with -k, -m, --deselect, --lf, --stepwise, a test id or an early stop nothing is flagged."""
+    option = session.config.option
+    partial = (option.keyword or option.markexpr or getattr(option, "deselect", None) or getattr(option, "lf", False)
+               or getattr(option, "stepwise", False) or any("::" in str(arg) for arg in session.config.args))
+    if partial or exitstatus not in (0, 1) or session.shouldfail or session.shouldstop:
+        return []
+    stale = []
+    for name, (measured, _limit) in _LISTED.items():
+        if "::" in name or name in _failed_files:
+            continue
+        seconds = [spent for test, spent in _test_seconds.items() if test.split("::")[0] == name]
+        if seconds and max(seconds) < _DEFAULT_LIMIT / 2:
+            stale.append(f"FAILED {name} - no test of the file took more than {max(seconds):.0f} s: it no longer needs "
+                         f"tests/slow_tests.txt (listed with {measured:g} s). Remove its line.")
+    return stale
 
 
 def _write_stats(path: str) -> None:
@@ -282,13 +308,33 @@ def _write_stats(path: str) -> None:
         out.write("".join(json.dumps(row) + "\n" for row in rows))
 
 
-def pytest_sessionfinish(session, exitstatus) -> None:
-    _status["code"] = int(exitstatus)
-    if os.environ.get("ANALYTICS_STUDIO_STATS"):
-        _write_stats(os.environ["ANALYTICS_STUDIO_STATS"])
-    shutil.rmtree(_settings_dir, ignore_errors=True)
-    for kept in Path(tempfile.gettempdir()).glob(f"as-parity-replay-*-{os.getpid()}.*"):  # made by this run's children
-        kept.unlink(missing_ok=True)
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_sessionfinish(session, exitstatus):
+    """Every other session-finish hook runs inside this one, so a hang there has a time limit too (OI-410)."""
+    path = f"{_HANG_FOLDER}/hang_{_WORKER}_{_getpid()}.txt"
+    with _open(path, "w", encoding="utf-8") as kept:
+        kept.write(f"HUNG TEST (if a stack follows): session finish | limit {_DEFAULT_LIMIT:g} s\n")
+        kept.flush()
+        _dump_later(_DEFAULT_LIMIT, exit=True, file=kept)
+        try:
+            stale = [] if hasattr(session.config, "workerinput") else stale_file_lines(session, int(session.exitstatus))
+            if stale:
+                print("\n" + "\n".join(stale), flush=True)
+                session.exitstatus = 1
+            _status["code"] = int(session.exitstatus)
+            result = yield
+            if os.environ.get("ANALYTICS_STUDIO_STATS"):
+                _write_stats(os.environ["ANALYTICS_STUDIO_STATS"])
+            shutil.rmtree(_settings_dir, ignore_errors=True)
+            for made in Path(tempfile.gettempdir()).glob(f"as-parity-replay-*-{os.getpid()}.*"):  # by this run's children
+                made.unlink(missing_ok=True)
+            return result
+        finally:
+            _cancel_dump()
+            try:
+                _unlink(path)
+            except FileNotFoundError:
+                pass
 
 
 def _leave_without_qt_teardown() -> None:
