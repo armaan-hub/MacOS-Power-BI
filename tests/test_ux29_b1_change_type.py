@@ -71,7 +71,7 @@ def test_sql_and_joined_text_equal_the_small_tables_function():
 
 def test_change_type_to_decimal_writes_the_small_tables_text_on_a_large_table():
     """OI-714: expected texts are ``str(Decimal(cell))``; a cell that is no number is blank."""
-    cells = ["1e3", "1e-7", "0.0000001", "1e30", "1" + "0" * 30, "+2E2", "-1.5e-9", "2.5"]
+    cells = ["1e3", "1e-7", "0.0000001", "1e30", "+2E2", "-1.5e-9", "2.5"]
     app, small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in cells + ["abc"]))
     for controller in (small, large):
         assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
@@ -108,3 +108,29 @@ def test_a_project_saved_by_fix37_keeps_its_cells(name, size, tmp_path):
                                 "1/5/2026 1:45:30 PM"],
     }
     assert column(app, c, "V") == expected[name, size]
+
+
+@pytest.mark.parametrize("first,second", [("1000", "1e3"), ("1e3", "10e2"), ("+2E2", "200.0"), ("1e30", "1" + "0" * 30),
+                                          ("1,000", "1e3"), ("1000\n", "1e3")])
+def test_a_large_table_refuses_a_conversion_that_would_split_one_number(first, second):
+    """A large slicer groups by stored text: an exponent cell beside another text of its number is refused in words."""
+    app, small, large = pair(f'V,Qty\n"{first}",1\n{second},1\nabc,1\n')
+    before = column(app, large, "V")
+    for controller in (small, large):
+        controller.setColumnType("V", "decimal_number")
+        settle(app, controller)
+    shown = column(app, small, "V")
+    assert shown[2] is None and shown[0] == shown[1], small.statusMessage
+    assert column(app, large, "V") == before
+    assert large.statusMessage.startswith("The column holds values in a form the store cannot convert exactly yet.")
+
+
+def test_one_text_for_a_number_still_converts_on_a_large_table():
+    """No split: the same text twice ("1e-7" and "0.0000001" are both 1E-7), or no exponent cell in the pair."""
+    cells = ["1e-7", "0.0000001", "1e3", "+1e3", "1000.5", "2.5", "2.50", "1e-3", "0.001"]
+    app, small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in cells + ["abc"]))
+    for controller in (small, large):
+        assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
+        settle(app, controller)
+        shown = [None if value is None else str(value) for value in column(app, controller, "V")]
+        assert shown == [str(Decimal(cell)) for cell in cells] + [None], controller.statusMessage

@@ -154,8 +154,7 @@ def test_a_fraction_of_one_digit_is_an_unusual_form_for_datetime_and_an_error_ce
 def test_a_tab_before_a_decimal_minus_sign_is_an_unusual_form_the_engine_converts(tmp_path):
     assert engine_text("\t-7", "decimal_number") == "-7"
     store = make_store(tmp_path, ["1", "\t-7"])
-    res = run(store, "decimal_number")
-    assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
+    assert run(store, "decimal_number") == ["1", "-7"]  # UX29.B1 OI-714: the small table's own text
 
 
 def test_a_hour_of_23_beside_a_hour_of_24_still_converts_only_when_no_24_is_present(tmp_path):

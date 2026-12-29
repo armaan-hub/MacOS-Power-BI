@@ -1163,6 +1163,8 @@ def _converted_cell_sql(
               or (whole and target in ("whole_number", "decimal_number")))
     answers = facts.answers if facts is not None and wanted else ()
     if whole and target == "decimal_number":
+        if facts is not None and facts.split:
+            return PlanRefusal(CONVERT_UNUSUAL_TEXT)  # a large visual would show one number as two items
         answers = _change_type_decimals(answers)
     elif exponents and target == "decimal_number":
         answers = tuple(answer for answer in answers if answer[1])  # OI-629: only a cell with exact plain digits

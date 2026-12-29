@@ -21,12 +21,15 @@ from __future__ import annotations
 import re
 from datetime import timedelta
 from dataclasses import dataclass
+from decimal import Decimal
+from itertools import chain
 from typing import Any, Callable, Iterable, Sequence
 
 from analytics_studio.store.pq_plan import (  # noqa: F401
     CONVERT_ERROR_PREFIX,
     CONVERT_PLANNED_TYPES,
     SAFE_DATE_PATTERN,
+    _convert_value_sql,
     convert_null_sql,
     convert_safe_sql,
     date_cell_ok_sql,
@@ -349,11 +352,15 @@ class ConvertFacts:
     unusual_samples: tuple[str, ...] = ()
     # (odd cell, the engine's answer): Duration microseconds (OI-221), or the cell text of a date or whole number
     answers: tuple[tuple[str, int | str], ...] = ()
+    split: bool = False  # one number of an exponent cell would be stored as two texts
 
 
 # The most odd Duration cells the facts keep an answer for (OI-221: as many as the scan reads; the plan joins them as ONE
 # text above CONVERT_JOIN_ABOVE, it does not write a line for each).
 CONVERT_ANSWER_CAP = CONVERT_RUN_CAP
+# A row of a decimal number odd_sql that starts so is not an odd cell: it is the stored text of a safe cell whose number
+# an exponent cell of the column also holds.
+_TWIN_ROW = "\x01twin\x01"
 
 
 @dataclass(frozen=True)
@@ -411,9 +418,13 @@ class ConvertFactsQuery:
         samples: list[str] = []
         answers: list[tuple[str, int]] = []
         capped = False
+        # decimal number: the odd cells' values, and the numbers of the exponent cells that had no plain digits before
+        twins: list[str] = []
+        odd_values: list[Decimal] = []
+        new_numbers: set[Decimal] = set()
+        seen: set[str] = set()
         if non_empty > safe_ok:
             rows = iter(odd_rows())
-            seen: set[str] = set()
             try:
                 for row in rows:
                     if cancelled():
@@ -424,6 +435,9 @@ class ConvertFactsQuery:
                         cell = row[0]
                     else:
                         raise ValueError("Each row of the odd cells query must hold exactly one cell value.")
+                    if cell.startswith(_TWIN_ROW):
+                        twins.append(cell.removeprefix(_TWIN_ROW))
+                        continue
                     if cell in seen:
                         continue
                     if len(seen) >= run_cap:
@@ -467,8 +481,12 @@ class ConvertFactsQuery:
                         ):
                             # OI-714: every number cell has an answer (the small table's text is made by the plan);
                             # the exact plain digits only for an exponent cell that is not huge or tiny (OI-629)
-                            exact = _EXPONENT_CELL.fullmatch(cell) and -30 < value.adjusted() < 30
+                            looks = _EXPONENT_CELL.fullmatch(cell)
+                            exact = looks and -30 < value.adjusted() < 30
                             answers.append((cell, format(value, "f") if exact else ""))
+                            odd_values.append(value)
+                            if looks and (not exact or "E" in str(value)):
+                                new_numbers.add(value)
                         elif (self.target == "whole_number" and len(answers) < CONVERT_ANSWER_CAP
                               and _DECIMAL_OR_EXPONENT_CELL.fullmatch(cell)):
                             answers.append((cell, cell_to_text(value)))  # OI-703: "2.5", "1e3" beside text
@@ -486,6 +504,16 @@ class ConvertFactsQuery:
                 close = getattr(rows, "close", None)
                 if callable(close):
                     close()
+        split = False
+        if new_numbers:
+            # a large visual groups by stored text: two texts of one such number would show it as two items
+            first_text: dict[Decimal, str] = {}
+            for text in chain(map(str, odd_values), twins):  # str: the stored text
+                number = Decimal(text)
+                if number in new_numbers and first_text.setdefault(number, text) != text:
+                    split = True
+                    break
+        capped = capped or len(seen) + len(twins) > run_cap  # the query's LIMIT counts the twin rows too
         return ConvertFacts(
             table=self.table,
             column=self.column,
@@ -500,6 +528,7 @@ class ConvertFactsQuery:
             capped=capped,
             unusual_samples=tuple(sorted(samples)),
             answers=tuple(sorted(answers)),
+            split=split,
         )
 
 
@@ -524,5 +553,15 @@ def convert_facts_query(table_name: str, column: str, target: str) -> ConvertFac
     )
     # DISTINCT cells, compared as plain bytes whatever the connection's collation. No order is promised.
     odd_sql = f'SELECT DISTINCT {q_col} COLLATE "BINARY" FROM {q_table} WHERE {non_empty} AND NOT {safe}'
+    if target == "decimal_number":
+        # the twin rows: safe cells with the number of a cell that looks like an exponent cell (the reader decides)
+        number = f"TRY_CAST(replace(trim({q_col}), ',', '') AS DOUBLE)"
+        exponent_number = f"TRY_CAST(regexp_replace({q_col}, '[^0-9eE.+-]', '', 'g') AS DOUBLE)"
+        mark = "chr(1) || 'twin' || chr(1)"
+        odd_sql += (
+            f" UNION ALL SELECT DISTINCT {mark} || ({_convert_value_sql(target, q_col)}) FROM {q_table} "
+            f"WHERE {non_empty} AND {safe} AND {number} IN (SELECT {exponent_number} FROM {q_table} "
+            f"WHERE {non_empty} AND NOT {safe} AND regexp_matches({q_col}, '[0-9.][eE][+-]?[0-9]'))"
+        )
     return ConvertFactsQuery(table=table_name, column=column, target=target, counts_sql=counts_sql, odd_sql=odd_sql)
 
