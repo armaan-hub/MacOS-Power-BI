@@ -144,10 +144,11 @@ def test_a_seconds_field_of_60_is_an_error_cell_in_the_engines_text_or_an_unusua
 
 
 @pytest.mark.parametrize("cell", ONE_DIGIT_FRACTION)
-def test_a_fraction_of_one_digit_is_an_unusual_form_for_datetime_and_an_error_cell_for_date(tmp_path, cell):
+def test_a_fraction_of_one_digit_converts_for_datetime_and_is_an_error_cell_for_date(tmp_path, cell):
+    # UX29.B3 OI-764: the store takes the engine's answer for a fraction date/time.
     assert engine_converts(cell, "datetime") and not engine_converts(cell, "date")
     res = run(make_store(tmp_path / "dt", [cell]), "datetime")
-    assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
+    assert res == ["2026-01-05T10:00:30.500000"] == [engine_text(cell, "datetime")]
     assert run(make_store(tmp_path / "d", [cell]), "date") == [engine_text(cell, "date")]
 
 
