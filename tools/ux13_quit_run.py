@@ -13,6 +13,7 @@ Synthetic data only, written into the work folder (a temp folder by default).
 from __future__ import annotations
 
 import csv
+import os
 import sys
 import tempfile
 import time
@@ -188,7 +189,8 @@ def main() -> int:
     name = sys.argv[1]
     work = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(tempfile.mkdtemp(prefix="ux13_quit_"))
     work.mkdir(parents=True, exist_ok=True)
-    sys.argv = ["analytics_studio", "--drive", "--drive-socket", f"ux13q{int(time.time()) % 100000}x{name}"]
+    sys.argv = ["analytics_studio", "--drive", "--drive-socket", f"ux13q{int(time.time()) % 100000}x{name}",
+                "--drive-owner", str(os.getppid())]
 
     import analytics_studio.main as entry
     from analytics_studio.drive import server

@@ -16,7 +16,7 @@ import time
 from collections import deque
 from typing import Any
 
-from analytics_studio.drive import actions, trace
+from analytics_studio.drive import actions, trace, watch
 from analytics_studio.drive.locators import LocatorError
 
 NEW_LOG_LIMIT = 100
@@ -109,6 +109,7 @@ class DriveServer:
             raise RuntimeError(f"drive socket {name!r} could not listen: {self.server.errorString()}")
         self.server.newConnection.connect(self._on_connection)
         self.full_name = self.server.fullServerName()
+        watch.remove_at_exit(self.full_name)
 
         self._install_activity_filter()
         self._busy_timer = QTimer(app)
@@ -321,6 +322,8 @@ class DriveServer:
         waited = round(max(0.0, time.time() - sent), 3) if isinstance(sent, float) else None
         in_handler = [True]
         self._current = token
+        limit = request.get("timeout")
+        watch.request_began(token, float(limit) if isinstance(limit, (int, float)) else 0.0)  # OI-756: not idle
         finished = [False]
 
         def finish(result: Any = None, error: str | None = None, ok: bool | None = None,
@@ -328,6 +331,7 @@ class DriveServer:
             if finished[0]:
                 return
             finished[0] = True
+            watch.request_ended(token)
             if self._current is token:
                 self._current = None
             reply: dict[str, Any] = {"id": rid, "ok": (error is None) if ok is None else bool(ok),

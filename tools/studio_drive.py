@@ -2,7 +2,7 @@
 
 CLI (one command per process; the app stays up between calls):
 
-    PYTHONPATH=. python3 tools/studio_drive.py [--out DIR] [--session FILE] start [--palette dark|light] [--project F]
+    PYTHONPATH=. python3 tools/studio_drive.py [--out DIR] [--session FILE] start [--palette dark|light] [--project F] [--owner PID]
     PYTHONPATH=. python3 tools/studio_drive.py snapshot [--scope LOCATOR] [--json] [--all]
     PYTHONPATH=. python3 tools/studio_drive.py click LOCATOR [--double] [--right] [--offset X Y]
     PYTHONPATH=. python3 tools/studio_drive.py hover LOCATOR [--offset X Y]
@@ -17,6 +17,10 @@ CLI (one command per process; the app stays up between calls):
     PYTHONPATH=. python3 tools/studio_drive.py stop
 
 Exit 0 on ok, 1 when a command failed (the error and the closest candidates are printed), 3 when there is no session.
+The app quits by itself when nobody can drive it any more. As a library: when the process that started it ends, also
+after a crash or kill -9. From the command line `start` ends at once, so the limit is idle time: no request for
+$STUDIO_DRIVE_IDLE_S seconds (default 900); `--owner PID` also ends the app when that process ends.
+
 Default output folder: $STUDIO_DRIVE_OUT, else <system temp>/studio_drive. Screenshots may not go inside the repo.
 """
 
@@ -38,6 +42,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 REQUEST_TIMEOUT_S = 150.0
 READY_TIMEOUT_S = 90.0
+IDLE_TIMEOUT_S = 900.0  # command-line use only
 
 
 class DriveError(Exception):
@@ -54,7 +59,8 @@ class StudioDriver:
     """One running app. Use as a context manager, or call start() and stop() yourself."""
 
     def __init__(self, palette: str | None = None, project: str | None = None, app: str | None = None,
-                 onscreen: bool = False, out: str | Path | None = None, session: str | Path | None = None) -> None:
+                 onscreen: bool = False, out: str | Path | None = None, session: str | Path | None = None,
+                 owner: int | None = None, idle_s: float | None = None) -> None:
         self.palette = palette
         self.project = project
         self.app = app
@@ -62,6 +68,9 @@ class StudioDriver:
         self.out = Path(out) if out else default_out()
         self.session_file = Path(session) if session else self.out / "session.json"
         self.session: dict[str, Any] | None = None
+        # OI-756: the app ends with its owner process; with no owner given and no idle limit, the owner is this process
+        self.owner = owner
+        self.idle_s = idle_s
 
     def __enter__(self) -> "StudioDriver":
         self.start()
@@ -98,6 +107,15 @@ class StudioDriver:
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         env["PYTHONDONTWRITEBYTECODE"] = "1"
+        owner = self.owner if self.owner is not None or self.idle_s else os.getpid()
+        for flag, name, value in (("--drive-owner", "STUDIO_DRIVE_OWNER", owner), ("--drive-idle", "STUDIO_DRIVE_IDLE", self.idle_s)):
+            env.pop(name, None)
+            if not value:
+                continue
+            if self.app is None:
+                command += [flag, str(value)]
+            else:
+                env[name] = str(value)  # an older build would read an unknown flag as the project to open
         if self.onscreen:
             print("warning: --onscreen shows the app on the user's screen; only with the user's OK", file=sys.stderr)
         else:
@@ -268,6 +286,7 @@ def main(argv: list[str] | None = None) -> int:
     start.add_argument("--palette", choices=["dark", "light"])
     start.add_argument("--project")
     start.add_argument("--onscreen", action="store_true")
+    start.add_argument("--owner", type=int, help="the app also quits when this process ends")
 
     snap = sub.add_parser("snapshot")
     snap.add_argument("--scope")
@@ -336,8 +355,13 @@ def main(argv: list[str] | None = None) -> int:
     session_file = Path(ns.session) if ns.session else out / "session.json"
 
     if ns.command == "start":
+        try:
+            idle_s = float(os.environ.get("STUDIO_DRIVE_IDLE_S") or IDLE_TIMEOUT_S)
+        except ValueError:
+            print("error: STUDIO_DRIVE_IDLE_S must be a number of seconds", file=sys.stderr)
+            return 1
         driver = StudioDriver(palette=ns.palette, project=ns.project, app=ns.app, onscreen=ns.onscreen, out=out,
-                              session=session_file)
+                              session=session_file, owner=ns.owner, idle_s=idle_s)
         try:
             session = driver.start()
         except DriveError as exc:

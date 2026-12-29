@@ -73,7 +73,8 @@ def run_path(path: str, work: Path) -> dict:
     if path == "g_sigterm":
         log = work / "app.log"
         command = [sys.executable, "-X", "faulthandler", "-m", "analytics_studio.main", "--drive", "--drive-socket",
-                   f"ux13g{os.getpid()}x{int(begun) % 100000}"]
+                   f"ux13g{os.getpid()}x{int(begun) % 100000}",
+                   "--drive-owner", str(os.getpid())]
         with log.open("w", encoding="utf-8") as handle:
             process = subprocess.Popen(command, cwd=ROOT, env=_env(), stdout=handle, stderr=subprocess.STDOUT)
             deadline = time.monotonic() + 60
