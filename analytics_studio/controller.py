@@ -204,6 +204,7 @@ from analytics_studio.relationships import (
     unknown_member_table_ids,
     unmeasured_key_type_message,
 )
+from analytics_studio import number_rule
 from analytics_studio.power_query_values import duration_cell_text
 from analytics_studio.report_undo import (
     ReportHistory, model_signature, restored_report, returned_visuals, slicer_pick,
@@ -1579,6 +1580,21 @@ def _disambiguate_report_filter_labels(values: dict[str, str]) -> dict[str, str]
     return labels
 
 
+def _chosen_numbers(clause: dict[str, Any]) -> frozenset[Decimal]:
+    """UX30: the numbers a filter clause names, whatever their spelling."""
+    chosen = clause.get("_numbers")
+    if chosen is None:
+        texts = []
+        for value in clause["values"]:
+            token = _decode_report_filter_value(value)
+            if token is None:
+                texts.append(value)
+            elif token[0] == "typed" and token[1][0] in ("number", "text"):
+                texts.append(token[1][1])
+        chosen = clause["_numbers"] = frozenset(number_rule.number_of(text) for text in texts) - {None}
+    return chosen
+
+
 def _report_filter_clause_matches(
     raw_value: Any,
     clause: dict[str, Any],
@@ -1648,6 +1664,8 @@ def _report_filter_clause_matches(
             is_selected = actual_token in {
                 _report_filter_token_identity(token) for token in token_values
             }
+            if not is_selected and column_type in _REPORT_FILTER_NUMERIC_TYPES:  # UX30: a number is its number
+                is_selected = number_rule.number_of(raw_value) in _chosen_numbers(clause)
             if not is_selected:
                 legacy_values = frozenset(
                     selected for selected in selected_values
@@ -1688,6 +1706,8 @@ def _report_filter_clause_matches(
             ) == _report_filter_token_identity(expected_token)
         else:
             matches = raw_value == decoded
+        if not matches and column_type in _REPORT_FILTER_NUMERIC_TYPES:  # UX30: a number is its number
+            matches = number_rule.number_of(raw_value) in _chosen_numbers({"values": [expected]})
         return matches if operator == "equals" else not matches
     if column_type == "any" and operator in {"equals", "not_equals"}:
         matches = isinstance(raw_value, str) and raw_value == expected
@@ -3647,7 +3667,8 @@ class StudioController(QObject):
         candidate = self._loaded_candidates.get(str(table.get("source_id") or table.get("id"))) if table else None
         if candidate is None or column not in candidate.headers:
             return None
-        return sorted({_report_cell_text(row.get(column)) for row in candidate.rows} - {""}, key=str.casefold)
+        rows = self._rule_rows(str(table.get("source_id") or table.get("id")))
+        return sorted({_report_cell_text(row.get(column)) for row in rows} - {""}, key=str.casefold)
 
     def _store_table(self) -> dict[str, Any] | None:
         from analytics_studio.store import star
@@ -10635,7 +10656,7 @@ class StudioController(QObject):
         candidate = self._loaded_candidates.get(source_id)
         if candidate is None or column not in candidate.headers:
             return []
-        distinct = _page_filter_distinct_labels(candidate.rows, column)  # SPEED1
+        distinct = _page_filter_distinct_labels(self._rule_rows(source_id), column)  # SPEED1
         distinct = _disambiguate_report_filter_labels(distinct)
         ordered = sorted(
             distinct.items(),
@@ -10662,7 +10683,7 @@ class StudioController(QObject):
         if candidate is None or column not in candidate.headers:
             return []
         query = (search or "").strip().casefold()
-        distinct = _page_filter_distinct_labels(candidate.rows, column)  # SPEED1
+        distinct = _page_filter_distinct_labels(self._rule_rows(source_id), column)  # SPEED1
         distinct = _disambiguate_report_filter_labels(distinct)
         ordered = sorted(
             (
@@ -22700,6 +22721,23 @@ class StudioController(QObject):
         )
         return model
 
+    def _rule_rows(self, source_id: str, types: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+        """UX30: the rows of a loaded table as the report reads them (number_rule): the loaded rows themselves, or a
+        kept copy where a number column writes one number in two ways. Asked over the whole table, never filtered rows."""
+        candidate = self._loaded_candidates[source_id]
+        rows = candidate.rows
+        if types is None:
+            types = next((t.get("columnTypes", {}) for t in self._table_catalog
+                          if str(t.get("sourceId", "")) == source_id), {})
+        numeric = tuple(h for h in candidate.headers if types.get(h) in ("whole_number", "decimal_number"))
+        kept = getattr(candidate, "_kept_rule_rows", None)
+        if kept is not None and kept[0] is rows and kept[1] == numeric and kept[2] == len(rows):
+            return kept[3]
+        marked = [column for column in numeric if number_rule.needs_rule(row.get(column) for row in rows)]
+        shown = number_rule.labelled_rows(rows, marked) if marked else rows
+        candidate._kept_rule_rows = (rows, numeric, len(rows), shown)
+        return shown
+
     def _measure_table_context(
         self,
         filter_rows_by_table: dict[str, list[dict[str, Any]]] | None = None,
@@ -22741,7 +22779,7 @@ class StudioController(QObject):
                 "id": table_id,
                 "name": str(table.get("name", table_id)),
                 "headers": list(candidate.headers),
-                "rows": candidate.rows,
+                "rows": self._rule_rows(source_id, table.get("columnTypes", {})),
                 "column_types": dict(table.get("columnTypes", {})),
                 "date_column": str(table.get("dateColumn") or ""),
                 "model_customised": customised,
@@ -32562,12 +32600,16 @@ class StudioController(QObject):
             return []  # a chart's (hidden) slicer body must not compute that chart's series a second time
         needle = str(search or "").strip().casefold()
         picked = set(str(item) for item in self._cross_filters.get(title, []))
+        # UX30: a number slicer's pick is its number, so a pick saved as "2.50" ticks the item "2.5"
+        numbers = ({number_rule.number_of(item) for item in picked} - {None}
+                   if picked and self._slicer_kind(self._slicer_visual(title)) == "number" else set())
         out = []
         for item in self.visualSeries(title):
             label = str(item.get("label", ""))
             if needle and needle not in label.casefold():
                 continue
-            out.append({"label": label, "selected": label in picked})
+            selected = label in picked or bool(numbers) and number_rule.number_of(label) in numbers
+            out.append({"label": label, "selected": selected})
         return out
 
     @Slot(str)
@@ -33488,6 +33530,8 @@ class StudioController(QObject):
             if not selected_list:
                 del self._cross_filters[visual_title]
             return  # a Between slicer is set with its two range boxes, not by clicking a value
+        if slicer is not None and self._slicer_kind(slicer) == "number":  # UX30: unpick the same number
+            label = next((item for item in selected_list if number_rule.same_number(item, label)), label)
         picked = [item for item in selected_list if item != label] if label in selected_list else [*selected_list, label]
         if slicer is None and self._crossed_selection(visual_title, picked):
             if not selected_list:
