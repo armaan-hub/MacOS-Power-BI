@@ -5386,7 +5386,9 @@ class StudioController(QObject):
                 table = self._store_table() or {}
                 # OI-229, OI-361, OI-424: number and date/time cells group by their own text, as in memory
                 allowed = {"text", "date", "boolean", "datetime", "time", *_NUMERIC_MODEL_COLUMN_TYPES}
-                if str(table.get("column_types", {}).get(field_name, "text")) not in allowed:
+                kind = str(table.get("column_types", {}).get(field_name, "text"))
+                if kind not in allowed and not (kind == "any" and self._store_distinct_values(  # OI-780: no value at all
+                        str(table.get("id") or table.get("source_id") or ""), field_name) == [""]):
                     return self._dax_route().GROUP_TYPE_MESSAGE
                 return ""
         if well_name in self._STORE_VALUE_WELLS:

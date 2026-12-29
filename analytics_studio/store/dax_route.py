@@ -1436,6 +1436,10 @@ def route_rows(
     converted = _converted_numbers(project, model_table)
     groups = [(table, column, "number" if grain == "raw" and column in converted else grain)
               for table, column, grain in groups]
+    for _table, column, _grain in groups:
+        # OI-780: an untyped column without one value is grouped as text (one blank member), as in memory
+        if own_types.get(column) == "any" and _all_blank(reader, physical, column, "any"):
+            project = _with_column_type(project, column, "text")
     for _table, column, _grain in groups:  # OI-361: in memory a date/time or time cell groups by its own text
         if own_types.get(column) in ("datetime", "time"):
             project = _with_column_type(project, column, "text")
@@ -1511,7 +1515,8 @@ def route_rows(
                 spellings[-1] = _spelling_book(
                     reader, physical, dax_sql.number_dictionary_sql(physical, column, converted[column], last_spelling),
                     {members[index] or "" for _key, _found, members in shown})
-        empty = [_all_blank(reader, physical, column, own_types.get(column, "text")) for _t, column, _g in items]
+        empty = [own_types.get(column) != "any" and _all_blank(reader, physical, column, own_types.get(column, "text"))
+                 for _t, column, _g in items]
         rows = []
         for _key, found, members in shown:
             labels: list[Any] = []
