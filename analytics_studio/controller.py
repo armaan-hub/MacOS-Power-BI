@@ -17550,6 +17550,13 @@ class StudioController(QObject):
     @Slot(str, str, str, str, result=bool)
     def filterStoreRows(self, source_ref: str, column: str, operator: str, value: str) -> bool:  # noqa: N802
         """Keep the rows of a store-backed CSV table whose ``column`` matches the text filter ``operator`` / ``value``."""
+        # OI-787: "greater than" a date/time is "is after" (the large dialog offers the number group on every column)
+        as_date = {"greater_than": "date_after", "greater_than_or_equal": "date_on_or_after",
+                   "less_than": "date_before", "less_than_or_equal": "date_on_or_before"}
+        source = self._active_store_candidate
+        if (str(operator) in as_date and source is not None and str(source_ref) == self._active_source_id
+                and source.model_types.get(str(column)) == "datetime"):
+            operator = as_date[str(operator)]
         return self._run_store_step(
             "filter_rows", str(source_ref), str(column), operator=str(operator), value=str(value)
         )

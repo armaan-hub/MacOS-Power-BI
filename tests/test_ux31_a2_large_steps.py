@@ -107,3 +107,14 @@ def test_a_sort_of_a_column_with_failed_cells_names_the_first_row():
     large.sortStoreRows(large._active_source_id, "c", "asc")
     settle(app, large)
     assert large.statusMessage.endswith("Replace or remove the errors first. The first one is in row 2.")
+
+
+# OI-787: "greater than" and the like on a date/time column of a large table filter by the moment.
+@pytest.mark.parametrize("operator, kept", [
+    ("greater_than", [2]), ("greater_than_or_equal", [1, 2]), ("less_than", [0]), ("less_than_or_equal", [0, 1]),
+])
+def test_a_number_comparison_on_a_date_time_column_filters_by_the_moment(operator, kept):
+    app, _, large = pair("q,c\n0,2026-01-05 08:00:00\n1,2026-01-06 00:00:00\n2,2026-01-07 08:00:00\n3,\n")
+    large.filterStoreRows(large._active_source_id, "c", operator, "2026-01-06 00:00:00")
+    settle(app, large)
+    assert [int(q) for q in column(app, large, "q")] == kept, large.statusMessage
