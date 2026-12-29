@@ -46,9 +46,6 @@ DATETIMES = [
     (29, "2026-01-05 08:30:00.25", "1/5/2026 8:30:00 AM"),
     (30, "2026-01-05 08:30:00.0000001", "1/5/2026 8:30:00 AM"),
 ]
-# OI-767, both sizes: Power BI keeps the 16 to 18 source digits, the app writes the double's (0 to 2) or an exponent (3).
-# A large table writes such cells in SQL (store/pq_plan.py, held by UX31.A2), so the small text is kept the same as it.
-DIFFERS = {0, 1, 2, 3}
 
 
 @pytest.mark.parametrize("first,items", [("decimal_number", NUMBERS), ("datetime", DATETIMES), (None, NUMBERS),
@@ -60,7 +57,7 @@ def test_the_saved_text_answers_on_both_sizes(first, items):
             assert controller.setColumnType("V", kind), controller.statusMessage
             settle(app, controller)
         differs = {item for (item, _, want), got in zip(items, column(app, controller, "V")) if got != want}
-        assert differs == (DIFFERS if items is NUMBERS else set()), size
+        assert differs == set(), size
 
 
 def test_the_slicer_shows_minus_zero_and_zero_as_one_item():

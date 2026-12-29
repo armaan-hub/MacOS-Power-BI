@@ -1058,10 +1058,12 @@ def convert_safe_sql(target: str, column_q: str) -> str:
         return f"(regexp_full_match({column_q}, '{shape}') AND TRY_CAST({column_q} AS TIMESTAMP) IS NOT NULL)"
     if target == "text_decimal_number":  # OI-743: plain digits from 0.0001 to below 1e15, an unsigned zero, or tiny
         number = f"abs(TRY_CAST({column_q} AS DOUBLE))"
+        # OI-767: more than 15 significant digits are written by the small table's function, not by SQL
+        digits = f"replace(replace(regexp_replace({column_q}, '[eE].*', ''), '-', ''), '.', '')"
         return (
-            f"((regexp_full_match({column_q}, '-?[0-9]+([.][0-9]+)?') AND (regexp_full_match({column_q}, '0+([.]0+)?') "
+            f"(((regexp_full_match({column_q}, '-?[0-9]+([.][0-9]+)?') AND (regexp_full_match({column_q}, '0+([.]0+)?') "
             f"OR ({number} >= CAST('0.0001' AS DOUBLE) AND {number} < CAST('1e15' AS DOUBLE)))) "
-            f"OR {_tiny_text_ok_sql(column_q)})"
+            f"OR {_tiny_text_ok_sql(column_q)}) AND length(trim({digits}, '0')) <= {_TEXT_DECIMAL_DIGITS})"
         )
     if target == "date":
         return date_only_cell_ok_sql(column_q)
