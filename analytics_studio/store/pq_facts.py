@@ -45,6 +45,9 @@ RUN_CAP = 100_000
 
 # OI-703: a plain decimal or exponent cell; other odd forms keep the refusal of a Whole number convert
 _DECIMAL_OR_EXPONENT_CELL = re.compile(r" *[+-]?(([0-9]+\.[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+) *")
+# OI-764: "1,234.50" to Whole number and "2026-01-05 08:30:00.5" to Date/time take the engine's answer too
+_GROUPED_DECIMAL_CELL = re.compile(r" *[+-]?[0-9]{1,3}(,[0-9]{3})+\.[0-9]* *")
+_FRACTION_MOMENT_CELL = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{1,6}")
 _NUMBER_CELL = re.compile(r"\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*")
 _EXPONENT_CELL = re.compile(r"\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)[eE][+-]?[0-9]+\s*")
 
@@ -491,7 +494,7 @@ class ConvertFactsQuery:
                             odd_values.append(value)
                             newly_allowed = newly_allowed or not exact or "E" in str(value)
                         elif (self.target == "whole_number" and len(answers) < CONVERT_ANSWER_CAP
-                              and _DECIMAL_OR_EXPONENT_CELL.fullmatch(cell)):
+                              and (_DECIMAL_OR_EXPONENT_CELL.fullmatch(cell) or _GROUPED_DECIMAL_CELL.fullmatch(cell))):
                             answers.append((cell, cell_to_text(value)))  # OI-703: "2.5", "1e3" beside text
                         elif (
                             self.target in ("date", "datetime")
@@ -500,6 +503,7 @@ class ConvertFactsQuery:
                             and (
                                 (self.target == "date" and cell.strip()[:1].isalpha())
                                 or not engine.date_text_read_before_oi322(cell, self.target)
+                                or (self.target == "datetime" and _FRACTION_MOMENT_CELL.fullmatch(cell))
                             )
                         ):
                             answers.append((cell, cell_to_text(value)))  # OI-322

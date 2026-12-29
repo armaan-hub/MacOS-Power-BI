@@ -160,3 +160,20 @@ def test_one_text_for_a_number_still_converts_on_a_large_table():
         settle(app, controller)
         shown = [None if value is None else str(value) for value in column(app, controller, "V")]
         assert shown == [str(Decimal(cell)) for cell in cells] + [None], controller.statusMessage
+
+
+@pytest.mark.parametrize("target, cells, expected", [
+    ("whole_number", ["1,234.50", "-1,234,567.50", "1,235.5", "7", "abc", ""],
+     ["1234", "-1234568", "1236", "7", None, None]),  # half to even (saved answer c0609)
+    ("datetime", ["2026-01-05 08:30:00.5", "2026-01-05T08:30:00.025", "2026-01-05 09:00:00", "abc", ""],
+     ["2026-01-05T08:30:00.500000", "2026-01-05T08:30:00.025000", "2026-01-05T09:00:00", None, None]),
+])
+def test_change_type_takes_grouped_decimals_and_fractions_on_a_large_table(target, cells, expected):
+    """OI-764: expected values are the cells by hand (``datetime.isoformat()`` for date/times)."""
+    app, small, large = pair("V,Qty\n" + "".join(f'"{cell}",1\n' for cell in cells))
+    for controller in (small, large):
+        assert controller.setColumnType("V", target), controller.statusMessage
+        settle(app, controller)
+        shown = [value.isoformat() if isinstance(value, datetime) else None if value is None else str(value)
+                 for value in column(app, controller, "V")]
+        assert shown == expected, controller.statusMessage
