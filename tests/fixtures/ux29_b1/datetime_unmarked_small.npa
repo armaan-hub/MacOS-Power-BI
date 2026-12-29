@@ -1,0 +1,81 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 99,
+  "project_id": "45752818-2c8a-4c78-a82d-ba7ceeda4aa6",
+  "name": "datetime_unmarked_small",
+  "created_at": "2026-12-29T05:31:14Z",
+  "modified_at": "2026-12-29T05:31:14Z",
+  "active_view": "Report",
+  "active_source_id": "8bbad4a5-cc25-4e00-b984-76d1a8fe12e1",
+  "data_sources": [
+    {
+      "id": "8bbad4a5-cc25-4e00-b984-76d1a8fe12e1",
+      "name": "sales.csv",
+      "kind": "csv",
+      "path": "/private/var/folders/s2/9xdl2vd14nj2jlfypqbkz4th0000gn/T/tmpqhbhe3uv/sales.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true,
+        "power_bi_cells": true,
+        "power_bi_merge": true,
+        "power_bi_dates": true,
+        "power_bi_typed": true,
+        "power_bi_word_ids": true,
+        "power_bi_numbers": true,
+        "power_bi_ux28": true
+      },
+      "transform_steps": [
+        {
+          "op": "convert_type",
+          "column": "V",
+          "type": "text"
+        }
+      ],
+      "import_rules": 2
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "8a011824-b4ed-40c5-b45e-d5765cab954d",
+        "name": "Overview",
+        "visuals": [],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "8a011824-b4ed-40c5-b45e-d5765cab954d",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "8bbad4a5-cc25-4e00-b984-76d1a8fe12e1",
+        "name": "sales",
+        "source_id": "8bbad4a5-cc25-4e00-b984-76d1a8fe12e1",
+        "column_types": {
+          "V": "text",
+          "Qty": "whole_number"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}

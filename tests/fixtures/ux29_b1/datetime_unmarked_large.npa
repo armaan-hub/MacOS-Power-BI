@@ -1,0 +1,120 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 99,
+  "project_id": "64899eaa-a015-4f62-b117-d8e383ed980b",
+  "name": "datetime_unmarked_large",
+  "created_at": "2026-12-29T05:31:14Z",
+  "modified_at": "2026-12-29T05:31:14Z",
+  "active_view": "Report",
+  "active_source_id": "97f9a7b0-ef2a-4b42-9548-f887f5938e48",
+  "data_sources": [
+    {
+      "id": "97f9a7b0-ef2a-4b42-9548-f887f5938e48",
+      "name": "sales.csv",
+      "kind": "csv",
+      "path": "/private/var/folders/s2/9xdl2vd14nj2jlfypqbkz4th0000gn/T/tmpqhbhe3uv/sales.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true,
+        "power_bi_cells": true,
+        "power_bi_merge": true,
+        "power_bi_dates": true,
+        "power_bi_typed": true,
+        "power_bi_word_ids": true,
+        "power_bi_numbers": true,
+        "power_bi_ux28": true
+      },
+      "transform_steps": [],
+      "store": {
+        "table": "src_97f9a7b0_ef2a_4b42_9548_f887f5938e48_g1_d1",
+        "row_count": 4,
+        "headers": [
+          "V",
+          "Qty"
+        ],
+        "physical_types": [
+          "text",
+          "text"
+        ],
+        "source_id": "97f9a7b0-ef2a-4b42-9548-f887f5938e48",
+        "data_file": "datetime_unmarked_large.npa.data",
+        "fingerprint": {
+          "size": 103,
+          "mtime_ns": 1798522274211261352,
+          "head_tail_sha256": "56011d4a2bd7f70e8c41e5e41aafe1ab6bdc8eab328cd0477145138b8d3e1829"
+        },
+        "generation": 1,
+        "duckdb_version": "1.5.5",
+        "column_types": {
+          "V": "text",
+          "Qty": "whole_number"
+        },
+        "notices": [],
+        "derived": {
+          "raw_table": "src_97f9a7b0_ef2a_4b42_9548_f887f5938e48_g1",
+          "raw_headers": [
+            "V",
+            "Qty"
+          ],
+          "raw_physical_types": [
+            "text",
+            "text"
+          ],
+          "raw_row_count": 4,
+          "steps": [
+            {
+              "op": "convert_type",
+              "column": "V",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "import_rules": 2
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "38981ff7-8d5d-4c3e-b753-6a0316ee5c19",
+        "name": "Overview",
+        "visuals": [],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "38981ff7-8d5d-4c3e-b753-6a0316ee5c19",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "97f9a7b0-ef2a-4b42-9548-f887f5938e48",
+        "name": "sales",
+        "source_id": "97f9a7b0-ef2a-4b42-9548-f887f5938e48",
+        "column_types": {
+          "V": "text",
+          "Qty": "whole_number"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}

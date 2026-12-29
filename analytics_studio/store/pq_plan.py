@@ -990,6 +990,7 @@ def convert_null_sql(target: str, column_q: str) -> str:
     U+0020 spaces and ``null`` in any letter case with U+0020 spaces around it, for every planned type; and for
     whole_number and decimal_number also text made only of the measured whitespace set. Python's ``strip()`` is not
     used (it takes more characters than Power BI does)."""
+    target = target.removeprefix("text_")  # Change Type to Text of a typed column: the null cells of its own type
     if target not in CONVERT_PLANNED_TYPES:
         raise ValueError(f"No null-cell rule for the type {target!r}.")
     core = f"trim({column_q}, ' ')"
@@ -1002,10 +1003,30 @@ def convert_null_sql(target: str, column_q: str) -> str:
     return text_null
 
 
+def _tiny_text_ok_sql(column_q: str) -> str:
+    """OI-743: a number below 0.0001 whose 15 digits give the same double: the small table writes those digits."""
+    number = f"TRY_CAST({column_q} AS DOUBLE)"
+    return (
+        f"(regexp_full_match({column_q}, '-?[0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)?') "
+        f"AND abs({number}) < CAST('0.0001' AS DOUBLE) AND abs({number}) > CAST('1e-300' AS DOUBLE) "
+        f"AND CAST(printf('%.15g', {number}) AS DOUBLE) = {number})"
+    )
+
+
 def convert_safe_sql(target: str, column_q: str) -> str:
     """The SQL test "this cell is written in the safe form of ``target``" (a boolean for a non-NULL cell). The date and
     datetime forms are the date filters' safe form plus the store's calendar test; the others are one regular
     expression each, matched with regexp_full_match."""
+    if target == "text_datetime":  # OI-743: "2026-01-05 08:30:00[.ffffff]", years SQL and Python write alike
+        shape = "[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}[ T]([01][0-9]|2[0-3]):[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?"
+        return f"(regexp_full_match({column_q}, '{shape}') AND TRY_CAST({column_q} AS TIMESTAMP) IS NOT NULL)"
+    if target == "text_decimal_number":  # OI-743: plain digits from 0.0001 to below 1e15, an unsigned zero, or tiny
+        number = f"abs(TRY_CAST({column_q} AS DOUBLE))"
+        return (
+            f"((regexp_full_match({column_q}, '-?[0-9]+([.][0-9]+)?') AND (regexp_full_match({column_q}, '0+([.]0+)?') "
+            f"OR ({number} >= CAST('0.0001' AS DOUBLE) AND {number} < CAST('1e15' AS DOUBLE)))) "
+            f"OR {_tiny_text_ok_sql(column_q)})"
+        )
     if target == "date":
         return date_only_cell_ok_sql(column_q)
     if target == "datetime":
@@ -1031,6 +1052,24 @@ def convert_safe_sql(target: str, column_q: str) -> str:
 def _convert_value_sql(target: str, column_q: str) -> str:
     """The SQL text of a safe cell after the conversion to ``target``: exactly the text the engine's converted value
     has under ``cell_to_text``. Only evaluated for cells that pass ``convert_safe_sql`` (inside one CASE)."""
+    if target == "text_datetime":  # the text of ``transformations._new_step_text`` for a cell of this shape
+        micros = f"rpad(substr({column_q}, 21), 6, '0')"
+        return (
+            f"CASE WHEN {micros} IN ('000000', '250000') "
+            f"THEN strftime(TRY_CAST(substr({column_q}, 1, 19) AS TIMESTAMP), '%-m/%-d/%Y %-I:%M:%S %p') "
+            f"ELSE substr({column_q}, 1, 10) || 'T' || substr({column_q}, 12, 8) || '.' || {micros} END"
+        )
+    if target == "text_decimal_number":  # the same for a number: the value's digits, else the double's
+        value = _convert_value_sql("decimal_number", column_q)
+        short = f"CASE WHEN contains({value}, '.') THEN rtrim(rtrim({value}, '0'), '.') ELSE {value} END"
+        digits = f"length(trim(replace(replace({value}, '-', ''), '.', ''), '0'))"
+        number = f"CAST({column_q} AS DOUBLE)"
+        fifteen = f"printf('%.15g', {number})"
+        return (
+            f"CASE WHEN {_tiny_text_ok_sql(column_q)} THEN replace({fifteen}, 'e', 'E') "
+            f"WHEN {digits} <= {_TEXT_DECIMAL_DIGITS} OR ({digits} = 17 AND abs({number}) < 1) THEN {short} "
+            f"WHEN CAST({fifteen} AS DOUBLE) = {number} THEN {fifteen} ELSE printf('%.17g', {number}) END"
+        )
     t = f"trim({column_q})"
     if target == "duration":  # the days, as the in-memory model holds them: ticks / 864e9 (correctly rounded)
         clock = "([0-9]{2}):([0-9]{2}):([0-9]{2})$"
@@ -1125,7 +1164,7 @@ def _converted_cell_sql(
     # OI-322: the same for a date text in a shape only the engine reads
     # OI-629: ``exponents`` (decimal number to Whole number) takes the facts' exact digits of an exponent cell
     # OI-703: ``whole`` (Change Type on text) takes the engine's whole number of a cell such as "2.5" or "1e3"
-    wanted = (target in ("duration", "date", "datetime") or (exponents and target == "decimal_number")
+    wanted = (target in ("duration", "date", "datetime", "text_datetime", "text_decimal_number") or (exponents and target == "decimal_number")
               or (whole and target in ("whole_number", "decimal_number")))
     answers = facts.answers if facts is not None and wanted else ()
     if whole and target == "decimal_number":
@@ -1196,7 +1235,7 @@ def _rounded_whole_sql(value: str) -> tuple[str, str]:
     return f"CASE WHEN {over} THEN NULL ELSE {text} END", over
 
 
-def _typed_convert_sql(source: str, target: str, value: str, cell: str, new_text: bool = False) -> str:
+def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
     """The SQL of a value convert. ``value`` is the cell in the normal form of ``source`` (``_convert_value_sql``);
     ``cell`` is the cell itself, kept where the normal form is not one a saved answer covers."""
     if source == "decimal_number" and target == "whole_number":
@@ -1211,17 +1250,6 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str, new_text
             f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}') "
             f"THEN strftime(CAST({value} AS DATE), '%-m/%-d/%Y') ELSE {cell} END"
         )
-    if new_text and source == "datetime":  # OI-626: a step added from UX28 on writes .25 s left out
-        quarter = (
-            f"regexp_full_match({cell}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}[ T][0-9:]{{8}}[.]250*') "
-            f"AND TRY_CAST({cell} AS TIMESTAMP) IS NOT NULL"
-        )
-        return (
-            f"CASE WHEN {quarter} THEN strftime(TRY_CAST(substr({cell}, 1, 19) AS TIMESTAMP), "
-            f"'%-m/%-d/%Y %-I:%M:%S %p') ELSE {_typed_convert_sql(source, target, value, cell)} END"
-        )
-    if new_text and source == "decimal_number":
-        return _new_number_text_sql(cell, _typed_convert_sql(source, target, value, cell))
     if source == "datetime":  # a fraction of a second has no saved answer: the cell keeps its text
         return (
             f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}T[0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}') "
@@ -1240,46 +1268,22 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str, new_text
     return f"CASE WHEN {convert_safe_sql(source, cell)} THEN {text} ELSE {cell} END"
 
 
-def _new_number_text_sql(cell: str, other: str) -> str:
-    """OI-626: 1.234E-07 and 1500000000000000, read from the cell's own text (the store has no plain form of these)."""
-    plain = f"regexp_replace(trim({cell}), '^[+]', '')"
-    sign = f"CASE WHEN {plain} LIKE '-%' THEN '-' ELSE '' END"
-    # under 0.0001, written out: 0.0000001234
-    zeros = f"length(regexp_extract({plain}, '[.](0*)', 1))"
-    small = f"rtrim(regexp_extract({plain}, '[.]0*([1-9][0-9]*)', 1), '0')"
-    # written with an exponent: 1.234e-7, 1.5E+15
-    lead = f"regexp_extract({plain}, '^-?([1-9])', 1)"
-    rest = f"rtrim(regexp_extract({plain}, '^-?[1-9][.]([0-9]*)', 1), '0')"
-    power = f"TRY_CAST(regexp_extract({plain}, '[eE][+-]?([0-9]+)$', 1) AS INTEGER)"
-
-    def tiny(first: str, tail: str, exponent: str) -> str:
-        return (
-            f"{sign} || {first} || CASE WHEN length({tail}) > 0 THEN '.' || {tail} ELSE '' END || 'E-' || "
-            f"CASE WHEN {exponent} < 10 THEN '0' ELSE '' END || CAST({exponent} AS VARCHAR)"
-        )
-
-    return (
-        f"CASE WHEN regexp_full_match({plain}, '-?0*[.]0000[0-9]*[1-9][0-9]*') "
-        f"AND length({small}) <= {_TEXT_DECIMAL_DIGITS} "
-        f"THEN {tiny(f'substr({small}, 1, 1)', f'substr({small}, 2)', f'({zeros} + 1)')} "
-        f"WHEN regexp_full_match({plain}, '-?[1-9]([.][0-9]*)?[eE]-[0-9]+') AND {power} BETWEEN 5 AND 300 "
-        f"AND length({rest}) < {_TEXT_DECIMAL_DIGITS} THEN {tiny(lead, rest, power)} "
-        f"WHEN regexp_full_match({plain}, '-?[1-9]([.][0-9]*)?[eE][+]?15') AND length({rest}) < {_TEXT_DECIMAL_DIGITS} "
-        f"THEN {sign} || {lead} || rpad({rest}, 15, '0') ELSE {other} END"
-    )
-
-
 def _plan_typed_convert(
     table_name: str, hdrs: list[str], column: str, source: str, target: str, facts: Any,
     marks: dict[str, str], types: dict[str, str] | None, new_text: bool = False,
 ) -> PlanSql | PlanRefusal:
     """A value convert from a typed column (decimal number to whole number rounds). The facts, when needed, are those of the SOURCE type: is every cell a
     readable value of its own type? Text needs them only for dates (the engine's answers for other date shapes) and
-    keeps a cell it cannot read; a number or date target refuses such a column in words."""
+    keeps a cell it cannot read; a number or date target refuses such a column in words.
+
+    OI-743: a step marked ``cells: pbi_text`` (``new_text``) on a number or date/time column writes the small table's
+    text. SQL writes the plain cells; every other distinct cell takes the text of ``_new_step_text`` from the facts."""
     to_text = target == CONVERT_TYPE_TEXT
     if column in marks and not to_text:
         return PlanRefusal(CONVERT_ALREADY_CONVERTED_TEXT)
-    needs_facts = not to_text or source in ("date", "datetime")
+    if new_text and to_text and source in ("decimal_number", "datetime"):
+        source = f"text_{source}"
+    needs_facts = not to_text or source in ("date", "datetime", "text_datetime", "text_decimal_number")
     if needs_facts:
         if facts is None:
             return PlanNeedsFacts(
@@ -1290,7 +1294,7 @@ def _plan_typed_convert(
             return PlanRefusal(FACTS_MISMATCH_TEXT)
         if facts.capped:
             return PlanRefusal(CONVERT_RUN_CAP_TEXT)
-        if facts.already_error > 0:
+        if facts.already_error > 0 and source != "text_decimal_number":
             return PlanRefusal(CONVERT_AGAIN_TEXT)
         if facts.fails > 0 and not to_text:
             return PlanRefusal(CONVERT_UNUSUAL_TEXT)
@@ -1300,9 +1304,9 @@ def _plan_typed_convert(
     if isinstance(built, PlanRefusal):
         return built
     value, join, _ = built
-    converted = (
+    converted = value if source.startswith("text_") else (
         f"CASE WHEN {column_q} IS NULL OR {convert_null_sql(source, column_q)} THEN NULL "
-        f"ELSE {_typed_convert_sql(source, target, value, column_q, new_text)} END"
+        f"ELSE {_typed_convert_sql(source, target, value, column_q)} END"
     )
     items = [f"{converted} AS {column_q}" if h == column else _cell_item(h, types) for h in hdrs]
     items += _passengers(hdrs, marks)
