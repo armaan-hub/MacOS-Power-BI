@@ -2149,3 +2149,7 @@ Task check: fast + sample. New NEEDS-PBI-CHECK row OI-734. OPEN 62 -> 57.
 
 ## 13.389b UX28.B3 cleaning cells, words, dialogs and import (2026-12-29, iteration 691b)
 Fixed OI-729, 625, 686, 718, 726, 653, 614; closed OI-647, 648; OI-560 NEEDS-PBI-CHECK; OI-626 and OI-666 stay OPEN; new OI-735 to OI-738. OPEN 51 -> 45 after sync with track A at 0f3c1030. Task check: fast + sample.
+
+## 13.388 UX28.A3 tests and tools (2026-12-29, iteration 690)
+12 test/tool rows FIXED, 6 CLOSED by re-check, OPEN 51 -> 28 after sync with track B at 672b6a5f; no app code changed; task check: fast.
+Left: OI-328, 410, 434, 455, 544, 619, 687; new OI-742.
