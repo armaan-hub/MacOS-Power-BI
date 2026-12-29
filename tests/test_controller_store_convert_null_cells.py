@@ -262,13 +262,10 @@ def test_convert_again_is_refused_by_the_step_log_as_before(tmp_path: Path, type
     controller, sid = _make(tmp_path, _values(type_name))
     try:
         assert convert(controller, sid, "v", type_name) is True, controller.statusMessage
-        before = snapshot(controller)
-        for target in FIVE:
-            assert controller.convertStoreColumnType(sid, "v", target) is False, target
-            assert controller.statusMessage == ALREADY_CONVERTED, target
-            assert_unchanged(controller, before)
-        assert convert(controller, sid, "v", "text") is True, controller.statusMessage  # OI-631
-        assert [s["type"] for s in record(controller)["derived"]["steps"]] == [type_name, "text"], controller.statusMessage
+        # OI-762: a second Change Type replaces the first and reads the file's cell again, as a small table does
+        assert convert(controller, sid, "v", "text") is True, controller.statusMessage
+        assert [s["type"] for s in record(controller)["derived"]["steps"]] == ["text"], controller.statusMessage
+        assert [row[1] or "" for row in store_cells(controller)] == _values(type_name)
     finally:
         controller._close_project_store()
 

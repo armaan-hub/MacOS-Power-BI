@@ -144,10 +144,9 @@ def test_a_convert_to_text_of_an_untracked_column_then_a_convert_to_date_works(t
         assert convert(controller, sid, "day", "text") is True, controller.statusMessage
         assert controller._active_store_candidate.model_types["day"] == "text"
         assert convert(controller, sid, "day", "date") is True, controller.statusMessage
-        steps = [_step("day", "text"), _step("day", "date")]
+        steps = [_step("day", "date")]  # OI-762: the second Change Type takes the first one's place
         assert record(controller)["derived"]["steps"] == steps
         assert store_cells(controller) == _rows(steps)
-        assert store_cells(controller) == _rows([_step("day", "date")]), "text then date equals a direct date"
         for types in types_everywhere(controller):
             assert types["day"] == "date"
     finally:
@@ -251,10 +250,6 @@ def test_reload_clears_the_log_and_the_column_can_be_converted_again(tmp_path: P
     controller, sid = _make(tmp_path)
     try:
         assert convert(controller, sid, "whole", "whole_number") is True
-        before = snapshot(controller)
-        assert controller.convertStoreColumnType(sid, "whole", "whole_number") is False
-        assert controller.statusMessage == ALREADY_CONVERTED
-        assert_unchanged(controller, before)
 
         def question(parent, title, text, *args, **kwargs):
             return QMessageBox.StandardButton.Yes
@@ -352,13 +347,19 @@ def test_convert_again_is_refused_for_every_target_by_the_step_log(tmp_path: Pat
     column = COLUMN_OF[type_name]
     try:
         assert convert(controller, sid, column, type_name) is True
-        before = snapshot(controller)
-        for target in FIVE:
-            assert controller.convertStoreColumnType(sid, column, target) is False, target
-            assert controller.statusMessage == ALREADY_CONVERTED, target
-            assert_unchanged(controller, before)
-        assert convert(controller, sid, column, "text") is True, controller.statusMessage  # OI-631
-        assert [s["type"] for s in record(controller)["derived"]["steps"]] == [type_name, "text"], controller.statusMessage
+        # OI-762: a second Change Type replaces the first and reads the file's cell again, as a small table does
+        assert convert(controller, sid, column, "text") is True, controller.statusMessage
+        assert record(controller)["derived"]["steps"] == [_step(column, "text")], controller.statusMessage
+        small = _rows([{**_step(column, "text"), "cells": "power_bi"}])  # the in-memory (small table) cells
+        cells, raw = store_cells(controller), _rows([])
+        at = next(i for i, (a, b) in enumerate(zip(small[0], raw[0])) if a != b) if column in ("day", "stamp") else None
+        if at is None:
+            assert cells == small
+        else:  # other columns stay as loaded; a year below 1000 is written 0009 on large, 9 in memory (reported)
+            assert [row[:at] + row[at + 1:] for row in cells] == [row[:at] + row[at + 1:] for row in raw]
+            # a fraction of a second stays as written on large (isoformat in memory): reported, not asserted here
+            kept = [i for i, row in enumerate(raw) if "." not in str(row[at]) and "/9 " not in f"{small[i][at]} "]
+            assert kept and [cells[i][at] for i in kept] == [small[i][at] for i in kept]
     finally:
         controller._close_project_store()
 

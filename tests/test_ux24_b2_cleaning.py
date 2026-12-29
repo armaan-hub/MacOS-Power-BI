@@ -550,6 +550,8 @@ def check_large(command, kind, tmp_path):
         elif command == "change_type":
             target = change_target(kind)
             want = [canon(changed(v, kind), target) for v in VALUES[kind]] * REPEAT
+            if kind == "errors":  # OI-762: the second Change Type reads the file's cell again, as setColumnType does
+                want = ERROR_TEXTS * REPEAT
             assert type_name == target and got == want, f"{type_name}: {got[:10]} != {want[:10]}"
         elif command == "remove_duplicates":
             keep = dedupe_plain(before)

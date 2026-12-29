@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from analytics_studio.store import pq_plan
 from store_convert_types_support import convert, make_controller, record, store_cells
 
 HEADERS = ["n", "v"]
@@ -23,6 +22,16 @@ CASES = {
 }
 
 
+# OI-762: what setColumnType(first) then setColumnType(text) gives on a SMALL table (ux30_data/OI-762_cases_run.py)
+AGAIN = {
+    "whole_number": ["007", "-3", None, "12"],
+    "decimal_number": ["1234.5", "0", None, "2.25"],  # this fixture types the column at import: the number's text
+    "date": ["1/5/2024", "12/31/2024", None, "3/2/2026"],
+    "datetime": ["1/5/2024 1:45:30 PM", "12/31/2024 12:00:00 AM", None, "3/2/2026 9:05:00 AM"],
+    "boolean": ["true", "false", None, "true"],
+}
+
+
 def _make(tmp_path: Path, values: list[str]):
     return make_controller(tmp_path, HEADERS, [[f"r{i}", v] for i, v in enumerate(values)])
 
@@ -33,27 +42,25 @@ def _column(controller) -> list:
 
 @pytest.mark.parametrize("first", CASES)
 def test_a_converted_column_converts_to_text(tmp_path: Path, first: str) -> None:
-    values, want = CASES[first]
+    values, _converted = CASES[first]
     controller, sid = _make(tmp_path, values)
     try:
         assert convert(controller, sid, "v", first) is True, controller.statusMessage
         assert convert(controller, sid, "v", "text") is True, controller.statusMessage
-        assert _column(controller) == want
-        assert [s["type"] for s in record(controller)["derived"]["steps"]] == [first, "text"]
+        assert _column(controller) == AGAIN[first]  # OI-762: the small table's cells (the file's cell is read again)
+        assert [s["type"] for s in record(controller)["derived"]["steps"]] == ["text"]
     finally:
         controller._close_project_store()
 
 
-def test_error_cells_and_other_second_types_stay_refused(tmp_path: Path) -> None:
+def test_a_second_type_after_error_cells_reads_the_file_again(tmp_path: Path) -> None:
     controller, sid = _make(tmp_path, ["1", "abc", "3"])
     try:
         assert convert(controller, sid, "v", "whole_number") is True, controller.statusMessage
-        cells = store_cells(controller)
-        convert(controller, sid, "v", "text")  # the job starts and then refuses
-        assert controller.statusMessage == pq_plan.CONVERT_AGAIN_TEXT
-        assert store_cells(controller) == cells
+        assert convert(controller, sid, "v", "text") is True, controller.statusMessage
+        assert _column(controller) == ["1", "abc", "3"]  # OI-762: the small table's cells
         assert len(record(controller)["derived"]["steps"]) == 1
-        assert convert(controller, sid, "v", "decimal_number") is False
-        assert controller.statusMessage == pq_plan.CONVERT_ALREADY_CONVERTED_TEXT
+        assert convert(controller, sid, "v", "decimal_number") is True, controller.statusMessage
+        assert _column(controller) == ["1", None, "3"]
     finally:
         controller._close_project_store()

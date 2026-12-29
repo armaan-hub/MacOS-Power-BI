@@ -636,18 +636,19 @@ def remap_after_duplicate(project: dict[str, Any], table_id: str, column: str, n
 def filled_columns(steps: Sequence[Any]) -> set[str]:
     """The columns (by their name now) that a Fill down or Fill up wrote, or that are copies of such a column.
 
-    A conversion to a type other than text starts the column afresh: a Fill made before it copied texts, and every
-    copy is converted as its own cell.
+    The FIRST conversion to a type other than text starts the column afresh: a Fill made before it copied texts, and
+    every copy is converted as its own cell. A later conversion carries the failed cells on, copies and all.
     """
     filled: set[str] = set()
-    for step in steps:
+    for index, step in enumerate(steps):
         if not isinstance(step, dict):
             continue
         op = step.get("op")
         column = step.get("column")
         if op in ("fill_down", "fill_up"):
             filled.update(name for name in step.get("columns", []) if isinstance(name, str))
-        elif op == "convert_type" and isinstance(column, str) and step.get("type") != "text":
+        elif (op == "convert_type" and isinstance(column, str) and step.get("type") != "text"
+                and column not in converted_columns(steps[:index])):
             filled.discard(column)
         elif op in ("rename_column", "duplicate_column") and isinstance(column, str):
             new_name = str(step.get("new_name", "")).strip()
