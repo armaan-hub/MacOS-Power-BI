@@ -2356,3 +2356,84 @@ Track A: 3 h of fixing and 1 h 30 for the close = 4 h 30; 5 h 30 with a red gate
 - THE RULE IS ABOUT NUMBERS. Date/time text and blanks have their own causes; the step table only shows that the listed cases agree.
 - WHAT POWER BI SHOWS FOR SUCH A LABEL IS NOT MEASURED in the window. The text rests on saved answers of Change Type; the question stays in OI-767.
 - "ZERO DEFECTS" MEANS ZERO KNOWN FIXABLE ONES. About 100 rows still wait for the Power BI window; the check list says so in plain words.
+
+## 42. Stage UX31: Last fix chapter before release 1, converge by fallbacks, two tracks (plan 13.400, Team-Planner, 2026-12-30)
+Input: briefs/PLAN_UX31_planner_brief.md. Release 1 is Saturday 2027-01-02 (installer, no serious fixable defect); this chapter and its close end by 2027-01-01 noon. Standing decisions: one full gate per chapter; the Sonnet fixer writes all code until 2027-01-02; two tracks; only the user starts, resumes or stops the VM; no driving of the Power BI window, no on-screen runs of our app. Rules: briefs/UX31_RUNBLOCK.md (track A), briefs/UX31_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+### 42.1 The head's decisions
+1. Converge: the smallest safe fix for each rank 2 row; where the large-table path cannot be made equal cheaply, a blunt fallback (the small table's own way, or a refusal by name) instead of a new rule.
+2. Follow the class, not the row; repair the counting of the comparison test first.
+3. Then rank 4; rank 5 only if free. The close builds the release installer, a short check list and a plain list of known issues.
+4. OI-512 and OI-666 wait for the user. Power BI: headless only, and only when it is open in the guest.
+5. At most two tasks per track of 1 h 30 and the close; under 6 hours. Installer builds on the internal disk; no test or build reads `._*` files.
+6. Kept: EXPECTATION RULE, MERGE STOP, THIRD ROUND RULE, QUIET TIME, one gate with at most one fix round and one second gate.
+
+### 42.2 What the 571 differences really are (both tables run by the Planner on fix37 756a37d, on a copy)
+The brief takes 333 of the 571 for a fault of the test. That is not so: they come from real defects of the app.
+
+| Cases | What it is | Where it is wrong |
+|---|---|---|
+| 333 saved picks | mostly ONE defect seen again and again: a click on an amount written with a thousands comma. All slicers of a case share one page, so one wrong pick empties the others. In a trial fix 236 of the 333 went away | app, BOTH sizes |
+| 14 | the same commas in a sum, a table, a count or a plain pick | app, BOTH sizes |
+| 93 | Top N counts the number 0 as blank (`value or "Unknown"`) | app, SMALL |
+| 94 | Whole number for 7. or .5 is REFUSED in words on a large table; the test counts it as a wrong value | test (counting), and a refusal |
+| 32 | wrong expectation: 1e16 as a whole number, 1e30 too large for one, a column without values | test |
+| 5 | a (Blank) pick beside a cell of spaces (2), order of equal bars (3) | app, large |
+The 11 of the step table: 10 are the T between date and time (OI-786), 1 is a cell of spaces.
+
+THE ONE THAT MATTERS FOR THE USER: a file with amounts such as "1,234.50", as accounting programs export them. Today a click on such an amount in a slicer shows an EMPTY card on a small file, is IGNORED on a large file (the total of all rows stays), and a large SUM is refused, or for whole numbers leaves the cell out without a word. It was filed as one clause of OI-755 with "read in code" beside it. It comes first in this chapter.
+Also found while checking OI-803: on a small file a chart of a two-table measure draws two blank bars, and a Table by a related field shows only an error when a key is blank. Two rows (B1). So this chapter starts with 27 OPEN rows plus 4 that the Planner found.
+
+### 42.3 The fallbacks, and what each costs the user
+| Fallback | Closes | What the user notices |
+|---|---|---|
+| F1 The small table reads the odd cells of a large column, once for each different text | the 94 refusals, OI-760, 784, 766, and any odd spelling nobody has thought of | about 1.2 s more when 1,000,000 different cells are odd; nothing for ordinary numbers. More than 1,000,000 different odd cells: refused by name, as today |
+| Commas are taken out before a large table adds | the comma rows | no more than about 0.01 s on 1,000,000 plain rows (0.200 and 0.205 s measured). In slicers and on axes the item reads 1234.5, no longer 1,234.50; the Data view keeps the file's text |
+| F2 The small table's behaviour is taken as it is | OI-752 | a wrong type can now blank a whole column on a very large file, as on a small one. The status line says so first and names Undo |
+| F3 A refusal by name, on purpose | sorting and adding 1e30 and the like (OI-763), "greater than" on a date/time column if no date filter fits (OI-787) | the feature is missing there; the message says which cell or which other filter |
+| An old saved step keeps its cells | OI-788 | the fraction of a second stays until the step is deleted and added again |
+Measured with ux31_data/plan/cost.py on this Mac, DuckDB with 4 threads, outside the app; A1 and A2 measure the app itself.
+
+### 42.4 Every rank 2 row and its smallest safe fix
+| Row | Fix | Task |
+|---|---|---|
+| OI-755 (class) | counting repaired; commas; blank of spaces; F1 for conversions | A1, A2 |
+| new: commas, both sizes | the comma makes the column need the number rule; one helper before every cast | A1 |
+| new: Top N, 0 and blank | only an empty cell is blank | A1 |
+| OI-786 | display only: a space instead of T in the large Data view | A2 |
+| OI-803, new: two blank bars | the blank group is asked as the small Matrix already does (54,619 is right there) | B1 |
+| OI-802 | the export gets its own branch for this card | B1 |
+| OI-790 | a zero is "0" (saved answer) | B2 |
+| OI-785 | 1e3 is written 1000 (saved answer) | B2 |
+| OI-767 | the 32 saved answers become a test | B2 |
+| OI-789 | the answer if Power BI is open, else both sizes the same by F1 | B2 |
+| OI-788 | no code: the contract for old steps says so | B2 |
+
+### 42.5 Not in this chapter, on purpose
+- OI-192 (one measure over a small and a very large table, in charts and tables). Built in UX30 and taken out after two reviews each found wrong values without a word. The refusal in words is safe; three days before the release the fix is not. After the release.
+- OI-547 (some sorted tables over 5 s on a very large file), OI-485 (second Change Type with a step between), OI-765 and the look rows (OI-280, 719, 804, 800): slow, refused or cosmetic, never a wrong number.
+- OI-031 (sixth decimal of a FORMAT at an exact tie): needs another way of adding in the whole engine. Known issue.
+
+### 42.6 Tasks
+| Task | Area | Budget | Code |
+|---|---|---|---|
+| UX31.A1 amounts, zero, blank | counting, commas, Top N, OI-755, 763 (sums) | 1 h 30 | number_rule.py, store/dax_sql.py, dax_route.py, Top N in controller.py |
+| UX31.A2 large steps | OI-755 (rest), 786, 752, 760, 784, 787, 763, 766 | 1 h 30 | store/pq_facts.py, pq_plan.py, table_model.py, _run_store_step |
+| UX31.A3 CHAPTER CLOSE | audit, one gate, sweeps, release .dmg, check list, known issues | 1 h 30 (+1 h if red) | gate and audit fixes only |
+| UX31.B1 cards and the blank group | OI-803, 802 and two new rows | 1 h 30 | card, chart, table and export functions of controller.py |
+| UX31.B2 converted text, one slow step, own tests | OI-790, 785, 767, 789, 788, 728, then 687, 738, 757 | 1 h 30 | transformations.py |
+Track A: 3 h and the close = 4 h 30, 5 h 30 with a red gate. Track B: 3 h. Third rounds and the closing wait come on top. Started on the night of 30 December it ends the same day, a day and a half before the limit.
+
+### 42.7 When the release is ready
+READY = the gate passed, the .dmg is built from the gated state, no OPEN row of rank 1 to 3 has a fixable part. If the gate fails twice, release 1 is the UX30 installer (its gate passed; /Users/armaan/pbi_build/ux30/Analytics-Studio-0.1.0-arm64.dmg) WITH the comma defect in its known issues. In both cases nobody has opened the installer on a real screen: that is the user's first step, best on 1 January.
+
+### 42.8 Decisions of the Planner (the user may overrule any)
+1. The label of a comma amount loses its comma in slicers and axes. The alternative keeps it and needs a second rule for picks.
+2. A refusal by name counts as KEPT, not as fixed, and stays in the known issues.
+3. The four rows the Planner found are opened after S0, so a rise is visible.
+
+### 42.9 Risks
+- THE COMMA FIX TOUCHES EVERY SUM OF A LARGE TABLE (37 places). So: one helper, the form table, the store sweep and the gate. If its review does not pass, the large part is taken out and SUM on such a column is refused by name; the small part (two lines) stays.
+- THE TREND MAY CONTINUE. Three chapters found as many defects as they fixed, and one hour of looking at one test's output found four more. F1 closes a class for conversions; nothing here proves that visuals have no other. The honest release sentence is "no KNOWN serious fixable defect".
+- F2 LETS A USER EMPTY A COLUMN on a very large file. Undo is tested for it.
+- ONE DRIVE. Clones and briefs are on the external disk; GitHub has every merge, the installer is on the internal disk.
