@@ -17741,6 +17741,31 @@ class StudioController(QObject):
             return int(value.strip())
         return None
 
+    def _store_convert_undo_table(
+        self, source_id: str, steps: list[dict[str, Any]]
+    ) -> "tuple[dict[str, Any], _StoreUndoRecord] | None":
+        """(store record, undo record) of the table Undo goes back to, when it is the one before the last step."""
+        record = self._store_undo.get(source_id)
+        if (record is None or record.saved or record.saves != self._store_save_count
+                or record.after_candidate is not self._active_store_candidate):
+            return None
+        source = next((s for s in record.before_project.get("data_sources", []) if s.get("id") == source_id), {})
+        earlier = source.get("store") or {}
+        same = ((earlier.get("derived") or {}).get("steps") or []) == steps[:-1]
+        return (earlier, record) if same else None
+
+    def _store_convert_again_column(self, source_id: str, store_record: dict[str, Any]) -> str | None:
+        """The converted column that takes another Change Type (``_store_convert_base`` has a table to plan it on and
+        that table holds the column unconverted). Cheap: no store call. None: every converted column stays locked."""
+        derived = store_record.get("derived")
+        steps = (derived.get("steps") or []) if isinstance(derived, dict) else []
+        if not steps or steps[-1].get("op") != "convert_type":
+            return None
+        if len(steps) > 1 and self._store_convert_undo_table(source_id, steps) is None:
+            return None
+        name = steps[-1].get("column")
+        return None if name in self._store_converted_columns({"derived": {"steps": steps[:-1]}}) else name
+
     def _store_convert_base(
         self, source_id: str, store_record: dict[str, Any], column: str
     ) -> "tuple[dict[str, Any], dict[str, str], _StoreUndoRecord | None] | str | None":
@@ -17757,13 +17782,10 @@ class StudioController(QObject):
         steps = derived.get("steps") or []
         if not steps or steps[-1].get("op") != "convert_type" or steps[-1].get("column") != column:
             return None
-        record = self._store_undo.get(source_id)
-        if (record is not None and not record.saved and record.saves == self._store_save_count
-                and record.after_candidate is self._active_store_candidate):
-            source = next((s for s in record.before_project.get("data_sources", []) if s.get("id") == source_id), {})
-            earlier = source.get("store") or {}
-            if ((earlier.get("derived") or {}).get("steps") or []) == steps[:-1]:
-                return earlier, dict(record.before_candidate.model_types), record
+        undo = self._store_convert_undo_table(source_id, steps)
+        if undo is not None:
+            earlier, record = undo
+            return earlier, dict(record.before_candidate.model_types), record
         if len(steps) == 1:
             raw = {name: value for name, value in store_record.items() if name != "derived"}
             raw.update(
@@ -18679,7 +18701,7 @@ class StudioController(QObject):
         self._sync_store_converted_signal()
 
     def _store_converted_names(self) -> list[str]:
-        """The converted columns of the open large-data table, from its saved step log (never stored elsewhere).
+        """The converted columns of the open large-data table that refuse another Change Type, from its saved step log.
         Empty for a small table, a Parquet table and when no project is open."""
         candidate = self._active_store_candidate
         if getattr(candidate, "kind", "") != "csv":
@@ -18692,7 +18714,8 @@ class StudioController(QObject):
         store_record = source.get("store") if isinstance(source, dict) else None
         if not isinstance(store_record, dict):
             return []
-        return list(self._store_converted_columns(store_record))
+        again = self._store_convert_again_column(str(candidate.source_id), store_record)  # OI-762: not locked
+        return [name for name in self._store_converted_columns(store_record) if name != again]
 
     def _sync_store_converted_signal(self) -> None:
         names = self._store_converted_names()

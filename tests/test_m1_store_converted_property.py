@@ -36,6 +36,12 @@ def _make(tmp_path: Path) -> tuple[StudioController, str]:
     return controller, sid
 
 
+def _bury(controller: StudioController, sid: str) -> None:
+    """A later step that changes no cell: the Change Type before it is no longer the last one, so it stays locked
+    (OI-762: while it is the last one a second Change Type is answered, as a small table replaces the step)."""
+    assert run(controller, "keepTopStoreRows", sid, len(ROWS_C)) is True, controller.statusMessage
+
+
 def _counter(controller: StudioController) -> list[int]:
     emitted: list[int] = []
     controller.storeConvertedChanged.connect(lambda: emitted.append(1))
@@ -61,6 +67,8 @@ def test_empty_before_any_convert_and_filled_after_one(tmp_path: Path) -> None:
         emitted = _counter(controller)
         assert convert(controller, sid, "amount", "whole_number") is True
         wait_for_job(controller)
+        assert controller.storeConvertedColumns == [] and emitted == []  # the last step: open
+        _bury(controller, sid)
         assert controller.storeConvertedColumns == ["amount"]
         assert len(emitted) == 1, "the signal fires once for the change"
     finally:
@@ -73,12 +81,14 @@ def test_a_second_convert_adds_the_column_and_a_step_that_changes_no_converted_s
         assert convert(controller, sid, "amount", "whole_number") is True
         emitted = _counter(controller)
         assert convert(controller, sid, "day", "date") is True
+        assert controller.storeConvertedColumns == ["amount"]  # day is the last step: open
+        _bury(controller, sid)
         assert sorted(controller.storeConvertedColumns) == ["amount", "day"]
-        assert len(emitted) == 1
+        assert len(emitted) == 2
         # a trim of a text column keeps the converted set: no signal
         assert run(controller, "trimStoreColumn", sid, "word") is True
         assert sorted(controller.storeConvertedColumns) == ["amount", "day"]
-        assert len(emitted) == 1
+        assert len(emitted) == 2
     finally:
         controller._close_project_store()
 
@@ -87,6 +97,7 @@ def test_after_an_undo_the_property_is_empty_again_and_the_signal_fires(tmp_path
     controller, sid = _make(tmp_path)
     try:
         assert convert(controller, sid, "amount", "whole_number") is True
+        _bury(controller, sid)
         emitted = _counter(controller)
         assert undo(controller, sid) is True
         assert controller.storeConvertedColumns == []
@@ -99,6 +110,7 @@ def test_after_reload_the_property_is_empty_and_the_signal_fires(tmp_path: Path,
     controller, sid = _make(tmp_path)
     try:
         assert convert(controller, sid, "amount", "whole_number") is True
+        _bury(controller, sid)
         _say_yes(monkeypatch)
         emitted = _counter(controller)
         assert controller.reloadLargeTable() is True
@@ -141,6 +153,7 @@ def test_no_project_open_gives_an_empty_list_and_a_new_project_clears_it(tmp_pat
     controller, sid = _make(tmp_path)
     try:
         assert convert(controller, sid, "amount", "whole_number") is True
+        _bury(controller, sid)
         assert controller.storeConvertedColumns == ["amount"]
         emitted = _counter(controller)
         controller._replace_with_new_project()

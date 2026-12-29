@@ -100,6 +100,14 @@ def _text_first(controller: StudioController, sid: str, column: str) -> None:
     assert convert(controller, sid, column, "text") is True, controller.statusMessage
 
 
+def _bury(controller: StudioController, sid: str, window: Window) -> None:
+    """A later step that changes no cell. While a Change Type is the LAST step a second one is answered (OI-762, as a
+    small table replaces the step) and the controls stay open; after this step they lock."""
+    assert controller.keepTopStoreRows(sid, len(ROWS_K)) is True, controller.statusMessage
+    wait_for_job(controller)
+    window.process()
+
+
 def _make(tmp_path: Path, rows: list[list[Any]] | None = None) -> tuple[StudioController, str]:
     controller, sid = make_controller(tmp_path, HEADERS_K, rows or ROWS_K)
     return controller, sid
@@ -161,6 +169,12 @@ def test_a_converted_column_has_a_disabled_combo_apply_and_menu_entry_and_undo_e
         _pick_and_apply(window, column, type_name)
         wait_for_job(controller)
         window.process()
+        assert controller.storeConvertedColumns == []  # the last step: a second type is answered
+        _on(window, "typeColumnCombo", f"currentIndex = {index}")
+        window.process()
+        assert window.wait_until(lambda: _on(window, "typeValueCombo", "enabled") is True)
+        assert _on(window, "typeApplyButton", "enabled") is True
+        _bury(controller, sid, window)
         assert controller.storeConvertedColumns == [column]
         assert controller.storeConvertedHint == HINT
         _on(window, "typeColumnCombo", f"currentIndex = {index}")
@@ -170,9 +184,10 @@ def test_a_converted_column_has_a_disabled_combo_apply_and_menu_entry_and_undo_e
         assert _menu_entry_visible(window, index) is False
         assert undo(controller, sid) is True
         window.process()
-        assert controller.storeConvertedColumns == []
-        assert window.wait_until(lambda: _on(window, "typeValueCombo", "enabled") is True)
-        assert _on(window, "typeApplyButton", "enabled") is True
+        alone = len(record(controller)["derived"]["steps"]) == 1  # the raw table answers; a text step before: not
+        assert controller.storeConvertedColumns == ([] if alone else [column])
+        assert window.wait_until(lambda: _on(window, "typeValueCombo", "enabled") is alone)
+        assert _on(window, "typeApplyButton", "enabled") is alone
     finally:
         window.close()
         controller._close_project_store()
@@ -185,6 +200,9 @@ def test_the_ribbon_combo_is_disabled_for_a_converted_column_and_enabled_after_u
         _text_first(controller, sid, "whole")
         assert convert(controller, sid, "whole", "whole_number") is True
         window.process()
+        _click_header(window, INDEX_OF["whole"])
+        assert window.wait_until(lambda: _on(window, "columnToolsDataType", "enabled") is True)
+        _bury(controller, sid, window)
         _click_header(window, INDEX_OF["whole"])
         assert window.wait_until(lambda: _on(window, "columnToolsDataType", "enabled") is False)
         assert undo(controller, sid) is True
@@ -268,6 +286,8 @@ def test_convert_to_text_is_shown_for_a_typed_column_and_hidden_once_it_is_conve
         assert _menu_entry_visible(window, INDEX_OF["day"]) is True  # typed date, not converted: shown
         assert convert(controller, sid, "day", "date") is True, controller.statusMessage
         window.process()
+        assert _menu_entry_visible(window, INDEX_OF["day"]) is True  # the last step: Text reads the file's cell
+        _bury(controller, sid, window)
         assert _menu_entry_visible(window, INDEX_OF["day"]) is False  # converted: hidden
         other = next(
             name for name, kind in controller._active_store_candidate.model_types.items()
