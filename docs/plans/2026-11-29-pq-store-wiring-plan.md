@@ -2151,7 +2151,7 @@ Task check: fast + sample. New NEEDS-PBI-CHECK row OI-734. OPEN 62 -> 57.
 Fixed OI-729, 625, 686, 718, 726, 653, 614; closed OI-647, 648; OI-560 NEEDS-PBI-CHECK; OI-626 and OI-666 stay OPEN; new OI-735 to OI-738. OPEN 51 -> 45 after sync with track A at 0f3c1030. Task check: fast + sample.
 
 ## 13.388 UX28.A3 tests and tools (2026-12-29, iteration 690)
-12 test/tool rows FIXED, 6 CLOSED by re-check, OPEN 51 -> 28 after sync with track B at 672b6a5f; no app code changed; task check: fast.
+11 test/tool rows FIXED, 6 CLOSED by re-check, OPEN 51 -> 25 after sync with track B at 3e9a4a79; no app code changed; task check: fast.
 Left: OI-328, 410, 434, 455, 544, 619, 687; new OI-742.
 ## 13.390b UX28.B4 rows that wait for Power BI, rest of track B (2026-12-29, iteration 692b)
 FIXED OI-737, OI-684; OI-512 and OI-666 wait for a user decision; OI-626, OI-735 handed to track A. briefs/UX28_WINDOW_QUESTIONS.md holds the 100 waiting rows. Task check: fast.
