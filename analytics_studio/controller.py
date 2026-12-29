@@ -4221,6 +4221,8 @@ class StudioController(QObject):
         )
         if not several:
             bindings = bindings[:1]
+        if legend_col and not bindings and self._store_column_is_blank(table, legend_col):
+            legend_col = None  # OI-744: as a small table, a Legend without one value splits nothing
         group_columns = [column for column in (x_col, legend_col) if column is not None]
         # A pie's Details splits a column value only: a DAX measure is asked per Legend, as the in-memory builder does.
         if (pie and details and x_col and bindings and details[1] != bindings[0][1]
@@ -5104,6 +5106,21 @@ class StudioController(QObject):
                 self._notice_silent_message(f"The values could not be listed ({type(exc).__name__}).")
                 return [None]
         return list(cache[key]) or [None]
+
+    def _store_column_is_blank(self, table: dict[str, Any], column: str) -> bool:
+        """OI-744: no cell of the large table's column holds a value, whatever its type (typed blanks are null)."""
+        ids = {table.get("source_id"), table.get("sourceId"), table.get("id")} - {None}
+        record = next((s["store"] for s in self._project.get("data_sources", []) if isinstance(s, dict)
+                       and s.get("id") in ids and isinstance(s.get("store"), dict)), None)
+        if record is None or self._project_store is None or column not in (record.get("headers") or ()):
+            return False
+        try:
+            with self._project_store.read_lease() as reader:
+                # "": not the text exemption of _all_blank, which is about the labels of a text column
+                return self._dax_route()._all_blank(reader, str(record.get("table", "")), column, "")
+        except Exception as exc:
+            self._notice_silent_message(f"The values could not be listed ({type(exc).__name__}).")
+            return False
 
     def _store_filter_values(self, table_id: str, column: str, search: str, cap: int) -> list[dict[str, str]]:
         """The value list of the page-filter pane (label and encoded value), ordered as the in-memory list is."""
@@ -31087,11 +31104,12 @@ class StudioController(QObject):
         details_binding = _visual_well_binding(fields.get("Details", []), bound_table_id)
         details_col = details_binding[1] if details_binding and details_binding[0] == bound_table_id else None
         if (
-            not y_axis and legend_col and legend_binding[0] == bound_table_id and self._store_rows is None
-            and self._all_blank_column(bound_table_id, legend_col)
+            not y_axis and legend_col and legend_binding[0] == bound_table_id
+            and (self._all_blank_column(bound_table_id, legend_col) if self._store_rows is None
+                 else legend_col not in self._store_rows["headers"])
         ):
             # OI-744: with no value field an all-blank Legend splits nothing: the rows per category are drawn (a large
-            # table types the column "any" and refuses it as Legend, so it draws them already)
+            # table's answer has no column for it: _store_rows_spec did not group by it)
             legend_binding, legend_col = None, None
         aggregation = self._value_aggregation(visual, y_col)
         visual_rows_by_table, visual_measure_context, visual_filter_table_ids = self._report_filter_context(
