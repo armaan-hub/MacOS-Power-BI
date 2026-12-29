@@ -31107,10 +31107,11 @@ class StudioController(QObject):
         if (
             not y_axis and legend_col and legend_binding[0] == bound_table_id
             and (self._all_blank_column(bound_table_id, legend_col) if self._store_rows is None
-                 else legend_col not in self._store_rows["headers"])
+                 else legend_col not in self._store_rows["headers"]
+                 or (legend_col == x_col and self._store_column_is_blank(self._store_table(), legend_col)))
         ):
             # OI-744: with no value field an all-blank Legend splits nothing: the rows per category are drawn (a large
-            # table's answer has no column for it: _store_rows_spec did not group by it)
+            # table's answer has no column for it: _store_rows_spec did not group by it, unless it is the X-axis too)
             legend_binding, legend_col = None, None
         aggregation = self._value_aggregation(visual, y_col)
         visual_rows_by_table, visual_measure_context, visual_filter_table_ids = self._report_filter_context(
