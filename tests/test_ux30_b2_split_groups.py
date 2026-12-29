@@ -120,10 +120,10 @@ def test_a_multi_row_card_by_a_small_column_has_both_parts_per_group(app, tmp_pa
         found = rows(app, controller, "m")
         for name in ("Public", "Retail", "Trade"):
             assert found[name] == [mixed(segment(name), lambda r, n=name: r[1] == n)], name
-        if size == "large":  # as a one-table measure: the groups of the large rows; no sales = no Ghost group
-            unmatched = amount(segment("")) * 1000 + 7  # the unmatched sales and the customer with a blank Segment
-            assert found["(Blank)"] == [unmatched]
-            assert set(found) == {"Public", "Retail", "Trade", "(Blank)"}
+        assert found["Ghost"] == [Decimal(9)]  # a group only the small table has: its large part is blank
+        assert set(found) == {"Public", "Retail", "Trade", "Ghost", "(Blank)"}
+        if size == "large":  # unmatched sales and the customer whose Segment is blank (memory leaves that 7 out)
+            assert found["(Blank)"] == [amount(segment("")) * 1000 + 7]
             star.add(controller, "kpi", "k", [("Indicator", "sales", MEASURE), ("Trend axis", "customers", "Segment")])
             star.pump(app, controller, lambda c: c.visualKpiData("k"))
             assert "cannot be computed on a large table yet" in controller.visualErrorMessage("k")
@@ -216,5 +216,113 @@ def test_a_chart_with_a_legend_keeps_the_refusal_in_words(app, tmp_path):  # noq
         controller.selectVisual("c")
         controller.add_field_to_well("Y-axis", MEASURE)
         assert "beside the large table" in controller.statusMessage, controller.statusMessage
+    finally:
+        controller._close_project_store()
+
+
+def number_or_text(text):
+    try:
+        return number(text)
+    except ArithmeticError:
+        return text or "(Blank)"
+
+
+def grid(app, controller, title, read="visualMatrixData") -> dict:  # noqa: F811
+    data = star.pump(app, controller, lambda c: getattr(c, read)(title))
+    assert not data.get("error"), data
+    names = data["columns"]
+    out = {}
+    for row in data["rows"]:
+        cells = [number_or_text(value) for value in row["values"]]
+        labels = 2 if len(names) > 1 and names[1] == "Segment" else 1
+        out[tuple("(Blank)" if c == "(null)" else c for c in cells[:labels])] = dict(zip(
+            ("(Blank)" if n in ("", "(null)") else n for n in names[labels:]), cells[labels:]))
+    return out
+
+
+@pytest.mark.parametrize("size", ["memory", "large"])
+def test_a_table_and_a_matrix_with_totals(app, tmp_path, size):  # noqa: F811
+    controller = make(app, tmp_path, size, True)
+    try:
+        controller.selectTable(star.table_source(controller, "sales"))
+        assert controller.create_measure("Mixed", TEXT, home_table_id=star.ids(controller)[0]), controller.statusMessage
+        totals = {"matrix_row_subtotals": True, "matrix_column_subtotals": True}
+        by_segment = {**by_segment_of(), "Total": mixed()}
+        channels = ("Shop", "Web")
+
+        def cell(name, part):  # one Channel x Segment cell; "Total" leaves that side open
+            sales = lambda r: (name == "Total" or r[1] == name) and (part == "Total" or segment("" if part == "(Blank)" else part)(r))
+            small = (lambda r: True) if part == "Total" else (lambda r: r[1] == part)
+            return mixed(sales, small)
+
+        star.add(controller, "matrix", "m", [("Rows", "customers", "Segment"), ("Values", "sales", MEASURE)], **totals)
+        assert grid(app, controller, "m") == {(name,): {"Mixed": value} for name, value in by_segment.items()
+                                              if size == "large" or name != "(Blank)"}  # memory lists no Blank row here
+        star.add(controller, "matrix", "x", [("Rows", "sales", "Channel"), ("Columns", "customers", "Segment"),
+                                             ("Values", "sales", MEASURE)], **totals)
+        parts = ("Public", "Retail", "Trade", "(Blank)", "Total")
+        assert grid(app, controller, "x") == {
+            (name,): {part: cell(name, part) for part in parts} for name in (*channels, "Total")}
+        controller.selectTable(star.table_source(controller, "sales"))
+        star.add(controller, "table", "t", [("Fields", "sales", "Channel"), ("Fields", "sales", MEASURE)])
+        assert grid(app, controller, "t", "visualTableData") == {(name,): {"Mixed": cell(name, "Total")} for name in channels}
+        assert f"{mixed():,}" in str(star.pump(app, controller, lambda c: c.visualTableTotals("t")))
+        if size == "large":  # memory refuses a related column of this Table (the fact has blank keys): plain Python decides
+            controller.selectTable(star.table_source(controller, "sales"))
+            star.add(controller, "table", "two", [("Fields", "sales", "Channel"), ("Fields", "customers", "Segment"),
+                                                  ("Fields", "sales", MEASURE)])
+            assert grid(app, controller, "two", "visualTableData") == {
+                (name, part): {"Mixed": cell(name, part)} for name in channels for part in parts[:-1]}
+            assert f"{mixed():,}" in str(star.pump(app, controller, lambda c: c.visualTableTotals("two")))
+            controller.toggleVisualTableSort("two", "Mixed")  # ascending, then descending
+            controller.toggleVisualTableSort("two", "Mixed")
+            found = grid(app, controller, "two", "visualTableData")
+            assert [row["Mixed"] for row in found.values()] == sorted(
+                (cell(name, part) for name in channels for part in parts[:-1]), reverse=True), controller.statusMessage
+    finally:
+        controller._close_project_store()
+
+
+@pytest.mark.parametrize("table", ["customers", "sales"])
+def test_a_page_filter_and_a_grid_small_to_large_only(app, tmp_path, table):  # noqa: F811
+    controller = make(app, tmp_path, "large", True)
+    try:
+        controller.selectTable(star.table_source(controller, "sales"))
+        assert controller.create_measure("Mixed", TEXT, home_table_id=star.ids(controller)[0]), controller.statusMessage
+        star.add(controller, "matrix", "m", [("Rows", "sales", "Channel"), ("Values", "sales", MEASURE)],
+                 matrix_row_subtotals=True)
+        table_id = next(t["id"] for t in controller._project["model"]["tables"] if t["name"] == table)
+        if table == "sales":
+            assert controller.addPageFilter(table_id, "Channel", "Web"), controller.statusMessage
+            assert grid(app, controller, "m") == {("Web",): {"Mixed": mixed(channel("Web"))},
+                                                  ("Total",): {"Mixed": mixed(channel("Web"))}}
+        else:
+            assert not controller.addPageFilter(table_id, "Segment", "Retail")  # as before: refused in words
+    finally:
+        controller._close_project_store()
+
+
+@pytest.mark.parametrize("size", ["memory", "large"])
+def test_a_group_only_the_small_table_has_is_not_dropped(app, tmp_path, monkeypatch, size):  # noqa: F811
+    monkeypatch.setattr(star, "CUSTOMERS", [*star.CUSTOMERS, ["C9", "Ghost", "DE", "h", "9"]])
+    controller = make(app, tmp_path, size, True)
+    try:
+        controller.selectTable(star.table_source(controller, "sales"))
+        assert controller.create_measure("Mixed", TEXT, home_table_id=star.ids(controller)[0]), controller.statusMessage
+        star.add(controller, "column", "g", [("X-axis", "customers", "Segment"), ("Y-axis", "sales", MEASURE)])
+        star.add(controller, "matrix", "x", [("Rows", "sales", "Channel"), ("Columns", "customers", "Segment"),
+                                             ("Values", "sales", MEASURE)], matrix_column_subtotals=True)
+        assert points(app, controller, "g")["Ghost"] == 9
+        if size == "large":  # the in-memory Matrix on sales lists no column for a segment without sales (its own defect)
+            found = grid(app, controller, "x")
+            assert [found[(name,)]["Ghost"] for name in ("Shop", "Web")] == [9, 9]  # no sales: only the credit
+            controller.selectTable(star.table_source(controller, "sales"))
+            star.add(controller, "table", "t", [("Fields", "sales", "Channel"), ("Fields", "customers", "Segment"),
+                                                ("Fields", "sales", MEASURE)])
+            two = grid(app, controller, "t", "visualTableData")
+            assert two[("Shop", "Ghost")] == two[("Web", "Ghost")] == {"Mixed": 9} and len(two) == 10
+            # a ratio with a blank large part has no value there, so no group
+            assert controller.update_measure("Mixed", "Mixed", "DIVIDE(SUM(sales[Amount]), SUM(customers[Credit]))")
+            assert set(points(app, controller, "g")) == {"Public", "Retail", "Trade"}  # blank / blank too: no value
     finally:
         controller._close_project_store()
