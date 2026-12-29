@@ -39,8 +39,7 @@ def test_perf_check_fast_formula(monkeypatch) -> None:
         # the "peak MB" column itself (the child's peak, never an earlier child's), with a plant far above the noise
         monkeypatch.setenv(perf_check.TRACE_ENV, "0")
         large, small = run("200"), run("0")
-        assert large["peak_mb"] >= row["peak_mb"] + 40
-        assert small["peak_mb"] < large["peak_mb"] - 30
+        assert large["peak_mb"] >= small["peak_mb"] + 150
 
         saved = json.loads(Path(out_json).read_text(encoding="utf-8"))
         assert len(saved) == 1
