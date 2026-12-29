@@ -2188,3 +2188,7 @@ OI-754 and OI-761 fixed; OI-192 step (a) except KPI merged, row stays OPEN; 6 ro
 ## 13.395 UX29.A4 chapter close (2026-12-29, iteration 696)
 
 Audit, full gate (failed, one fix round, passed), sweeps, installer from ca9f59c, check list. OPEN 25 -> 30; rank 1-4 target not met.
+
+## 13.397b UX30.B1 editor and Close & Apply (2026-12-29, iteration 697b)
+
+OI-768 and OI-657 fixed; OI-728 open at 5.18 s (date part), OI-757 in part; OI-800, OI-801 opened. Task check: fast + sample.

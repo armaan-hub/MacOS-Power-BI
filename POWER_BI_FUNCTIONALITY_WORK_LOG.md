@@ -3784,3 +3784,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 
 - 2026-12-29 (UX29.A3): with a large table loaded, a card, a gauge and New / Edit measure now answer a measure that uses both the large table and a small table beside it (charts and tables still say why not); a chart with a blank Legend and Small multiples draws on a large table; a slicer shows the same label for a number on both sizes.
 - 2026-12-29 (UX29.A4): the fix-only chapter is closed and a new installer is built; the full check passed on its second run. It is not defect-free: 6 wrong-number or wrong-text cases and 11 refusals or slow actions on large tables are still open.
+- 2026-12-29 (UX30.B1): a saved query whose step no longer works (a column was renamed in the file) can now be repaired in Transform data by deleting that step; Close & Apply on 100,000 rows is faster and six of seven timed commands are under 5 seconds (Add Column from a date is 5.2 s).
