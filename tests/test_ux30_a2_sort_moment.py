@@ -22,3 +22,13 @@ def test_space_and_t_sort_by_the_moment(direction):
     settle(app, large)
     want = sorted(range(len(CELLS)), key=lambda i: datetime.fromisoformat(CELLS[i]), reverse=direction == "desc")
     assert [int(v) for v in column(app, large, "q")] == want
+
+
+@pytest.mark.parametrize("zone", ["", "+04:00"])
+@pytest.mark.parametrize("direction", ["asc", "desc"])
+def test_a_space_written_cell_with_seven_digits_sorts_by_its_hour(direction, zone):
+    cells = [f"2026-01-05 10:00:00.1234567{zone}", "2026-01-05 09:00:00", "2026-01-05 08:00:00"]
+    app, _small, large = pair("c,q\n" + "".join(f"{v},{i}\n" for i, v in enumerate(cells)))
+    assert large.sortStoreRows(large._active_source_id, "c", direction), large.statusMessage
+    settle(app, large)
+    assert [int(v) for v in column(app, large, "q")] == ([2, 1, 0] if direction == "asc" else [0, 1, 2])

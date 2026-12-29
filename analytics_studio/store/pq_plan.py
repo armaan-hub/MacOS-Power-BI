@@ -682,7 +682,8 @@ def _sort_select(
     elif (types or {}).get(column) == "datetime":  # OI-769: by its moment, not as written (a space or a T)
         cell = quote_identifier(column)
         readable = f"{convert_safe_sql('datetime', cell)} OR {convert_safe_sql('text_datetime', cell)}"  # .5 too
-        moment = f"CASE WHEN {readable} THEN {_convert_value_sql('datetime', cell)} ELSE {column_q} END"
+        written = f"regexp_replace({column_q}, '^([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}) ', '\\1T')"  # 7 digits: not readable
+        moment = f"CASE WHEN {readable} THEN {_convert_value_sql('datetime', cell)} ELSE {written} END"
         key = f'CASE WHEN {empty} THEN NULL ELSE ({moment}) COLLATE "BINARY" END'
     else:
         key = f'CASE WHEN {empty} THEN NULL ELSE {column_q} COLLATE "BINARY" END'
