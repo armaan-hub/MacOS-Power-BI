@@ -925,6 +925,8 @@ def _new_step_text(value: Any) -> str:
         return power_bi_text(value.replace(microsecond=0))
     if isinstance(value, (float, Decimal)) and math.isfinite(float(value)):
         size = abs(float(value))
+        if not size:
+            return "0"  # OI-790: -0.0 too (saved answers UX30_A1_1 items 22 to 24)
         if 1e15 <= size < 1e16 and value == int(value):
             return str(int(value))
         if size and size < 0.0001:
