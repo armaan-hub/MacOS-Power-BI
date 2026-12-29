@@ -3772,3 +3772,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-29 (UX28.B3): on new imports a TRUE/FALSE column is written the same way everywhere; the Keep and Remove Rows box no longer accepts a number the step refuses; the Merge message names both tables; the Data Type button shows the selected column's type.
 - 2026-12-29 (UX28.A3): repairs to our own tests and checking tools (no change to the app): 11 fixed, 6 closed after re-checking; the 1,000,000-row load passed three times out of three.
 - 2026-12-29 (UX28.B4): the Merge window stays readable under a dark system colour theme; one list of questions for Power BI Desktop now covers every row that waits for it
+
+- 2026-12-29: finished the last big fix-only round (UX28): 25 known problems remain open (71 before), a new Mac installer was built and a 15-minute check list written; the full check passed on its second run.

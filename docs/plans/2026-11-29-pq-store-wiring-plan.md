@@ -2158,3 +2158,6 @@ FIXED OI-737, OI-684; OI-512 and OI-666 wait for a user decision; OI-626, OI-735
 
 ## 13.389 UX28.A4 rest of track A (2026-12-29, iteration 691)
 FIXED OI-740, 741, 626, 735; closed OI-733; new OI-743, 744 (rank 2). OPEN 25 -> 22. Task check: fast + sample; 14 tests red on fix37 before and after (OI-736).
+
+## 13.390 UX28.A5 chapter close (2026-12-29, iteration 692)
+Full gate 1 red, one fixer round (large Change Type to Decimal wrote another cell than the small table; dialog placeholder contrast), gate 2 PASSED. OPEN 71 -> 25; .dmg, check list and left-for-2027-01-09 list written.
