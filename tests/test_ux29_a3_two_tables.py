@@ -282,3 +282,22 @@ def test_the_preview_of_such_a_measure_reads_as_in_memory(app, model, expression
         star.time.sleep(0.01)
     want = amount() + 210 if "+" in expression else (amount() / 6).quantize(Decimal("0.01"))
     assert shown and number(shown[0]) == want, shown
+
+
+@pytest.mark.parametrize("expression", [
+    "SUM(customers[Credit]) * SUM(sales[Amount]) * 100000000000000",  # past 2^63: whole numbers wrap, as in memory
+    "-SUM(customers[Credit]) * 100000000000000 * SUM(sales[Amount])",
+    "SUM(customers[Credit]) * SUM(sales[Amount]) * 100000000000000.0",  # a decimal constant does not wrap
+    "AVERAGE(customers[Credit]) * 100000000000000000 * SUM(sales[Amount])",
+    "COUNTROWS(customers) * SUM(sales[Amount]) * 9000000000000000",
+    "SUM(sales[Amount]) * -0 / COUNTROWS(customers)",  # a bare zero has no sign
+    "DIVIDE(SUM(sales[Amount]), SUM(customers[Credit])) * 100000000000000000000",  # DIVIDE is exact, the product a double
+    "(SUM(sales[Amount]) + SUM(customers[Credit]) * 0.1 - SUM(sales[Amount])) * 1000000000000000000",  # what a double leaves
+])
+def test_large_products_read_as_the_in_memory_engine_reads_them(app, model, tmp_path_factory, expression):  # noqa: F811
+    related, controller, _folder = model
+    memory = make(app, tmp_path_factory.mktemp("wrap"), "memory", related)
+    try:
+        assert card(app, controller, expression) == card(app, memory, expression)
+    finally:
+        memory._close_project_store()

@@ -31,7 +31,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from analytics_studio import dax_dates
 from analytics_studio.large_table_error import LargeTableError
-from analytics_studio.measures import MeasureError, _binary_value, parse_expression
+from analytics_studio.measures import MeasureError, _bare_result, _binary_value, _int64_wrap, parse_expression
 from analytics_studio.store import dax_sql, dax_whitelist, pq_plan, star
 from analytics_studio.store.base import StoreBusyError, StoreError
 from analytics_studio.store.dax_sql import (
@@ -722,14 +722,14 @@ def split_by_table(
     folded = {key.casefold(): body for key, body in measures.items()}
     parts: list[tuple[str, str]] = []
 
-    def part(owner: str, text: str) -> tuple[str, int]:
+    def part(owner: str, text: str, whole: bool) -> tuple[str, int, bool]:
         parts.append((owner, text))
-        return ("part", len(parts) - 1)
+        return ("part", len(parts) - 1, whole)  # `whole`: the answer is an Int64 to the engine
 
     def walk(node: Any, seen: tuple[str, ...]) -> Any:
         kind = node[0]
         if kind == "number":
-            return ("number", node[1])
+            return ("number", node[1], all(mark not in str(node[2]) for mark in ".eE"))
         if kind == "binary" and node[1] in {"+", "-", "*", "/"}:
             return (node[1], walk(node[2], seen), walk(node[3], seen))
         if kind == "unary" and node[1] == "-":
@@ -743,13 +743,14 @@ def split_by_table(
             return ("DIVIDE", walk(node[2][0], seen), walk(node[2][1], seen))
         if kind == "call" and node[1] == "COUNTROWS" and len(node[2]) == 1 and node[2][0][0] == "table":
             owner = tables[str(node[2][0][1]).strip().casefold()][0]
-            return part(owner, f"COUNTROWS({_dax_name(owner)})")
+            return part(owner, f"COUNTROWS({_dax_name(owner)})", True)
         if kind == "call" and node[1] in _SPLIT_AGGREGATES and len(node[2]) == 1 and node[2][0][0] == "reference":
             owner, types = tables[str(node[2][0][1]).strip().casefold()]
             column = next(c for c in types if c.casefold() == str(node[2][0][2]).strip().casefold())
             if node[1] in {"SUM", "AVERAGE", "MIN", "MAX"} and types[column] not in {"whole_number", "decimal_number"}:
                 raise ValueError(column)
-            return part(owner, f"{node[1]}({_dax_column(owner, column)})")
+            whole = node[1].startswith(("COUNT", "DISTINCTCOUNT")) or (node[1] != "AVERAGE" and types[column] == "whole_number")
+            return part(owner, f"{node[1]}({_dax_column(owner, column)})", whole)
         raise ValueError(kind)
 
     try:
@@ -761,19 +762,32 @@ def split_by_table(
 
 
 def combine_parts(tree: Any, answers: Sequence[Decimal | None]) -> Decimal | None:
-    """OI-192: the tree of `split_by_table` over the answers of its parts, with the in-memory engine's own arithmetic."""
-    kind = tree[0]
-    if kind == "number":
-        return tree[1]
-    if kind == "part":
-        return answers[tree[1]]
-    if kind == "negate":
-        value = combine_parts(tree[1], answers)
-        return None if value is None else value.copy_negate()
-    left, right = combine_parts(tree[1], answers), combine_parts(tree[2], answers)
-    if kind == "DIVIDE":
-        return None if right is None or right == 0 else _binary_value("/", left, right)
-    return _binary_value(kind, left, right)
+    """OI-192: the tree of `split_by_table` over the answers of its parts, with the in-memory engine's own arithmetic:
+    + - * of two Int64 wrap at 64 bits, and + - * / with a Double are computed in IEEE doubles, as there."""
+
+    def walk(node: Any) -> tuple[Decimal | None, bool]:
+        kind = node[0]
+        if kind == "number":
+            return node[1], node[2]
+        if kind == "part":
+            return answers[node[1]], node[2]
+        if kind == "negate":
+            value, whole = walk(node[1])
+            return None if value is None else value.copy_negate(), whole
+        (left, left_whole), (right, right_whole) = walk(node[1]), walk(node[2])
+        if kind == "DIVIDE":
+            return None if right is None or right == 0 else _binary_value("/", left, right), False
+        result = _binary_value(kind, left, right)
+        whole = kind != "/" and left_whole and right_whole
+        if left is not None and right is not None and result is not None and result.is_finite():
+            if whole:
+                result = _int64_wrap(kind, left, right)
+            elif not (kind == "/" and right == 0):
+                a, b = float(left), float(right)
+                result = Decimal(a + b if kind == "+" else a - b if kind == "-" else a * b if kind == "*" else a / b)
+        return result, whole
+
+    return _bare_result(walk(tree)[0])  # a zero of either sign reads 0
 
 
 def tables_named(expression: str, measures: Mapping[str, str]) -> set[str] | None:
