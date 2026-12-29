@@ -1712,7 +1712,7 @@ def _exact_compare(cell: str, value: Decimal) -> str:
     )
 
 
-def _row_clause(column: str, column_type: str, clause: Mapping[str, Any], grain: Any = None) -> str | None:
+def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str | None:
     """SQL that keeps the rows the in-memory REPORT filter keeps (case-sensitive, but a text "is" / "is any of" folds
     ASCII case, OI-203; a blank cell never matches a number or date comparison), or None when this large table cannot
     say it."""
@@ -1722,8 +1722,6 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any], grain:
     if operator in ("is_blank", "is_not_blank"):
         return pq_plan._filter_condition(cell, operator, None)
     number = column_type in ("whole_number", "decimal_number")
-    # UX30: where the groups are numbers (number_rule), a number filter reads each cell's number text, not its spelling
-    held = cell if grain is None else f"({dax_sql._number_text_sql(cell, grain.odd)})"
     if not (number or column_type in ("date", "text", "boolean")):
         return None
     multi = operator in ("is_any_of", "is_none_of")
@@ -1770,7 +1768,7 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any], grain:
         literals.append(literal)
     if beyond:
         if multi or operator == "equals":
-            parts = blanks + [f"{_exact_compare(held, v)} = 0" for v in values]
+            parts = blanks + [f"{_exact_compare(cell, v)} = 0" for v in values]
             chosen = f"COALESCE({' OR '.join(parts)}, FALSE)"
             return f"NOT {chosen}" if operator == "is_none_of" else chosen
         if operator == "not_equals" and blanks:
@@ -1778,14 +1776,14 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any], grain:
         symbol = _ROW_SYMBOLS.get(operator)
         if blanks or len(values) != 1 or symbol is None:
             return None
-        return f"COALESCE(({_exact_compare(held, values[0])}) {symbol} 0, FALSE)"
+        return f"COALESCE(({_exact_compare(cell, values[0])}) {symbol} 0, FALSE)"
     if number:
         # OI-207: a cell of 1e19 or more (DECIMAL(38,18) ends below 1e20) lies beyond every value a filter can name here,
         # so only its sign matters: it stands as the largest (or smallest) value instead of being dropped as NULL.
-        double = f"TRY_CAST(trim({held}) AS DOUBLE)"
+        double = f"TRY_CAST(trim({cell}) AS DOUBLE)"
         top = f"CAST('{_DECIMAL_TOP}' AS DECIMAL(38,18))"
         typed = (f"CASE WHEN isfinite({double}) AND abs({double}) >= 1e19 THEN (CASE WHEN {double} > 0 THEN {top} "
-                 f"ELSE -{top} END) ELSE TRY_CAST(trim({held}) AS DECIMAL(38,18)) END")
+                 f"ELSE -{top} END) ELSE TRY_CAST(trim({cell}) AS DECIMAL(38,18)) END")
     elif column_type == "date":
         typed = f"TRY_CAST({cell} AS DATE)"
     elif column_type == "boolean" and clause.get("fold"):
@@ -1830,17 +1828,50 @@ class _NumberRowCondition(RowCondition):
 
 
 def _row_condition(
-    table: str, column: str, column_type: str, clauses: Sequence[Mapping[str, Any]], logic: str, grain: Any = None
+    table: str, column: str, column_type: str, clauses: Sequence[Mapping[str, Any]], logic: str
 ) -> RowCondition | None:
-    parts = [_row_clause(column, column_type, clause, grain) for clause in clauses]
+    parts = [_row_clause(column, column_type, clause) for clause in clauses]
     if any(part is None for part in parts):
         return None
     joined = (" OR " if logic == "or" else " AND ").join(f"({part})" for part in parts)
-    if grain is not None or column_type not in ("whole_number", "decimal_number"):
+    if column_type not in ("whole_number", "decimal_number"):
         return RowCondition(table, column, joined)
     made = _NumberRowCondition(table, column, joined)
     made.source = (table, column, column_type, tuple(clauses), logic)
     return made
+
+
+def _number_row_condition(store: Any, physical: str, source: tuple[Any, ...], grain: Any) -> RowCondition | None:
+    """UX30: a number filter of a column that needs the number rule, as ONE flat condition: the test of the cell as it
+    is written, plus the cells whose number text passes it where the spelling does not, less those the other way round.
+    They are found here, once: a lookup inside the condition makes the page's query one level deeper for every filter,
+    and DuckDB overflows the stack (OI-755)."""
+    table, column, column_type, clauses, logic = source
+    base = _row_condition(table, column, column_type, clauses, logic)
+    if base is None:
+        return None
+    sql = base.sql
+    if grain.odd is not None:
+        name = pq_plan.quote_identifier(column)
+        cell = f"CAST({name} AS VARCHAR)"
+        cells, texts = (f"unnest(string_split({part}, chr(31)))" for part in grain.odd)
+
+        def passing(rows: str, picked: str) -> set[str]:
+            found = dax_sql.table_fact(store, physical, f'SELECT {picked} FROM (SELECT {rows}) AS "__m" WHERE {sql}')
+            return {str(value) for (value,) in found}
+
+        written = passing(f"{cells} AS {name}", name)
+        numbered = passing(f'{cells} AS "__odd", {texts} AS {name}', '"__odd"')
+
+        def among(chosen: set[str]) -> str:
+            literal = pq_plan._text_literal(chr(31).join(sorted(chosen)))
+            return f"COALESCE(list_contains(string_split({literal}, chr(31)), {cell}), FALSE)"
+
+        if numbered - written:
+            sql = f"{among(numbered - written)} OR ({base.sql})"
+        if written - numbered:
+            sql = f"({sql}) AND NOT {among(written - numbered)}"
+    return RowCondition(table, column, sql)
 
 
 def _dax_filter(
@@ -1996,17 +2027,17 @@ def resolve_pending(
     out: list[str] = []
     for item in filter_context:
         if isinstance(item, numbers):
-            table, column, column_type, clauses, logic = item.source
+            _table, column = item.source[:2]
             try:
                 with project_store.read_lease() if reader is None else contextlib.nullcontext(reader) as leased:
                     grain = dax_sql.number_grain(leased, physical, column)
+                    row = None if grain is None else _number_row_condition(leased, physical, item.source, grain)
             except StoreBusyError:
                 return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
             except StoreError as exc:
                 return RouteRefusal("The large table is closed.", str(exc), CODE_CLOSED)
             except ValueError as exc:
                 return RouteRefusal(str(exc), "too many odd number cells", CODE_TOO_MANY)
-            row = _row_condition(table, column, column_type, clauses, logic, grain) if grain is not None else None
             out.append(item if row is None else row)
             continue
         if not isinstance(item, (TopNPending, CellFilterPending)):
