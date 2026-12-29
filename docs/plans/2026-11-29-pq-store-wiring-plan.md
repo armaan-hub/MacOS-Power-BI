@@ -2209,3 +2209,7 @@ Merged: OI-758, 781, 782, 762, 769; OI-755 and OI-485 in part; OI-786, OI-787 op
 ## 13.399 UX30.A3 chapter close (2026-12-30, iteration 699)
 
 Full gate PASSED on run 2 (run 1: 4 failing, test code fixed). Installer from 88bd044; OPEN 30 to 27; OI-767 reopened, OI-788 to 790 opened; rank 1 to 3 and rank 4 targets missed.
+
+## 13.401 UX31.A1 amounts with commas, zero and blank (2026-12-30, iteration 700)
+Merged (3a036f9): OI-791 and OI-792 fixed; OI-755 form table DIFFERS 8, REFUSED 399; OI-763 sums say why; OI-793 opened.
+Task check: fast + sample. Sort part of OI-763 and the refused conversions go to UX31.A2.
