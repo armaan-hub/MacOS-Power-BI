@@ -110,3 +110,20 @@ def test_a_large_legend_left_with_only_failed_cells_counts_as_blank(tmp_path_fac
     right = sorted((region, float(count)) for region, count in Counter(r[0] for r in rows if r[4] == "bad").items())
     drawn, written = _drawn_and_written(both, store, [("X-axis", "Region"), ("Legend", "E")], tmp_path / "v.csv")
     assert drawn == written == right
+
+
+@pytest.mark.parametrize("size", [1, 2], ids=["memory", "large"])
+@pytest.mark.parametrize("kind", ["column", "bar", "line", "area"])
+def test_an_all_blank_column_on_the_legend_and_the_small_multiples_draws_the_rows_per_category(typed, kind, size, tmp_path):
+    """UX29.A3 OI-754."""
+    controller = typed[size]
+    sweep.reset(controller)
+    sweep.add(controller, kind, [("X-axis", "Region"), ("Legend", "E"), ("Small multiples", "E")])
+    panels = sweep.settle(typed[0], controller, lambda c: c.visualPanels("v"))["panels"]
+    assert [sorted((row["label"], row["value"]) for row in panel["series"]) for panel in panels] == [RIGHT]
+    path = tmp_path / "v.csv"
+    sweep.settle(typed[0], controller, lambda c: c.export_visual_data_path("v", path))
+    assert controller.export_visual_data_path("v", path), controller.statusMessage
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        written = list(csv.reader(handle))[1:]
+    assert sorted((row[1], float(row[-1])) for row in written) == RIGHT
