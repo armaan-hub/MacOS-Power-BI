@@ -166,7 +166,6 @@ class StoreTableModel(QAbstractTableModel):
     sortChanged = Signal()
     filterChanged = Signal()
     duration_columns: Callable[[], set[str]] | None = None  # OI-102, set by the controller
-    logical_columns: Callable[[], set[str]] | None = None  # OI-735, set by the controller
     storeError = Signal(str)
 
     def __init__(self, store: DuckStore, parent: QObject | None = None) -> None:
@@ -2061,9 +2060,6 @@ class StoreTableModel(QAbstractTableModel):
             return ""  # UX6.1 CL-016: a null cell is an empty cell in the Data view (from docs, not measured)
         if self.duration_columns is not None and header in self.duration_columns():  # OI-102: days shown as a duration
             return duration_cell_text(timedelta(microseconds=round(float(value) * 864e9) / 10))
-        if (isinstance(value, str) and value.casefold() in {"true", "false"}
-                and self.logical_columns is not None and header in self.logical_columns()):
-            return value.upper()  # OI-735: the one spelling a small table and a visual show
         converted = self._convert_date_val(value, header)
         if isinstance(converted, datetime):
             # CL-017: same Data view text as CsvTableModel (a space, no `T`; display only)

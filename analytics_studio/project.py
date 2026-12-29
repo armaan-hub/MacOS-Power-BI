@@ -68,7 +68,6 @@ STORE_DERIVED_STEP_FIELDS: dict[str, frozenset[str]] = {
 # Fields a step may add to its required fields (the engine omits "columns" when remove_duplicates uses every column).
 STORE_DERIVED_OPTIONAL_STEP_FIELDS: dict[str, frozenset[str]] = {
     "remove_duplicates": frozenset(("columns",)),
-    "convert_type": frozenset(("cells",)),  # OI-626: the mark pbi_text of a Change Type to Text added from UX28 on
 }
 # The twelve text operators of a saved filter_rows step and the four that take no comparison value: local copies of
 # pq_plan.TEXT_FILTER_OPERATORS and the matching part of transformations.FILTER_OPERATORS_WITHOUT_VALUE (same
