@@ -2,7 +2,7 @@
 """UX17.1: drive EVERY Power Query editor command of the checklist through the real app (tools/studio_drive.py) and judge each one.
 
     PYTHONPATH=. python3 tools/pq_ribbon_hunt.py --checklist F --data DIR --file messy|csv|big --out DIR
-        [--shard i/n] [--only id,id] [--palette light|dark] [--family rows] [--m-batch F.json] [--no-m]
+        [--shard i/n] [--only id,id|UX18.1] [--palette light|dark] [--family rows] [--m-batch F.json] [--no-m]
     PYTHONPATH=. python3 tools/pq_ribbon_hunt.py --compare ANSWERS... --results DIR... --out DIR
 
 A TEST TOOL: it changes no app behaviour. One app session per process; per checklist line it picks the target column(s) by a
@@ -50,6 +50,22 @@ def read_checklist(path: str | Path) -> tuple[int, list[dict[str, str]]]:
         if len(parts) == 3 and parts[0]:
             lines.append({"id": parts[0], "place": parts[1], "command": parts[2]})
     return (int(match.group(1)) if match else len(lines)), lines
+
+
+# OI-434: named slices for --only. A slice also takes every line of the checklist whose command starts with one of its words.
+SLICES = {"UX18.1": (("R216", "R217", "R008", "R009", "C12", "C13", "R059", "S05"), ("Date > ", "Duration > "))}
+
+
+def select_lines(lines: list[dict[str, str]], only: str | None) -> list[dict[str, str]]:
+    """The lines `--only` names, by id or by slice name; no `only` = all lines."""
+    if not only:
+        return list(lines)
+    keep, words = set(), []
+    for name in only.split(","):
+        ids, starts = SLICES.get(name, ((name,), ()))
+        keep.update(ids)
+        words.extend(starts)
+    return [line for line in lines if line["id"] in keep or line["command"].startswith(tuple(words))]
 
 
 def shard_of(lines: list[dict[str, str]], spec: str | None) -> list[dict[str, str]]:
@@ -1884,9 +1900,7 @@ def main(argv: list[str] | None = None) -> int:
         return compare_mode(ns.compare or [str(SAVED_ANSWERS)], ns.results or [str(out)], out, n)
     n, lines = read_checklist(ns.checklist)
     lines = shard_of(lines, ns.shard)
-    if ns.only:
-        keep = set(ns.only.split(","))
-        lines = [ln for ln in lines if ln["id"] in keep]
+    lines = select_lines(lines, ns.only)
     if ns.family:
         lines = [ln for ln in lines if family_of(ln) == ns.family]
     out.mkdir(parents=True, exist_ok=True)

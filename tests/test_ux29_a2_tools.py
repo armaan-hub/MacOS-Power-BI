@@ -75,3 +75,18 @@ def test_oi434_a_wrong_point_of_one_is_found_in_a_total_of_millions():
     references, diffs = {}, []
     hunt._check_drawn_total({"id": "S1", "type": "column"}, Big(), [], references, diffs)
     assert diffs == ["total of the drawn Value1 points is 1430249.48, the rows add up to 1430248.48"]
+
+
+def test_oi434_the_ux18_1_slice_judges_every_date_and_duration_command():
+    from tools import pq_ribbon_hunt as pq
+
+    checklist = [{"id": i, "place": p, "command": c} for i, p, c in (
+        ("R008", "Home", "Data Type: Any > Date"), ("S05", "step right-click", "Insert Step After"), ("R001", "Home", "Close & Apply"),
+        ("R065", "Transform", "Date > Date Only"), ("R092", "Transform", "Duration > Total Seconds"),
+        ("R150", "Add Column", "Date > Date Only"), ("R133", "Transform", "Time > Hour"))]
+    assert [line["id"] for line in pq.select_lines(checklist, "UX18.1")] == ["R008", "S05", "R065", "R092", "R150"]
+    assert [line["id"] for line in pq.select_lines(checklist, "R001,R133")] == ["R001", "R133"]
+    assert pq.select_lines(checklist, None) == checklist
+    for line in checklist[3:6]:  # nothing is compared for them: a clean run is DRIVEN-UNCHECKED, never PASS
+        status, _why = pq.final_status({"formula": "= x"}, pq.recipe_for(line), pq.family_of(line))
+        assert status == "DRIVEN-UNCHECKED"
