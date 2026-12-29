@@ -151,7 +151,7 @@ def test_other_visuals_of_such_a_measure_say_so_in_words(app, tmp_path, related)
         field = "__dax_measure__:Mixed"
         channel = {"table_id": star.ids(controller)[0], "column": "Channel"}
         saved = {  # a saved visual that holds the measure (the field well refuses to take it)
-            "column": {"X-axis": [channel], "Y-axis": [field]}, "table": {"Fields": [channel, field]},
+            "column": {"X-axis": [channel], "Legend": [channel], "Y-axis": [field]}, "table": {"Fields": [channel, field]},
             "matrix": {"Rows": [channel], "Values": [field]},
         }  # UX30.B2: a KPI and a multi-row card show it now (tests/test_ux30_b2_split_groups.py)
         for kind, fields in saved.items():

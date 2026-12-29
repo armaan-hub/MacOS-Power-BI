@@ -3519,6 +3519,11 @@ class StudioController(QObject):
         "Target goals", "Values", "Size",
     })
 
+    _SPLIT_CHART_TYPES = frozenset({
+        "column", "bar", "line", "area", "pie", "donut", "funnel", "treemap", "waterfall", "ribbon", "stackedBar",
+        "stackedColumn", "stackedArea", "bar100", "column100", "area100",
+    })
+
     def _small_column_of(self, table_id: str, column: str) -> tuple[str, str] | None:
         """OI-192: (small table id, column) behind a field of a visual, also when it reads as a wide column, else None."""
         if table_id in self._small_table_ids():
@@ -3529,9 +3534,16 @@ class StudioController(QObject):
 
     def _split_visual_ready(self, visual: dict[str, Any]) -> bool:
         """OI-192: whether the builder of this visual can put the small parts to the large ones. A group by a small
-        table's column needs one value per group: built for a text column of the multi-row card only."""
+        table's column needs one value per group: built for a text column of a multi-row card or a chart. A chart
+        takes one category: no legend, no small multiples, no second level."""
         kind, fields = visual.get("type"), visual.get("fields", {})
-        if kind in {"gauge", "card", "multiRowCard"}:
+        if kind in self._SPLIT_CHART_TYPES:
+            category = "Legend" if kind in {"pie", "donut"} else "X-axis"
+            used = {well for well, items in fields.items() if items}
+            if not used <= {category, "Y-axis"} or len(fields.get(category, [])) != 1:
+                return False
+            grouped = fields[category]
+        elif kind in {"gauge", "card", "multiRowCard"}:
             grouped = fields.get("Fields", []) if kind == "multiRowCard" else []
         elif kind == "kpi":
             grouped = fields.get("Trend axis", [])
@@ -3549,9 +3561,22 @@ class StudioController(QObject):
             linked = any(
                 str(r.get("from_table_id", "")) in small and str(r.get("to_table_id", "")) in small
                 for r in self._project.get("model", {}).get("relationships") or [] if isinstance(r, dict))
-            if kind != "multiRowCard" or linked or self._model_column_type(*found) != "text":
+            if kind == "kpi" or linked or self._model_column_type(*found) != "text":
                 return False
         return True
+
+    def _split_well_ready(self, well_name: str, field_name: str) -> bool:
+        """OI-192: a measure over both tables that the selected visual can show with it in this well."""
+        name = _visual_measure_name(field_name)
+        visual = next((v for v in (self._active_page() or {}).get("visuals", [])
+                       if v.get("title") == self._selected_visual), None)
+        if name is None or visual is None:
+            return False
+        fields = visual.get("fields", {})
+        by_name = self._store_measure_map()
+        text = next((body for key, body in by_name.items() if key.casefold() == name.casefold()), "")
+        return bool(text and self._split_measure(text, by_name)) and self._split_visual_ready(
+            {**visual, "fields": {**fields, well_name: [*fields.get(well_name, []), field_name]}})
 
     def _split_measure_refusal(self, visual: dict[str, Any]) -> str:
         """OI-192: a card, a gauge, a multi-row card and a KPI put the parts of a measure over both tables together;
@@ -4481,9 +4506,6 @@ class StudioController(QObject):
             if measure is not None:
                 alias = f"__measure_{index}"
                 measure_aliases[measure.casefold()] = alias
-                if not (card or vtype == "kpi"):
-                    values.append((alias, measure))
-                    continue
                 asked, split, refusal = self._split_values(visual_name, measure, alias)
                 if refusal:
                     return None, refusal
@@ -28011,7 +28033,7 @@ class StudioController(QObject):
             if not self._store_s1():
                 self._set_status(self._large_data_refusal("Visual fields"))
                 return
-            refusal = self._store_well_refusal(well_name, field_name)
+            refusal = "" if self._split_well_ready(well_name, field_name) else self._store_well_refusal(well_name, field_name)
             if refusal:
                 self._set_status(refusal)
                 return

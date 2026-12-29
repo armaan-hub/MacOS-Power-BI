@@ -141,3 +141,80 @@ def test_a_measure_of_one_table_does_not_ask_the_split(app, tmp_path, monkeypatc
         assert rows(app, controller, "m") == {name: [amount(channel(name))] for name in ("Shop", "Web")}
     finally:
         controller._close_project_store()
+
+
+CHARTS = ["column", "bar", "line", "area", "pie", "donut", "funnel", "treemap", "waterfall", "ribbon", "stackedBar",
+          "stackedColumn", "stackedArea", "bar100", "column100", "area100"]
+
+
+def well(kind) -> str:
+    return "Legend" if kind in ("pie", "donut") else "X-axis"
+
+
+def points(app, controller, title) -> dict:  # noqa: F811
+    found = star.pump(app, controller, lambda c: c.visualSeries(title))
+    return {p["label"] or "(Blank)": Decimal(str(p["value"])) for p in found}
+
+
+def by_segment_of(sales=lambda row: True, names=("Public", "Retail", "Trade", "")) -> dict:
+    return {
+        name or "(Blank)": mixed(lambda r, n=name: sales(r) and segment(n)(r), lambda r, n=name: bool(n) and r[1] == n)
+        for name in names
+    }
+
+
+@pytest.mark.parametrize("size", ["memory", "large"])
+def test_charts_with_one_category(app, tmp_path, size):  # noqa: F811
+    controller = make(app, tmp_path, size, True)
+    try:
+        controller.selectTable(star.table_source(controller, "sales"))
+        assert controller.create_measure("Mixed", TEXT, home_table_id=star.ids(controller)[0]), controller.statusMessage
+        for kind in CHARTS:
+            for table, column in (("sales", "Channel"), ("customers", "Segment")):
+                title = f"{kind} {column}"
+                star.add(controller, kind, title, [(well(kind), table, column), ("Y-axis", "sales", MEASURE)])
+                want = by_segment_of() if column == "Segment" else {n: mixed(channel(n)) for n in ("Shop", "Web")}
+                assert points(app, controller, title) == want, (title, controller.visualErrorMessage(title))
+        assert controller.export_visual_data_path("column Segment", tmp_path / "c.csv"), controller.statusMessage
+        text = (tmp_path / "c.csv").read_text(encoding="utf-8-sig")
+        assert all(str(value) in text for value in by_segment_of().values()), text
+    finally:
+        controller._close_project_store()
+
+
+@pytest.mark.parametrize("size", ["memory", "large"])
+def test_a_pick_on_each_table_filters_a_chart(app, tmp_path, size):  # noqa: F811
+    controller = make(app, tmp_path, size, True)
+    try:
+        controller.selectTable(star.table_source(controller, "sales"))
+        assert controller.create_measure("Mixed", TEXT, home_table_id=star.ids(controller)[0]), controller.statusMessage
+        star.add(controller, "column", "c", [("X-axis", "sales", "Channel"), ("Y-axis", "sales", MEASURE)])
+        star.add(controller, "column", "g", [("X-axis", "customers", "Segment"), ("Y-axis", "sales", MEASURE)])
+        for title, table, column, picked in (("small", "customers", "Segment", "Retail"), ("large", "sales", "Channel", "Web")):
+            star.add(controller, "slicer", title, [("Fields", table, column)])
+            star.pump(app, controller, lambda c, t=title: c.slicerItems(t, ""))
+            controller.selectVisual("")
+            controller.toggle_cross_filter(title, picked)
+            if table == "customers":
+                assert points(app, controller, "c") == {
+                    n: mixed(lambda r, n=n: r[1] == n and segment("Retail")(r), lambda r: r[1] == "Retail") for n in ("Shop", "Web")}
+                assert points(app, controller, "g") == {"Retail": mixed(segment("Retail"), lambda r: r[1] == "Retail")}
+            else:  # the large table never filters the small one
+                assert points(app, controller, "c") == {"Web": mixed(channel("Web"))}
+                assert points(app, controller, "g") == by_segment_of(channel("Web"))
+            controller.toggle_cross_filter(title, picked)
+    finally:
+        controller._close_project_store()
+
+
+def test_a_chart_with_a_legend_keeps_the_refusal_in_words(app, tmp_path):  # noqa: F811
+    controller = make(app, tmp_path, "large", True)
+    try:
+        controller.selectTable(star.table_source(controller, "sales"))
+        assert controller.create_measure("Mixed", TEXT, home_table_id=star.ids(controller)[0]), controller.statusMessage
+        star.add(controller, "column", "c", [("X-axis", "sales", "Channel"), ("Legend", "customers", "Segment")])
+        controller.selectVisual("c")
+        controller.add_field_to_well("Y-axis", MEASURE)
+        assert "beside the large table" in controller.statusMessage, controller.statusMessage
+    finally:
+        controller._close_project_store()
