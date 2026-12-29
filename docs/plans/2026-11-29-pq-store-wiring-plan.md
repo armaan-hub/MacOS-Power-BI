@@ -2197,3 +2197,7 @@ OI-768 and OI-657 fixed; OI-728 open at 5.18 s (date part), OI-757 in part; OI-8
 
 OI-780 merged (d10365a). The number rule stays on ux30-a1-numberrule (ddf5462), one MUST left, for UX30.A2.
 Task check: fast + sample.
+
+## 13.398b UX30.B2 two-table measures and chart rows (2026-12-29, iteration 698b)
+
+OI-759, 749, 753, 751, 747, 801 fixed; OI-192 steps KPI/(b)/(c) built and taken out (review 2, two MUSTs; branch ux30-b2-oi192-attempt). OPEN 29 -> 26; task check: fast + sample.
