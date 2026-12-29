@@ -1,6 +1,7 @@
 """UX31.B1: the multi-row card and its export. Expected values are plain Python over the rows."""
 from __future__ import annotations
 
+import csv
 from decimal import Decimal
 
 import pytest
@@ -60,5 +61,80 @@ def test_oi803_a_blank_segment_with_sales_is_in_the_blank_card(app, tmp_path, mo
     try:
         found = cards(app, controller, "cards", [("customers", "Segment"), ("sales", "__dax_measure__:Am")])
         assert number(found["(Blank)"][0]) == blank_group("Am")
+    finally:
+        controller._close_project_store()
+
+
+def exported(app, controller, kind: str, title: str, fields, folder) -> list[list[str]]:  # noqa: F811
+    star.add(controller, kind, title, [("Fields", table, field) for table, field in fields])
+    star.pump(app, controller, lambda c: c.visualCardData(title))
+    path = folder / f"{title}.csv"
+    assert controller.export_visual_data_path(title, path), controller.statusMessage
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        return list(csv.reader(stream))
+
+
+def plain(value) -> str:
+    return format(Decimal(value).normalize(), "f")
+
+
+def by_channel(channel: str) -> list[Decimal]:
+    return [Decimal(row[2]) for row in star.SALES if row[1] == channel]
+
+
+AM = ("sales", "__dax_measure__:Am")
+
+
+@pytest.mark.parametrize("size", ["memory", "large"])
+def test_oi802_a_multi_row_card_exports_one_line_per_card(app, tmp_path, monkeypatch, size):  # noqa: F811
+    controller = model_with(app, tmp_path, size, monkeypatch, [EMPTY])
+    try:
+        rows = exported(app, controller, "multiRowCard", "none", [("sales", "Channel")], tmp_path)
+        assert rows == [["Channel"], ["Shop"], ["Web"]]
+        rows = exported(app, controller, "multiRowCard", "one", [("sales", "Channel"), AM], tmp_path)
+        assert rows[0] == ["Channel", "Measure · Am"]
+        assert rows[1:] == [[c, plain(sum(by_channel(c)))] for c in ("Shop", "Web")]
+        rows = exported(app, controller, "multiRowCard", "two", [("sales", "Channel"), AM, ("sales", "Amount")], tmp_path)
+        assert rows[0][:2] == ["Channel", "Measure · Am"] and len(rows[0]) == 3
+        assert rows[1:] == [[c, plain(sum(by_channel(c))), plain(sum(by_channel(c)))] for c in ("Shop", "Web")]
+        rows = exported(app, controller, "multiRowCard", "flat", [AM], tmp_path)
+        assert rows == [["Measure · Am"], [plain(sum(Decimal(row[2]) for row in star.SALES))]]
+        rows = exported(app, controller, "multiRowCard", "related", [("customers", "Segment"), AM], tmp_path)
+        assert rows[-1] == ["(Blank)", plain(blank_group("Am"))] and len(rows) == 5
+    finally:
+        controller._close_project_store()
+
+
+@pytest.mark.parametrize("size", ["memory", "large"])
+def test_oi802_a_card_exports_its_values(app, tmp_path, monkeypatch, size):  # noqa: F811
+    controller = model_with(app, tmp_path, size, monkeypatch, [])
+    total = plain(sum(Decimal(row[2]) for row in star.SALES))
+    try:
+        assert exported(app, controller, "card", "single", [AM], tmp_path) == [["Measure · Am"], [total]]
+        rows = exported(app, controller, "card", "column", [("sales", "Amount")], tmp_path)
+        assert len(rows) == 2 and rows[1] == [total]
+        home = star.ids(controller)[0]
+        assert controller.create_measure("Half", "SUM(sales[Amount]) / 2", home_table_id=home), controller.statusMessage
+        # a card takes several fields by a switch from a multi-row card, which keeps them
+        star.add(controller, "multiRowCard", "tiles", [("Fields", "sales", "__dax_measure__:Am"), ("Fields", "sales", "__dax_measure__:Half")],
+                 type="card")
+        star.pump(app, controller, lambda c: c.visualCardData("tiles"))
+        path = tmp_path / "tiles.csv"
+        assert controller.export_visual_data_path("tiles", path), controller.statusMessage
+        assert path.read_text(encoding="utf-8-sig").splitlines() == ["Measure · Am,Measure · Half", f"{total},{plain(Decimal(total) / 2)}"]
+    finally:
+        controller._close_project_store()
+
+
+@pytest.mark.parametrize("fields", [[("customers", "Segment"), ("sales", "__dax_measure__:Mixed")]])
+def test_oi802_a_card_refused_in_words_writes_no_file(app, tmp_path, monkeypatch, fields):  # noqa: F811
+    controller = model_with(app, tmp_path, "large", monkeypatch, [])
+    try:
+        star.add(controller, "multiRowCard", "refused", [("Fields", table, field) for table, field in fields])
+        data = star.pump(app, controller, lambda c: c.visualCardData("refused"))
+        assert data["kind"] == "message", data
+        path = tmp_path / "refused.csv"
+        assert not controller.export_visual_data_path("refused", path)
+        assert not path.exists() and "cannot be computed on a large table" in controller.statusMessage
     finally:
         controller._close_project_store()

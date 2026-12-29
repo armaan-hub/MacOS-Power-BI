@@ -2207,20 +2207,27 @@ def _counts_as_value(value: Any) -> bool:
     return bool(str(value).replace("\u00a0", "x").replace("\u3000", "x").strip())
 
 
-def _card_aggregate_text(values: list[Any], aggregation: str) -> str:
-    """The text a card shows for one field over the given cells: Sum, Count or Average (the one-value card and the multi-value cards)."""
+def _card_aggregate(values: list[Any], aggregation: str) -> Decimal | int | str | None:
+    """Sum, Count (an int) or Average of one field over the given cells; "Error", or None without a number."""
     if any(is_cell_error(value) for value in values):
         return "Error"
     if aggregation == "count":
-        count = sum(value is not None and value != "" for value in values)
-        return f"{count:,}"
+        return sum(value is not None and value != "" for value in values)
     numbers = [number for value in values if (number := _report_number(value)) is not None]
     if not numbers:
-        return "—"
+        return None
     total = sum(numbers, Decimal(0))
     if aggregation == "average":
         total /= len(numbers)
-    return _format_report_number(total)
+    return total
+
+
+def _card_aggregate_text(values: list[Any], aggregation: str) -> str:
+    """The text a card shows for one field over the given cells: Sum, Count or Average (the one-value card and the multi-value cards)."""
+    value = _card_aggregate(values, aggregation)
+    if value is None:
+        return "—"
+    return f"{value:,}" if isinstance(value, int) else _format_report_number(value)
 
 
 def _card_field_is_text(values: list[Any]) -> bool:
@@ -10226,13 +10233,22 @@ class StudioController(QObject):
                     "aggregation": "", "highlight_value": "", "has_highlights": False}
         several = visual is not None and (
             visual.get("type") == "multiRowCard"
-            or (visual.get("type") == "card" and len(visual.get("fields", {}).get("Fields", [])) > 1)
+            or (visual.get("type") == "card"
+                and len(visual.get("fields", {}).get("Fields", [])) > (0 if self._card_export else 1))
         )
         if (
             self._store_tables_loaded() and self._store_s1() and visual is not None and visual.get("type") == "card"
             and len(visual.get("fields", {}).get("Fields", [])) == 1
         ):
-            return {**self._store_card_data(visual, visual_name)}
+            if not self._card_export:
+                return {**self._store_card_data(visual, visual_name)}
+            # the export reads the answer the card itself asked for (value_well), as cells
+            data = self._on_store_rows(
+                visual_name, lambda: self._card_tiles_data(visual, visual_name), None, value_well="Fields")
+            if data is not None:
+                return data
+            return {"kind": "message", "message": self._store_visual_message(visual_name)
+                    or self._store_visual_spec(visual_name, include_highlights=False, value_well="Fields")[1]}
         if (self._store_rows is None and self._store_tables_loaded()
                 and not (visual is not None and visual.get("type") == "card" and not visual.get("fields", {}).get("Fields"))):
             # OI-244: an empty card reads no rows, so it shows the same prompt on a large table (below)
@@ -10372,24 +10388,26 @@ class StudioController(QObject):
         field_name = _visual_field_column(binding)
         measure_name = _visual_measure_name(binding)
         if measure_name:
+            refused: dict[str, str] = {}
             try:
                 value = self._measure_value_for_visual_group(
                     measure_name, measure_context, filter_table_ids, group_filters, bound_table_id
                 )
                 text = _format_report_number(value, self._measure_format(measure_name)) if value is not None else "—"
             except LargeTableError as exc:
-                text = str(exc).strip() or "table is stored in the large-data store"
+                value, text = None, str(exc).strip() or "table is stored in the large-data store"
+                refused = {"refusal": text}
             except (MeasureError, KeyError, TypeError, ValueError):
-                text = "Error"
-            return {"label": measure_name, "value": text, "aggregation": "Measure"}
+                value = text = "Error"
+            cell = {"label": measure_name, "value": text, "aggregation": "Measure"}
+            return {**cell, "number": value, **refused} if self._card_export else cell
         aggregation = str(visual.get("field_aggregations", {}).get(field_name, "sum")).casefold()
         if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
             aggregation = "sum"
-        return {
-            "label": field_name,
-            "value": _card_aggregate_text([row.get(field_name) for row in rows], self._value_aggregation(visual, field_name)),
-            "aggregation": aggregation.capitalize(),
-        }
+        cells = [row.get(field_name) for row in rows]
+        how = self._value_aggregation(visual, field_name)
+        cell = {"label": field_name, "value": _card_aggregate_text(cells, how), "aggregation": aggregation.capitalize()}
+        return {**cell, "number": _card_aggregate(cells, how)} if self._card_export else cell
 
     def _card_tiles_data(self, visual: dict[str, Any], visual_name: str) -> dict[str, object]:
         """UX7.6 part B: a card with several fields: one callout tile per field (value large, the field name under it)."""
@@ -29704,6 +29722,32 @@ class StudioController(QObject):
                                                   for seg in (row.get("segments") or [])} for row in rows}, {
             str(row.get("key", "")): str(row.get("label", "")) for row in rows}), ""
 
+    _card_export = False  # OI-802: set while Export data reads a card: cell by cell, each with its unformatted value
+
+    def _card_export_table(self, visual_name: str, visual: dict[str, Any]) -> tuple[list[list[Any]] | None, str]:
+        """OI-802: (header and one line per card, "") of a card or multi-row card, read as the screen reads it; (None, words)
+        when the visual shows words instead. A value is the cell's own (a number, not the card's text)."""
+        self._card_export = True
+        try:
+            data = self.visualCardData(visual_name)
+        finally:
+            self._card_export = False
+        if data.get("kind") == "message" or data.get("message") not in (None, "", "No data"):
+            return None, str(data.get("message") or "the card shows no data yet.")
+        bindings = [b for b in visual.get("fields", {}).get("Fields", []) if _visual_field_column(b)]
+        category = str(data.get("category") or "")
+        first = next((b for b in bindings if category and _visual_field_column(b) == category), None)
+        others = [b for b in bindings if not category or _visual_field_column(b) != category]
+        header = [self.visualFieldLabel(b) for b in ([] if first is None else [first]) + others]
+        if "tiles" in data:
+            cards = [([], data["tiles"])]
+        else:
+            cards = [([row["title"]] if category else [], row["cells"]) for row in data["rows"]]
+        refusal = next((cell["refusal"] for _lead, cells in cards for cell in cells if "refusal" in cell), "")
+        if refusal:
+            return None, refusal
+        return [header, *([*lead, *(cell["number"] for cell in cells)] for lead, cells in cards)], ""
+
     def export_visual_data_path(self, visual_name: str, path: Path) -> bool:
         """UX10.2: write a chart's data as UTF-8 CSV: the headers and rows of Show as table (cross filters, slicers and the
         drill level as on screen), every row, numbers unformatted with a dot."""
@@ -29716,6 +29760,29 @@ class StudioController(QObject):
         if large and not self._store_s1():
             self._set_status(self._large_data_refusal("Export data"))
             return False
+        def number(value: Any) -> str:
+            if value is None:
+                return ""
+            exact = Decimal(repr(float(value)))
+            if not exact.is_finite():
+                return str(value)
+            return format(exact.normalize(), "f") if exact else "0"
+
+        # OI-802: a card has only Fields, so it has no chart series to write
+        if visual.get("type") in {"card", "multiRowCard"} and (
+                visual.get("type") == "multiRowCard" or visual.get("fields", {}).get("Fields")):
+            table, refusal = self._card_export_table(visual_name, visual)
+            if table is None:
+                self._set_status(f"Could not export data: {refusal}")
+                return False
+
+            def card_text(value: Any) -> str:
+                if isinstance(value, (str, bool)):
+                    return str(value)
+                return dax_dates.date_text(value) if dax_dates.is_date(value) else number(value)
+
+            return self._write_export(
+                path, [table[0], *([card_text(value) for value in row] for row in table[1:])], len(table) - 1)
         with self._marking_blanks():
             own = self._visual_table_columns(visual_name)  # UX12.4: scatter, map, Small multiples
         self._mark_keys = True
@@ -29766,14 +29833,6 @@ class StudioController(QObject):
         if blank_legend and value_well:  # OI-445: the one blank series is the first value, and is named after it
             header[1] = self.visualFieldLabel(value_well[0])
 
-        def number(value: Any) -> str:
-            if value is None:
-                return ""
-            exact = Decimal(repr(float(value)))
-            if not exact.is_finite():
-                return str(value)
-            return format(exact.normalize(), "f") if exact else "0"
-
         table = [header]
         if own is not None:
             table = [own[0]] + [[value if isinstance(value, str) else number(value) for value in row] for row in series]
@@ -29785,7 +29844,10 @@ class StudioController(QObject):
             for segment in row.get("segments") or []:
                 values.setdefault(str(segment.get("label", "")), None if segment.get("blank") else segment.get("value"))
             table.append([str(row.get("label", ""))] + [number(values.get(label)) for label in segments])
+        return self._write_export(path, table, len(series))
 
+    def _write_export(self, path: Path, table: list[list[Any]], count: int) -> bool:
+        """Export data's file: written beside the target, then moved over it."""
         path = Path(path).expanduser().resolve()
         temp_path: Path | None = None
         try:
@@ -29801,7 +29863,7 @@ class StudioController(QObject):
         finally:
             if temp_path is not None:
                 temp_path.unlink(missing_ok=True)
-        self._set_status(f"Exported {len(series):,} rows to {path.name}")
+        self._set_status(f"Exported {count:,} rows to {path.name}")
         return True
 
     def _save_to(self, path: Path) -> bool:
