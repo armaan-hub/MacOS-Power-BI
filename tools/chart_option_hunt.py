@@ -1288,7 +1288,7 @@ class ChartHunt:
                 diffs.append(f"export {col} holds a cell that is not a number")
                 continue
             want = ref.py_total(col)
-            if abs(totals[col] - want) > 1e-6 * max(1.0, abs(want)):
+            if abs(totals[col] - want) > max(0.005, 1e-9 * abs(want)):  # half a cent: values have two decimals
                 diffs.append(f"total of the drawn {col} points is {totals[col]:.10g}, the rows add up to {want:.10g}")
         references["drawn_total"] = totals or f"not totalled: no value column in the export {header}"
 

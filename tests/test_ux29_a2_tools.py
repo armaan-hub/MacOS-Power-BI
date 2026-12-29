@@ -63,3 +63,15 @@ def test_oi434_a_type_without_a_meaningful_sum_says_so_and_nothing_is_invented()
         diffs, note = _total_check(type_id, CLEAN)
         assert diffs == [] and note.startswith("not totalled: ")
     assert _total_check("column", None) == ([], "not totalled: Export data gave no file")
+
+
+def test_oi434_a_wrong_point_of_one_is_found_in_a_total_of_millions():
+    class Big(_Ref):
+        def py_total(self, col):
+            return 1430248.48
+
+    hunt = charts.ChartHunt.__new__(charts.ChartHunt)
+    hunt._try_export = lambda *_a: [["Category", "Value1"], ["a", "1430000"], ["b", "249.48"]]
+    references, diffs = {}, []
+    hunt._check_drawn_total({"id": "S1", "type": "column"}, Big(), [], references, diffs)
+    assert diffs == ["total of the drawn Value1 points is 1430249.48, the rows add up to 1430248.48"]
