@@ -2146,3 +2146,6 @@ Review 2 PASS. Task check: fast.
 ## 13.388b UX28.B2 step replay (2026-12-29, iteration 690b)
 OI-732 fixed; OI-643, 658, 670, 727 closed by re-check; OI-728, 657, 689 stay open (compare once and type guess per distinct text, not enough for 5 s).
 Task check: fast + sample. New NEEDS-PBI-CHECK row OI-734. OPEN 62 -> 57.
+
+## 13.389b UX28.B3 cleaning cells, words, dialogs and import (2026-12-29, iteration 691b)
+Fixed OI-729, 625, 686, 718, 726, 653, 614; closed OI-647, 648; OI-560 NEEDS-PBI-CHECK; OI-626 and OI-666 stay OPEN; new OI-735 to OI-738. OPEN 51 -> 45 after sync with track A at 0f3c1030. Task check: fast + sample.
