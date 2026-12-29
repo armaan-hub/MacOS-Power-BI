@@ -1737,6 +1737,9 @@ class ChartHunt:
                 diffs.extend(check_picked_rows(t2["rows"], ref.rows, "Country", [marks[0][0], marks[1][0]]))
             elif len(cats_1) != 1 or cats_1[0] != normalize_cat(marks[0][0]):
                 diffs.append(f"single click left rows {cats_1}, expected {[marks[0][0]]}")
+            if by_column:
+                every = sorted({str(r.get("Country", "")) for r in ref.rows})
+                diffs.extend("after clear: " + msg for msg in check_picked_rows(t_clr["rows"], ref.rows, "Country", every))
             if len(cats_clr) < len(py_map):
                 diffs.append(f"second click did not clear table ({len(cats_clr)} < {len(py_map)})")
             want2 = {normalize_cat(marks[0][0]), normalize_cat(marks[1][0])}

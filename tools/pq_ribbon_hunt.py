@@ -769,7 +769,7 @@ class Hunt:
             text = self.common.text_of(self.d)
         except Exception:  # noqa: BLE001
             return ""
-        keep = [ln.strip()[:110] for ln in text.splitlines() if re.search(r"powerQueryOperation|QDialog|window#|QLineEdit#powerQueryStep|QComboBox#|QPushButton#|QLabel.*(?:exceed|limit)", ln) and "Studio" not in ln]
+        keep = [ln.strip()[:110] for ln in text.splitlines() if re.search(r"powerQueryOperation|QDialog|window#|QLineEdit#powerQueryStep|QComboBox#|QPushButton#|QLabel.*(?:exceed|\blimit)", ln) and "Studio" not in ln]
         return " | ".join(keep[:14])
 
     def confirm_boxes(self) -> None:
@@ -985,7 +985,7 @@ class Hunt:
     @staticmethod
     def disabled_reason(body: str) -> list[str]:
         """The label sentences that say why a dialog's OK stays disabled."""
-        return re.findall(r'QLabel\S* "([^"]*(?:[Nn]o |[Ee]nter|[Cc]hoose|[Ss]elect|already|needs|must|exceed|limit)[^"]*)"', body)
+        return re.findall(r'QLabel\S* "([^"]*(?:[Nn]o |[Ee]nter|[Cc]hoose|[Ss]elect|already|needs|must|exceed|\blimit)[^"]*)"', body)
 
     @staticmethod
     def field_given(fields: dict[str, str], name: str | None) -> bool:

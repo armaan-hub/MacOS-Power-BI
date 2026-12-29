@@ -104,3 +104,32 @@ def test_oi505_the_driver_slow_line_counts_reads_only_and_an_earlier_read_is_tak
     assert "driver slow: table wall 17.0 s, driver 1.0 s, app 8.0 s" in capsys.readouterr().out
     _steps(monkeypatch, tmp_path, 4.0, [(7.0, 7.0, 0.0)], wrong_first=1)  # seen 11 s, earlier read 7 s: judged 4 s
     assert "judged 4.0 s" in capsys.readouterr().out
+
+
+def test_oi434_a_map_pick_that_never_clears_is_a_finding():
+    from tools import chart_option_hunt as charts
+
+    rows = [{"Country": "AU", "Category": "a", "Value1": "1"}, {"Country": "AU", "Category": "b", "Value1": "2"},
+            {"Country": "JP", "Category": "a", "Value1": "4"}]
+    every, au, both = [("a", "5"), ("b", "2")], [("a", "1"), ("b", "2")], [("a", "5"), ("b", "2")]
+
+    def drive(after_clear):
+        states = iter([None, au, after_clear, both])  # first look finds the two cards
+
+        def snapshot(**_kw):
+            table = next(states) or every
+            cells = [{"objectName": f"tableCell_1_{r}_{c}", "children": [{"class": "QQuickText", "text": text}]}
+                     for r, row in enumerate(table) for c, text in enumerate(row)]
+            canvas = {"objectName": "chartCanvas_1", "geometry": [0, 0, 10, 10], "drawn": ["mark[AU]@1,1", "mark[JP]@2,2"]}
+            return {"tree": [{"objectName": "chartCard_1", "children": [canvas]}, {"objectName": "tableCard_2", "children": cells}]}
+
+        none = lambda *_a, **_kw: None
+        hunt = SimpleNamespace(driver=SimpleNamespace(click=none, drag=none, wait=none, snapshot=snapshot))
+        ref = SimpleNamespace(headers=["Country", "Category", "Value1"], rows=rows, compare_refs=lambda *_a: [],
+                              py_grouped=lambda *_a: {"a": 5.0, "b": 2.0}, dax_grouped=lambda *_a: {})
+        cell = {"id": "O199", "option_or_shape": "cross-filter click", "type": "map"}
+        return charts.ChartHunt._drive_part_o_option(hunt, cell, "chartCard_1", ref, [], {}, {}, [], [])[:2]
+
+    assert drive(every)[0] == "PASS"
+    status, reason = drive(au)  # every category is still listed, only the sums are AU's
+    assert status == "FINDING" and "after clear: 'a' is 1.0, plain Python 5.0" in reason
