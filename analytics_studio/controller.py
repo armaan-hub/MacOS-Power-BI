@@ -14003,9 +14003,17 @@ class StudioController(QObject):
             self._store_tables_loaded() and visual.get("type") not in self._STORE_ROWS_TYPES | {"scatter"}
         ):
             return none
+        # OI-751: a point of a Small multiples panel is named "<panel>\x1f<point>" and reads that panel's own values
+        panel_label, _mark, label = str(label).rpartition("\x1f")
+        panel = None
+        if _mark:
+            panel = next((p for p in self.visualPanels(visual_title)["panels"] if str(p.get("label", "")) == panel_label), None)
+            if panel is None:
+                return none
         if visual.get("type") == "scatter":
-            return self._scatter_tooltip(visual, str(label))
-        row = next((item for item in self._generate_dynamic_visual_series(visual_title) if str(item.get("label", "")) == str(label)), None)
+            return self._scatter_tooltip(visual, label, None if panel is None else panel.get("scatterPoints") or [])
+        series = self._generate_dynamic_visual_series(visual_title) if panel is None else panel.get("series") or []
+        row = next((item for item in series if str(item.get("label", "")) == label), None)
         if row is None:
             return none
         fields = visual.get("fields", {}) if isinstance(visual.get("fields"), dict) else {}
@@ -14040,9 +14048,13 @@ class StudioController(QObject):
             rows.append({"name": value_names[0] if value_names else "Value", "value": _text(row)})
         return {"ok": True, "rows": rows}
 
-    def _scatter_tooltip(self, visual: dict[str, Any], point_id: str) -> dict[str, Any]:
+    def _scatter_tooltip(
+        self, visual: dict[str, Any], point_id: str, points: list[dict[str, Any]] | None = None
+    ) -> dict[str, Any]:
         """OI-450: the Default hover popup of one scatter point: its Details and Legend members, then X, Y and Size."""
-        point = next((item for item in self.visualScatterData(str(visual["title"])) if str(item.get("id", "")) == point_id), None)
+        if points is None:
+            points = self.visualScatterData(str(visual["title"]))
+        point = next((item for item in points if str(item.get("id", "")) == point_id), None)
         if point is None:
             return {"ok": False, "rows": []}
         fields = visual.get("fields", {})

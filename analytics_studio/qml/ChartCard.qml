@@ -4793,6 +4793,27 @@ Rectangle {
     }
 
     // UX8.5: the hit test the click and the hover share: the data point under (mx, my) in this card -> pointHit(label)
+    function panelHover(mx, my) {  // OI-751: the point under the mouse, named with its panel: "<panel>\u001f<point>"
+        for (let i = 0; i < panelRepeater.count; ++i) {
+            const loader = panelRepeater.itemAt(i)
+            const panel = (loader || {}).item
+            if (!panel)
+                continue
+            const at = panel.mapFromItem(root, mx, my)
+            if (!panel.contains(at))
+                continue
+            panel.defaultTooltip = true
+            panel.hoverProbe = true
+            panel.hoverFound = false
+            panel.hitTest(at.x, at.y)
+            panel.hoverProbe = false
+            if (panel.hoverFound) {
+                root.hoverFound = true
+                root.hoverFoundLabel = String(loader.panel.label) + "\u001f" + panel.hoverFoundLabel
+            }
+            return
+        }
+    }
     function panelHit(mx, my) {  // OI-247: the data point of the Small multiples panel at (mx, my)
         for (let i = 0; i < panelRepeater.count; ++i) {
             const panel = (panelRepeater.itemAt(i) || {}).item
@@ -4808,8 +4829,12 @@ Rectangle {
 
     function hitTest(mx, my) {
         if (root.hasPanels) {
-            if (root.filterOnCategory && !root.hoverProbe && !root.clickIsRight)  // a hover or a right click picks nothing
+            if (root.hoverProbe) {
+                if (root.defaultTooltip)  // OI-751; a report page tooltip cannot be filtered to a panel yet
+                    root.panelHover(mx, my)
+            } else if (root.filterOnCategory && !root.clickIsRight) {  // a right click picks nothing
                 root.panelHit(mx, my)
+            }
             return
         }
         if (!root.filterOnCategory || (root.chartType === "scatter"
