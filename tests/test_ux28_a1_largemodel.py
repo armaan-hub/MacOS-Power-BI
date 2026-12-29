@@ -6,14 +6,14 @@ from decimal import Decimal
 
 import pytest
 
-from tests.test_ux19_a3_large import pair, same, sweep
+from tests.test_ux19_a3_large import drawn, pair, same, sweep
 
 HEADERS = ["V", "Region", "Amount", "Qty"]
 
 
 @pytest.mark.parametrize("cells", [
     ["1000e-3", "abc", "2.5"],
-    ["-10e-1", " 100e0 ", "+2E0", "1.50e1", "0e0", "1e-3", "1.2345678901234567e3", "", "null", "abc", "1,000", "-7.50"],
+    ["-10e-1", " 100e0 ", "+2E0", "1.50e1", "0e0", "1e-3", "1.2345678901234567e3", "", "null", "abc", "1,000", "-7.50", "0e-3", "-0.00e0"],
     [f"{i}e-1" for i in range(1500)] + ["abc"],  # over CONVERT_JOIN_ABOVE engine answers
 ], ids=["own", "forms", "many"])
 def test_oi714_change_type_to_decimal_takes_exponent_text(tmp_path_factory, cells):
@@ -28,6 +28,12 @@ def test_oi714_change_type_to_decimal_takes_exponent_text(tmp_path_factory, cell
     shown = same(both, "gauge", [("Value", "V")])
     assert shown["value"] == pytest.approx(float(expected))
     same(both, "table", [("Fields", "Region"), ("Fields", "V")])
+    if "0e-3" in cells:  # an exponent zero is written "0" or "-0", as the small table writes it
+        memory, store = drawn(both, lambda c: sweep.add(c, "slicer", [("Fields", "V")]),
+                              lambda c: c.slicerItems("v", ""))
+        labels = [[i["label"] for i in items if i["label"] not in ("", "(null)")] for items in (memory, store)]
+        # the small slicer shows "-0" and "0" as one item, the large one as two (so for plain "0"/"-0" cells too)
+        assert [x for x in labels[1] if x != "0"] == labels[0]
 
 
 @pytest.mark.parametrize("cell", ["1e-7", "1e3", "+2E2"])  # the small table writes these with an exponent

@@ -1101,9 +1101,11 @@ def _change_type_decimals(answers: Sequence[tuple[str, str]]) -> tuple[tuple[str
     """OI-714: the exponent cells of a Change Type to decimal number that the small table writes as a plain number
     ("1e-3" is "0.001", "1.50e1" is "15.0"), written with that same text. A cell it writes with an exponent ("1e3" is
     "1E+3") is left out, so it stays a refusal: the store would write other text in the cell."""
+    from analytics_studio.transformations import _decimal_number_text
+
     out = []
     for cell, _digits in answers:
-        text = str(Decimal(cell.strip()))  # the engine's own cell text
+        text = _decimal_number_text(Decimal(cell.strip()))  # the engine's own cell text
         if "E" not in text:
             out.append((cell, text))
     return tuple(out)
