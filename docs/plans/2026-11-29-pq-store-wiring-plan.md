@@ -2205,3 +2205,7 @@ OI-759, 749, 753, 751, 747, 801 fixed; OI-192 steps KPI/(b)/(c) built and taken 
 ## 13.398 UX30.A2 the step rule and the number rule (2026-12-29, iteration 698)
 
 Merged: OI-758, 781, 782, 762, 769; OI-755 and OI-485 in part; OI-786, OI-787 opened; OI-785, 752, 784, 763, 760 not started. Task check: fast + sample (guard 126; 8,599 tests passed, 0 failed; number forms SAME 5695 / DIFFERS 571 / REFUSED 269; step forms SAME 257/DIFFERS 21/REFUSED 36 to 318/11/33; cleaning table 185/0/32; path table B PASS 140 FAIL 0; store sweep 104 same, DIFFERS 0, CRASH 0; clean sweep PASS 667 GAP 0 CRASH 0; sample 3742 replayed, DIFF 0). OPEN 26 -> 23.
+
+## 13.399 UX30.A3 chapter close (2026-12-30, iteration 699)
+
+Full gate PASSED on run 2 (run 1: 4 failing, test code fixed). Installer from 88bd044; OPEN 30 to 27; OI-767 reopened, OI-788 to 790 opened; rank 1 to 3 and rank 4 targets missed.
