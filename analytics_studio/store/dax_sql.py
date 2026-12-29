@@ -2317,6 +2317,23 @@ def boolean_dictionary_sql(physical: str, column: str) -> str:
     )
 
 
+def _number_text_sql(g_col: str) -> str:
+    """OI-748: one text per number of a converted column: no trailing decimal zeros, and "-0" is "0"."""
+    short = rf"regexp_replace({g_col}, '(\.[0-9]*[1-9])0+$|\.0*$', '\1')"
+    return rf"regexp_replace({short}, '^-0$', '0')"
+
+
+def number_dictionary_sql(physical: str, column: str, failed: bool) -> str:
+    """OI-748: (number text, spelling) over the WHOLE table. A column with failed cells shows the signed spelling."""
+    g_col = quote_identifier(column)
+    number = _number_text_sql(g_col)
+    pick = "MIN" if failed else "MAX"
+    return (
+        f"SELECT {number} AS g, {pick}({g_col}) AS k FROM {quote_identifier(physical)} "
+        f"WHERE {g_col} IS NOT NULL GROUP BY {number}"
+    )
+
+
 def _multi_group_sql(resolved: list[tuple[Any, str | None]], overrides: Mapping[str, Any]) -> tuple[str, str, str, str]:
     """The `_group_key_sql` answer for several grouping columns (or one date grain): the group is a struct of the
     folded members, the key its JSON text. Spellings are looked up from the whole column by the caller."""
@@ -2324,6 +2341,9 @@ def _multi_group_sql(resolved: list[tuple[Any, str | None]], overrides: Mapping[
     for index, (column, grain) in enumerate(resolved):
         if grain == "raw":
             members.append(f"c{index} := {quote_identifier(column.column)}")
+            continue
+        if grain == "number":
+            members.append(f"c{index} := {_number_text_sql(quote_identifier(column.column))}")
             continue
         expr = _group_key_sql(quote_identifier(column.column), column.col_type, STORE_ORDER_COLUMN, overrides)[0]
         if grain and grain.startswith("parts:"):
@@ -2409,9 +2429,9 @@ def plan_group_by(
         if isinstance(resolved, Refusal):
             return resolved
         # "raw": a map's Latitude / Longitude, grouped by the stored cell text (the in-memory path tells points apart so)
-        if resolved.col_type not in ("text", "date", "boolean") and item[2] != "raw":
+        if resolved.col_type not in ("text", "date", "boolean") and item[2] not in ("raw", "number"):
             return Refusal(REASON_GROUP_BY_TYPE)
-        if item[2] is not None and item[2] != "raw" and (resolved.col_type != "date" or (item[2] not in GROUP_DATE_GRAINS and not item[2].startswith("parts:"))):
+        if item[2] is not None and item[2] not in ("raw", "number") and (resolved.col_type != "date" or (item[2] not in GROUP_DATE_GRAINS and not item[2].startswith("parts:"))):
             return Refusal(REASON_GROUP_BY_SHAPE)
         groups.append((resolved, item[2]))
     resolved_group = groups[0][0]
