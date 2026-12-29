@@ -22,6 +22,7 @@ QScrollArea, QScrollArea > QWidget, QScrollArea > QWidget > QWidget {{
 QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QListWidget,
 QTableView, QTableWidget, QTreeView {{
     background-color: {T["window"]};
+    color: {T["text"]};
     border: 1px solid {T["border"]};
     selection-background-color: {T["selection"]};
     selection-color: {T["text"]};
@@ -39,6 +40,13 @@ QCheckBox::indicator:checked, QTreeWidget::indicator:checked, QListWidget::indic
     background-color: {T["accent"]};
     border-color: {T["accent"]};
     image: url("{_CHECK_ICON}");
+}}
+QHeaderView, QTableCornerButton::section {{
+    background-color: {T["surface"]};
+}}
+QComboBox QAbstractItemView {{
+    background-color: {T["window"]};
+    color: {T["text"]};
 }}
 QHeaderView::section {{
     background-color: {T["surface"]};
