@@ -64,7 +64,15 @@ def test_oi192_countrows_of_a_table_beside_the_large_one_says_so(app, tmp_path):
     try:
         other = star._write(tmp_path / "other.csv", [["Name", "V"], ["x", "1"], ["y", "2"]])
         assert controller._commit_import(other, file_import.parse_file(other))
-        assert not controller.create_measure("Mixed", "DIVIDE(SUM(sales[Amount]), COUNTROWS(other))")
+        # UX29.A3 OI-192: plain aggregates of both tables are answered now (plain Python: the amounts over the 2 rows of other)
+        assert controller.create_measure("Both", "DIVIDE(SUM(sales[Amount]), COUNTROWS(other))"), controller.statusMessage
+        want = sum(int(row[2]) for row in star.SALES) / 2
+        controller.add_visual("card", "b", 20, 20, 300, 200)
+        controller.selectVisual("b")
+        controller.add_field_to_well("Fields", "__dax_measure__:Both")
+        shown = star.pump(app, controller, lambda c: c.visualCardData("b"))["value"]
+        assert float(shown.replace(",", "")) == want, shown
+        assert not controller.create_measure("Mixed", "DIVIDE(SUMX(sales, sales[Amount]), COUNTROWS(other))")
         assert "it uses table other, which sits beside the large table sales" in controller.statusMessage, controller.statusMessage
         assert controller.create_measure("Small", "COUNTROWS(other)"), controller.statusMessage
         controller.add_visual("card", "k", 20, 20, 300, 200)

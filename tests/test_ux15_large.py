@@ -384,9 +384,14 @@ def test_a_measure_on_a_table_beside_the_large_table_is_refused_in_words(tmp_pat
             assert controller._commit_import(small, file_import.parse_file(small))
     memory.create_measure("S", "SUM(cust[Score])")
     assert memory.statusMessage == "Created measure S = 90", memory.statusMessage
-    # UX16.2 expectation change (OI-192): a measure that names ONLY the small table is now accepted (tests/test_ux16_dax.py); one that names
-    # both tables is still refused in words
-    store.create_measure("S", "SUM(cust[Score]) + SUM(sales[Amount])")
+    # UX16.2 expectation change (OI-192): a measure that names ONLY the small table is now accepted (tests/test_ux16_dax.py); UX29.A3:
+    # one of plain aggregates of both tables is accepted too (plain Python: 90 + the amounts), a shape that cannot be split is still refused
+    want = 90 + sum(int(row[1]) for row in rows)
+    assert store.create_measure("B", "SUM(cust[Score]) + SUM(sales[Amount])"), store.statusMessage
+    sweep.reset(store)
+    sweep.add(store, "card", [("Fields", "__dax_measure__:B")])
+    assert sweep.settle(app, store, sweep.getter("card"))["value"] == f"{want:,}", store.statusMessage
+    store.create_measure("S", "SUM(cust[Score]) + SUMX(sales, sales[Amount])")
     assert "Created measure" not in store.statusMessage
     assert "cust" in store.statusMessage and "beside the large table" in store.statusMessage, store.statusMessage
     assert "was not found" not in store.statusMessage

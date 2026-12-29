@@ -144,14 +144,17 @@ def test_editing_a_measure_on_a_small_table_beside_a_large_one_is_accepted(tmp_p
         cards.append(sweep.settle(app, controller, sweep.getter("card")))
     assert cards[0]["value"] == "91", cards[0]
     assert cards[1]["value"] == cards[0]["value"], cards
-    assert not store.update_measure("S", "S", "SUM(cust[Score]) + SUM(sales[Amount])")
+    assert not store.update_measure("S", "S", "SUM(cust[Score]) + SUMX(sales, sales[Amount])")
     assert "beside the large table" in store.statusMessage, store.statusMessage
+    assert store.update_measure("S", "S", "SUM(cust[Score]) + SUM(sales[Amount])"), store.statusMessage  # UX29.A3 OI-192
+    want = 90 + sum(int(row[1]) for row in _rows)
+    assert sweep.settle(app, store, sweep.getter("card"))["value"] == f"{want:,}"
 
 
 def test_a_measure_naming_the_small_and_the_large_table_is_still_refused_in_words(tmp_path_factory):
-    _app, memory, store, _rows = _beside_pair(tmp_path_factory)
-    assert memory.create_measure("Mixed", "SUM(cust[Score]) + SUM(sales[Amount])"), memory.statusMessage
-    assert not store.create_measure("Mixed", "SUM(cust[Score]) + SUM(sales[Amount])")
+    _app, memory, store, _rows = _beside_pair(tmp_path_factory)  # UX29.A3 OI-192: a shape that cannot be split
+    assert memory.create_measure("Mixed", "SUM(cust[Score]) + SUMX(sales, sales[Amount])"), memory.statusMessage
+    assert not store.create_measure("Mixed", "SUM(cust[Score]) + SUMX(sales, sales[Amount])")
     assert "cust" in store.statusMessage and "beside the large table" in store.statusMessage, store.statusMessage
 
 
