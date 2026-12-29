@@ -662,6 +662,10 @@ ITEMS: dict[str, dict] = {
                               "Then the same two charts with Legend Channel, and again after blanking some Channel cells."],
                   "For each chart: what is drawn (bars and their heights, or nothing), and the legend shown.",
                   "chart with a Legend and no value field; OPEN_ITEMS OI-750."),
+    "OI-767": _ui("sales.csv", [_load("sales.csv"),
+                  "Add a text column with 0.1234567890123456, -0, 0, and date/times with a .5 and a .025 second fraction.",
+                  "Set it to Decimal number (date/times: Date/Time), then to Text; put the number column in a slicer."],
+                  "The text of every cell after each step and the slicer's items.", "the text of long decimals, second fractions and -0; OPEN_ITEMS OI-767."),
 }
 
 

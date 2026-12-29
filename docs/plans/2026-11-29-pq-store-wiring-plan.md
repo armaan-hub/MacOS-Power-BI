@@ -2165,3 +2165,7 @@ Full gate 1 red, one fixer round (large Change Type to Decimal wrote another cel
 ## 13.392 UX29.A1 charts and large-table visuals (2026-12-29, iteration 693)
 FIXED OI-744, 747, 748, 450; OI-715 NEEDS-PBI-CHECK; OI-547 narrowed to number-like text sort; OI-749 built then reverted (baseline not named).
 OPEN 25 -> 25 (new OI-751 to 755). Task check: fast + sample.
+
+## 13.392b UX29.B1 Change Type: large table = small table (2026-12-29, iteration 693b)
+OI-743 and OI-714 fixed: odd number and date/time cells take the small table's own text, joined in the store plan; a column the old code refused converts only if no number would be stored as two texts.
+Task check: fast + sample. Left OI-485; new rows OI-760 to OI-767.
