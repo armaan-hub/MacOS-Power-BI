@@ -270,7 +270,21 @@ def test_a_whole_file_line_that_is_no_longer_needed_fails_the_run(tmp_path, work
     assert run.returncode == 0 and STALE not in run.stdout, run.stdout + run.stderr  # one test still needs the line
 
 
-@pytest.mark.parametrize("partial", [("-k", "test_a"), ("--deselect", "test_planted.py::test_b"), ("-m", "not nothing")])
+# a slow test that was skipped measured nothing: the line may still be needed
+SKIPPED = {"marker": "import pytest\n\n\ndef test_a():\n    pass\n\n\n@pytest.mark.skip\ndef test_b():\n    pass\n",
+           "in the test": "import pytest\n\n\ndef test_a():\n    pytest.skip()\n",
+           "whole module": "import pytest\n\npytest.skip(allow_module_level=True)\n"}
+
+
+@pytest.mark.parametrize("workers", [(), ("-n", "2")])
+@pytest.mark.parametrize("body", SKIPPED.values(), ids=SKIPPED)
+def test_a_file_with_a_skipped_test_is_never_flagged(tmp_path, body, workers):
+    run = child(tmp_path, body, *workers, hooks=LISTED_FILE, ANALYTICS_STUDIO_TEST_LIMIT="4")
+    assert "skipped" in run.stdout and STALE not in run.stdout, run.stdout + run.stderr
+    assert run.returncode in (0, 5), run.stdout + run.stderr  # 5: a skipped module collects no test
+
+
+@pytest.mark.parametrize("partial", [("-k", "test_a"), ("--deselect", "test_planted.py::test_b"), ("-m", "not nothing"), ("--setup-only",)])
 def test_a_partial_run_never_flags_a_whole_file_line(tmp_path, partial):
     run = child(tmp_path, QUICK, *partial, hooks=LISTED_FILE, ANALYTICS_STUDIO_TEST_LIMIT="4")
     assert run.returncode == 0 and STALE not in run.stdout, run.stdout + run.stderr

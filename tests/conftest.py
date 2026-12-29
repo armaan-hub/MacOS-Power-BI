@@ -267,12 +267,15 @@ def pytest_configure(config) -> None:
 _file_seconds: dict[str, float] = {}
 _test_seconds: dict[str, float] = {}  # setup + call + teardown: a class setup counts, the limit covers it too
 _failed_files: set[str] = set()
+_skipped_files: set[str] = set()
 
 
 def pytest_runtest_logreport(report) -> None:
     name = report.nodeid.split("::")[0]
     _file_seconds[name] = _file_seconds.get(name, 0.0) + report.duration
-    if not report.skipped:
+    if report.skipped:
+        _skipped_files.add(name)
+    else:
         _test_seconds[report.nodeid] = _test_seconds.get(report.nodeid, 0.0) + report.duration
     if report.failed:
         _failed_files.add(name)
@@ -280,15 +283,17 @@ def pytest_runtest_logreport(report) -> None:
 
 def stale_file_lines(session, exitstatus: int) -> list[str]:
     """Listed whole files of which every test ran in under half the normal limit (OI-410). Only a full run of the file can
-    say so: with -k, -m, --deselect, --lf, --stepwise, a test id or an early stop nothing is flagged."""
+    say so: with -k, -m, --deselect, --lf, --stepwise, --setup-only, a test id or an early stop nothing is flagged, and
+    neither is a file with a skipped test."""
     option = session.config.option
     partial = (option.keyword or option.markexpr or getattr(option, "deselect", None) or getattr(option, "lf", False)
-               or getattr(option, "stepwise", False) or any("::" in str(arg) for arg in session.config.args))
+               or getattr(option, "stepwise", False) or getattr(option, "setuponly", False)
+               or any("::" in str(arg) for arg in session.config.args))
     if partial or exitstatus not in (0, 1) or session.shouldfail or session.shouldstop:
         return []
     stale = []
     for name, (measured, _limit) in _LISTED.items():
-        if "::" in name or name in _failed_files:
+        if "::" in name or name in _failed_files | _skipped_files:
             continue
         seconds = [spent for test, spent in _test_seconds.items() if test.split("::")[0] == name]
         if seconds and max(seconds) < _DEFAULT_LIMIT / 2:
