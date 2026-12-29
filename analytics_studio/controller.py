@@ -4389,7 +4389,33 @@ class StudioController(QObject):
         if any(part in self.statusMessage for part in (f"{title} uses only small tables", f"{title} adds up a column of a small")):
             self._set_status("")
         with self._star_view(visual):
-            return self._store_visual_spec_of(visual, visual_name, include_highlights, value_well)
+            spec, notice = self._store_visual_spec_of(visual, visual_name, include_highlights, value_well)
+            if spec is not None and spec.get("splits"):
+                members, refusal = self._split_member_context(visual_name, bool(spec.get("include_highlights")))
+                if refusal:
+                    return None, refusal
+                if members is not None:
+                    spec = {**spec, "members": members}
+            return spec, notice
+
+    def _split_member_context(self, visual_name: str, include_highlights: bool) -> tuple[Any, str]:
+        """OI-192: (the large table's filters without the picks on small tables, refusal), or (None, "") when no such
+        pick is on. It gives the groups a pick leaves without large rows: the small parts still have a value there."""
+        small = self._small_table_ids()
+        titles = {
+            source.get("title") for source, grouped in self._split_pick_sources(visual_name)
+            if len(grouped) == 1 and self._split_pick_tables(source, grouped) <= small
+        }
+        if not titles:
+            return None, ""
+        picks = self._cross_filters
+        self._cross_filters = {title: pick for title, pick in picks.items() if title not in titles}
+        self._report_filter_context_cache.clear()
+        try:
+            return self._store_filter_context(visual_name, include_highlights=include_highlights)
+        finally:
+            self._cross_filters = picks
+            self._report_filter_context_cache.clear()
 
     def _store_visual_spec_of(
         self, visual: dict[str, Any], visual_name: str, include_highlights: bool, value_well: str | None
@@ -4878,21 +4904,46 @@ class StudioController(QObject):
     @staticmethod
     def _store_rows_compute(
         snapshot: Any, project_store: Any, groups: Any, values: Any, context: tuple[str, ...], reader: Any, cancel: Any,
-        grains: tuple[Any, ...] = (), keep: int | None = None, limit: int | None = None,
+        grains: tuple[Any, ...] = (), keep: int | None = None, limit: int | None = None, members: Any = None,
     ) -> Any:
         """The worker function of a visual that draws grouped rows: plain arguments only."""
         route = StudioController._dax_route()
         more = {} if limit is None else {"limit": limit}  # OI-290: a point visual draws every group, as memory does
         return StudioController._store_all_grains(
             route, snapshot, groups, values, grains, keep, project_store=project_store, filter_context=context,
-            budget_s=route.BACKGROUND_BUDGET_S, reader=reader, cancel=cancel, **more,
+            budget_s=route.BACKGROUND_BUDGET_S, reader=reader, cancel=cancel, members=members, **more,
         )
 
     @staticmethod
     def _store_all_grains(
-        route: Any, project: Any, groups: Any, values: Any, grains: tuple[Any, ...], keep: int | None, **call: Any
+        route: Any, project: Any, groups: Any, values: Any, grains: tuple[Any, ...], keep: int | None,
+        members: Any = None, **call: Any
     ) -> Any:
-        """route_rows for the groups, then for each total grain; the first refusal wins."""
+        """route_rows for the groups, then for each total grain; the first refusal wins. `members` (OI-192) are filters
+        that give more groups: a group only they have is added with blank values and marked `__member__`."""
+        if members is not None:
+            read = StudioController._store_all_grains
+            answer = read(route, project, groups, values, grains, keep, **call)
+            if isinstance(answer, route.RouteRefusal):
+                return answer
+            wider = read(route, project, groups, values, grains, keep, **{**call, "filter_context": members})
+            if isinstance(wider, route.RouteRefusal):
+                return wider
+            if answer.total > len(answer.rows) or wider.total > len(wider.rows):  # the groups not read cannot be told
+                return route.RouteRefusal(
+                    "This visual has too many groups to show a measure over both the large and a small table under a "
+                    "pick on the small table.", "split measure groups", route.CODE_PLAN)
+            blank = {**{alias: None for alias, _ in values}, "__member__": True}
+
+            def merged(rows: Any, more: Any) -> list[Any]:
+                present = {tuple(labels) for labels, _ in rows}
+                return [*rows, *((labels, blank) for labels, _ in more if tuple(labels) not in present)]
+
+            rows = merged(answer.rows, wider.rows)
+            found = dict(wider.extra)
+            return dataclasses.replace(
+                answer, rows=rows, total=answer.total + len(rows) - len(answer.rows),
+                extra=tuple((names, merged(part, found[names])) for names, part in answer.extra))
         # a Table (keep set) prints its summed columns as text
         plain_sums = tuple(alias for alias, expression in values if keep and expression.startswith("SUM("))
         # a column's Count / Distinct count (never a DAX measure, whose expression is its name) skips empty text
@@ -4997,7 +5048,7 @@ class StudioController(QObject):
                 answer = self._store_all_grains(
                     route, self._project, spec["groups"], spec["values"], spec.get("grains", ()), spec.get("keep"),
                     project_store=self._project_store, filter_context=spec["context"], budget_s=route.DEFAULT_VISUAL_REFRESH_BUDGET_S,
-                    deadline=self._store_visual_deadline(), candidates=self._loaded_candidates,
+                    deadline=self._store_visual_deadline(), candidates=self._loaded_candidates, members=spec.get("members"),
                     **({"limit": spec["limit"]} if spec.get("limit") is not None else {}),
                 )
                 if isinstance(answer, route.RouteRefusal):
@@ -5023,10 +5074,11 @@ class StudioController(QObject):
                     compute = self._store_rows_compute
                     groups, values, context = spec["groups"], spec["values"], spec["context"]
                     grains, keep, limit = spec.get("grains", ()), spec.get("keep"), spec.get("limit")
+                    members = spec.get("members")
                     self._store_submit(
                         slot, key,
                         lambda reader, cancel: compute(
-                            snapshot, project_store, groups, values, context, reader, cancel, grains, keep, limit),
+                            snapshot, project_store, groups, values, context, reader, cancel, grains, keep, limit, members),
                     )
                     return None
                 answer = state[2].get("answer") if state[1] == "done" else None
@@ -5082,6 +5134,12 @@ class StudioController(QObject):
                 if number < large_count or value is not None:  # a group only the small table has needs a value
                     filled.append({**row, alias: value})
             rows = filled
+        if spec.get("members") is not None:  # OI-192: a group the pick left without large rows needs a value too
+            aliases = [split[0] for split in spec.get("splits", ())]
+            rows = [
+                {key: value for key, value in row.items() if key != "__member__"} for row in rows
+                if not (columns and "__member__" in row and all(row.get(alias) is None for alias in aliases))
+            ]
         return rows
 
     def _store_rows_now(self, visual_name: str) -> tuple[dict[str, Any] | None, str]:
@@ -5097,7 +5155,7 @@ class StudioController(QObject):
                 route, self._project, spec["groups"], spec["values"], spec.get("grains", ()), spec.get("keep"),
                 project_store=self._project_store, filter_context=spec["context"],
                 budget_s=route.DEFAULT_VISUAL_REFRESH_BUDGET_S, deadline=None, candidates=self._loaded_candidates,
-                **({"limit": spec["limit"]} if spec.get("limit") is not None else {}),
+                members=spec.get("members"), **({"limit": spec["limit"]} if spec.get("limit") is not None else {}),
             )
             if isinstance(answer, route.RouteRefusal):
                 return None, answer.message
@@ -5807,7 +5865,7 @@ class StudioController(QObject):
                 "visual", base, spec["visual_name"], spec["vtype"], spec["value_well"], spec["table_name"],
                 spec["column"], spec["column_type"], spec["x_table_id"], spec["bound_table_id"], spec["context"],
                 spec["measure_name"], closure, bool(spec["include_highlights"]), spec.get("groups"), spec.get("values"),
-                spec.get("grains"), spec.get("keep"),
+                spec.get("grains"), spec.get("keep"), spec.get("members"),
                 tuple(self._store_closure(expression, measures) for _, expression in spec.get("values", ())),
             )
         if kind == "preview":

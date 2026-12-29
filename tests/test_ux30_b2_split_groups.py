@@ -326,3 +326,47 @@ def test_a_group_only_the_small_table_has_is_not_dropped(app, tmp_path, monkeypa
             assert set(points(app, controller, "g")) == {"Public", "Retail", "Trade"}  # blank / blank too: no value
     finally:
         controller._close_project_store()
+
+
+@pytest.mark.parametrize("size", ["memory", "large"])
+@pytest.mark.parametrize("picked", ["Trade", "Ghost"])
+def test_a_small_pick_keeps_a_group_that_has_no_large_rows_left(app, tmp_path, monkeypatch, size, picked):  # noqa: F811
+    """OI-192: Trade has no Web sales here and Ghost has no sales at all; the small part still has a value."""
+    monkeypatch.setattr(star, "CUSTOMERS", [*star.CUSTOMERS, ["C9", "Ghost", "DE", "h", "9"]])
+    monkeypatch.setattr(star, "SALES", [r for r in star.SALES if not (segment("Trade")(r) and r[1] == "Web")])
+    controller = make(app, tmp_path, size, True)
+    try:
+        controller.selectTable(star.table_source(controller, "sales"))
+        assert controller.create_measure("Mixed", TEXT, home_table_id=star.ids(controller)[0]), controller.statusMessage
+        star.add(controller, "column", "g", [("X-axis", "customers", "Segment"), ("Y-axis", "sales", MEASURE)])
+        star.add(controller, "column", "c", [("X-axis", "sales", "Channel"), ("Y-axis", "sales", MEASURE)])
+        star.add(controller, "table", "t", [("Fields", "sales", "Channel"), ("Fields", "sales", MEASURE)])
+        star.add(controller, "matrix", "x", [("Rows", "sales", "Channel"), ("Values", "sales", MEASURE)],
+                 matrix_row_subtotals=True)
+        star.add(controller, "multiRowCard", "m", [("Fields", "sales", "Channel"), ("Fields", "sales", MEASURE)])
+        star.add(controller, "kpi", "k", [("Indicator", "sales", MEASURE), ("Trend axis", "sales", "Channel")])
+        points(app, controller, "g")
+        controller.selectVisual("")
+        controller.toggle_cross_filter("g", picked)
+
+        def small(row):
+            return row[1] == picked
+
+        want = {name: mixed(lambda r, n=name: r[1] == n and segment(picked)(r), small) for name in ("Shop", "Web")}
+        total = mixed(segment(picked), small)
+        assert want["Web"] == credit(small) != 0  # no sales: only the credit
+        assert points(app, controller, "c") == want, controller.visualErrorMessage("c")
+        assert grid(app, controller, "t", "visualTableData") == {(n,): {"Mixed": v} for n, v in want.items()}
+        assert grid(app, controller, "x") == {(n,): {"Mixed": v} for n, v in {**want, "Total": total}.items()}
+        assert rows(app, controller, "m") == {n: [v] for n, v in want.items()}
+        assert trend(app, controller, "k") == want
+        assert number(str(star.pump(app, controller, lambda c: c.visualKpiData("k"))["value"])) == want["Web"]  # the last trend point
+        assert controller.export_visual_data_path("c", tmp_path / "c.csv"), controller.statusMessage
+        text = (tmp_path / "c.csv").read_text(encoding="utf-8-sig")
+        assert all(name in text for name in want), text
+        sales = next(t["id"] for t in controller._project["model"]["tables"] if t["name"] == "sales")
+        assert controller.addPageFilter(sales, "Channel", "Web"), controller.statusMessage  # a large filter still does
+        assert points(app, controller, "c") == {"Web": want["Web"]}
+        assert rows(app, controller, "m") == {"Web": [want["Web"]]}
+    finally:
+        controller._close_project_store()
