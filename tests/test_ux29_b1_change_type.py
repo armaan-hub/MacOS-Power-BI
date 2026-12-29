@@ -119,31 +119,41 @@ def test_a_project_saved_by_fix37_keeps_its_cells(name, size, tmp_path):
     assert column(app, c, "V") == expected[name, size]
 
 
+def _same_numbers(app, small, large):
+    """The large cells are the small table's, and a visual groups them by number: one item for each."""
+    texts = lambda c: [None if v is None else str(v) for v in column(app, c, "V")]
+    assert texts(large) == texts(small), large.statusMessage
+    from test_ux19_a3_large import sweep
+
+    sweep.reset(large)
+    sweep.add(large, "slicer", [("Fields", "V")])
+    labels = sweep.settle(app, large, lambda c: [item["label"] for item in c.slicerItems("v", "")])
+    numbers = {v for v in column(app, small, "V") if v is not None}
+    assert len([x for x in labels if x not in ("", "<blank>", "(Blank)", "(null)")]) == len(numbers), labels
+
+
 @pytest.mark.parametrize("first,second", [("1000", "1e3"), ("1e3", "10e2"), ("+2E2", "200.0"), ("1e30", "1" + "0" * 30),
                                           ("1,000", "1e3"), ("1000\n", "1e3"),
                                           ("0.0000001", "0.00000010")])
-def test_a_large_table_refuses_a_conversion_that_would_split_one_number(first, second):
-    """A large slicer groups by stored text: an exponent cell beside another text of its number is refused in words."""
+def test_a_large_table_converts_one_number_written_twice_as_the_small_table_does(first, second):  # UX31 OI-760
+    """A large slicer groups by the number, so two texts of one number are one item."""
     app, small, large = pair(f'V,Qty\n"{first}",1\n{second},1\nabc,1\n')
-    before = column(app, large, "V")
     for controller in (small, large):
         controller.setColumnType("V", "decimal_number")
         settle(app, controller)
     shown = column(app, small, "V")
     assert shown[2] is None and shown[0] == shown[1], small.statusMessage
-    assert column(app, large, "V") == before
-    assert large.statusMessage.startswith("The column holds values in a form the store cannot convert exactly yet.")
+    _same_numbers(app, small, large)
 
 
 @pytest.mark.parametrize("cells", [("-0", "0", ".5"), ("1000", "1e3", "5.")])
 def test_a_column_fix37_refused_never_shows_two_texts_of_one_number(cells):
-    """The pair need not hold the cell that fix37 refused."""
+    """UX31 OI-760: converted now; the visual groups by the number."""
     app, small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in cells + ("abc",)))
-    before = column(app, large, "V")
-    large.setColumnType("V", "decimal_number")
-    settle(app, large)
-    assert column(app, large, "V") == before
-    assert large.statusMessage.startswith("The column holds values in a form the store cannot convert exactly yet.")
+    for controller in (small, large):
+        assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
+        settle(app, controller)
+    _same_numbers(app, small, large)
 
 
 @pytest.mark.parametrize("cells, items", [

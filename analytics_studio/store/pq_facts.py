@@ -28,7 +28,6 @@ from analytics_studio.store.pq_plan import (  # noqa: F401
     CONVERT_ERROR_PREFIX,
     CONVERT_PLANNED_TYPES,
     SAFE_DATE_PATTERN,
-    _convert_value_sql,
     convert_null_sql,
     convert_safe_sql,
     date_cell_ok_sql,
@@ -46,8 +45,6 @@ _SAFE_EXPONENT_CELL = re.compile(r"-?[0-9](\.[0-9]{0,8})?E(\+(1[0-8]|[0-9])|-(10
 # The longest run of cells that are not safe but parse (seen before the first cell that does not parse) that the
 # reader examines. More than this refuses by name: a column with that many unusual number forms is not compared.
 RUN_CAP = 100_000
-
-_EXPONENT_CELL = re.compile(r"\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)[eE][+-]?[0-9]+\s*")
 
 
 def _plain_digits(number: Decimal) -> str:
@@ -373,19 +370,11 @@ class ConvertFacts:
     unusual_samples: tuple[str, ...] = ()
     # (odd cell, the engine's answer): Duration microseconds (OI-221), or the cell text of a date or whole number
     answers: tuple[tuple[str, int | str], ...] = ()
-    split: bool = False  # fix37 refused the column and one number would be stored as two texts
 
 
 # The most odd Duration cells the facts keep an answer for (OI-221: as many as the scan reads; the plan joins them as ONE
 # text above CONVERT_JOIN_ABOVE, it does not write a line for each).
 CONVERT_ANSWER_CAP = CONVERT_RUN_CAP
-# A row of a decimal number odd_sql that starts so is not an odd cell: it is the stored text of a safe cell whose number
-# an odd cell of the column also holds ...
-_TWIN_ROW = "\x01twin\x01"
-# ... or it says that two safe cells of one number have two stored texts.
-_SAFE_SPLIT_ROW = "\x01split\x01"
-
-
 @dataclass(frozen=True)
 class ConvertFactsQuery:
     """The SQL of the convert facts for one column and target, and the reader that builds ``ConvertFacts``.
@@ -441,10 +430,6 @@ class ConvertFactsQuery:
         samples: list[str] = []
         answers: list[tuple[str, int]] = []
         capped = False
-        # decimal number: the odd cells' values; fix37 refused the column when one of them had no plain digits
-        twins: list[str] = []
-        odd_values: list[Decimal] = []
-        newly_allowed = safe_split = False
         seen: set[str] = set()
         if non_empty > safe_ok:
             rows = iter(odd_rows())
@@ -458,12 +443,6 @@ class ConvertFactsQuery:
                         cell = row[0]
                     else:
                         raise ValueError("Each row of the odd cells query must hold exactly one cell value.")
-                    if cell.startswith(_TWIN_ROW):
-                        twins.append(cell.removeprefix(_TWIN_ROW))
-                        continue
-                    if cell == _SAFE_SPLIT_ROW:
-                        safe_split = True
-                        continue
                     if cell in seen:
                         continue
                     if len(seen) >= run_cap:
@@ -507,26 +486,12 @@ class ConvertFactsQuery:
                         elif self.target == "decimal_number":
                             # OI-714: the plan makes the small table's text; here the exact plain digits (OI-629)
                             answers.append((cell, _plain_digits(value)))
-                            odd_values.append(value)
-                            newly_allowed = newly_allowed or "E" in str(value) or bool(_EXPONENT_CELL.fullmatch(cell))
                         else:
                             answers.append((cell, cell_to_text(value)))
             finally:
                 close = getattr(rows, "close", None)
                 if callable(close):
                     close()
-        split = False
-        if newly_allowed:
-            # a large visual groups by stored text: two texts of one number would show it as two items
-            # OI-760: a large visual leaves trailing decimal zeros out of a number's group
-            # (dax_sql._number_text_sql), so "2.5" beside "2.50" is one item; "1E+3" beside "1000" is two
-            texts = {re.sub(r"(\.[0-9]*[1-9])0+$|\.0*$", r"\1", text)
-                     for text in (*map(str, odd_values), *twins)}  # str: the stored text
-            numbers = set(odd_values)
-            numbers.update(map(Decimal, twins))
-            split = safe_split or len(numbers) < len(texts)
-        # the query's LIMIT counts the twin and split rows too
-        capped = capped or len(seen) + len(twins) + safe_split > run_cap
         return ConvertFacts(
             table=self.table,
             column=self.column,
@@ -541,7 +506,6 @@ class ConvertFactsQuery:
             capped=capped,
             unusual_samples=tuple(sorted(samples)),
             answers=tuple(sorted(answers)),
-            split=split,
         )
 
 
@@ -566,21 +530,5 @@ def convert_facts_query(table_name: str, column: str, target: str) -> ConvertFac
     )
     # DISTINCT cells, compared as plain bytes whatever the connection's collation. No order is promised.
     odd_sql = f'SELECT DISTINCT {q_col} COLLATE "BINARY" FROM {q_table} WHERE {non_empty} AND NOT {safe}'
-    if target == "decimal_number":
-        # the twin rows: safe cells with the number of an odd cell (the reader compares them exactly)
-        number = f"TRY_CAST(replace(trim({q_col}), ',', '') AS DOUBLE)"
-        odd_number = f"TRY_CAST(regexp_replace({q_col}, '[^0-9eE.+-]', '', 'g') AS DOUBLE)"
-        stored = _convert_value_sql(target, q_col)
-        safe_cells = f"FROM {q_table} WHERE {non_empty} AND {safe}"
-        odd_sql += (
-            f" UNION ALL SELECT DISTINCT chr(1) || 'twin' || chr(1) || ({stored}) {safe_cells} "
-            f"AND {number} IN (SELECT {odd_number} FROM {q_table} WHERE {non_empty} AND NOT {safe})"
-        )
-        # one row when safe cells alone hold "-0" and "0" (trailing zeros aside): their label is not the small table's
-        key = "CASE WHEN contains(v, '.') THEN rtrim(rtrim(v, '0'), '.') ELSE v END"
-        odd_sql += (
-            f" UNION ALL SELECT chr(1) || 'split' || chr(1) FROM (SELECT DISTINCT {key} AS k FROM "
-            f"(SELECT DISTINCT {stored} AS v {safe_cells})) WHERE k IN ('-0', '0') HAVING count(*) > 1"
-        )
     return ConvertFactsQuery(table=table_name, column=column, target=target, counts_sql=counts_sql, odd_sql=odd_sql)
 

@@ -62,3 +62,21 @@ def test_a_converted_date_time_is_shown_with_a_space_and_stored_with_a_t():
     assert [view.data(view.index(i, 1)) for i in range(view.rowCount())] == [
         "2026-01-05 08:30:00", "2026-01-05 08:30:00.250000", "2026-01-06 10:00:00+04:00", ""]
     assert column(app, large, "c")[0] == "2026-01-05T08:30:00"
+
+
+# OI-760: one number in two spellings converts on a large table and a slicer shows one item for it.
+@pytest.mark.parametrize("cells, items", [
+    (["1e3", "1000", "1000", "abc"], 1), (["-0", "0", ".5", "abc"], 2), (["0.0000001", "0.00000010", "1", "abc"], 2),
+])
+def test_one_number_in_two_spellings_converts_and_is_one_slicer_item(cells, items):
+    from test_ux19_a3_large import sweep
+
+    app, small, large = pair("V,Qty\n" + "".join(f"{c},1\n" for c in cells))
+    for controller in (small, large):
+        assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
+        settle(app, controller)
+    assert _texts(column(app, large, "V")) == _texts(column(app, small, "V")), large.statusMessage
+    sweep.reset(large)
+    sweep.add(large, "slicer", [("Fields", "V")])
+    labels = sweep.settle(app, large, lambda c: [item["label"] for item in c.slicerItems("v", "")])
+    assert len([x for x in labels if x not in ("", "<blank>", "(Blank)", "(null)")]) == items, labels

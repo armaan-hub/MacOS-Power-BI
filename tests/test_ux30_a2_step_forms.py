@@ -63,7 +63,6 @@ for name in ("boolean", "boolean > text", "boolean > whole_number", "boolean > d
              "none converts: date", "none converts: datetime"):
     OPEN[name] = _NONE
 OPEN["text"] = "OI-755: a cell of spaces or \"null\""
-OPEN["decimal_number"] = "OI-760: one number in two spellings is refused"
 for name in ("decimal_number > rename > text", "decimal_number > sort asc", "decimal_number > sort desc"):
     OPEN[name] = _FAILED
 OPEN["decimal_number > remove duplicates"] = "OI-760: Remove duplicates of a converted decimal column"

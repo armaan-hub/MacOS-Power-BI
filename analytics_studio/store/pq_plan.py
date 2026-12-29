@@ -1194,8 +1194,6 @@ def _converted_cell_sql(
               or (whole and target in ("whole_number", "decimal_number", "boolean")))
     answers = facts.answers if facts is not None and wanted else ()
     if whole and target == "decimal_number":
-        if facts is not None and facts.split:
-            return PlanRefusal(CONVERT_UNUSUAL_TEXT)  # a large visual would show one number as two items
         answers = _change_type_decimals(answers)
     if facts is not None and facts.unusual > len(answers) and not keep_unreadable:
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
