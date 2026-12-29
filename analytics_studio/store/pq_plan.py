@@ -679,6 +679,11 @@ def _sort_select(
     empty = f"{column_q} IS NULL OR {column_q} = ''"
     if numeric:
         key = f"CASE WHEN {empty} THEN NULL ELSE CAST(trim({column_q}) AS DECIMAL(38,18)) END"
+    elif (types or {}).get(column) == "datetime":  # OI-769: by its moment, not as written (a space or a T)
+        cell = quote_identifier(column)
+        readable = f"{convert_safe_sql('datetime', cell)} OR {convert_safe_sql('text_datetime', cell)}"  # .5 too
+        moment = f"CASE WHEN {readable} THEN {_convert_value_sql('datetime', cell)} ELSE {column_q} END"
+        key = f'CASE WHEN {empty} THEN NULL ELSE ({moment}) COLLATE "BINARY" END'
     else:
         key = f'CASE WHEN {empty} THEN NULL ELSE {column_q} COLLATE "BINARY" END'
     word = "DESC" if direction == "desc" else "ASC"

@@ -360,6 +360,13 @@ def test_a_date_filter_after_row_dropping_steps_and_a_sort_does_not_assume_file_
             assert run(controller, "sortStoreRows", sid, first["column"], first["direction"]) is True
         assert date_filter(controller, sid, "stamp", operator, value) is True, controller.statusMessage
         expected = engine_outcome(ROWS_D, [first, filter_step("stamp", operator, value)])[1]
+        if first == {"op": "sort_rows", "column": "stamp", "direction": "desc"}:
+            # OI-769: a new sort orders a date/time by its moment, a space or a T alike (plain Python)
+            at = HEADERS_D.index("stamp")
+            from datetime import datetime
+
+            file_order = sorted(expected, key=lambda row: row[0])  # ids are in file order: ties keep it
+            expected = sorted(file_order, key=lambda row: datetime.fromisoformat(row[at]), reverse=True)
         assert store_cells(controller) == expected
         assert rn_values(controller) == list(range(len(expected)))
         assert record(controller)["derived"]["steps"] == [first, filter_step("stamp", operator, value)]
