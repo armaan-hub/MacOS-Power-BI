@@ -25,7 +25,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
@@ -1519,7 +1519,11 @@ def route_rows(
             places = Decimal(1).scaleb(-(found.raw_scale or 0))
             for _labels, cells in rows:
                 if isinstance(cells.get(name), Decimal):
-                    cells[name] = cells[name].quantize(places)
+                    try:
+                        cells[name] = cells[name].quantize(places)
+                    except InvalidOperation:  # OI-763: more than 28 digits; said in words, never an empty table
+                        words = f"the column '{name}' holds numbers outside the range a large table can add"
+                        return RouteRefusal(f"This table cannot be computed on a large table yet: {words}.", words, CODE_PLAN)
         if stamp() != before:
             return RouteRefusal(BUSY_MESSAGE, "the table changed during the calculation", CODE_BUSY)
     except StoreBusyError:
