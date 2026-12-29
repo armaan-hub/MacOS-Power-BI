@@ -111,7 +111,9 @@ def test_a_project_saved_by_fix37_keeps_its_cells(name, size, tmp_path):
 
 
 @pytest.mark.parametrize("first,second", [("1000", "1e3"), ("1e3", "10e2"), ("+2E2", "200.0"), ("1e30", "1" + "0" * 30),
-                                          ("1,000", "1e3"), ("1000\n", "1e3")])
+                                          ("1,000", "1e3"), ("1000\n", "1e3"), (".5", "0.50"), (".5", ".50"),
+                                          ("0.0000001", "0.00000010"), ("5.", "5.0"),
+                                          ("1" * 31, "1" * 31 + ".0")])
 def test_a_large_table_refuses_a_conversion_that_would_split_one_number(first, second):
     """A large slicer groups by stored text: an exponent cell beside another text of its number is refused in words."""
     app, small, large = pair(f'V,Qty\n"{first}",1\n{second},1\nabc,1\n')
@@ -125,9 +127,33 @@ def test_a_large_table_refuses_a_conversion_that_would_split_one_number(first, s
     assert large.statusMessage.startswith("The column holds values in a form the store cannot convert exactly yet.")
 
 
+@pytest.mark.parametrize("cells", [("2.5", "2.50", "1e3"), ("-0", "0", ".5"), ("7", "007.0", "5.")])
+def test_a_column_fix37_refused_never_shows_two_texts_of_one_number(cells):
+    """The pair need not hold the cell that fix37 refused."""
+    app, small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in cells + ("abc",)))
+    before = column(app, large, "V")
+    large.setColumnType("V", "decimal_number")
+    settle(app, large)
+    assert column(app, large, "V") == before
+    assert large.statusMessage.startswith("The column holds values in a form the store cannot convert exactly yet.")
+
+
+@pytest.mark.parametrize("cells", [
+    (".5", "5.", "2.50", "0.0000001", "1" * 31, "1,000", "1000", "007"),  # no number has two texts
+    ("1.50e1", "15", "2.5", "2.50", "1e-3", "0.0010"),  # fix37 converted it: its two texts stay
+])
+def test_a_column_without_a_new_conflict_still_converts_on_a_large_table(cells):
+    app, small, large = pair("V,Qty\n" + "".join(f'"{cell}",1\n' for cell in cells + ("abc",)))
+    for controller in (small, large):
+        assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
+        settle(app, controller)
+        shown = [None if value is None else str(value) for value in column(app, controller, "V")]
+        assert shown == [str(Decimal(cell.replace(",", ""))) for cell in cells] + [None], controller.statusMessage
+
+
 def test_one_text_for_a_number_still_converts_on_a_large_table():
-    """No split: the same text twice ("1e-7" and "0.0000001" are both 1E-7), or no exponent cell in the pair."""
-    cells = ["1e-7", "0.0000001", "1e3", "+1e3", "1000.5", "2.5", "2.50", "1e-3", "0.001"]
+    """No split: the same text twice ("1e-7" and "0.0000001" are both 1E-7)."""
+    cells = ["1e-7", "0.0000001", "1e3", "+1e3", "1000.5", "2.5", "1e-3", "0.001"]
     app, small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in cells + ["abc"]))
     for controller in (small, large):
         assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
