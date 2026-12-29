@@ -29198,8 +29198,10 @@ class StudioController(QObject):
             str(segment.get("label", "")) for row in series if own is None for segment in (row.get("segments") or [])
         ))
         split_by = fields.get("Legend") or fields.get("Breakdown")
-        # OI-445c: a small treemap with an all-blank Legend and no value draws nothing; its categories are still the data
-        if (not series and own is None and not large and visual.get("type") == "treemap" and split_by and category_well
+        # OI-445c, OI-740: with an all-blank Legend and no value a small treemap, column, bar, line, area or funnel draws
+        # nothing; its categories are still the data
+        if (not series and own is None and not large and split_by and category_well
+                and visual.get("type") in {"treemap", "column", "bar", "line", "area", "funnel"}
                 and not value_well and all(row.get("label") in ("", BLANK_MEMBER_LABEL)
                                            for row in self._probe_series(visual, {"X-axis": split_by}))):
             series = self._probe_series(visual, {"X-axis": category_well})
