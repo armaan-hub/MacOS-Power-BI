@@ -2180,3 +2180,7 @@ Task check: fast. A driven app is tied to its driver process (analytics_studio/d
 ## 13.394b UX29.B3 rest of track B (2026-12-29, iteration 695b)
 
 OI-764 fixed, OI-760 and OI-763 fixed in part; OI-768 built, review NOT PASS, not merged; OI-762 and OI-752 need track A functions. Task check: fast + sample.
+
+## 13.394 UX29.A3 one measure over two tables, step (a) (2026-12-29, iteration 695)
+
+OI-754 and OI-761 fixed; OI-192 step (a) except KPI merged, row stays OPEN; 6 rows opened. Task check: fast + sample.
