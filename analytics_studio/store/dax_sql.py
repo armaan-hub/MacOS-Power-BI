@@ -162,11 +162,11 @@ def build_where_clause(
 
     where_clause = ""
     if f_type:
-        cast_w = "w" if is_parquet else "TRY_CAST(NULLIF(w, '') AS HUGEINT)"
+        cast_w = "w" if is_parquet else "TRY_CAST(NULLIF({number_cell_sql('w')}, '') AS HUGEINT)"
         cast_d_filter = (
             f"CAST(d AS DECIMAL(38, {filter_d_scale}))"
             if is_parquet
-            else f"TRY_CAST(NULLIF(d, '') AS DECIMAL(38, {filter_d_scale}))"
+            else f"TRY_CAST(NULLIF({number_cell_sql('d')}, '') AS DECIMAL(38, {filter_d_scale}))"
         )
         cast_dt = "TRY_CAST(dt AS DATE)" if is_parquet else "TRY_CAST(NULLIF(dt, '') AS DATE)"
 
@@ -279,6 +279,19 @@ def build_where_clause(
     return where_clause
 
 
+# UX31 (OI-755): digits with well-formed thousands commas ("1,234.50", never "1,23"), as number_rule.py reads them
+_GROUPED_NUMBER = r"\s*[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?([eE][+-]?[0-9]+)?\s*"
+
+
+def grouped_cell_sql(col: str) -> str:
+    return f"(strpos({col}, ',') > 0 AND regexp_full_match({col}, '{_GROUPED_NUMBER}'))"
+
+
+def number_cell_sql(col: str) -> str:
+    """The text of a number cell ready to cast: its thousands commas out. Every cast of a stored number cell uses it."""
+    return f"CASE WHEN {grouped_cell_sql(col)} THEN replace({col}, ',', '') ELSE {col} END"
+
+
 def _pq_dec(c: str, scale: int, overrides: dict[str, Any]) -> str:
     """Parquet DOUBLE to exact DECIMAL via its shortest text form (the cast the store uses)."""
     if overrides.get("pq_decimal_direct_cast"):
@@ -289,14 +302,14 @@ def _pq_dec(c: str, scale: int, overrides: dict[str, Any]) -> str:
 def average_cast_sql(col: str, c_type: str | None, scale: int, is_parquet: bool, overrides: dict[str, Any]) -> str:
     """The exact cast an AVERAGE sums and counts (the legacy EXACT_AVERAGE leaf)."""
     if overrides.get("csv_avg_scale_3") and not is_parquet:
-        cast_c = f"TRY_CAST(NULLIF({col}, '') AS DECIMAL(38, 3))"
+        cast_c = f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS DECIMAL(38, 3))"
     elif c_type == "whole_number":
-        cast_c = col if is_parquet else f"TRY_CAST(NULLIF({col}, '') AS HUGEINT)"
+        cast_c = col if is_parquet else f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS HUGEINT)"
     else:
         cast_c = (
             _pq_dec(col, 0 if overrides.get("pq_avg_scale0") else (3 if overrides.get("pq_avg_scale3") else scale), overrides)
             if is_parquet
-            else f"TRY_CAST(NULLIF({col}, '') AS DECIMAL(38, {scale}))"
+            else f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS DECIMAL(38, {scale}))"
         )
     return cast_c
 
@@ -343,23 +356,23 @@ def aggregate_sql(
     if agg == "SUM":
         if c_type == "whole_number":
             if overrides.get("m4_whole_double"):
-                cast_col = f"TRY_CAST({col} AS DOUBLE)" if is_parquet else f"TRY_CAST(NULLIF({col}, '') AS DOUBLE)"
+                cast_col = f"TRY_CAST({col} AS DOUBLE)" if is_parquet else f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS DOUBLE)"
             else:
-                cast_col = col if is_parquet else f"TRY_CAST(NULLIF({col}, '') AS HUGEINT)"
+                cast_col = col if is_parquet else f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS HUGEINT)"
                 if is_parquet and overrides.get("pq_sum_plus_one"):
                     cast_col = f"({col} + 1)"
             return f"SELECT {empty_guard}SUM({cast_col}){empty_end} FROM {t_q} {where_clause}"
         if c_type == "decimal_number":
             if overrides.get("m8_decimal_double") or (not is_parquet and overrides.get("m8_prime_decimal_double")):
-                cast_col = f"TRY_CAST({col} AS DOUBLE)" if is_parquet else f"TRY_CAST(NULLIF({col}, '') AS DOUBLE)"
+                cast_col = f"TRY_CAST({col} AS DOUBLE)" if is_parquet else f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS DOUBLE)"
             else:
                 cast_col = (
                     pq_dec(col, scale)
                     if is_parquet
-                    else f"TRY_CAST(NULLIF({col}, '') AS DECIMAL(38, {scale}))"
+                    else f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS DECIMAL(38, {scale}))"
                 )
             return f"SELECT {empty_guard}SUM({cast_col}){empty_end} FROM {t_q} {where_clause}"
-        cast_col = col if is_parquet else f"TRY_CAST(NULLIF({col}, '') AS DOUBLE)"
+        cast_col = col if is_parquet else f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS DOUBLE)"
         return f"SELECT {empty_guard}SUM({cast_col}){empty_end} FROM {t_q} {where_clause}"
 
 
@@ -376,13 +389,13 @@ def aggregate_sql(
                 return f"SELECT {empty_guard}date_diff('day', {epoch}, MIN({cast_col})){empty_end} FROM {t_q} {where_clause}"
             return f"SELECT {empty_guard}MIN({cast_col}){empty_end} FROM {t_q} {where_clause}"
         if c_type == "whole_number":
-            cast_col = col if is_parquet else f"TRY_CAST(NULLIF({col}, '') AS HUGEINT)"
+            cast_col = col if is_parquet else f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS HUGEINT)"
             return f"SELECT {empty_guard}MIN({cast_col}){empty_end} FROM {t_q} {where_clause}"
         if c_type == "decimal_number":
             cast_col = (
                 pq_dec(col, scale)
                 if is_parquet
-                else f"TRY_CAST(NULLIF({col}, '') AS DECIMAL(38, {scale}))"
+                else f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS DECIMAL(38, {scale}))"
             )
             return f"SELECT {empty_guard}MIN({cast_col}){empty_end} FROM {t_q} {where_clause}"
         cast_col = col if is_parquet else f"NULLIF({col}, '')"
@@ -396,13 +409,13 @@ def aggregate_sql(
                 return f"SELECT {empty_guard}date_diff('day', {epoch}, MAX({cast_col})){empty_end} FROM {t_q} {where_clause}"
             return f"SELECT {empty_guard}MAX({cast_col}){empty_end} FROM {t_q} {where_clause}"
         if c_type == "whole_number":
-            cast_col = col if is_parquet else f"TRY_CAST(NULLIF({col}, '') AS HUGEINT)"
+            cast_col = col if is_parquet else f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS HUGEINT)"
             return f"SELECT {empty_guard}MAX({cast_col}){empty_end} FROM {t_q} {where_clause}"
         if c_type == "decimal_number":
             cast_col = (
                 pq_dec(col, scale)
                 if is_parquet
-                else f"TRY_CAST(NULLIF({col}, '') AS DECIMAL(38, {scale}))"
+                else f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS DECIMAL(38, {scale}))"
             )
             return f"SELECT {empty_guard}MAX({cast_col}){empty_end} FROM {t_q} {where_clause}"
         cast_col = col if is_parquet else f"NULLIF({col}, '')"
@@ -426,7 +439,7 @@ def aggregate_sql(
         # a no-break or ideographic space is a value (OI-190)
         if agg == "DISTINCTCOUNT" and c_type in ("whole_number", "decimal_number"):
             cast_type = "HUGEINT" if c_type == "whole_number" else f"DECIMAL(38, {scale})"
-            inner = f"COUNT(DISTINCT TRY_CAST(NULLIF({col}, '') AS {cast_type}))"
+            inner = f"COUNT(DISTINCT TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS {cast_type}))"
         else:
             raw = f"CAST({col} AS VARCHAR)"
             # text is folded; a date or True/False value counts as its own text (a number cast would make it NULL)
@@ -466,7 +479,7 @@ def aggregate_sql(
             return f"SELECT {empty_guard}COUNT(DISTINCT {col}) + {blank_add}{empty_end} FROM {t_q} {where_clause}"
         else:
             cast_type = "HUGEINT" if c_type == "whole_number" else f"DECIMAL(38, {scale})" if c_type == "decimal_number" else "DATE" if c_type == "date" else "BOOLEAN"
-            cast_c = f"TRY_CAST(NULLIF({col}, '') AS {cast_type})"
+            cast_c = f"TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS {cast_type})"
             if overrides.get("m14_distinct_no_blank_add"):
                 return f"SELECT {empty_guard}COUNT(DISTINCT {cast_c}){empty_end} FROM {t_q} {where_clause}"
             blank_add = f"MAX(CASE WHEN COALESCE({col}, '') = '' THEN 1 ELSE 0 END)"
@@ -545,7 +558,7 @@ def generate_mapped_sql(
 
     # Arithmetic combos
     if f_type in ("plus_scalar", "ratio", "divide_zero", "combo_sum", "combo_sub", "sumx_divide_zero", "sumx_slash_zero"):
-        cast_w = "w" if is_parquet else "TRY_CAST(NULLIF(w, '') AS HUGEINT)"
+        cast_w = "w" if is_parquet else "TRY_CAST(NULLIF({number_cell_sql('w')}, '') AS HUGEINT)"
 
         if f_type == "plus_scalar":
             return "PLUS_SCALAR"
@@ -619,7 +632,7 @@ def column_decimal_meta(store: Any, table: str, columns: list[str]) -> dict[str,
         try:
             res = table_fact(store, table,
                 f"WITH vals AS ("
-                f"  SELECT trim({c_q}, {ws}) AS v FROM {t_q} WHERE {c_q} IS NOT NULL"
+                f"  SELECT trim({number_cell_sql(c_q)}, {ws}) AS v FROM {t_q} WHERE {c_q} IS NOT NULL"
                 f"), parsed AS ("
                 f"  SELECT v, regexp_full_match(v, '{_DECIMAL_CELL_RE}') AS ok, strpos(lower(v), 'e') > 0 AS has_exp "
                 f"  FROM vals WHERE v <> ''"
@@ -843,7 +856,7 @@ def _row_expr_to_int64_sql(node: tuple[Any, ...], col_map: Mapping[str, tuple[st
         return f"CAST({int(node[1])} AS HUGEINT)"
     if kind == "reference":
         actual, _, _ = col_map[str(node[2]).casefold()]
-        return f"TRY_CAST(NULLIF({quote_identifier(actual)}, '') AS HUGEINT)"
+        return f"TRY_CAST(NULLIF({number_cell_sql(quote_identifier(actual))}, '') AS HUGEINT)"
     if kind == "unary":
         c = _row_expr_to_int64_sql(node[2], col_map)
         return (
@@ -878,7 +891,7 @@ def _row_expr_to_double_sql(node: tuple[Any, ...], col_map: Mapping[str, tuple[s
         return f"CAST({repr(float(node[1]))} AS DOUBLE)"
     if kind == "reference":
         actual, _, _ = col_map[str(node[2]).casefold()]
-        return f"TRY_CAST(NULLIF({quote_identifier(actual)}, '') AS DOUBLE)"
+        return f"TRY_CAST(NULLIF({number_cell_sql(quote_identifier(actual))}, '') AS DOUBLE)"
     if kind == "unary":
         c = _row_expr_to_double_sql(node[2], col_map)
         return f"-({c})"
@@ -1263,7 +1276,7 @@ def text_in_sql(col: str, items: list[str]) -> str:
 
 
 def _whole_cell(col: str) -> str:
-    return f"COALESCE(TRY_CAST(NULLIF({col}, '') AS HUGEINT), 0)"
+    return f"COALESCE(TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS HUGEINT), 0)"
 
 
 def whole_predicate_sql(col: str, op: str, literal: int) -> str:
@@ -1283,7 +1296,7 @@ def whole_or_sql(col: str, literals: list[int]) -> str:
 
 def decimal_predicate_sql(col: str, op: str, literal: Decimal, scale: int) -> str:
     """Decimal comparison at scale `scale`: a blank cell counts as 0."""
-    cell = f"COALESCE(TRY_CAST(NULLIF({col}, '') AS DECIMAL(38, {scale})), 0)"
+    cell = f"COALESCE(TRY_CAST(NULLIF({number_cell_sql(col)}, '') AS DECIMAL(38, {scale})), 0)"
     return f"{cell} {_SQL_OPERATORS[op]} CAST({format(literal, 'f')} AS DECIMAL(38, {scale}))"
 
 
@@ -1866,9 +1879,9 @@ def _iter_col_selects(cols: tuple[tuple[str, str, int], ...], alias_prefix: str 
         c_q = quote_identifier(col_name)
         ref = f"{alias_prefix}.{c_q}" if alias_prefix else c_q
         if col_type == "whole_number":
-            parts.append(f"TRY_CAST(NULLIF({ref}, '') AS HUGEINT)")
+            parts.append(f"TRY_CAST(NULLIF({number_cell_sql(ref)}, '') AS HUGEINT)")
         else:
-            parts.append(f"TRY_CAST(NULLIF({ref}, '') AS DECIMAL(38, {col_scale}))")
+            parts.append(f"TRY_CAST(NULLIF({number_cell_sql(ref)}, '') AS DECIMAL(38, {col_scale}))")
     return ", ".join(parts)
 
 
@@ -1970,11 +1983,11 @@ def plan_measure(
         kind, sql_text, iter_spec = _build_iter_measure(parts)
     elif parts.agg == "SUM" and parts.c_type == "decimal_number" and not legacy_decimal:
         # The engine sums in a 28-digit Decimal context (measures.py:26661): the guard checks the abs sum (see _decimal_sum_28)
-        cast_c = f"TRY_CAST(NULLIF({parts.col}, '') AS DECIMAL(38, {parts.scale}))"
+        cast_c = f"TRY_CAST(NULLIF({number_cell_sql(parts.col)}, '') AS DECIMAL(38, {parts.scale}))"
         sql_text = f"SELECT SUM({cast_c}), COUNT({cast_c}), SUM(ABS({cast_c})) FROM {parts.t_q} {parts.where_clause}"
         kind = "decimal_sum"
     elif parts.agg == "AVERAGE" and parts.c_type == "decimal_number" and not parts.overrides.get("csv_avg_scale_3"):
-        cast_c = f"TRY_CAST(NULLIF({parts.col}, '') AS DECIMAL(38, {parts.scale}))"
+        cast_c = f"TRY_CAST(NULLIF({number_cell_sql(parts.col)}, '') AS DECIMAL(38, {parts.scale}))"
         sql_text = f"SELECT SUM({cast_c}), COUNT({cast_c}), SUM(ABS({cast_c})) FROM {parts.t_q} {parts.where_clause}"
         kind = "decimal_average"
     elif parts.agg == "SUM" and parts.c_type == "whole_number" and not legacy_whole:
@@ -1988,9 +2001,9 @@ def plan_measure(
         kind = "whole_sum"
     elif parts.agg == "MEDIAN":
         if parts.c_type == "decimal_number":
-            cast_c = f"TRY_CAST(NULLIF({parts.col}, '') AS DECIMAL(38, {parts.scale}))"
+            cast_c = f"TRY_CAST(NULLIF({number_cell_sql(parts.col)}, '') AS DECIMAL(38, {parts.scale}))"
         else:
-            cast_c = f"TRY_CAST(NULLIF({parts.col}, '') AS HUGEINT)"
+            cast_c = f"TRY_CAST(NULLIF({number_cell_sql(parts.col)}, '') AS HUGEINT)"
         # the two middle values of the non-blank sorted column and the count; the engine's arithmetic runs in Python
         sql_text = (
             f"WITH v AS (SELECT {cast_c} AS x FROM {parts.t_q} {parts.where_clause}), "
@@ -2355,9 +2368,10 @@ def _number_text_sql(g_col: str, odd: tuple[str, str] | None = None) -> str:
             f'COALESCE((SELECT "__m"."__t" FROM (SELECT unnest(string_split({odd[0]}, chr(31))) AS "__k", '
             f'unnest(string_split({odd[1]}, chr(31))) AS "__t") AS "__m" WHERE "__m"."__k" = {g_col}), {g_col})'
         )
+    plain = number_cell_sql(g_col)  # a well-formed comma cell needs no lookup, however many there are
     return (
-        f"CASE WHEN regexp_full_match({g_col}, '{_PLAIN_NUMBER}') THEN CASE WHEN strpos({g_col}, '.') > 0 "
-        f"THEN rtrim(rtrim({g_col}, '0'), '.') ELSE {g_col} END ELSE {rest} END"
+        f"CASE WHEN regexp_full_match({plain}, '{_PLAIN_NUMBER}') THEN CASE WHEN strpos({g_col}, '.') > 0 "
+        f"THEN rtrim(rtrim({plain}, '0'), '.') ELSE {plain} END ELSE {rest} END"
     )
 
 
@@ -2369,7 +2383,7 @@ def _odd_number_cells(cells: tuple[str, ...]) -> tuple[bool, tuple[tuple[str, st
         number = number_rule.number_of(cell)
         if number is None:
             continue
-        marked = marked or "e" in cell or "E" in cell or (not number and cell.lstrip().startswith("-"))
+        marked = marked or "," in cell or "e" in cell or "E" in cell or (not number and cell.lstrip().startswith("-"))
         text = number_rule.number_text(number)
         if text != cell:
             pairs.append((cell, text))
@@ -2383,7 +2397,7 @@ def number_grain(store: Any, physical: str, column: str) -> NumberGrain | None:
     g_col, table = quote_identifier(column), quote_identifier(physical)
     found = table_fact(store, physical, (
         f"SELECT DISTINCT {g_col} FROM {table} WHERE {g_col} IS NOT NULL "
-        f"AND NOT regexp_full_match({g_col}, '{_PLAIN_NUMBER}') LIMIT {NUMBER_ODD_CELLS_MAX + 1}"))
+        f"AND NOT regexp_full_match({number_cell_sql(g_col)}, '{_PLAIN_NUMBER}') LIMIT {NUMBER_ODD_CELLS_MAX + 1}"))
     if len(found) > NUMBER_ODD_CELLS_MAX:
         raise ValueError(f"The column '{column}' holds more than {NUMBER_ODD_CELLS_MAX:,} numbers written in unusual "
                          "ways, so a large table cannot group them.")
@@ -2395,6 +2409,8 @@ def number_grain(store: Any, physical: str, column: str) -> NumberGrain | None:
         if cells is None or texts is None or any(chr(31) in cell for cell, _ in pairs):
             raise ValueError(f"The column '{column}' holds a cell a large table cannot name, so it cannot group it.")
         odd = (cells, texts)
+    if not marked:  # a comma cell alone needs the rule: its number is not its text
+        marked = bool(table_fact(store, physical, f"SELECT 1 FROM {table} WHERE {grouped_cell_sql(g_col)} LIMIT 1"))
     if not marked:
         label = _number_text_sql('"__c"', odd)
         marked = bool(table_fact(store, physical, (
@@ -2570,7 +2586,7 @@ def plan_group_by(
             kind = "iter_divide"
             iter_spec = _IterSpec(parts.agg, expr, parts.iter_row_kind, parts.iter_cols, risky_zero=risky_zero)
             col_selects = ", ".join(
-                f"TRY_CAST(NULLIF({quote_identifier(col_name)}, '') AS "
+                f"TRY_CAST(NULLIF({number_cell_sql(quote_identifier(col_name))}, '') AS "
                 f"{'HUGEINT' if col_type == 'whole_number' else f'DECIMAL(38, {col_scale})'}) AS c{i}"
                 for i, (col_name, col_type, col_scale) in enumerate(parts.iter_cols)
             )
@@ -2597,7 +2613,7 @@ def plan_group_by(
             ]
             kind = "iter_double"
             col_selects = ", ".join(
-                f"TRY_CAST(NULLIF({quote_identifier(col_name)}, '') AS "
+                f"TRY_CAST(NULLIF({number_cell_sql(quote_identifier(col_name))}, '') AS "
                 f"{'HUGEINT' if col_type == 'whole_number' else f'DECIMAL(38, {col_scale})'}) AS c{i}"
                 for i, (col_name, col_type, col_scale) in enumerate(parts.iter_cols)
             )
@@ -2630,7 +2646,7 @@ def plan_group_by(
         parts.overrides.get("m8_decimal_double") or parts.overrides.get("m8_prime_decimal_double")
         or (parts.agg == "AVERAGE" and parts.overrides.get("csv_avg_scale_3"))
     ):
-        cast_c = f"TRY_CAST(NULLIF({parts.col}, '') AS DECIMAL(38, {parts.scale}))"
+        cast_c = f"TRY_CAST(NULLIF({number_cell_sql(parts.col)}, '') AS DECIMAL(38, {parts.scale}))"
         value_exprs = [f"SUM({cast_c})", f"COUNT({cast_c})", f"SUM(ABS({cast_c}))"]
         kind = "decimal_average" if parts.agg == "AVERAGE" else "decimal_sum"
         sql_text = ""
@@ -2641,7 +2657,7 @@ def plan_group_by(
         sql_text = ""
     elif parts.agg == "MEDIAN":
         # OI-547: the two middle values and the count of each group; the engine's arithmetic runs in Python, as for one value
-        cast_c = f"TRY_CAST(NULLIF({parts.col}, '') AS {f'DECIMAL(38, {parts.scale})' if parts.c_type == 'decimal_number' else 'HUGEINT'})"
+        cast_c = f"TRY_CAST(NULLIF({number_cell_sql(parts.col)}, '') AS {f'DECIMAL(38, {parts.scale})' if parts.c_type == 'decimal_number' else 'HUGEINT'})"
         ordered = f"list_sort(list({cast_c}) FILTER (WHERE {cast_c} IS NOT NULL))"
         value_exprs = [f"list_extract({ordered}, (COUNT({cast_c}) + 1) // 2)",
                        f"list_extract({ordered}, COUNT({cast_c}) // 2 + 1)", f"COUNT({cast_c})"]

@@ -29,7 +29,7 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
-from analytics_studio import dax_dates
+from analytics_studio import dax_dates, number_rule
 from analytics_studio.large_table_error import LargeTableError
 from analytics_studio.measures import MeasureError, _bare_result, _binary_value, _int64_wrap, parse_expression
 from analytics_studio.store import dax_sql, dax_whitelist, pq_plan, star
@@ -1587,6 +1587,12 @@ def _decode_value(value: Any) -> tuple[str, str]:
     return "bad", ""
 
 
+def _filter_number(text: str) -> Decimal:
+    """The number a filter value names: thousands commas as a cell has them (number_rule), else what Decimal reads."""
+    found = number_rule.number_of(text)
+    return found if found is not None else Decimal(text.strip())
+
+
 def _dax_name(table: str) -> str:
     return "'" + table.replace("'", "''") + "'"
 
@@ -1651,7 +1657,7 @@ def _clause_predicates(
             if kind not in ("plain", "number"):
                 return _filter_refusal(column, label, "a chosen value is not a number")
             try:
-                number = Decimal(text.strip())
+                number = _filter_number(text)
             except Exception:
                 return _filter_refusal(column, label, "a chosen value is not a number")
             if not number.is_finite():
@@ -1724,6 +1730,8 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
     number = column_type in ("whole_number", "decimal_number")
     if not (number or column_type in ("date", "text", "boolean")):
         return None
+    if number:
+        cell = dax_sql.number_cell_sql(cell)  # UX31: a cell with thousands commas is its number
     multi = operator in ("is_any_of", "is_none_of")
     raw = clause.get("values") if multi else [clause.get("value")]
     if not isinstance(raw, list) or not raw:
@@ -1742,7 +1750,7 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
             continue
         if number:
             try:
-                value = Decimal(text.strip())
+                value = _filter_number(text)
             except Exception:
                 return None
             if not value.is_finite():

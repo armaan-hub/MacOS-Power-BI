@@ -46,8 +46,8 @@ def number_text(number: Decimal) -> str:
 
 
 def needs_rule(cells: Iterable[Any]) -> bool:
-    """Whether a number column (the WHOLE column) holds one number written in two ways, exponent text or a zero with a
-    minus. Only then are its items labelled with the text of their number."""
+    """Whether a number column (the WHOLE column) holds one number written in two ways, exponent text, a thousands
+    comma or a zero with a minus. Only then are its items labelled with the text of their number."""
     written: dict[Decimal, str] = {}
     seen: set[str] = set()
     for cell in cells:
@@ -61,7 +61,7 @@ def needs_rule(cells: Iterable[Any]) -> bool:
         number = number_of(cell)
         if number is None:
             continue
-        if "e" in text or "E" in text or (not number and text.lstrip().startswith("-")):
+        if "e" in text or "E" in text or "," in text or (not number and text.lstrip().startswith("-")):
             return True
         if written.setdefault(number, text) != text:
             return True

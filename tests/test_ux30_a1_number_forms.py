@@ -54,9 +54,6 @@ OPEN: dict[tuple[str, str, str, bool], str] = {
     # OI-755: Top N 1 of a converted column of zeros keeps the blank row on a small table, not on a large one
     ("decimal", "top n", "pair 0|-0", False): "blank beside zero in Top N",
     ("decimal", "top n", "pair 0|-0", True): "blank beside zero in Top N",
-    # a large SUM leaves a "1,000" cell out (review 1, for OPEN_ITEMS); the pick of the same column keeps both rows
-    ("import", "sum", "pair 1000|1,000", False): "large SUM and comma cells",
-    ("import", "table", "pair 1000|1,000", False): "large SUM and comma cells",
 }
 
 _WIDE = Context(prec=80)
@@ -97,7 +94,7 @@ def _needs_rule(cells: list[str]) -> bool:
         number = _number(cell)
         if number is None:
             continue
-        if "e" in cell.lower() or (number == 0 and cell.strip().startswith("-")):
+        if "e" in cell.lower() or "," in cell or (number == 0 and cell.strip().startswith("-")):
             return True
         if written.setdefault(number, cell) != cell:
             return True

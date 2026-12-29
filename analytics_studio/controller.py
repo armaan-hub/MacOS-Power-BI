@@ -1221,7 +1221,9 @@ def _report_filter_has_relative_time(report_filter: dict[str, Any]) -> bool:
 
 def _parse_report_filter_value(value: str, column_type: str) -> Decimal | date | datetime | time | str:
     if column_type in _REPORT_FILTER_NUMERIC_TYPES:
-        parsed_number = Decimal(value)
+        # UX31: well-formed thousands commas ("1,000") are part of a number, in a cell and in a typed value alike
+        grouped = number_rule.number_of(value) if isinstance(value, str) and "," in value else None
+        parsed_number = grouped if grouped is not None else Decimal(value)
         if not parsed_number.is_finite() or (
             column_type == "whole_number"
             and parsed_number != parsed_number.to_integral_value()
