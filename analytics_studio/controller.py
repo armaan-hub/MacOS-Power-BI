@@ -3519,11 +3519,44 @@ class StudioController(QObject):
         "Target goals", "Values", "Size",
     })
 
+    def _small_column_of(self, table_id: str, column: str) -> tuple[str, str] | None:
+        """OI-192: (small table id, column) behind a field of a visual, also when it reads as a wide column, else None."""
+        if table_id in self._small_table_ids():
+            return table_id, column
+        found = self._star_fact()
+        wide = getattr(found[1], "wide", None) if found else None
+        return next((key for key, name in wide.columns.items() if name == column), None) if wide else None
+
+    def _split_visual_ready(self, visual: dict[str, Any]) -> bool:
+        """OI-192: whether the builder of this visual can put the small parts to the large ones. A group by a small
+        table's column needs one value per group: built for a text column of the multi-row card only."""
+        kind, fields = visual.get("type"), visual.get("fields", {})
+        if kind in {"gauge", "card", "multiRowCard"}:
+            grouped = fields.get("Fields", []) if kind == "multiRowCard" else []
+        elif kind == "kpi":
+            grouped = fields.get("Trend axis", [])
+        else:
+            return False
+        bound = str(visual.get("table_id") or self._active_model_table_id())
+        for item in grouped:
+            column = _visual_field_column(item)
+            if _visual_measure_name(column) is not None:
+                continue
+            found = self._small_column_of(str(item.get("table_id", bound)) if isinstance(item, dict) else bound, column)
+            if found is None:
+                continue
+            small = self._small_table_ids()
+            linked = any(
+                str(r.get("from_table_id", "")) in small and str(r.get("to_table_id", "")) in small
+                for r in self._project.get("model", {}).get("relationships") or [] if isinstance(r, dict))
+            if kind != "multiRowCard" or linked or self._model_column_type(*found) != "text":
+                return False
+        return True
+
     def _split_measure_refusal(self, visual: dict[str, Any]) -> str:
-        """OI-192: only a visual of one value (a one-field card, a gauge) puts the parts of a measure over both tables
-        together yet; any other visual that holds one says so in words."""
-        kind = visual.get("type")
-        if kind == "gauge" or (kind == "card" and len(visual.get("fields", {}).get("Fields", [])) == 1):
+        """OI-192: a card, a gauge, a multi-row card and a KPI put the parts of a measure over both tables together;
+        any other visual that holds one says so in words."""
+        if self._split_visual_ready(visual):
             return ""
         by_name: dict[str, str] | None = None
         for items in visual.get("fields", {}).values():
@@ -3538,7 +3571,7 @@ class StudioController(QObject):
                     large = str((self._store_table() or {}).get("name", ""))
                     other = next(owner for owner, _text in found[1] if owner.casefold() != large.casefold())
                     return (f"{visual.get('title', '')}: {name} cannot be computed on a large table yet: it uses table "
-                            f"{other}, which sits beside the large table {large}; only a card with one field or a gauge shows it.")
+                            f"{other}, which sits beside the large table {large}; a card, a gauge or a KPI shows it.")
         return ""
 
     def _star_visual_refusal(self, visual: dict[str, Any]) -> str:
@@ -3894,8 +3927,16 @@ class StudioController(QObject):
         self, parts: list[tuple[str, str]], visual_name: str, include_highlights: bool
     ) -> dict[int, Decimal | None]:
         """OI-192: {part index: value} of the small-table parts, in memory under the visual's filters on those tables only."""
+        return self._small_group_values(parts, visual_name, include_highlights, [[]])[0]
+
+    def _small_group_values(
+        self, parts: list[tuple[str, str]], visual_name: str, include_highlights: bool,
+        groups: list[list[tuple[str, str, Any]]],
+    ) -> list[dict[int, Decimal | None]]:
+        """OI-192: `_small_part_values` once per group. A group is the (small table id, column, key of the large table)
+        it is grouped by; a column of another table leaves the part as it is."""
         asked = [(index, owner, self._small_table_id(owner), text) for index, (owner, text) in enumerate(parts)]
-        found: dict[int, Decimal | None] = {}
+        found: list[dict[int, Decimal | None]] = [{} for _group in groups]
         page = self._active_page() or {}
         visual = next((v for v in page.get("visuals", []) if v.get("title") == visual_name), None)
         if visual is None:
@@ -3925,12 +3966,24 @@ class StudioController(QObject):
                     rows_by_table, context, filter_ids = self._report_filter_context(
                         visual_name or None, include_highlights=include_highlights)
                     name = f"__part_{index}"
-                    found[index] = evaluate_measures(
-                        [{"name": name, "expression": text}], rows_by_table.get(table_id, []), self._headers, owner,
-                        measure_names=[name], table_context=context,
-                        relationships=self._project.get("model", {}).get("relationships", []),
-                        filter_table_ids=filter_ids, active_table_id=table_id,
-                    )[name]
+                    seen: dict[tuple[tuple[str, str], ...], Decimal | None] = {}
+                    for values, group in zip(found, groups):
+                        mine = tuple((column, _card_group_label(key).casefold())
+                                     for owner_id, column, key in group if owner_id == table_id)
+                        if mine not in seen:
+                            rows, held, ids = rows_by_table.get(table_id, []), context, filter_ids
+                            if mine:
+                                rows = [row for row in rows if all(
+                                    _card_group_label(row.get(column)).casefold() == key for column, key in mine)]
+                                held = [{**t, "filter_rows": rows} if t["id"] == table_id else t for t in context]
+                                ids = {*filter_ids, table_id}
+                            seen[mine] = None if mine and not rows else evaluate_measures(
+                                [{"name": name, "expression": text}], rows, self._headers, owner,
+                                measure_names=[name], table_context=held,
+                                relationships=self._project.get("model", {}).get("relationships", []),
+                                filter_table_ids=ids, active_table_id=table_id,
+                            )[name]
+                        values[index] = seen[mine]
         finally:
             self._cross_filters = picks
             for changed_visual, saved in reversed(changed):
@@ -4428,7 +4481,7 @@ class StudioController(QObject):
             if measure is not None:
                 alias = f"__measure_{index}"
                 measure_aliases[measure.casefold()] = alias
-                if not card:
+                if not (card or vtype == "kpi"):
                     values.append((alias, measure))
                     continue
                 asked, split, refusal = self._split_values(visual_name, measure, alias)
@@ -4542,7 +4595,7 @@ class StudioController(QObject):
             if measure is not None:
                 alias = f"__measure_{index}"
                 measure_aliases[measure.casefold()] = alias
-                if vtype != "gauge":
+                if vtype not in {"gauge", "card", "multiRowCard"}:
                     values.append((alias, measure))
                     continue
                 asked, split, refusal = self._split_values(visual_name, measure, alias)
@@ -4909,12 +4962,17 @@ class StudioController(QObject):
         """The rows the builders run on, from one answer of the large table."""
         columns = [column for _table, column, _grain in spec["groups"]]
         rows = [{**dict(zip(columns, labels)), **values} for labels, values in answer.rows]
-        for alias, tree, parts, keys in spec.get("splits", ()):  # OI-192: one value: large parts in the row, small asked now
-            values = self._small_part_values(parts, spec["visual_name"], bool(spec.get("include_highlights")))
-            row = rows[0] if rows else {}
-            for index, key in enumerate(keys):
-                values.setdefault(index, None if row.get(key) is None else Decimal(str(row[key])))
-            rows = [{**row, alias: self._dax_route().combine_parts(tree, [values[i] for i in range(len(parts))])}]
+        for alias, tree, parts, keys in spec.get("splits", ()):  # OI-192: large parts in the rows, small asked now
+            if not columns:
+                rows = rows[:1] or [{}]
+            groups = [[(*found, row.get(column)) for column in columns
+                       if (found := self._small_column_of("", column)) is not None] for row in rows]
+            small_values = self._small_group_values(
+                parts, spec["visual_name"], bool(spec.get("include_highlights")), groups)
+            for number, (row, values) in enumerate(zip(rows, small_values)):
+                for index, key in enumerate(keys):
+                    values.setdefault(index, None if row.get(key) is None else Decimal(str(row[key])))
+                rows[number] = {**row, alias: self._dax_route().combine_parts(tree, [values[i] for i in range(len(parts))])}
         grains = {
             frozenset(names): [{**dict(zip(names, labels)), **values} for labels, values in found]
             for names, found in answer.extra

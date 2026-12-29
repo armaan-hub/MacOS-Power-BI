@@ -153,16 +153,14 @@ def test_other_visuals_of_such_a_measure_say_so_in_words(app, tmp_path, related)
         saved = {  # a saved visual that holds the measure (the field well refuses to take it)
             "column": {"X-axis": [channel], "Y-axis": [field]}, "table": {"Fields": [channel, field]},
             "matrix": {"Rows": [channel], "Values": [field]},
-            "kpi": {"Indicator": [field]}, "multiRowCard": {"Fields": [channel, field]},
-        }
+        }  # UX30.B2: a KPI and a multi-row card show it now (tests/test_ux30_b2_split_groups.py)
         for kind, fields in saved.items():
             star.add(controller, kind, kind, [])
             visual = next(v for v in controller._active_page()["visuals"] if v["title"] == kind)
             visual["fields"] = {**visual.get("fields", {}), **fields}
             visual["table_id"] = star.ids(controller)[0]
             read = {"column": lambda c: c.visualSeries(kind), "table": lambda c: c.visualTableData(kind),
-                    "matrix": lambda c: c.visualMatrixData(kind),
-                    "kpi": lambda c: c.visualKpiData(kind), "multiRowCard": lambda c: c.visualCardData(kind)}[kind]
+                    "matrix": lambda c: c.visualMatrixData(kind)}[kind]
             data = star.pump(app, controller, read)
             words = f"{data} {controller.visualErrorMessage(kind)}"
             assert "beside the large table" in words, (kind, words)
