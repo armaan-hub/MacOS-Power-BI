@@ -1865,6 +1865,8 @@ def _number_row_condition(store: Any, physical: str, source: tuple[Any, ...], gr
 
         def among(chosen: set[str]) -> str:
             literal = pq_plan._text_literal(chr(31).join(sorted(chosen)))
+            if len(chosen) > _CELL_FILTER_LITERALS:  # list_contains is rows x cells; a set is looked up by hash (OI-202)
+                return f"COALESCE({cell} IN (SELECT unnest(string_split({literal}, chr(31)))), FALSE)"
             return f"COALESCE(list_contains(string_split({literal}, chr(31)), {cell}), FALSE)"
 
         if numbered - written:
