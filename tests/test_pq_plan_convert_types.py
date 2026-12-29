@@ -233,7 +233,7 @@ def test_decimal_values_the_engine_writes_in_scientific_form_take_the_engines_te
     ("whole_number", "1234567890123456789"), ("whole_number", "00000000000000000001"), ("whole_number", "\t5"),
     ("whole_number", "٣"),
     ("decimal_number", "1_000"), ("boolean", "\ttrue"),
-    ("boolean", "falſe"), ("datetime", "2026-01-05 10:00:00.5"), ("datetime", "2026-01-05 10:00:00.1234567"),
+    ("boolean", "falſe"), ("datetime", "2026-01-05 10:00:00.1234567"),
 ])
 def test_a_cell_outside_the_safe_form_that_the_engine_converts_is_an_unusual_form_refusal(tmp_path, type_name, cell):
     assert engine_cells(["id", "v"], [cell], convert("v", type_name))[0].startswith("Error") is False
@@ -241,6 +241,12 @@ def test_a_cell_outside_the_safe_form_that_the_engine_converts_is_an_unusual_for
     res = run(store, headers, convert("v", type_name))
     assert type(res) is pq_plan.PlanRefusal and res.expected_error is None
     assert res.reason == pq_plan.CONVERT_UNUSUAL_TEXT == "The column holds values in a form the store cannot convert exactly yet."
+
+
+def test_a_fraction_date_time_takes_the_engines_text(tmp_path):  # UX29.B3 OI-764
+    store, headers = make_store(tmp_path, ["x", "2026-01-05 10:00:00.5", ""])
+    step = convert("v", "datetime")
+    assert run(store, headers, step) == engine_cells(headers, ["x", "2026-01-05 10:00:00.5", ""], step)
 
 
 @pytest.mark.parametrize("cell", [".5", "5.", "5\n", "1e3", "1234567890123456789012345678901"])

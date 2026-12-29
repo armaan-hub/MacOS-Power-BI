@@ -375,7 +375,7 @@ def test_a_source_cell_that_already_holds_the_error_text_is_refused_as_converted
 
 @pytest.mark.parametrize("cell", [
     "2026-01-05T10:00:00+02:00",  # an aware datetime
-    "2026-01-05 10:00:00.1234",  # a 4-digit fraction
+    "2026-01-05 10:00:00.1234567",  # a 7-digit fraction (up to 6 convert since UX29.B3 OI-764)
 ])
 def test_an_unusual_datetime_form_is_refused_by_name_even_beside_an_unconvertible_cell(tmp_path: Path, cell: str) -> None:
     controller, sid = _make(tmp_path, "v", ["2026-01-05 10:00:00", cell, "abc", ""])
