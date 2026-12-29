@@ -4228,6 +4228,9 @@ class StudioController(QObject):
     ) -> tuple[dict[str, Any] | None, str]:
         vtype = str(visual.get("type", ""))
         fields = visual.get("fields", {})
+        words = self._split_measure_refusal(visual)  # OI-192: the parts cannot be put together in this visual yet
+        if words:
+            return None, words
         if vtype in self._STORE_GRID_TYPES or (vtype == "card" and len(fields.get("Fields", [])) > 1):
             return self._store_grid_spec(visual, visual_name, include_highlights)
         if vtype in self._STORE_POINT_TYPES:
@@ -29468,7 +29471,7 @@ class StudioController(QObject):
         finally:
             self._mark_keys = False
         if large and not series:
-            message = self._store_visual_message(visual_name)
+            message = self._store_visual_message(visual_name) or self._split_measure_refusal(visual)  # OI-192
             if message:  # still calculating, or the reason the chart itself shows no data
                 self._set_status(f"Could not export data: {message}")
                 return False

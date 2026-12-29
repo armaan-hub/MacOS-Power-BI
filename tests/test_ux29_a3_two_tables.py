@@ -165,6 +165,10 @@ def test_other_visuals_of_such_a_measure_say_so_in_words(app, tmp_path, related)
             data = star.pump(app, controller, read)
             words = f"{data} {controller.visualErrorMessage(kind)}"
             assert "beside the large table" in words, (kind, words)
+            assert "was not found" not in f"{words} {controller.statusMessage}", (kind, controller.statusMessage)
+            written = tmp_path / f"{kind}.csv"
+            assert not controller.export_visual_data_path(kind, written), (kind, controller.statusMessage)
+            assert "beside the large table" in controller.statusMessage and not written.exists(), (kind, controller.statusMessage)
     finally:
         controller._close_project_store()
 
