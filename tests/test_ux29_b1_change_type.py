@@ -111,9 +111,8 @@ def test_a_project_saved_by_fix37_keeps_its_cells(name, size, tmp_path):
 
 
 @pytest.mark.parametrize("first,second", [("1000", "1e3"), ("1e3", "10e2"), ("+2E2", "200.0"), ("1e30", "1" + "0" * 30),
-                                          ("1,000", "1e3"), ("1000\n", "1e3"), (".5", "0.50"), (".5", ".50"),
-                                          ("0.0000001", "0.00000010"), ("5.", "5.0"),
-                                          ("1" * 31, "1" * 31 + ".0")])
+                                          ("1,000", "1e3"), ("1000\n", "1e3"),
+                                          ("0.0000001", "0.00000010")])
 def test_a_large_table_refuses_a_conversion_that_would_split_one_number(first, second):
     """A large slicer groups by stored text: an exponent cell beside another text of its number is refused in words."""
     app, small, large = pair(f'V,Qty\n"{first}",1\n{second},1\nabc,1\n')
@@ -127,7 +126,7 @@ def test_a_large_table_refuses_a_conversion_that_would_split_one_number(first, s
     assert large.statusMessage.startswith("The column holds values in a form the store cannot convert exactly yet.")
 
 
-@pytest.mark.parametrize("cells", [("2.5", "2.50", "1e3"), ("-0", "0", ".5"), ("7", "007.0", "5.")])
+@pytest.mark.parametrize("cells", [("-0", "0", ".5"), ("1000", "1e3", "5.")])
 def test_a_column_fix37_refused_never_shows_two_texts_of_one_number(cells):
     """The pair need not hold the cell that fix37 refused."""
     app, small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in cells + ("abc",)))
@@ -136,6 +135,31 @@ def test_a_column_fix37_refused_never_shows_two_texts_of_one_number(cells):
     settle(app, large)
     assert column(app, large, "V") == before
     assert large.statusMessage.startswith("The column holds values in a form the store cannot convert exactly yet.")
+
+
+@pytest.mark.parametrize("cells, items", [
+    ((".5", "0.50"), ["0.5"]), ((".5", ".50"), ["0.5"]), (("5.", "5.0"), ["5"]),
+    (("1" * 31, "1" * 31 + ".0"), ["1" * 31]), (("2.5", "2.50", "1e3"), ["1E+3", "2.5"]),
+    (("7", "007.0", "5."), ["5", "7"]),
+])
+def test_trailing_zero_texts_of_one_number_convert_and_show_as_one_item(cells, items):
+    """OI-760: ``items`` are the distinct numbers of the cells, written without trailing decimal zeros."""
+    from test_ux19_a3_large import sweep
+
+    app, small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in cells + ("abc",)))
+    expected = [str(Decimal(cell)) for cell in cells] + [None]
+    for controller in (small, large):
+        assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
+        settle(app, controller)
+        shown = [None if value is None else str(value) for value in column(app, controller, "V")]
+        assert shown == expected, controller.statusMessage
+    for kind, wells, read in (
+            ("column", [("X-axis", "V"), ("Y-axis", "Qty")], lambda c: [row["label"] for row in c.visualSeries("v")]),
+            ("slicer", [("Fields", "V")], lambda c: [item["label"] for item in c.slicerItems("v", "")])):
+        sweep.reset(large)
+        sweep.add(large, kind, wells)
+        labels = [label for label in sweep.settle(app, large, read) if label not in ("", "(Blank)", "(null)")]
+        assert sorted(Decimal(label) for label in labels) == sorted(map(Decimal, items)), (kind, labels)
 
 
 @pytest.mark.parametrize("cells", [

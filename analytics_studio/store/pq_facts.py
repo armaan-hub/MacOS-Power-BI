@@ -514,8 +514,10 @@ class ConvertFactsQuery:
         split = False
         if newly_allowed:
             # a large visual groups by stored text: two texts of one number would show it as two items
-            texts = set(map(str, odd_values))  # str: the stored text
-            texts.update(twins)
+            # OI-760: a large visual leaves trailing decimal zeros out of a number's group
+            # (dax_sql._number_text_sql), so "2.5" beside "2.50" is one item; "1E+3" beside "1000" is two
+            texts = {re.sub(r"(\.[0-9]*[1-9])0+$|\.0*$", r"\1", text)
+                     for text in (*map(str, odd_values), *twins)}  # str: the stored text
             numbers = set(odd_values)
             numbers.update(map(Decimal, twins))
             split = safe_split or len(numbers) < len(texts)
@@ -570,12 +572,11 @@ def convert_facts_query(table_name: str, column: str, target: str) -> ConvertFac
             f" UNION ALL SELECT DISTINCT chr(1) || 'twin' || chr(1) || ({stored}) {safe_cells} "
             f"AND {number} IN (SELECT {odd_number} FROM {q_table} WHERE {non_empty} AND NOT {safe})"
         )
-        # one row when safe cells alone hold two texts of one number ("2.5" and "2.50", "-0" and "0")
+        # one row when safe cells alone hold "-0" and "0" (trailing zeros aside): their label is not the small table's
         key = "CASE WHEN contains(v, '.') THEN rtrim(rtrim(v, '0'), '.') ELSE v END"
         odd_sql += (
-            f" UNION ALL SELECT chr(1) || 'split' || chr(1) WHERE EXISTS (SELECT 1 FROM "
-            f"(SELECT DISTINCT {stored} AS v {safe_cells}) GROUP BY CASE WHEN v = '-0' THEN '0' ELSE {key} END "
-            f"HAVING count(*) > 1)"
+            f" UNION ALL SELECT chr(1) || 'split' || chr(1) FROM (SELECT DISTINCT {key} AS k FROM "
+            f"(SELECT DISTINCT {stored} AS v {safe_cells})) WHERE k IN ('-0', '0') HAVING count(*) > 1"
         )
     return ConvertFactsQuery(table=table_name, column=column, target=target, counts_sql=counts_sql, odd_sql=odd_sql)
 
