@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from datetime import timedelta
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Callable, Iterable, Sequence
 
@@ -150,12 +150,10 @@ class NumericFactsQuery:
         )
 
 
-def numeric_facts_query(table_name: str, column: str, grouped: bool = False) -> NumericFactsQuery:
+def numeric_facts_query(table_name: str, column: str) -> NumericFactsQuery:
     """The facts queries for ``column`` of ``table_name`` (a store table with the hidden dense ``__rn`` column)."""
     q_table = quote_identifier(table_name)
     q_col = quote_identifier(column)
-    if grouped:  # a number column: a cell with thousands commas is read without them
-        q_col = number_cell_sql(q_col)
     pattern = "'" + SAFE_NUMBER_PATTERN.replace("'", "''") + "'"
     non_empty = f"{q_col} IS NOT NULL AND {q_col} <> ''"
     safe = f"regexp_full_match({q_col}, {pattern})"
@@ -167,6 +165,14 @@ def numeric_facts_query(table_name: str, column: str, grouped: bool = False) -> 
         f'SELECT "__rn", {q_col} FROM {q_table} WHERE {non_empty} AND NOT {safe} ORDER BY "__rn"'
     )
     return NumericFactsQuery(table=table_name, column=column, counts_sql=counts_sql, odd_sql=odd_sql)
+
+
+def without_commas(query: NumericFactsQuery) -> NumericFactsQuery:
+    """UX31: the facts of a number column, whose cells are read with their thousands commas taken out."""
+    q_table, q_col = quote_identifier(query.table), quote_identifier(query.column)
+    cells = f'(SELECT "__rn", {number_cell_sql(q_col)} AS {q_col} FROM {q_table}) AS "__cells"'
+    return replace(query, counts_sql=query.counts_sql.replace(f"FROM {q_table}", f"FROM {cells}"),
+                   odd_sql=query.odd_sql.replace(f"FROM {q_table}", f"FROM {cells}"))
 
 
 # ----------------------------------------------------------------------------------------------------------------

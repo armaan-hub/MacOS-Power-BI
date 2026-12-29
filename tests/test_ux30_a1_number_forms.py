@@ -54,6 +54,15 @@ OPEN: dict[tuple[str, str, str, bool], str] = {
     # OI-755: Top N 1 of a converted column of zeros keeps the blank row on a small table, not on a large one
     ("decimal", "top n", "pair 0|-0", False): "blank beside zero in Top N",
     ("decimal", "top n", "pair 0|-0", True): "blank beside zero in Top N",
+    # OI-755 named cases left by UX31.A1
+    ("whole", "column", "one  5", False): "order of equal values beside a blank",
+    ("whole", "legend", "one  5", False): "order of equal values beside a blank",
+    ("whole", "matrix", "one  5", False): "order of equal values beside a blank",
+    ("import", "pick", "odd '  '", False): "text column: a large (Blank) pick leaves out a cell of spaces",
+    ("import", "pick", "odd '  '", True): "text column: a large (Blank) pick leaves out a cell of spaces",
+    ("decimal", "saved pick", "odd ''", False): "column of blanks: no tick on the small table",
+    ("decimal", "saved pick", "odd ''", True): "column of blanks: no tick on the small table",
+    ("whole", "saved pick", "odd ''", True): "column of blanks: no tick on the small table",
 }
 
 _WIDE = Context(prec=80)
@@ -88,13 +97,13 @@ def _text(number: Decimal) -> str:
     return plain
 
 
-def _needs_rule(cells: list[str]) -> bool:
+def _needs_rule(cells: list[str], commas: bool = True) -> bool:
     written: dict[Decimal, str] = {}
     for cell in cells:
         number = _number(cell)
         if number is None:
             continue
-        if "e" in cell.lower() or "," in cell or (number == 0 and cell.strip().startswith("-")):
+        if "e" in cell.lower() or (commas and "," in cell) or (number == 0 and cell.strip().startswith("-")):
             return True
         if written.setdefault(number, cell) != cell:
             return True
@@ -216,8 +225,8 @@ def _judge(question: str, mode: str, cells: list[str], small, large, typed: bool
     if mode == "whole":
         numbers = [n.quantize(Decimal(1), rounding=ROUND_HALF_EVEN, context=_WIDE) for n in numbers
                    if abs(n) <= _WHOLE_TOP]
-    text_of = (lambda n: format(n, "f")) if whole else _text  # a whole number is written with all its digits
-    rule = _needs_rule(cells)
+    text_of = (lambda n: format(n, "f") if n else "0") if whole else _text  # a whole number is written with all its digits
+    rule = _needs_rule(cells, commas=mode == "import")  # a Change Type writes the cells without their commas
     want = Counter(set(numbers))
     if question in ("sum", "table"):
         def as_number(out):

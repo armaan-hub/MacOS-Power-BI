@@ -86,6 +86,12 @@ def check(answer, want, alias="v"):
             assert abs(got[key] - value) < Decimal("0.000001"), (key, got[key], value)
 
 
+def _without_commas(name: str) -> str:
+    shape = r"\s*[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?([eE][+-]?[0-9]+)?\s*"
+    return (f"CASE WHEN (strpos(\"{name}\", ',') > 0 AND regexp_full_match(\"{name}\", '{shape}')) "
+            f"THEN replace(\"{name}\", ',', '') ELSE \"{name}\" END")
+
+
 def test_one_column_sql_is_unchanged():
     """The SQL of a one-column group, printed by the code before UX11.2 (5a61f2b9): byte for byte. UX17.3 OI-264 (expectation change): the true/false key now keeps the blank apart."""
     kwargs = dict(home_table="t", tables={"t": TYPES}, store_tables={"t": "t_csv"}, column_meta={}, measures={})
@@ -93,7 +99,11 @@ def test_one_column_sql_is_unchanged():
     for column in ("region", "pay", "paid"):
         for context in ((), ('t[product] = "P03"',)):
             plan = dax_sql.plan_group_by("SUM(t[qty])", group_by=("t", column), filter_context=context, **kwargs)
-            assert repr(plan.sql) == next(want)
+            # UX31 (OI-755): a number cell is cast with its thousands commas out; nothing else of the text changed
+            sql = plan.sql
+            for name in ("qty", "pay"):
+                sql = sql.replace(f"NULLIF({_without_commas(name)}, '')", f"NULLIF(\"{name}\", '')")
+            assert repr(sql) == next(want)
 
 
 @pytest.mark.parametrize("function,dax", [("sum", "SUM(t[amt])"), ("average", "AVERAGE(t[amt])"), ("count", "COUNT(t[amt])")])
