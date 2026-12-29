@@ -293,6 +293,8 @@ def test_the_preview_of_such_a_measure_reads_as_in_memory(app, model, expression
     "SUM(sales[Amount]) * -0 / COUNTROWS(customers)",  # a bare zero has no sign
     "DIVIDE(SUM(sales[Amount]), SUM(customers[Credit])) * 100000000000000000000",  # DIVIDE is exact, the product a double
     "(SUM(sales[Amount]) + SUM(customers[Credit]) * 0.1 - SUM(sales[Amount])) * 1000000000000000000",  # what a double leaves
+    "SUM(sales[Amount]) / -(SUM(customers[Credit])*0) + SUM(customers[Credit])",  # minus a whole zero has no sign
+    "1 / -0 + SUM(sales[Amount]) + SUM(customers[Credit])",
 ])
 def test_large_products_read_as_the_in_memory_engine_reads_them(app, model, tmp_path_factory, expression):  # noqa: F811
     related, controller, _folder = model

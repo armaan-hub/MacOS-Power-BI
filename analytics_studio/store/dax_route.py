@@ -773,7 +773,7 @@ def combine_parts(tree: Any, answers: Sequence[Decimal | None]) -> Decimal | Non
             return answers[node[1]], node[2]
         if kind == "negate":
             value, whole = walk(node[1])
-            return None if value is None else value.copy_negate(), whole
+            return None if value is None else Decimal(0) if whole and value == 0 else value.copy_negate(), whole
         (left, left_whole), (right, right_whole) = walk(node[1]), walk(node[2])
         if kind == "DIVIDE":
             return None if right is None or right == 0 else _binary_value("/", left, right), False
