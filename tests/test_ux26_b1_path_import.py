@@ -733,3 +733,33 @@ def test_change_type_on_one_append_side(kind, tmp_path, subtests):
         assert_stage(f"{kind}-typeappend-Qty-E", out["want"], out["E"])
     with subtests.test(stage="M"):
         assert not check_m(out["want"], out["M"], kind)
+
+
+if __name__ == "__main__":  # plan 37.3 rule 3: the three counts, by stage; words on the command line pick cases
+    from concurrent.futures import ProcessPoolExecutor
+
+    chosen = [*paths(), *((kind, step, "Qty") for kind in KINDS for step in ("typemerge", "typeappend"))]
+    chosen = [c for c in chosen if not sys.argv[1:] or any(word in "-".join(c) for word in sys.argv[1:])]
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    counts = {stage: {"PASS": 0, "FAIL": 0, "CANNOT-ASK": 0} for stage in ("E", "M")}
+    with tempfile.TemporaryDirectory() as base, ProcessPoolExecutor(int(os.environ.get("UX26_B1_JOBS", "6"))) as pool:
+        jobs = {}
+        for case in chosen:
+            folder = Path(base) / "-".join(case)
+            folder.mkdir()
+            jobs["-".join(case)] = (case[0], pool.submit(run_path, folder, *case))
+        for name, (kind, job) in jobs.items():
+            try:
+                out = job.result(timeout=900)
+                for column, why in out["want"]["cannot_ask"].items():
+                    counts["E"]["CANNOT-ASK"] += 1
+                    print(f"{name} CANNOT-ASK type of {column}: {why}", flush=True)
+                results = {"E": check_e(out["want"], out["E"]), "M": check_m(out["want"], out["M"], kind)}
+            except Exception as exc:  # noqa: BLE001 - a driver or app failure fails both stages of the case
+                results = dict.fromkeys(counts, f"{type(exc).__name__}: {str(exc)[:300]}")
+            for stage, why in results.items():
+                counts[stage]["FAIL" if why else "PASS"] += 1
+                if why:
+                    print(f"{name} {stage} FAIL: {why}", flush=True)
+    for stage, row in counts.items():
+        print(stage, row)
