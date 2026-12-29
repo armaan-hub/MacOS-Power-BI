@@ -640,6 +640,10 @@ ITEMS: dict[str, dict] = {
                   "Make a Reference query. In the query and in the Reference run Trim on c, then Uppercase on c (separately), and Apply."],
                   "Every cell of c, the data type of c and any error text, in both queries.",
                   "what the text commands do with a mixed column and in a Reference; OPEN_ITEMS OI-734."),
+    "OI-560": _ui("sales.csv", [_load("sales.csv"),
+                  "In Power Query, set one column to type Date, select it and a text column, and run Merge Columns with a comma."],
+                  "The M of the step in the formula bar and the text of every merged cell.",
+                  "how a Date column is written by Merge Columns; OPEN_ITEMS OI-560."),
 }
 
 
