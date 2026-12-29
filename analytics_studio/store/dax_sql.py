@@ -162,7 +162,7 @@ def build_where_clause(
 
     where_clause = ""
     if f_type:
-        cast_w = "w" if is_parquet else "TRY_CAST(NULLIF({number_cell_sql('w')}, '') AS HUGEINT)"
+        cast_w = "w" if is_parquet else f"TRY_CAST(NULLIF({number_cell_sql('w')}, '') AS HUGEINT)"
         cast_d_filter = (
             f"CAST(d AS DECIMAL(38, {filter_d_scale}))"
             if is_parquet
@@ -545,7 +545,7 @@ def generate_mapped_sql(
 
     # Arithmetic combos
     if f_type in ("plus_scalar", "ratio", "divide_zero", "combo_sum", "combo_sub", "sumx_divide_zero", "sumx_slash_zero"):
-        cast_w = "w" if is_parquet else "TRY_CAST(NULLIF({number_cell_sql('w')}, '') AS HUGEINT)"
+        cast_w = "w" if is_parquet else f"TRY_CAST(NULLIF({number_cell_sql('w')}, '') AS HUGEINT)"
 
         if f_type == "plus_scalar":
             return "PLUS_SCALAR"
