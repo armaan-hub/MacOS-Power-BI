@@ -80,7 +80,8 @@ def test_change_type_to_decimal_writes_the_small_tables_text_on_a_large_table():
         assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
         settle(app, controller)
         shown = [None if value is None else str(value) for value in column(app, controller, "V")]
-        assert shown == [str(Decimal(cell)) for cell in cells] + [None], controller.statusMessage
+        # OI-785: a new step writes plain whole numbers (tests/pq_convert_answers.json "1e3")
+        assert shown == ["1000", "1E-7", "1E-7", "1E+30", "200", "-1.5E-9", "2.5", None], controller.statusMessage
 
 
 @pytest.mark.parametrize("size", ["small", "large"])
@@ -119,9 +120,7 @@ def test_a_project_saved_by_fix37_keeps_its_cells(name, size, tmp_path):
     assert column(app, c, "V") == expected[name, size]
 
 
-@pytest.mark.parametrize("first,second", [("1000", "1e3"), ("1e3", "10e2"), ("+2E2", "200.0"), ("1e30", "1" + "0" * 30),
-                                          ("1,000", "1e3"), ("1000\n", "1e3"),
-                                          ("0.0000001", "0.00000010")])
+@pytest.mark.parametrize("first,second", [("1e30", "1" + "0" * 30), ("0.0000001", "0.00000010")])
 def test_a_large_table_refuses_a_conversion_that_would_split_one_number(first, second):
     """A large slicer groups by stored text: an exponent cell beside another text of its number is refused in words."""
     app, small, large = pair(f'V,Qty\n"{first}",1\n{second},1\nabc,1\n')
@@ -135,7 +134,21 @@ def test_a_large_table_refuses_a_conversion_that_would_split_one_number(first, s
     assert large.statusMessage.startswith("The column holds values in a form the store cannot convert exactly yet.")
 
 
-@pytest.mark.parametrize("cells", [("-0", "0", ".5"), ("1000", "1e3", "5.")])
+@pytest.mark.parametrize("first,second,texts", [
+    ("1000", "1e3", ["1000", "1000"]), ("1e3", "10e2", ["1000", "1000"]), ("+2E2", "200.0", ["200", "200.0"]),
+    ("1,000", "1e3", ["1000", "1000"]), ("1000\n", "1e3", ["1000", "1000"]),
+])
+def test_a_new_step_writes_one_number_once_on_both_sizes(first, second, texts):
+    """OI-785: "1e3" is written 1000 (tests/pq_convert_answers.json), so these pairs are no longer two items."""
+    app, small, large = pair(f'V,Qty\n"{first}",1\n{second},1\nabc,1\n')
+    for controller in (small, large):
+        assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
+        settle(app, controller)
+        shown = [None if value is None else str(value) for value in column(app, controller, "V")]
+        assert shown == texts + [None], controller.statusMessage
+
+
+@pytest.mark.parametrize("cells", [("-0", "0", ".5")])
 def test_a_column_fix37_refused_never_shows_two_texts_of_one_number(cells):
     """The pair need not hold the cell that fix37 refused."""
     app, small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in cells + ("abc",)))
@@ -146,17 +159,28 @@ def test_a_column_fix37_refused_never_shows_two_texts_of_one_number(cells):
     assert large.statusMessage.startswith("The column holds values in a form the store cannot convert exactly yet.")
 
 
-@pytest.mark.parametrize("cells, items", [
-    ((".5", "0.50"), ["0.5"]), ((".5", ".50"), ["0.5"]), (("5.", "5.0"), ["5"]),
-    (("1" * 31, "1" * 31 + ".0"), ["1" * 31]), (("2.5", "2.50", "1e3"), ["1E+3", "2.5"]),
-    (("7", "007.0", "5."), ["5", "7"]),
+def test_a_new_step_converts_a_column_fix37_refused():
+    """OI-785: 1000 and "1e3" are both written 1000 (tests/pq_convert_answers.json)."""
+    app, small, large = pair("V,Qty\n1000,1\n1e3,1\n5.,1\nabc,1\n")
+    for controller in (small, large):
+        assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
+        settle(app, controller)
+        shown = [None if value is None else str(value) for value in column(app, controller, "V")]
+        assert shown == ["1000", "1000", "5", None], controller.statusMessage
+
+
+@pytest.mark.parametrize("cells, items, texts", [
+    ((".5", "0.50"), ["0.5"], None), ((".5", ".50"), ["0.5"], None), (("5.", "5.0"), ["5"], None),
+    (("1" * 31, "1" * 31 + ".0"), ["1" * 31], None),
+    (("2.5", "2.50", "1e3"), ["1000", "2.5"], ["2.5", "2.50", "1000"]),  # OI-785
+    (("7", "007.0", "5."), ["5", "7"], None),
 ])
-def test_trailing_zero_texts_of_one_number_convert_and_show_as_one_item(cells, items):
+def test_trailing_zero_texts_of_one_number_convert_and_show_as_one_item(cells, items, texts):
     """OI-760: ``items`` are the distinct numbers of the cells, written without trailing decimal zeros."""
     from test_ux19_a3_large import sweep
 
     app, small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in cells + ("abc",)))
-    expected = [str(Decimal(cell)) for cell in cells] + [None]
+    expected = (texts or [str(Decimal(cell)) for cell in cells]) + [None]
     for controller in (small, large):
         assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
         settle(app, controller)
@@ -192,7 +216,7 @@ def test_one_text_for_a_number_still_converts_on_a_large_table():
         assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
         settle(app, controller)
         shown = [None if value is None else str(value) for value in column(app, controller, "V")]
-        assert shown == [str(Decimal(cell)) for cell in cells] + [None], controller.statusMessage
+        assert shown == ["1E-7", "1E-7", "1000", "1000", "1000.5", "2.5", "0.001", "0.001", None], controller.statusMessage
 
 
 @pytest.mark.parametrize("target, cells, expected", [

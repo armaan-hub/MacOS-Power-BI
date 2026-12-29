@@ -56,7 +56,7 @@ def test_a_supported_cell_is_accepted(good):
 def test_a_value_that_already_has_the_type_is_not_converted_again(monkeypatch):
     seen = []
     real = tr._convert_value
-    monkeypatch.setattr(tr, "_convert_value", lambda *a: seen.append(a[0]) or real(*a))
+    monkeypatch.setattr(tr, "_convert_value", lambda *a, **kwargs: seen.append(a[0]) or real(*a, **kwargs))
     rows = _rows()
     tr._convert_column(rows, "n", "whole_number")
     tr._convert_column(rows, "dt", "date")

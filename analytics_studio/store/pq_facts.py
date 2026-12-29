@@ -371,6 +371,7 @@ class ConvertFacts:
     # (odd cell, the engine's answer): Duration microseconds (OI-221), or the cell text of a date or whole number
     answers: tuple[tuple[str, int | str], ...] = ()
     split: bool = False  # fix37 refused the column and one number would be stored as two texts
+    split_plain: bool = False  # OI-785
 
 
 # The most odd Duration cells the facts keep an answer for (OI-221: as many as the scan reads; the plan joins them as ONE
@@ -527,7 +528,7 @@ class ConvertFactsQuery:
                 close = getattr(rows, "close", None)
                 if callable(close):
                     close()
-        split = False
+        split = split_plain = False
         if newly_allowed:
             # a large visual groups by stored text: two texts of one number would show it as two items
             # OI-760: a large visual leaves trailing decimal zeros out of a number's group
@@ -537,6 +538,10 @@ class ConvertFactsQuery:
             numbers = set(odd_values)
             numbers.update(map(Decimal, twins))
             split = safe_split or len(numbers) < len(texts)
+            # OI-785: the same test on the texts a step marked pbi_decimal writes ("1e3" is "1000")
+            texts = {re.sub(r"(\.[0-9]*[1-9])0+$|\.0*$", r"\1", text)
+                     for text in (*(str(engine._plain_decimal(value)) for value in odd_values), *twins)}
+            split_plain = safe_split or len(numbers) < len(texts)
         # the query's LIMIT counts the twin and split rows too
         capped = capped or len(seen) + len(twins) + safe_split > run_cap
         return ConvertFacts(
@@ -554,6 +559,7 @@ class ConvertFactsQuery:
             unusual_samples=tuple(sorted(samples)),
             answers=tuple(sorted(answers)),
             split=split,
+            split_plain=split_plain,
         )
 
 

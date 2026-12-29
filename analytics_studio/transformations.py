@@ -945,6 +945,23 @@ def _is_to_text_step(step: dict[str, Any]) -> bool:
         canonical_column_type(kind) == "text" for _, kind in step["columns"])
 
 
+def _is_to_decimal_step(step: dict[str, Any]) -> bool:
+    if step["op"] == "convert_type":
+        return canonical_column_type(step.get("type")) == "decimal_number"
+    return step["op"] == "transform_column_types" and not step.get("retag") and any(
+        canonical_column_type(kind) == "decimal_number" for _, kind in step["columns"])
+
+
+def _plain_decimal(value: Any) -> Any:
+    """OI-785: the same number, spelled as Power BI shows it: a whole number below 1e15 without the exponent
+    ("1e3" is 1000, tests/pq_convert_answers.json). Only for a step marked ``cells: pbi_decimal``."""
+    if not isinstance(value, Decimal) or not value.is_finite():
+        return value
+    if value.as_tuple().exponent > 0 and abs(value) < Decimal("1E+15"):
+        value = value.quantize(Decimal(1))
+    return value
+
+
 def _column_text(value: Any, power_bi: bool) -> str:
     """The text a text filter or Merge Columns sees: a true/false of a ``power_bi`` table is true / false (c0561)."""
     return power_bi_text(value) if power_bi and isinstance(value, bool) else cell_to_text(value)
@@ -1035,6 +1052,8 @@ def mark_new_steps(
             step["cells"] = "typed"
         if _is_to_text_step(step) and options.get("power_bi_typed"):
             step["cells"] = "pbi_text"  # OI-626: only a step added or edited now
+        if _is_to_decimal_step(step) and options.get("power_bi_typed"):
+            step["cells"] = "pbi_decimal"  # OI-785: pbi_text plus plain decimals; fix37 wrote no such mark
         marked.append(step)
     return marked, added
 
@@ -1083,7 +1102,7 @@ def validate_steps(
             continue
         mark = step.get("cells")
         marked = (mark == "typed" and op in TYPED_CELL_OPS) or (
-            mark == "pbi_text" and op in {"convert_type", "transform_column_types"}) or (
+            mark in ("pbi_text", "pbi_decimal") and op in {"convert_type", "transform_column_types"}) or (
             mark == "power_bi" and (op in _VALUE_STEP_COLUMNS or op == "uppercase_text"))
         if marked:
             step = {key: value for key, value in step.items() if key != "cells"}
@@ -2311,7 +2330,7 @@ def _apply_transformations(
         op = step["op"]
         if op == "m_sparse_boundary_helper":
             continue
-        mode = "power_bi" if typed_import or step.get("cells") in ("power_bi", "pbi_text") else step.get("cells")
+        mode = "power_bi" if typed_import or step.get("cells") in ("power_bi", "pbi_text", "pbi_decimal") else step.get("cells")
         loaded_rows = result.rows
         loaded_of: dict[int, dict[str, Any]] = {}  # id of a read copy -> its loaded row
         if mode == "power_bi" and op in _COMPARE_STEPS:
@@ -2658,8 +2677,12 @@ def _apply_transformations(
                 # as the import parsed them, as before the import steps were stored.
                 if step.get("retag") is not True:
                     if mode == "power_bi":
-                        _values_before_change_type(result.rows, type_column, type_name, step.get("cells") == "pbi_text")
+                        _values_before_change_type(
+                            result.rows, type_column, type_name, step.get("cells") in ("pbi_text", "pbi_decimal"))
                     _convert_column(result.rows, type_column, type_name)
+                    if step.get("cells") == "pbi_decimal" and canonical_column_type(type_name) == "decimal_number":
+                        for row in result.rows:  # OI-785
+                            row[type_column] = _plain_decimal(row[type_column])
             _check_candidate_limits(result.headers, result.rows)
             continue
 
@@ -2717,8 +2740,12 @@ def _apply_transformations(
                     if isinstance(row[column], bool):
                         row[column] = int(row[column]) if target == "whole_number" else Decimal(int(row[column]))
             if mode == "power_bi":
-                _values_before_change_type(result.rows, column, step["type"], step.get("cells") == "pbi_text")
+                _values_before_change_type(
+                    result.rows, column, step["type"], step.get("cells") in ("pbi_text", "pbi_decimal"))
             _convert_column(result.rows, column, step["type"])
+            if step.get("cells") == "pbi_decimal" and target == "decimal_number":  # OI-785: new steps only
+                for row in result.rows:
+                    row[column] = _plain_decimal(row[column])
         elif op == "convert_type_using_locale":
             if mode == "power_bi" and canonical_column_type(step["type"]) != "text":  # text: the culture's own form
                 _values_before_change_type(result.rows, column, step["type"])
