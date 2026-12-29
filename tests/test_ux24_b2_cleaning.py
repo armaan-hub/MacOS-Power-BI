@@ -211,9 +211,11 @@ def small_source(kind, repeat=1, blank=False, retag=False):
     return ImportCandidate(kind="csv", headers=headers, rows=rows, options=options, notices=[]), prefix, initial
 
 
-def small_run(kind, steps, repeat=1, blank=False, retag=False, command=""):
+def small_run(kind, steps, repeat=1, blank=False, retag=False, command="", type_replaced=False):
     """(headers, rows, types) after ``steps``, or (None, the refusal sentence, None)."""
     candidate, prefix, initial = small_source(kind, repeat, blank, retag)
+    if type_replaced:  # setColumnType overwrites a last Change Type step of the same column, so it is not applied
+        prefix = []
     try:
         if command == "replace":
             before = transformations.apply_transformations(candidate, prefix, initial_types=initial)

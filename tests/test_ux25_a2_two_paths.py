@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from test_ux24_b2_cleaning import (
-    BLANKED, KINDS, LARGE_COMMANDS, LARGE_KINDS, MODEL, REPEAT, _app, canon, large_calls, large_start, model_types,
+    BLANKED, ERROR_TEXTS, KINDS, LARGE_COMMANDS, LARGE_KINDS, MODEL, REPEAT, _app, canon, large_calls, large_start, model_types,
     record, small_run, small_steps, wait,
 )
 
@@ -50,7 +50,10 @@ def test_small_and_large_give_the_same(command, kind, tmp_path):
     finally:
         controller._close_project_store()
     steps = small_steps(command, kind)[:1] if command == "fill" else small_steps(command, kind)
-    small_headers, rows, small_types = small_run(kind, steps, repeat=REPEAT, blank=blank, command=command)
+    # UX30.A2 (OI-762): the second Change Type replaces the first on both sizes, so both read the file's cells
+    replaced = (command, kind) == ("change_type", "errors")
+    small_headers, rows, small_types = small_run(
+        kind, steps, repeat=REPEAT, blank=blank, command=command, type_replaced=replaced)
     if small_headers is None:
         pytest.skip(f"the small table refuses in words: {small_types or rows}")
     for name, cells in zip(headers, large):
@@ -58,3 +61,5 @@ def test_small_and_large_give_the_same(command, kind, tmp_path):
         assert small_types.get(name, "text") == mt, f"{name}: model type small {small_types.get(name)} large {mt}"
         want = [canon(row[name], mt) for row in rows]
         assert cells == want, f"{name}: large {cells[:10]} != small {want[:10]}"
+    if replaced:
+        assert large[headers.index("V")] == ERROR_TEXTS * REPEAT, large[headers.index("V")][:10]
