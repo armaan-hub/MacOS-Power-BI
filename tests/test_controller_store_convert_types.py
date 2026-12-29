@@ -9,6 +9,7 @@ that would write error cells are refused by name (tests/test_controller_store_co
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import QMessageBox
 
 from analytics_studio.controller import StudioController
 from analytics_studio.store.pq_plan import convert_type_label
+from analytics_studio.transformations import power_bi_text
 from tests.store_convert_step_support import table_rows
 from tests.store_convert_types_support import (
     ALREADY_CONVERTED,
@@ -360,9 +362,10 @@ def test_convert_again_is_refused_for_every_target_by_the_step_log(tmp_path: Pat
             assert cells == small
         else:  # other columns stay as loaded; a year below 1000 is written 0009 on large, 9 in memory (reported)
             assert [row[:at] + row[at + 1:] for row in cells] == [row[:at] + row[at + 1:] for row in raw]
-            # large's two known differences from that text: a fraction of a second stays as written, year 9 is 0009
-            want = [row[at] if "." in str(row[at]) else f"{small[i][at]} ".replace("/9 ", "/0009 ")[:-1]
-                    for i, row in enumerate(raw)]
+            # large's one known difference from that text: year 9 is 0009. A fraction of a second is dropped (UX30.A3)
+            want = [power_bi_text(datetime.fromisoformat(row[at]).replace(microsecond=0)) if "." in row[at] else row[at]
+                    for row in small]
+            want = [f"{text} ".replace("/9 ", "/0009 ")[:-1] for text in want]
             assert [row[at] for row in cells] == want
     finally:
         controller._close_project_store()

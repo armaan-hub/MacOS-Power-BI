@@ -1,7 +1,7 @@
 """UX29.B1: Change Type on a large table gives the small table's cells.
 
 OI-743: the reference is the small table's cell on fix37 (no saved answer for these forms); the expected texts below
-are the source digits, ``'%.17g' % x``, ``'%.15g' % x`` with a capital E, and ``datetime.isoformat()``. The fixtures in
+are the source digits, ``'%.17g' % x``, ``'%.15g' % x`` with a capital E (date/times: see CASES). The fixtures in
 tests/fixtures/ux29_b1 are projects saved by the fix37 code with a step that has no ``cells: pbi_text`` mark."""
 import json
 import os
@@ -30,7 +30,8 @@ CASES = {
              ("0.0000001", "1E-07"), ("1e-30", "1E-30"), ("-1e-7", "-1E-07"), ("00.000001", "1E-06"),
              ("-0.0", "-0"), ("0.0", "0"), ("007.10", "7.1"), ("123456789012345678.5", "123456789012345678.5")],
     "big": [("1.5E+15", "1500000000000000"), ("1e16", "1E+16"), ("1e30", "1E+30"), ("2.5", "2.5")],
-    "datetime": [(c, datetime.fromisoformat(c).isoformat()) for c in FRACTIONS]
+    # UX30.A3: the fraction is dropped (saved answers UX30_A1_1 items 25 to 30)
+    "datetime": [(c, engine.power_bi_text(datetime.fromisoformat(c).replace(microsecond=0))) for c in FRACTIONS]
     + [("2026-01-05 08:30:00.25", "1/5/2026 8:30:00 AM"), ("2026-01-05 13:45:30", "1/5/2026 1:45:30 PM")],
 }
 

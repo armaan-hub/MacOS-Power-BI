@@ -1064,12 +1064,7 @@ def _convert_value_sql(target: str, column_q: str) -> str:
     """The SQL text of a safe cell after the conversion to ``target``: exactly the text the engine's converted value
     has under ``cell_to_text``. Only evaluated for cells that pass ``convert_safe_sql`` (inside one CASE)."""
     if target == "text_datetime":  # the text of ``transformations._new_step_text`` for a cell of this shape
-        micros = f"rpad(substr({column_q}, 21), 6, '0')"
-        return (
-            f"CASE WHEN {micros} IN ('000000', '250000') "
-            f"THEN strftime(TRY_CAST(substr({column_q}, 1, 19) AS TIMESTAMP), '%-m/%-d/%Y %-I:%M:%S %p') "
-            f"ELSE substr({column_q}, 1, 10) || 'T' || substr({column_q}, 12, 8) || '.' || {micros} END"
-        )
+        return f"strftime(TRY_CAST(substr({column_q}, 1, 19) AS TIMESTAMP), '%-m/%-d/%Y %-I:%M:%S %p')"
     if target == "text_decimal_number":  # the same for a number: the value's digits, else the double's
         value = _convert_value_sql("decimal_number", column_q)
         short = f"CASE WHEN contains({value}, '.') THEN rtrim(rtrim({value}, '0'), '.') ELSE {value} END"
@@ -1260,10 +1255,14 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
             f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}') "
             f"THEN strftime(CAST({value} AS DATE), '%-m/%-d/%Y') ELSE {cell} END"
         )
-    if source == "datetime":  # a fraction of a second has no saved answer: the cell keeps its text
+    if source == "datetime":  # a fraction of a second is dropped (saved answers UX30_A1_1), from year 1000 on
+        text = "'%-m/%-d/%Y %-I:%M:%S %p'"
+        core = f"trim({cell}, ' ')"
         return (
             f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}T[0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}') "
-            f"THEN strftime(CAST({value} AS TIMESTAMP), '%-m/%-d/%Y %-I:%M:%S %p') ELSE {cell} END"
+            f"THEN strftime(CAST({value} AS TIMESTAMP), {text}) "
+            f"WHEN {convert_safe_sql('text_datetime', core)} AND contains({core}, '.') "
+            f"THEN strftime(CAST(substr({core}, 1, 19) AS TIMESTAMP), {text}) ELSE {cell} END"
         )
     if source == "boolean":
         text = f"CASE {value} WHEN 'TRUE' THEN 'true' ELSE 'false' END"

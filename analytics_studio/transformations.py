@@ -917,8 +917,11 @@ def power_bi_text(value: Any) -> str:
 
 def _new_step_text(value: Any) -> str:
     """OI-626: the text of a Change Type step marked ``cells: pbi_text`` (added from UX28 on); older steps keep
-    ``power_bi_text``. Forms of briefs/ux27_pbi/m_pbi.json 'OI-626 numbers to text' / 'OI-626 datetime to text'."""
-    if isinstance(value, datetime) and value.tzinfo is None and value.microsecond == 250_000:
+    ``power_bi_text``. Forms of briefs/ux27_pbi/m_pbi.json 'OI-626 numbers to text' / 'OI-626 datetime to text'.
+    A date/time drops its fraction of a second (saved answers UX30_A1_1 items 25 to 30); below year 1000 only .25
+    does, as before (no answer covers those years)."""
+    if isinstance(value, datetime) and value.tzinfo is None and value.microsecond and (
+            value.year >= 1000 or value.microsecond == 250_000):
         return power_bi_text(value.replace(microsecond=0))
     if isinstance(value, (float, Decimal)) and math.isfinite(float(value)):
         size = abs(float(value))
