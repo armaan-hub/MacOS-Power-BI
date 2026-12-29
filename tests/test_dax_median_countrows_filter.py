@@ -114,13 +114,13 @@ def test_median_of_an_even_count_is_the_engine_arithmetic() -> None:
     assert dax_sql._eval_median(Decimal("1234567890123456789012345678"), Decimal("1"), 2) == Decimal("617283945061728394506172839.5")
 
 
-def test_grouped_median_is_refused_by_name() -> None:
-    project_plan = dax_sql.plan_group_by(
-        "MEDIAN(t[qty])", group_by=("t", "region"), home_table="t",
-        tables={"t": {"qty": "whole_number", "region": "text"}},
-        store_tables={"t": "t_csv"}, column_meta={},
+def test_grouped_median_answers_one_median_per_group(sales: Any) -> None:
+    # UX29.A1 OI-547: plain Python on ROWS: East qty 5, 7, 9; North 3; West has only blanks
+    plan = dax_sql.plan_group_by(
+        "MEDIAN(Sales[qty])", group_by=("Sales", "region"), home_table="Sales",
+        tables={"Sales": TYPES}, store_tables={"Sales": "sales_csv"}, column_meta={},
     )
-    assert isinstance(project_plan, dax_sql.Refusal)
+    assert not isinstance(plan, dax_sql.Refusal) and plan.kind == "median"
 
 
 def test_countrows_filter_refuses_a_measure_in_the_predicate(sales: Any) -> None:

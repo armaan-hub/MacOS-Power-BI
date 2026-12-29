@@ -2277,6 +2277,8 @@ class GroupByPlan:
                     )
                     if isinstance(value, Refusal):
                         return value
+                elif self.kind == "median":
+                    value = _eval_median(row[1], row[2], row[3])
                 elif self.kind == "whole_sum":
                     value = convert_result(row[1], self.value_type)
                     if isinstance(value, Decimal) and abs(value) >= Decimal(10) ** 28:
@@ -2568,6 +2570,14 @@ def plan_group_by(
         cast_c = average_cast_sql(parts.col or "", parts.c_type, parts.scale, False, parts.overrides)
         value_exprs = [f"SUM({cast_c})", f"COUNT({cast_c})"]
         kind = "average"
+        sql_text = ""
+    elif parts.agg == "MEDIAN":
+        # OI-547: the two middle values and the count of each group; the engine's arithmetic runs in Python, as for one value
+        cast_c = f"TRY_CAST(NULLIF({parts.col}, '') AS {f'DECIMAL(38, {parts.scale})' if parts.c_type == 'decimal_number' else 'HUGEINT'})"
+        ordered = f"list_sort(list({cast_c}) FILTER (WHERE {cast_c} IS NOT NULL))"
+        value_exprs = [f"list_extract({ordered}, (COUNT({cast_c}) + 1) // 2)",
+                       f"list_extract({ordered}, COUNT({cast_c}) // 2 + 1)", f"COUNT({cast_c})"]
+        kind = "median"
         sql_text = ""
     else:
         built = aggregate_sql(

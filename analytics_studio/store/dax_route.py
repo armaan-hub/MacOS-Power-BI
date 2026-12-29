@@ -1177,7 +1177,7 @@ class RowsAnswer:
     extra: tuple[tuple[tuple[str, ...], tuple[Any, ...]], ...] = ()  # (columns, rows) of each further grain (totals)
 
 
-_ONE_ROW_PER_GROUP = ("scalar", "whole_sum", "average", "decimal_sum", "decimal_average")
+_ONE_ROW_PER_GROUP = ("scalar", "whole_sum", "average", "decimal_sum", "decimal_average", "median")
 
 
 class _FirstGroups:
@@ -1209,9 +1209,10 @@ class _FirstGroups:
         return dataclasses.replace(plan, sql=sql)
 
 
-# OI-547: printable ASCII and letters of any script, starting with a letter: `_casefold_sql` and byte order are Python's
-# casefold order, and no such cell reads as a number (which would sort the column by numbers)
-_PLAIN_TEXT = r" *\p{L}[ -~\p{L}\p{M}]*"
+# OI-547: printable ASCII and letters of any script, starting with a letter or holding one that is not the "e" of an
+# exponent: `_casefold_sql` and byte order are Python's casefold order, and no such cell reads as a number (which would
+# sort the column by numbers)
+_PLAIN_TEXT = r" *(\p{L}[ -~\p{L}\p{M}]*|[ -~\p{L}\p{M}]*[a-df-zA-DF-Z][ -~\p{L}\p{M}]*)"
 
 
 class SortedKeep(int):
@@ -1267,9 +1268,10 @@ class _SortedGroups(_FirstGroups):
             folded = _casefold_sql(text, {row[0] for row in found})
         by = (f"regexp_full_match({text}, ' *'), {folded} {self.order}, {text} {self.order}" if self.text_key >= 0
               else f"CAST(v AS DOUBLE) {self.order} NULLS LAST")
-        numbered = f"SELECT k, v, row_number() OVER () AS n FROM ({plan.sql}) AS q(k, v)"
-        cut = (f"WITH r AS MATERIALIZED ({numbered}) SELECT k, v FROM r WHERE n IN (SELECT n FROM r ORDER BY "
-               f"{by}, n LIMIT {self.keep}) ORDER BY n")
+        # every column of the value's plan stays: a decimal sum and an average hand their count and guard beside v
+        numbered = f"SELECT q.*, row_number() OVER () AS __n FROM ({plan.sql}) AS q(k, v)"
+        cut = (f"WITH r AS MATERIALIZED ({numbered}) SELECT * EXCLUDE (__n) FROM r WHERE __n IN (SELECT __n FROM r ORDER BY "
+               f"{by}, __n LIMIT {self.keep}) ORDER BY __n")
         self.queries.append(plan.sql)
         self.first = cut
         if self.values == 1:
