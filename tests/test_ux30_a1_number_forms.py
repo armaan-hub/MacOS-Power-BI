@@ -289,13 +289,11 @@ def _saved_picks(app, small, large, mode, bad, names, cases, refused):
             title = f"s_{column}"
             sweep.add(c, "slicer", [("Fields", column)], title=title)
             labels = [str(i["label"]) for i in side.read(lambda c: c.slicerItems(title, ""))]
-            if labels:
-                c.selectVisual("")
-                c.toggle_cross_filter(title, labels[0])
-                picked[column] = labels[0]
-                c.selectVisual("")
-                c.toggle_cross_filter(title, labels[0])
-                c._cross_filters.pop(title, None)
+            # every slicer picks the value of the first row, so the picks of all slicers keep that row
+            first = CASES[case][0]
+            wanted = [l for l in labels if l == first or (_number(first) is not None and _number(l) == _number(first))]
+            if wanted:
+                picked[column] = wanted[0]
         for column, label in picked.items():
             c.selectVisual("")
             c.toggle_cross_filter(f"s_{column}", label)
