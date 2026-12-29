@@ -2753,18 +2753,21 @@ Rectangle {
                     && root.chartType !== "scatter" && root.chartType !== "gauge"
                     && root.chartType !== "kpi" && root.chartType !== "map"
                     && ((root.series || []).length > 0 || root.hasPanels) && !root.panelLegend.length
+                    && (root.seriesLabel !== "" || (root.lineSeries || []).length > 0)  // OI-753: no key without a value
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? 14 : 0
             spacing: 5
             Rectangle {
+                visible: root.seriesLabel !== ""
                 width: 9
                 height: 9
                 radius: 2
                 color: root.seriesColor
             }
             Text {
+                visible: root.seriesLabel !== ""
                 Layout.fillWidth: true
-                text: root.seriesLabel || "Series"
+                text: root.seriesLabel
                 color: "#46515b"
                 font.pixelSize: 10
                 elide: Text.ElideRight
@@ -4754,18 +4757,21 @@ Rectangle {
                     && root.chartType !== "scatter" && root.chartType !== "gauge"
                     && root.chartType !== "kpi" && root.chartType !== "map"
                     && ((root.series || []).length > 0 || root.hasPanels) && !root.panelLegend.length
+                    && (root.seriesLabel !== "" || (root.lineSeries || []).length > 0)  // OI-753: no key without a value
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? 14 : 0
             spacing: 5
             Rectangle {
+                visible: root.seriesLabel !== ""
                 width: 9
                 height: 9
                 radius: 2
                 color: root.seriesColor
             }
             Text {
+                visible: root.seriesLabel !== ""
                 Layout.fillWidth: true
-                text: root.seriesLabel || "Series"
+                text: root.seriesLabel
                 color: "#46515b"
                 font.pixelSize: 10
                 elide: Text.ElideRight
