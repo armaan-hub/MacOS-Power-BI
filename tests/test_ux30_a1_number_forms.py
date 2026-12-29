@@ -290,7 +290,7 @@ def _saved_picks(app, small, large, mode, bad, names, cases, refused):
             sweep.add(c, "slicer", [("Fields", column)], title=title)
             labels = [str(i["label"]) for i in side.read(lambda c: c.slicerItems(title, ""))]
             # every slicer picks the value of the first row, so the picks of all slicers keep that row
-            first = CASES[case][0]
+            first = CASES[cases[names.index(column)]][0]
             wanted = [l for l in labels if l == first or (_number(first) is not None and _number(l) == _number(first))]
             if wanted:
                 picked[column] = wanted[0]
