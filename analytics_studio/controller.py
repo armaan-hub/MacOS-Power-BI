@@ -25350,6 +25350,59 @@ class StudioController(QObject):
                 finals[str(query_id)] = (str(result.get("name", query_id)), result["m_script"])
         return list(finals.values())
 
+    def _saved_steps_baseline(
+        self, source_id: str, raw_candidate: ImportCandidate, steps: list[dict[str, Any]],
+        initial_types: dict[str, str], project: dict[str, Any], need_model: bool,
+    ) -> tuple[ImportCandidate, ImportCandidate]:
+        """A query as its saved steps give it from a session's input: (output, model version). A later query of the
+        session builds its own baseline from these."""
+        transformed = apply_transformations(
+            raw_candidate, steps,
+            parameters=parameter_values(project.get("query_parameters", []), project.get("query_functions", [])),
+            initial_types=initial_types,
+        )
+        types = column_types_after_steps(
+            raw_candidate.headers,
+            steps,
+            output_headers=transformed.headers,
+            initial_types=initial_types,
+            source_candidate=raw_candidate,
+            unpivot_sources=getattr(transformed, "unpivot_sources", None),
+        )
+        output, _calculated_types = self._apply_calculated_columns(
+            source_id, transformed, project=project, column_types=types,
+        )
+        model = self._model_candidate_of_query(
+            source_id, transformed, project=project, column_types=types, needed=need_model,
+        )
+        return output, model
+
+    def _build_read_baselines(
+        self, reader_id: str, records: tuple[Mapping[str, dict[str, Any]], ...],
+        pending: dict[str, tuple[str, Callable[[], tuple[ImportCandidate, ImportCandidate]]]],
+        outputs: dict[str, ImportCandidate], models: dict[str, ImportCandidate],
+    ) -> bool:
+        """UX29.B2 OI-689: build the waiting baselines of every query that ``reader_id`` reads, direct or through
+        another query (a merge looks at its parents' parents). False, with the status set, when one fails."""
+        read: set[str] = set()
+        readers = [reader_id]
+        while readers:
+            reader = readers.pop()
+            for record_set in records:
+                definition = record_set.get(reader, {}).get("query_definition") or {}
+                for parent_id in map(str, definition.get("source_ids", [])):
+                    if parent_id not in read:
+                        read.add(parent_id)
+                        readers.append(parent_id)
+        for source_id in [key for key in pending if key in read]:  # dependency order
+            name, build = pending.pop(source_id)
+            try:
+                outputs[source_id], models[source_id] = build()
+            except (OSError, QueryError, TransformationError, TypeError, ValueError) as exc:
+                self._set_status(f"Could not validate the preview for {name!r}: {exc}")
+                return False
+        return True
+
     def _commit_transform_session(
         self,
         query_results: dict[str, dict[str, Any]],
@@ -25856,6 +25909,9 @@ class StudioController(QObject):
         baseline_outputs = dict(self._loaded_candidates)
         # CALC2: the model version of each baseline output (what a calculated table reads at commit).
         baseline_models = dict(self._loaded_candidates)
+        # UX29.B2 OI-689: the saved steps of a changed query are replayed only when a later query of this session
+        # reads them. Until then its baseline waits here; it is in neither map above, so an old one is never read.
+        pending_baselines: dict[str, tuple[str, Callable[[], tuple[ImportCandidate, ImportCandidate]]]] = {}
         # Model versions are built only when a calculated table reads them (performance), staged queries included.
         need_baseline_models = self._has_calculated_table(
             [*session_project.get("data_sources", []), *query_results.values()]
@@ -26040,6 +26096,11 @@ class StudioController(QObject):
                 elif source.get("kind") == "query":
                     definition = source.get("query_definition", {})
                     operation = definition.get("operation")
+                    if not self._build_read_baselines(
+                        source_id, (source_by_id, session_records), pending_baselines,
+                        baseline_outputs, baseline_models,
+                    ):
+                        return False
                     if (
                         source_id in new_source_ids
                         and not result.get("is_duplicate")
@@ -26353,42 +26414,28 @@ class StudioController(QObject):
                         source_id, transformed, project=session_project, column_types=result_types,
                         needed=need_baseline_models,
                     )
-                elif source_id in staged_reference_sources or source_id in new_source_ids:
+                elif (
+                    source_id in staged_reference_sources or source_id in new_source_ids
+                    # UX29.B2 OI-689: the same steps on the same input, parameters and types give the result.
+                    or repr(validated) == repr(existing_steps)
+                ):
                     baseline_output = staged_output
                     baseline_model = self._model_candidate_of_query(
                         source_id, transformed, project=session_project, column_types=result_types,
                         needed=need_baseline_models,
                     )
                 else:
-                    baseline_steps = existing_steps
-                    baseline_transformed = apply_transformations(
-                        raw_candidate, baseline_steps,
-                        parameters=parameter_values(session_project.get("query_parameters", []), session_project.get("query_functions", [])),
-                        initial_types=initial_types,
+                    pending_baselines[source_id] = (
+                        str(source.get("name", source_id)),
+                        functools.partial(
+                            self._saved_steps_baseline, source_id, raw_candidate, existing_steps, initial_types,
+                            session_project, need_baseline_models,
+                        ),
                     )
-                    baseline_types = column_types_after_steps(
-                        raw_candidate.headers,
-                        baseline_steps,
-                        output_headers=baseline_transformed.headers,
-                        initial_types=initial_types,
-                        source_candidate=raw_candidate,
-                        unpivot_sources=getattr(baseline_transformed, "unpivot_sources", None),
-                    )
-                    baseline_output, _baseline_calculated_types = self._apply_calculated_columns(
-                        source_id,
-                        baseline_transformed,
-                        project=session_project,
-                        column_types=baseline_types,
-                    )
-                    baseline_model = self._model_candidate_of_query(
-                        source_id,
-                        baseline_transformed,
-                        project=session_project,
-                        column_types=baseline_types,
-                        needed=need_baseline_models,
-                    )
-                baseline_outputs[source_id] = baseline_output
-                baseline_models[source_id] = baseline_model
+                    baseline_output = None
+                if baseline_output is not None:
+                    baseline_outputs[source_id] = baseline_output
+                    baseline_models[source_id] = baseline_model
             except (OSError, QueryError, TransformationError, TypeError, ValueError) as exc:
                 self._set_status(f"Could not validate the preview for {source.get('name', source_id)!r}: {exc}")
                 return False
