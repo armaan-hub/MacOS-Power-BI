@@ -439,6 +439,11 @@ def _filter_condition(column_q: str, operator: str, literal: str | None) -> str:
     raise ValueError(f"not a text filter operator: {operator!r}")
 
 
+def _exact_exponents(column: str, facts: Any, types: dict[str, str] | None) -> bool:
+    """OI-763: every unusual cell of a Decimal number column is exponent text that the DECIMAL cast reads exactly."""
+    return (types or {}).get(column) == "decimal_number" and facts.exotic == getattr(facts, "exponent", 0)
+
+
 def _decimal_literal(number: Decimal) -> str | None:
     """The digits-only text of a filter value that the store compares exactly, or None when it has more than 18
     fraction digits (after trailing zeros are dropped) or more than 20 integer digits. The size is decided from the
@@ -496,7 +501,7 @@ def _plan_numeric_filter(
         # No bad cell and no cap: every non-empty cell that is not safe must be one of the counted unusual forms,
         # else the SQL below would silently drop a row (a cell the cast does not read as the engine does).
         return PlanRefusal(FACTS_MISMATCH_TEXT)
-    if facts.exotic > 0:
+    if facts.exotic > 0 and not _exact_exponents(column, facts, types):
         return PlanRefusal(EXOTIC_NUMBER_TEXT)
     literal = _decimal_literal(number)
     if literal is None:
@@ -727,7 +732,7 @@ def _plan_sort(
         return PlanRefusal(RUN_CAP_TEXT)
     if facts.non_empty - facts.safe != facts.exotic:
         return PlanRefusal(FACTS_MISMATCH_TEXT)
-    if facts.exotic > 0:
+    if facts.exotic > 0 and not _exact_exponents(column, facts, types):
         return PlanRefusal(SORT_EXOTIC_NUMBER_TEXT)
     return PlanSql(
         select_sql=_sort_select(hdrs, table_name, column, True, direction, marks, types), out_headers=hdrs, facts=facts

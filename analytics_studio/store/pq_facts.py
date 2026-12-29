@@ -38,6 +38,9 @@ from analytics_studio.store.pq_plan import (  # noqa: F401
 # The safe grammar. Used with regexp_full_match (the whole cell must match; Python's "$" also matches before a
 # trailing newline, so no "$"-style test is used for the decision).
 SAFE_NUMBER_PATTERN = r"^[ ]*[+-]?([0-9]{1,18}(\.[0-9]{0,18})?|\.[0-9]{1,18})[ ]*$"
+# OI-763: the exponent text Change Type to Decimal number writes ("1E+3") that CAST to DECIMAL(38,18) reads exactly:
+# one leading digit, at most 8 fraction digits, an exponent from -10 to +18
+_SAFE_EXPONENT_CELL = re.compile(r"-?[0-9](\.[0-9]{0,8})?E(\+(1[0-8]|[0-9])|-(10|[0-9]))")
 
 # The longest run of cells that are not safe but parse (seen before the first cell that does not parse) that the
 # reader examines. More than this refuses by name: a column with that many unusual number forms is not compared.
@@ -70,6 +73,7 @@ class NumericFacts:
     first_bad_cell: str | None
     exotic: int
     run_capped: bool
+    exponent: int = 0  # OI-763: how many of the exotic cells are exact exponent text
 
 
 @dataclass(frozen=True)
@@ -104,7 +108,7 @@ class NumericFactsQuery:
         non_empty, safe = int(counts_rows[0][0]), int(counts_rows[0][1])
         first_bad_rn: int | None = None
         first_bad_cell: str | None = None
-        exotic = 0
+        exotic = exponent = 0
         run_capped = False
         if non_empty > safe:
             rows = iter(odd_rows())
@@ -123,6 +127,7 @@ class NumericFactsQuery:
                         first_bad_rn, first_bad_cell = int(rn), str(cell)
                         break
                     exotic += 1
+                    exponent += bool(_SAFE_EXPONENT_CELL.fullmatch(cell))
                     if exotic > run_cap:
                         run_capped = True
                         break
@@ -139,6 +144,7 @@ class NumericFactsQuery:
             first_bad_cell=first_bad_cell,
             exotic=exotic,
             run_capped=run_capped,
+            exponent=exponent,
         )
 
 

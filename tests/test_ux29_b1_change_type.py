@@ -201,3 +201,22 @@ def test_change_type_takes_grouped_decimals_and_fractions_on_a_large_table(targe
         shown = [value.isoformat() if isinstance(value, datetime) else None if value is None else str(value)
                  for value in column(app, controller, "V")]
         assert shown == expected, controller.statusMessage
+
+
+@pytest.mark.parametrize("command", ["sort", "filter"])
+def test_a_converted_exponent_column_sorts_and_filters_on_a_large_table(command):
+    """OI-763: expected rows are the numbers of the cells in plain Python."""
+    cells = ["1e3", "7", "2000", "-2.5e+2", "1e-7", "9.99999999e-10", "1e10"]
+    app, small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in cells + ["abc"]))
+    assert large.filterStoreRows(large._active_source_id, "V", "not_equals", "abc"), large.statusMessage
+    settle(app, large)
+    assert large.setColumnType("V", "decimal_number"), large.statusMessage
+    settle(app, large)
+    if command == "sort":
+        assert large.sortStoreRows(large._active_source_id, "V", "asc"), large.statusMessage
+        expected = sorted(map(Decimal, cells))
+    else:
+        assert large.filterStoreRows(large._active_source_id, "V", "greater_than", "100"), large.statusMessage
+        expected = [value for value in map(Decimal, cells) if value > 100]
+    settle(app, large)
+    assert [Decimal(value) for value in column(app, large, "V")] == expected, large.statusMessage
