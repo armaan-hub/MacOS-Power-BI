@@ -1729,6 +1729,8 @@ def _row_clause(column: str, column_type: str, clause: Mapping[str, Any]) -> str
     operator = str(clause.get("operator", ""))
     cell = f"CAST({pq_plan.quote_identifier(column)} AS VARCHAR)"
     blank = f"({cell} IS NULL OR {cell} = '')"
+    if clause.get("spaces"):  # OI-755: a PICK of (Blank); white space as Python's strip() reads it
+        blank = f"({cell} IS NULL OR trim({cell}, {pq_plan._text_literal(pq_plan.PY_WHITESPACE)}) = '')"
     if operator in ("is_blank", "is_not_blank"):
         return pq_plan._filter_condition(cell, operator, None)
     number = column_type in ("whole_number", "decimal_number")

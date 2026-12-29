@@ -55,8 +55,6 @@ OPEN: dict[tuple[str, str, str, bool], str] = {
     ("whole", "column", "one  5", False): "order of equal values beside a blank",
     ("whole", "legend", "one  5", False): "order of equal values beside a blank",
     ("whole", "matrix", "one  5", False): "order of equal values beside a blank",
-    ("import", "pick", "odd '  '", False): "text column: a large (Blank) pick leaves out a cell of spaces",
-    ("import", "pick", "odd '  '", True): "text column: a large (Blank) pick leaves out a cell of spaces",
     ("decimal", "saved pick", "odd ''", False): "column of blanks: no tick on the small table",
     ("decimal", "saved pick", "odd ''", True): "column of blanks: no tick on the small table",
     ("whole", "saved pick", "odd ''", True): "column of blanks: no tick on the small table",

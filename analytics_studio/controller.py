@@ -3770,6 +3770,8 @@ class StudioController(QObject):
                 clause = {"operator": "is_any_of", "values": values}
                 if (self._store_table() or {}).get("column_types", {}).get(column) == "boolean":
                     clause["fold"] = True  # OI-264: a pick on a yes/no label (true) matches TRUE, True and true cells
+                elif (self._store_table() or {}).get("column_types", {}).get(column) == "text":
+                    clause["spaces"] = True  # OI-755: its (Blank) stands for a cell of only spaces too, as in memory
                 filters.append({
                     "table_id": binding[0], "column": column, "logic": "and",
                     "clauses": [clause],
