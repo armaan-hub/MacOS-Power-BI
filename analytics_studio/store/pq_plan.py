@@ -1098,14 +1098,14 @@ def _convert_facts_ok(facts: Any, table_name: str, column: str, target: str) -> 
 
 
 def _change_type_decimals(answers: Sequence[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
-    """OI-714: the exponent cells of a Change Type to decimal number, written as a plain decimal cell is written (no
-    trailing zeros of the fraction). A non-zero value below 0.000001 is left out, as the plain cell of it is."""
+    """OI-714: the exponent cells of a Change Type to decimal number that the small table writes as a plain number
+    ("1e-3" is "0.001", "1.50e1" is "15.0"), written with that same text. A cell it writes with an exponent ("1e3" is
+    "1E+3") is left out, so it stays a refusal: the store would write other text in the cell."""
     out = []
-    for cell, digits in answers:
-        value = Decimal(digits)
-        if value != 0 and abs(value) < Decimal("0.000001"):
-            continue
-        out.append((cell, digits.rstrip("0").rstrip(".") if "." in digits else digits))
+    for cell, _digits in answers:
+        text = str(Decimal(cell.strip()))  # the engine's own cell text
+        if "E" not in text:
+            out.append((cell, text))
     return tuple(out)
 
 

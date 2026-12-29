@@ -12,9 +12,9 @@ HEADERS = ["V", "Region", "Amount", "Qty"]
 
 
 @pytest.mark.parametrize("cells", [
-    ["1e3", "abc", "2.5"],  # OI-714's own
-    ["-1e3", " 1e3 ", "+2E2", "1.50e1", "0e0", "1e-3", "1.2345678901234567e3", "", "null", "abc", "1,000", "-7.50"],
-    [f"{i}e1" for i in range(1500)] + ["abc"],  # over CONVERT_JOIN_ABOVE engine answers
+    ["1000e-3", "abc", "2.5"],
+    ["-10e-1", " 100e0 ", "+2E0", "1.50e1", "0e0", "1e-3", "1.2345678901234567e3", "", "null", "abc", "1,000", "-7.50"],
+    [f"{i}e-1" for i in range(1500)] + ["abc"],  # over CONVERT_JOIN_ABOVE engine answers
 ], ids=["own", "forms", "many"])
 def test_oi714_change_type_to_decimal_takes_exponent_text(tmp_path_factory, cells):
     rows = [[cells[i % len(cells)], f"R{i % 3}", "1", "1"] for i in range(max(900, len(cells)))]
@@ -30,8 +30,10 @@ def test_oi714_change_type_to_decimal_takes_exponent_text(tmp_path_factory, cell
     same(both, "table", [("Fields", "Region"), ("Fields", "V")])
 
 
-def test_oi714_a_tiny_exponent_is_still_refused(tmp_path_factory):
-    rows = [["1e-7" if i % 2 else "abc", "R", "1", "1"] for i in range(900)]
+@pytest.mark.parametrize("cell", ["1e-7", "1e3", "+2E2"])  # the small table writes these with an exponent
+def test_oi714_an_exponent_the_small_table_keeps_is_still_refused(tmp_path_factory, cell):
+    assert "E" in str(Decimal(cell))
+    rows = [[cell if i % 2 else "abc", "R", "1", "1"] for i in range(900)]
     _app, _memory, large = pair(tmp_path_factory, HEADERS, rows, [("V", "decimal_number")])
     assert "cannot convert exactly" in large.statusMessage
 

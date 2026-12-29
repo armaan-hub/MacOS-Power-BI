@@ -30,6 +30,8 @@ def test_change_type_to_a_number_keeps_2_and_gives_an_error_for_x(target) -> Non
     ({"op": "filter_rows", "column": "c", "operator": "equals", "value": "2"}, [["1", "2"]]),
     ({"op": "filter_rows", "column": "c", "operator": "contains", "value": "x"}, [["5", "x"]]),
     ({"op": "replace_value", "column": "c", "value": "x", "replacement": "y"}, [["1", "2"], ["5", "y"]]),
+    # UX28.B2 OI-732: runs as the app marks it; Text.Upper of the number is an error (saved answer OI-519 (2))
+    ({"op": "uppercase_text", "column": "c", "cells": "power_bi"}, [["1", "Error"], ["5", "X"]]),
     ({"op": "remove_column", "column": "c"}, [["1"], ["5"]]),
     ({"op": "rename_column", "column": "c", "new_name": "d"}, [["1", "2"], ["5", "x"]]),
     ({"op": "split_column", "column": "c", "delimiter": ","}, [["1", "2", None], ["5", "x", None]]),
@@ -46,7 +48,6 @@ def test_step_works(step, expected) -> None:
 @pytest.mark.parametrize("step,words", [
     ({"op": "replace_value", "column": "c", "value": "2", "replacement": "9"}, "holds numbers and text"),
     ({"op": "filter_rows", "column": "c", "operator": "greater_than", "value": "1"}, "not a valid number"),
-    ({"op": "uppercase_text", "column": "c"}, "requires a text-typed column"),
 ])
 def test_step_refuses_in_words(step, words) -> None:
     with pytest.raises(TransformationError, match=words):
