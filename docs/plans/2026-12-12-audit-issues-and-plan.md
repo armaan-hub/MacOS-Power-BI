@@ -2286,3 +2286,73 @@ Track A: 4 h 15 of fixing and 1 h 30 for the close = 5 h 45; 6 h 45 with a red g
 - AT MOST 5 RANK 5 ROWS OPEN NEEDS A2 TO WORK: ten of the 18 are rows of tests and tools.
 - NEW ANSWERS CAN OPEN NEW ROWS. A headless answer that differs from the app is a real defect and raises the count; that is wanted.
 - "ZERO DEFECTS" MEANS ZERO KNOWN FIXABLE ONES. About 100 rows still wait for Power BI, nearly all for the window. Nobody knows today whether the app is right there; the check list says so in plain words.
+
+## 41. Stage UX30: Fix-only, one shared rule for numbers so that the open count stops rising, two tracks (plan 13.396, Team-Planner, 2026-12-29)
+Input: briefs/PLAN_UX30_planner_brief.md. Dates given to the user: release 2027-01-02 (no serious fixable defect, installer), all known rows closed 2027-01-09, wrap by 2027-01-15. Standing decisions: one full gate per chapter; the Sonnet fixer writes all code until 2027-01-02; two tracks; only the user starts, resumes or stops the VM; no driving of the Power BI window, no on-screen runs of our app. Rules: briefs/UX30_RUNBLOCK.md (track A), briefs/UX30_RUNBLOCK_B.md (track B), briefs/TWO_TRACKS.md.
+
+### 41.1 The head's decisions
+1. Root cause first: one shared rule for the class "small and large treat the same number text or blank differently", not one patch per row.
+2. Target at the close: zero OPEN rows of rank 1 to 3 with a fixable part, then rank 4, then rank 5.
+3. Track A owns the files of the class (controller._run_store_step, store/dax_sql.py, store/pq_plan.py) for the whole chapter; no row of it is handed over.
+4. The close builds the release installer and a short check list with a plain "known issues" list of every open row.
+5. OI-512 and OI-666 wait for the user: no code. Power BI: headless only, and only when it is open in the guest.
+6. One to two tasks per track, 1 h 30 at most, and the close on track A; under 6 hours. Kept: EXPECTATION RULE, MERGE STOP, THIRD ROUND RULE, QUIET TIME, one gate with at most one fix round and one second gate.
+
+### 41.2 The cause (read in the code of fix37 deb125c0; the first point also run)
+1. THE REFERENCE MOVES. A number column keeps the file's spelling in every cell, and the spelling is used as the identity and the label of the number. The small table does it in two ways: in a clean column 2.5 and 2.50 are two items; when the column also holds one bad cell the same two cells are ONE item, labelled by the first row on a chart and by the last row in a slicer (run: ux29_data/OI-761_run.py). Each earlier fix copied one of these two behaviours to the large table, and the next pair of cells showed the other one.
+2. THE LARGE TABLE HAS NO NUMBER EITHER. It stores text, and every reader has its own pattern for "which text is which number": `_number_text_sql`, `number_dictionary_sql`, `column_decimal_meta`, `convert_safe_sql`, the DECIMAL(38,18) cast of sort and filter, the `split` test of the convert facts. What one pattern does not know is refused, left empty or listed twice.
+3. A SECOND CHANGE TYPE stacks up on a large table and replaces the first one on a small table (setColumnType). So the large table converts the converted cell, the small one the cell of the file.
+4. TWO FIXES WERE HELD BACK by a wrong reading of the EXPECTATION RULE (more than 10 pins = revert): OI-485 was built and taken out, OI-752 was not started.
+
+### 41.3 The one rule
+THE NUMBER RULE: in a visual, slicer, filter list, pick, group or distinct count, a cell of a whole or decimal number column is its NUMBER. Two cells of one number are one item on both sizes. The text of a number comes from one function, whose answers are those Change Type to Text already gives (equal on both sizes in 70 of 70 forms since UX29.B1; saved answers c0085 "1e3 is 1000", d0095 "-0 is 0"); a number with more than 15 digits keeps its own digits without closing zeros.
+- The large table writes plain cells in SQL. Every other cell (exponent, "-0", below 0.0001, from 1e15) is read ONCE per different text by the same Python function the small table uses, and its answer is joined. So a form nobody thought of cannot be read differently: there is no second pattern to forget it.
+- Before the release the rule changes labels only in a column that needs it: one that writes some number in two ways, or holds exponent text or "-0". This is decided over the whole column, never over the filtered rows. Every other column looks exactly as today. Cells in the Data view keep their text.
+- THE STEP RULE: a Change Type right after a Change Type of the same column starts from the table before the first one, on both sizes.
+
+| Row | Closed by |
+|---|---|
+| OI-755, 758, 781 (rank 2), OI-782 (rank 4) | NUMBER RULE (A1) |
+| OI-760 (rank 4) | NUMBER RULE: the refusal "one number, two texts" is no longer needed (A1) |
+| OI-763 (rank 4) | half by A1 (sums and tables of 1e30), half by A2 (sort and number filter) |
+| OI-762 (rank 2), OI-485 (rank 5) | STEP RULE (A2) |
+| OI-752, 780 (blanks, rank 4), OI-769 (date/time text, rank 2) | NOT closed by either rule: each has its own cause and its own small fix (A2, A1, A2) |
+| OI-759 (rank 4) | not of this class: a measure with the wrong home table (B2) |
+OI-761 and OI-764 of the head's list were closed in UX29.
+
+### 41.4 What it costs
+Measured by the Planner on this Mac at load 8 to 9, DuckDB with 4 threads, made-up data, outside the app (ux30_plan/ux30_key.py, ux30_small.py); the app's own seconds are measured in A1.
+- Large, 1,000,000 rows: a grouped sum takes 0.06 to 0.07 s by text and 0.08 to 0.11 s by number. The look over a whole column takes 0.03 s and is kept until the table changes. Worst case, 1,000,000 different exponent texts: about 0.75 s more, once.
+- Small, 100,000 rows: the look takes 0.002 to 0.04 s for each number column; a column that needs the rule costs 0.01 to 0.06 s more and a second copy of that table's rows in memory.
+- Refused in words after it: a number column with more than 1,000,000 different odd cells; a sort or number filter on a column that mixes values outside the exact range of the store with numbers of more than 15 digits; a sum that needs more than 28 digits (as today); a second Change Type after the project was saved with other steps before it. Each is a named case in the form table.
+
+### 41.5 What proves it
+1. tests/test_ux30_a1_number_forms.py: about 40 number forms (plain, closing zeros, signs, "-0", exponents, tiny, huge, 15 to 17 digits, thousands commas, spaces, blank, no number), each alone, in pairs of one number, with and without a bad cell, asked on both sizes through slicer, bar, legend, table, matrix, filter list, search, pick, saved pick, Top N, distinct count and sum. Expected values come from plain Python, written before the fix.
+2. tests/test_ux30_a2_step_forms.py: the same forms through Change Type (every type), a second Change Type, sort, number filter and Remove duplicates.
+3. Both print SAME, DIFFERS and REFUSED. DIFFERS must be 0 at the merge. They stay in the gate, so the class cannot come back unseen.
+
+### 41.6 Decisions of the Planner (the user may overrule any)
+1. The small table is not the reference for the identity and label of a number; saved answers and plain Python are. It stays the reference for everything else.
+2. The class has ONE row, OI-755. New cases of it are named cases of the form table, counted in every RESULT line, not new rows. The number of OPEN rows falls partly for that reason; the close says so and prints both numbers.
+3. The label rule is limited to the columns that need it until the release. Using it for every number column is simpler and probably nearer to Power BI (guess); it changes many labels, so it comes after 2 January at the earliest.
+4. More than 10 changed expectations are listed and judged, never a reason to revert a right fix.
+5. Speed rows (OI-728, 657, 547) come after every wrong value and every refusal.
+6. If the gate of this chapter fails twice, its .dmg is not the release: the newest .dmg whose own gate passed is.
+
+### 41.7 Tasks
+| Task | Area | Budget | Code |
+|---|---|---|---|
+| UX30.A1 the number rule | form table, then OI-755, 758, 781, 760, 782, 763 (sums), 780 | 1 h 30 | number_rule.py, store/dax_sql.py, dax_route.py, grouping in controller.py |
+| UX30.A2 the step rule | OI-762, 769, 752, 763 (sort, filter), 485, then what A1 left | 1 h 30 | _run_store_step, store/pq_plan.py, pq_facts.py |
+| UX30.A3 CHAPTER CLOSE | audit, one full gate, sweeps, release .dmg, check list with known issues | 1 h 30 (+1 h if red) | gate and audit fixes only |
+| UX30.B1 editor and Close & Apply | OI-768, then OI-728 and 657, then tests and tools | 1 h 30 | local_table_dialogs.py, EDITOR list |
+| UX30.B2 two tables, measures, look | OI-759, 192, 547, then rank 5 of charts and look | 1 h 30 | dax_route split, visuals after A1 |
+
+Track A: 3 h of fixing and 1 h 30 for the close = 4 h 30; 5 h 30 with a red gate. Track B: 3 h. Third rounds and the closing wait come on top.
+
+### 41.8 Risks
+- A1 TOUCHES EVERY VISUAL, FOUR DAYS BEFORE THE RELEASE. So: only columns that need the rule change, one commit per part, the form table first. If the review does not pass, the parts that did not pass are taken out and the refusal of OI-760 stays.
+- ZERO RANK 4 WILL PROBABLY BE MISSED: OI-192 (charts, Table, Matrix), OI-728 and OI-547 are each large. Whatever is left is in the known issues.
+- THE RULE IS ABOUT NUMBERS. Date/time text and blanks have their own causes; the step table only shows that the listed cases agree.
+- WHAT POWER BI SHOWS FOR SUCH A LABEL IS NOT MEASURED in the window. The text rests on saved answers of Change Type; the question stays in OI-767.
+- "ZERO DEFECTS" MEANS ZERO KNOWN FIXABLE ONES. About 100 rows still wait for the Power BI window; the check list says so in plain words.
