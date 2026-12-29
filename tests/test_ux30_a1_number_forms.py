@@ -51,9 +51,6 @@ ROWS = 3  # row 0, row 1, and row 2 that is "abc" in the second copy of a column
 
 # (mode, question, case, with_abc) -> why. A case listed here may DIFFER; it must be taken out when it no longer does.
 OPEN: dict[tuple[str, str, str, bool], str] = {
-    # OI-755: Top N 1 of a converted column of zeros keeps the blank row on a small table, not on a large one
-    ("decimal", "top n", "pair 0|-0", False): "blank beside zero in Top N",
-    ("decimal", "top n", "pair 0|-0", True): "blank beside zero in Top N",
     # OI-755 named cases left by UX31.A1
     ("whole", "column", "one  5", False): "order of equal values beside a blank",
     ("whole", "legend", "one  5", False): "order of equal values beside a blank",
