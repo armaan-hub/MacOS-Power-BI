@@ -4314,8 +4314,33 @@ ApplicationWindow {
                                             objectName: !dataNodeDelegate.isTableNode ? (String(dataNodeDelegate.bindingName).indexOf("__dax_measure__:") === 0 ? "fieldCheck_" + dataNodeDelegate.bindingName : "fieldCheck_" + dataNodeDelegate.tableId + "_" + dataNodeDelegate.bindingName) : ""
                                             checked: Boolean(dataNodeDelegate.node.inVisual)
                                             enabled: Boolean(mainWindow.studioController.selectedVisual)
-                                            implicitWidth: 20
-                                            implicitHeight: 20
+                                            // OI-749: the Report view's 14 px box; the default indicator drew a grey 28 px square here
+                                            implicitWidth: 16
+                                            implicitHeight: 28
+                                            padding: 0
+                                            spacing: 0
+                                            indicator: Rectangle {
+                                                x: (parent.width - width) / 2
+                                                y: (parent.height - height) / 2
+                                                width: 14
+                                                height: 14
+                                                radius: 3
+                                                color: !parent.enabled ? "#eef1f3"
+                                                       : (parent.down ? (parent.checked ? "#0b5a52" : "#d4ebe7")
+                                                       : (parent.checked ? "#107c71" : "#ffffff"))
+                                                border.width: parent.visualFocus ? 2 : 1
+                                                border.color: parent.visualFocus ? "#0078d4"
+                                                              : (!parent.enabled ? "#c4ccd2"
+                                                              : (parent.checked || parent.hovered ? "#107c71" : "#8a9aa5"))
+                                                Text {
+                                                    visible: parent.parent.checked
+                                                    anchors.centerIn: parent
+                                                    text: "✓"
+                                                    color: parent.parent.enabled ? "#ffffff" : "#8a9aa5"
+                                                    font.pixelSize: ThemeTokens.smallSize
+                                                    font.weight: Font.Bold
+                                                }
+                                            }
                                             onToggled: mainWindow.studioController.toggleFieldInVisual(dataNodeDelegate.tableId, dataNodeDelegate.bindingName, checked)
                                         }
 
