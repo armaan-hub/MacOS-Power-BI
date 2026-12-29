@@ -2192,3 +2192,8 @@ Audit, full gate (failed, one fix round, passed), sweeps, installer from ca9f59c
 ## 13.397b UX30.B1 editor and Close & Apply (2026-12-29, iteration 697b)
 
 OI-768 and OI-657 fixed; OI-728 open at 5.18 s (date part), OI-757 in part; OI-800, OI-801 opened. Task check: fast + sample.
+
+## 13.397 UX30.A1 number rule (2026-12-29, iteration 697)
+
+OI-780 merged (d10365a). The number rule stays on ux30-a1-numberrule (ddf5462), one MUST left, for UX30.A2.
+Task check: fast + sample.
