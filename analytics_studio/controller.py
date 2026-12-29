@@ -23425,6 +23425,11 @@ class StudioController(QObject):
                 context,
                 self._project.get("model", {}).get("relationships", []),
                 filter_table_ids,
+                # OI-812: a filter that does not allow blank drops the rows with no match too (as the measures do)
+                unknown_selected={
+                    str(table["id"]): False for table in context
+                    if not all(table.get("filter_column_blank_allowed", {}).values())
+                },
             )
             self._filter_context_error = unavailable_message
         except RelationshipError as exc:
