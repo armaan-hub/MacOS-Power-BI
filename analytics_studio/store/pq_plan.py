@@ -1255,14 +1255,10 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
             f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}') "
             f"THEN strftime(CAST({value} AS DATE), '%-m/%-d/%Y') ELSE {cell} END"
         )
-    if source == "datetime":  # a fraction of a second is dropped (saved answers UX30_A1_1), from year 1000 on
-        text = "'%-m/%-d/%Y %-I:%M:%S %p'"
-        core = f"trim({cell}, ' ')"
+    if source == "datetime":  # a fraction of a second has no saved answer: the cell keeps its text
         return (
             f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}T[0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}') "
-            f"THEN strftime(CAST({value} AS TIMESTAMP), {text}) "
-            f"WHEN {convert_safe_sql('text_datetime', core)} AND contains({core}, '.') "
-            f"THEN strftime(CAST(substr({core}, 1, 19) AS TIMESTAMP), {text}) ELSE {cell} END"
+            f"THEN strftime(CAST({value} AS TIMESTAMP), '%-m/%-d/%Y %-I:%M:%S %p') ELSE {cell} END"
         )
     if source == "boolean":
         text = f"CASE {value} WHEN 'TRUE' THEN 'true' ELSE 'false' END"

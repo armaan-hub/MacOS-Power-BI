@@ -33,12 +33,13 @@ def test_a_new_import_drops_the_fraction_on_both_sizes() -> None:
     assert column(app, large, "c") == [TEXT] * len(CELLS), large.statusMessage
 
 
-def test_a_large_table_with_the_old_options_drops_the_fraction(tmp_path: Path) -> None:
+def test_a_large_table_with_the_old_options_keeps_the_files_text(tmp_path: Path) -> None:
     controller, sid = make_controller(tmp_path, ["id", "stamp"], [[f"r{i}", cell] for i, cell in enumerate(CELLS)])
     try:
         for type_name in ("datetime", "text"):
             assert convert(controller, sid, "stamp", type_name) is True, controller.statusMessage
-        assert [row[1] for row in store_cells(controller)] == [TEXT] * len(CELLS)
+        # an unmarked step keeps the cells of a fraction of a second as the file wrote them
+        assert [row[1] for row in store_cells(controller)] == [TEXT, *CELLS[1:]]
     finally:
         controller._close_project_store()
 
