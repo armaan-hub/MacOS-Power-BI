@@ -2176,3 +2176,7 @@ OI-689 FIXED (saved steps are replayed only when a later query reads them); OI-7
 ## 13.393 UX29.A2 tests and tools (2026-12-29, iteration 694)
 OI-756, 328, 410, 434, 742 FIXED (test tools), OI-455, 544, 687, 738 closed by re-check, OI-619 NEEDS-PBI-CHECK, OI-757 opened; OPEN 30 -> 22.
 Task check: fast. A driven app is tied to its driver process (analytics_studio/drive/watch.py).
+
+## 13.394b UX29.B3 rest of track B (2026-12-29, iteration 695b)
+
+OI-764 fixed, OI-760 and OI-763 fixed in part; OI-768 built, review NOT PASS, not merged; OI-762 and OI-752 need track A functions. Task check: fast + sample.

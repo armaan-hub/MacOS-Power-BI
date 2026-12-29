@@ -3779,3 +3779,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-29 (UX29.B2): in the Power Query editor, Close & Apply now runs each changed query's steps once instead of twice. It is still slower than the 5 second target for adding a column, unpivot and remove duplicates on 100,000 rows.
 
 - 2026-12-29 (UX29.A2): Test tools only, no change to what you see in the app. The copies of the app that test runs start now close by themselves when the test ends or crashes (about 227 older ones are still running until you allow stopping them). Four other test-tool gaps are fixed, four old timing doubts were re-run and closed, one question waits for Power BI. 8 fewer open items (30 to 22).
+
+- 2026-12-29 (UX29.B3): on large tables, Change Type now accepts numbers written as 1,234.50, date/times with fractions of a second, and the same number written with different trailing zeros; Sort and number filters work on columns holding values such as 1E+3. Repairing a saved query whose step no longer runs was built but not released.
