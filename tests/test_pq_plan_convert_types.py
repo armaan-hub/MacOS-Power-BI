@@ -217,12 +217,12 @@ def test_decimal_zero_forms_keep_the_sign_and_all_zero_values_collapse(tmp_path)
     assert got == engine_cells(headers, cells, convert("v", "decimal_number"))
 
 
-def test_decimal_values_the_engine_writes_in_scientific_form_are_unusual_forms(tmp_path):
-    for cell in ("0.0000001", "-0.00000012", "00.0000001", "0.000000999999"):
+def test_decimal_values_the_engine_writes_in_scientific_form_take_the_engines_text(tmp_path):
+    for cell in ("0.0000001", "-0.00000012", "00.0000001", "0.000000999999"):  # UX29.B1 OI-714
         assert "E" in engine_cells(["id", "v"], [cell], convert("v", "decimal_number"))[0]
         store, headers = make_store(tmp_path / cell, ["1", cell])
         res = run(store, headers, convert("v", "decimal_number"))
-        assert res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
+        assert res == engine_cells(headers, ["1", cell], convert("v", "decimal_number"))
     # just above the limit the engine's text is plain: converted exactly
     store, headers = make_store(tmp_path / "ok", ["0.000001", "0.0000010", "0.00001"])
     assert run(store, headers, convert("v", "decimal_number")) == ["0.000001", "0.0000010", "0.00001"]
@@ -231,8 +231,8 @@ def test_decimal_values_the_engine_writes_in_scientific_form_are_unusual_forms(t
 @pytest.mark.parametrize("type_name,cell", [
     ("whole_number", "9223372036854775807"),
     ("whole_number", "1234567890123456789"), ("whole_number", "00000000000000000001"), ("whole_number", "\t5"),
-    ("whole_number", "٣"), ("decimal_number", ".5"), ("decimal_number", "5."), ("decimal_number", "1e3"),
-    ("decimal_number", "1_000"), ("decimal_number", "1234567890123456789012345678901"), ("boolean", "\ttrue"),
+    ("whole_number", "٣"),
+    ("decimal_number", "1_000"), ("boolean", "\ttrue"),
     ("boolean", "falſe"), ("datetime", "2026-01-05 10:00:00.5"), ("datetime", "2026-01-05 10:00:00.1234567"),
 ])
 def test_a_cell_outside_the_safe_form_that_the_engine_converts_is_an_unusual_form_refusal(tmp_path, type_name, cell):
@@ -241,6 +241,13 @@ def test_a_cell_outside_the_safe_form_that_the_engine_converts_is_an_unusual_for
     res = run(store, headers, convert("v", type_name))
     assert type(res) is pq_plan.PlanRefusal and res.expected_error is None
     assert res.reason == pq_plan.CONVERT_UNUSUAL_TEXT == "The column holds values in a form the store cannot convert exactly yet."
+
+
+@pytest.mark.parametrize("cell", [".5", "5.", "5\n", "1e3", "1234567890123456789012345678901"])
+def test_a_decimal_form_the_store_cannot_cast_takes_the_engines_text(tmp_path, cell):  # UX29.B1 OI-714
+    store, headers = make_store(tmp_path, ["x", cell, ""])
+    step = convert("v", "decimal_number")
+    assert run(store, headers, step) == engine_cells(headers, ["x", cell, ""], step)
 
 
 # UX27.A4 OI-703: a decimal or exponent cell takes the engine's whole number ("2.5" and "1e3": pq_convert_answers.json)
@@ -415,7 +422,7 @@ def test_the_safe_patterns_are_the_plans_and_are_matched_as_a_whole_cell():
 
 
 @pytest.mark.parametrize("type_name,cell", [
-    ("whole_number", "5\n"), ("decimal_number", "5\n"), ("boolean", "true\n"), ("date", "2026-01-05\n"),
+    ("whole_number", "5\n"), ("boolean", "true\n"), ("date", "2026-01-05\n"),
     ("datetime", "2026-01-05 10:00\n"),
 ])
 def test_a_final_newline_is_not_safe_although_a_dollar_pattern_would_accept_it(tmp_path, type_name, cell):

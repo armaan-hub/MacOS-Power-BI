@@ -43,6 +43,7 @@ RUN_CAP = 100_000
 
 # OI-703: a plain decimal or exponent cell; other odd forms keep the refusal of a Whole number convert
 _DECIMAL_OR_EXPONENT_CELL = re.compile(r" *[+-]?(([0-9]+\.[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+) *")
+_NUMBER_CELL = re.compile(r"\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*")
 _EXPONENT_CELL = re.compile(r"\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)[eE][+-]?[0-9]+\s*")
 
 
@@ -462,9 +463,12 @@ class ConvertFactsQuery:
                         elif (
                             # OI-629: an exponent cell as its exact digits (no double); a huge or tiny one has none
                             self.target == "decimal_number" and len(answers) < CONVERT_ANSWER_CAP
-                            and _EXPONENT_CELL.fullmatch(cell) and -30 < value.adjusted() < 30
+                            and _NUMBER_CELL.fullmatch(cell)
                         ):
-                            answers.append((cell, format(value, "f")))
+                            # OI-714: every number cell has an answer (the small table's text is made by the plan);
+                            # the exact plain digits only for an exponent cell that is not huge or tiny (OI-629)
+                            exact = _EXPONENT_CELL.fullmatch(cell) and -30 < value.adjusted() < 30
+                            answers.append((cell, format(value, "f") if exact else ""))
                         elif (self.target == "whole_number" and len(answers) < CONVERT_ANSWER_CAP
                               and _DECIMAL_OR_EXPONENT_CELL.fullmatch(cell)):
                             answers.append((cell, cell_to_text(value)))  # OI-703: "2.5", "1e3" beside text

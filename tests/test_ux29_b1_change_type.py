@@ -7,6 +7,7 @@ import random
 import shutil
 import sys
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 
 import duckdb
@@ -66,6 +67,17 @@ def test_sql_and_joined_text_equal_the_small_tables_function():
             value = engine._read_cell(cell, source, 1, "c")
             expected.append(value if value is None or isinstance(value, str) else engine._new_step_text(value))
         assert [row[0] for row in con.execute(plan.select_sql).fetchall()] == expected
+
+
+def test_change_type_to_decimal_writes_the_small_tables_text_on_a_large_table():
+    """OI-714: expected texts are ``str(Decimal(cell))``; a cell that is no number is blank."""
+    cells = ["1e3", "1e-7", "0.0000001", "1e30", "1" + "0" * 30, "+2E2", "-1.5e-9", "2.5"]
+    app, small, large = pair("V,Qty\n" + "".join(f"{cell},1\n" for cell in cells + ["abc"]))
+    for controller in (small, large):
+        assert controller.setColumnType("V", "decimal_number"), controller.statusMessage
+        settle(app, controller)
+        shown = [None if value is None else str(value) for value in column(app, controller, "V")]
+        assert shown == [str(Decimal(cell)) for cell in cells] + [None], controller.statusMessage
 
 
 @pytest.mark.parametrize("size", ["small", "large"])

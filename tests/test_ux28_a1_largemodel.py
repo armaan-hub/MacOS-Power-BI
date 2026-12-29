@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 
 from tests.test_ux19_a3_large import drawn, pair, same, sweep
+from tests.ux28_b4_large_pair import column as cells_of
 
 HEADERS = ["V", "Region", "Amount", "Qty"]
 
@@ -37,11 +38,13 @@ def test_oi714_change_type_to_decimal_takes_exponent_text(tmp_path_factory, cell
 
 
 @pytest.mark.parametrize("cell", ["1e-7", "1e3", "+2E2"])  # the small table writes these with an exponent
-def test_oi714_an_exponent_the_small_table_keeps_is_still_refused(tmp_path_factory, cell):
+def test_oi714_an_exponent_the_small_table_keeps_is_written_with_the_same_text(tmp_path_factory, cell):
     assert "E" in str(Decimal(cell))
     rows = [[cell if i % 2 else "abc", "R", "1", "1"] for i in range(900)]
-    _app, _memory, large = pair(tmp_path_factory, HEADERS, rows, [("V", "decimal_number")])
-    assert "cannot convert exactly" in large.statusMessage
+    _app, memory, large = pair(tmp_path_factory, HEADERS, rows, [("V", "decimal_number")])
+    for controller in (memory, large):  # UX29.B1: no longer refused; plain Python gives the small table's text
+        shown = [None if value is None else str(value) for value in cells_of(None, controller, "V")[:2]]
+        assert shown == [None, str(Decimal(cell))]
 
 
 # ---- OI-547: a Top N by a decimal column is cut in the store -----------------------------------------------------

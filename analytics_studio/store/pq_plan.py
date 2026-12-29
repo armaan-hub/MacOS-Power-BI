@@ -1137,17 +1137,12 @@ def _convert_facts_ok(facts: Any, table_name: str, column: str, target: str) -> 
 
 
 def _change_type_decimals(answers: Sequence[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
-    """OI-714: the exponent cells of a Change Type to decimal number that the small table writes as a plain number
-    ("1e-3" is "0.001", "1.50e1" is "15.0"), written with that same text. A cell it writes with an exponent ("1e3" is
-    "1E+3") is left out, so it stays a refusal: the store would write other text in the cell."""
-    from analytics_studio.transformations import _decimal_number_text
+    """OI-714: the odd cells of a Change Type to decimal number with the small table's own text ("1e-3" is "0.001",
+    "1e3" is "1E+3", "0.0000001" is "1E-7")."""
+    from analytics_studio.power_query_values import cell_to_text
+    from analytics_studio.transformations import _convert_value
 
-    out = []
-    for cell, _digits in answers:
-        text = _decimal_number_text(Decimal(cell.strip()))  # the engine's own cell text
-        if "E" not in text:
-            out.append((cell, text))
-    return tuple(out)
+    return tuple((cell, cell_to_text(_convert_value(cell, "decimal_number", 1, ""))) for cell, _digits in answers)
 
 
 def _converted_cell_sql(
@@ -1169,6 +1164,8 @@ def _converted_cell_sql(
     answers = facts.answers if facts is not None and wanted else ()
     if whole and target == "decimal_number":
         answers = _change_type_decimals(answers)
+    elif exponents and target == "decimal_number":
+        answers = tuple(answer for answer in answers if answer[1])  # OI-629: only a cell with exact plain digits
     if facts is not None and facts.unusual > len(answers) and not keep_unreadable:
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
     if any(_text_literal(cell) is None for cell, _ in answers):
