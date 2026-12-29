@@ -23,6 +23,7 @@ QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QListWidget,
 QTableView, QTableWidget, QTreeView {{
     background-color: {T["window"]};
     color: {T["text"]};
+    placeholder-text-color: {T["text_secondary"]};
     border: 1px solid {T["border"]};
     selection-background-color: {T["selection"]};
     selection-color: {T["text"]};
