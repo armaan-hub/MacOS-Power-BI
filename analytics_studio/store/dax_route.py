@@ -1316,6 +1316,7 @@ def route_rows(
     plain_sums: tuple[str, ...] = (),
     nonblank: tuple[str, ...] = (),
     shape_plan: Callable[[Any, Any], Any] | None = None,
+    last_spelling: bool = False,
 ) -> RowsAnswer | RouteRefusal:
     """Every value of `values` (alias, measure name or expression) grouped by `groups` (table, column, grain).
 
@@ -1330,7 +1331,7 @@ def route_rows(
                 return route_rows(
                     project, groups, values, project_store=project_store, filter_context=filter_context,
                     reader=leased, cancel=cancel, budget_s=budget_s, limit=limit, deadline=deadline, candidates=candidates,
-                    keep=keep, plain_sums=plain_sums, nonblank=nonblank, shape_plan=shape_plan,
+                    keep=keep, plain_sums=plain_sums, nonblank=nonblank, shape_plan=shape_plan, last_spelling=last_spelling,
                 )
         except StoreBusyError:
             return RouteRefusal(BUSY_MESSAGE, "store busy", CODE_BUSY)
@@ -1424,7 +1425,7 @@ def route_rows(
             )
             if grain == "number":  # OI-748: one label per number: "-0" where a cell failed (as in memory), else "0"
                 spellings[-1] = _spelling_book(
-                    reader, physical, dax_sql.number_dictionary_sql(physical, column, converted[column]),
+                    reader, physical, dax_sql.number_dictionary_sql(physical, column, converted[column], last_spelling),
                     {members[index] or "" for _key, _found, members in shown})
         empty = [_all_blank(reader, physical, column, own_types.get(column, "text")) for _t, column, _g in items]
         rows = []
@@ -2155,7 +2156,7 @@ def route_distinct_values(
         answer = route_rows(
             project, ((table, column, "raw"),), (("rows", f"COUNTROWS({_dax_name(table)})"),), project_store=project_store,
             filter_context=filter_context, budget_s=budget_s, deadline=deadline, candidates=candidates, limit=MAX_GROUPS,
-            reader=reader, cancel=cancel,
+            reader=reader, cancel=cancel, last_spelling=True,  # OI-761: a list of values, as memory spells it
         )
         if isinstance(answer, RouteRefusal):
             return answer

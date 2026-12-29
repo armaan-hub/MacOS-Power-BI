@@ -2325,13 +2325,14 @@ def _number_text_sql(g_col: str) -> str:
     return rf"regexp_replace({short}, '^-0$', '0')"
 
 
-def number_dictionary_sql(physical: str, column: str, failed: bool) -> str:
-    """OI-748: (number text, spelling) over the WHOLE table. A column with failed cells shows the signed spelling."""
+def number_dictionary_sql(physical: str, column: str, failed: bool, last: bool = False) -> str:
+    """OI-748: (number text, spelling) over the WHOLE table. OI-761: a column with failed cells shows one of its cells as
+    memory does: the first row's on a chart, the last row's in a list of values (`last`)."""
     g_col = quote_identifier(column)
     number = _number_text_sql(g_col)
-    pick = "MIN" if failed else "MAX"
+    pick = f"{'arg_max' if last else 'arg_min'}({g_col}, {STORE_ORDER_COLUMN})" if failed else f"MAX({g_col})"
     return (
-        f"SELECT {number} AS g, {pick}({g_col}) AS k FROM {quote_identifier(physical)} "
+        f"SELECT {number} AS g, {pick} AS k FROM {quote_identifier(physical)} "
         f"WHERE {g_col} IS NOT NULL GROUP BY {number}"
     )
 

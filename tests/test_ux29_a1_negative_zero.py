@@ -37,3 +37,23 @@ def test_a_number_column_typed_by_the_import_keeps_its_spellings_on_both(tmp_pat
         sweep.add(controller, "slicer", [("Fields", "V")])
         shown.append([item["label"] for item in sweep.settle(both[0], controller, lambda c: c.slicerItems("v", ""))])
     assert shown[0] == shown[1]
+
+
+# cells (one more cell fails the Change Type), the label of a list (the last row's), the label of a bar (the first row's)
+SPELLINGS = [(["2.5", "2.50"], "2.50", "2.5"), (["2.50", "2.5"], "2.5", "2.50"), (["-0", "0"], "0", "-0"),
+             (["0", "-0"], "-0", "0"), (["1.5e1", "15.0"], "15.0", "15"), (["15.0", "15"], "15", "15.0")]
+
+
+@pytest.mark.parametrize("cells, listed, barred", SPELLINGS, ids=["-".join(case[0]) for case in SPELLINGS])
+def test_one_number_in_two_spellings_is_labelled_alike_on_both_sizes(tmp_path_factory, cells, listed, barred):
+    """UX29.A3 OI-761."""
+    rows = [[cell, "R", "1", "1"] for cell in cells + ["abc"]]
+    both = pair(tmp_path_factory, ["V", "Region", "Amount", "Qty"], rows, [("V", "decimal_number")])
+    for size, controller in zip(("memory", "large"), both[1:]):
+        sweep.reset(controller)
+        sweep.add(controller, "slicer", [("Fields", "V")], title="s")
+        sweep.add(controller, "column", [("X-axis", "V"), ("Y-axis", "Amount")], title="col")
+        items = [item["label"] for item in sweep.settle(both[0], controller, lambda c: c.slicerItems("s", ""))]
+        assert [label for label in items if label not in ("", "(null)", "(Null)", "(Blank)")] == [listed], size
+        bars = sweep.settle(both[0], controller, lambda c: c.visualSeries("col"))
+        assert [row["label"] for row in bars if row["label"] != "(Blank)"] == [barred], size
