@@ -10465,7 +10465,9 @@ class StudioController(QObject):
             raw_key.setdefault(key, row.get(category))
         for key in sorted(groups, key=lambda k: (k == "(Blank)", k.casefold(), k)):
             group_rows = groups[key]
-            filters = {category: raw_key[key] if key != "(Blank)" else _BLANK_MEMBER}
+            # OI-803: as the matrix asks for its blank row, the card asks for every cell it grouped under (Blank) (empty, only
+            # spaces) and, by the None among them, for the rows with no match; _BLANK_MEMBER finds the unmatched rows only
+            filters = {category: raw_key[key] if key != "(Blank)" else {None, *(row.get(category) for row in group_rows)}}
             base["rows"].append({  # type: ignore[union-attr]
                 "title": key,
                 "cells": [
