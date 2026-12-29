@@ -1648,10 +1648,10 @@ def _plan_parts(
         cleared_rows: list[Any] = []
         for row in row_parts:
             cleared = any(kind == "all" or col == row.column.casefold() for kind, col in clears)
-            if (row.table.casefold(), row.column.casefold()) in own_columns:
-                return Refusal(REASON_SLICER_SAME_COLUMN)
-            if cleared:
+            if cleared:  # ALL(c) drops the pick, so it does not matter that the formula also uses c (OI-755)
                 cleared_rows.append(row)
+            elif (row.table.casefold(), row.column.casefold()) in own_columns:
+                return Refusal(REASON_SLICER_SAME_COLUMN)
         row_parts = [row for row in row_parts if row not in cleared_rows]
         # a slicer on the field the chart is grouped by only chooses rows too (not when the formula uses the column)
         blocked = {(t.casefold(), c.casefold()) for t, c in blocked_columns} - set(own_columns)
