@@ -652,6 +652,11 @@ ITEMS: dict[str, dict] = {
                   "Add a true/false column whose cells are all TRUE.",
                   "In Power Query run Replace Values, TRUE with false."],
                   "The text of every cell after the step.", "how a replaced true/false cell is spelled; OPEN_ITEMS OI-746."),
+    "OI-750": _ui("sales.csv", [_load("sales.csv"), "Home > Transform data: add a custom column Empty = null, type Text; Close & Apply.",
+                              "Clustered column chart: X-axis Region, Legend Empty, Y-axis empty. Change it to a stacked column chart.",
+                              "Then the same two charts with Legend Channel, and again after blanking some Channel cells."],
+                  "For each chart: what is drawn (bars and their heights, or nothing), and the legend shown.",
+                  "chart with a Legend and no value field; OPEN_ITEMS OI-750."),
 }
 
 

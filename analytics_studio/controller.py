@@ -29198,18 +29198,6 @@ class StudioController(QObject):
                                                   for seg in (row.get("segments") or [])} for row in rows}, {
             str(row.get("key", "")): str(row.get("label", "")) for row in rows}), ""
 
-    def _probe_series(self, visual: dict[str, Any], fields: dict[str, Any]) -> list[dict[str, Any]]:
-        """The series of a small-table visual as if it held only these wells; filters and selection apply as to itself."""
-        page = self._active_page()
-        probe = {**deepcopy(visual), "fields": deepcopy(fields)}
-        visuals = page["visuals"]
-        page["visuals"] = [probe if item is visual else item for item in visuals]
-        try:
-            with self._marking_blanks(), self._star_view(probe):
-                return self.visualSeries(probe["title"])
-        finally:
-            page["visuals"] = visuals
-
     def export_visual_data_path(self, visual_name: str, path: Path) -> bool:
         """UX10.2: write a chart's data as UTF-8 CSV: the headers and rows of Show as table (cross filters, slicers and the
         drill level as on screen), every row, numbers unformatted with a dot."""
@@ -29242,13 +29230,6 @@ class StudioController(QObject):
             str(segment.get("label", "")) for row in series if own is None for segment in (row.get("segments") or [])
         ))
         split_by = fields.get("Legend") or fields.get("Breakdown")
-        # OI-445c, OI-740: with an all-blank Legend and no value a small treemap, column, bar, line, area or funnel draws
-        # nothing; its categories are still the data
-        if (not series and own is None and not large and split_by and category_well
-                and visual.get("type") in {"treemap", "column", "bar", "line", "area", "funnel"}
-                and not value_well and all(row.get("label") in ("", BLANK_MEMBER_LABEL)
-                                           for row in self._probe_series(visual, {"X-axis": split_by}))):
-            series = self._probe_series(visual, {"X-axis": category_well})
         blank_legend = bool(split_by) and segments == [""]  # OI-445: every Legend cell is blank
         if own is None and (split_by or len(segments) <= 1):  # OI-293: every value column is exported
             self._mark_keys = True
@@ -31085,6 +31066,13 @@ class StudioController(QObject):
             x_binding, x_col, legend_binding, legend_col = legend_binding, legend_col, None, None
         details_binding = _visual_well_binding(fields.get("Details", []), bound_table_id)
         details_col = details_binding[1] if details_binding and details_binding[0] == bound_table_id else None
+        if (
+            not y_axis and legend_col and legend_binding[0] == bound_table_id and self._store_rows is None
+            and self._all_blank_column(bound_table_id, legend_col)
+        ):
+            # OI-744: with no value field an all-blank Legend splits nothing: the rows per category are drawn (a large
+            # table types the column "any" and refuses it as Legend, so it draws them already)
+            legend_binding, legend_col = None, None
         aggregation = self._value_aggregation(visual, y_col)
         visual_rows_by_table, visual_measure_context, visual_filter_table_ids = self._report_filter_context(
             visual_name, include_highlights=include_highlights
@@ -31493,6 +31481,11 @@ class StudioController(QObject):
             ]
 
         return series
+
+    def _all_blank_column(self, table_id: str, column: str) -> bool:
+        """OI-744: every loaded cell of the column is blank (no filter is applied: the column itself is empty)."""
+        rows = next((table["rows"] for table in self._measure_table_context() if str(table["id"]) == table_id), [])
+        return bool(rows) and all(row.get(column) in (None, "") for row in rows)
 
     def _model_column_type(self, table_id: str, column: str) -> str:
         table = next(
