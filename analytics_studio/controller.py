@@ -4753,7 +4753,7 @@ class StudioController(QObject):
         plain_sums = tuple(alias for alias, expression in values if keep and expression.startswith("SUM("))
         # a column's Count / Distinct count (never a DAX measure, whose expression is its name) skips empty text
         nonblank = tuple(alias for alias, expression in values
-                         if "_part_" not in alias and expression.startswith(("COUNTA(", "DISTINCTCOUNT(")))
+                         if not alias.startswith("__measure_") and expression.startswith(("COUNTA(", "DISTINCTCOUNT(")))
         ranked = StudioController._store_panel_top_n(route, project, call.get("filter_context", ()), call)
         if isinstance(ranked, route.RouteRefusal):
             return ranked

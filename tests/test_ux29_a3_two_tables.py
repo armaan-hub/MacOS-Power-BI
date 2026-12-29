@@ -8,6 +8,7 @@ import pytest
 import test_ux11_store_relationship as star
 from analytics_studio import file_import
 from test_ux11_store_relationship import app  # noqa: F401
+from test_ux19_a3_large import drawn, pair, sweep
 
 CREDIT = {row[0].casefold(): Decimal(row[4]) for row in star.CUSTOMERS[1:]}
 
@@ -333,3 +334,24 @@ def test_counts_of_a_column_with_blanks_read_as_in_memory(app, tmp_path_factory,
     want = list(wanted.values())
     assert shown["memory"] == (want, want[:3])
     assert shown["large"] == shown["memory"]
+
+
+def test_a_column_named_like_a_split_key_counts_as_in_memory(tmp_path_factory):
+    # "spare_part_no" holds "_part_", the text in a split measure's key: a column's count still skips empty text
+    rows = [[f"R{i % 3}", "" if i % 7 == 0 else f"N{i % 5}", str(i % 4), "1"] for i in range(900)]
+    both = pair(tmp_path_factory, ["Region", "spare_part_no", "Amount", "Qty"], rows)
+    cells = {region: [row[1] for row in rows if row[1] and row[0] == region] for region in ("R0", "R1", "R2")}
+    every = [cell for found in cells.values() for cell in found]
+    shown, want = {}, {}
+    # a card has no Distinct count; a matrix has both
+    for vtype, well, how, count in (("card", "Fields", "Count", len), ("matrix", "Values", "Count", len),
+                                    ("matrix", "Values", "Distinct count", lambda found: len(set(found)))):
+        wells = ([("Rows", "Region")] if vtype == "matrix" else []) + [(well, "spare_part_no")]
+        for size, data in zip(("memory", "large"), drawn(
+                both, lambda c: sweep.add(c, vtype, wells, agg={(well, "spare_part_no"): how}), sweep.getter(vtype))):
+            shown[size, vtype, how] = (
+                number(data["value"]) if vtype == "card" else
+                {r["values"][0]: number(r["values"][-1]) for r in data["rows"] if r["values"][0] in cells})
+            want[size, vtype, how] = (
+                count(every) if vtype == "card" else {region: count(found) for region, found in cells.items()})
+    assert shown == want
