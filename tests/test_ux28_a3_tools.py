@@ -62,9 +62,10 @@ def test_oi618_every_large_step_logs_wall_and_judged_time(monkeypatch, tmp_path,
     assert "D83 judged table: wall 5.0 s, judged 3.0 s" in capsys.readouterr().out
 
 
-def test_oi516_each_ux9_picture_folder_belongs_to_one_process():
+def test_oi516_each_ux9_picture_folder_belongs_to_one_process(monkeypatch):
     import os
 
+    monkeypatch.setenv("QT_QPA_PLATFORM", os.environ.get("QT_QPA_PLATFORM", "offscreen"))  # the ux9 modules set it at import
     from tests import test_ux9_buttons, test_ux9_charts, test_ux9_report_canvas
 
     for module in (test_ux9_report_canvas, test_ux9_charts, test_ux9_buttons):
