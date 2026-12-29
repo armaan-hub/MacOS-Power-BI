@@ -17748,6 +17748,8 @@ class StudioController(QObject):
         file's cell again. The answer is (store record, model types, undo record) of the table to plan on: the one Undo
         goes back to, or the raw table when that Change Type is the only step (after a save or a re-open). With other
         steps before it and that table gone: the refusal text, for a converted column. None: the step is appended."""
+        from types import SimpleNamespace
+
         from analytics_studio.store.pq_plan import CONVERT_AGAIN_TEXT
 
         derived = store_record.get("derived")
@@ -17768,7 +17770,20 @@ class StudioController(QObject):
                 table=derived["raw_table"], headers=list(derived["raw_headers"]),
                 physical_types=list(derived["raw_physical_types"]), row_count=derived["raw_row_count"],
             )
-            return raw, {**self._active_store_candidate.model_types, column: "text"}, None
+            # the type the IMPORT gave the column (the step overwrote it): asked of the raw table as the import did
+            from analytics_studio.store.base import StoreError
+            from analytics_studio.store.type_detect import detect_column_types
+
+            source = next(s for s in self._project.get("data_sources", []) if s.get("id") == source_id)
+            try:
+                with date_rules(self._active_store_candidate.options), self._project_store.read_lease() as reader:
+                    columns = list(zip(raw["headers"], raw["physical_types"]))
+                    view = SimpleNamespace(
+                        resolve_table_name=str, columns=lambda _table: columns, execute=reader.execute)
+                    found = detect_column_types(view, raw["table"], import_rules=_source_import_rules(source))
+            except StoreError:
+                return CONVERT_AGAIN_TEXT
+            return raw, {**self._active_store_candidate.model_types, column: found.get(column, "text")}, None
         return CONVERT_AGAIN_TEXT if column in self._store_converted_columns(store_record) else None
 
     def _move_replaces_last_step(self, source_id: str, store_record: dict[str, Any], column: str) -> bool:

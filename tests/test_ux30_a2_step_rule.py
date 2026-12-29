@@ -87,3 +87,17 @@ def test_filled_copies_count_only_from_the_first_conversion():
     fill = {"op": "fill_down", "columns": ["V"]}
     assert filled_columns([fill, convert]) == set()
     assert filled_columns([convert, fill, {**convert, "type": "decimal_number"}]) == {"V"}
+
+
+def test_a_column_typed_by_the_import_keeps_that_type_after_a_reopen(tmp_path):
+    cells = ["2024-01-05", "2024-12-31", "2026-03-02", "2026-03-03"]
+    app, small, large = pair("v,q\n" + "".join(f"{cell},{i}\n" for i, cell in enumerate(cells)))
+    assert large._active_column_type_map()["v"] == "date"
+    for c in (small, large):
+        _type(app, c, "datetime", "v")
+    path = tmp_path / "p.npa"
+    assert large._save_to(path) and large.open_project_path(path), large.statusMessage
+    settle(app, large)
+    for c in (small, large):
+        _type(app, c, "text", "v")
+        assert column(app, c, "v") == [f"{int(d[5:7])}/{int(d[8:])}/{d[:4]}" for d in cells]
