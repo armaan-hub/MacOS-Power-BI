@@ -151,7 +151,7 @@ def test_other_visuals_of_such_a_measure_say_so_in_words(app, tmp_path, related)
         channel = {"table_id": star.ids(controller)[0], "column": "Channel"}
         saved = {  # a saved visual that holds the measure (the field well refuses to take it)
             "column": {"X-axis": [channel], "Y-axis": [field]}, "table": {"Fields": [channel, field]},
-            "matrix": {"Rows": [channel], "Values": [field]}, "gauge": {"Value": [field]},
+            "matrix": {"Rows": [channel], "Values": [field]},
             "kpi": {"Indicator": [field]}, "multiRowCard": {"Fields": [channel, field]},
         }
         for kind, fields in saved.items():
@@ -160,7 +160,7 @@ def test_other_visuals_of_such_a_measure_say_so_in_words(app, tmp_path, related)
             visual["fields"] = {**visual.get("fields", {}), **fields}
             visual["table_id"] = star.ids(controller)[0]
             read = {"column": lambda c: c.visualSeries(kind), "table": lambda c: c.visualTableData(kind),
-                    "matrix": lambda c: c.visualMatrixData(kind), "gauge": lambda c: c.visualGaugeData(kind),
+                    "matrix": lambda c: c.visualMatrixData(kind),
                     "kpi": lambda c: c.visualKpiData(kind), "multiRowCard": lambda c: c.visualCardData(kind)}[kind]
             data = star.pump(app, controller, read)
             words = f"{data} {controller.visualErrorMessage(kind)}"
@@ -239,3 +239,46 @@ def test_a_pick_by_a_small_and_a_large_field_at_once_is_refused_in_words(app, tm
         assert data.get("kind") == "message" and "several fields" in data["message"], data
     finally:
         controller._close_project_store()
+
+
+@pytest.mark.parametrize("pick", [None, "Segment", "Channel"])
+def test_a_gauge_of_measures_over_both_tables(app, model, pick):  # noqa: F811
+    related, controller, _folder = model
+    if pick == "Segment" and not related and controller._store_tables_loaded():
+        pytest.skip("the app refuses a pick on a table beside the large one")
+    home = star.ids(controller)[0]
+    assert controller.create_measure("Sum", "SUM(sales[Amount]) + SUM(customers[Credit])", home_table_id=home)
+    assert controller.create_measure("Top", "DIVIDE(SUM(sales[Amount]), SUM(customers[Credit])) * 10000", home_table_id=home)
+    assert controller.create_measure("Plain", "SUM(sales[Amount]) * 2", home_table_id=home)
+    star.add(controller, "gauge", "g", [("Value", "sales", "__dax_measure__:Sum"),
+                                        ("Maximum", "sales", "__dax_measure__:Top"),
+                                        ("Target", "sales", "__dax_measure__:Plain")])
+    total, small = amount(), Decimal(210)
+    if pick:
+        table = "customers" if pick == "Segment" else "sales"
+        star.add(controller, "slicer", "s", [("Fields", table, pick)])
+        star.pump(app, controller, lambda c: c.slicerItems("s", ""))
+        controller.selectVisual("")
+        controller.toggle_cross_filter("s", "Retail" if pick == "Segment" else "Web")
+        if pick == "Segment":
+            total, small = amount(retail) if related else amount(), Decimal(30)
+        else:
+            total = amount(lambda row: row[1] == "Web")
+    data = star.pump(app, controller, lambda c: c.visualGaugeData("g"))
+    assert data["has_value"], (data, controller.statusMessage)
+    assert data["value"] == pytest.approx(float(total + small))
+    assert data["maximum"] == pytest.approx(float(total / small * 10000))
+    assert data["target"] == pytest.approx(float(total * 2))
+
+
+@pytest.mark.parametrize("expression", ["SUM(sales[Amount]) + SUM(customers[Credit])", "DIVIDE(SUM(sales[Amount]), COUNTROWS(customers))"])
+def test_the_preview_of_such_a_measure_reads_as_in_memory(app, model, expression):  # noqa: F811
+    _related, controller, _folder = model
+    shown = []
+    controller._preview_measure_expression_async("Draft", expression, shown.append, home_table_id=star.ids(controller)[0])
+    deadline = star.time.monotonic() + 30
+    while not shown and star.time.monotonic() < deadline:
+        app.processEvents()
+        star.time.sleep(0.01)
+    want = amount() + 210 if "+" in expression else (amount() / 6).quantize(Decimal("0.01"))
+    assert shown and number(shown[0]) == want, shown

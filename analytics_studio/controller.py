@@ -3519,9 +3519,10 @@ class StudioController(QObject):
     })
 
     def _split_measure_refusal(self, visual: dict[str, Any]) -> str:
-        """OI-192: only a one-field card puts the parts of a measure over both tables together yet; any other visual
-        that holds one says so in words."""
-        if visual.get("type") == "card" and len(visual.get("fields", {}).get("Fields", [])) == 1:
+        """OI-192: only a visual of one value (a one-field card, a gauge) puts the parts of a measure over both tables
+        together yet; any other visual that holds one says so in words."""
+        kind = visual.get("type")
+        if kind == "gauge" or (kind == "card" and len(visual.get("fields", {}).get("Fields", [])) == 1):
             return ""
         by_name: dict[str, str] | None = None
         for items in visual.get("fields", {}).values():
@@ -3536,7 +3537,7 @@ class StudioController(QObject):
                     large = str((self._store_table() or {}).get("name", ""))
                     other = next(owner for owner, _text in found[1] if owner.casefold() != large.casefold())
                     return (f"{visual.get('title', '')}: {name} cannot be computed on a large table yet: it uses table "
-                            f"{other}, which sits beside the large table {large}; only a card with one field shows it.")
+                            f"{other}, which sits beside the large table {large}; only a card with one field or a gauge shows it.")
         return ""
 
     def _star_visual_refusal(self, visual: dict[str, Any]) -> str:
@@ -3843,6 +3844,23 @@ class StudioController(QObject):
             if isinstance(t, dict) and str(t.get("name", "")).casefold() == name.casefold()
             and str(t.get("id") or t.get("source_id")) in small_ids), "")
 
+    def _split_values(
+        self, visual_name: str, measure: str, alias: str
+    ) -> tuple[list[tuple[str, str]], tuple[Any, ...] | None, str]:
+        """OI-192: (what the store is asked, the split to put together, refusal) for one measure of a visual of one value.
+        A measure of one table is asked by its name, as before."""
+        by_name = self._store_measure_map()
+        text = next((body for key, body in by_name.items() if key.casefold() == measure.casefold()), "")
+        found = self._split_measure(text, by_name) if text else None
+        if found is None:
+            return [(alias, measure)], None, ""
+        refusal = self._split_pick_refusal(visual_name)
+        if refusal:
+            return [], None, refusal
+        keys = [f"{alias}_part_{i}" for i in range(len(found[1]))]
+        asked = [(key, body) for key, (owner, body) in zip(keys, found[1]) if not self._small_table_id(owner)]
+        return asked, (alias, found[0], found[1], keys), ""
+
     def _split_pick_sources(self, visual_name: str) -> list[tuple[dict[str, Any], list[tuple[str, Any]]]]:
         """OI-192: (visual, [(well, field)] it groups by) of each other visual of the page with a pick."""
         found = []
@@ -3880,7 +3898,9 @@ class StudioController(QObject):
         page = self._active_page() or {}
         visual = next((v for v in page.get("visuals", []) if v.get("title") == visual_name), None)
         if visual is None:
-            return found
+            if visual_name:
+                return found
+            visual = {}  # the Preview of a measure: no visual, only the filters of the page
         picks, small = self._cross_filters, self._small_table_ids()
         kept = dict(picks)
         changed: list[tuple[dict[str, Any], dict[str, Any]]] = [(visual, dict(visual))]
@@ -3902,7 +3922,7 @@ class StudioController(QObject):
                     visual["table_id"] = table_id  # as _small_model: the picks on that table reach the card
                     self._report_filter_context_cache.clear()
                     rows_by_table, context, filter_ids = self._report_filter_context(
-                        visual_name, include_highlights=include_highlights)
+                        visual_name or None, include_highlights=include_highlights)
                     name = f"__part_{index}"
                     found[index] = evaluate_measures(
                         [{"name": name, "expression": text}], rows_by_table.get(table_id, []), self._headers, owner,
@@ -4393,23 +4413,20 @@ class StudioController(QObject):
         route = self._dax_route()
         values: list[tuple[str, str]] = []
         measure_aliases: dict[str, str] = {}
-        split: tuple[str, Any, list[tuple[str, str]]] | None = None
+        splits: list[tuple[Any, ...]] = []
         for index, (_table_id, field) in enumerate(bindings):
             measure = _visual_measure_name(field)
             if measure is not None:
                 alias = f"__measure_{index}"
                 measure_aliases[measure.casefold()] = alias
-                by_name = self._store_measure_map() if card else {}
-                text = next((body for key, body in by_name.items() if key.casefold() == measure.casefold()), "")
-                found = self._split_measure(text, by_name) if text else None
-                if found is None:
+                if not card:
                     values.append((alias, measure))
-                elif self._split_pick_refusal(visual_name):
-                    return None, self._split_pick_refusal(visual_name)
-                else:  # OI-192: the store computes the large parts; _store_answer_rows puts the small ones to them
-                    split = (alias, *found)
-                    values += [(f"__part_{i}", body) for i, (owner, body) in enumerate(found[1])
-                               if not self._small_table_id(owner)]
+                    continue
+                asked, split, refusal = self._split_values(visual_name, measure, alias)
+                if refusal:
+                    return None, refusal
+                values += asked  # OI-192: _store_answer_rows puts the small parts to the large ones
+                splits += [split] if split else []
                 continue
             if field in group_columns:
                 return None, f"{visual_name} uses one field both to group and as the value, which large tables do not support yet."
@@ -4437,7 +4454,7 @@ class StudioController(QObject):
             "measure_name": None, "include_highlights": include_highlights,
             "column_type": str(types.get(x_col, "text")) if x_col else "text",
             "groups": groups, "values": tuple(values), "measure_aliases": tuple(measure_aliases.items()),
-            "split": split,
+            "splits": tuple(splits),
             "limit": 1 << 40,  # OI-290, OI-323: memory draws every group of a chart, on a number or a text axis
         }, ""
 
@@ -4510,12 +4527,20 @@ class StudioController(QObject):
         route = self._dax_route()
         values: list[tuple[str, str]] = []
         measure_aliases: dict[str, str] = {}
+        splits: list[tuple[Any, ...]] = []
         for index, field in enumerate(value_names):
             measure = _visual_measure_name(field)
             if measure is not None:
                 alias = f"__measure_{index}"
                 measure_aliases[measure.casefold()] = alias
-                values.append((alias, measure))
+                if vtype != "gauge":
+                    values.append((alias, measure))
+                    continue
+                asked, split, refusal = self._split_values(visual_name, measure, alias)
+                if refusal:
+                    return None, refusal
+                values += asked  # OI-192, as for a card
+                splits += [split] if split else []
                 continue
             aggregation = str(visual.get("field_aggregations", {}).get(field, "sum")).casefold()
             if vtype == "table" or (aggregation not in _VISUAL_FIELD_AGGREGATIONS and (
@@ -4529,7 +4554,7 @@ class StudioController(QObject):
             if function is None or (not numeric and function not in ("COUNTA", "DISTINCTCOUNT")):
                 return None, f"{visual_name}: {aggregation} of {field} is not available on a large table yet."
             values.append((field, f"{function}({route._dax_column(table_name, field)})"))
-        if not values:
+        if not values:  # also a measure over small tables and the large one whose large parts are all elsewhere
             values.append((self._STORE_ROW_COUNT, f"COUNTROWS({route._dax_name(table_name)})"))
         sort = self._table_sort_of(visual_name) if vtype == "table" else None
         if sort and values[0][0] == sort[0]:  # OI-547: sorted by its first value: the store drops what cannot be shown
@@ -4562,6 +4587,7 @@ class StudioController(QObject):
             "column": "", "x_table_id": bound_table_id, "bound_table_id": bound_table_id, "context": context,
             "measure_name": None, "include_highlights": include_highlights, "column_type": "text",
             "groups": grouped(groups_of), "values": tuple(values), "measure_aliases": tuple(measure_aliases.items()),
+            "splits": tuple(splits),
             "grains": tuple(grouped(grain) for grain in dict.fromkeys(grains)), "keep": keep,
         }, ""
 
@@ -4873,12 +4899,11 @@ class StudioController(QObject):
         """The rows the builders run on, from one answer of the large table."""
         columns = [column for _table, column, _grain in spec["groups"]]
         rows = [{**dict(zip(columns, labels)), **values} for labels, values in answer.rows]
-        if spec.get("split"):  # OI-192: one value (a card): the large parts are in the row, the small ones are asked now
-            alias, tree, parts = spec["split"]
+        for alias, tree, parts, keys in spec.get("splits", ()):  # OI-192: one value: large parts in the row, small asked now
             values = self._small_part_values(parts, spec["visual_name"], bool(spec.get("include_highlights")))
             row = rows[0] if rows else {}
-            for index in range(len(parts)):
-                values.setdefault(index, None if row.get(f"__part_{index}") is None else Decimal(str(row[f"__part_{index}"])))
+            for index, key in enumerate(keys):
+                values.setdefault(index, None if row.get(key) is None else Decimal(str(row[key])))
             rows = [{**row, alias: self._dax_route().combine_parts(tree, [values[i] for i in range(len(parts))])}]
         grains = {
             frozenset(names): [{**dict(zip(names, labels)), **values} for labels, values in found]
@@ -4887,7 +4912,7 @@ class StudioController(QObject):
         return {
             "table_id": spec["bound_table_id"], "rows": rows, "columns": columns,
             "total": answer.total, "grains": grains,
-            "headers": columns + [alias for alias, _ in spec["values"]] + ([spec["split"][0]] if spec.get("split") else []),
+            "headers": columns + [alias for alias, _ in spec["values"]] + [split[0] for split in spec.get("splits", ())],
             "measures": dict(spec["measure_aliases"]),
             "column_types": dict((self._store_table() or {}).get("column_types", {})),
             "include_highlights": bool(spec.get("include_highlights")),
@@ -21280,7 +21305,20 @@ class StudioController(QObject):
         )
         by_name = {str(item["name"]): str(item["expression"]) for item in candidate_measures}
         route = self._dax_route()
-        answer = self._route_store_measure(measure["name"], measures=by_name, budget_s=route.VALIDATE_BUDGET_S)
+        split = self._split_measure(str(measure["expression"]), by_name)
+        if split:  # OI-192: the large parts from the store, the small ones in memory, as a card does
+            values = self._small_part_values(split[1], "", False)
+            for index, (owner, body) in enumerate(split[1]):
+                if index not in values:
+                    name_of_part = f"__part_{index}"
+                    answer = self._route_store_measure(
+                        name_of_part, measures={**by_name, name_of_part: body}, budget_s=route.VALIDATE_BUDGET_S)
+                    if isinstance(answer, route.RouteRefusal):
+                        raise MeasureError(answer.message)
+                    values[index] = None if answer.value is None else Decimal(str(answer.value))
+            answer = dataclasses.replace(answer, value=route.combine_parts(split[0], [values[i] for i in range(len(split[1]))]))
+        else:
+            answer = self._route_store_measure(measure["name"], measures=by_name, budget_s=route.VALIDATE_BUDGET_S)
         if isinstance(answer, route.RouteRefusal):
             raise MeasureError(answer.message)
         return self._store_answer_display(answer, self._measure_format(editing_name) if editing_name else None)
@@ -21302,7 +21340,7 @@ class StudioController(QObject):
         # defence in depth: _build_preview_inputs refuses too
         if self._store_tables_loaded():
             if self._store_s1():
-                if self._store_async:
+                if self._store_async and not self._split_measure(expression, self._store_measure_map()):
                     self._submit_store_preview(name, expression, on_done, editing_name, home_table_id)
                     return
                 # The synchronous mode: the preview runs here, on the window thread, on its own reader.
