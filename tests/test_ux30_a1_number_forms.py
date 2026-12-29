@@ -50,7 +50,11 @@ NAMES = list(CASES)
 ROWS = 3  # row 0, row 1, and row 2 that is "abc" in the second copy of a column
 
 # (mode, question, case, with_abc) -> why. A case listed here may DIFFER; it must be taken out when it no longer does.
-OPEN: dict[tuple[str, str, str, bool], str] = {}
+OPEN: dict[tuple[str, str, str, bool], str] = {
+    # OI-755: Top N 1 of a converted column of zeros keeps the blank row on a small table, not on a large one
+    ("decimal", "top n", "pair 0|-0", False): "blank beside zero in Top N",
+    ("decimal", "top n", "pair 0|-0", True): "blank beside zero in Top N",
+}
 
 _WIDE = Context(prec=80)
 
@@ -260,6 +264,8 @@ def _run_mode(mode: str, bad: bool, questions=QUESTIONS, only=None, deadline=Non
                 if side.kind == "large" and (not ok or not _number_column(side, column)):
                     refused.add(column)
     results = {}
+    if "saved pick" in questions:  # first, on controllers no other question has touched
+        results.update(_saved_picks(app, small, large, mode, bad, names, cases, refused))
     for column, case in zip(names, cases):
         cells = _cells_of(mode, case, bad)
         typed = _number_column(small, column)
@@ -271,8 +277,6 @@ def _run_mode(mode: str, bad: bool, questions=QUESTIONS, only=None, deadline=Non
                 continue
             got = [_ask(side, column, question) for side in (small, large)]
             results[(mode, question, case, bad)] = (_judge(question, mode, cells, *got, typed), got[0], got[1])
-    if "saved pick" in questions:
-        results.update(_saved_picks(app, small, large, mode, bad, names, cases, refused))
     return results
 
 
@@ -291,7 +295,8 @@ def _saved_picks(app, small, large, mode, bad, names, cases, refused):
             labels = [str(i["label"]) for i in side.read(lambda c: c.slicerItems(title, ""))]
             # every slicer picks the value of the first row, so the picks of all slicers keep that row
             first = CASES[cases[names.index(column)]][0]
-            wanted = [l for l in labels if l == first or (_number(first) is not None and _number(l) == _number(first))]
+            wanted = [l for l in labels if l == first] or [
+                l for l in labels if _number(first) is not None and _number(l) == _number(first)]
             if wanted:
                 picked[column] = wanted[0]
         for column, label in picked.items():
