@@ -10039,11 +10039,24 @@ class StudioController(QObject):
         if member:
             source_rows = [*source_rows, member]
             blank_dates |= set(member)  # its header is empty, as the blank cells' is, not "(null)"
+        # OI-811: on a joined or blank-member axis the rows with no match (None) and the blank cells ("") are one blank
+        both_blanks = {
+            field for field in {*related_axes, *(member or ())}
+            if self._store_rows is None and {None, ""} <= {row.get(field) for row in source_rows if row.get(field) in (None, "")}
+        }
+
+        def axis_key(field: str, value: Any) -> tuple[Any, ...]:
+            return cell_key("" if value is None and field in both_blanks else value)
+
         for row in source_rows:
             row_value = row.get(row_field)
             column_value = row.get(column_field) if column_field else None
-            row_key = cell_key(row_value)
-            column_key = cell_key(column_value) if column_field else ()
+            if row_value is None and row_field in both_blanks:
+                row_value = ""
+            if column_value is None and column_field in both_blanks:
+                column_value = ""
+            row_key = axis_key(row_field, row_value)
+            column_key = axis_key(column_field, column_value) if column_field else ()
             row_values.setdefault(row_key, row_value)
             row_displays.setdefault(
                 row_key, "" if row_value is None and row_field in blank_dates else _report_cell_text(row_value))
@@ -10072,7 +10085,7 @@ class StudioController(QObject):
             for row in source_rows:
                 row_value = row.get(row_field)
                 column_value = row.get(column_field) if column_field else None
-                keys = cell_keys(cell_key(row_value), cell_key(column_value) if column_field else ())
+                keys = cell_keys(axis_key(row_field, row_value), axis_key(column_field, column_value) if column_field else ())
                 if measure_name or stored:  # the store's answer is looked up per cell and total, never added up
                     for key in keys:
                         row_raw_values, column_raw_values = raw_values_by_cell.setdefault(key, (set(), set()))
@@ -10193,7 +10206,7 @@ class StudioController(QObject):
             )
             day_group = {raw: key for key, raws in (date_members or {}).items() for raw in raws}  # a day's group key
             highlighted_categories = {
-                day_group.get(row.get(row_field), cell_key(row.get(row_field)))
+                day_group.get(row.get(row_field), axis_key(row_field, row.get(row_field)))
                 for row in highlight_rows.get(bound_table_id, [])
             }
 
@@ -31250,7 +31263,8 @@ class StudioController(QObject):
         if self._store_rows is not None or len(rows) != len(rows_by_table.get(table_id, [])):  # large, or under a Top N
             return None
         names = [name for name in fields if name and self._has_blank_member(table_id, name, table_context)]
-        if not names or any(not cell_to_text(row.get(name)).strip() for name in names for row in rows):
+        # OI-811: with two axes the unmatched rows sit where BOTH are blank; one blank cell on one axis does not hold them
+        if not names or any(all(not cell_to_text(row.get(name)).strip() for name in names) for row in rows):
             return None
         for measure_name in measures:
             try:
