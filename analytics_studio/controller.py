@@ -2275,11 +2275,12 @@ def _lost_cells_words(previous_steps: list[dict[str, Any]], steps: list[dict[str
 
 
 def _card_aggregate(values: list[Any], aggregation: str) -> Decimal | int | str | None:
-    """Sum, Count (an int) or Average of one field over the given cells; "Error", or None without a number."""
+    """Sum, Count (an int) or Average of one field over the given cells; "Error", or None without a number
+    (OI-832: a count of nothing is blank)."""
     if any(is_cell_error(value) for value in values):
         return "Error"
     if aggregation == "count":
-        return sum(value is not None and value != "" for value in values)
+        return sum(value is not None and value != "" for value in values) or None
     numbers = [number for value in values if (number := _report_number(value)) is not None]
     if not numbers:
         return None
@@ -5250,9 +5251,9 @@ class StudioController(QObject):
             value = row.get(store["measures"].get(measure_name.casefold()))
             return _format_report_number(value, self._measure_format(measure_name)) if value is not None else "—"
         value = row.get(field_name)
-        if aggregation == "count":
-            return f"{int(value or 0):,}"
-        return _format_report_number(value) if value is not None else "—"
+        if value is None or (aggregation == "count" and not value):
+            return "—"  # OI-832: a count of nothing is blank
+        return f"{int(value):,}" if aggregation == "count" else _format_report_number(value)
 
     def _store_visual_series(
         self, visual_name: str, *, include_highlights: bool = False, value_well: str | None = None

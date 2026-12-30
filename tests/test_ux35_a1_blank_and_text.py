@@ -1,0 +1,154 @@
+"""UX35.A1: a count of nothing is no number (OI-832, OI-831), Min and Max of a Text column are counts (OI-842), and a
+scatter adds X or Y of the Size column once per row (OI-830). Small and large tables; expected values are plain Python
+on the rows below."""
+
+from __future__ import annotations
+
+import csv
+import os
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QMessageBox  # noqa: E402
+
+import test_ux11_store_relationship as star  # noqa: E402
+from ux28_b4_large_pair import pair  # noqa: E402
+
+# t: Text with words. m: Text of only numbers, the same text 2 times (a) and 3 times (e). b holds only blanks.
+# f: the first row is blank, a later row has a number.
+ROWS = """q,n,t,m,lat,lon,p
+a,3,x,AED 5,1,1,2
+a,4,k,AED 5,1,1,2
+b,,,,2,2,2
+b,,,,2,2,2
+d,8,y,AED 7,3,3,2
+e,1,z,AED 6,4,4,3
+e,1,z,AED 6,4,4,3
+e,1,,AED 6,4,4,3
+f,,,,5,5,2
+f,4,w,AED 4,5,5,2
+"""
+NAMES = ["q", "n", "t", "m", "lat", "lon", "p"]
+DATA = [dict(zip(NAMES, line.split(","))) for line in ROWS.strip().split("\n")[1:]]
+GROUPS = sorted({r["q"] for r in DATA})
+SIZES = ("small", "large")
+DASH = "\u2014"
+
+
+def cells(q: str, column: str) -> list[str]:
+    return [r[column] for r in DATA if r["q"] == q and r[column]]
+
+
+def number(text: str) -> int:
+    return int(text.replace("AED ", ""))
+
+
+def size_of(q: str, column: str):
+    """The Size of one place or point by hand: the filled cells of a words column counted, else the numbers added."""
+    found = cells(q, column)
+    if not found:
+        return None
+    return len(found) if column == "t" else sum(map(number, found))
+
+
+@pytest.fixture
+def tables():
+    app, small, large = pair(ROWS)
+    assert large._store_tables_loaded() and not small._store_tables_loaded()
+    return app, {"small": small, "large": large}
+
+
+def make(tables, size, vtype, title, wells):
+    app, both = tables
+    c = both[size]
+    star.add(c, vtype, title, [(well, "sales", field) for well, field in wells])
+    c.selectVisual(title)
+    return app, c
+
+
+def read(app, c, getter, *args):
+    return star.pump(app, c, lambda x: getattr(x, getter)(*args))
+
+
+def visual_of(c, title):
+    return next(v for v in c._active_page()["visuals"] if v["title"] == title)
+
+
+def exported(app, c, title, tmp_path) -> list[list[str]]:
+    path = tmp_path / f"{title}.csv"
+    assert star.pump(app, c, lambda x: x.export_visual_data_path(title, path)), c.statusMessage
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        return list(csv.reader(handle))[1:]
+
+
+def only_b(c):
+    assert c.addPageFilter(star.table_source(c, "sales"), "q", "b"), c.statusMessage
+
+
+# ---- OI-832: a count of nothing is blank -----------------------------------------------------------------------
+
+@pytest.mark.parametrize("size", SIZES)
+def test_one_value_card_of_only_blanks_shows_a_dash(tables, tmp_path, size):
+    app, c = make(tables, size, "card", "one", [("Fields", "t")])
+    whole = str(sum(len(cells(q, "t")) for q in GROUPS))
+    assert read(app, c, "visualCardData", "one")["value"] == whole
+    only_b(c)
+    card = read(app, c, "visualCardData", "one")
+    assert (card["value"], card["aggregation"]) == (DASH, "Count"), card
+    assert exported(app, c, "one", tmp_path) in ([[""]], [[]])
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_card_with_several_fields_shows_dashes(tables, tmp_path, size):
+    app, c = make(tables, size, "card", "tiles", [("Fields", "t"), ("Fields", "n")])
+    c.set_field_aggregation("Fields", "n", "Count")
+    whole = [str(sum(len(cells(q, f)) for q in GROUPS)) for f in ("t", "n")]
+    assert [t["value"] for t in read(app, c, "visualCardData", "tiles")["tiles"]] == whole
+    only_b(c)
+    assert [t["value"] for t in read(app, c, "visualCardData", "tiles")["tiles"]] == [DASH, DASH]
+    assert exported(app, c, "tiles", tmp_path) == [["", ""]]
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_multi_row_card_row_of_only_blanks(tables, tmp_path, size):
+    app, c = make(tables, size, "multiRowCard", "rows", [("Fields", "q"), ("Fields", "t")])
+
+    def shown():
+        return {r["title"]: r["cells"][0]["value"] for r in read(app, c, "visualCardData", "rows")["rows"]}
+
+    want = {q: str(len(cells(q, "t"))) if cells(q, "t") else DASH for q in GROUPS}
+    assert shown() == want
+    assert dict(exported(app, c, "rows", tmp_path)) == {q: "" if v == DASH else v for q, v in want.items()}
+    only_b(c)
+    assert shown() == {"b": DASH}
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_highlighted_part_of_only_blanks_shows_a_dash(tables, size):
+    app, c = make(tables, size, "column", "src", [("X-axis", "q"), ("Y-axis", "p")])
+    make(tables, size, "card", "one", [("Fields", "t")])
+    read(app, c, "visualSeries", "src")
+    c.set_visual_interaction("src", "one", "highlight")
+    c.toggle_cross_filter("src", "b")
+    card = read(app, c, "visualCardData", "one")
+    assert card["has_highlights"] and card["highlight_value"] == DASH, card
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_report_page_tooltip_card_of_only_blanks_shows_a_dash(tables, size):
+    app, c = make(tables, size, "column", "src", [("X-axis", "q"), ("Y-axis", "p")])
+    first = c.activePageIndex
+    c.add_page()
+    make(tables, size, "card", "tip card", [("Fields", "t")])
+    c.setPageTooltip(True)
+    name = c._active_page()["name"]
+    c.setActivePage(first)
+    c.selectVisual("src")
+    c.set_visual_property("tooltip_type", "Report page")
+    c.set_visual_property("tooltip_page", name)
+    read(app, c, "visualSeries", "src")
+    for label, want in (("b", DASH), ("a", str(len(cells("a", "t"))))):
+        tip = star.pump(app, c, lambda x: x.tooltipPageContent("src", label))
+        assert tip["ok"] and tip["visuals"][0]["cardData"]["value"] == want, (label, tip)
