@@ -1,0 +1,90 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 99,
+  "project_id": "c7ef8b3f-5b35-4721-858c-f4974d78d430",
+  "name": "ux34_a2_old_project",
+  "created_at": "2026-12-30T13:59:16Z",
+  "modified_at": "2026-12-30T13:59:16Z",
+  "active_view": "Report",
+  "active_source_id": "d2e5d574-bc2c-44ae-b828-5877777e4db5",
+  "data_sources": [
+    {
+      "id": "d2e5d574-bc2c-44ae-b828-5877777e4db5",
+      "name": "ux34_a2_old_amounts.csv",
+      "kind": "csv",
+      "path": "ux34_a2_old_amounts.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true,
+        "power_bi_cells": true,
+        "power_bi_merge": true,
+        "power_bi_dates": true,
+        "power_bi_typed": true,
+        "power_bi_word_ids": true,
+        "power_bi_numbers": true,
+        "power_bi_ux28": true
+      },
+      "transform_steps": [
+        {
+          "op": "convert_type",
+          "column": "c",
+          "type": "decimal_number",
+          "cells": "pbi_decimal"
+        },
+        {
+          "op": "convert_type_using_locale",
+          "column": "d",
+          "type": "decimal_number",
+          "culture": "en-AE"
+        }
+      ],
+      "import_rules": 2,
+      "query_name": "ux34_a2_old_amounts"
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "ad51f7b4-f3a8-46fe-ad8a-58d9e1077da3",
+        "name": "Overview",
+        "visuals": [],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "ad51f7b4-f3a8-46fe-ad8a-58d9e1077da3",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "d2e5d574-bc2c-44ae-b828-5877777e4db5",
+        "name": "ux34_a2_old_amounts",
+        "source_id": "d2e5d574-bc2c-44ae-b828-5877777e4db5",
+        "column_types": {
+          "id": "text",
+          "c": "decimal_number",
+          "d": "decimal_number"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}

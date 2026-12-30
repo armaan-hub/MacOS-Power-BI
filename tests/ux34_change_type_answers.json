@@ -1,0 +1,414 @@
+{
+ "change_type": [
+  {
+   "text": "AED 1,200",
+   "type": "whole_number",
+   "culture": "en-US",
+   "answer": null
+  },
+  {
+   "text": "AED 1,200",
+   "type": "whole_number",
+   "culture": "en-AE",
+   "answer": "1200"
+  },
+  {
+   "text": "AED 1,200",
+   "type": "whole_number",
+   "culture": "en-GB",
+   "answer": null
+  },
+  {
+   "text": "AED 1,200",
+   "type": "whole_number",
+   "culture": null,
+   "answer": null
+  },
+  {
+   "text": "AED 1,200",
+   "type": "decimal_number",
+   "culture": "en-US",
+   "answer": null
+  },
+  {
+   "text": "AED 1,200",
+   "type": "decimal_number",
+   "culture": "en-AE",
+   "answer": "1200"
+  },
+  {
+   "text": "AED 1,200",
+   "type": "decimal_number",
+   "culture": "en-GB",
+   "answer": null
+  },
+  {
+   "text": "AED 1,200",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": null
+  },
+  {
+   "text": "(500)",
+   "type": "whole_number",
+   "culture": "en-US",
+   "answer": "-500"
+  },
+  {
+   "text": "(500)",
+   "type": "whole_number",
+   "culture": "en-AE",
+   "answer": "-500"
+  },
+  {
+   "text": "(500)",
+   "type": "whole_number",
+   "culture": "en-GB",
+   "answer": "-500"
+  },
+  {
+   "text": "(500)",
+   "type": "whole_number",
+   "culture": null,
+   "answer": "-500"
+  },
+  {
+   "text": "(500)",
+   "type": "decimal_number",
+   "culture": "en-US",
+   "answer": "-500"
+  },
+  {
+   "text": "(500)",
+   "type": "decimal_number",
+   "culture": "en-AE",
+   "answer": "-500"
+  },
+  {
+   "text": "(500)",
+   "type": "decimal_number",
+   "culture": "en-GB",
+   "answer": "-500"
+  },
+  {
+   "text": "(500)",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": "-500"
+  },
+  {
+   "text": "$1,200",
+   "type": "whole_number",
+   "culture": "en-US",
+   "answer": "1200"
+  },
+  {
+   "text": "$1,200",
+   "type": "whole_number",
+   "culture": "en-AE",
+   "answer": null
+  },
+  {
+   "text": "$1,200",
+   "type": "whole_number",
+   "culture": "en-GB",
+   "answer": null
+  },
+  {
+   "text": "$1,200",
+   "type": "whole_number",
+   "culture": null,
+   "answer": "1200"
+  },
+  {
+   "text": "$1,200",
+   "type": "decimal_number",
+   "culture": "en-US",
+   "answer": "1200"
+  },
+  {
+   "text": "$1,200",
+   "type": "decimal_number",
+   "culture": "en-AE",
+   "answer": null
+  },
+  {
+   "text": "$1,200",
+   "type": "decimal_number",
+   "culture": "en-GB",
+   "answer": null
+  },
+  {
+   "text": "$1,200",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": "1200"
+  },
+  {
+   "text": "1,200",
+   "type": "whole_number",
+   "culture": "en-US",
+   "answer": "1200"
+  },
+  {
+   "text": "1,200",
+   "type": "whole_number",
+   "culture": "en-AE",
+   "answer": "1200"
+  },
+  {
+   "text": "1,200",
+   "type": "whole_number",
+   "culture": "en-GB",
+   "answer": "1200"
+  },
+  {
+   "text": "1,200",
+   "type": "whole_number",
+   "culture": null,
+   "answer": "1200"
+  },
+  {
+   "text": "1,200",
+   "type": "decimal_number",
+   "culture": "en-US",
+   "answer": "1200"
+  },
+  {
+   "text": "1,200",
+   "type": "decimal_number",
+   "culture": "en-AE",
+   "answer": "1200"
+  },
+  {
+   "text": "1,200",
+   "type": "decimal_number",
+   "culture": "en-GB",
+   "answer": "1200"
+  },
+  {
+   "text": "1,200",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": "1200"
+  },
+  {
+   "text": "(1,200)",
+   "type": "whole_number",
+   "culture": "en-US",
+   "answer": "-1200"
+  },
+  {
+   "text": "(1,200)",
+   "type": "whole_number",
+   "culture": "en-AE",
+   "answer": "-1200"
+  },
+  {
+   "text": "(1,200)",
+   "type": "whole_number",
+   "culture": "en-GB",
+   "answer": "-1200"
+  },
+  {
+   "text": "(1,200)",
+   "type": "whole_number",
+   "culture": null,
+   "answer": "-1200"
+  },
+  {
+   "text": "(1,200)",
+   "type": "decimal_number",
+   "culture": "en-US",
+   "answer": "-1200"
+  },
+  {
+   "text": "(1,200)",
+   "type": "decimal_number",
+   "culture": "en-AE",
+   "answer": "-1200"
+  },
+  {
+   "text": "(1,200)",
+   "type": "decimal_number",
+   "culture": "en-GB",
+   "answer": "-1200"
+  },
+  {
+   "text": "(1,200)",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": "-1200"
+  },
+  {
+   "text": "(AED 500)",
+   "type": "whole_number",
+   "culture": "en-US",
+   "answer": null
+  },
+  {
+   "text": "(AED 500)",
+   "type": "whole_number",
+   "culture": "en-AE",
+   "answer": "-500"
+  },
+  {
+   "text": "(AED 500)",
+   "type": "whole_number",
+   "culture": "en-GB",
+   "answer": null
+  },
+  {
+   "text": "(AED 500)",
+   "type": "whole_number",
+   "culture": null,
+   "answer": null
+  },
+  {
+   "text": "(AED 500)",
+   "type": "decimal_number",
+   "culture": "en-US",
+   "answer": null
+  },
+  {
+   "text": "(AED 500)",
+   "type": "decimal_number",
+   "culture": "en-AE",
+   "answer": "-500"
+  },
+  {
+   "text": "(AED 500)",
+   "type": "decimal_number",
+   "culture": "en-GB",
+   "answer": null
+  },
+  {
+   "text": "(AED 500)",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": null
+  },
+  {
+   "text": "AED 1,200.50",
+   "type": "whole_number",
+   "culture": "en-US",
+   "answer": null
+  },
+  {
+   "text": "AED 1,200.50",
+   "type": "whole_number",
+   "culture": "en-AE",
+   "answer": "1200"
+  },
+  {
+   "text": "AED 1,200.50",
+   "type": "whole_number",
+   "culture": "en-GB",
+   "answer": null
+  },
+  {
+   "text": "AED 1,200.50",
+   "type": "whole_number",
+   "culture": null,
+   "answer": null
+  },
+  {
+   "text": "AED 1,200.50",
+   "type": "decimal_number",
+   "culture": "en-US",
+   "answer": null
+  },
+  {
+   "text": "AED 1,200.50",
+   "type": "decimal_number",
+   "culture": "en-AE",
+   "answer": "1200.5"
+  },
+  {
+   "text": "AED 1,200.50",
+   "type": "decimal_number",
+   "culture": "en-GB",
+   "answer": null
+  },
+  {
+   "text": "AED 1,200.50",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": null
+  }
+ ],
+ "shapes": [
+  {
+   "text": "(12,34)",
+   "type": "whole_number",
+   "culture": null,
+   "answer": "-1234"
+  },
+  {
+   "text": "(12,34)",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": "-1234"
+  },
+  {
+   "text": "12,5%",
+   "type": "whole_number",
+   "culture": null,
+   "answer": "1"
+  },
+  {
+   "text": "12,5%",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": "1.25"
+  },
+  {
+   "text": "(1.200)",
+   "type": "whole_number",
+   "culture": null,
+   "answer": "-1"
+  },
+  {
+   "text": "(1.200)",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": "-1.2"
+  },
+  {
+   "text": "(971)",
+   "type": "whole_number",
+   "culture": null,
+   "answer": "-971"
+  },
+  {
+   "text": "(971)",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": "-971"
+  },
+  {
+   "text": "00971-",
+   "type": "whole_number",
+   "culture": null,
+   "answer": "-971"
+  },
+  {
+   "text": "00971-",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": "-971"
+  },
+  {
+   "text": "1.200,50",
+   "type": "whole_number",
+   "culture": null,
+   "answer": null
+  },
+  {
+   "text": "1.200,50",
+   "type": "decimal_number",
+   "culture": null,
+   "answer": null
+  }
+ ]
+}

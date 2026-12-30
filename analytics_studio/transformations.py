@@ -6525,6 +6525,18 @@ def _default_culture_text_date(text: str, *, date_only: bool = True) -> date:
     raise ValueError
 
 
+def _amount_text(value: Any, target_type: str) -> int | Decimal | None:
+    """OI-824: "(500)", "$1,200", "5-", "5%": the number Power BI's en-US Change Type gives, by the reader Using Locale
+    has. Only a new import (power_bi_numbers), and only for text the plain reader could not read. NaN stays an error."""
+    if not isinstance(value, str) or not _STRICT_VALUE_TEXT.get():
+        return None
+    try:
+        number = _measured_text_to_type(value, target_type, _TEXT_CULTURES["en_US"])
+    except (TransformationError, ValueError, OverflowError, DecimalException):
+        return None
+    return None if isinstance(number, float) else number
+
+
 def _convert_value(value: Any, target_type: str, row_index: int, column: str) -> Any:
     if is_cell_error(value) or value is None:
         return value
@@ -6584,6 +6596,10 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
             return time.fromisoformat(source.strip())
         raise ValueError
     except (TransformationError, ValueError, OverflowError) as exc:
+        if target_type in {"whole_number", "decimal_number"}:
+            number = _amount_text(value, target_type)
+            if number is not None:
+                return number
         raise TransformationError(
             f"Cannot convert value {_conversion_diagnostic_value(source)} in row {row_index} "
             f"of column {_conversion_diagnostic_value(column)} to {target_type}."

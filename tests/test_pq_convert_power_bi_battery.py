@@ -36,8 +36,8 @@ ANSWERS = Path(__file__).with_name("pq_convert_answers.json")
 #   trailing or spaced zone, fractions of 7+ digits, Z forms (read in the VM's +05:30 zone), week dates and
 #   time-only text (dated on the measurement day), and the engine accepts ISO week dates and date-times that
 #   Power BI rejects.
-# whole_number and decimal_number: Power BI accepts currency, percent, parentheses,
-#   trailing signs and NaN; the engine rejects those (thousands separators, commas between digits of the integer part,
+# whole_number and decimal_number: Power BI accepts NaN, a spaced trailing sign ("5 -"); the engine rejects those
+#   (currency, percent, parentheses and trailing signs are read since UX34.A2 / OI-824;thousands separators, commas between digits of the integer part,
 #   moved out of this list in UX3.2 / DT-004: the engine reads them now and every such row equals Power BI). Power BI gives 0 for -0 where the engine keeps -0.
 KNOWN_DIFFERENT: frozenset[tuple[str, str]] = frozenset({
     ('date', '\t1.5'),
@@ -83,35 +83,11 @@ KNOWN_DIFFERENT: frozenset[tuple[str, str]] = frozenset({
     ('datetime', '20260105'),
     ('datetime', '5 5'),
     ('datetime', '\xa01.5'),
-    ('decimal_number', '$ 5'),
-    ('decimal_number', '$-5'),
-    ('decimal_number', '$1,000.50'),
-    ('decimal_number', '$5'),
-    ('decimal_number', '(1.5)'),
-    ('decimal_number', '(5)'),
-    ('decimal_number', '-$5'),
     ('decimal_number', '-0'),
     ('decimal_number', '-0.0'),
-    ('decimal_number', '5 %'),
     ('decimal_number', '5 -'),
-    ('decimal_number', '5$'),
-    ('decimal_number', '5%'),
-    ('decimal_number', '5+'),
-    ('decimal_number', '5-'),
     ('decimal_number', 'NaN'),
-    ('whole_number', '$ 5'),
-    ('whole_number', '$-5'),
-    ('whole_number', '$1,000.50'),
-    ('whole_number', '$5'),
-    ('whole_number', '(1.5)'),
-    ('whole_number', '(5)'),
-    ('whole_number', '-$5'),
-    ('whole_number', '5 %'),
     ('whole_number', '5 -'),
-    ('whole_number', '5$'),
-    ('whole_number', '5%'),
-    ('whole_number', '5+'),
-    ('whole_number', '5-'),
 })
 
 
