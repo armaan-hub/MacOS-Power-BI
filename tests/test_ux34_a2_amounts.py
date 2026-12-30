@@ -28,6 +28,7 @@ import store_sweep as sweep  # noqa: E402
 import test_pq_convert_power_bi_battery as battery  # noqa: E402
 from analytics_studio.controller import StudioController  # noqa: E402
 from analytics_studio.import_preview_dialog import FileImportPreviewDialog  # noqa: E402
+from analytics_studio.local_table_dialogs import TransformDataDialog  # noqa: E402
 from analytics_studio.power_query_values import cell_to_text, is_cell_error  # noqa: E402
 from analytics_studio.relationship_dialog import RelationshipDialog  # noqa: E402
 from test_fix18 import EN_AE_CASES  # noqa: E402
@@ -37,7 +38,7 @@ from test_ux30_a2_step_forms import _small_step  # noqa: E402
 from ux28_b4_large_pair import column, pair, settle  # noqa: E402
 
 LOST = "values in {!r} could not be converted and are now empty"
-HINT = "Amounts with AED: use Change Type, Using Locale, en-AE."
+HINT = "Amounts with AED: in Transform data, delete that "
 ANSWERS = json.loads((HERE / "ux34_change_type_answers.json").read_text(encoding="utf-8"))
 TYPES = ("whole_number", "decimal_number")
 
@@ -359,3 +360,39 @@ def test_a_saved_en_ae_step_over_bracketed_aed_amounts_opens_and_refreshes(tmp_p
         c.refresh_source()
     assert _shown(c, "d") == [None] * 6 + ["5", "7"], c.statusMessage
     assert "; 6 of 8 " + LOST.format("d") in c.statusMessage, c.statusMessage
+
+
+@pytest.mark.parametrize("from_data_view", [True, False])
+def test_the_route_the_aed_sentence_names_reads_the_amount(from_data_view):
+    c = _small('id,c\n1,"AED 1,200"\n2,7\n')
+    if from_data_view:
+        assert c.setColumnType("c", "whole_number"), c.statusMessage
+    else:
+        _edit(c, [{"op": "convert_type", "column": "c", "type": "whole_number"}])
+    said = c.statusMessage
+    assert "1 of 2 " + LOST.format("c") in said, said
+    name = said.split(HINT)[1].split(" step, then use Change Type, Using Locale, en-AE.")[0]
+
+    def session(dialog):  # as a user: pick the named step, Delete, Using Locale on the ribbon, Add step, Close & Apply
+        rows = [dialog.step_list.item(i).text() for i in range(dialog.step_list.count())]
+        dialog.step_list.setCurrentRow(rows.index(name))
+        dialog.remove_button.click()
+        dialog.ribbon_command_buttons["convert_type_using_locale"].click()
+        dialog.column_combo.setCurrentIndex(dialog.column_combo.findText("c"))
+        dialog.option_combo.setCurrentIndex(dialog.option_combo.findData("whole_number"))
+        dialog.culture_edit.setText("en-AE")
+        dialog.add_button.click()
+        dialog.apply_button.click()
+        return dialog.result()
+
+    with patch.object(TransformDataDialog, "exec", new=session):
+        assert c.transform_data_dialog(), c.statusMessage
+    assert _shown(c) == ["1200", "7"], c.statusMessage
+    assert "could not be converted" not in c.statusMessage and HINT not in c.statusMessage, c.statusMessage
+
+
+def test_the_aed_sentence_is_said_after_refresh_and_names_the_step(tmp_path):
+    c = _old_project(tmp_path)
+    with patch("analytics_studio.controller.QMessageBox"):
+        c.refresh_source()
+    assert HINT + "Changed Type" in c.statusMessage, c.statusMessage

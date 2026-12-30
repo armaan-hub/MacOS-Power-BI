@@ -11,9 +11,11 @@ import calendar
 import csv
 import dataclasses
 from datetime import date, datetime, time, timedelta, timezone
+from functools import partial
 from decimal import Decimal, DecimalException
 import itertools
 import functools
+from analytics_studio.power_query_step_names import assign_step_names
 from analytics_studio.power_query_values import is_nonfinite_cell
 import json
 import logging
@@ -2225,7 +2227,26 @@ def _typed_columns(step: Mapping[str, Any]) -> list[tuple[str, str, str]]:
     return []
 
 
-def _lost_cells_words(previous_steps: list[dict[str, Any]], steps: list[dict[str, Any]], result: ImportCandidate) -> str:
+def _aed_hint(steps: list[dict[str, Any]], metadata: list[dict[str, str]], lost: set[str], result: ImportCandidate,
+              import_steps: Callable[[], list[dict[str, Any]]]) -> str:
+    """OI-824: how to read the AED amounts that the Change Type of a column in ``lost`` made errors. A later Using Locale
+    cannot (the cells are errors by then), so the sentence names the step to delete, as Applied Steps names it."""
+    if not lost or not result.options.get("power_bi_numbers"):  # only there does en-AE read AED amounts
+        return ""
+    shown = import_steps()  # Transform data lists these first: they take "Changed Type", ours is "Changed Type1"
+    names = assign_step_names(
+        [*shown, *steps], custom_names=[None] * len(shown) + [item.get("name") for item in metadata],
+        reserved=["Source"])
+    for name, step in zip(names[len(shown):], steps):
+        if any(column in lost and culture.replace("_", "-") != "en-AE" for column, _kind, culture in _typed_columns(step)):
+            return (f". Amounts with AED: in Transform data, delete that {name} step, "
+                    "then use Change Type, Using Locale, en-AE.")
+    return ""
+
+
+def _lost_cells_words(previous_steps: list[dict[str, Any]], steps: list[dict[str, Any]], result: ImportCandidate,
+                      metadata: list[dict[str, str]] = (),
+                      import_steps: Callable[[], list[dict[str, Any]]] = list) -> str:
     """OI-824: "; 2 of 5 values in 'c' could not be converted and are now empty" for each column whose Change Type was
     added or edited by this commit (not for older steps), under the column's last name. Blank cells are not counted."""
     old = Counter(pair for step in previous_steps for pair in _typed_columns(step))
@@ -2238,7 +2259,7 @@ def _lost_cells_words(previous_steps: list[dict[str, Any]], steps: list[dict[str
                 old[pair] -= 1
             elif pair[0] not in changed:
                 changed.append(pair[0])
-    words = []
+    words, aed = [], set()
     for name in changed:
         if name not in result.headers:
             continue
@@ -2247,8 +2268,10 @@ def _lost_cells_words(previous_steps: list[dict[str, Any]], steps: list[dict[str
         if errors:
             values = sum(cell is not None for cell in cells)
             words.append(f"; {len(errors):,} of {values:,} values in {name!r} could not be converted and are now empty")
+            if any("AED" in str(getattr(cell, "value", "")) for cell in errors):
+                aed.add(name)
     more = f"; and {len(words) - 3:,} more" if len(words) > 3 else ""
-    return "".join(words[:3]) + more
+    return "".join(words[:3]) + more + _aed_hint(steps, list(metadata), aed, result, import_steps)
 
 
 def _card_aggregate(values: list[Any], aggregation: str) -> Decimal | int | str | None:
@@ -10991,6 +11014,14 @@ class StudioController(QObject):
             self._set_status(f"{column} is already set to {type_name.replace('_', ' ')}")  # OI-422: no change, as in memory
             return True
         return self.convertActiveStoreColumnType(column, type_name)
+
+    def _shown_import_steps(self, source: dict[str, Any]) -> list[dict[str, Any]]:
+        """The import steps Transform data lists before the stored steps of a plain Excel or CSV source (UX2.4b)."""
+        try:
+            presented = self._present_load_import(source, self._raw_candidate_for_edit(source))
+        except (KeyError, OSError, ProjectFileError, TypeError, ValueError):
+            return []
+        return [] if presented is None else presented[1]
 
     @Slot(str, str, result=bool)
     def setColumnType(self, column: str, type_name: str) -> bool:  # noqa: N802
@@ -26013,7 +26044,9 @@ class StudioController(QObject):
         self._refresh_model_view()
         self._refresh_report()
         self.stateChanged.emit()
-        lost = _lost_cells_words(previous_steps, validated_steps, confirmed)  # OI-824
+        record = next((item for item in next_project["data_sources"] if item.get("id") == source_id), {})
+        lost = _lost_cells_words(previous_steps, validated_steps, confirmed, record.get("step_metadata", []),
+                                 lambda: self._shown_import_steps(record))  # OI-824
         self._set_status(f"Applied {len(validated_steps)} transformation step(s){lost}{_nested_columns_hint(confirmed)}")
         return True
 
@@ -27782,8 +27815,10 @@ class StudioController(QObject):
             active_query = dependent_query_candidates.get(str(self._active_source_id or ""))
             nested_hint = _nested_columns_hint(active_query) if active_query is not None else ""
             lost = "".join(  # OI-824
-                _lost_cells_words(validate_steps(current.get("transform_steps", [])), steps, self._query_candidates[key])
-                for key, (current, _result, steps) in changes.items() if key in self._query_candidates)
+                _lost_cells_words(validate_steps(current.get("transform_steps", [])), steps, self._query_candidates[key],
+                                  result.get("step_metadata", current.get("step_metadata", [])),
+                                  partial(self._shown_import_steps, current))
+                for key, (current, result, steps) in changes.items() if key in self._query_candidates)
             self._set_status(
                 f"Applied Power Query changes to {len(changes)} quer{'y' if len(changes) == 1 else 'ies'}{lost}{nested_hint}"
             )
@@ -28255,7 +28290,9 @@ class StudioController(QObject):
             suffix = f" · {notices[0]}" if notices else ""
             query = self._query_candidates.get(self._active_source_id or "")  # the query's rows hold the errors
             if refreshed_active and query is not None:  # OI-824: the new file's cells a Change Type could not read
-                suffix += _lost_cells_words([], active_source.get("transform_steps", []), query)
+                suffix += _lost_cells_words(
+                    [], active_source.get("transform_steps", []), query, active_source.get("step_metadata", []),
+                    partial(self._shown_import_steps, active_source))
             self._set_status(
                 f"Refreshed {active_source.get('name', 'the active source')}{suffix}"
             )
