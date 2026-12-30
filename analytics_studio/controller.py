@@ -2239,6 +2239,7 @@ def _lost_cells_words(previous_steps: list[dict[str, Any]], steps: list[dict[str
             elif pair[0] not in changed:
                 changed.append(pair[0])
     words, amounts = [], False
+    by_en_ae = {pair[0] for step in steps for pair in _typed_columns(step) if pair[2].replace("_", "-") == "en-AE"}
     for name in changed:
         if name not in result.headers:
             continue
@@ -2247,8 +2248,9 @@ def _lost_cells_words(previous_steps: list[dict[str, Any]], steps: list[dict[str
         if errors:
             values = sum(cell is not None for cell in cells)
             words.append(f"; {len(errors):,} of {values:,} values in {name!r} could not be converted and are now empty")
-            amounts = amounts or any("AED" in str(getattr(cell, "value", "")) for cell in errors)
-    return "".join(words[:3]) + (". Amounts with AED: use Change Type, Using Locale, en-AE." if amounts else "")
+            amounts = amounts or (name not in by_en_ae and any("AED" in str(getattr(cell, "value", "")) for cell in errors))
+    hint = amounts and result.options.get("power_bi_numbers")  # only there does en-AE read AED amounts
+    return "".join(words[:3]) + (". Amounts with AED: use Change Type, Using Locale, en-AE." if hint else "")
 
 
 def _card_aggregate(values: list[Any], aggregation: str) -> Decimal | int | str | None:

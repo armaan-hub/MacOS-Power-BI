@@ -29,6 +29,9 @@ import test_pq_convert_power_bi_battery as battery  # noqa: E402
 from analytics_studio.controller import StudioController  # noqa: E402
 from analytics_studio.import_preview_dialog import FileImportPreviewDialog  # noqa: E402
 from analytics_studio.power_query_values import cell_to_text, is_cell_error  # noqa: E402
+from analytics_studio.relationship_dialog import RelationshipDialog  # noqa: E402
+from test_fix18 import EN_AE_CASES  # noqa: E402
+from test_ux16_data import _fill_form  # noqa: E402
 from test_ux22_a2_mixed import _edit, _import  # noqa: E402
 from test_ux30_a2_step_forms import _small_step  # noqa: E402
 from ux28_b4_large_pair import column, pair, settle  # noqa: E402
@@ -246,3 +249,90 @@ def test_a_project_saved_by_the_old_code_reads_amounts_when_opened_and_refreshed
         c.refresh_source()
     assert _shown(c) == ["-500", "1200", None, "7"]
     assert "; 1 of 4 " + LOST.format("c") in c.statusMessage and HINT in c.statusMessage, c.statusMessage
+    assert _shown(c, "d") == ["1200", "-500", "0.05", "7"]  # the saved en-AE step
+
+
+def _using_locale(c, kind: str, culture: str = "en-AE") -> None:
+    """The Using Locale dialog's own path: the step added in Transform data, then Close & Apply."""
+    _edit(c, [{"op": "convert_type_using_locale", "column": "c", "type": kind, "culture": culture}])
+
+
+@pytest.mark.parametrize("kind", TYPES)
+def test_en_ae_reads_the_saved_answers(kind):
+    rows = _rows("change_type", kind, "en-AE")
+    c = _small(_csv([r["text"] for r in rows]))
+    _using_locale(c, kind)
+    got = [None if v is None else battery.canon(kind, v) for v in _shown(c)]
+    assert got == [r["answer"] for r in rows]
+    if kind == "decimal_number":  # the cell's text: "500", never "500.0"
+        assert not [v for v in _shown(c) if v is not None and v.endswith(".0")]
+    assert all(v in (None, str(r["answer"])) for v, r in zip(_shown(c), rows) if "." not in str(r["answer"]))
+
+
+def test_en_ae_reads_the_m_engine_cases():
+    cases = [(text, answer) for text, _from_text, answer in EN_AE_CASES
+             if answer is not None and text.strip() and text == text.strip() and "\n" not in text
+             and "NaN" not in answer and "Infinity" not in answer]  # no number in a cell: an error, as before
+    c = _small(_csv([text for text, _ in cases] + ["word"]))
+    _using_locale(c, "decimal_number")
+
+    def canon(answer: str) -> str | None:
+        if not answer.startswith("number:"):
+            return None
+        return battery.canon("decimal_number", answer.removeprefix("number:"))
+
+    got = [None if v is None else battery.canon("decimal_number", v) for v in _shown(c)[:-1]]
+    wrong = {t: (g, a) for (t, a), g in zip(cases, got) if g != canon(a)}
+    assert not wrong
+
+
+def test_en_ae_without_power_bi_numbers_is_read_as_before():
+    c = _small("id,c\n1,AED 5\n2,7\n3,word\n")
+    c._project["data_sources"][0]["parser_options"].pop("power_bi_numbers")
+    for candidate in [*c._raw_candidates.values(), *c._loaded_candidates.values(), *c._query_candidates.values()]:
+        candidate.options.pop("power_bi_numbers", None)
+    _using_locale(c, "decimal_number")
+    assert _shown(c) == [None, "7", None]
+    assert HINT not in c.statusMessage and "; 2 of 3 " + LOST.format("c") in c.statusMessage, c.statusMessage
+
+
+def test_no_hint_to_use_en_ae_after_using_en_ae():
+    c = _small("id,c\n1,aed 5\n2,AED 7\n")
+    _using_locale(c, "decimal_number")
+    assert _shown(c) == [None, "7"]
+    assert HINT not in c.statusMessage, c.statusMessage
+
+
+def test_remove_errors_after_change_type_keeps_the_amount_rows():
+    c = _small("id,c\n1,(500)\n2,word\n3,7\n")
+    _edit(c, [{"op": "convert_type", "column": "c", "type": "decimal_number"}, {"op": "remove_rows_with_errors"}])
+    assert _shown(c) == ["-500", "7"], c.statusMessage  # before UX34.A2 the (500) row was an error and was removed
+
+
+@pytest.mark.parametrize("large_side", [False, True])
+def test_a_relationship_on_a_column_of_amounts(tmp_path, large_side):
+    app, small, large = pair("id,c\n1,(500)\n2,$100\n3,(500)\n4,7\n")
+    c = large if large_side else small
+    fact = c.activeTableId
+    assert c.setColumnType("c", "whole_number"), c.statusMessage
+    settle(app, c)
+    (tmp_path / "dim.csv").write_text("k,name\n-500,loss\n100,gain\n7,other\n", encoding="utf-8")
+    with patch("analytics_studio.controller.QMessageBox"):
+        dim = _import(c, tmp_path / "dim.csv")
+    dialog = RelationshipDialog(
+        c._table_catalog, [], lambda items: c._validate_relationship_candidate(items))
+    _fill_form(dialog, fact, "c", dim, "k")
+    dialog._apply_form()
+    with patch.object(dialog, "exec", side_effect=lambda: (dialog._save(), dialog.result())[1]), \
+            patch("analytics_studio.controller.RelationshipDialog", return_value=dialog):
+        assert c.manage_relationships(), c.statusMessage
+    sweep.reset(c)
+    c.selectTable(dim)
+    sweep.add(c, "slicer", [("Fields", "name")], title="s")
+    c.selectTable(fact)
+    sweep.add(c, "card", [("Fields", "c")], title="v")
+    sweep.settle(app, c, lambda c: c.slicerItems("s", ""))
+    c.selectVisual("")
+    c.toggle_cross_filter("s", "loss")
+    card = sweep.settle(app, c, lambda c: c.visualCardData("v"))
+    assert Decimal(str(card["value"]).replace(",", "")) == -1000, (card, c.statusMessage)
