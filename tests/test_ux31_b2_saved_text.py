@@ -46,9 +46,8 @@ DATETIMES = [
     (29, "2026-01-05 08:30:00.25", "1/5/2026 8:30:00 AM"),
     (30, "2026-01-05 08:30:00.0000001", "1/5/2026 8:30:00 AM"),
 ]
-# OI-767, both sizes: Power BI keeps the 16 to 18 source digits, the app writes the double's (0 to 2) or an exponent (3).
-# A large table writes such cells in SQL (store/pq_plan.py, held by UX31.A2), so the small text is kept the same as it.
-DIFFERS = {0, 1, 2, 3}
+# OI-767, both sizes: the app keeps the 16 to 18 source digits as Power BI does (UX30_A1_1 items 0 to 3).
+DIFFERS: set[int] = set()
 
 
 @pytest.mark.parametrize("first,items", [("decimal_number", NUMBERS), ("datetime", DATETIMES), (None, NUMBERS),
