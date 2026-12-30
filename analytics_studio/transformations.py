@@ -915,7 +915,19 @@ def power_bi_text(value: Any) -> str:
     return cell_to_text(value)
 
 
-def _new_step_text(value: Any) -> str:
+def _new_step_text(value: Any, new_mark: bool = False) -> str:
+    """The text of ``_marked_step_text``; with ``new_mark`` (a to-text step marked ``cells: pbi_decimal`` with no
+    Decimal number column) a year below 1000 has four digits (OI-789; briefs/UX32_pbi_answers.md, #date(9,6,1) is
+    "6/1/0009"). Off by default: number_rule.py and saved ``pbi_text`` steps keep their text."""
+    text = _marked_step_text(value)
+    if new_mark and isinstance(value, date) and value.year < 1000:
+        day, space, clock = text.partition(" ")
+        if day.endswith(f"/{value.year}"):  # a form that is not en-US (cell_to_text) has four digits already
+            return f"{day[:-len(str(value.year))]}{value.year:04}{space}{clock}"
+    return text
+
+
+def _marked_step_text(value: Any) -> str:
     """OI-626: the text of a Change Type step marked ``cells: pbi_text`` (added from UX28 on); older steps keep
     ``power_bi_text``. Forms of briefs/ux27_pbi/m_pbi.json 'OI-626 numbers to text' / 'OI-626 datetime to text'.
     A date/time drops its fraction of a second (saved answers UX30_A1_1 items 25 to 30); below year 1000 only .25
@@ -952,6 +964,12 @@ def _is_to_decimal_step(step: dict[str, Any]) -> bool:
         canonical_column_type(kind) == "decimal_number" for _, kind in step["columns"])
 
 
+def _new_text_mark(step: dict[str, Any]) -> bool:
+    """A to-text step added or edited from UX32 on. A mixed Change Type (Text and Decimal number) carries the same
+    mark since UX31 and keeps its text."""
+    return step.get("cells") == "pbi_decimal" and _is_to_text_step(step) and not _is_to_decimal_step(step)
+
+
 def _plain_decimal(value: Any) -> Any:
     """OI-785: the same number, spelled as Power BI shows it: a whole number below 1e15 without the exponent
     ("1e3" is 1000, tests/pq_convert_answers.json). Only for a step marked ``cells: pbi_decimal``."""
@@ -968,7 +986,7 @@ def _column_text(value: Any, power_bi: bool) -> str:
 
 
 def _values_before_change_type(
-    rows: list[dict[str, Any]], column: str, type_name: str, new_text: bool = False,
+    rows: list[dict[str, Any]], column: str, type_name: str, new_text: bool = False, new_mark: bool = False,
 ) -> None:
     """``power_bi`` cells only: Change Type takes a true/false as 1 / 0 (c0603) and writes the en-US text of a value."""
     target = canonical_column_type(type_name)
@@ -977,7 +995,7 @@ def _values_before_change_type(
         if value is None or isinstance(value, str) or is_cell_error(value) or is_nonfinite_cell(value):
             continue
         if target == "text" and isinstance(value, (bool, date, time, timedelta, int, float, Decimal)):
-            row[column] = (_new_step_text if new_text else power_bi_text)(value)
+            row[column] = _new_step_text(value, new_mark) if new_text else power_bi_text(value)
         elif isinstance(value, bool) and target in {"whole_number", "decimal_number"}:
             row[column] = int(value) if target == "whole_number" else Decimal(int(value))
 
@@ -1044,14 +1062,15 @@ def mark_new_steps(
         if columns_of is not None and not options.get("power_bi_typed"):
             types = types_before(index, [*marked, step])
             if any(types.get(name, "text") not in {"text", "any"} for name in columns_of(step, list(types))):
-                step["cells"] = "power_bi"
+                step["cells"] = (  # UX32: a to-text step added now writes the new text
+                    "pbi_decimal" if _is_to_text_step(step) and not _is_to_decimal_step(step) else "power_bi")
         old = changed[index]
         if step["op"] == "uppercase_text" and "power_bi" in (new_step.get("cells"), (old or {}).get("cells")):
             step["cells"] = "power_bi"  # OI-519: the writer saw numbers in a mixed column
         if "cells" not in step and old and old.get("cells") == "typed" and step["op"] in TYPED_CELL_OPS:
             step["cells"] = "typed"
         if _is_to_text_step(step) and options.get("power_bi_typed"):
-            step["cells"] = "pbi_text"  # OI-626: only a step added or edited now
+            step["cells"] = "pbi_decimal"  # OI-626, OI-789: only a step added or edited now
         if _is_to_decimal_step(step) and options.get("power_bi_typed"):
             step["cells"] = "pbi_decimal"  # OI-785: pbi_text plus plain decimals; fix37 wrote no such mark
         marked.append(step)
@@ -2678,7 +2697,8 @@ def _apply_transformations(
                 if step.get("retag") is not True:
                     if mode == "power_bi":
                         _values_before_change_type(
-                            result.rows, type_column, type_name, step.get("cells") in ("pbi_text", "pbi_decimal"))
+                            result.rows, type_column, type_name, step.get("cells") in ("pbi_text", "pbi_decimal"),
+                            _new_text_mark(step))
                     _convert_column(result.rows, type_column, type_name)
                     if step.get("cells") == "pbi_decimal" and canonical_column_type(type_name) == "decimal_number":
                         for row in result.rows:  # OI-785
@@ -2741,7 +2761,8 @@ def _apply_transformations(
                         row[column] = int(row[column]) if target == "whole_number" else Decimal(int(row[column]))
             if mode == "power_bi":
                 _values_before_change_type(
-                    result.rows, column, step["type"], step.get("cells") in ("pbi_text", "pbi_decimal"))
+                    result.rows, column, step["type"], step.get("cells") in ("pbi_text", "pbi_decimal"),
+                    _new_text_mark(step))
             _convert_column(result.rows, column, step["type"])
             if step.get("cells") == "pbi_decimal" and target == "decimal_number":  # OI-785: new steps only
                 for row in result.rows:

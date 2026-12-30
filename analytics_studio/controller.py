@@ -17381,8 +17381,9 @@ class StudioController(QObject):
             # The plan runs first, even for a column that is not there: the engine's own step texts (a missing column,
             # an empty name, a bad type) are the answer, then the named refusal of a type the store cannot convert to.
             step = {"op": "convert_type", "column": column, "type": str(type_name if type_name is not None else "")}
-            if step["type"] == "text" and candidate.options.get("power_bi_typed"):
-                step["cells"] = "pbi_text"  # OI-626: as mark_new_steps marks it on a small table
+            if step["type"] == "text" and (candidate.options.get("power_bi_typed")
+                                           or str(candidate.model_types.get(column, "text")) not in ("text", "any")):
+                step["cells"] = "pbi_decimal"  # OI-626, OI-789: as mark_new_steps marks it on a small table
             if step["type"] == "decimal_number" and candidate.options.get("power_bi_typed"):
                 step["cells"] = "pbi_decimal"  # OI-785
             refused = plan_step(str(store_record["table"]), headers, step)

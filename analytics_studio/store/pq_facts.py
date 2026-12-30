@@ -463,7 +463,7 @@ class ConvertFactsQuery:
                             fails += 1
                         else:
                             unusual += 1
-                            answers.append((cell, engine._new_step_text(value)))
+                            answers.append((cell, engine._new_step_text(value, True)))
                         continue
                     try:
                         value = engine._convert_value(cell, self.target, 1, self.column)

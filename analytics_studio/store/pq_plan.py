@@ -1299,8 +1299,8 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
     if source == "date":
         return (
             f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}') "
-            # OI-789: the year without leading zeros, as the small table's text writes it (6/1/9)
-            f"THEN strftime(CAST({value} AS DATE), '%-m/%-d/') || CAST(year(CAST({value} AS DATE)) AS VARCHAR) ELSE {cell} END"
+            # OI-789: four digits of the year, as the small table writes a new step; a large step is not replayed
+            f"THEN strftime(CAST({value} AS DATE), '%-m/%-d/%Y') ELSE {cell} END"
         )
     if source == "datetime":  # a fraction of a second has no saved answer: the cell keeps its text
         return (
@@ -1425,7 +1425,7 @@ def _plan_convert_type(
     source = (types or {}).get(column, "text")
     if source in CONVERT_PLANNED_TYPES and _is_value_convert(source, vstep["type"]):
         return _plan_typed_convert(table_name, hdrs, column, source, vstep["type"], facts, marks, types,
-                                   vstep.get("cells") == "pbi_text")
+                                   vstep.get("cells") in ("pbi_text", "pbi_decimal"))
     select_items = [*(_cell_item(h, types) for h in hdrs), *_passengers(hdrs, marks)]
     if vstep["type"] == CONVERT_TYPE_TEXT:
         sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
