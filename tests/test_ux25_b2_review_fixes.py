@@ -44,4 +44,4 @@ def test_report_view_change_type_marks_a_column_unpivoted_after_transpose(studio
              {"op": "unpivot_other_columns", "columns": ["Column1"], "attribute_name": "A", "value_name": "V"}]
     edit(controller, lambda dialog: [dialog._add_step(dict(step)) for step in steps])
     assert controller.setColumnType("V", "text"), controller.statusMessage
-    assert steps_of(controller)[-1].get("cells") == "power_bi"
+    assert steps_of(controller)[-1].get("cells") == "pbi_decimal"  # UX32.A2 mark rule (briefs/Q_UX32_A2_text.md): a to-text step added now is marked pbi_decimal

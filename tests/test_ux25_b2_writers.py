@@ -143,7 +143,7 @@ def test_report_view_change_type(studio, tmp_path, which, name, type_name, expec
     assert column(controller, name) == expected
     if which == "old":
         check_old_steps_kept(controller)
-        assert steps_of(controller)[-1] == {**to(name, type_name), "cells": "power_bi"}
+        assert steps_of(controller)[-1] == {**to(name, type_name), "cells": "pbi_decimal" if type_name == "text" else "power_bi"}  # UX32.A2 mark rule (briefs/Q_UX32_A2_text.md): a to-text step added now is marked pbi_decimal
 
 
 @pytest.mark.parametrize("which", IMPORTS)

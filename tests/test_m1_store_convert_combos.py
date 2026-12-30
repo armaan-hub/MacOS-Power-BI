@@ -260,7 +260,7 @@ def test_a_time_or_any_pick_gets_the_plans_named_refusal(tmp_path: Path) -> None
         _pick_and_apply(window, "day", "time")
         assert controller.statusMessage == "Convert to Time is not available for large tables yet."
         assert record(controller)["derived"]["steps"] == [
-            {"op": "convert_type", "column": "day", "type": "text"}
+            {"op": "convert_type", "column": "day", "type": "text", "cells": "pbi_decimal"}  # UX32.A2 mark rule (briefs/Q_UX32_A2_text.md): a to-text step added now is marked pbi_decimal
         ]
     finally:
         window.close()
