@@ -4200,7 +4200,8 @@ class StudioController(QObject):
                         ranked_in = (*base, *temporal)
             # OI-266: not ranked here (that reads the whole column): the store worker ranks it when the visual's request runs
             pending.append(route.TopNPending(
-                column, order_column, clause.get("direction") == "bottom", int(clause.get("count", 0)), ranked_in))
+                column, order_column, clause.get("direction") == "bottom", int(clause.get("count", 0)), ranked_in,
+                self._counts_text(table_id, order_column)))
         return (*context, *pending), ""
 
     def _nan_visual_refusal(self, title: str) -> str:
@@ -4862,8 +4863,8 @@ class StudioController(QObject):
                 source, asked = route._with_column_type(resolved, item.column, "text"), {**read, "candidates": found}
             answer = route.route_rows(
                 source, ((table, panel, "raw"), (table, item.column, "raw")),
-                (("total", f"SUM({route._dax_column(table, item.order_column)})"),),
-                filter_context=item.base, limit=sys.maxsize, **asked,
+                (("total", f"{'COUNTA' if item.counted else 'SUM'}({route._dax_column(table, item.order_column)})"),),
+                nonblank=("total",) if item.counted else (), filter_context=item.base, limit=sys.maxsize, **asked,
             )
             if isinstance(answer, route.RouteRefusal):
                 return answer
@@ -10917,7 +10918,7 @@ class StudioController(QObject):
         return [
             {
                 "column": str(column),
-                "label": f"Sum of {column}",  # UX9.2: Top N ranks by the sum of the field (the app's own wording, NEEDS-PBI-CHECK)
+                "label": f"{'Count' if self._counts_text(table_id, column) else 'Sum'} of {column}",  # UX9.2: Top N ranks by the sum (OI-799: count) of the field (the app's own wording, NEEDS-PBI-CHECK)
             }
             for column in candidate.headers
             if column != _report_field(candidate.headers, "region")
@@ -14334,7 +14335,7 @@ class StudioController(QObject):
             if order_by_column == column:
                 self._set_status("Choose a numeric field other than the category field.")
                 return False
-            if not self._store_tables_loaded() and not any(
+            if not self._store_tables_loaded() and not self._counts_text(table_id, order_by_column) and not any(
                     _report_number(row.get(order_by_column)) is not None for row in candidate.rows):
                 self._set_status("The order-by field has no numeric values in the active table.")
                 return False
@@ -14530,7 +14531,8 @@ class StudioController(QObject):
             checked = (temporal if isinstance(temporal, route.RouteRefusal) else route.route_filter_context(
                 self._project, rest, candidates=self._loaded_candidates)
             ) if top is None else route.route_top_n_check(  # OI-266: no ranking on the window thread
-                self._project, column, str(top["order_by"]["column"]), candidates=self._loaded_candidates)
+                self._project, column, str(top["order_by"]["column"]), candidates=self._loaded_candidates,
+                counted=self._counts_text(table_id, str(top["order_by"]["column"])))
             if isinstance(checked, route.RouteRefusal):
                 self._set_status(checked.message)
                 return False
@@ -30714,9 +30716,10 @@ class StudioController(QObject):
                 if len(panels) == 1 and target_column != small:  # one Small multiples panel is ranked on its own rows, as its full bars are
                     rank_rows = [row for row in rank_rows if cell_key(row.get(small)) in panels]
             totals: defaultdict[str, Decimal] = defaultdict(Decimal)
+            counted = self._counts_text(active_table_id, order_column)
             for row in rank_rows:
                 label = _row_group_name(row, target_column)
-                amount = _report_number(row.get(order_column, ""))
+                amount = _counted_cell(row.get(order_column)) if counted else _report_number(row.get(order_column, ""))
                 if amount is not None:
                     totals[label] += amount
             if clause.get("direction") == "bottom":

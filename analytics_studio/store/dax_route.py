@@ -1978,14 +1978,18 @@ class TopNPending(str):
     bottom: bool
     count: int
     base: tuple[str, ...]
+    counted: bool
 
-    def __new__(cls, column: str, order_column: str, bottom: bool, count: int, base: tuple[str, ...]) -> "TopNPending":
-        made = super().__new__(cls, f"top n pending: {column!r} by {order_column!r} bottom={bottom} count={count} after {base!r}")
+    def __new__(cls, column: str, order_column: str, bottom: bool, count: int, base: tuple[str, ...],
+                counted: bool = False) -> "TopNPending":
+        by = f"count of {order_column!r}" if counted else repr(order_column)  # the text is the cache key
+        made = super().__new__(cls, f"top n pending: {column!r} by {by} bottom={bottom} count={count} after {base!r}")
         made.column, made.order_column, made.bottom, made.count, made.base = column, order_column, bottom, count, base
+        made.counted = counted
         return made
 
     def __getnewargs__(self) -> tuple[Any, ...]:
-        return (self.column, self.order_column, self.bottom, self.count, self.base)
+        return (self.column, self.order_column, self.bottom, self.count, self.base, self.counted)
 
 
 class CellFilterPending(str):
@@ -2007,6 +2011,7 @@ class CellFilterPending(str):
 
 def route_top_n_check(
     project: Mapping[str, Any] | RouteSnapshot, column: str, order_column: str, *, candidates: Mapping[str, Any] | None = None,
+    counted: bool = False,
 ) -> RouteRefusal | None:
     """OI-266: what can be said about a Top N filter without reading the table (it ranks later, on the store worker):
     both columns exist and the ranking column is a number column. None when nothing is wrong."""
@@ -2017,7 +2022,7 @@ def route_top_n_check(
         if name not in types:
             return RouteRefusal(
                 f"Column '{name}' was not found in table {model_table.get('name', '')}.", f"unknown column '{name}'", CODE_FILTER)
-    if types[order_column] not in ("whole_number", "decimal_number"):
+    if not counted and types[order_column] not in ("whole_number", "decimal_number"):
         return _filter_refusal(column, "Top N", f"{order_column} is not a number column, so it cannot be added up to rank")
     return None
 
@@ -2085,7 +2090,7 @@ def resolve_pending(
                 ranked = route_top_n(
                     project, item.column, item.order_column, item.bottom, item.count, project_store=project_store,
                     filter_context=item.base, candidates=candidates, reader=reader, cancel=cancel, deadline=deadline,
-                    budget_s=budget_s,  # OI-547: the ranking has the time its caller has, not the 0.5 s default
+                    counted=item.counted, budget_s=budget_s,  # OI-547: the ranking has the time its caller has, not the 0.5 s default
                 )
             if isinstance(ranked, RouteRefusal):
                 return ranked
@@ -2160,7 +2165,7 @@ def route_top_n(
     project: Mapping[str, Any] | RouteSnapshot, column: str, order_column: str, bottom: bool, count: int, *,
     project_store: Any, filter_context: tuple[str, ...] = (), candidates: Mapping[str, Any] | None = None,
     reader: Any = None, cancel: threading.Event | None = None, deadline: float | None = None,
-    budget_s: float = DEFAULT_BUDGET_S,
+    budget_s: float = DEFAULT_BUDGET_S, counted: bool = False,
 ) -> RowCondition | RouteRefusal:
     """OI-202: a Top N filter as a row condition. The store adds up `order_column` for each cell of `column` (after the
     other filters); the labels are then merged and ranked as the in-memory filter does (blank cells are "Unknown",
@@ -2176,13 +2181,14 @@ def route_top_n(
         with project_store.read_lease() if reader is None else contextlib.nullcontext(reader) as leased:
             physical = _store_info_by_source(project, candidates)[
                 str(model_table.get("source_id") or model_table.get("id") or "")][0]
-            cut = _top_n_cut(leased, physical, column, str(types.get(order_column)), bottom, count)
+            cut = None if counted else _top_n_cut(leased, physical, column, str(types.get(order_column)), bottom, count)
     except (StoreBusyError, StoreError):
         cut = None  # route_rows meets the same fault and says it
     answer = route_rows(
-        project, ((table, column, "raw"),), (("total", f"SUM({_dax_column(table, order_column)})"),),
+        project, ((table, column, "raw"),), (("total", f"{'COUNTA' if counted else 'SUM'}({_dax_column(table, order_column)})"),),
         project_store=project_store, filter_context=filter_context, candidates=candidates, limit=sys.maxsize,
         reader=reader, cancel=cancel, deadline=deadline, shape_plan=cut, budget_s=budget_s,
+        nonblank=("total",) if counted else (),  # a cell of spaces is not counted, as on the chart
     )
     if isinstance(answer, RouteRefusal):
         return answer
