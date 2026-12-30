@@ -286,7 +286,52 @@ def test_scatter_text_column_of_only_numbers_is_as_before(tables, size):
 
 # ---- OI-822: Map Size --------------------------------------------------------------------------------------
 #
-# Expected counts are by hand from the rows named in this section.
-# (OI-822 cases follow.)
+MAP = [("Latitude", "lat"), ("Longitude", "lon")]
+
+
+def bubbles(data):
+    return sorted((p["label"], p["size"]) for p in data)
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_map_size_counts_and_exports(tables, size, tmp_path):
+    """Two rows and more on one place; d holds only blanks, so its bubble keeps the plain size 1."""
+    controller, title, got = points(tables, size, MAP + [("Location", "q"), ("Size", "c")], "visualMapData", "map")
+    assert bubbles(got) == [("a", 3.0), ("b", 1.0), ("d", 1.0)], got
+    path = tmp_path / "o.csv"
+    assert star.pump(tables[0], controller, lambda c: c.export_visual_data_path(title, path)), controller.statusMessage
+    assert path.read_text(encoding="utf-8-sig").split()[:3] == ["q,c", "a,3", "b,1"]  # "d" exports the paint default
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_map_counted_column_is_both_location_and_size(tables, size):
+    got = points(tables, size, MAP + [("Location", "c"), ("Size", "c")], "visualMapData", "map")[2]
+    sized = {p["label"]: p["size"] for p in got}
+    assert [sized[k] for k in ("5", "7", "x", "900")] == [1.0] * 4, got
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_map_number_size_is_added_as_before(tables, size):
+    got = points(tables, size, MAP + [("Location", "q"), ("Size", "n")], "visualMapData", "map")[2]
+    assert bubbles(got) == [("a", 3.0), ("b", 4.0), ("d", 8.0)], got
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_map_size_text_column_of_only_numbers_is_added(tables, size):
+    got = points(tables, size, MAP + [("Location", "q"), ("Size", "Account Balance")], "visualMapData", "map")[2]
+    assert bubbles(got) == [("a", 20.0), ("b", 2.0), ("d", 2.0)], got
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_filled_map_counts_a_text_column(tables, size, tmp_path):
+    boundary = tmp_path / "b.geojson"
+    boundary.write_text(json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"id": key}, "geometry": {
+            "type": "Polygon", "coordinates": [[[i, 0], [i + 1, 0], [i + 1, 1], [i, 0]]]}}
+        for i, key in enumerate("ab")]}))
+    app, controller, title = make(tables, size, "shapeMap", [("Location", "q"), ("Values", "c")])
+    visual_of(controller, title).update(shape_map_file=str(boundary), shape_map_key="id")
+    got = read(tables, controller, "visualShapeMapData", title)
+    assert sorted((p["label"], p["value"]) for p in got) == [("a", 3.0), ("b", 1.0)], got
 #
 # (end of OI-822)

@@ -4689,8 +4689,7 @@ class StudioController(QObject):
         route = self._dax_route()
         size = names["Size"]
         size_by_cell = False
-        counted = {column for column in value_columns
-                   if vtype == "scatter" and self._counts_text(bound_table_id, column)}
+        counted = {column for column in value_columns if self._counts_text(bound_table_id, column)}
         if size in counted and size in group_columns:  # already grouped by cell: the builder counts each group's rows
             value_columns = [column for column in value_columns if column != size]
             size_by_cell = True
@@ -8085,6 +8084,7 @@ class StudioController(QObject):
         points: list[dict[str, object]] = []
         points_by_id: dict[str, dict[str, Any]] = {}
         sizes: dict[str, Decimal] = {}  # OI-183: added as Decimal, a float once at the end
+        size_counted = self._counts_text(bound_table_id, size_field)  # OI-822
         for row in rows:
             latitude = _report_number(row.get(latitude_field))
             longitude = _report_number(row.get(longitude_field))
@@ -8096,7 +8096,11 @@ class StudioController(QObject):
                 if location_field
                 else f"{float(latitude):.4g}, {float(longitude):.4g}"
             )
-            size = _report_number(row.get(size_field)) if size_field else None
+            # a large table already counted (COUNTA), except where its rows are grouped by the Size cell
+            by_cell = self._store_rows is None or self._STORE_ROW_COUNT in row
+            size = None
+            if size_field:
+                size = (_counted_cell if size_counted and by_cell else _report_number)(row.get(size_field))
             if size is not None:
                 size *= self._store_size_weight(row)
             legend_value = row.get(legend_field) if legend_field else None

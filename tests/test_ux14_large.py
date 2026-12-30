@@ -301,16 +301,10 @@ def test_text_size_holding_some_numbers(tmp_path_factory, vtype, wells):
     both = pair(tmp_path_factory, ["Region", "Amount", "Qty", "Tag"], rows)
     memory, store = drawn(both, lambda c: sweep.add(c, vtype, wells), sweep.getter(vtype))
     assert not sweep.first_difference(memory, store), (sweep.first_difference(memory, store), both[2].statusMessage)
-    numbers = {"5": 5.0, "1,000": 1000.0, "2.5": 2.5}
     key = 3 if ("Details", "Tag") in wells else 0
-    want: dict[str, float] = {}
+    want: dict[str, float] = {}  # UX34.A1 (OI-821, OI-822): counted, so the size is the filled cells
     for row in rows:
-        if row[3] in numbers:
-            want[row[key]] = want.get(row[key], 0.0) + numbers[row[3]]
-    if vtype == "scatter":  # UX34.A1 (OI-821): counted, so the size is the filled cells
-        want = {}
-        for row in rows:
-            if row[3]:
-                want[row[key]] = want.get(row[key], 0.0) + 1
+        if row[3]:
+            want[row[key]] = want.get(row[key], 0.0) + 1
     sized = [p["size"] for p in store if p.get("size") is not None]
     assert sorted(sized) == sorted(want.values()), store
