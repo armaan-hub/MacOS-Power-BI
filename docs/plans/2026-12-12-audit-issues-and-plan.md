@@ -2489,3 +2489,43 @@ Power BI was open in the guest when this was planned (2 processes). Only OI-789 
 - The new text of Change Type to Text applies only to a step with no decimal-number column, so projects saved by UX31 keep their cells.
 - The large slicer and axis strip non-ASCII spaces too; the Fill down test asserts which rows are failed.
 - Multi-row card: decided from the tables of the fields in the wells; second values are kept.
+
+## 44. Stage UX33: two rows before release 1, one track (plan 13.407, Team-Planner, 2026-12-30)
+Input: briefs/PLAN_UX33_planner_brief.md. The chapter and its close END by 2026-12-31 20:00 +04; a gate starts only if it can end by 18:30. The UX32 installer (~/pbi_build/ux32, built from 4ba15fb) stays release 1 unless the UX33 gate and build pass. Rules: briefs/UX33_RUNBLOCK.md. Clone merge_s0, branch fix37 (603470d).
+
+### 44.1 What the Planner ran (scratch copy of 603470d; scripts, logs and trial.diff in ux33_data/plan/)
+| Row | What is really there | Tried |
+|---|---|---|
+| OI-799 | Wider than its text. On a text column with some numbers the small table adds on a card, matrix, chart and gauge. The large table counts on a card and matrix, draws an EMPTY chart, and shows no value on a gauge. With Sum or Average picked the large card and chart are empty and the matrix refuses. A plain table and the text title of a multi-row card already agree | one rule at the place that reads the aggregation: card, two-field card, multi-row card, column chart, matrix and table equal on both sizes in 6 data cases (textagg_before.log, textagg_after.log). Gauge, KPI, pie, line and bar: also equal (textagg_more_before.log, _after.log). Maps, Small multiples and a visual over two tables were not run |
+| OI-820 | THE SMALL TABLE IS RIGHT, by a saved Power BI answer (docs/rea-power-bi-desktop-2.157.879.0.md, Iteration 66, "Trailing spaces and case in the loaded model"; Csv.Document was asked): on load U+0000 to U+0020 come off the end, a cell of only spaces becomes "", letter-case variants take the first spelling. The large store keeps raw cells on purpose and applies the rule when it shows them: grid, card, table, chart and matrix already agree. Only "Export table" writes the raw cells | the small table's own function in the export: bytes equal on both sizes; 1,000,000 different texts cost 0.2 s |
+
+### 44.2 The fixes, and what each costs the user
+| Row | Smallest safe fix | What the user notices |
+|---|---|---|
+| OI-799 | a column the model types as Text is counted, never added, on both sizes; the label says "Count of c"; picking Sum or Average is refused in words | one bad cell (N/A) makes a column Text, so its total becomes a count. Way round: change the column type to a number |
+| OI-820 | the large export writes the loaded text | the exported file has no spaces at the end of a text and one spelling per word |
+
+### 44.3 Older saved projects
+- OI-799: a saved visual that adds a TEXT column shows a count after opening, on both sizes (12 "Sum of c" becomes 3 "Count of c"). The saved choice stays in the file and works again when the column becomes a number. This is a named exception to "old projects keep their result", because head decision 2 asks for one result on both sizes.
+- OI-820: nothing in the project changes; only files exported from now on.
+
+### 44.4 Decisions of the Planner (the head may overrule any with a HEAD NOTE)
+1. THE TYPE DECIDES, not the cells. Head decision 2 says both "a column typed as TEXT counts" and "a column that holds only numbers keeps today's result". For a Text column with only digits these collide (today small 20 "Sum", large 3 "Count"). The plan counts it: the two sizes agree, and it follows OI-091 (a code is not something to add up). A column typed as a number, and a column without a saved type, keep today's result.
+2. Charts count too, also for a text column with no numbers: today such a chart is empty on both sizes.
+3. No Power BI question in this round: OI-820 has its saved answer. "First" for a text field on a card goes to the window list only.
+4. The profile pane (distinct counts of raw text) is a documented difference and is not touched.
+
+### 44.5 Tasks (T = start of the queue; T at the latest 2026-12-31 14:00)
+| Task | Rows | Budget | Deadline | Hard stop | Cut first / never cut |
+|---|---|---|---|---|---|
+| UX33.A1 | OI-799, OI-820 | 45 min | T+0:45 | 75 min | nothing; a row that does not pass is reverted |
+| UX33.A2 CLOSE | audit, gate, sweeps, installer, documents | 1 h 30 (+1 h if red) | T+2:15 (T+3:15) | 3 h 30 | frozen D92 / D93; never the audit, gate, sweeps, known issues |
+
+### 44.6 Risks
+- 237 test files that touch a visual or the export ran against the trial (about 7,000 tests): 2 pins of the old Sum turn red, nothing else. The full gate runs more than that.
+- The rule sits where every visual reads its aggregation: a miss shows as a wrong label ("Sum" on the field pill, "Count" on the card). The brief names the known places.
+- If the gate fails twice, release 1 is the UX32 installer and fix37 holds code that is not released.
+
+### 44.7 Head changes after the plan review (Team-Thinker: ACCEPT AFTER MUSTS)
+- A Text column is counted only when some filled cell is not a number: the app types columns as Text from their name, so a column of only numbers keeps its total.
+- No aggregation is saved for a Text column that holds numbers. Scatter gets its own open row; map size is checked. The export applies the loaded-text rule to every column.
