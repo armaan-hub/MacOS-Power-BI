@@ -104,7 +104,7 @@ def test_one_click_converts_the_column_with_no_dialog_and_the_entry_then_hides_f
         wait_for_job(controller)
         window.process()
         assert controller.statusMessage == f"Changed the type of 'amount' to Text; {len(ROWS_C)} rows left."
-        assert record(controller)["derived"]["steps"] == [step("amount")]
+        assert record(controller)["derived"]["steps"] == [{**step("amount"), "cells": "pbi_decimal"}]  # UX32.A2 mark rule
         assert controller._active_store_candidate.model_types["amount"] == "text"
         # OI-632: plan 36.3 (5), a typed column changed to Text is the text of its value; ' 10 ', '+5', ' 5' lose their padding
         converted = [[str(int(cell.strip())) if name == "amount" and cell.strip() else cell for name, cell in zip(HEADERS_C, row)]
