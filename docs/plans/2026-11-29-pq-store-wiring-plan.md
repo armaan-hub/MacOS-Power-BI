@@ -2261,3 +2261,6 @@ Full gate PASSED on the first run; RELEASE 1 = UX34 installer (from 433a35a); NO
 
 ## 13.415 UX35.A1 nothing to add up is no number, Min and Max of a text column (2026-12-30, iteration 712)
 OI-830, OI-831, OI-832, OI-842 FIXED; OI-844 opened (rank 4). Task check: fast + sample. OPEN 33 -> 30.
+
+## 13.416 UX35.A2 changing the type of a visual keeps the wells (2026-12-31, iteration 713)
+OI-841 FIXED (bf89e6b); OI-829 reverted and OPEN (950d008 parked); OI-845, OI-846 opened (rank 4). Task check: fast + sample. OPEN 30 -> 31.
