@@ -2437,3 +2437,55 @@ READY = the gate passed, the .dmg is built from the gated state, no OPEN row of 
 - THE TREND MAY CONTINUE. Three chapters found as many defects as they fixed, and one hour of looking at one test's output found four more. F1 closes a class for conversions; nothing here proves that visuals have no other. The honest release sentence is "no KNOWN serious fixable defect".
 - F2 LETS A USER EMPTY A COLUMN on a very large file. Undo is tested for it.
 - ONE DRIVE. Clones and briefs are on the external disk; GitHub has every merge, the installer is on the internal disk.
+
+## 43. Stage UX32: five rows before release 1, one track (plan 13.404, Team-Planner, 2026-12-30)
+Input: briefs/PLAN_UX32_planner_brief.md. The chapter and its close END by 2026-12-31 20:00 +04. Release 1 is 2027-01-02. The UX31 installer (~/pbi_build/ux31, built from db3825d) stays release 1 unless the UX32 gate passes. No UX33 before release 1. Rules: briefs/UX32_RUNBLOCK.md. One track (clone merge_s0): both build tasks change store/pq_plan.py.
+
+### 43.1 What the Planner ran (fix37 1e77836, on a scratch copy; scripts and logs in ux32_data/plan/)
+| Row | What is really there | Tried |
+|---|---|---|
+| OI-794 | NOT A DEFECT. A saved Power BI answer (tests/pq_error_cells_answers.json ep2_32: 5, x, null, 9 gives 5, Error, Error, 9) says a failed cell fills down as a failed cell. The large table does that. The small table does the same through the real path. "5 on every row" came from the review script d8.py, which filled rows whose failed cells were already blank | both sizes equal in 4 cases, down and up |
+| OI-755 | wider than its text: on a large table EVERY number with a no-break or narrow no-break space at its start or end is left out of a sum without a word, comma or not (5 instead of 1,005) | a second branch only for cells with a character outside ASCII: 5 wrong shapes right; 1,000,000 rows about 0.20 s before and after |
+| OI-767 | the missing distinction is where the number comes from. A number read from TEXT keeps its source digits (items 0 to 3). A calculated double does not: the saved answer to Text.From(1/3) is 0.33333333333333331 (tests/pq_audit1_answers.json key 210), which the app writes today | 25 of 25 number answers right on both sizes; 3,000 random numbers equal on both sizes |
+| OI-789 | both sizes write 6/1/9, except a date/time in a large table of an old import (6/1/0009) | four digits on both sizes, old and new imports |
+| OI-814 | the type switch drops the category for ONE-table visuals and charts too, not only for two tables | one-table: right. Two tables: the card cannot show the other table's field, a dash remains |
+
+### 43.2 The fixes, and what each costs the user
+| Row | Smallest safe fix | What the user notices |
+|---|---|---|
+| OI-794 | none: closed by re-check, with a test against the saved answer | a blank under a failed cell stays blank, as in Power BI. Correct or replace the failed cell first |
+| OI-755 | outer white space comes off such cells before a large table adds | nothing on ordinary files |
+| OI-755, 7 small cases | no code: order of equal bars beside a blank (3), a missing tick on a column without any value (3), a cell of only spaces (1). No number is wrong. They become one row; the Thinker sets its rank | nothing to do |
+| OI-814 | one table: all fields stay. Two tables: the change is refused by name and the visual stays as it was | a visual with fields of two tables cannot become a multi-row card; keep the table |
+| OI-767 | a NEW Change Type to Text on a number read from a CSV keeps the digits of the file. Everything else as today | a step saved earlier keeps its cells: delete it and add it again to get the new text |
+| OI-789 | a NEW step writes four digits (6/1/0009) on both sizes | the same |
+The mark: such a new step carries the existing mark `cells: pbi_decimal`, which UX31 already writes on Decimal number steps and accepts on Text steps. So the UX31 installer opens a UX32 project (its text would follow the older rule). No new project field.
+
+### 43.3 Power BI
+Power BI was open in the guest when this was planned (2 processes). Only OI-789 needs a question: which text for year 9 and year 999. Four saved answers of related functions write four digits; none is a Change Type.
+- Answer 6/1/0009: build, FIXED. Answer 6/1/9: only the old-import large date/time case is changed to it, FIXED.
+- No answer: the four digits are merged (the only measured form), the row becomes NEEDS-PBI-CHECK with its question. It is not called FIXED.
+
+### 43.4 Tasks
+| Task | Rows | Budget |
+|---|---|---|
+| UX32.A1 | OI-794, 755, 814 | 45 min |
+| UX32.A2 | OI-789, 767 | 45 min |
+| UX32.A3 CLOSE | audit, one gate, sweeps, installer, check list, left list | 1 h 30, +1 h if the gate is red |
+
+### 43.5 Decisions of the Planner (the user may overrule any)
+1. OI-794 gets no code. Making the large table write 5 everywhere would make it differ from Power BI.
+2. No rank 4 row: none is a few lines in the functions these tasks change.
+3. NEW DEFECT, found while checking, NOT in the scope of five: a card on a TEXT column that holds some numbers. Small table: adds the numbers (5, 7, x gives 12). Large table: counts the cells (3). A1 records it as OPEN rank 2 (guess: Power BI shows neither). It then keeps the release word at NOT READY and stands in the known issues. The head may add it to A1 with a HEAD NOTE.
+
+### 43.6 Risks
+- The text rule (OI-767) was built and taken out once. New this time: old marks are untouched, the large table writes the digits in SQL (no limit of 1,000,000 cells), calculated numbers and Excel keep the saved 1/3 answer. If its review does not pass, it is taken out and OI-789 is merged alone.
+- 8 existing tests turn red in the trial; each is a pin of the old text or SQL. They are listed in the task briefs and need a named proof.
+- Every sum of a large table passes through the changed line of OI-755. The form table, the store sweep and the gate cover it.
+- If the gate fails twice, release 1 is the UX31 installer, and fix37 then holds code that is not released.
+
+### 43.x Head changes after the plan review (Team-Thinker: ACCEPT AFTER MUSTS)
+- The text-card defect stays OPEN with no code: a small card would change from 12 to 3 under the same label, and what Power BI shows is not measured.
+- The new text of Change Type to Text applies only to a step with no decimal-number column, so projects saved by UX31 keep their cells.
+- The large slicer and axis strip non-ASCII spaces too; the Fill down test asserts which rows are failed.
+- Multi-row card: decided from the tables of the fields in the wells; second values are kept.
