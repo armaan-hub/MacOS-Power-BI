@@ -2258,3 +2258,6 @@ An installer older than this one cannot open a project that holds min, max or di
 
 ## 13.414 UX34.A3 chapter close of UX34 (2026-12-30, iteration 711)
 Full gate PASSED on the first run; RELEASE 1 = UX34 installer (from 433a35a); NOT READY: OI-830, OI-831, OI-832, OI-842, OI-829, OI-841. OPEN 23 -> 33.
+
+## 13.415 UX35.A1 nothing to add up is no number, Min and Max of a text column (2026-12-30, iteration 712)
+OI-830, OI-831, OI-832, OI-842 FIXED; OI-844 opened (rank 4). Task check: fast + sample. OPEN 33 -> 30.
