@@ -40,7 +40,8 @@ FIXTURES = (qapp, no_blocking_dialogs)
 
 __all__ = [
     "BUSY_TEXT", "FIXTURES", "HEADERS", "ROWS", "assert_unchanged", "derived_name", "duplicate", "expected_cells",
-    "export_rows", "file_hash", "make_controller", "move", "no_blocking_dialogs", "qapp", "raw_name", "record",
+    "export_rows", "file_hash", "loaded_cells", "make_controller", "move", "no_blocking_dialogs", "qapp",
+    "raw_name", "record",
     "remove", "rename", "run", "set_measure", "slow_ctas", "snapshot", "table_rows", "tables", "wait_for_job",
     "write_csv",
 ]
@@ -71,6 +72,16 @@ def export_rows(controller: StudioController, target: Path) -> list[list[str]]:
     assert controller.export_data_path(target) is True, controller.statusMessage
     with open(target, encoding="utf-8-sig", newline="") as handle:
         return [list(r) for r in csv.reader(handle)]
+
+
+def loaded_cells(cells: list[list[str]]) -> list[list[str]]:
+    """What an export writes for these stored cells: the loaded text (Power BI, Iteration 66). Trailing spaces and
+    control characters are dropped, and in one column an ASCII letter-case variant takes the first row's spelling."""
+    trailing = "".join(map(chr, range(33)))
+    first: dict[tuple[int, bytes], str] = {}
+    trimmed = [[value.rstrip(trailing) for value in row] for row in cells]
+    # bytes.lower() folds ASCII letters only, so "Äpfel" and "äpfel" stay two texts.
+    return [[first.setdefault((n, value.encode().lower()), value) for n, value in enumerate(row)] for row in trimmed]
 
 
 def expected_cells(headers: list[str], rows: list[list[Any]], columns: list[str],

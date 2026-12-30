@@ -47,7 +47,7 @@ from tests.store_value_step_support import (
 )
 from tests.test_controller_store_keep_rows import keep_top, reopen
 from tests.test_controller_store_column_steps import refuse
-from tests.store_column_step_support import move, remove, rename
+from tests.store_column_step_support import loaded_cells, move, remove, rename
 
 USED_FIXTURES = (FIXTURES, qapp, no_blocking_dialogs)
 
@@ -83,7 +83,7 @@ def test_command_save_close_reopen(tmp_path: Path, command: str) -> None:
         assert controller._measure_values["Count"] == str(count)
         assert controller._measure_values["Qty Total"] == qty_total(spec["rows"])
         assert controller.headers == HEADERS_V and controller.columnCount == len(HEADERS_V)
-        assert export_rows(controller, tmp_path / "out.csv") == [HEADERS_V, *cells_of(spec["rows"])]
+        assert export_rows(controller, tmp_path / "out.csv") == [HEADERS_V, *loaded_cells(cells_of(spec["rows"]))]
         project_path = tmp_path / "p.npa"
         assert controller._save_to(project_path) is True
         assert tables(controller) == sorted([raw_name(controller, sid), derived_name(controller, sid, 1)])
@@ -101,7 +101,7 @@ def test_command_save_close_reopen(tmp_path: Path, command: str) -> None:
             assert table_rows(reopened) == cells_of(spec["rows"])
             assert reopened._measure_values["Count"] == str(count)
             assert reopened._measure_values["Qty Total"] == qty_total(spec["rows"])
-            assert export_rows(reopened, tmp_path / "out2.csv") == [HEADERS_V, *cells_of(spec["rows"])]
+            assert export_rows(reopened, tmp_path / "out2.csv") == [HEADERS_V, *loaded_cells(cells_of(spec["rows"]))]
             # A reopened derived table can take another step.
             assert spec["again"](reopened, sid) is True or reopened.statusMessage
             wait_for_job(reopened)

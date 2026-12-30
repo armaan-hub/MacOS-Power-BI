@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QMessageBox
 from analytics_studio.controller import StudioController
 from analytics_studio.project import STORE_DERIVED_MAX_STEPS, load_project, validate_project
 from analytics_studio.store.session import ProjectStore
+from tests.store_column_step_support import loaded_cells
 from tests.store_sort_step_support import (
     FIXTURES,
     HEADERS_S,
@@ -90,7 +91,7 @@ def test_a_sort_gives_the_engines_order_for_every_kind_of_column(tmp_path: Path,
         assert rn_values(controller) == list(range(len(ROWS_S))), "the new row numbers are dense and start at 0"
         assert controller._measure_values["Rows"] == cards["Rows"]
         assert controller._store_table_model._total_rows == len(ROWS_S)
-        assert export_rows(controller, tmp_path / "out.csv") == [HEADERS_S, *expected]
+        assert export_rows(controller, tmp_path / "out.csv") == [HEADERS_S, *loaded_cells(expected)]
     finally:
         controller._close_project_store()
 

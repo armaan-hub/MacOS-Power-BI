@@ -43,6 +43,7 @@ from tests.store_numeric_step_support import (
     total_of,
     wait_for_job,
 )
+from tests.store_column_step_support import loaded_cells
 from tests.store_numeric_step_support import PHRASES
 from tests.store_undo_support import full_state, undo
 from tests.test_controller_store_keep_rows import keep_top, reopen
@@ -94,7 +95,7 @@ def test_numeric_filter_save_close_reopen(tmp_path: Path, operator: str, column:
         assert controller._active_store_candidate.row_count == record(controller)["row_count"] == count
         assert controller._measure_values["Rows"] == str(count)
         assert controller._store_table_model._total_rows == count == controller.rowCount
-        assert export_rows(controller, tmp_path / "out.csv") == [HEADERS_M, *cells_of(expected)]
+        assert export_rows(controller, tmp_path / "out.csv") == [HEADERS_M, *loaded_cells(cells_of(expected))]
         project_path = tmp_path / "p.npa"
         assert controller._save_to(project_path) is True
         saved = json.loads(project_path.read_text(encoding="utf-8"))
