@@ -2247,3 +2247,7 @@ Full gate PASSED on the second run (test-only fix 0f49bb6); RELEASE 1 = UX33 ins
 
 ## 13.411 UX34.A1 one count rule for every visual (2026-12-30, iteration 708)
 OI-821, OI-822, OI-825, OI-827 FIXED; OI-828 (rank 1, older) to OI-836 opened. Task check: fast + sample. OPEN 23 -> 28.
+
+## 13.412 UX34.A2 Change Type reads amounts as Power BI does (2026-12-30, iteration 709)
+OI-824 FIXED; OI-837 to OI-840 opened. Task check: fast + sample. OPEN 28 -> 31.
+Named change beyond 45.4: a saved en-AE step on an import with Power BI number rules now leaves digit texts such as 1_000 or non-ASCII digits empty (saved answers say error), and reads AED 5 as 5; AED 1,200 saved steps without brackets now read; Remove Errors, Replace Errors and filter steps after Change Type can keep other rows.
