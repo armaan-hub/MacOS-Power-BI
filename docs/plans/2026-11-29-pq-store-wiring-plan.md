@@ -2221,3 +2221,7 @@ FIXED OI-802, 803, 805, 806, 807; OI-808 parked for Power BI; OI-809 to OI-813 o
 ## 13.402b UX31.B2 converted text and matrix blank lines (2026-12-30, iteration 701b)
 FIXED OI-811, 812, 790, 785, 687, 738, 757; OI-813 re-check; OI-789 NEEDS-PBI-CHECK; OI-788 DECIDED-KEEP; OI-767 and OI-728 stay OPEN; new OI-814.
 Task check: fast + sample. Next for OI-767: a new to-text mark, and large SQL returns long plain-digit cells unchanged.
+
+## 13.402 UX31.A2 steps of a large table (2026-12-30, iteration 701)
+FIXED OI-786, 760, 766, 784, 787; OI-752 and OI-763 DECIDED-KEEP; OI-755 stays OPEN (part fixed); new OI-794, OI-795. Task check: fast + sample.
+OI-785 (track B) and OI-760 met in the convert functions: the plain text of new steps is kept, the two-texts refusal is gone.
