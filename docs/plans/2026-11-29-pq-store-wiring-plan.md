@@ -2270,3 +2270,6 @@ Full gate PASSED on the first run; test build UX35 from 4b2658e, RELEASE 1 stays
 
 ## 13.418 UX36.A1 card pick not merged; old values came from the test driver (2026-12-31, iteration 715)
 OI-829 OPEN (c768ae8 parked, review NOT PASS twice); OI-848, OI-849 opened (rank 4). Task check green, nothing merged. OPEN 32 -> 34.
+
+## 13.419 UX36.A2 chapter close, documents only (2026-12-31, iteration 716)
+No gate, build or sweep (OI-829 not merged). UX36 NOT READY: OI-829. OPEN 32 -> 34; release 1 stays UX34; check list driven on a copy of release 1.
