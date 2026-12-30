@@ -2235,3 +2235,6 @@ OI-755 and OI-814 FIXED, OI-794 CLOSED by re-check; new OI-798 (rank 5), OI-799 
 
 ## 13.405 UX32.A2 text of a new Change Type (2026-12-30, iteration 704)
 OI-789 and OI-767 FIXED; new mark `cells: pbi_decimal` on to-text steps, saved steps unchanged. Task check: fast + sample. OPEN 19 -> 17.
+
+## 13.406 UX32.A3 chapter close (2026-12-30, iteration 705)
+Gate PASSED on run 2 (run 1: one stale step-record pin, fixed in the test, 4ba15fb). Installer built from 4ba15fb, release 1; release word NOT READY (OI-799, OI-820); OPEN 20 -> 18.
