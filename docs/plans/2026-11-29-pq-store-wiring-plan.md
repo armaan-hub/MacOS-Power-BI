@@ -2264,3 +2264,6 @@ OI-830, OI-831, OI-832, OI-842 FIXED; OI-844 opened (rank 4). Task check: fast +
 
 ## 13.416 UX35.A2 changing the type of a visual keeps the wells (2026-12-31, iteration 713)
 OI-841 FIXED (bf89e6b); OI-829 reverted and OPEN (950d008 parked); OI-845, OI-846 opened (rank 4). Task check: fast + sample. OPEN 30 -> 31.
+
+## 13.417 UX35.A3 chapter close of UX35 (2026-12-31, iteration 714)
+Full gate PASSED on the first run; test build UX35 from 4b2658e, RELEASE 1 stays UX34; UX35 NOT READY: OI-829. OI-847 opened (rank 5). OPEN 33 -> 32.
