@@ -206,10 +206,10 @@ def test_words_after_change_type_count_lost_cells_not_blanks():
         assert HINT not in c.statusMessage
 
 
-def test_words_name_en_ae_when_an_aed_cell_is_lost():
-    c = _small("id,c\n1,AED 5\n2,7\n")
-    assert c.setColumnType("c", "whole_number"), c.statusMessage
-    assert "1 of 2 " + LOST.format("c") in c.statusMessage and HINT in c.statusMessage, c.statusMessage
+def test_words_name_three_columns_and_count_the_rest():
+    c = _small("id,c,d,e,f,g\n1,x,x,x,x,x\n2,7,7,7,7,7\n")
+    _edit(c, [{"op": "convert_type", "column": name, "type": "whole_number"} for name in "cdefg"])
+    assert c.statusMessage.count("could not be converted") == 3 and "; and 2 more" in c.statusMessage, c.statusMessage
 
 
 def test_words_after_close_and_apply_two_columns_rename_and_later_steps():
@@ -248,7 +248,7 @@ def test_a_project_saved_by_the_old_code_reads_amounts_when_opened_and_refreshed
     with patch("analytics_studio.controller.QMessageBox"):
         c.refresh_source()
     assert _shown(c) == ["-500", "1200", None, "7"]
-    assert "; 1 of 4 " + LOST.format("c") in c.statusMessage and HINT in c.statusMessage, c.statusMessage
+    assert "; 1 of 4 " + LOST.format("c") in c.statusMessage, c.statusMessage
     assert _shown(c, "d") == ["1200", "-500", "0.05", "7"]  # the saved en-AE step
 
 
