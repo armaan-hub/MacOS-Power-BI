@@ -2255,3 +2255,6 @@ Named change beyond 45.4: a saved en-AE step on an import with Power BI number r
 ## 13.413 UX34.A2b a matrix with Minimum, Maximum or Distinct count can be saved (2026-12-30, iteration 710)
 OI-828 FIXED; OI-841 to OI-843 opened. Task check: fast + sample. OPEN 31 -> 33.
 An installer older than this one cannot open a project that holds min, max or distinctcount; it could never write one. Projects with only sum, count, average are written byte for byte as before.
+
+## 13.414 UX34.A3 chapter close of UX34 (2026-12-30, iteration 711)
+Full gate PASSED on the first run; RELEASE 1 = UX34 installer (from 433a35a); NOT READY: OI-830, OI-831, OI-832, OI-842, OI-829, OI-841. OPEN 23 -> 33.
