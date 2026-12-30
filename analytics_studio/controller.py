@@ -29731,6 +29731,18 @@ class StudioController(QObject):
                     temp_path = Path(temp_name)
                     exported_count = 0
                     chunk_size = 50_000
+                    # OI-820: the file holds the loaded text, by the small table's own rule (model_text_normalizer).
+                    # Only a text column with a cell that rule changes is put through it: it costs time on every cell.
+                    loaded: dict[int, Any] = {}
+                    kinds = dict(store.columns(table_name))
+                    for i, header in enumerate(headers):
+                        if kinds.get(header) != "text":
+                            continue
+                        cell = _quote_identifier(header)
+                        changed = (f"SELECT coalesce(bool_or(regexp_matches({cell}, '[\\x00-\\x20]$')), false) "
+                                   f"OR count(DISTINCT {cell}) > count(DISTINCT lower({cell})) FROM {q_tbl}")
+                        if next(iter(store.iter_rows(changed)))[0][0]:
+                            loaded[i] = model_text_normalizer()
 
                     with os.fdopen(fd, "w", encoding="utf-8-sig", newline="") as stream:
                         writer = csv.writer(stream, lineterminator="\n")
@@ -29739,7 +29751,8 @@ class StudioController(QObject):
                             for row_tuple in chunk:
                                 writer.writerow([
                                     _format_store_cell(
-                                        val, col_app_types[i], target="export", source_arrow_type=col_arrow_types[i]
+                                        loaded[i](val) if i in loaded else val, col_app_types[i], target="export",
+                                        source_arrow_type=col_arrow_types[i]
                                     )
                                     for i, val in enumerate(row_tuple)
                                 ])

@@ -17,6 +17,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parent / "tools")]
 from test_ux30_a1_number_forms import BLANKS, GROUPS, NO_NUMBER  # noqa: E402
 from ux28_b4_large_pair import column, pair, settle  # noqa: E402
 
+from analytics_studio.power_query_values import model_text_normalizer  # noqa: E402
 from analytics_studio import transformations as engine  # noqa: E402
 
 MOMENTS = [f"2026-01-05{sep}08:30:00{part}" for sep in " T" for part in ("", ".5", ".025", ".25")] + [
@@ -62,7 +63,6 @@ for name in ("boolean", "boolean > text", "boolean > whole_number", "boolean > d
              "text > date", "whole_number > date", "none converts: whole_number", "none converts: decimal_number",
              "none converts: date", "none converts: datetime"):
     OPEN[name] = _NONE
-OPEN["text"] = "OI-798: a cell of spaces or \"null\""
 for name in ("decimal_number > rename > text", "decimal_number > sort asc", "decimal_number > sort desc"):
     OPEN[name] = _FAILED
 OPEN["decimal_number > remove duplicates"] = "a large table refuses Remove duplicates on a converted decimal column"
@@ -143,6 +143,9 @@ def results(names=None) -> dict[tuple[str, str], tuple]:
             order = [int(v) for v in a], [int(v) for v in b]
             out[(name, "rows")] = ("SAME" if order[0] == order[1] else "DIFFERS", *order)
             continue
+        if steps[-1] != ("type", "datetime"):
+            # OI-820: a large table keeps the raw cells and reads them by the loaded rule; the small side is loaded already
+            y = list(map(model_text_normalizer(), y))
         for cell, one, two in zip(cells, x, y):
             out[(name, cell)] = ("SAME" if _same(one, two) else "DIFFERS", one, two)
     return out
