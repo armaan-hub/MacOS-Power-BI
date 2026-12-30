@@ -130,3 +130,26 @@ def test_a_number_cell_with_a_no_break_space_is_in_a_large_sum(cell):
         sweep.reset(controller)
         sweep.add(controller, "card", [("Fields", "A")], title="k", agg={("Fields", "A"): "sum"})
         assert str(sweep.settle(app, controller, lambda c: c.visualCardData("k")).get("value")) == "1,005"
+
+
+# OI-787: a DATE column too, with the value read as the small table reads it; anything else is refused in words.
+@pytest.mark.parametrize("kind", ["date", "datetime"])
+def test_a_typed_date_compares_on_a_date_column(kind):
+    app, _, large = pair("q,c\n0,2026-01-04\n1,2026-01-05\n2,2026-01-06\n3,\n")
+    assert large.setColumnType("c", kind), large.statusMessage
+    settle(app, large)
+    for value in ("abc", "next week"):
+        assert not large.filterStoreRows(large._active_source_id, "c", "greater_than", value)
+        assert "Column 'c'" in large.statusMessage and "type a date" in large.statusMessage
+    large.filterStoreRows(large._active_source_id, "c", "greater_than", "1/5/2026")
+    settle(app, large)
+    assert [int(q) for q in column(app, large, "q")] == [2], large.statusMessage
+
+
+def test_a_date_comparison_on_a_column_with_a_failed_cell_is_refused():
+    app, _, large = pair("q,c\n0,2026-01-04\n1,2026-01-06\n2,abc\n")
+    assert large.setColumnType("c", "date"), large.statusMessage
+    settle(app, large)
+    large.filterStoreRows(large._active_source_id, "c", "greater_than", "2026-01-05")
+    settle(app, large)
+    assert len(column(app, large, "q")) == 3 and "'c'" in large.statusMessage, large.statusMessage

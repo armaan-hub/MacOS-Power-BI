@@ -17568,14 +17568,25 @@ class StudioController(QObject):
         as_date = {"greater_than": "date_after", "greater_than_or_equal": "date_on_or_after",
                    "less_than": "date_before", "less_than_or_equal": "date_on_or_before"}
         source = self._active_store_candidate
-        if (str(operator) in as_date and source is not None and str(source_ref) == self._active_source_id
-                and source.model_types.get(str(column)) == "datetime"):
-            from analytics_studio.transformations import _parse_row_date_or_datetime
+        compared = False
+        kind = source.model_types.get(str(column)) if source and str(source_ref) == self._active_source_id else None
+        if str(operator) in as_date and kind in ("date", "datetime"):
+            from analytics_studio.transformations import TransformationError, _parse_number, _temporal_key
 
-            if _parse_row_date_or_datetime(str(value)) is not None:  # "3" keeps the number refusal, as the engine
-                operator = as_date[str(operator)]
+            moment = _temporal_key(str(value), kind)  # the small table's reading of the value
+            if moment is None:
+                try:
+                    _parse_number(str(value))  # "3" keeps the number refusal, as the small table
+                except TransformationError:
+                    self._set_status(f"Column {str(column)!r} holds dates: type a date such as 2026-01-05 to "
+                                     f"compare with. {str(value)!r} is not a date.")
+                    return False
+            else:
+                plain = moment.tzinfo is None and moment == moment.replace(hour=0, minute=0, second=0, microsecond=0)
+                value = moment.date().isoformat() if plain else moment.isoformat(sep=" ")
+                operator, compared = as_date[str(operator)], True
         return self._run_store_step(
-            "filter_rows", str(source_ref), str(column), operator=str(operator), value=str(value)
+            "filter_rows", str(source_ref), str(column), operator=str(operator), value=str(value), compared=compared
         )
 
     @Slot(str, str, str, result=bool)
@@ -17949,13 +17960,15 @@ class StudioController(QObject):
         value: str | None = None,
         replacement: str | None = None,
         type_name: str | None = None,
+        compared: bool = False,  # OI-787: "greater than" & co. sent as a date filter
     ) -> bool:
         from PySide6.QtCore import QThreadPool, Qt
         from PySide6.QtWidgets import QProgressDialog
         from analytics_studio.store.base import StoreError
         from analytics_studio.store.derived_state import next_derived_table_name
         from analytics_studio.store.jobs import ProgressDialogBinder, StoreJob
-        from analytics_studio.store.pq_plan import PlanNeedsFacts, PlanRefusal, plan_step, refusal_words
+        from analytics_studio.store.pq_plan import (
+            FAILED_FILTER_TEXT, PlanNeedsFacts, PlanRefusal, plan_step, refusal_words)
 
         texts = self._STORE_STEP_KINDS[kind]
         source, step, refusal = self._store_step_refusal(
@@ -18041,6 +18054,8 @@ class StudioController(QObject):
                     if found[0][0]:
                         failed.add(name)
                         failed_rn[name] = found[0][1]
+            if compared and column in failed:  # OI-474: only a date filter leaves failed cells out without a word
+                raise StoreError(FAILED_FILTER_TEXT.format(column=column))
             if step["op"] == "remove_duplicates":
                 # Copies that Fill made of one failed cell are one value for the engine; the mark cannot tell them apart
                 filled = filled_columns(derived.get("steps", []))
