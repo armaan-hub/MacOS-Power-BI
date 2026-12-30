@@ -2267,3 +2267,6 @@ OI-841 FIXED (bf89e6b); OI-829 reverted and OPEN (950d008 parked); OI-845, OI-84
 
 ## 13.417 UX35.A3 chapter close of UX35 (2026-12-31, iteration 714)
 Full gate PASSED on the first run; test build UX35 from 4b2658e, RELEASE 1 stays UX34; UX35 NOT READY: OI-829. OI-847 opened (rank 5). OPEN 33 -> 32.
+
+## 13.418 UX36.A1 card pick not merged; old values came from the test driver (2026-12-31, iteration 715)
+OI-829 OPEN (c768ae8 parked, review NOT PASS twice); OI-848, OI-849 opened (rank 4). Task check green, nothing merged. OPEN 32 -> 34.
