@@ -189,22 +189,26 @@ def test_fix37_small_project_keeps_its_cells_after_refresh_and_a_new_step(studio
     assert _cells(controller) == OLD
 
 
-def test_fix37_large_project_refuses_the_new_step_as_before(studio, tmp_path):  # noqa: F811
-    _old(tmp_path, "ux23_b4_old_large.npa", "ux23_b4_old_large.npa.data", "ux23_b4_old_large.csv")
-    controller = studio()
-    controller._effective_app_data_dir = lambda: str(tmp_path / "appdata")
-    assert controller.open_project_path(tmp_path / "ux23_b4_old_large.npa"), controller.statusMessage
-    table = controller._active_store_candidate.store_table
+def test_fix37_large_project_converts_the_new_step_as_the_small_table(studio, tmp_path):  # noqa: F811
+    # fix37 refused this step on a large table; UX31.A2 lifted the refusal: the same texts, the small table's cells.
+    _old(tmp_path, "ux23_b4_old_small.npa", "ux23_b4_old.csv",
+         "ux23_b4_old_large.npa", "ux23_b4_old_large.npa.data", "ux23_b4_old_large.csv")
+    small = studio("small")
+    assert small.open_project_path(tmp_path / "ux23_b4_old_small.npa"), small.statusMessage
+    _edit(small, _add)
 
-    def raw():
-        return controller._project_store.call(lambda store: store.execute(f'SELECT d, n FROM "{table}" ORDER BY rowid'))
-
-    before = raw()
-    assert [row[0] for row in before][:3] == ["2026-01-05 24:00", "2026-01-05 24:30", "20260105"]
-    _convert_large(controller)
-    assert "cannot convert exactly yet" in controller.statusMessage
-    assert raw() == before
-    controller._close_project_store()
+    large = studio("large")
+    large._effective_app_data_dir = lambda: str(tmp_path / "appdata")
+    assert large.open_project_path(tmp_path / "ux23_b4_old_large.npa"), large.statusMessage
+    table = large._active_store_candidate.store_table
+    raw = large._project_store.call(lambda store: store.execute(f'SELECT d, n FROM "{table}" ORDER BY rowid'))
+    texts = [line.split(",") for line in (tmp_path / "ux23_b4_old_large.csv").read_text("utf-8").splitlines()[1:]]
+    assert [[row[0] or "", str(row[1])] for row in raw] == texts  # opening the project changes nothing
+    _convert_large(large)
+    assert _large_cells(large) == _cells(small) == OLD, large.statusMessage
+    assert "1 of 11 values could not be converted and are now empty" in large.statusMessage
+    assert "12 rows left" in large.statusMessage
+    large._close_project_store()
 
 
 def test_append_keeps_each_source_rule(studio, tmp_path):  # noqa: F811
