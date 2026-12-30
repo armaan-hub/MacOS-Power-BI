@@ -2529,3 +2529,57 @@ Input: briefs/PLAN_UX33_planner_brief.md. The chapter and its close END by 2026-
 ### 44.7 Head changes after the plan review (Team-Thinker: ACCEPT AFTER MUSTS)
 - A Text column is counted only when some filled cell is not a number: the app types columns as Text from their name, so a column of only numbers keeps its total.
 - No aggregation is saved for a Text column that holds numbers. Scatter gets its own open row; map size is checked. The export applies the loaded-text rule to every column.
+
+## 45. Stage UX34: the four rows that keep release 1 NOT READY, one track (plan 13.NNN = next free number when the head appends this, Team-Planner, 2026-12-30)
+Input: briefs/PLAN_UX34_planner_brief.md. The chapter and its close END by 2027-01-01 20:00 +04; a gate starts only if it can end by 18:30. The UX33 installer (~/pbi_build/ux33, built from 0f49bb6) stays release 1 unless the UX34 gate and build pass. Rules: briefs/UX34_RUNBLOCK.md. Clone merge_s0, branch fix37 (2bcef71).
+
+### 45.1 Every place that chooses how to add up a column (run on 2bcef71, both sizes, a text column 5, 7, x; scripts and logs in ux34_data/plan/)
+| Place | Follows the OI-799 rule today? |
+|---|---|
+| card, multi-row card, matrix, column, line, treemap, funnel, waterfall, ribbon, pie, combo, gauge, KPI, shape map, Small multiples of a column chart, hover popup and Export data of a column chart | yes, equal on both sizes |
+| table | shows the cells, adds nothing: equal |
+| scatter X, Y and Size, its panels, popup and export (OI-821) | NO: small adds 12 and drops the word's point; large refuses X and Y, Size adds 12 |
+| map Size and its export (OI-822) | NO: 12 for 5 and 7, and 1 for the word, on both sizes |
+| card, multi-row card, column, gauge, scatter made from a matrix with Min, Max or Distinct count (OI-827) | NO: small adds, large refuses; all three picks, all five types |
+| Top N ordered by the column (OI-825) | NO, AND IT KEEPS THE WRONG ITEM: chart a = 1, b = 3, "Top 1" keeps a on a small table; a large one refuses |
+Not run: filled map (same code as shape map), highlights. Export data of a large map said "Calculating..." in the probe, before and after the trial.
+
+### 45.2 What Power BI does with amounts (OI-824): MEASURED, briefs/UX34_pbi_answers.md
+Change Type reads (500) as -500 and $1,200 as 1200. It gives an ERROR for AED 1,200, which loads as an empty cell; with Using Locale and en-AE it gives 1200. So the app is wrong for (500) and $1,200, right to leave AED empty, and wrong to say nothing on a small table. Our own Using Locale en-US reader already gives Power BI's answer for all but 4 of 894 saved cells; Change Type does not use it.
+
+### 45.3 The fixes, tried in a scratch copy (ux34_data/plan/trial.diff)
+| Row | Fix | Trial |
+|---|---|---|
+| OI-827 | the shared rule `_field_aggregation`: a pick only a matrix has counts as Sum elsewhere, before the text rule | card, multi-row card, column, gauge, scatter: equal, count |
+| OI-821, OI-822 | one shared question, "is this column counted?"; scatter and map Size count its filled cells on both sizes | equal: a 2, b 1 |
+| OI-825 | the same question in Top N, both sizes, and in its list ("Count of c") | equal: Top 1 keeps b |
+| OI-824 | Change Type reads the odd texts it fails on with the Using Locale en-US reader; Using Locale en-AE reads AED; the small table says how many values became empty | 56 of 56 new answers, 248 of 250 saved en-AE ones (infinity and NaN stay errors) |
+Columns of only numbers: every probe line is unchanged. 380 of the 382 test files that call the changed functions ran against the trial (12 min): red are 6 pins of a text Size and 24 rows of the "known different from Power BI" list that now equal it. One of the 6 shows a fault of the trial, named in the A1 brief. The two big path files (test_ux26_b1_path_import.py, test_ux26_a1_path_chart.py) were not run.
+
+### 45.4 Older saved projects
+- Counting: a saved scatter, map or Top N on a text column with a word now counts, and may keep other items; a Size of only words, ignored before, sets the point size; a visual changed from a matrix with Min, Max or Distinct count shows a count. The saved choice stays in the file.
+- Amounts: a small table imported by a version that writes `power_bi_numbers` reads its file again on open or Refresh, so cells an earlier Change Type emptied come back as numbers ((500) as -500). Totals change, to Power BI's. Tables imported before that option, and large tables already converted, keep what they have. Named exception, as in UX33.
+
+### 45.5 Decisions of the Planner (the head may overrule any with a HEAD NOTE)
+1. OI-825 joins UX34.A1. The head allows it if the shared point fixes it; the probe shows it is a wrong result, not a wrong label.
+2. No new import option for the amounts: `power_bi_numbers` already marks new imports. A new option would touch about ten places three days before release.
+3. AED stays empty under a plain Change Type. The app adds AED amounts up on a card while the column is Text, so this looks strange, but it is Power BI's answer. The way round is Using Locale with en-AE on a small table.
+4. A large table has no Using Locale, so AED has no way round there: one OPEN row, no code.
+
+### 45.6 Tasks (one after the other)
+| Task | Rows | Budget | Hard stop | Latest start |
+|---|---|---|---|---|
+| UX34.A1 | OI-821, OI-822, OI-827, OI-825 | 60 min | 90 min | 2027-01-01 10:00 |
+| UX34.A2 | OI-824 | 60 min | 90 min | 2027-01-01 12:00 |
+| UX34.A3 CLOSE | audit, gate, sweeps, installer, documents | 2 h (+1 h 45 if red) | 4 h 30 | 2027-01-01 14:00 |
+
+### 45.7 Risks
+- `_convert_value` is also used by filters, the profile pane and the large table's fact reader. The load-time type guess must not change: a column of (500) stays Text on import. A2 pins it.
+- A Size of only words was ignored until now and becomes a count too, on both sizes. That follows the rule for cards and charts; what Power BI draws there is not measured.
+- A scatter has no "Count" label on screen: only the popup can say it. A1 adds it there.
+- UX33's gate broke on old tests nobody had run. Both briefs name the test list; the full gate still runs more.
+- If the gate fails twice, release 1 is the UX33 installer with these four rows as known issues.
+
+### 45.8 After the plan review (2026-12-30, Team-Thinker: ACCEPT AFTER MUSTS)
+
+Both musts and the cheap shoulds are HEAD NOTES at the top of the task briefs: en-AE changes only for imports with `power_bi_numbers`; the 56 answers are checked through the app (56 small, 14 large); shapes Power BI was not asked about are asked or keep today's result; A2 latest start 12:30.
