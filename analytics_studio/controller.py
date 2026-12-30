@@ -8407,10 +8407,13 @@ class StudioController(QObject):
             for name, field in (("x", x_field), ("y", y_field), ("size", size_field)):
                 if not field:
                     continue
-                by_cell = self._store_rows is None or (name == "size" and self._STORE_ROW_COUNT in row)
+                # The Size column's rows are grouped by its cell, so X or Y of that same column are too.
+                grouped = self._store_rows is not None and field == size_field and self._STORE_ROW_COUNT in row
+                by_cell = self._store_rows is None or grouped
                 number = _counted_cell(row.get(field)) if field in counted and by_cell else _report_number(row.get(field))
                 if number is not None:
-                    bucket[name].append(number * self._store_size_weight(row) if name == "size" else number)
+                    weighted = name == "size" or (grouped and field in counted)
+                    bucket[name].append(number * self._store_size_weight(row) if weighted else number)
         points: list[dict[str, object]] = []
         for bucket in groups.values():
             if not bucket["x"] or not bucket["y"]:

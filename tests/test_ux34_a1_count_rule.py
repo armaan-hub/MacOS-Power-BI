@@ -71,14 +71,33 @@ def test_matrix_pick_then_card_counts_a_text_column(tables, size, pick):
     assert controller._field_aggregation(visual_of(controller, title), "c") == pick
 
 
+def shown(tables, controller, title, to):
+    """The numbers the visual draws. By hand: a holds 3 filled cells of c, b holds 1, d none; 4 in all."""
+    if to == "multiRowCard":
+        data = read(tables, controller, "visualCardData", title)
+        return {row["title"]: row["cells"][0]["value"] for row in data["rows"] if row["title"] != "d"}  # d: only blanks
+    if to in ("column", "line"):
+        return labels(read(tables, controller, "visualSeries", title))
+    if to == "gauge":
+        return read(tables, controller, "visualGaugeData", title)["value"]
+    if to == "kpi":
+        return labels(read(tables, controller, "visualKpiData", title)["trend"])
+    return sorted((p["label"], p["x"], p["y"]) for p in read(tables, controller, "visualScatterData", title))
+
+
 @pytest.mark.parametrize("size", SIZES)
-@pytest.mark.parametrize("to", ["multiRowCard", "column", "line", "gauge", "kpi"])
-def test_matrix_pick_then_other_visual_counts(tables, size, to):
+@pytest.mark.parametrize("to,want", [
+    ("multiRowCard", {"a": "3", "b": "1"}),
+    ("column", [("a", 3.0), ("b", 1.0)]),
+    ("line", [("a", 3.0), ("b", 1.0)]),
+    ("gauge", 4.0),
+    ("kpi", [("a", 3.0), ("b", 1.0)]),
+    ("scatter", [("a", 3.0, 3.0), ("b", 1.0, 1.0)]),
+])
+def test_matrix_pick_then_other_visual_counts(tables, size, to, want):
     controller, title = switched(tables, size, "c", "distinctcount", to)
-    visual = visual_of(controller, title)
-    column = next(star_field for bindings in visual["fields"].values() for star_field in
-                  [b.get("column") if isinstance(b, dict) else b for b in bindings] if star_field == "c")
-    assert controller._field_aggregation(visual, column) == "count"
+    got = shown(tables, controller, title, to)
+    assert got == want, (got, controller.visualErrorMessage(title))
     assert not controller.visualErrorMessage(title), controller.visualErrorMessage(title)
 
 
@@ -230,6 +249,40 @@ def test_scatter_counted_column_groups_and_sizes(tables, size, group):
     got = points(tables, size, wells)[2]
     sized = sorted((p["label"], p["size"]) for p in got if p.get("size") is not None)
     assert sized == [("5", 1.0), ("7", 1.0), ("900", 1.0), ("x", 1.0)], got
+
+
+# c = 5 twice, x once, 900 once: a point grouped by c counts 2 for "5" and 1 for the others.
+REPEATED = "q,c,n\na,5,1\na,5,1\na,x,1\nb,900,2\n"
+CELLS = [("5", 2.0), ("900", 1.0), ("x", 1.0)]
+
+
+def repeated(size, wells):
+    app, small, large = pair(REPEATED)
+    controller = {"small": small, "large": large}[size]
+    assert controller._store_tables_loaded() == (size == "large")
+    star.add(controller, "scatter", "r", [(well, "sales", field) for well, field in wells])
+    return app, controller
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("group", ["Details", "Legend"])
+@pytest.mark.parametrize("axis", ["X-axis", "Y-axis"])
+def test_scatter_same_counted_column_in_axis_and_size(size, group, axis):
+    other = "Y-axis" if axis == "X-axis" else "X-axis"
+    app, controller = repeated(size, [(axis, "c"), (other, "n"), (group, "c"), ("Size", "c")])
+    got = star.pump(app, controller, lambda c: c.visualScatterData("r"))
+    assert not controller.visualErrorMessage("r"), controller.visualErrorMessage("r")
+    name = "label" if group == "Details" else "group"
+    assert sorted((p[name], p[axis[0].lower()], p["size"]) for p in got) == [(k, n, n) for k, n in CELLS], got
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_scatter_same_counted_column_in_panels_axis_and_size(size):
+    app, controller = repeated(size, [("X-axis", "c"), ("Y-axis", "n"), ("Size", "c"), ("Small multiples", "c")])
+    panels = star.pump(app, controller, lambda c: c.visualPanels("r"))["panels"]
+    assert not controller.visualErrorMessage("r"), controller.visualErrorMessage("r")
+    got = sorted((str(p["label"]), x["x"], x["size"]) for p in panels for x in p.get("scatterPoints") or [])
+    assert got == [(k, n, n) for k, n in CELLS], got
 
 
 @pytest.mark.parametrize("size", SIZES)
