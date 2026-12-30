@@ -51,7 +51,7 @@ ROWS = 3  # row 0, row 1, and row 2 that is "abc" in the second copy of a column
 
 # (mode, question, case, with_abc) -> why. A case listed here may DIFFER; it must be taken out when it no longer does.
 OPEN: dict[tuple[str, str, str, bool], str] = {
-    # OI-755 named cases left by UX31.A1
+    # OI-798: named cases left by OI-755 (order beside a blank, no tick on a column of only blanks)
     ("whole", "column", "one  5", False): "order of equal values beside a blank",
     ("whole", "legend", "one  5", False): "order of equal values beside a blank",
     ("whole", "matrix", "one  5", False): "order of equal values beside a blank",

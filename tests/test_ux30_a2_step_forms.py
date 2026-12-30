@@ -62,7 +62,7 @@ for name in ("boolean", "boolean > text", "boolean > whole_number", "boolean > d
              "text > date", "whole_number > date", "none converts: whole_number", "none converts: decimal_number",
              "none converts: date", "none converts: datetime"):
     OPEN[name] = _NONE
-OPEN["text"] = "OI-755: a cell of spaces or \"null\""
+OPEN["text"] = "OI-798: a cell of spaces or \"null\""
 for name in ("decimal_number > rename > text", "decimal_number > sort asc", "decimal_number > sort desc"):
     OPEN[name] = _FAILED
 OPEN["decimal_number > remove duplicates"] = "a large table refuses Remove duplicates on a converted decimal column"
