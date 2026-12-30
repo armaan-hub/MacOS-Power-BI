@@ -106,6 +106,7 @@ CLASSIFIED: dict[str, str] = {
     "_visual_cycle_message": "housekeeping",  # OI-209: a large table has no DAX measures to be in a cycle
     "visualScatterData": "refuse",
     "_generate_dynamic_visual_series": "housekeeping",  # UX11.2: a large table gets the store's grouped rows first
+    "_multi_row_card_tables": "housekeeping",  # UX32.A1 OI-814: the related-star rule of add_field_to_well, no large-table refusal
     "_field_has_numbers": "housekeeping",  # UX11.2: Sum or Count for a dropped field, by the column type
     "visualShapeMapData": "refuse",
     "visualPanels": "housekeeping",  # UX11.3: the panels of a large table come from the store's grouped rows
@@ -222,6 +223,7 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "_generate_dynamic_visual_series_unsorted": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_generate_dynamic_visual_series": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_field_has_numbers": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "_multi_row_card_tables": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "_import_large": {"_store_tables_loaded": 2, "_large_data_refusal": 1},
     "_measure_dialog": {"_store_tables_loaded": 1, "_large_data_refusal": 1},
     "_visual_cycle_message": {"_store_tables_loaded": 1, "_large_data_refusal": 0},

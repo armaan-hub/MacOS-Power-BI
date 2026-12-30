@@ -772,6 +772,10 @@ def _remap_wells_for_type_switch(visual: dict[str, Any], new_type: str) -> None:
     if new_type == "table":
         fields["Fields"] = (category + values)
         return
+    if new_type == "multiRowCard":  # OI-814: the card lists every field, the category first
+        listed = category + values + values2
+        fields["Fields"] = [item for index, item in enumerate(listed) if item not in listed[:index]]
+        return
     targets = {role: new_roles[role] for role in ("category", "value") if role in new_roles}
     if "category" in targets and category:
         well = targets["category"]
@@ -28625,11 +28629,41 @@ class StudioController(QObject):
         self._refresh_report()
         self.stateChanged.emit()
 
+    def _multi_row_card_tables(self, visual: dict[str, Any]) -> tuple[str, str]:
+        """OI-814: (refusal, table id to bind) of a change to a Multi-row card, from the tables of the fields the card
+        would take. ("", "") leaves the binding as it is."""
+        kept = {"type": visual.get("type"), "fields": deepcopy(visual.get("fields", {}))}
+        _remap_wells_for_type_switch(kept, "multiRowCard")
+        bound = str(visual.get("table_id") or self._active_model_table_id())
+        owners = {
+            str(item.get("table_id", bound)) if isinstance(item, dict) else bound
+            for item in kept["fields"].get("Fields") or [] if _visual_measure_name(_visual_field_column(item)) is None
+        }
+        if not owners:
+            return "", ""
+        small = self._small_table_ids() if self._store_tables_loaded() else set()
+        if owners & small and bound == self._fact_table_id() and not owners & self._unlinked_table_ids():
+            return "", ""  # a large table with related small ones: add_field_to_well lets a card take these too
+        if len(owners) == 1:
+            return "", owners.pop()
+        names = " and ".join(sorted(
+            str(table.get("name", "")) for table in self._project.get("model", {}).get("tables", [])
+            if str(table.get("id") or table.get("source_id")) in owners
+        ))
+        return (f"A multi-row card takes fields of one table. This visual uses {names}. "
+                "Keep it as it is, or remove the fields of one table first."), ""
+
     @Slot(str, str)
     def set_visual_type(self, title: str, v_type: str) -> None:
         page = self._project["report"]["pages"][self.activePageIndex]
         for visual in page.get("visuals", []):
             if isinstance(visual, dict) and visual.get("title") == title:
+                card_table = ""
+                if v_type == "multiRowCard" and visual.get("type") != v_type:  # OI-814: refused before any change
+                    refusal, card_table = self._multi_row_card_tables(visual)
+                    if refusal:
+                        self._set_status(refusal)
+                        return
                 old_default = _DEFAULT_VISUAL_TITLES.get(str(visual.get("type", "")))
                 new_default = _DEFAULT_VISUAL_TITLES.get(v_type)
                 if old_default and new_default and title == old_default and new_default != old_default:
@@ -28649,6 +28683,13 @@ class StudioController(QObject):
                         self._cross_filter_sources[new_title] = self._cross_filter_sources.pop(title)
                 _remap_wells_for_type_switch(visual, v_type)  # UX5.5 CG-007: the fields move to the new type's wells
                 visual["type"] = v_type
+                if card_table:  # OI-814: the card reads the table of its fields, also after a field was removed
+                    visual["table_id"] = card_table
+                    fields = visual.get("fields", {})
+                    fields["Fields"] = [
+                        item["column"] if isinstance(item, dict) and str(item.get("table_id")) == card_table else item
+                        for item in fields.get("Fields") or []
+                    ]
                 self._sync_pie_values_legend(visual)
                 dropped = self._drop_stale_cross_filters()  # XFILTER1: a type change clears the click
                 self._report_filter_context_cache.clear()
