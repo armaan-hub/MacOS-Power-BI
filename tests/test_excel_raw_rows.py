@@ -328,6 +328,7 @@ class ExcelRawRowsParityTests(unittest.TestCase):
             {"op": "convert_type", "column": "Date", "type": "date"},
             {"op": "convert_type", "column": "Value", "type": "decimal_number"},
         ]
+        saved_steps = [*steps[:-1], {**steps[-1], "cells": "pbi_decimal"}]  # OI-785: a new Decimal Number step
         settings = QSettings(
             str(self.root / "settings.ini"), QSettings.Format.IniFormat
         )
@@ -384,8 +385,8 @@ class ExcelRawRowsParityTests(unittest.TestCase):
                     dialog.option_combo.setCurrentIndex(type_index)
                 self.assertEqual(dialog._create_step(), step)
                 dialog.add_button.click()
-                self.assertEqual(dialog._steps, steps[: len(dialog._steps)])
-                self.assertEqual(dialog._steps[-1], step)
+                self.assertEqual(dialog._steps, saved_steps[: len(dialog._steps)])
+                self.assertEqual(dialog._steps[-1], saved_steps[len(dialog._steps) - 1])
                 self.assertEqual(dialog._preview_candidate.row_count, expected_rows)
                 if expected_headers is not None:
                     self.assertEqual(dialog._preview_candidate.headers, expected_headers)
@@ -461,7 +462,7 @@ class ExcelRawRowsParityTests(unittest.TestCase):
         source_candidate = controller._raw_candidates[source_id]
         raw_source_row_count = source_candidate.row_count
         self.assertEqual(source["parser_options"], raw.options)
-        self.assertEqual(source["transform_steps"], steps)
+        self.assertEqual(source["transform_steps"], saved_steps)
         self.assertNotIn(
             "m_sparse_boundary_helper",
             [step["op"] for step in source["transform_steps"]],
@@ -488,7 +489,7 @@ class ExcelRawRowsParityTests(unittest.TestCase):
             if item["id"] == source_id
         )
         self.assertEqual(reopened_source["parser_options"], raw.options)
-        self.assertEqual(reopened_source["transform_steps"], steps)
+        self.assertEqual(reopened_source["transform_steps"], saved_steps)
         self.assertEqual(reopened._raw_candidates[source_id].row_count, raw_source_row_count)
         reopened_candidate = reopened._loaded_candidates[source_id]
         self.assertEqual(reopened_candidate.row_count, 573)
