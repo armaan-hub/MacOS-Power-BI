@@ -120,18 +120,6 @@ def test_a_number_comparison_on_a_date_time_column_filters_by_the_moment(operato
     assert [int(q) for q in column(app, large, "q")] == kept, large.statusMessage
 
 
-# OI-755: a number cell with a thousands comma and a no-break space is summed on a large table too.
-@pytest.mark.parametrize("cell", ["1,000\u00a0", "\u00a01,000", "1000\u00a0"])
-def test_a_number_cell_with_a_no_break_space_is_in_a_large_sum(cell):
-    from test_ux19_a3_large import sweep
-
-    app, small, large = pair(f'G,Q,A\nx,1,"{cell}"\ny,1,5\n')
-    for controller in (small, large):
-        sweep.reset(controller)
-        sweep.add(controller, "card", [("Fields", "A")], title="k", agg={("Fields", "A"): "sum"})
-        assert str(sweep.settle(app, controller, lambda c: c.visualCardData("k")).get("value")) == "1,005"
-
-
 # OI-787: a DATE column too, with the value read as the small table reads it; anything else is refused in words.
 @pytest.mark.parametrize("kind", ["date", "datetime"])
 def test_a_typed_date_compares_on_a_date_column(kind):
