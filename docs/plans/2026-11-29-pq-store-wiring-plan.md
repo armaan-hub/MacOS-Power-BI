@@ -2225,3 +2225,7 @@ Task check: fast + sample. Next for OI-767: a new to-text mark, and large SQL re
 ## 13.402 UX31.A2 steps of a large table (2026-12-30, iteration 701)
 FIXED OI-786, 760, 766, 784, 787; OI-752 and OI-763 DECIDED-KEEP; OI-755 stays OPEN (part fixed); new OI-794, OI-795. Task check: fast + sample.
 OI-785 (track B) and OI-760 met in the convert functions: the plain text of new steps is kept, the two-texts refusal is gone.
+
+## 13.403 UX31.A3 chapter close (2026-12-30, iteration 702)
+Full gate passed on run 2 (run 1: one stale refusal pin). Installer from db3825d; store, clean and chart sweeps without DIFFERS, GAP or CRASH.
+OPEN 27 -> 20; release NOT READY: OI-755, 767, 789, 794, 814.
