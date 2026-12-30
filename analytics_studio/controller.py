@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from copy import copy, deepcopy
 import contextlib
@@ -2214,6 +2214,41 @@ def _counts_as_value(value: Any) -> bool:
 def _counted_cell(value: Any) -> Decimal | None:
     """OI-799: a filled cell of a counted column is 1; a blank or an error is nothing."""
     return Decimal(1) if value is not None and not is_cell_error(value) and _counts_as_value(value) else None
+
+
+def _typed_columns(step: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+    """The (column, type, culture) pairs a Change Type step (also Using Locale) types."""
+    if step["op"] in ("convert_type", "convert_type_using_locale"):
+        return [(step["column"], step["type"], str(step.get("culture", "")))]
+    if step["op"] == "transform_column_types" and not step.get("retag"):
+        return [(name, kind, "") for name, kind in step["columns"]]
+    return []
+
+
+def _lost_cells_words(previous_steps: list[dict[str, Any]], steps: list[dict[str, Any]], result: ImportCandidate) -> str:
+    """OI-824: "; 2 of 5 values in 'c' could not be converted and are now empty" for each column whose Change Type was
+    added or edited by this commit (not for older steps), under the column's last name. Blank cells are not counted."""
+    old = Counter(pair for step in previous_steps for pair in _typed_columns(step))
+    changed: list[str] = []
+    for step in steps:
+        if step["op"] == "rename_column":
+            changed = [step["new_name"].strip() if name == step["column"] else name for name in changed]
+        for pair in _typed_columns(step):
+            if old[pair]:
+                old[pair] -= 1
+            elif pair[0] not in changed:
+                changed.append(pair[0])
+    words, amounts = [], False
+    for name in changed:
+        if name not in result.headers:
+            continue
+        cells = [row.get(name) for row in result.rows]
+        errors = [cell for cell in cells if is_cell_error(cell)]
+        if errors:
+            values = sum(cell is not None for cell in cells)
+            words.append(f"; {len(errors):,} of {values:,} values in {name!r} could not be converted and are now empty")
+            amounts = amounts or any("AED" in str(getattr(cell, "value", "")) for cell in errors)
+    return "".join(words[:3]) + (". Amounts with AED: use Change Type, Using Locale, en-AE." if amounts else "")
 
 
 def _card_aggregate(values: list[Any], aggregation: str) -> Decimal | int | str | None:
@@ -25978,7 +26013,8 @@ class StudioController(QObject):
         self._refresh_model_view()
         self._refresh_report()
         self.stateChanged.emit()
-        self._set_status(f"Applied {len(validated_steps)} transformation step(s){_nested_columns_hint(confirmed)}")
+        lost = _lost_cells_words(previous_steps, validated_steps, confirmed)  # OI-824
+        self._set_status(f"Applied {len(validated_steps)} transformation step(s){lost}{_nested_columns_hint(confirmed)}")
         return True
 
     def _script_texts_for_parameter_check(
@@ -27745,8 +27781,11 @@ class StudioController(QObject):
         else:
             active_query = dependent_query_candidates.get(str(self._active_source_id or ""))
             nested_hint = _nested_columns_hint(active_query) if active_query is not None else ""
+            lost = "".join(  # OI-824
+                _lost_cells_words(validate_steps(current.get("transform_steps", [])), steps, self._query_candidates[key])
+                for key, (current, _result, steps) in changes.items() if key in self._query_candidates)
             self._set_status(
-                f"Applied Power Query changes to {len(changes)} quer{'y' if len(changes) == 1 else 'ies'}{nested_hint}"
+                f"Applied Power Query changes to {len(changes)} quer{'y' if len(changes) == 1 else 'ies'}{lost}{nested_hint}"
             )
         if rebuild_failures:
             self._set_status(self._rebuild_failure_status(rebuild_failures))
@@ -28214,6 +28253,9 @@ class StudioController(QObject):
             refreshed_active = refreshed.get(self._active_source_id or "")
             notices = status_notices(self._active_source_id or "", refreshed_active) if refreshed_active else []
             suffix = f" · {notices[0]}" if notices else ""
+            query = self._query_candidates.get(self._active_source_id or "")  # the query's rows hold the errors
+            if refreshed_active and query is not None:  # OI-824: the new file's cells a Change Type could not read
+                suffix += _lost_cells_words([], active_source.get("transform_steps", []), query)
             self._set_status(
                 f"Refreshed {active_source.get('name', 'the active source')}{suffix}"
             )
