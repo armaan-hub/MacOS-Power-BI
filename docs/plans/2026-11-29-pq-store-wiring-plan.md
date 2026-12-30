@@ -2238,3 +2238,6 @@ OI-789 and OI-767 FIXED; new mark `cells: pbi_decimal` on to-text steps, saved s
 
 ## 13.406 UX32.A3 chapter close (2026-12-30, iteration 705)
 Gate PASSED on run 2 (run 1: one stale step-record pin, fixed in the test, 4ba15fb). Installer built from 4ba15fb, release 1; release word NOT READY (OI-799, OI-820); OPEN 20 -> 18.
+
+## 13.408 UX33.A1 text column counted, export writes loaded text (2026-12-30, iteration 706)
+OI-799 and OI-820 FIXED; OI-821 to OI-826 opened. Task check: fast + sample. OPEN 18 -> 22.
