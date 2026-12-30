@@ -5166,12 +5166,12 @@ class StudioController(QObject):
 
     def _field_aggregation(self, visual: dict[str, Any], column: Any) -> str:
         """The aggregation of a value field. OI-799: a Text column with a cell that is not a number is counted, never
-        added up; the saved choice stays and works again when the column becomes a number."""
+        added up (OI-842: nor read for its Min or Max); the saved choice stays and works again when the column becomes a number."""
         saved = visual.get("field_aggregations", {}).get(column)
         key = str(saved or "sum").casefold()
         if visual.get("type") != "matrix" and key not in _VISUAL_FIELD_AGGREGATIONS:
             key = "sum"  # OI-827: Min, Max and Distinct count belong to a matrix; every other visual reads them as Sum
-        if key not in {"sum", "average"} or not column or _visual_measure_name(column) is not None:
+        if key not in {"sum", "average", "min", "max"} or not column or _visual_measure_name(column) is not None:
             return key
         bound = str(visual.get("table_id") or self._active_model_table_id())
         table_id = next((
@@ -28838,7 +28838,7 @@ class StudioController(QObject):
         if visual is None or not allowed_well or field_name not in visual.get("fields", {}).get(well_name, []):
             self._set_status("Choose an assigned field first.")
             return
-        if key in {"sum", "average"}:
+        if key in {"sum", "average", "min", "max"}:  # OI-842
             binding = next(b for b in visual["fields"][well_name] if _visual_field_column(b) == field_name)
             table_id = str(visual.get("table_id") or self._active_model_table_id())
             if isinstance(binding, dict):

@@ -178,3 +178,54 @@ def test_map_without_a_size_field_is_unchanged(tables, tmp_path, size):
     assert [(p["label"], p["size"]) for p in points] == [(q, 1.0) for q in GROUPS]
     assert all(set(p) == {"id", "label", "latitude", "longitude", "size", "group"} for p in points), points
     assert exported(app, c, "map", tmp_path) == [[q] for q in GROUPS]
+
+
+# ---- OI-842: Min and Max of a Text column are not picked, and a saved one counts -------------------------------
+
+def matrix_of(app, c, title):
+    return {r["values"][0]: r["values"][1] for r in read(app, c, "visualMatrixData", title)["rows"]}
+
+
+def counts(column="t"):
+    return {q: str(len(cells(q, column))) if cells(q, column) else "" for q in GROUPS}
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("pick", ["Min", "Max"])
+def test_min_and_max_of_a_text_column_are_refused_as_sum_is(tables, size, pick):
+    app, c = make(tables, size, "matrix", "mx", [("Rows", "q"), ("Values", "t")])
+    c._set_status("")
+    c.set_field_aggregation("Values", "t", "Sum")
+    refusal = c.statusMessage
+    assert "text column" in refusal
+    c._set_status("")
+    c.set_field_aggregation("Values", "t", pick)
+    assert c.statusMessage == refusal
+    assert matrix_of(app, c, "mx") == counts(), c.visualErrorMessage("mx")
+    c.set_field_aggregation("Values", "t", "Distinct count")
+    assert matrix_of(app, c, "mx") == {q: str(len(set(cells(q, "t")))) if cells(q, "t") else "" for q in GROUPS}
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("pick", ["min", "max"])
+def test_saved_min_on_a_text_column_opens_as_a_count(tables, tmp_path, monkeypatch, size, pick):
+    said = []
+    for name in ("critical", "warning", "information", "question"):
+        monkeypatch.setattr(QMessageBox, name, staticmethod(
+            lambda *a, **k: (said.append(a[1:3]), QMessageBox.StandardButton.Yes)[1]))
+    app, c = make(tables, size, "matrix", "mx", [("Rows", "q"), ("Values", "t")])
+    visual_of(c, "mx")["field_aggregations"] = {"t": pick}  # what the earlier app saved
+    path = tmp_path / "old.npa"
+    assert c._save_to(path), (c.statusMessage, said)
+    assert c.open_project_path(path), (c.statusMessage, said)
+    app.processEvents()
+    assert matrix_of(app, c, "mx") == counts(), c.visualErrorMessage("mx")
+    assert visual_of(c, "mx")["field_aggregations"] == {"t": pick}
+
+
+@pytest.mark.parametrize("pick,how", [("Min", min), ("Max", max)])
+def test_min_and_max_of_a_text_column_of_numbers_stay(tables, pick, how):
+    app, c = make(tables, "small", "matrix", "mx", [("Rows", "q"), ("Values", "m")])
+    c.set_field_aggregation("Values", "m", pick)
+    want = {q: str(how(map(number, cells(q, "m")))) if cells(q, "m") else "" for q in GROUPS}
+    assert matrix_of(app, c, "mx") == want

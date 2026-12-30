@@ -390,7 +390,7 @@ def test_count_and_distinct_count_against_plain_python(pair):
 def test_a_setup_refusal_shows_its_words_in_the_matrix(pair):
     _data, app, _memory, store = pair
     sweep.reset(store)
-    sweep.add(store, "matrix", [("Rows", "Region"), ("Values", "Channel")], agg={("Values", "Channel"): "max"})
+    sweep.add(store, "matrix", [("Rows", "Region"), ("Values", "Date")], agg={("Values", "Date"): "min"})
     got = sweep.settle(app, store, lambda c: c.visualMatrixData("v"))
     words = store.visualErrorMessage("v")
     assert "not available on a large table" in words and got["error"] == words and not got["columns"]

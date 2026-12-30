@@ -34,7 +34,10 @@ def made(size, tmp_path, pick, field="n"):
     star.add(c, "matrix", "m", [("Rows", "sales", "q"), ("Values", "sales", field)])
     c.selectVisual("m")
     c._record_report_step()  # the visual is its own undo step, as after the app's short wait
-    c.set_field_aggregation("Values", field, pick)
+    if field == "t" and pick == "Min":  # OI-842: refused now; an older saved file still holds the choice
+        visual(c)["field_aggregations"] = {field: "min"}
+    else:
+        c.set_field_aggregation("Values", field, pick)
     return app, c, tmp_path / "p.npa"
 
 

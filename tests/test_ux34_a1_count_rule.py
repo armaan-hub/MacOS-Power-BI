@@ -54,7 +54,10 @@ def visual_of(controller, title):
 def switched(tables, size, column, pick, to):
     app, controller, title = make(tables, size, "matrix", [("Rows", "q"), ("Values", column)])
     controller.selectVisual(title)
-    controller.set_field_aggregation("Values", column, pick)
+    if column == "c" and pick in ("min", "max"):  # OI-842: refused now; an older saved file still holds the choice
+        visual_of(controller, title)["field_aggregations"] = {column: pick}
+    else:
+        controller.set_field_aggregation("Values", column, pick)
     assert visual_of(controller, title)["field_aggregations"][column] == pick
     controller.set_visual_type(title, to)
     return controller, title
@@ -68,7 +71,8 @@ def test_matrix_pick_then_card_counts_a_text_column(tables, size, pick):
     assert (card["value"], card["aggregation"]) == ("4", "Count"), card
     assert visual_of(controller, title)["field_aggregations"]["c"] == pick  # the saved choice is not rewritten
     controller.set_visual_type(title, "matrix")
-    assert controller._field_aggregation(visual_of(controller, title), "c") == pick
+    read_as = controller._field_aggregation(visual_of(controller, title), "c")
+    assert read_as == ("distinctcount" if pick == "distinctcount" else "count")  # OI-842: Min and Max count
 
 
 def shown(tables, controller, title, to):
