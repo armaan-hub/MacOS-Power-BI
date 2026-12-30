@@ -2211,6 +2211,11 @@ def _counts_as_value(value: Any) -> bool:
     return bool(str(value).replace("\u00a0", "x").replace("\u3000", "x").strip())
 
 
+def _counted_cell(value: Any) -> Decimal | None:
+    """OI-799: a filled cell of a counted column is 1; a blank or an error is nothing."""
+    return Decimal(1) if value is not None and not is_cell_error(value) and _counts_as_value(value) else None
+
+
 def _card_aggregate(values: list[Any], aggregation: str) -> Decimal | int | str | None:
     """Sum, Count (an int) or Average of one field over the given cells; "Error", or None without a number."""
     if any(is_cell_error(value) for value in values):
@@ -4740,7 +4745,7 @@ class StudioController(QObject):
         elif value:
             if value in groups:
                 return None, f"{visual_name} uses one field both to group and as the value, which large tables do not support yet."
-            aggregation = str(visual.get("field_aggregations", {}).get(value, "sum")).casefold()
+            aggregation = self._field_aggregation(visual, value)
             numeric = types.get(value) in _NUMERIC_MODEL_COLUMN_TYPES
             column = route._dax_column(table_name, value)
             values.append((self._STORE_NUMBERS, f"{'COUNT' if numeric else 'COUNTA'}({column})"))
@@ -5098,6 +5103,8 @@ class StudioController(QObject):
         added up; the saved choice stays and works again when the column becomes a number."""
         saved = visual.get("field_aggregations", {}).get(column)
         key = str(saved or "sum").casefold()
+        if visual.get("type") != "matrix" and key not in _VISUAL_FIELD_AGGREGATIONS:
+            key = "sum"  # OI-827: Min, Max and Distinct count belong to a matrix; every other visual reads them as Sum
         if key not in {"sum", "average"} or not column or _visual_measure_name(column) is not None:
             return key
         bound = str(visual.get("table_id") or self._active_model_table_id())
@@ -5122,6 +5129,13 @@ class StudioController(QObject):
         ):
             return "count"  # a large table cannot add up a Text column yet: it counts, as before
         return key
+
+    def _counts_text(self, table_id: str, column: Any) -> bool:
+        """OI-799: whether a visual without an aggregation choice (scatter, map Size, Top N) counts this column."""
+        if not column or _visual_measure_name(str(column)) is not None:
+            return False
+        cells = self._text_cells(table_id, str(column))
+        return cells is not None and cells[1]
 
     def _value_aggregation(self, visual: dict[str, Any], column: str | None) -> str:
         """How a builder adds up the cells of a value column. The store's rows are already aggregated: take the value."""
