@@ -933,8 +933,8 @@ def _new_step_text(value: Any) -> str:
             text = format(float(value), ".15g")
             if float(text) == float(value):
                 return text.replace("e", "E")
-        if isinstance(value, Decimal) and size < 1e16 and Decimal(format(float(value), ".15g")) != value:
-            return format(value, "f")  # OI-767: 16 digits or more stay as the source has them (items 0 to 3, 17, 18)
+        if isinstance(value, Decimal) and 0.0001 <= size < 1 and len(value.normalize().as_tuple().digits) == 17:
+            return format(value.normalize(), "f")  # the source's 17 digits, not the double's; padded zeros do not count
     return power_bi_text(value)
 
 
