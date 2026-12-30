@@ -281,7 +281,12 @@ def grouped_cell_sql(col: str) -> str:
 
 def number_cell_sql(col: str) -> str:
     """The text of a number cell ready to cast: its thousands commas out. Every cast of a stored number cell uses it."""
-    return f"CASE WHEN {grouped_cell_sql(col)} THEN replace({col}, ',', '') ELSE {col} END"
+    # OI-755: only a cell with a character outside ASCII (a no-break space) is stripped first, as the small table's
+    # str.strip() reads it; a strip of every cell makes the cast of a large column slow.
+    bare = f"trim({col}, {_text_literal(PY_WHITESPACE)})"
+    return (f"CASE WHEN strlen({col}) > length({col}) THEN CASE WHEN {grouped_cell_sql(bare)} "
+            f"THEN replace({bare}, ',', '') ELSE {bare} END "
+            f"WHEN {grouped_cell_sql(col)} THEN replace({col}, ',', '') ELSE {col} END")
 
 
 def _number_typed(column: str, types: dict[str, str] | None) -> bool:

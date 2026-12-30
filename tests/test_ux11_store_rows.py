@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from analytics_studio.store import dax_route, dax_sql
+from analytics_studio.store.pq_plan import PY_WHITESPACE, _text_literal
 from tests.test_dax_route import TYPES, Env, make_rows
 
 ROWS = make_rows(1500, seed=11)
@@ -88,8 +89,15 @@ def check(answer, want, alias="v"):
 
 def _without_commas(name: str) -> str:
     shape = r"\s*[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?([eE][+-]?[0-9]+)?\s*"
-    return (f"CASE WHEN (strpos(\"{name}\", ',') > 0 AND regexp_full_match(\"{name}\", '{shape}')) "
-            f"THEN replace(\"{name}\", ',', '') ELSE \"{name}\" END")
+    col = f'"{name}"'
+    bare = f"trim({col}, {_text_literal(PY_WHITESPACE)})"  # UX32 (OI-755): a cell outside ASCII is stripped first
+
+    def grouped(value: str) -> str:
+        return f"(strpos({value}, ',') > 0 AND regexp_full_match({value}, '{shape}'))"
+
+    return (f"CASE WHEN strlen({col}) > length({col}) THEN CASE WHEN {grouped(bare)} "
+            f"THEN replace({bare}, ',', '') ELSE {bare} END "
+            f"WHEN {grouped(col)} THEN replace({col}, ',', '') ELSE {col} END")
 
 
 def test_one_column_sql_is_unchanged():

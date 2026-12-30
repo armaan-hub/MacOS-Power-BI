@@ -31,7 +31,7 @@ from analytics_studio import dax_dates, dax_typed, number_rule
 from analytics_studio.measures import MeasureError, parse_expression
 from analytics_studio.store import dax_arith
 from analytics_studio.store.base import StoreError
-from analytics_studio.store.pq_plan import _text_literal, grouped_cell_sql, number_cell_sql
+from analytics_studio.store.pq_plan import _text_literal, number_cell_sql
 from analytics_studio.store.dax_whitelist import (
     ITERATOR_FUNCTIONS,
     MAX_PREDICATES,
@@ -2396,8 +2396,8 @@ def number_grain(store: Any, physical: str, column: str) -> NumberGrain | None:
         if cells is None or texts is None or any(chr(31) in cell for cell, _ in pairs):
             raise ValueError(f"The column '{column}' holds a cell a large table cannot name, so it cannot group it.")
         odd = (cells, texts)
-    if not marked:  # a comma cell alone needs the rule: its number is not its text
-        marked = bool(table_fact(store, physical, f"SELECT 1 FROM {table} WHERE {grouped_cell_sql(g_col)} LIMIT 1"))
+    if not marked:  # a comma cell or a no-break space alone needs the rule: its number is not its text
+        marked = bool(table_fact(store, physical, f"SELECT 1 FROM {table} WHERE {number_cell_sql(g_col)} <> {g_col} LIMIT 1"))
     if not marked:
         label = _number_text_sql('"__c"', odd)
         marked = bool(table_fact(store, physical, (
