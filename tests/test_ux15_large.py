@@ -51,8 +51,8 @@ def test_text_size_with_30000_different_texts_is_left_out_as_in_memory(tmp_path_
     for row in rows:
         want[row[key]] = want.get(row[key], 0.0) + float(row[2])
     assert len(store) == len(want)
-    if vtype == "scatter":
-        assert not any("size" in p for p in store)
+    if vtype == "scatter":  # UX34.A1 (OI-821): 30,000 texts, one filled cell each: 750 per region, 200 per Id
+        assert sorted(p["size"] for p in store) == [200.0 if key == 1 else 750.0] * len(want)
 
 
 @pytest.mark.parametrize("vtype,wells", [

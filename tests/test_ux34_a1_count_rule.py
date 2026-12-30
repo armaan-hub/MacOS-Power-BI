@@ -194,8 +194,92 @@ def test_top_n_list_names_the_count_and_a_saved_project_reopens(tmp_path, size):
 
 # ---- OI-821: Scatter ---------------------------------------------------------------------------------------
 #
-# Expected counts are by hand from the rows named in this section.
-# (OI-821 cases follow.)
+def points(tables, size, wells, getter="visualScatterData", vtype="scatter", title=None):
+    app, controller, title = make(tables, size, vtype, list(wells), title)
+    data = read(tables, controller, getter, title)
+    assert not controller.visualErrorMessage(title), controller.visualErrorMessage(title)
+    return controller, title, data
+
+
+def xys(data):
+    return sorted((p["label"], p["x"], p["y"], p.get("size")) for p in data)
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("wells,want", [
+    ([("Details", "q"), ("X-axis", "c"), ("Y-axis", "n")], [("a", 3.0, 3.0, None), ("b", 1.0, 4.0, None)]),
+    ([("Details", "q"), ("X-axis", "n"), ("Y-axis", "c")], [("a", 3.0, 3.0, None), ("b", 4.0, 1.0, None)]),
+    ([("Details", "q"), ("X-axis", "c"), ("Y-axis", "c")], [("a", 3.0, 3.0, None), ("b", 1.0, 1.0, None)]),
+    ([("Details", "q"), ("X-axis", "n"), ("Y-axis", "n"), ("Size", "c")],
+     [("a", 3.0, 3.0, 3.0), ("b", 4.0, 4.0, 1.0), ("d", 8.0, 8.0, None)]),
+    ([("X-axis", "c"), ("Y-axis", "n")], [("c", 4.0, 15.0, None)]),
+])
+def test_scatter_counts(tables, size, wells, want):
+    got = points(tables, size, wells)[2]
+    if len(wells) == 2:
+        assert [(p["x"], p["y"]) for p in got] == [(want[0][1], want[0][2])], got
+    else:
+        assert xys(got) == want
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("group", ["Details", "Legend"])
+def test_scatter_counted_column_groups_and_sizes(tables, size, group):
+    """The same column in Details or Legend and in Size: one point per cell of c, its size the rows holding it."""
+    wells = [("X-axis", "n"), ("Y-axis", "n"), (group, "c"), ("Size", "c")]
+    got = points(tables, size, wells)[2]
+    sized = sorted((p["label"], p["size"]) for p in got if p.get("size") is not None)
+    assert sized == [("5", 1.0), ("7", 1.0), ("900", 1.0), ("x", 1.0)], got
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_scatter_popup_names_the_count(tables, size):
+    controller, title, got = points(tables, size, [("Details", "q"), ("X-axis", "n"), ("Y-axis", "c")])
+    point = next(p for p in got if p["label"] == "a")
+    popup = read(tables, controller, "defaultTooltipContent", title, point["id"])
+    assert [(r["name"], r["value"]) for r in popup["rows"]] == [("q", "a"), ("n", "3"), ("Count of c", "3")], popup
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_scatter_panels_export_and_highlight(tables, size, tmp_path):
+    wells = [("Details", "q"), ("X-axis", "n"), ("Y-axis", "c"), ("Small multiples", "lat")]
+    controller, title, _ = points(tables, size, wells)
+    panels = read(tables, controller, "visualPanels", title)["panels"]
+    got = {str(p["label"]): [(x["x"], x["y"]) for x in p.get("scatterPoints") or []] for p in panels if p.get("scatterPoints")}
+    assert got == {"1": [(3.0, 3.0)], "2": [(4.0, 1.0)]}, got
+    _, _, plain = make(tables, size, "scatter", [("Details", "q"), ("X-axis", "n"), ("Y-axis", "c")])
+    read(tables, controller, "visualScatterData", plain)
+    path = tmp_path / "o.csv"
+    assert star.pump(tables[0], controller, lambda c: c.export_visual_data_path(plain, path)), controller.statusMessage
+    assert path.read_text(encoding="utf-8-sig").split() == ["q,n,c", "a,3,3", "b,4,1"]
+    _, _, chart = make(tables, size, "column", [("X-axis", "lat"), ("Y-axis", "n")])
+    read(tables, controller, "visualSeries", chart)
+    controller.set_visual_interaction(chart, plain, "highlight")
+    controller.toggle_cross_filter(chart, "1")  # lat 1: the three rows of a
+    lit = read(tables, controller, "visualScatterData", plain, True)
+    assert [(p["label"], p["x"], p["y"]) for p in lit] == [("a", 3.0, 3.0)], (lit, controller.statusMessage)
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("saved", ["count", "average"])
+def test_scatter_ignores_a_left_over_choice_on_a_number_column(tables, size, saved):
+    controller, title, _ = points(tables, size, [("Details", "q"), ("X-axis", "n"), ("Y-axis", "n")])
+    visual_of(controller, title)["field_aggregations"] = {"n": saved}
+    controller._report_filter_context_cache.clear()
+    controller._refresh_report()
+    got = read(tables, controller, "visualScatterData", title)
+    assert xys(got) == [("a", 3.0, 3.0, None), ("b", 4.0, 4.0, None), ("d", 8.0, 8.0, None)]
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_scatter_text_column_of_only_numbers_is_as_before(tables, size):
+    """Account Balance is Text and holds only numbers: added on a small table; a large one refuses it (OI-823)."""
+    app, controller, title = make(tables, size, "scatter", [("Details", "q"), ("X-axis", "n"), ("Y-axis", "Account Balance")])
+    got = read(tables, controller, "visualScatterData", title)
+    if size == "small":
+        assert xys(got) == [("a", 3.0, 20.0, None), ("b", 4.0, 2.0, None), ("d", 8.0, 2.0, None)]
+    else:
+        assert got == [] and "number columns" in controller.visualErrorMessage(title)
 #
 # (end of OI-821)
 

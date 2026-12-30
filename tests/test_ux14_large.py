@@ -146,7 +146,12 @@ def test_text_size_is_left_out_as_in_memory(both, vtype, wells):
         sums_of[1] += float(row[3] or 0)
     assert sorted((p["x"], p["y"]) for p in store) == sorted((x, y) for region, (x, y) in want.items()
                                                             if any(r[3] for r in data() if r[2] == region))
-    assert not any("size" in p for p in store)
+    if wells[3][1] == "Region":  # UX34.A1 (OI-821): a Text column with a word is counted, also as a Size
+        rows_of = {region: sum(1 for r in data() if r[2] == region and r[2].strip()) for region in want}
+        assert sorted(p["size"] for p in store if "size" in p) == sorted(
+            float(n) for region, n in rows_of.items() if n and any(r[3] for r in data() if r[2] == region)), store
+    else:
+        assert not any("size" in p for p in store)
 
 
 def test_empty_card_prompt(both):
@@ -302,5 +307,10 @@ def test_text_size_holding_some_numbers(tmp_path_factory, vtype, wells):
     for row in rows:
         if row[3] in numbers:
             want[row[key]] = want.get(row[key], 0.0) + numbers[row[3]]
+    if vtype == "scatter":  # UX34.A1 (OI-821): counted, so the size is the filled cells
+        want = {}
+        for row in rows:
+            if row[3]:
+                want[row[key]] = want.get(row[key], 0.0) + 1
     sized = [p["size"] for p in store if p.get("size") is not None]
     assert sorted(sized) == sorted(want.values()), store

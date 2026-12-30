@@ -4689,7 +4689,12 @@ class StudioController(QObject):
         route = self._dax_route()
         size = names["Size"]
         size_by_cell = False
-        if size in types and types[size] not in _NUMERIC_MODEL_COLUMN_TYPES:
+        counted = {column for column in value_columns
+                   if vtype == "scatter" and self._counts_text(bound_table_id, column)}
+        if size in counted and size in group_columns:  # already grouped by cell: the builder counts each group's rows
+            value_columns = [column for column in value_columns if column != size]
+            size_by_cell = True
+        elif size not in counted and size in types and types[size] not in _NUMERIC_MODEL_COLUMN_TYPES:
             # OI-180: in memory a Size is read as numbers cell by cell. A column without any is left out; else the
             # rows are grouped by the cell too and counted, and the builder adds each cell's number that many times.
             cells = route.route_column_cells(
@@ -4700,9 +4705,11 @@ class StudioController(QObject):
                 if size_by_cell and size not in group_columns:
                     group_columns.append(size)
         for column in value_columns:
-            if column in group_columns or _visual_measure_name(column) or types.get(column) not in _NUMERIC_MODEL_COLUMN_TYPES:
+            if column in group_columns or _visual_measure_name(column) or (
+                    column not in counted and types.get(column) not in _NUMERIC_MODEL_COLUMN_TYPES):
                 return None, f"{visual_name}: large tables can only add up number columns here for now."
-        values = [(column, f"SUM({route._dax_column(table_name, column)})") for column in value_columns]
+        values = [(column, f"{'COUNTA' if column in counted else 'SUM'}({route._dax_column(table_name, column)})")
+                  for column in value_columns]
         if not values or size_by_cell:
             values.append((self._STORE_ROW_COUNT, f"COUNTROWS({route._dax_name(table_name)})"))
         if any(_visual_measure_name(column) for column in group_columns):
@@ -8374,6 +8381,9 @@ class StudioController(QObject):
         # value and Legend value (one point when neither is set), not one point per source row
         # (from docs, not measured: scatter chart "aggregate" vs "Don't summarize" default).
         groups: dict[tuple[str, str], dict[str, Any]] = {}
+        # OI-821: a counted column counts its filled cells. A large table already did (COUNTA), except where its rows
+        # are grouped by the Size cell, which the row count tells.
+        counted = {field for field in (x_field, y_field, size_field) if self._counts_text(bound_table_id, field)}
         for row in rows:
             legend_value = row.get(legend_field) if legend_field else None
             details_value = row.get(details_field) if details_field else None
@@ -8393,7 +8403,8 @@ class StudioController(QObject):
             for name, field in (("x", x_field), ("y", y_field), ("size", size_field)):
                 if not field:
                     continue
-                number = _report_number(row.get(field))
+                by_cell = self._store_rows is None or (name == "size" and self._STORE_ROW_COUNT in row)
+                number = _counted_cell(row.get(field)) if field in counted and by_cell else _report_number(row.get(field))
                 if number is not None:
                     bucket[name].append(number * self._store_size_weight(row) if name == "size" else number)
         points: list[dict[str, object]] = []
@@ -14104,12 +14115,16 @@ class StudioController(QObject):
             return {"ok": False, "rows": []}
         fields = visual.get("fields", {})
         rows: list[dict[str, str]] = []
+        bound = str(visual.get("table_id") or self._active_model_table_id())
         for well, key in (("Details", "label"), ("Legend", "group"), ("X-axis", "x"), ("Y-axis", "y"), ("Size", "size")):
             if not fields.get(well) or key not in point:
                 continue
             value = point[key]
             text = str(value) if isinstance(value, str) else _format_report_number(Decimal(repr(value)))
-            rows.append({"name": _visual_field_column(fields[well][0]), "value": text})
+            name = _visual_field_column(fields[well][0])
+            if key in ("x", "y", "size") and self._counts_text(bound, name):
+                name = f"Count of {name}"  # OI-821: the only place a scatter can say so
+            rows.append({"name": name, "value": text})
         return {"ok": True, "rows": rows}
 
     @Slot(result=bool)
