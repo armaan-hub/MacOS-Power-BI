@@ -153,3 +153,14 @@ def test_a_date_comparison_on_a_column_with_a_failed_cell_is_refused():
     large.filterStoreRows(large._active_source_id, "c", "greater_than", "2026-01-05")
     settle(app, large)
     assert len(column(app, large, "q")) == 3 and "'c'" in large.statusMessage, large.statusMessage
+
+
+# OI-755: a DATE column to Date/time takes the typed date, also for a cell written another way.
+def test_a_date_column_to_date_time_keeps_a_compact_date():
+    app, small, large = pair("Q,c\n0,2026-01-05\n1,2026-01-06\n2,2026-01-07\n3,20260108\n4,\n")
+    assert large._active_column_type_map()["c"] == "date"
+    for controller in (small, large):
+        assert controller.setColumnType("c", "datetime"), controller.statusMessage
+        settle(app, controller)
+    assert _texts(column(app, large, "c")) == [
+        "2026-01-05T00:00:00", "2026-01-06T00:00:00", "2026-01-07T00:00:00", "2026-01-08T00:00:00", ""]

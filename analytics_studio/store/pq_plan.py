@@ -1261,6 +1261,7 @@ def _is_value_convert(source: str, target: str) -> bool:
         target == CONVERT_TYPE_TEXT
         or (source == "boolean" and target in ("whole_number", "decimal_number"))
         or (source == "datetime" and target == "date")
+        or (source == "date" and target == "datetime")  # OI-755: the typed date at midnight, as the small table
         or (source == "decimal_number" and target == "whole_number")
     )
 
@@ -1278,6 +1279,10 @@ def _rounded_whole_sql(value: str) -> tuple[str, str]:
     return f"CASE WHEN {over} THEN NULL ELSE {text} END", over
 
 
+def _iso_date_sql(value: str) -> str:
+    return f"regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}')"
+
+
 def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
     """The SQL of a value convert. ``value`` is the cell in the normal form of ``source`` (``_convert_value_sql``);
     ``cell`` is the cell itself, kept where the normal form is not one a saved answer covers."""
@@ -1285,6 +1290,8 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
         return _rounded_whole_sql(value)[0]
     if target == "date":
         return f"substr({value}, 1, 10)"
+    if source == "date" and target == "datetime":  # a cell that is no date stays without a value (and is marked)
+        return f"CASE WHEN {_iso_date_sql(value)} THEN {value} || 'T00:00:00' END"
     if source == "boolean" and target != CONVERT_TYPE_TEXT:
         return f"CASE {value} WHEN 'TRUE' THEN '1' WHEN 'FALSE' THEN '0' END"
     # target text: the en-US text of the value (saved answers c0501 to c0561)
@@ -1339,10 +1346,12 @@ def _plan_typed_convert(
             return PlanRefusal(CONVERT_RUN_CAP_TEXT)
         if facts.already_error > 0 and source != "text_decimal_number":
             return PlanRefusal(CONVERT_AGAIN_TEXT)
-        if facts.fails > 0 and not to_text:
+        dated = source == "date" and target == "datetime"  # its unreadable cells are marked below
+        if facts.fails > 0 and not to_text and not dated:
             return PlanRefusal(CONVERT_UNUSUAL_TEXT)
     column_q = quote_identifier(column)
-    built = _converted_cell_sql(column_q, source, facts if needs_facts else None, keep_unreadable=to_text,
+    dated = source == "date" and target == "datetime"
+    built = _converted_cell_sql(column_q, source, facts if needs_facts else None, keep_unreadable=to_text or dated,
                                 exponents=target == "whole_number")
     if isinstance(built, PlanRefusal):
         return built
@@ -1353,6 +1362,11 @@ def _plan_typed_convert(
     )
     items = [f"{converted} AS {column_q}" if h == column else _cell_item(h, types) for h in hdrs]
     items += _passengers(hdrs, marks)
+    if dated and facts.fails > 0:
+        items.append(
+            f"CASE WHEN {column_q} IS NOT NULL AND NOT {convert_null_sql(source, column_q)} AND NOT "
+            f"{_iso_date_sql(value)} THEN TRUE END AS {quote_identifier(failed_mark_name(column))}"
+        )
     if source == "decimal_number" and target == "whole_number":
         # a number too large for a whole number is an error cell in the small table: mark it
         over = _rounded_whole_sql(value)[1]
