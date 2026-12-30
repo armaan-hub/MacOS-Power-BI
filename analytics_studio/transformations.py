@@ -6266,8 +6266,8 @@ _UNMEASURED_CULTURE_TWO_DIGIT_YEAR_RE = re.compile(
 
 def _en_ae_number(text: str, target_type: str) -> int | Decimal | None:
     """OI-824: "AED 1,200" and "(AED 500)" with the culture en-AE, by the M engine's measured en-AE rules
-    (tests/test_fix18.py EN_AE_CASES). A form the engine has no answer for refuses the step; a value it rejects is a
-    cell error."""
+    (tests/test_fix18.py EN_AE_CASES). A form the engine has no answer for raises UnsupportedTextConversion (the caller
+    reads it as before); a value it rejects is a cell error."""
     from analytics_studio.m_engine import values as V
     from analytics_studio.m_engine.column_types import convert_cell
 
@@ -6298,7 +6298,10 @@ def _convert_value_using_locale(value: Any, target_type: str, locale: Locale) ->
     if culture is None:
         if (str(locale) == "en_AE" and _STRICT_VALUE_TEXT.get() and isinstance(value, str)
                 and target_type in {"whole_number", "decimal_number"}):
-            return _en_ae_number(value, target_type)  # OI-824: a new import only
+            try:
+                return _en_ae_number(value, target_type)  # OI-824: a new import only
+            except UnsupportedTextConversion:
+                pass  # a form with no measured answer ("AED (500)") is read as before: a saved step must still open
         if isinstance(value, str) and (
             _UNMEASURED_CULTURE_ZONE_RE.search(value.strip()) or _UNMEASURED_CULTURE_TWO_DIGIT_YEAR_RE.search(value)
         ):

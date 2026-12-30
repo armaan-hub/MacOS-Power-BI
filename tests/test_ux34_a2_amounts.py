@@ -336,3 +336,26 @@ def test_a_relationship_on_a_column_of_amounts(tmp_path, large_side):
     c.toggle_cross_filter("s", "loss")
     card = sweep.settle(app, c, lambda c: c.visualCardData("v"))
     assert Decimal(str(card["value"]).replace(",", "")) == -1000, (card, c.statusMessage)
+
+
+SPELLINGS = ["AED (500)", "AED(500)", "AED (1,200)", "AED ( 500 )", "(500) AED", "AED (5.00)"]
+
+
+@pytest.mark.parametrize("kind", TYPES)
+def test_en_ae_step_over_bracketed_aed_amounts_is_not_refused(kind):
+    c = _small(_csv(SPELLINGS + ["7"]))
+    _using_locale(c, kind)
+    assert _shown(c) == [None] * 6 + ["7"], c.statusMessage  # error cells, as before UX34.A2
+
+
+def test_a_saved_en_ae_step_over_bracketed_aed_amounts_opens_and_refreshes(tmp_path):
+    """The project was saved by the code before UX34.A2: the same cells, but for "AED 5" which en-AE now reads."""
+    for name in ("ux34_a2_old_en_ae.npa", "ux34_a2_old_en_ae.csv"):
+        shutil.copy(HERE / "fixtures" / name, tmp_path / name)
+    c = _controller(tmp_path)
+    with patch("analytics_studio.controller.QMessageBox"):
+        assert c.open_project_path(tmp_path / "ux34_a2_old_en_ae.npa"), c.statusMessage
+        assert _shown(c, "d") == [None] * 6 + ["5", "7"], c.statusMessage
+        c.refresh_source()
+    assert _shown(c, "d") == [None] * 6 + ["5", "7"], c.statusMessage
+    assert "; 6 of 8 " + LOST.format("d") in c.statusMessage, c.statusMessage

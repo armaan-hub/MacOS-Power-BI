@@ -1,0 +1,83 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 99,
+  "project_id": "686fdef9-a9b7-46e6-81e1-5c166f51adda",
+  "name": "ux34_a2_old_en_ae",
+  "created_at": "2026-12-30T15:11:00Z",
+  "modified_at": "2026-12-30T15:11:01Z",
+  "active_view": "Report",
+  "active_source_id": "480bf467-ec38-46af-aa21-e4f35a73cae4",
+  "data_sources": [
+    {
+      "id": "480bf467-ec38-46af-aa21-e4f35a73cae4",
+      "name": "ux34_a2_old_en_ae.csv",
+      "kind": "csv",
+      "path": "ux34_a2_old_en_ae.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true,
+        "power_bi_cells": true,
+        "power_bi_merge": true,
+        "power_bi_dates": true,
+        "power_bi_typed": true,
+        "power_bi_word_ids": true,
+        "power_bi_numbers": true,
+        "power_bi_ux28": true
+      },
+      "transform_steps": [
+        {
+          "op": "convert_type_using_locale",
+          "column": "d",
+          "type": "decimal_number",
+          "culture": "en-AE"
+        }
+      ],
+      "import_rules": 2,
+      "query_name": "ux34_a2_old_en_ae"
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "e23879a0-6c8b-400f-9f5a-b256aa109d6d",
+        "name": "Overview",
+        "visuals": [],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "e23879a0-6c8b-400f-9f5a-b256aa109d6d",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "480bf467-ec38-46af-aa21-e4f35a73cae4",
+        "name": "ux34_a2_old_en_ae",
+        "source_id": "480bf467-ec38-46af-aa21-e4f35a73cae4",
+        "column_types": {
+          "id": "text",
+          "d": "decimal_number"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}
