@@ -11419,6 +11419,9 @@ class StudioController(QObject):
             self.undoChanged.emit()
 
     def _reset_report_history(self) -> None:
+        # OI-841: every new or opened project comes here; (page id, visual id) -> (wells before the last type switch,
+        # wells after it, model fields then). In memory only, never saved.
+        self._type_switches: dict[tuple[str, str], tuple[dict[str, Any], dict[str, Any], set[tuple[str, str]]]] = {}
         self._history_timer.stop()
         self._history.reset(self._project["report"], self._model_signature(), str(self._active_page_id))
         self._history.picks = self._live_picks()
@@ -28886,8 +28889,10 @@ class StudioController(QObject):
         for visual in page.get("visuals", []):
             if isinstance(visual, dict) and visual.get("title") == title:
                 card_table = ""
-                if v_type == "multiRowCard" and visual.get("type") != v_type:  # OI-814: refused before any change
-                    refusal, card_table = self._multi_row_card_tables(visual)
+                switching = v_type != visual.get("type")
+                before = self._before_type_switch(visual) if switching else self._wells_of(visual)
+                if v_type == "multiRowCard" and switching:  # OI-814: refused before any change
+                    refusal, card_table = self._multi_row_card_tables(before)
                     if refusal:
                         self._set_status(refusal)
                         return
@@ -28908,6 +28913,9 @@ class StudioController(QObject):
                         self._cross_filters[new_title] = self._cross_filters.pop(title)
                     if title in self._cross_filter_sources:  # keep the recorded source so the type change still drops the click
                         self._cross_filter_sources[new_title] = self._cross_filter_sources.pop(title)
+                if switching:  # OI-841: start from the wells the user filled, not what the last type had room for
+                    visual.pop("table_id", None)
+                    visual.update(deepcopy(before))
                 _remap_wells_for_type_switch(visual, v_type)  # UX5.5 CG-007: the fields move to the new type's wells
                 visual["type"] = v_type
                 if card_table:  # OI-814: the card reads the table of its fields, also after a field was removed
@@ -28918,6 +28926,9 @@ class StudioController(QObject):
                         for item in fields.get("Fields") or []
                     ]
                 self._sync_pie_values_legend(visual)
+                if switching:
+                    self._type_switches[self._type_switch_key(visual)] = (
+                        before, self._wells_of(visual), self._model_field_names())
                 dropped = self._drop_stale_cross_filters()  # XFILTER1: a type change clears the click
                 self._report_filter_context_cache.clear()
                 self._dirty = True
@@ -28926,6 +28937,44 @@ class StudioController(QObject):
                     self._refresh_report()
                 self.stateChanged.emit()
                 return
+
+    def _type_switch_key(self, visual: dict[str, Any]) -> tuple[str, str]:
+        return str(self._active_page_id), str(visual.get("id") or visual.get("title"))
+
+    @staticmethod
+    def _wells_of(visual: dict[str, Any]) -> dict[str, Any]:
+        wells = {key: deepcopy(visual[key]) for key in ("type", "table_id") if key in visual}
+        wells["fields"] = {well: deepcopy(items) for well, items in (visual.get("fields") or {}).items() if items}
+        return wells
+
+    def _model_field_names(self) -> set[tuple[str, str]]:
+        """(table id, column) of every model column, and ("", name) of every measure."""
+        names = {(table_id, column) for table_id, _, column in self._model_table_columns()}
+        names |= {("", str(item.get("name", "")).casefold())
+                  for item in self._project.get("model", {}).get("measures", [])}
+        return names
+
+    def _before_type_switch(self, visual: dict[str, Any]) -> dict[str, Any]:
+        """OI-841: the type, wells and table to switch from: those before the last switch while the visual still has
+        exactly the wells that switch left (a card has no room for a category), else what it has now. A field deleted
+        or renamed in the model since then is left out."""
+        now = self._wells_of(visual)
+        before, after, names = self._type_switches.get(self._type_switch_key(visual), (None, None, set()))
+        if after != now:
+            return now
+        gone = names - self._model_field_names()
+        bound = str(before.get("table_id") or self._active_model_table_id())
+
+        def alive(binding: Any) -> bool:
+            measure = _visual_measure_name(binding)
+            if measure:
+                return ("", measure.casefold()) not in gone
+            table_id = str(binding.get("table_id", bound)) if isinstance(binding, dict) else bound
+            return (table_id, _visual_field_column(binding)) not in gone
+
+        state = deepcopy(before)
+        state["fields"] = {well: [item for item in items if alive(item)] for well, items in state["fields"].items()}
+        return state
 
     @Slot()
     def begin_new_visual(self) -> None:
