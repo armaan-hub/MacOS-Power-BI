@@ -6575,10 +6575,10 @@ ApplicationWindow {
                                                                             return String(item.title) === selected
                                                                         })
                                                                         const aggregation = String(
-                                                                            visual && visual.field_aggregations
-                                                                                ? visual.field_aggregations[fieldName] || "sum"
-                                                                                : "sum"
-                                                                        )
+                                                                            controller.visualFieldAggregation(visualWellDelegate.wellName, fieldName)
+                                                                            || (visual && visual.field_aggregations && visual.field_aggregations[fieldName])
+                                                                            || "Sum"
+                                                                        ).toLowerCase().replace(" ", "")
                                                                         aggregationLabel = aggregation === "distinctcount" ? "Distinct count" : aggregation.charAt(0).toUpperCase() + aggregation.slice(1)
                                                                     }
                                                                     text: aggregationLabel
@@ -6602,10 +6602,10 @@ ApplicationWindow {
                                                                             return String(item.title) === selected
                                                                         })
                                                                         const aggregation = String(
-                                                                            visual && visual.field_aggregations
-                                                                                ? visual.field_aggregations[fieldName] || "sum"
-                                                                                : "sum"
-                                                                        )
+                                                                            controller.visualFieldAggregation(visualWellDelegate.wellName, fieldName)
+                                                                            || (visual && visual.field_aggregations && visual.field_aggregations[fieldName])
+                                                                            || "Sum"
+                                                                        ).toLowerCase().replace(" ", "")
                                                                         visualAggregationMenu.visualName = selected
                                                                         visualAggregationMenu.wellName = visualWellDelegate.wellName
                                                                         visualAggregationMenu.fieldName = fieldName
@@ -6893,10 +6893,12 @@ ApplicationWindow {
                                                 visualAggregationMenu.fieldName,
                                                 value
                                             )
-                                            visualAggregationMenu.aggregation = value
+                                            const shown = mainWindow.studioController.visualFieldAggregation(
+                                                visualAggregationMenu.wellName, visualAggregationMenu.fieldName) || value
+                                            visualAggregationMenu.aggregation = shown
                                             if (visualAggregationMenu.targetButton) {
-                                                visualAggregationMenu.targetButton.aggregationLabel = value
-                                                visualAggregationMenu.targetButton.text = value
+                                                visualAggregationMenu.targetButton.aggregationLabel = shown
+                                                visualAggregationMenu.targetButton.text = shown
                                             }
                                         }
                                     }

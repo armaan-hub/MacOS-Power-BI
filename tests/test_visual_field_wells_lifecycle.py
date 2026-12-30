@@ -36,7 +36,7 @@ def test_field_wells_aggregate_loaded_rows_and_replay_after_reopen_refresh(
     tmp_path: Path,
 ) -> None:
     csv_path = tmp_path / "sales.csv"
-    _write_sales_csv(csv_path, ["A,10", "A,20", "B,30", "B,", "B,invalid"])
+    _write_sales_csv(csv_path, ["A,10", "A,20", "B,30", "B,"])
     controller = _controller(tmp_path, csv_path)
 
     visual = next(
@@ -57,7 +57,7 @@ def test_field_wells_aggregate_loaded_rows_and_replay_after_reopen_refresh(
     controller.set_field_aggregation("Y-axis", "Amount", "Count")
     assert controller.visualSeries("Sales by category") == [
         {"label": "A", "value": 2.0},
-        {"label": "B", "value": 2.0},
+        {"label": "B", "value": 1.0},
     ]
 
     controller.set_field_aggregation("Y-axis", "Amount", "Average")
@@ -95,6 +95,18 @@ def test_field_wells_aggregate_loaded_rows_and_replay_after_reopen_refresh(
     )
     assert "Amount" not in visual["fields"]["Y-axis"]
     assert visual["field_aggregations"] == {}
+
+
+def test_field_wells_count_a_column_with_an_invalid_cell(tmp_path: Path) -> None:
+    csv_path = tmp_path / "sales.csv"
+    _write_sales_csv(csv_path, ["A,10", "A,20", "B,30", "B,", "B,invalid"])
+    controller = _controller(tmp_path, csv_path)
+
+    assert controller.visualFieldAggregation("Y-axis", "Amount") == "Count"  # OI-799: a Text column is counted
+    assert controller.visualSeries("Sales by category") == [
+        {"label": "A", "value": 2.0},
+        {"label": "B", "value": 2.0},
+    ]
 
 
 def test_visual_aggregation_control_tracks_controller_state(tmp_path: Path) -> None:

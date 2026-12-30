@@ -502,7 +502,7 @@ class ModelColumnSummarizationTests(unittest.TestCase):
         )
         nonnumeric_visual = self.add_chart_field(controller, "Nonnumeric fallback")
         self.assertEqual(
-            nonnumeric_visual["field_aggregations"]["Amount"], "sum"
+            nonnumeric_visual["field_aggregations"]["Amount"], "count"
         )
 
         project_path = self.root / "unavailable.npa"

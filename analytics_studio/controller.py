@@ -4482,7 +4482,7 @@ class StudioController(QObject):
                 continue
             if field in group_columns:
                 return None, f"{visual_name} uses one field both to group and as the value, which large tables do not support yet."
-            aggregation = str(visual.get("field_aggregations", {}).get(field, "sum")).casefold()
+            aggregation = self._field_aggregation(visual, field)
             if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
                 aggregation = "sum"
             function = {"sum": "SUM", "average": "AVERAGE", "count": "COUNT"}[aggregation]
@@ -4594,7 +4594,7 @@ class StudioController(QObject):
                 values += asked  # OI-192, as for a card
                 splits += [split] if split else []
                 continue
-            aggregation = str(visual.get("field_aggregations", {}).get(field, "sum")).casefold()
+            aggregation = self._field_aggregation(visual, field)
             if vtype == "table" or (aggregation not in _VISUAL_FIELD_AGGREGATIONS and (
                     vtype != "matrix" or aggregation not in _MATRIX_EXTRA_AGGREGATIONS)):
                 aggregation = "sum"
@@ -5037,11 +5037,97 @@ class StudioController(QObject):
             return str(table.get("column_types", {}).get(field_name, "text")) in _NUMERIC_MODEL_COLUMN_TYPES
         return any(_report_number(row.get(field_name)) is not None for row in self._rows)
 
+    def _text_cells(self, table_id: str, column: str) -> tuple[bool, bool] | None:
+        """OI-799: (holds a number, holds something else) over the filled cells of the whole, unfiltered column of a
+        column saved as Text; None for any other column."""
+        found = self._star_fact()  # `_star_view` names a small table's column as one of the large table: ask its own
+        wide = getattr(found[1], "wide", None) if found else None
+        if wide is not None and table_id not in self._small_table_ids():
+            table_id, column = next((own for own, name in wide.columns.items() if name == column), (table_id, column))
+        table = next((t for t in self._project.get("model", {}).get("tables", [])
+                      if str(t.get("id") or t.get("source_id")) == table_id), None)
+        if table is None or table.get("column_types", {}).get(column) != "text":
+            return None
+        candidate = self._loaded_candidates.get(str(table.get("source_id") or table.get("id")))
+        if candidate is None or column not in candidate.headers:
+            return None
+        stored = bool(getattr(candidate, "is_store_backed", False))
+        source = candidate.store_table if stored else candidate.rows
+        size = 0 if stored else len(source)
+        kept = candidate.__dict__.setdefault("_kept_text_cells", {})
+        hit = kept.get(column)
+        if hit is not None and (hit[0] == source if stored else hit[0] is source) and hit[1] == size:
+            return hit[2]
+        number = other = False
+
+        def read(values: Any) -> None:
+            nonlocal number, other
+            for value in values:
+                if value is None or is_cell_error(value) or not cell_to_text(value).strip():
+                    continue
+                if _report_number(value) is None:
+                    other = True
+                else:
+                    number = True
+                if number and other:
+                    return
+
+        if stored:
+            from analytics_studio.store.base import StoreError
+            from analytics_studio.store.pq_plan import number_cell_sql, quote_identifier
+
+            text = f"CAST({quote_identifier(column)} AS VARCHAR)"
+            cast = f"TRY_CAST({number_cell_sql(text)} AS DOUBLE)"
+            rows_of = f"FROM {quote_identifier(candidate.store_table)} WHERE"
+            try:
+                with (candidate.session or self._project_store).read_lease() as reader:
+                    if list(reader.execute(f"SELECT 1 {rows_of} isfinite({cast}) LIMIT 1")):
+                        number = True
+                    # the cells the store cannot read are asked of the small table's reader ("AED 1,200", "(500)")
+                    read(row[0] for row in reader.execute(
+                        f"SELECT DISTINCT {text} {rows_of} {cast} IS NULL OR NOT isfinite({cast})"))
+            except StoreError:
+                return False, False  # the store is busy or closed: not kept, asked again at the next draw
+        else:
+            read(row.get(column) for row in source)
+        kept[column] = (source, size, (number, other))
+        return number, other
+
+    def _field_aggregation(self, visual: dict[str, Any], column: Any) -> str:
+        """The aggregation of a value field. OI-799: a Text column with a cell that is not a number is counted, never
+        added up; the saved choice stays and works again when the column becomes a number."""
+        saved = visual.get("field_aggregations", {}).get(column)
+        key = str(saved or "sum").casefold()
+        if key not in {"sum", "average"} or not column or _visual_measure_name(column) is not None:
+            return key
+        bound = str(visual.get("table_id") or self._active_model_table_id())
+        table_id = next((
+            str(binding.get("table_id", bound)) if isinstance(binding, dict) else bound
+            for well in (
+                "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum", "Maximum", "Target", "Indicator",
+                "Target goals", "Fields", "Values",
+            )
+            for binding in visual.get("fields", {}).get(well, [])
+            if _visual_field_column(binding) == column
+        ), bound)
+        cells = self._text_cells(table_id, column)
+        if cells is None:
+            return key
+        if cells[1]:
+            return "count"
+        if saved is None and visual.get("type") in {"card", "multiRowCard", "matrix", "filledMap", "shapeMap"} and any(
+            getattr(self._loaded_candidates.get(str(table.get("source_id") or table.get("id"))), "is_store_backed", False)
+            for table in self._project.get("model", {}).get("tables", [])
+            if str(table.get("id") or table.get("source_id")) in {bound, table_id}
+        ):
+            return "count"  # a large table cannot add up a Text column yet: it counts, as before
+        return key
+
     def _value_aggregation(self, visual: dict[str, Any], column: str | None) -> str:
         """How a builder adds up the cells of a value column. The store's rows are already aggregated: take the value."""
         if self._store_rows is not None:
             return "sum"
-        aggregation = str(visual.get("field_aggregations", {}).get(column, "sum")).casefold()
+        aggregation = self._field_aggregation(visual, column)
         return aggregation if aggregation in _VISUAL_FIELD_AGGREGATIONS else "sum"
 
     def _store_card_data(self, visual: dict[str, Any], visual_name: str) -> dict[str, object]:
@@ -5059,7 +5145,7 @@ class StudioController(QObject):
                 data.update({"kind": "message", "message": message})
             return data
         measure_name = _visual_measure_name(field_name)
-        aggregation = str(visual.get("field_aggregations", {}).get(field_name, "sum")).casefold()
+        aggregation = self._field_aggregation(visual, field_name)
         if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
             aggregation = "sum"
         data.update(
@@ -6479,7 +6565,7 @@ class StudioController(QObject):
             )
         ):
             return ""
-        key = str(visual.get("field_aggregations", {}).get(field_name, "sum")).casefold()
+        key = self._field_aggregation(visual, field_name)
         if visual.get("type") == "matrix" and key in _MATRIX_EXTRA_AGGREGATIONS:
             return _MATRIX_EXTRA_AGGREGATIONS[key]
         return _VISUAL_FIELD_AGGREGATIONS.get(key, "Sum")
@@ -8098,7 +8184,7 @@ class StudioController(QObject):
             return []
 
         measure_name = _visual_measure_name(value_field)
-        aggregation = str(visual.get("field_aggregations", {}).get(value_field, "sum")).casefold()
+        aggregation = self._field_aggregation(visual, value_field)
         if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
             aggregation = "sum"
         grouped: dict[str, dict[str, Any]] = {}
@@ -10072,7 +10158,7 @@ class StudioController(QObject):
                     column_key, "" if column_value is None and column_field in blank_dates else _report_cell_text(column_value))
         for value_field in value_fields:
             measure_name = _visual_measure_name(value_field)
-            aggregation = str(visual.get("field_aggregations", {}).get(value_field, "sum")).casefold()
+            aggregation = self._field_aggregation(visual, value_field)
             if aggregation not in _VISUAL_FIELD_AGGREGATIONS and aggregation not in _MATRIX_EXTRA_AGGREGATIONS:
                 aggregation = "sum"
             grouped: defaultdict[tuple[tuple[Any, ...], tuple[Any, ...]], Decimal | None] = defaultdict(Decimal)
@@ -10228,7 +10314,7 @@ class StudioController(QObject):
                 )
                 measure_name = _visual_measure_name(value_field)
                 grouped_cells = value_cells[value_field]
-                aggregation = str(visual.get("field_aggregations", {}).get(value_field, "sum")).casefold()
+                aggregation = self._field_aggregation(visual, value_field)
                 if data_key in error_cells[value_field]:
                     values.append(error_cells[value_field][data_key])
                 elif data_key not in grouped_cells:
@@ -10380,7 +10466,7 @@ class StudioController(QObject):
                 "highlight_value": highlight_value,
                 "has_highlights": has_highlights,
             }
-        aggregation = str(visual.get("field_aggregations", {}).get(field_name, "sum")).casefold()
+        aggregation = self._field_aggregation(visual, field_name)
         if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
             aggregation = "sum"
 
@@ -10441,7 +10527,7 @@ class StudioController(QObject):
                 value = text = "Error"
             cell = {"label": measure_name, "value": text, "aggregation": "Measure"}
             return {**cell, "number": value, **refused} if self._card_export else cell
-        aggregation = str(visual.get("field_aggregations", {}).get(field_name, "sum")).casefold()
+        aggregation = self._field_aggregation(visual, field_name)
         if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
             aggregation = "sum"
         cells = [row.get(field_name) for row in rows]
@@ -28523,6 +28609,9 @@ class StudioController(QObject):
             elif visual_type in {"filledMap", "shapeMap"} and well_name == "Values":
                 has_numeric = self._field_has_numbers(field_name)
                 fallback_aggregation = "sum" if has_numeric else "count"
+            cells = self._text_cells(table_id, field_name) if fallback_aggregation is not None else None
+            if cells is not None:  # OI-799: _field_aggregation decides for a Text column, so numbers save nothing
+                fallback_aggregation = None if cells[0] else "count"
             if fallback_aggregation is not None:
                 model_default = (
                     self._model_column_default_summarization(table_id, field_name)
@@ -28628,8 +28717,17 @@ class StudioController(QObject):
         if visual is None or not allowed_well or field_name not in visual.get("fields", {}).get(well_name, []):
             self._set_status("Choose an assigned field first.")
             return
+        if key in {"sum", "average"}:
+            binding = next(b for b in visual["fields"][well_name] if _visual_field_column(b) == field_name)
+            table_id = str(visual.get("table_id") or self._active_model_table_id())
+            if isinstance(binding, dict):
+                table_id = str(binding.get("table_id", table_id))
+            if (self._text_cells(table_id, field_name) or (False, False))[1]:
+                self._set_status(
+                    f"{field_name} is a text column, so it can only be counted. Change its type to a number to add it up.")
+                return
         aggregations = visual.setdefault("field_aggregations", {})
-        if aggregations.get(field_name, "sum") == key:
+        if aggregations.get(field_name, "sum") == key == self._field_aggregation(visual, field_name):
             return
         aggregations[field_name] = key
         self._dirty = True
@@ -32339,7 +32437,7 @@ class StudioController(QObject):
         series: list[dict[str, object]] = []
         for column in columns:
             aggregation = self._value_aggregation(visual, column)
-            if self._store_rows is not None and str(visual.get("field_aggregations", {}).get(column, "")).casefold() == "average" \
+            if self._store_rows is not None and self._field_aggregation(visual, column) == "average" \
                     and all(row.get(column) is None for row in rows):
                 continue
             total = Decimal(0)
