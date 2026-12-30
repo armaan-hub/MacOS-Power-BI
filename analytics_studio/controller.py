@@ -14357,7 +14357,7 @@ class StudioController(QObject):
             if order_by_column == column:
                 self._set_status("Choose a numeric field other than the category field.")
                 return False
-            if not self._store_tables_loaded() and not self._counts_text(table_id, order_by_column) and not any(
+            if not self._store_tables_loaded() and not any(
                     _report_number(row.get(order_by_column)) is not None for row in candidate.rows):
                 self._set_status("The order-by field has no numeric values in the active table.")
                 return False
@@ -14554,7 +14554,7 @@ class StudioController(QObject):
                 self._project, rest, candidates=self._loaded_candidates)
             ) if top is None else route.route_top_n_check(  # OI-266: no ranking on the window thread
                 self._project, column, str(top["order_by"]["column"]), candidates=self._loaded_candidates,
-                counted=self._counts_text(table_id, str(top["order_by"]["column"])))
+                counted=self._text_cells(table_id, str(top["order_by"]["column"])) == (True, True))  # OI-825: needs a number
             if isinstance(checked, route.RouteRefusal):
                 self._set_status(checked.message)
                 return False

@@ -193,6 +193,23 @@ def test_top_n_tied_counts_go_by_name(size):
         assert labels(star.pump(app, controller, lambda c: c.visualSeries(title))) == want
 
 
+@pytest.mark.parametrize("size,refusal", [
+    ("small", "The order-by field has no numeric values in the active table."),
+    ("large", "w is not a number column, so it cannot be added up to rank")])
+def test_top_n_refuses_a_column_with_no_number(size, refusal):
+    """A words-only column is no order-by column; numbers with a word is one, also while a filter hides every number."""
+    app, small, large = pair("q,w,c,n\na,red,5,1\nb,blue,x,2\nb,blue,x,2\n")
+    controller = {"small": small, "large": large}[size]
+    assert controller._store_tables_loaded() == (size == "large")
+    star.add(controller, "column", "k", [("X-axis", "sales", "q"), ("Y-axis", "sales", "n")])
+    table = controller._active_model_table_id()
+    assert not controller.addVisualTopNFilter("k", table, "q", "top", 1, "w")
+    assert refusal in controller.statusMessage, controller.statusMessage
+    assert controller.addPageFilter(table, "c", "x"), controller.statusMessage
+    assert controller.addVisualTopNFilter("k", table, "q", "top", 1, "c"), controller.statusMessage
+    assert labels(star.pump(app, controller, lambda c: c.visualSeries("k"))) == [("b", 4.0)]
+
+
 @pytest.mark.parametrize("size", SIZES)
 def test_top_n_list_names_the_count_and_a_saved_project_reopens(tmp_path, size):
     app, small, large = pair("q,Units,n\na,100,1\nb,1,2\nb,1,2\nb,x,2\n")
