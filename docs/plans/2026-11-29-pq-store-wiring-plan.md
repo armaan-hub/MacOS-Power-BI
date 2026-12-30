@@ -2232,3 +2232,6 @@ OPEN 27 -> 20; release NOT READY: OI-755, 767, 789, 794, 814.
 
 ## 13.404 UX32.A1 sums and cards (2026-12-30, iteration 703)
 OI-755 and OI-814 FIXED, OI-794 CLOSED by re-check; new OI-798 (rank 5), OI-799 (rank 2). Task check: fast + sample. OPEN 20 -> 19.
+
+## 13.405 UX32.A2 text of a new Change Type (2026-12-30, iteration 704)
+OI-789 and OI-767 FIXED; new mark `cells: pbi_decimal` on to-text steps, saved steps unchanged. Task check: fast + sample. OPEN 19 -> 17.
