@@ -62,6 +62,11 @@ CANCELED = "Convert type canceled."
 NUMBER_COLUMNS = ["amount", "price"]
 
 
+def _saved(column: str) -> dict[str, str]:
+    """The to-text step as recorded: the UX32.A2 mark rule (briefs/Q_UX32_A2_text.md), as a small table writes it."""
+    return {**step(column), "cells": "pbi_decimal"}
+
+
 def _make(tmp_path: Path) -> tuple[StudioController, str]:
     controller, sid = make_controller(tmp_path, HEADERS_C, ROWS_C)
     assert controller._active_store_candidate.model_types == TYPED, "the premise: the app types these columns so"
@@ -124,7 +129,7 @@ def test_a_convert_to_text_keeps_every_cell_and_sets_the_model_type_in_every_pla
     try:
         assert convert(controller, sid, column) is True, controller.statusMessage
         assert controller.statusMessage == CHANGED_TEXT.format(column=column, rows=len(ROWS_C))
-        assert record(controller)["derived"]["steps"] == [step(column)]
+        assert record(controller)["derived"]["steps"] == [_saved(column)]  # UX32.A2 mark rule (briefs/Q_UX32_A2_text.md)
         assert store_cells(controller) == _value_cells(column), "the cell is the text of its value"
         assert _engine_rows([step(column)]) == cells_of(ROWS_C), "the in-memory engine still keeps the file text"
         _assert_blank_typed_cells_are_null(controller)
@@ -146,8 +151,8 @@ def test_the_step_is_recorded_with_the_canonical_text_type_and_nothing_else(tmp_
         assert convert(controller, sid, "amount") is True
         assert convert(controller, sid, "day") is True
         assert record(controller)["derived"]["steps"] == [
-            {"op": "convert_type", "column": "amount", "type": "text"},
-            {"op": "convert_type", "column": "day", "type": "text"},
+            {"op": "convert_type", "column": "amount", "type": "text", "cells": "pbi_decimal"},  # UX32.A2 mark rule (briefs/Q_UX32_A2_text.md)
+            {"op": "convert_type", "column": "day", "type": "text", "cells": "pbi_decimal"},
         ]
         assert [r for r in store_cells(controller)] == _value_cells("amount", "day")
     finally:
@@ -276,7 +281,7 @@ def test_the_value_steps_are_refused_on_a_number_column_and_work_after_the_conve
             }[wanted["operator"]]
             want = [row for row in rows if keep(row[index])]
         assert store_cells(controller) == want
-        assert record(controller)["derived"]["steps"] == [step("amount"), wanted]
+        assert record(controller)["derived"]["steps"] == [_saved("amount"), wanted]  # UX32.A2 mark rule (briefs/Q_UX32_A2_text.md)
         assert controller._active_store_candidate.model_types["amount"] == "text"
     finally:
         controller._close_project_store()
@@ -483,7 +488,7 @@ def test_undo_of_a_convert_after_other_steps_goes_back_one_step(tmp_path: Path) 
         assert undo(controller, sid) is True
         for types in _types_everywhere(controller):
             assert types == {**TYPED, "amount": "text"}
-        assert record(controller)["derived"]["steps"] == [step("amount")]
+        assert record(controller)["derived"]["steps"] == [_saved("amount")]  # UX32.A2 mark rule (briefs/Q_UX32_A2_text.md)
     finally:
         controller._close_project_store()
 
@@ -521,13 +526,13 @@ def test_a_convert_survives_save_close_reopen_with_the_type_in_every_place(tmp_p
         assert controller._save_to(project_path) is True
         saved = json.loads(project_path.read_text(encoding="utf-8"))
         assert saved["format_version"] == 99  # UX4.1: a large table is imported under import rules 2
-        assert saved["data_sources"][0]["store"]["derived"]["steps"] == [step("amount"), step("day")]
+        assert saved["data_sources"][0]["store"]["derived"]["steps"] == [_saved("amount"), _saved("day")]  # UX32.A2 mark rule (briefs/Q_UX32_A2_text.md)
         expected = {**TYPED, "amount": "text", "day": "text"}
         assert saved_types(project_path) == (expected, expected)
         controller._close_project_store()
         reopened = reopen(project_path)
         try:
-            assert record(reopened)["derived"]["steps"] == [step("amount"), step("day")]
+            assert record(reopened)["derived"]["steps"] == [_saved("amount"), _saved("day")]  # UX32.A2 mark rule (briefs/Q_UX32_A2_text.md)
             assert reopened._active_store_candidate.model_types == expected
             assert _types_everywhere(reopened) == [expected, expected, expected]
             assert store_cells(reopened) == _value_cells("amount", "day")

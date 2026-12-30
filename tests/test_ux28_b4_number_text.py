@@ -55,8 +55,8 @@ def test_only_added_steps_are_marked():
     marked, added = engine.mark_new_steps(old, old, options, lambda *_: {})
     assert marked == old and not added
     marked, added = engine.mark_new_steps([], old, options, lambda *_: {})
-    assert marked[0]["cells"] == "pbi_text" and added == [0]
-    assert engine.validate_steps(marked)[0]["cells"] == "pbi_text"
+    assert marked[0]["cells"] == "pbi_decimal" and added == [0]  # UX32.A2 mark rule (briefs/Q_UX32_A2_text.md)
+    assert engine.validate_steps(marked)[0]["cells"] == "pbi_decimal"
 
 
 def test_the_mark_survives_the_m_text_round_trip():

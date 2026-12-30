@@ -80,6 +80,49 @@ def test_a_saved_mixed_step_keeps_its_text(mark):
     assert [r["c"] for r in engine.apply_transformations(raw, engine.validate_steps(steps)).rows] == ["6/1/9"]
 
 
+def _save_and_open(app, controller, path, rewrite=None):
+    assert controller._save_to(path), controller.statusMessage
+    if rewrite:
+        saved = json.loads(path.read_text())
+        rewrite(saved)
+        path.write_text(json.dumps(saved))
+    fresh = type(controller)(app, QSettings(str(path.with_suffix(".ini")), QSettings.Format.IniFormat))
+    fresh._effective_app_data_dir = controller._effective_app_data_dir
+    if controller._project_store is not None:
+        controller._project_store.close()  # one process may hold a large-data store only once
+    with patch("analytics_studio.controller.QMessageBox"):
+        assert fresh.open_project_path(path), fresh.statusMessage
+        settle(app, fresh)
+    return fresh
+
+
+def test_a_fix37_project_with_a_mixed_step_opens_with_the_same_cells(tmp_path):
+    """One Change Type holding Text and Decimal number, marked as fix37 wrote it: year 9, year 999 and 17 digits keep
+    fix37's text through the controller. A large table cannot hold such a step (store/pq_plan.py has no
+    transform_column_types), so for the same file it holds its single-column steps: the cells survive save and open."""
+    app, small, large = pair("d,m,n\n0009-06-01,1.2345678901234567e-7,1.5\n0999-12-31,0.5,2.5\n"
+                             "2026-06-01,0.25,3.5\n2026-06-02,0.75,4.5\n")
+    fix37 = [{"op": "convert_type", "column": "d", "type": "date", "cells": "pbi_text"},
+             {"op": "convert_type", "column": "m", "type": "decimal_number", "cells": "pbi_decimal"},
+             {"op": "transform_column_types", "columns": [["d", "text"], ["m", "text"], ["n", "decimal_number"]],
+              "cells": "pbi_decimal"}]
+    _change(app, small, "n", "decimal_number")
+
+    def rewrite(saved):
+        saved["data_sources"][0]["transform_steps"] = fix37
+
+    fresh = _save_and_open(app, small, tmp_path / "small.asproj", rewrite)
+    assert column(app, fresh, "d")[:2] == ["6/1/9", "12/31/999"], fresh.statusMessage
+    assert column(app, fresh, "m")[:2] == ["1.2345678901234567E-7", "0.5"], fresh.statusMessage
+
+    _change(app, large, "d", "date", "text")
+    _change(app, large, "m", "decimal_number", "text")
+    before = [column(app, large, name) for name in ("d", "m")]
+    assert before[0][:2] == ["6/1/0009", "12/31/0999"]
+    fresh = _save_and_open(app, large, tmp_path / "large.asproj")
+    assert [column(app, fresh, name) for name in ("d", "m")] == before, fresh.statusMessage
+
+
 def _reopen(app, controller, path, mark):
     """Save, rewrite the to-text step's mark in the file as ``mark`` (what UX28 to UX31 wrote), open afresh."""
     assert controller._save_to(path), controller.statusMessage

@@ -68,7 +68,8 @@ def test_sql_and_joined_text_equal_the_small_tables_function():
         expected = []
         for cell in cells:
             value = engine._read_cell(cell, source, 1, "c")
-            expected.append(value if value is None or isinstance(value, str) else engine._new_step_text(value))
+            # True = the new step's text: year 999 is 0999 (UX32_A2_1, briefs/UX32_pbi_answers.md)
+            expected.append(value if value is None or isinstance(value, str) else engine._new_step_text(value, True))
         assert [row[0] for row in con.execute(plan.select_sql).fetchall()] == expected
 
 

@@ -352,20 +352,11 @@ def test_convert_again_is_refused_for_every_target_by_the_step_log(tmp_path: Pat
         assert convert(controller, sid, column, type_name) is True
         # OI-762: a second Change Type replaces the first and reads the file's cell again, as a small table does
         assert convert(controller, sid, column, "text") is True, controller.statusMessage
-        assert record(controller)["derived"]["steps"] == [_step(column, "text")], controller.statusMessage
-        small = _rows([{**_step(column, "text"), "cells": "power_bi"}])  # the in-memory (small table) cells
-        cells, raw = store_cells(controller), _rows([])
-        at = next(i for i, (a, b) in enumerate(zip(small[0], raw[0])) if a != b) if column in ("day", "stamp") else None
-        if at is None:
-            assert cells == small
-        else:  # other columns stay as loaded
-            assert [row[:at] + row[at + 1:] for row in cells] == [row[:at] + row[at + 1:] for row in raw]
-            # large's known differences from that text: a fraction of a second stays as written; a date/time of year 9
-            # is 0009 (a date is written as the small table writes it since OI-789)
-            want = [row[at] if "." in str(row[at]) else
-                    small[i][at] if column == "day" else f"{small[i][at]} ".replace("/9 ", "/0009 ")[:-1]
-                    for i, row in enumerate(raw)]
-            assert [row[at] for row in cells] == want
+        # UX32.A2 mark rule (briefs/Q_UX32_A2_text.md): a new to-text step carries pbi_decimal, as on a small table
+        assert record(controller)["derived"]["steps"] == [{**_step(column, "text"), "cells": "pbi_decimal"}], controller.statusMessage
+        small = _rows([{**_step(column, "text"), "cells": "pbi_decimal"}])  # the in-memory (small table) cells
+        # UX32.A2: large equals small; fractions dropped (UX30_A1_1 items 25-30), year 9 is 6/1/0009 (UX32_A2_1)
+        assert store_cells(controller) == small
     finally:
         controller._close_project_store()
 
