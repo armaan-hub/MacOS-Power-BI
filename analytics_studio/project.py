@@ -1571,7 +1571,7 @@ def validate_project(value: Any) -> dict[str, Any]:
                 for field, aggregation in field_aggregations.items()
             ):
                 raise ProjectFileError(
-                    "Report visual field aggregations must map field names to sum, count, average, min, max, or distinctcount."
+                    "Report visual field aggregations must map field names to sum, count, or average (or min, max, distinctcount)."
                 )
             for key in ("x", "y", "width", "height"):
                 if key in visual and (

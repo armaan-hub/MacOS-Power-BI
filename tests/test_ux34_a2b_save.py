@@ -158,7 +158,7 @@ def test_only_the_six_values_are_accepted(tmp_path, boxes):
     saved = document["report"]["pages"][0]["visuals"][-1]
     for value in ("median", "MIN"):
         saved["field_aggregations"] = {"n": value}
-        with pytest.raises(ProjectFileError, match="sum, count, average, min, max, or distinctcount"):
+        with pytest.raises(ProjectFileError, match=r"sum, count, or average \(or min, max, distinctcount\)"):
             validate_project(document)
     kept = {"n": "sum", "q": "count", "t": "average"}
     saved["field_aggregations"] = dict(kept)
