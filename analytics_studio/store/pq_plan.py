@@ -1177,18 +1177,19 @@ def _convert_facts_ok(facts: Any, table_name: str, column: str, target: str) -> 
     return True
 
 
-def _change_type_decimals(answers: Sequence[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
+def _change_type_decimals(answers: Sequence[tuple[str, str]], plain: bool = False) -> tuple[tuple[str, str], ...]:
     """OI-714: the odd cells of a Change Type to decimal number with the small table's own text ("1e-3" is "0.001",
     "1e3" is "1E+3", "0.0000001" is "1E-7")."""
     from analytics_studio.power_query_values import cell_to_text
-    from analytics_studio.transformations import _convert_value
+    from analytics_studio.transformations import _convert_value, _plain_decimal
 
-    return tuple((cell, cell_to_text(_convert_value(cell, "decimal_number", 1, ""))) for cell, _digits in answers)
+    spell = _plain_decimal if plain else (lambda value: value)  # OI-785: a step marked pbi_decimal
+    return tuple((cell, cell_to_text(spell(_convert_value(cell, "decimal_number", 1, "")))) for cell, _digits in answers)
 
 
 def _converted_cell_sql(
     column_q: str, target: str, facts: Any, *, keep_unreadable: bool = False, exponents: bool = False,
-    whole: bool = False,
+    whole: bool = False, plain: bool = False,
 ) -> tuple[str, str, Sequence[tuple[str, int | str]]] | PlanRefusal:
     """(the SQL value of a cell converted to ``target``, the join it needs, the engine answers it uses).
 
@@ -1204,7 +1205,9 @@ def _converted_cell_sql(
               or (whole and target in ("whole_number", "decimal_number", "boolean")))
     answers = facts.answers if facts is not None and wanted else ()
     if whole and target == "decimal_number":
-        answers = _change_type_decimals(answers)
+        answers = _change_type_decimals(answers, plain)
+    elif exponents and target == "decimal_number":
+        answers = tuple(answer for answer in answers if answer[1])  # OI-629: only a cell with exact plain digits
     if facts is not None and facts.unusual > len(answers) and not keep_unreadable:
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
     if any(_text_literal(cell) is None for cell, _ in answers):
@@ -1291,7 +1294,8 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
     if source == "date":
         return (
             f"CASE WHEN regexp_full_match({value}, '[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}') "
-            f"THEN strftime(CAST({value} AS DATE), '%-m/%-d/%Y') ELSE {cell} END"
+            # OI-789: the year without leading zeros, as the small table's text writes it (6/1/9)
+            f"THEN strftime(CAST({value} AS DATE), '%-m/%-d/') || CAST(year(CAST({value} AS DATE)) AS VARCHAR) ELSE {cell} END"
         )
     if source == "datetime":  # a fraction of a second has no saved answer: the cell keeps its text
         return (
@@ -1439,7 +1443,7 @@ def _plan_convert_type(
     # Option B (plan 13.11): the store never writes error text. Blank and null cells are NULL, and so is every cell
     # that cannot be converted (Power BI's model and the small table show those cells as blank).
     column_q = quote_identifier(column)
-    built = _converted_cell_sql(column_q, target, facts, whole=True)
+    built = _converted_cell_sql(column_q, target, facts, whole=True, plain=vstep.get("cells") == "pbi_decimal")
     if isinstance(built, PlanRefusal):
         return built
     value, join, answers = built

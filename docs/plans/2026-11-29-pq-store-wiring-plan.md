@@ -2217,3 +2217,7 @@ Task check: fast + sample. Sort part of OI-763 and the refused conversions go to
 ## 13.401b UX31.B1 cards and the blank group (2026-12-30, iteration 700b)
 
 FIXED OI-802, 803, 805, 806, 807; OI-808 parked for Power BI; OI-809 to OI-813 opened; OPEN 28 to 31. Task check: fast + sample; two rounds, Thinker PASS.
+
+## 13.402b UX31.B2 converted text and matrix blank lines (2026-12-30, iteration 701b)
+FIXED OI-811, 812, 790, 785, 687, 738, 757; OI-813 re-check; OI-789 NEEDS-PBI-CHECK; OI-788 DECIDED-KEEP; OI-767 and OI-728 stay OPEN; new OI-814.
+Task check: fast + sample. Next for OI-767: a new to-text mark, and large SQL returns long plain-digit cells unchanged.

@@ -10,7 +10,7 @@ recipe (RECIPES, else the family default), opens the command through real clicks
 reads the editor back (Applied steps, formula bar M, preview columns / types / cells, status line, warnings, seconds), deletes the
 new step and compares with the BASE, checks plain-Python invariants, and writes one M expression per driven line for
 tools/m_oracle_diff.py. The offline --compare mode joins Power BI answers with the app's preview (report.md / report.json).
-Statuses: PASS, FINDING, PBI-ERR, NOT-DRIVEN, CRASH. Every expected value is computed here in plain Python, never from the app.
+Statuses: PASS, FINDING, KNOWN (judged, OI-757), PBI-ERR, NOT-DRIVEN, CRASH. Every expected value is computed here in plain Python, never from the app.
 """
 
 from __future__ import annotations
@@ -35,7 +35,10 @@ WINDOW = (3400, 900)
 NOISE = ("This plugin does not support",)  # the offscreen platform plugin, not an app warning
 SERVER_ONLY = ("SQL Server", "OData Feed", "Web")
 M_LIMIT = 3900  # tools/m_oracle_diff.py refuses an expression over 4000 characters; keep a margin
-RANK = {"CRASH": 0, "FINDING": 1, "PBI-ERR": 2, "DRIVEN-UNCHECKED": 3, "PASS": 4, "NOT-DRIVEN": 5}  # worst first
+RANK = {"CRASH": 0, "FINDING": 1, "PBI-ERR": 2, "DRIVEN-UNCHECKED": 3, "KNOWN": 3.5, "PASS": 4, "NOT-DRIVEN": 5}  # worst first
+# OI-757: the date and duration lines of the UX18.1 slice whose new error cells plain Python judged right: the data's
+# one Date text that is no date ('n/a', row 5) is an error once the column is read as a date (24 lines)
+KNOWN_ERROR_LINES = {"R008", "R009", "C12", "C13", *(f"R{n}" for n in range(150, 170))}
 
 # ----------------------------------------------------------------------------------------------------------- checklist
 
@@ -536,12 +539,23 @@ def formula_unreadable(formula: str | None) -> bool:
     return not (formula or "").strip()
 
 
+def known_errors(res: dict[str, Any]) -> bool:
+    """A judged line with no other finding, and every error cell still the 'n/a' of row 5."""
+    if res.get("id") not in KNOWN_ERROR_LINES or not all(x.startswith("error cells:") for x in res["invariants"]):
+        return False
+    errors = [(number, cell) for number, row in enumerate(res.get("rows_after_cells") or []) for cell in row
+              if cell["t"] == "PowerQueryCellError" or (cell["v"] or "").startswith("Error")]
+    return bool(errors) and all(number == 4 and "'n/a'" in str(cell["v"]) + str(cell["t"]) for number, cell in errors)
+
+
 def final_status(res: dict[str, Any], recipe: dict[str, Any], family: str, slow_s: float = SLOW_S) -> tuple[str, str]:
     """The verdict of a driven line after the reads: FINDING for invariants / warnings / slowness / empty formula,
     DRIVEN-UNCHECKED when nothing but counts, untouched columns and undo was checked, else PASS."""
     if formula_unreadable(res.get("formula")):
         return "NOT-DRIVEN", "formula bar not readable: " + (res.get("formula_hint") or "the formula bar is empty")[:240]
     if res.get("invariants"):
+        if known_errors(res):
+            return "KNOWN", "known: the error cells are the 'n/a' of row 5 (OI-757)"
         return "FINDING", "; ".join(res["invariants"])[:400]
     if res.get("warnings"):
         return "FINDING", "warning in the log: " + res["warnings"][0]
@@ -1737,7 +1751,7 @@ class Hunt:
 
 
 def count_line(results: list[dict[str, Any]], n: int) -> str:
-    driven = sum(1 for r in results if r["status"] in ("PASS", "FINDING", "PBI-ERR", "DRIVEN-UNCHECKED"))
+    driven = sum(1 for r in results if r["status"] in ("PASS", "FINDING", "PBI-ERR", "DRIVEN-UNCHECKED", "KNOWN"))
     counts: dict[str, int] = {}
     for r in results:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
@@ -1830,7 +1844,7 @@ def compare_mode(answer_files: list[str], result_dirs: list[str], out: Path, n: 
     tally = {"compared": 0, "equal": 0, "differ": 0, "PBI-ERR": 0, "no answer": 0, "M changed: ask again": 0,
              ERROR_AS_TEXT: 0}
     for r in results:
-        if r.get("file_kind") != "small" or r["status"] not in ("PASS", "FINDING", "DRIVEN-UNCHECKED") or r.get("rows_after_cells") is None:
+        if r.get("file_kind") != "small" or r["status"] not in ("PASS", "FINDING", "DRIVEN-UNCHECKED", "KNOWN") or r.get("rows_after_cells") is None:
             continue
         if r["id"] not in answers:
             tally["no answer"] += 1
@@ -1926,7 +1940,7 @@ def main(argv: list[str] | None = None) -> int:
             res["prep_steps"] = hunt.prep_steps
             honest_status(res)
             results.append(res)
-            if res.get("m_self") and res["status"] in ("PASS", "FINDING", "DRIVEN-UNCHECKED"):
+            if res.get("m_self") and res["status"] in ("PASS", "FINDING", "DRIVEN-UNCHECKED", "KNOWN"):
                 kept, dropped = m_guard([{"id": ln["id"], "m": res["m_self"], "replacement": res["replacement"]}], res.get("base_literal_len", 0))
                 batch.extend(kept)
                 if dropped:
