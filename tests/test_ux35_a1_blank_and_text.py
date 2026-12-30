@@ -152,3 +152,29 @@ def test_report_page_tooltip_card_of_only_blanks_shows_a_dash(tables, size):
     for label, want in (("b", DASH), ("a", str(len(cells("a", "t"))))):
         tip = star.pump(app, c, lambda x: x.tooltipPageContent("src", label))
         assert tip["ok"] and tip["visuals"][0]["cardData"]["value"] == want, (label, tip)
+
+
+# ---- OI-831: a place without any Size number has no Size number ------------------------------------------------
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("column", ["n", "t", "m"])
+def test_map_place_without_a_size_number(tables, tmp_path, size, column):
+    app, c = make(tables, size, "map", "map", [("Location", "q"), ("Latitude", "lat"), ("Longitude", "lon"), ("Size", column)])
+    points = {p["label"]: p for p in read(app, c, "visualMapData", "map")}
+    assert sorted(points) == GROUPS
+    # the bubble of a place without a number keeps its size of 1; f has a blank first row and a number later
+    assert {q: p["size"] for q, p in points.items()} == {q: float(size_of(q, column) or 1) for q in GROUPS}
+    want = {q: "" if size_of(q, column) is None else str(size_of(q, column)) for q in GROUPS}
+    assert dict(exported(app, c, "map", tmp_path)) == want
+    table = read(app, c, "visualTableColumns", "map")
+    got = {row[0]: None if row[1] in (None, "") else float(row[1]) for row in table["rows"]}
+    assert got == {q: size_of(q, column) for q in GROUPS}, table
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_map_without_a_size_field_is_unchanged(tables, tmp_path, size):
+    app, c = make(tables, size, "map", "map", [("Location", "q"), ("Latitude", "lat"), ("Longitude", "lon")])
+    points = read(app, c, "visualMapData", "map")
+    assert [(p["label"], p["size"]) for p in points] == [(q, 1.0) for q in GROUPS]
+    assert all(set(p) == {"id", "label", "latitude", "longitude", "size", "group"} for p in points), points
+    assert exported(app, c, "map", tmp_path) == [[q] for q in GROUPS]

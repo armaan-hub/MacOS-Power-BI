@@ -8172,6 +8172,7 @@ class StudioController(QObject):
                 if size is not None:
                     sizes[point_id] = sizes.get(point_id, Decimal(0)) + size
                     existing["size"] = float(sizes[point_id])
+                    existing.pop("no_size", None)
                 continue
             point = {
                 "id": point_id,
@@ -8183,6 +8184,8 @@ class StudioController(QObject):
             }
             if size is not None:
                 sizes[point_id] = size
+            elif size_field:
+                point["no_size"] = True  # OI-831: drawn at size 1, but Export data and Show as table have no number
             points_by_id[point_id] = point
             points.append(point)
         return points
@@ -30008,7 +30011,8 @@ class StudioController(QObject):
             column("Location", "label")
             column("Size", "size")
             column("Legend", "group")
-            return headers, [[point.get(key) for key in keys] for point in self.visualMapData(visual_name)]
+            return headers, [[None if key == "size" and point.get("no_size") else point.get(key) for key in keys]
+                             for point in self.visualMapData(visual_name)]
         if vtype == "scatter":
             column("Details", "label")
             column("X-axis", "x")
