@@ -2244,3 +2244,6 @@ OI-799 and OI-820 FIXED; OI-821 to OI-826 opened. Task check: fast + sample. OPE
 
 ## 13.409 UX33.A2 chapter close of UX33 (2026-12-30, iteration 707)
 Full gate PASSED on the second run (test-only fix 0f49bb6); RELEASE 1 = UX33 installer; NOT READY: OI-824, OI-821, OI-822, OI-827. OPEN 18 -> 23. Plan 44.4 item 1 ("the type decides") was replaced by the head note of UX33.A1: a Text column is counted only when a filled cell is not a number.
+
+## 13.411 UX34.A1 one count rule for every visual (2026-12-30, iteration 708)
+OI-821, OI-822, OI-825, OI-827 FIXED; OI-828 (rank 1, older) to OI-836 opened. Task check: fast + sample. OPEN 23 -> 28.
