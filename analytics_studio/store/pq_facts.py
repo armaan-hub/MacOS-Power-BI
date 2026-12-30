@@ -458,12 +458,12 @@ class ConvertFactsQuery:
                     seen.add(cell)
                     if self.target.startswith("text_"):
                         # OI-743: the answer is the small table's own text of the cell; a cell that is no value stays
-                        value = engine._read_cell(cell, self.target.removeprefix("text_"), 1, self.column)
+                        value = engine._read_cell(cell, self.target.removeprefix("text_").removesuffix("_file"), 1, self.column)
                         if value is None or isinstance(value, str):
                             fails += 1
                         else:
                             unusual += 1
-                            answers.append((cell, engine._new_step_text(value, True)))
+                            answers.append((cell, engine._new_step_text(value, True, self.target.endswith("_file"))))
                         continue
                     try:
                         value = engine._convert_value(cell, self.target, 1, self.column)
@@ -519,7 +519,7 @@ class ConvertFactsQuery:
 def convert_facts_query(table_name: str, column: str, target: str) -> ConvertFactsQuery:
     """The convert facts queries for ``column`` of ``table_name`` (a store table with the hidden dense ``__rn``
     column) and ``target``, one of ``CONVERT_PLANNED_TYPES``."""
-    if target.removeprefix("text_") not in CONVERT_PLANNED_TYPES:
+    if target.removeprefix("text_").removesuffix("_file") not in CONVERT_PLANNED_TYPES:
         raise ValueError(f"The convert facts are for {', '.join(CONVERT_PLANNED_TYPES)}, not {target!r}.")
     q_table = quote_identifier(table_name)
     q_col = quote_identifier(column)

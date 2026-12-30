@@ -1041,7 +1041,8 @@ def convert_null_sql(target: str, column_q: str) -> str:
     U+0020 spaces and ``null`` in any letter case with U+0020 spaces around it, for every planned type; and for
     whole_number and decimal_number also text made only of the measured whitespace set. Python's ``strip()`` is not
     used (it takes more characters than Power BI does)."""
-    target = target.removeprefix("text_")  # Change Type to Text of a typed column: the null cells of its own type
+    # Change Type to Text of a typed column: the null cells of its own type
+    target = target.removeprefix("text_").removesuffix(FILE_TEXT_SUFFIX)
     if target not in CONVERT_PLANNED_TYPES:
         raise ValueError(f"No null-cell rule for the type {target!r}.")
     core = f"trim({column_q}, ' ')"
@@ -1064,6 +1065,35 @@ def _tiny_text_ok_sql(column_q: str) -> str:
     )
 
 
+# OI-767: the facts target "text_decimal_number_file": a number column that keeps the file's text (keeps_file_text)
+FILE_TEXT_SUFFIX = "_file"
+FILE_TEXT_NUMBER = "text_decimal_number" + FILE_TEXT_SUFFIX
+
+
+def _long_digits_sql(text: str) -> str:
+    """More than 15 significant digits: leading and closing zeros, the sign, dot and commas not counted."""
+    return f"length(trim(regexp_replace({text}, '[^0-9]', '', 'g'), '0')) > {_TEXT_DECIMAL_DIGITS}"
+
+
+def _long_plain_sql(column_q: str) -> str:
+    """OI-767: a plain number below 1e16 with more than 15 significant digits; SQL writes its digits itself."""
+    core = f"trim({column_q}, ' ')"
+    shape = r"[+-]?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]+)?"
+    whole = f"ltrim(regexp_replace(split_part({core}, '.', 1), '[^0-9]', '', 'g'), '0')"
+    return (f"(regexp_full_match({core}, '{shape}') AND {_long_digits_sql(core)} AND length({whole}) <= 16)")
+
+
+def _long_plain_text_sql(column_q: str) -> str:
+    """The text of a ``_long_plain_sql`` cell, as ``format(Decimal(cell), "f")`` writes it."""
+    body = f"regexp_replace(trim({column_q}, ' '), '[+,-]', '', 'g')"
+    whole = f"ltrim(split_part({body}, '.', 1), '0')"
+    return (
+        f"CASE WHEN trim({column_q}, ' ') LIKE '-%' THEN '-' ELSE '' END || "
+        f"CASE WHEN {whole} = '' THEN '0' ELSE {whole} END || "
+        f"CASE WHEN contains({body}, '.') THEN '.' || split_part({body}, '.', 2) ELSE '' END"
+    )
+
+
 def convert_safe_sql(target: str, column_q: str) -> str:
     """The SQL test "this cell is written in the safe form of ``target``" (a boolean for a non-NULL cell). The date and
     datetime forms are the date filters' safe form plus the store's calendar test; the others are one regular
@@ -1071,6 +1101,10 @@ def convert_safe_sql(target: str, column_q: str) -> str:
     if target == "text_datetime":  # OI-743: "2026-01-05 08:30:00[.ffffff]", years SQL and Python write alike
         shape = "[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}[ T]([01][0-9]|2[0-3]):[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?"
         return f"(regexp_full_match({column_q}, '{shape}') AND TRY_CAST({column_q} AS TIMESTAMP) IS NOT NULL)"
+    if target == FILE_TEXT_NUMBER:  # a long number in another form (an exponent) takes the engine's text
+        mantissa = f"regexp_replace({column_q}, '[eE].*', '')"
+        return (f"({_long_plain_sql(column_q)} OR ({convert_safe_sql('text_decimal_number', column_q)} "
+                f"AND NOT {_long_digits_sql(mantissa)}))")
     if target == "text_decimal_number":  # OI-743: plain digits from 0.0001 to below 1e15, an unsigned zero, or tiny
         number = f"abs(TRY_CAST({column_q} AS DOUBLE))"
         return (
@@ -1105,6 +1139,9 @@ def _convert_value_sql(target: str, column_q: str) -> str:
     has under ``cell_to_text``. Only evaluated for cells that pass ``convert_safe_sql`` (inside one CASE)."""
     if target == "text_datetime":  # the text of ``transformations._new_step_text`` for a cell of this shape
         return f"strftime(TRY_CAST(substr({column_q}, 1, 19) AS TIMESTAMP), '%-m/%-d/%Y %-I:%M:%S %p')"
+    if target == FILE_TEXT_NUMBER:
+        return (f"CASE WHEN {_long_plain_sql(column_q)} THEN {_long_plain_text_sql(column_q)} "
+                f"ELSE {_convert_value_sql('text_decimal_number', column_q)} END")
     if target == "text_decimal_number":  # the same for a number: the value's digits, else the double's
         value = _convert_value_sql("decimal_number", column_q)
         short = f"CASE WHEN contains({value}, '.') THEN rtrim(rtrim({value}, '0'), '.') ELSE {value} END"
@@ -1206,7 +1243,7 @@ def _converted_cell_sql(
     # OI-322: the same for a date text in a shape only the engine reads
     # OI-629: ``exponents`` (decimal number to Whole number) takes the facts' exact digits of an exponent cell
     # OI-703: ``whole`` (Change Type on text) takes the engine's whole number of a cell such as "2.5" or "1e3"
-    wanted = (target in ("duration", "date", "datetime", "text_datetime", "text_decimal_number") or (exponents and target == "decimal_number")
+    wanted = (target in ("duration", "date", "datetime", "text_datetime", "text_decimal_number", FILE_TEXT_NUMBER) or (exponents and target == "decimal_number")
               or (whole and target in ("whole_number", "decimal_number", "boolean")))
     answers = facts.answers if facts is not None and wanted else ()
     if whole and target == "decimal_number":
@@ -1322,7 +1359,7 @@ def _typed_convert_sql(source: str, target: str, value: str, cell: str) -> str:
 
 def _plan_typed_convert(
     table_name: str, hdrs: list[str], column: str, source: str, target: str, facts: Any,
-    marks: dict[str, str], types: dict[str, str] | None, new_text: bool = False,
+    marks: dict[str, str], types: dict[str, str] | None, new_text: bool = False, file_text: bool = False,
 ) -> PlanSql | PlanRefusal:
     """A value convert from a typed column (decimal number to whole number rounds). The facts, when needed, are those of the SOURCE type: is every cell a
     readable value of its own type? Text needs them only for dates (the engine's answers for other date shapes) and
@@ -1335,7 +1372,9 @@ def _plan_typed_convert(
         return PlanRefusal(CONVERT_ALREADY_CONVERTED_TEXT)
     if new_text and to_text and source in ("decimal_number", "datetime"):
         source = f"text_{source}"
-    needs_facts = not to_text or source in ("date", "datetime", "text_datetime", "text_decimal_number")
+        if file_text and source == "text_decimal_number":
+            source = FILE_TEXT_NUMBER
+    needs_facts = not to_text or source in ("date", "datetime", "text_datetime", "text_decimal_number", FILE_TEXT_NUMBER)
     if needs_facts:
         if facts is None:
             return PlanNeedsFacts(
@@ -1346,7 +1385,7 @@ def _plan_typed_convert(
             return PlanRefusal(FACTS_MISMATCH_TEXT)
         if facts.capped:
             return PlanRefusal(CONVERT_RUN_CAP_TEXT)
-        if facts.already_error > 0 and source != "text_decimal_number":
+        if facts.already_error > 0 and source not in ("text_decimal_number", FILE_TEXT_NUMBER):
             return PlanRefusal(CONVERT_AGAIN_TEXT)
         dated = source == "date" and target == "datetime"  # its unreadable cells are marked below
         if facts.fails > 0 and not to_text and not dated:
@@ -1382,7 +1421,7 @@ def _plan_typed_convert(
 
 def _plan_convert_type(
     table_name: str, headers: Sequence[str], step: dict[str, Any], facts: Any = None,
-    marks: dict[str, str] | None = None, types: dict[str, str] | None = None,
+    marks: dict[str, str] | None = None, types: dict[str, str] | None = None, file_text: bool = False,
 ) -> PlanSql | PlanRefusal:
     """convert_type. Order: the engine's own step validation (missing or extra keys, a missing or non-text column or
     type, an unknown type), the column limit, the column, the store header refusals, then the type.
@@ -1425,7 +1464,8 @@ def _plan_convert_type(
     source = (types or {}).get(column, "text")
     if source in CONVERT_PLANNED_TYPES and _is_value_convert(source, vstep["type"]):
         return _plan_typed_convert(table_name, hdrs, column, source, vstep["type"], facts, marks, types,
-                                   vstep.get("cells") in ("pbi_text", "pbi_decimal"))
+                                   vstep.get("cells") in ("pbi_text", "pbi_decimal"),
+                                   file_text)
     select_items = [*(_cell_item(h, types) for h in hdrs), *_passengers(hdrs, marks)]
     if vstep["type"] == CONVERT_TYPE_TEXT:
         sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
@@ -1532,6 +1572,7 @@ def plan_step(
     marks: dict[str, str] | None = None,
     failed: Collection[str] | None = None,
     types: dict[str, str] | None = None,
+    file_text: bool = False,
 ) -> PlanSql | PlanRefusal:
     """Plan a single Power Query transformation step against a store table.
 
@@ -1568,7 +1609,7 @@ def plan_step(
     if op in _VALUE_OPS:
         return _plan_value_op(table_name, headers, step, op, facts, text_sort, marks, failed, types)
     if op == "convert_type":
-        return _plan_convert_type(table_name, headers, step, facts, marks, types)
+        return _plan_convert_type(table_name, headers, step, facts, marks, types, file_text)
 
     expected_fields = _STEP_FIELDS[op]
     if set(step.keys()) != expected_fields:

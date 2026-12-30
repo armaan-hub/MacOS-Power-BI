@@ -18085,6 +18085,13 @@ class StudioController(QObject):
             extra: dict[str, Any] = {"types": previous_types}  # the typed-cell reader
             if marks:
                 extra.update(marks=marks, failed=failed)
+            if step["op"] == "convert_type" and step.get("cells") == "pbi_decimal" and step["type"] == "text":
+                from analytics_studio.transformations import keeps_file_text
+
+                # OI-767: the store is a CSV import; its loaded headers and every step since, as for a small table
+                extra["file_text"] = keeps_file_text(
+                    "csv", derived.get("raw_headers") or headers,
+                    [*source.get("transform_steps", []), *derived.get("steps", [])], column)
             planner = functools.partial(plan_step, **extra)
             if step["op"] == "sort_rows" and previous_types.get(column) == "text":
                 planner = functools.partial(planner, text_sort=True)  # UX18.1: a text column sorts as text

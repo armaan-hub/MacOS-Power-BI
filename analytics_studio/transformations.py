@@ -915,10 +915,62 @@ def power_bi_text(value: Any) -> str:
     return cell_to_text(value)
 
 
-def _new_step_text(value: Any, new_mark: bool = False) -> str:
+# OI-767: the steps that only drop or move rows and columns, or add a column: every other cell keeps the file's text
+_FILE_TEXT_KEPT_OPS = frozenset((
+    "filter_rows", "filter_rows_advanced", "sort_rows", "sort_rows_by_columns", "remove_duplicates",
+    "keep_duplicates", "remove_blank_rows", "remove_rows_with_errors", "keep_rows_with_errors", "remove_top_rows",
+    "remove_bottom_rows", "keep_top_rows", "keep_bottom_rows", "keep_range_rows", "remove_alternate_rows",
+    "reverse_rows", "reorder_columns", "remove_sparse_top_rows", "remove_sparse_bottom_rows",
+    "m_sparse_boundary_helper", "table_pass_through", "add_index_column", "add_custom_column", "conditional_column",
+    "duplicate_column", "merge_columns", "remove_column", "keep_columns", "rename_column",
+))
+_FILE_TEXT_CHANGES_ITS_COLUMNS = frozenset((  # they change the named columns in place
+    "replace_value", "trim_text", "clean_text", "lowercase_text", "uppercase_text", "proper_case_text",
+    "reverse_text", "transform_column_function", "fill_down", "fill_up", "convert_type_using_locale",
+))
+
+
+def keeps_file_text(kind: str, loaded_headers: Iterable[str], steps: Iterable[dict[str, Any]], column: str) -> bool:
+    """OI-767, both sizes: True when ``column``, after ``steps``, is a column of a CSV file as loaded (renamed or not),
+    so a number in it was read from the file's text and not computed. A query (append, merge) is not a CSV. A step
+    this does not know gives False: the cell then keeps today's text."""
+    if kind != "csv":
+        return False
+    kept = set(loaded_headers)
+    for step in steps:
+        op = step.get("op")
+        if op in ("convert_type", "transform_column_types"):
+            if step.get("retag") is not True:  # only a change to Decimal number keeps the digits
+                pairs = [(step.get("column"), step.get("type"))] if op == "convert_type" else step["columns"]
+                kept -= {name for name, type_name in pairs if canonical_column_type(type_name) != "decimal_number"}
+        elif op in _FILE_TEXT_CHANGES_ITS_COLUMNS:
+            kept -= set(step.get("columns") or [step.get("column")])
+        elif op == "rename_column":
+            new_name = str(step.get("new_name", "")).strip()
+            was_kept = step.get("column") in kept
+            kept -= {step.get("column"), new_name}
+            if was_kept:
+                kept.add(new_name)
+        elif op in _FILE_TEXT_KEPT_OPS:
+            if op == "remove_column":
+                kept.discard(step.get("column"))
+            elif op == "keep_columns":
+                kept &= {str(name).strip() for name in step.get("columns", [])}
+            kept -= {str(step.get(key, "")).strip() for key in ("new_name", "name")}  # a new column of that name
+        else:
+            return False
+    return column in kept
+
+
+def _new_step_text(value: Any, new_mark: bool = False, file_text: bool = False) -> str:
     """The text of ``_marked_step_text``; with ``new_mark`` (a to-text step marked ``cells: pbi_decimal`` with no
     Decimal number column) a year below 1000 has four digits (OI-789; briefs/UX32_pbi_answers.md, #date(9,6,1) is
     "6/1/0009"). Off by default: number_rule.py and saved ``pbi_text`` steps keep their text."""
+    if file_text and isinstance(value, Decimal) and value.is_finite() and value and abs(value) < Decimal("1E+16"):
+        # OI-767: more than 15 significant digits are the source's, written plain (saved answers UX30_A1_1 items 0 to
+        # 3, 17, 18). Never for a calculated or Excel number (tests/pq_audit1_answers.json key 210).
+        if len("".join(map(str, value.as_tuple().digits)).rstrip("0")) > 15:
+            return format(value, "f")
     text = _marked_step_text(value)
     if new_mark and isinstance(value, date) and value.year < 1000:
         day, space, clock = text.partition(" ")
@@ -987,6 +1039,7 @@ def _column_text(value: Any, power_bi: bool) -> str:
 
 def _values_before_change_type(
     rows: list[dict[str, Any]], column: str, type_name: str, new_text: bool = False, new_mark: bool = False,
+    file_text: bool = False,
 ) -> None:
     """``power_bi`` cells only: Change Type takes a true/false as 1 / 0 (c0603) and writes the en-US text of a value."""
     target = canonical_column_type(type_name)
@@ -995,7 +1048,7 @@ def _values_before_change_type(
         if value is None or isinstance(value, str) or is_cell_error(value) or is_nonfinite_cell(value):
             continue
         if target == "text" and isinstance(value, (bool, date, time, timedelta, int, float, Decimal)):
-            row[column] = _new_step_text(value, new_mark) if new_text else power_bi_text(value)
+            row[column] = _new_step_text(value, new_mark, file_text) if new_text else power_bi_text(value)
         elif isinstance(value, bool) and target in {"whole_number", "decimal_number"}:
             row[column] = int(value) if target == "whole_number" else Decimal(int(value))
 
@@ -2698,7 +2751,8 @@ def _apply_transformations(
                     if mode == "power_bi":
                         _values_before_change_type(
                             result.rows, type_column, type_name, step.get("cells") in ("pbi_text", "pbi_decimal"),
-                            _new_text_mark(step))
+                            _new_text_mark(step), _new_text_mark(step) and keeps_file_text(
+                                candidate.kind, candidate.headers, validated_steps[:step_index], type_column))
                     _convert_column(result.rows, type_column, type_name)
                     if step.get("cells") == "pbi_decimal" and canonical_column_type(type_name) == "decimal_number":
                         for row in result.rows:  # OI-785
@@ -2762,7 +2816,8 @@ def _apply_transformations(
             if mode == "power_bi":
                 _values_before_change_type(
                     result.rows, column, step["type"], step.get("cells") in ("pbi_text", "pbi_decimal"),
-                    _new_text_mark(step))
+                    _new_text_mark(step), _new_text_mark(step) and keeps_file_text(
+                        candidate.kind, candidate.headers, validated_steps[:step_index], column))
             _convert_column(result.rows, column, step["type"])
             if step.get("cells") == "pbi_decimal" and target == "decimal_number":  # OI-785: new steps only
                 for row in result.rows:
