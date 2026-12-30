@@ -229,3 +229,19 @@ def test_min_and_max_of_a_text_column_of_numbers_stay(tables, pick, how):
     c.set_field_aggregation("Values", "m", pick)
     want = {q: str(how(map(number, cells(q, "m")))) if cells(q, "m") else "" for q in GROUPS}
     assert matrix_of(app, c, "mx") == want
+
+
+# ---- OI-830: X or Y of the Size column is added once per row ---------------------------------------------------
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("x,y", [("m", "p"), ("p", "m"), ("m", "m"), ("p", "p"), ("t", "p"), ("p", "t"), ("t", "t")])
+def test_scatter_axis_on_the_size_column(tables, size, x, y):
+    sized = "t" if "t" in (x, y) else "m"
+    app, c = make(tables, size, "scatter", "s", [("Details", "q"), ("X-axis", x), ("Y-axis", y), ("Size", sized)])
+    got = {p["label"]: (p["x"], p["y"], p.get("size")) for p in read(app, c, "visualScatterData", "s")}
+    want = {}
+    for q in GROUPS:
+        values = [size_of(q, column) for column in (x, y)]
+        if None not in values:
+            want[q] = (float(values[0]), float(values[1]), None if size_of(q, sized) is None else float(size_of(q, sized)))
+    assert got == want, c.visualErrorMessage("s")

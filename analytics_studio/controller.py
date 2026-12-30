@@ -8474,8 +8474,8 @@ class StudioController(QObject):
                 by_cell = self._store_rows is None or grouped
                 number = _counted_cell(row.get(field)) if field in counted and by_cell else _report_number(row.get(field))
                 if number is not None:
-                    weighted = name == "size" or (grouped and field in counted)
-                    bucket[name].append(number * self._store_size_weight(row) if weighted else number)
+                    # OI-830: a group stands for several rows: the Size number, and X or Y of that same column, once each
+                    bucket[name].append(number * self._store_size_weight(row) if name == "size" or grouped else number)
         points: list[dict[str, object]] = []
         for bucket in groups.values():
             if not bucket["x"] or not bucket["y"]:
