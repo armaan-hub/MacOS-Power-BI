@@ -2583,3 +2583,67 @@ Columns of only numbers: every probe line is unchanged. 380 of the 382 test file
 ### 45.8 After the plan review (2026-12-30, Team-Thinker: ACCEPT AFTER MUSTS)
 
 Both musts and the cheap shoulds are HEAD NOTES at the top of the task briefs: en-AE changes only for imports with `power_bi_numbers`; the 56 answers are checked through the app (56 small, 14 large); shapes Power BI was not asked about are asked or keep today's result; A2 latest start 12:30.
+
+## 46. Stage UX35: the six rows left after release 1, one track (plan 13.415 = next free number when the head appends this, Team-Planner, 2026-12-30)
+Input: briefs/PLAN_UX35_planner_brief.md. The chapter and its close END by 2027-01-01 20:00 +04; a gate starts only if it can end by 18:30. RELEASE 1 = the UX34 installer, whatever happens here. Rules: briefs/UX35_RUNBLOCK.md. Clone merge_s0, branch fix37 (fc2e54b).
+
+### 46.1 The causes (all six rows reproduced on both sizes; ux35_data/plan/rows6_before.log)
+Six rows, three causes, not one.
+| Cause | Rows | What was seen |
+|---|---|---|
+| Nothing to add up is turned into a number | OI-832, OI-831 | Matrix, column, line, pie, treemap and scatter already draw nothing for a count of nothing. Only the card code writes 0: the multi-row card on a small table, and also the one-value card on BOTH sizes. A map gives a place without a Size the number 1 (needed for the bubble), and the export writes it |
+| The one rule for text columns (OI-799) does not know Min and Max | OI-842 | small: empty cells; large: refused in words |
+| Changing the type keeps only what the new type has a well for | OI-841, OI-829 | wider than the row says: column, pie, KPI and scatter lose their category through a card, gauge or slicer too. Min, Max and Distinct count are read as Sum by everything but a matrix |
+| (alone) | OI-830 | large scatter: X or Y of the Size column is not multiplied by the number of equal rows; Size is |
+
+### 46.2 The fixes, tried in a scratch copy (ux35_data/plan/trial_five_rows.diff, trial_all_six.diff)
+| Row | Fix | Trial, small = large |
+|---|---|---|
+| OI-830 | the same weight for X, Y and Size | a = 10, 10, 10 |
+| OI-831 | the point says it has no size; export and Show as table leave it empty; the bubble is unchanged | `b,` |
+| OI-832 | a count of nothing is blank in the one card function, and in the large one-value card | dash, in every card |
+| OI-842 | Min and Max join Sum and Average in `_field_aggregation`, and in the refusal of the pick | a 2, b empty, d 1, with the sentence "can only be counted" |
+| OI-841 | the switch starts from the wells before the last switch, while the user has not changed the fields since; kept for the session, never saved | 60 of 60 ways there and back (10 before) |
+| OI-829 | card and multi-row card show Min, Max and Distinct count | Max 8, Distinct count 3 |
+The first five: 384 test files, 13 red, all pins named in the briefs. All six: the card and type-switch files, 23 red, 10 more than the five.
+
+### 46.3 Power BI
+Asked 2026-12-30 22:3x, headless: NO ANSWER. Power BI is open with an empty model, and it answers queries only when a table is loaded. So nothing here is measured. OI-832 and OI-842 rest on the app's own answer elsewhere (matrix, charts, large table) and on Microsoft's documentation, from memory and not looked up again: a count of no rows is blank; a text field offers First, Last, Count and Count (Distinct). Whether Power BI brings the Rows field back after a card is not known: one window question.
+
+### 46.4 Older saved projects
+- Release 1 opening a card saved by UX35 with Max shows the Sum.
+- A card that counts a column with nothing in it shows a dash instead of 0.
+- A matrix with Minimum or Maximum of a text column with words shows counts (small: empty cells before; large: refused before). The saved choice stays.
+- A card saved after a change from a matrix with Min, Max or Distinct count shows that value instead of the Sum.
+- A large scatter with the same text column of numbers in X or Y and Size shows larger, now right, numbers.
+No new key in the file: release 1 opens a project saved by UX35.
+
+### 46.5 Decisions of the Planner (the head may overrule any with a HEAD NOTE)
+1. OI-841 is fixed for every type, not for the matrix only: it is one point, and a matrix-only fix would leave the same defect to be found again.
+2. After saving and opening again the way back is not known. Saving it needs a new key in the file; not now.
+3. OI-829 is the riskiest row and rank 3: last commit, reverted first. Charts, gauge and KPI keep Sum, Count and Average; the switch says so in words.
+4. A Date column with Minimum stays as it is (OI-833, rank 4), in a matrix too: A1 adds that to the row's text.
+5. OI-280 is rank 5 already (briefs/UX21_ranks.txt line 9); only the row lacks the word. A1 writes it. No code.
+
+### 46.6 Tasks (one after the other)
+| Task | Rows | Budget | Hard stop | Latest start |
+|---|---|---|---|---|
+| UX35.A1 | OI-830, OI-831, OI-832, OI-842 | 45 min | 75 min | 2027-01-01 10:00 |
+| UX35.A2 | OI-841, OI-829 | 45 min | 75 min | 2027-01-01 11:30 |
+| UX35.A3 CLOSE | audit, gate, build, sweeps, documents | 2 h 15 (+1 h 45 if red) | 4 h 30 | 2027-01-01 13:00 |
+
+### 46.7 The three sessions "without a RESULT line": all three had written one
+| Session | What happened |
+|---|---|
+| UX34.A3 | the line began with a backtick; team-queue looks for `RESULT:` at the start of a line |
+| UX32.A2, UX34.A2 | the last message holds the line (session files a798e449, e2c1fb9c), the log on the external drive has 0 bytes. The Mac slept with the lid closed on battery, 08:52 and 18:12, during both sessions; the second time the drive was gone until 18:52. An open log on a drive that goes away gets nothing more (the first drive loss is a guess from the same pattern) |
+So: the queue file and its logs go on the internal disk, the line is also written to a file, a second session on a finished task only prints that file, and long jobs run through briefs/UX35_job.sh. `caffeinate` does not stop the sleep of a closed lid: the user keeps the lid open or the power on.
+
+### 46.8 Risks
+- OI-841 touches every type change. The traps are in the A2 brief.
+- OI-832 changes a number people see (0 becomes a dash) in the one-value card, which the row did not name.
+- The trial did not run the two big path files, the sweeps or the frozen app.
+
+### 46.9 After the plan review (2026-12-30, Team-Thinker: ACCEPT AFTER MUSTS)
+
+Applied: a CONTINUE result is never saved as final; a Min or Max pick on a Date column of a card is refused in words; the close stops unless the audit says small equals large and no unallowed change; READY also needs a clean store sweep and explained journeys.
