@@ -2647,3 +2647,59 @@ So: the queue file and its logs go on the internal disk, the line is also writte
 ### 46.9 After the plan review (2026-12-30, Team-Thinker: ACCEPT AFTER MUSTS)
 
 Applied: a CONTINUE result is never saved as final; a Min or Max pick on a Date column of a card is refused in words; the close stops unless the audit says small equals large and no unallowed change; READY also needs a clean store sweep and explained journeys.
+
+## 47. Stage UX36: a build with no fixable row of rank 1 to 3 (plan 13.418 = next free number when the head appends this, Team-Planner, 2026-12-31)
+Input: briefs/PLAN_UX36_planner_brief.md. The chapter with its close ENDS by 2027-01-01 12:00 +04, aim 2026-12-31. Rules: briefs/UX36_RUNBLOCK.md. Clone merge_s0, branch fix37 (1d6e61d; the code is that of bf89e6b, only documents since). Release 1 (UX34) and the UX35 build stay as they are.
+
+### 47.1 OI-829: the one point that failed
+`_lost_aggregations` said "... so it shows the Sum" for a slicer, which shows no sum. The fix named in the row was tried on a copy of 950d008 (/Users/armaan/pbi_build/ux36_trial, ux36_data/plan/trial_slicer.diff, two lines):
+| Checked | Result |
+|---|---|
+| The three card and type-switch test files | 298 passed |
+| Routes where the slicer itself holds the picked field: from a card, a multi-row card, or a matrix with that field in Rows (slicer_red.py, 48 lines a size) | 950d008: the slicer says it, and a chart after the slicer says nothing. Trial: the slicer never says it, the chart after it does. Both sizes the same |
+| Matrix with Max to 20 types, direct and through other types (sentence_small.log, sentence_large.log) | every type that shows a sum says it once. These routes do NOT show the defect: the slicer gets only the Rows field, so 950d008 passes them too |
+| Is the sentence true? (shows_small.log) | table, scatter, column and gauge show the sum on a small table. Map and the large side not read here |
+| Every probed value beside the code before the round (values/values_diff.txt) | 32 lines change: 24 are a card or multi-row card that now shows the pick, 8 are a column or table that only gains the sentence |
+Not run: the full test list, the sweeps, the frozen app with the fix.
+
+### 47.2 Old values after Close & Apply: the test driver, not the app
+| Drive of the same steps | New values before any click |
+|---|---|
+| As in UX35, packaged UX35 app and source | no |
+| The same, clicks delivered through the window as a mouse does (source) | yes, at once |
+| Header clicked on the column name, not on the type icon (packaged and source) | yes, at once |
+Cause: the driver clicks a header 30 px from its left edge. That is the type icon (6 to 40 px), so the type menu opens. The driver then sends each click straight to a control, past the open menu. The menu's own loop (local_table_dialogs.py:11664) keeps running, and Close & Apply cannot finish until a later click ends it. A real mouse click goes to the open menu first and closes it. The stack is in ux36_data/plan/stale_type_menu.log.
+Not proven: a hand on a real mouse. So no row; the check list keeps one line asking the user to look.
+The driver itself (tools/pq_ribbon_hunt.py:783, `+ 30`) is NOT changed in this round: the gate's journeys use it. The check-list drive clicks the name. The head may put the tool fix in a later round.
+
+### 47.3 Tasks (one after the other)
+| Task | What | Budget | Hard stop | Latest start |
+|---|---|---|---|---|
+| UX36.A1 | OI-829; the check-list sentence of the Close & Apply finding | 1 h 30 | 110 min | 2027-01-01 05:00 |
+| UX36.A2 CLOSE | audit, gate, build, sweeps, documents | 2 h 15 (+1 h 45 if red) | 4 h 30 or 12:00 | 2027-01-01 07:00 |
+
+### 47.4 Decisions of the Planner (the head may overrule with a HEAD NOTE)
+1. The branch 950d008 is taken as it is (cherry-pick), then one small commit. If the row does not pass, both are left out and no build is made.
+2. The audit has a mechanical half (UX36_A2_values.sh, 11 s): each value now beside its value on 1d6e61d. It stops only on a change outside the cards. A large refusal older than the round cannot stop it.
+3. Older saved projects: the two card lines of plan 46.4 hold now. A card saved with Min, Max or Distinct count shows that value instead of the Sum; release 1 opening such a project shows the Sum.
+4. Whether Power BI keeps Maximum on a card stays not measured (window question Q100). Nobody asks it now.
+
+### 47.5 Risks
+- A second point in the OI-829 review: the row then stays OPEN and UX36 ends NOT READY without a build.
+- READY means: gate passed and no fixable row of rank 1 to 3. 31 rows of rank 4 and 5 stay, and nobody has opened the installer on a real screen.
+
+### 47.6 The 31 rows left (rank 4: 18, rank 5: 13), by shared cause as read from the rows, not from the code (guess)
+| Order, dates | Shared cause | Rows |
+|---|---|---|
+| 1. Jan 2 | Matrix without Rows; what a type change remembers | OI-843, 846, 845, 847 |
+| 2. Jan 3 | A date, a word or nothing where a number is expected | OI-833, 836, 844 |
+| 3. Jan 3 to 4 | A large table keeps only the converted value of a cell | OI-823, 837, 795, 793, 485 |
+| 4. Jan 5 | Two related tables | OI-826, 797, 810, 719, 192 |
+| 5. Jan 6 | Menus and labels; small multiples | OI-809, 835, 838, 804, 834, 280 |
+| 6. Jan 7 | Speed at 100,000 to 1,000,000 rows | OI-728, 547, 840, 765 |
+| 7. Jan 7, if time | Single rows | OI-839, 798, 796, 800 |
+Jan 8: last gate and build; Jan 9: nothing new. The Sonnet-fixer rule ends 2027-01-02; from Jan 3 the normal coder order holds (Antigravity, OpenCode, Haiku).
+All 31 by Jan 9 is unlikely: UX35 closed 5 and opened 4. Rank 4 goes first; OI-192, OI-280 and OI-485 were tried before and are the likeliest to stay known issues.
+
+### 47.7 Review (Team-Thinker, 2026-12-31): ACCEPT AFTER MUSTS, applied by the head
+A1 budget raised to 1 h 30 (cut line 90, hard stop 110): the task check alone took about 27 min last round. The values check now also stops on a lost line, a new probe error, or a changed value on a line that gains the sentence. The four SHOULDs are applied. The reviewer reran the drives: the old-values finding holds (offscreen, no real mouse).
