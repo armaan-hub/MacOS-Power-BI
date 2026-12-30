@@ -1567,11 +1567,11 @@ def validate_project(value: Any) -> dict[str, Any]:
                 not isinstance(field, str)
                 or not field.strip()
                 or not isinstance(aggregation, str)
-                or aggregation not in {"sum", "count", "average"}
+                or aggregation not in {"sum", "count", "average", "min", "max", "distinctcount"}
                 for field, aggregation in field_aggregations.items()
             ):
                 raise ProjectFileError(
-                    "Report visual field aggregations must map field names to sum, count, or average."
+                    "Report visual field aggregations must map field names to sum, count, average, min, max, or distinctcount."
                 )
             for key in ("x", "y", "width", "height"):
                 if key in visual and (
