@@ -2279,3 +2279,6 @@ OI-829 FIXED 10c79ca (task check: fast + sample, review PASS); OI-850 (rank 3) a
 
 ## 13.421 UX37.A2 chapter close (2026-12-31, iteration 718)
 Gate PASSED on dc35d8d, installer UX37 built, one audit fix round (dc35d8d). NOT READY: OI-850. OPEN 34 -> 35; release 1 stays UX34.
+
+## 13.422 UX38.A1 charts, gauge, KPI and filled map show the pick; two wrong averages fixed (2026-12-31, iteration 719)
+OI-852, OI-853 FIXED (237ba99, d4962a8); OI-850 cut to table, scatter, bubble map; OI-854 to OI-857 opened. Task check: fast + sample, review PASS in round 2. No full gate, no build.
