@@ -2744,3 +2744,50 @@ Not run: the full test list, the store sweep, the frozen app. They are in A1 and
 
 ### 48.6 Review (Team-Thinker, 2026-12-31): ACCEPT AFTER MUSTS, applied by the head
 OI-850 is rank 3, not 4 (the head's earlier rank was wrong: the same swap made OI-829 rank 3). So UX37 ends NOT READY: OI-850 even if all passes, and the user decides. The new date-column sentence goes back to the old words. The values and store-sweep checks can no longer pass with a difference. The SHOULDs are applied.
+
+## 49. Stage UX38: every visual shows the pick (plan 13.422 = next free number when the head appends this, Team-Planner, 2026-12-31)
+Input: briefs/PLAN_UX38_planner_brief.md. The chapter with its close ENDS by 2027-01-01 20:00 +04. Rules: briefs/UX38_RUNBLOCK.md. Clone merge_s0, branch fix37 (1ec1b13; program code of dc35d8d).
+
+### 49.1 What was checked (no code written; scripts and logs in ux38_data/plan)
+oracle.py draws each chart shape with each pick and compares it with a count in plain Python: ten fixed rows and 400 random rows, small and large: category, Legend, Details, two values, date axis, drill, small multiples, filter, highlight, gauge, KPI, maps, table, scatter.
+| Checked on the code of UX37 | Result |
+|---|---|
+| Sum, all shapes, both sizes | 0 wrong, so the check itself can be trusted |
+| Average | wrong in one chart: see 49.2. Table, scatter and bubble map add up whatever was picked, Average and Count too |
+| Large table with only the type gate opened in memory (a probe, not code) | Min, Max and Distinct count: 0 wrong on all charts, gauge and KPI. The filled map is wrong until its own code is changed |
+| Small table | seven loops know only Sum, Count and Average; each needs the three picks |
+| Saved Power BI answers for a chart with these picks | not searched beyond file names: none found by name. "Right" here means plain Python |
+
+### 49.2 FOUND: a wrong number that is in release 1 code paths today
+A pie or donut with Legend, Details and **Average** shows the total on a small table: 7 where the average is 3.5, and the button says Average. The large table is right. Steps and output: pie_average.py, pie_average.log. No OPEN row holds it: new row OI-852, **rank 2**. Run on the UX37 code only; the older installers were not run (guess: the same). So UX37 has a rank 2 defect nobody had listed.
+
+### 49.3 Size of OI-850
+| Part | Where a wrong number could appear | Task |
+|---|---|---|
+| Charts, gauge, KPI | small: the seven loops. Large: ready behind one gate | A1 |
+| Filled and shape map | large: groups are merged by name, so a Distinct count cannot be merged: refused in the old words | A1, own commit |
+| Table | rows, totals, related tables, large grid: five places, and no field button | A2 |
+| Scatter, bubble map | the same silent Sum, not named in the row. Large: a Size kept as text is counted by cell: left as it is | A3 |
+
+### 49.4 Tasks (one after the other; each part merges or drops alone)
+| Task | Budget | Hard stop | Latest start |
+|---|---|---|---|
+| UX38.A1 OI-852, then OI-850 on charts, gauge, KPI, filled map | 2 h | 160 min | 2027-01-01 05:00 |
+| UX38.A2 OI-850 on the table | 1 h 30 | 130 min | 2027-01-01 08:00 |
+| UX38.A3 OI-850 on scatter and bubble map | 1 h 30 | 130 min | 2027-01-01 10:30 |
+| UX38.A4 CLOSE | 2 h 15 (+1 h 45 if red) | 4 h 30 or 20:00 | 2027-01-01 14:30, gate by 17:00 |
+
+### 49.5 Decisions of the Planner (the head may overrule with a HEAD NOTE)
+1. No new sentence. The field button and the names already used by the card ("Max of n") carry the pick. KPI, table, scatter and bubble map have no field button today; they get the same one, or the pick could be neither seen nor undone.
+2. Stack totals, the order of bars and pie shares add up the drawn values, as they do for an Average today.
+3. Dates: Distinct count is shown on charts; Min and Max of a date or True/False column read as before (OI-833, OI-851). Words: a count. Numbers kept as text, large: as before (OI-823).
+4. A project saved earlier with such a pick on a visual now shows the pick instead of the total. That is a changed number in an old report, on purpose, and stands in the check list. On a table, scatter or bubble map it includes Average and Count.
+5. None of OI-843, 845, 846, 847, 851 is planned: none shares this cause, OI-843 has no known cause, and OI-846 needs a design.
+
+### 49.6 Risks
+- READY needs A1, A2 and A3 merged and the gate passed. A part that drops stays in OI-850, rank 3, and UX38 ends NOT READY.
+- A2 and A3 change visuals that never had a choice. They are the likeliest to drop; A1 is worth a build alone, for OI-852.
+- Times are estimates from UX37 (task check 15 min, gate 45 min). The longer test list was not timed.
+
+### 49.7 Review (Team-Thinker, 2026-12-31): ACCEPT AFTER MUSTS, applied by the head
+Second unlisted wrong number, OI-853 (rank 2): large table, date-time axis, Average shows the total (16, not 4). The head ran it on 433a35a (release 1) and 1ec1b13: both do. It joins the first commit of A1. Also applied: a dropped task leaves the clone on fix37 and the chain checks that; A1's fallback can pass; A3 forgets a pick only when no well holds the column; the SHOULDs. A3 stays in the plan.
