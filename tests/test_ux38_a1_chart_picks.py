@@ -3,6 +3,7 @@
 Every expected number is counted here in plain Python over the CSV rows. Small and large table."""
 import csv
 import io
+import json
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -492,3 +493,61 @@ def test_the_menu_offers_the_new_picks(data, kind, wells, button_wells):
         window.close()
         window.deleteLater()
         data.app.processEvents()
+
+
+# ---- commit 3: OI-850 on the filled map and the shape map
+
+# A and a are one region, two groups of a large table; u and r are two Legend groups of a region
+REGIONS = ("q,g,n,x\n" "a,r,3,\n" "A,r,4,\n" "a,u,-9,\n" "A,u,4,\n" "b,r,,\n" "b,r,6,\n" "d,u,8,\n" "d,r,8,\n" "e,r,,\n")
+
+
+@pytest.fixture(scope="module")
+def regions(tmp_path_factory):
+    path = tmp_path_factory.mktemp("shapes") / "regions.json"
+    square = lambda i: [[[i, 0], [i + 1, 0], [i + 1, 1], [i, 1], [i, 0]]]
+    path.write_text(json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"name": key}, "geometry": {"type": "Polygon", "coordinates": square(i)}}
+        for i, key in enumerate("abde")]}))
+    tables = Tables(REGIONS)
+    tables.path = str(path)
+    return tables
+
+
+def region_values(tables, size, kind, column, pick, legend):
+    wells = [("Location", "q"), ("Values", column)] + ([("Legend", "g")] if legend else [])
+    c = tables.make(size, kind, wells, [("Values", column, pick)], shape_map_file=tables.path, shape_map_key="name")
+    drawn = tables.read(c, lambda x: x.visualShapeMapData("v", False))
+    return c, {p["label"]: p["value"] for p in drawn if p["value"] is not None}
+
+
+def region_want(tables, column, pick):
+    rows = [{**r, "q": r["q"].lower()} for r in tables.rows]
+    return {key: v for (key,), v in want(rows, ("q",), column, pick).items()}
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("kind", ["filledMap", "shapeMap"])
+@pytest.mark.parametrize("legend", [False, True])
+@pytest.mark.parametrize("pick", PICKS)
+def test_a_region_map_shows_the_pick(regions, size, kind, legend, pick):
+    expected = region_want(regions, "n", pick)
+    assert expected["a"] == {"Sum": 2, "Count": 4, "Average": 0.5, "Min": -9, "Max": 4, "Distinct count": 3}[pick]
+    if pick == "Count":
+        expected["e"] = 0  # a region map draws 0 for a region without a filled cell, as before
+    c, drawn = region_values(regions, size, kind, "n", pick, legend)
+    assert c.visualFieldAggregation("Values", "n") == pick
+    if size == "large" and pick == "Distinct count":
+        assert drawn == {}
+        assert said(c) == f"v: distinctcount of n {REFUSED}"
+    else:
+        assert drawn == pytest.approx(expected), said(c)
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("pick", ["Min", "Max"])
+def test_a_region_map_draws_no_zero_for_an_empty_column(regions, size, pick):
+    c = regions.make(size, "filledMap", [("Location", "q"), ("Values", "x")], shape_map_file=regions.path, shape_map_key="name")
+    c._project["model"]["tables"][0]["column_types"]["x"] = "whole_number"
+    c.set_field_aggregation("Values", "x", pick)
+    drawn = regions.read(c, lambda x: x.visualShapeMapData("v", False))
+    assert [p["value"] for p in drawn] == [None] * 4, said(c)

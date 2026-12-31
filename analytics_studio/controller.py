@@ -800,10 +800,11 @@ _VISUAL_FIELD_AGGREGATIONS = {
 }
 # UX9.2 B2 (OI-093): the extra aggregations a matrix Values field can take (the app's own labels, NEEDS-PBI-CHECK wording)
 _MATRIX_EXTRA_AGGREGATIONS = {"min": "Min", "max": "Max", "distinctcount": "Distinct count"}
-# OI-850: the charts, the gauge and the KPI keep it too
+# OI-850: the charts, the gauge, the KPI and the region maps keep it too
 _CHART_PICK_TYPES = frozenset({
     "column", "bar", "line", "area", "stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100",
     "lineClusteredColumn", "lineStackedColumn", "pie", "donut", "treemap", "funnel", "waterfall", "ribbon", "gauge", "kpi",
+    "filledMap", "shapeMap",
 })
 _EXTRA_AGGREGATION_TYPES = frozenset({"matrix", "card", "multiRowCard"}) | _CHART_PICK_TYPES  # OI-829: the cards too
 _CARD_TYPES = frozenset({"card", "multiRowCard"})
@@ -4852,9 +4853,13 @@ class StudioController(QObject):
             aggregation = self._field_aggregation(visual, value)
             numeric = types.get(value) in _NUMERIC_MODEL_COLUMN_TYPES
             column = route._dax_column(table_name, value)
+            if aggregation == "distinctcount" or (aggregation in {"min", "max"} and not numeric):
+                # groups that meet in one region cannot merge their distinct counts
+                return None, f"{visual_name}: {aggregation} of {value} is not available on a large table yet."
             values.append((self._STORE_NUMBERS, f"{'COUNT' if numeric else 'COUNTA'}({column})"))
             if numeric and aggregation != "count":
-                values.append((value, f"SUM({column})"))
+                function = {"min": "MIN", "max": "MAX"}.get(aggregation, "SUM")
+                values.append((value, f"{function}({column})"))
         if self._project_store is None:
             return None, ""
         context, refusal = self._store_filter_context(visual_name)
@@ -8332,8 +8337,9 @@ class StudioController(QObject):
 
         measure_name = _visual_measure_name(value_field)
         aggregation = self._field_aggregation(visual, value_field)
-        if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
+        if aggregation not in _AGGREGATION_LABELS:
             aggregation = "sum"
+        value_type = self._model_column_type(bound_table_id, value_field) if value_field else "text"
         grouped: dict[str, dict[str, Any]] = {}
         for row in rows:
             location_value = row.get(location_field)
@@ -8347,6 +8353,7 @@ class StudioController(QObject):
                 "value_count": 0,
                 "source_values": {},
                 "groups": {},
+                "cells": [],  # Min, Max, Distinct count: what the rows (or the store's groups) of the region give
             })
             # a large table gives one row per group, with the number of rows it stands for
             weight = int(row.get(self._STORE_ROW_COUNT) or 0) if self._store_rows is not None else 1
@@ -8365,12 +8372,20 @@ class StudioController(QObject):
                 bucket["value_count"] += numbers
                 number = _report_number(raw_value)
                 if number is not None:
+                    if aggregation in _MATRIX_EXTRA_AGGREGATIONS:  # MIN or MAX of one group
+                        bucket["cells"].append(number)
+                        continue
                     bucket["sum"] += number
                     bucket["number_count"] += numbers
                 continue
             if aggregation == "count":
                 if raw_value is not None and _counts_as_value(raw_value):
                     bucket["value_count"] += 1
+                continue
+            if aggregation in _MATRIX_EXTRA_AGGREGATIONS:
+                cell = _visual_cell(raw_value, aggregation, value_type)
+                if cell is not None:
+                    bucket["cells"].append(cell)
                 continue
             number = _report_number(raw_value)
             if number is not None:
@@ -8407,6 +8422,9 @@ class StudioController(QObject):
                     metric = Decimal(bucket.get("count", 0))
                 elif aggregation == "count":
                     metric = Decimal(bucket.get("value_count", 0))
+                elif aggregation in _MATRIX_EXTRA_AGGREGATIONS:
+                    if bucket.get("cells"):
+                        metric = _visual_fold(bucket["cells"], aggregation)
                 elif bucket.get("number_count", 0):
                     metric = bucket["sum"]
                     if aggregation == "average":

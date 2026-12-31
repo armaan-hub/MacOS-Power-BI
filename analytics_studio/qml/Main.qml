@@ -6616,7 +6616,7 @@ ApplicationWindow {
                                                                         visualAggregationMenu.extraChoices = !!visual && ["matrix", "card", "multiRowCard",
                                                                             "column", "bar", "line", "area", "stackedColumn", "stackedBar", "bar100", "column100",
                                                                             "stackedArea", "area100", "lineClusteredColumn", "lineStackedColumn", "pie", "donut",
-                                                                            "treemap", "funnel", "waterfall", "ribbon", "gauge", "kpi"].indexOf(visual.type) >= 0
+                                                                            "treemap", "funnel", "waterfall", "ribbon", "gauge", "kpi", "filledMap", "shapeMap"].indexOf(visual.type) >= 0
                                                                         visualAggregationMenu.targetButton = visualAggregationButton
                                                                         visualAggregationMenu.popup()
                                                                     }
