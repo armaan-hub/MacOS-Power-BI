@@ -2703,3 +2703,44 @@ All 31 by Jan 9 is unlikely: UX35 closed 5 and opened 4. Rank 4 goes first; OI-1
 
 ### 47.7 Review (Team-Thinker, 2026-12-31): ACCEPT AFTER MUSTS, applied by the head
 A1 budget raised to 1 h 30 (cut line 90, hard stop 110): the task check alone took about 27 min last round. The values check now also stops on a lost line, a new probe error, or a changed value on a line that gains the sentence. The four SHOULDs are applied. The reviewer reran the drives: the old-values finding holds (offscreen, no real mouse).
+
+## 48. Stage UX37: the card shows the pick, without a sentence (plan 13.420 = next free number when the head appends this, Team-Planner, 2026-12-31)
+Input: briefs/PLAN_UX37_planner_brief.md. The chapter with its close ENDS by 2027-01-01 12:00 +04. Rules: briefs/UX37_RUNBLOCK.md. Clone merge_s0, branch fix37 (c4dfd98; the program code is that of 1d6e61d).
+
+### 48.1 What was checked before writing the briefs
+Scratch copy /Users/armaan/pbi_build/ux37_trial = branch ux36-a1-card-pick (c768ae8) without the sentence. The patch for fix37 is ux37_data/plan/trial_no_sentence.diff.
+| Checked | Result |
+|---|---|
+| Values, names, wells, status line and errors beside 1d6e61d: 6 column kinds, 6 picks, 22 visual types, direct and through a card, and picks made on cards (sweep.py) | 1,622 lines a size; 93 changed in each, all on a card or multi-row card; outside the cards 0, small and large |
+| The older probes (UX37_A2_values.sh) | 24 lines changed, all cards; outside the cards 0 |
+| Would that check notice the sentence? The same sweep on the UX36 trial, which has it | yes: 432 lines a size outside the cards |
+| The two changed test files on the old code / on the trial | 72 failed, 195 passed / 267 passed |
+| 73 test files that name a changed function | 3,222 passed, 27 skipped |
+| The check-list drive on the trial, from source | DRIVEN ALL; the card shows 8, "Max of Qty" |
+Not run: the full test list, the store sweep, the frozen app. They are in A1 and A2.
+
+### 48.2 What dropping the sentence leaves
+- No wrong value and no wrong name was found. A chart, gauge or KPI made from a Max shows the Sum, and its field button says Sum. A table shows its values as before; it has no such button.
+- The drop without a message is real, and as old as the feature: new row OI-850, rank 4 as the head decided. By the rank words it could be read as rank 3 ("not what was picked"). Rank 4 rests on this: these types do not offer Max, and they name what they show.
+- Three picks a card still does not show, all with an OPEN row or a decision: Distinct count of a date (OI-833, words added), Min and Max of a text column of numbers on a large table (OI-823, refused in words), Min and Max of words (OI-842, a count by rule).
+
+### 48.3 Tasks (one after the other)
+| Task | What | Budget | Hard stop | Latest start |
+|---|---|---|---|---|
+| UX37.A1 | OI-829 without the sentence; row OI-850 | 1 h | 110 min | 2027-01-01 05:00 |
+| UX37.A2 CLOSE | audit, gate, build, sweeps, documents | 2 h 15 (+1 h 45 if red) | 4 h 30 or 12:00 | 2027-01-01 07:00 |
+
+### 48.4 Decisions of the Planner (the head may overrule with a HEAD NOTE)
+1. The trial patch is the starting point, as one commit; the UX36 branch is not merged.
+2. The review brief lists the decided points, so a third round cannot fail on them. A MUST is a wrong value or name on a card, any change outside the cards, or a crash.
+3. The values check now allows no change at all outside the cards, not even in words.
+4. The task check runs in two lanes side by side: about 15 min instead of 24 (estimate, not timed). A red file runs once more alone before it counts.
+5. If nothing is built, the check list opens with the UX35 build, not release 1 (this changes what UX36 said).
+
+### 48.5 Risks
+- A real MUST in A1 after its one fix round: third failure. OI-829 becomes a known issue, nothing is built, and the user decides about the release.
+- READY would mean: gate passed and no fixable row of rank 1 to 3. 34 rows of rank 4 and 5 would stay, and nobody has opened any installer on a real screen.
+- Plan 47.6 (order of the rows left) still holds; add OI-848 and OI-849 to group 4, OI-850 to group 1.
+
+### 48.6 Review (Team-Thinker, 2026-12-31): ACCEPT AFTER MUSTS, applied by the head
+OI-850 is rank 3, not 4 (the head's earlier rank was wrong: the same swap made OI-829 rank 3). So UX37 ends NOT READY: OI-850 even if all passes, and the user decides. The new date-column sentence goes back to the old words. The values and store-sweep checks can no longer pass with a difference. The SHOULDs are applied.
