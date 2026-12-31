@@ -4476,6 +4476,17 @@ class StudioController(QObject):
             "column_type": str(table.get("column_types", {}).get(column, "text")),
         }, ""
 
+    def _store_axis_adds_up_groups(
+        self, visual: dict[str, Any], x_col: str | None, types: dict[str, str], levels: list[dict[str, Any]] | None
+    ) -> bool:
+        """OI-853: true where the chart adds several of the store's groups of a date axis into one year or month."""
+        if not x_col or self._is_related_column(x_col):
+            return False
+        if levels and levels[0]["part"] is None:
+            # a field hierarchy: the store groups by day or time, and only the undrilled top level is drawn by month
+            return types.get(x_col) in ("date", "datetime") and not drill.has_drill_state(visual)
+        return types.get(x_col) == "datetime"  # a date is grouped by its year or month in the store; a time is not
+
     def _store_rows_spec(
         self, visual: dict[str, Any], visual_name: str, value_well: str, include_highlights: bool, panels: bool = False
     ) -> tuple[dict[str, Any] | None, str]:
@@ -4583,9 +4594,7 @@ class StudioController(QObject):
             aggregation = self._field_aggregation(visual, field)
             function = {"sum": "SUM", "average": "AVERAGE", "count": "COUNT", "min": "MIN", "max": "MAX",
                         "distinctcount": "DISTINCTCOUNT"}[aggregation]
-            if (function not in ("SUM", "COUNT") and x_col and types.get(x_col) == "datetime"
-                    and not self._is_related_column(x_col) and (not levels or levels[0]["part"] is not None)):
-                # OI-853: the store groups each time, the chart adds the times of one year or month together
+            if function not in ("SUM", "COUNT") and self._store_axis_adds_up_groups(visual, x_col, types, levels):
                 return None, f"{visual_name}: {aggregation} of {field} is not available on a large table yet."
             if function in ("MIN", "MAX") and types.get(field, "text") not in _NUMERIC_MODEL_COLUMN_TYPES:
                 # MIN of a text column compares texts ("10" before "5"): a wrong number

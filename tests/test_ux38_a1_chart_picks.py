@@ -17,6 +17,7 @@ from analytics_studio.controller import StudioController
 from ux28_b4_large_pair import pair
 
 REFUSED = "is not available on a large table yet."
+PICK_NAMES = ["Sum", "Count", "Average", "Min", "Max", "Distinct count"]
 
 
 def D(text):
@@ -168,6 +169,59 @@ def test_date_time_legend_beside_a_text_axis_keeps_its_average(timed, size):
     c = timed.make(size, "column", [("X-axis", "g"), ("Y-axis", "n"), ("Legend", "w")], [("Y-axis", "n", "Average")])
     points = timed.series(c)
     assert [s["value"] for s in points[0]["segments"]] == [3, 4, 8, 1]
+
+
+# a date in a field hierarchy: at its top level the chart adds the large table's days into months
+MONTH = {"01": "Jan", "02": "Feb"}
+DRILL_STATES = {"top": (), "drilled": ("drillToNextLevel",), "up again": ("drillToNextLevel", "drillUp"),
+                "expanded": ("drillExpandAll",), "expanded and up": ("drillExpandAll", "drillUp")}
+
+
+@pytest.fixture(scope="module", params=["date", "datetime"])
+def dated(request):
+    days = ["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-02-02", "2026-02-03"]
+    if request.param == "datetime":
+        days = [f"{day} {9 + i:02d}:00:00" for i, day in enumerate(days)]
+    tables = Tables("w,g,n\n" + "".join(f"{d},{g},{n}\n" for d, g, n in zip(days, "rruuru", [3, 3, 8, 8, 1, 6])))
+    for c in tables.of.values():
+        assert c._model_column_type(c._active_model_table_id(), "w") == request.param
+    return tables
+
+
+def dated_want(rows, order, state, pick):
+    """(label -> number, the chart adds days into months) of one drill state, counted over the CSV rows."""
+    lower = state in ("drilled", "expanded")
+    merged = not lower and order[0] == "w"
+    groups = {}
+    for row in rows:
+        if state == "expanded":
+            key = f"{row[order[0]]} {row[order[1]]}"
+        elif merged:
+            key = MONTH[row["w"][5:7]]
+        else:
+            key = row[order[1] if lower else order[0]]
+        groups.setdefault(key, []).append(row["n"])
+    return {key: float(fold(cells, pick)) for key, cells in groups.items()}, merged
+
+
+@pytest.mark.parametrize("size", ["small", "large"])
+@pytest.mark.parametrize("order", ["wg", "gw"])
+@pytest.mark.parametrize("state", list(DRILL_STATES))
+@pytest.mark.parametrize("pick", PICK_NAMES)
+def test_a_date_in_a_field_hierarchy_never_adds_up_picks(dated, size, order, state, pick):
+    wells = [("X-axis", order[0]), ("X-axis", order[1]), ("Y-axis", "n")]
+    c = dated.make(size, "line", wells, [("Y-axis", "n", pick)])
+    for step in DRILL_STATES[state]:
+        getattr(c, step)()
+    shown = c.visualDrillState("v")
+    assert (shown["level"], shown["expanded"]) == (int(state in ("drilled", "expanded")), state == "expanded")
+    expected, merged = dated_want(dated.rows, order, state, pick)
+    drawn = {p["label"]: p["value"] for p in dated.series(c)}
+    if size == "large" and merged and pick not in ("Sum", "Count"):
+        assert drawn == {}
+        assert f"{pick.lower().replace('distinct count', 'distinctcount')} of n {REFUSED}" in said(c)
+    else:
+        assert drawn == pytest.approx(expected), said(c)
 
 
 # ---- commit 2: OI-850

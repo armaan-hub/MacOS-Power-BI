@@ -306,7 +306,10 @@ def test_b2_matrix_distinct_count_of_a_text_field(tmp_path: Path) -> None:
     controller.add_field_to_well("Y-axis", "Amount")
     controller.selectVisual("Chart")
     controller.set_field_aggregation("Y-axis", "Amount", "Min")
-    assert _visual(controller, "Chart").get("field_aggregations", {}).get("Amount", "sum") == "sum", "Min is a matrix-only choice"
+    assert _visual(controller, "Chart")["field_aggregations"]["Amount"] == "min"
+    low = {region: min(float(o[4]) for o in ORDERS if o[2] == region) for region in ("East", "West")}
+    assert low == {"East": 45.0, "West": 15.75}  # by hand: orders O3 and O7
+    assert {p["label"]: p["value"] for p in controller.visualSeries("Chart")} == low
 
 
 # ---------------------------------------------------------------- real app, offscreen, real input
