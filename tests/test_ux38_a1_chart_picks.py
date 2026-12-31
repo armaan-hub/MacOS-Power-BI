@@ -490,12 +490,19 @@ def test_distinct_count_of_dates_and_words(data, size):
         assert flat(data.series(c)) == {key: len(found) for key, found in groups.items()}, (column, said(c))
 
 
-@pytest.mark.parametrize("kind", ["scatter", "table"])
+@pytest.mark.parametrize("kind", ["scatter"])
 def test_other_visuals_take_no_new_pick(data, kind):
-    wells = {"scatter": [("X-axis", "n"), ("Y-axis", "e")], "table": [("Fields", "n")]}[kind]
-    c = data.make("small", kind, wells)
-    c.set_field_aggregation(wells[0][0], "n", "Max")
+    c = data.make("small", kind, [("X-axis", "n"), ("Y-axis", "e")])
+    c.set_field_aggregation("X-axis", "n", "Max")
     assert not data.visual(c).get("field_aggregations", {}).get("n") == "max"
+
+
+def test_a_table_takes_the_new_pick(data):
+    c = data.make("small", "table", [("Fields", "n")])
+    c.set_field_aggregation("Fields", "n", "Max")
+    assert data.visual(c)["field_aggregations"] == {"n": "max"}
+    rows = data.read(c, lambda x: x.visualTableData("v"))["rows"]
+    assert [list(r["values"]) for r in rows] == [["8"]]  # n: 3, 4, -9, 4, 6, 8, 8
 
 
 @pytest.mark.parametrize("kind,wells,button_wells", [

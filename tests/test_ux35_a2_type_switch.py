@@ -521,7 +521,7 @@ def test_after_a_slicer_a_card_shows_the_pick(fresh, size, pick, holder):
 @pytest.mark.parametrize("pick", PICKED)
 @pytest.mark.parametrize("through", [(), ("card",)], ids=["direct", "after-a-card"])
 def test_other_types_read_as_before_and_the_status_line_says_nothing_new(fresh, size, pick, through):
-    """OI-850: a chart and a gauge show the pick too and the field button names it; a table still shows the Sum."""
+    """OI-850: a chart, a gauge and a table show the pick too, and the field button of the chart names it."""
     app, c = fresh(size)
     add(c, "matrix")
     c.set_field_aggregation("Values", "n", PICKED[pick][0])
@@ -541,7 +541,7 @@ def test_other_types_read_as_before_and_the_status_line_says_nothing_new(fresh, 
     switch(c, "table")
     assert c.statusMessage == "-"
     rows = {r["values"][0]: r["values"][1] for r in star.pump(app, c, lambda x: x.visualTableData("v"))["rows"]}
-    assert (rows["a"], rows["d"]) == ("7", "8")
+    assert (rows["a"], rows["d"]) == (per_q["a"], per_q["d"])  # Min 3, 8; Max 4, 8; Distinct count 2, 1
 
 
 # A True/False column, and a Text column with words: Min and Max on a card read as before.
