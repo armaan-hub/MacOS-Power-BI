@@ -2273,3 +2273,6 @@ OI-829 OPEN (c768ae8 parked, review NOT PASS twice); OI-848, OI-849 opened (rank
 
 ## 13.419 UX36.A2 chapter close, documents only (2026-12-31, iteration 716)
 No gate, build or sweep (OI-829 not merged). UX36 NOT READY: OI-829. OPEN 32 -> 34; release 1 stays UX34; check list driven on a copy of release 1.
+
+## 13.420 UX37.A1 the card shows the picked Min, Max or Distinct count (2026-12-31, iteration 717)
+OI-829 FIXED 10c79ca (task check: fast + sample, review PASS); OI-850 (rank 3) and OI-851 (rank 4) opened. No full gate, no build.
