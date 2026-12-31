@@ -2276,3 +2276,6 @@ No gate, build or sweep (OI-829 not merged). UX36 NOT READY: OI-829. OPEN 32 -> 
 
 ## 13.420 UX37.A1 the card shows the picked Min, Max or Distinct count (2026-12-31, iteration 717)
 OI-829 FIXED 10c79ca (task check: fast + sample, review PASS); OI-850 (rank 3) and OI-851 (rank 4) opened. No full gate, no build.
+
+## 13.421 UX37.A2 chapter close (2026-12-31, iteration 718)
+Gate PASSED on dc35d8d, installer UX37 built, one audit fix round (dc35d8d). NOT READY: OI-850. OPEN 34 -> 35; release 1 stays UX34.
