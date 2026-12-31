@@ -339,14 +339,17 @@ def test_scatter_panels_export_and_highlight(tables, size, tmp_path):
 
 
 @pytest.mark.parametrize("size", SIZES)
-@pytest.mark.parametrize("saved", ["count", "average"])
-def test_scatter_ignores_a_left_over_choice_on_a_number_column(tables, size, saved):
+@pytest.mark.parametrize("saved,want", [  # OI-850: n of a is 1, 1, 1; of b 2, 2; of d 4, 4
+    ("count", [("a", 3.0, 3.0, None), ("b", 2.0, 2.0, None), ("d", 2.0, 2.0, None)]),
+    ("average", [("a", 1.0, 1.0, None), ("b", 2.0, 2.0, None), ("d", 4.0, 4.0, None)]),
+])
+def test_scatter_shows_a_saved_choice_on_a_number_column(tables, size, saved, want):
     controller, title, _ = points(tables, size, [("Details", "q"), ("X-axis", "n"), ("Y-axis", "n")])
     visual_of(controller, title)["field_aggregations"] = {"n": saved}
     controller._report_filter_context_cache.clear()
     controller._refresh_report()
     got = read(tables, controller, "visualScatterData", title)
-    assert xys(got) == [("a", 3.0, 3.0, None), ("b", 4.0, 4.0, None), ("d", 8.0, 8.0, None)]
+    assert xys(got) == want
 
 
 @pytest.mark.parametrize("size", SIZES)

@@ -806,7 +806,10 @@ _CHART_PICK_TYPES = frozenset({
     "lineClusteredColumn", "lineStackedColumn", "pie", "donut", "treemap", "funnel", "waterfall", "ribbon", "gauge", "kpi",
     "filledMap", "shapeMap",
 })
-_EXTRA_AGGREGATION_TYPES = frozenset({"matrix", "table", "card", "multiRowCard"}) | _CHART_PICK_TYPES  # OI-829: the cards too
+# OI-850: the value wells of a scatter and a bubble map; only a column typed as a number takes a pick there
+_POINT_PICK_WELLS = {"scatter": frozenset({"X-axis", "Y-axis", "Size"}), "map": frozenset({"Size"})}
+_EXTRA_AGGREGATION_TYPES = (  # OI-829: the cards too
+    frozenset({"matrix", "table", "card", "multiRowCard"}) | _CHART_PICK_TYPES | frozenset(_POINT_PICK_WELLS))
 _CARD_TYPES = frozenset({"card", "multiRowCard"})
 _AGGREGATION_LABELS = {"sum": "Sum", "count": "Count", "average": "Average", **_MATRIX_EXTRA_AGGREGATIONS}
 _DATE_COLUMN_TYPES = frozenset({"date", "datetime", "time"})
@@ -2321,6 +2324,19 @@ def _visual_fold(cells: list[Any], aggregation: str) -> Decimal:
         return min(cells) if aggregation == "min" else max(cells)
     total = sum(cells, Decimal(0))
     return total / len(cells) if aggregation == "average" else total
+
+
+def _point_answer(found: list[tuple[Decimal, int]], pick: str) -> Decimal | None:
+    """OI-850: a large table's (value, numbers) rows of one scatter or map point. One row is read as it is; where several
+    reach the point, sums and counts add, Min and Max are taken again and an Average is weighed by its numbers. Distinct
+    counts cannot be merged: no number."""
+    if len(found) == 1:
+        return found[0][0]
+    if pick == "distinctcount":
+        return None
+    if pick == "average":
+        return sum((value * weight for value, weight in found), Decimal(0)) / sum(weight for _, weight in found)
+    return _visual_fold([value for value, _ in found], pick if pick in {"min", "max"} else "sum")
 
 
 def _card_aggregate_text(values: list[Any], aggregation: str, value_type: str = "text") -> str:
@@ -4814,9 +4830,23 @@ class StudioController(QObject):
             if column in group_columns or _visual_measure_name(column) or (
                     column not in counted and types.get(column) not in _NUMERIC_MODEL_COLUMN_TYPES):
                 return None, f"{visual_name}: large tables can only add up number columns here for now."
-        values = [(column, f"{'COUNTA' if column in counted else 'SUM'}({route._dax_column(table_name, column)})")
-                  for column in value_columns]
-        if not values or size_by_cell:
+        # OI-850: may several rows of the answer reach one point? By the Size cell, or by a latitude or longitude kept as text
+        # ("1" and "AED 1" are one place).
+        by_cell = size_by_cell and size not in {names["Details"], names["Legend"]}
+        split = by_cell or any(types.get(column) not in _NUMERIC_MODEL_COLUMN_TYPES for column in coordinates)
+        values, numbers = [], []
+        for column in value_columns:
+            pick = None if column in counted else self._point_pick(visual, column)
+            function = "COUNTA" if column in counted else {
+                "count": "COUNT", "average": "AVERAGE", "min": "MIN", "max": "MAX",
+                "distinctcount": "DISTINCTCOUNT"}.get(pick, "SUM")
+            if by_cell and pick == "distinctcount":  # distinct counts of several rows cannot be merged
+                return None, f"{visual_name}: {pick} of {column} is not available on a large table yet."
+            values.append((column, f"{function}({route._dax_column(table_name, column)})"))
+            if split and pick == "average":
+                numbers.append((self._STORE_NUMBERS + column, f"COUNT({route._dax_column(table_name, column)})"))
+        values += numbers
+        if not value_columns or size_by_cell:
             values.append((self._STORE_ROW_COUNT, f"COUNTROWS({route._dax_name(table_name)})"))
         if any(_visual_measure_name(column) for column in group_columns):
             return None, f"{visual_name} cannot group by a measure."
@@ -5243,6 +5273,16 @@ class StudioController(QObject):
         ):
             return "count"  # a large table cannot add up a Text column yet: it counts, as before
         return key
+
+    def _point_pick(self, visual: dict[str, Any], column: Any) -> str | None:
+        """OI-850: the pick of a value column of a scatter or bubble map; None for a column not typed as a number."""
+        if not column or _visual_measure_name(str(column)) is not None:
+            return None
+        table_id = self._value_table_id(visual, column)
+        if self._model_column_type(table_id, column) not in _NUMERIC_MODEL_COLUMN_TYPES:
+            return None
+        pick = self._field_aggregation(visual, column)
+        return pick if pick in _AGGREGATION_LABELS else "sum"
 
     def _value_table_id(self, visual: dict[str, Any], column: Any) -> str:
         """The table of a value field of a visual."""
@@ -6681,18 +6721,23 @@ class StudioController(QObject):
 
     @Slot(str, str, result=str)
     def visualFieldAggregation(self, well_name: str, field_name: str) -> str:  # noqa: N802
-        if _visual_measure_name(field_name) is not None:
-            return ""
-        if well_name not in {
-            "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum",
-            "Maximum", "Target", "Indicator", "Target goals", "Fields", "Values",
-        } or not self._selected_visual:
+        if _visual_measure_name(field_name) is not None or not self._selected_visual:
             return ""
         page = self._active_page()
         visual = next((
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == self._selected_visual
         ), None)
+        if visual is not None and visual.get("type") in _POINT_PICK_WELLS:  # OI-850: number columns only
+            held = well_name in _POINT_PICK_WELLS[visual["type"]] and any(
+                _visual_field_column(item) == field_name for item in visual.get("fields", {}).get(well_name, []))
+            pick = self._point_pick(visual, field_name) if held else None
+            return _AGGREGATION_LABELS[pick] if pick else ""
+        if well_name not in {
+            "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum",
+            "Maximum", "Target", "Indicator", "Target goals", "Fields", "Values",
+        }:
+            return ""
         if visual is None or (
             well_name in {"Y-axis", "Column Y-axis", "Line Y-axis"}
             and field_name not in visual.get("fields", {}).get(well_name, [])
@@ -8222,7 +8267,9 @@ class StudioController(QObject):
         legend_field = field_name("Legend")
         points: list[dict[str, object]] = []
         points_by_id: dict[str, dict[str, Any]] = {}
-        sizes: dict[str, Decimal] = {}  # OI-183: added as Decimal, a float once at the end
+        found: dict[str, list[Any]] = {}  # OI-183: added as Decimal, a float once at the end
+        size_pick = self._point_pick(visual, size_field)  # OI-850
+        size_type = self._model_column_type(bound_table_id, size_field) if size_pick else "text"
         size_counted = self._counts_text(bound_table_id, size_field)  # OI-822
         for row in rows:
             latitude = _report_number(row.get(latitude_field))
@@ -8237,38 +8284,52 @@ class StudioController(QObject):
             )
             # a large table already counted (COUNTA), except where its rows are grouped by the Size cell
             by_cell = self._store_rows is None or self._STORE_ROW_COUNT in row
-            size = None
-            if size_field:
+            size: Any = None
+            if size_pick:
+                size = self._point_cell(row, size_field, size_pick, size_type)
+            elif size_field:
                 size = (_counted_cell if size_counted and by_cell else _report_number)(row.get(size_field))
-            if size is not None:
-                size *= self._store_size_weight(row)
+                if size is not None:
+                    size *= self._store_size_weight(row)
             legend_value = row.get(legend_field) if legend_field else None
             group = _report_cell_text(legend_value) if legend_field else ""
             # UX6.1 CG-010: one bubble per distinct location (and legend value); the Size numbers are summed
             # (from docs, not measured: map visual, the default aggregation is Sum).
             point_id = f"{label}|{latitude}|{longitude}|{group}"
-            existing = points_by_id.get(point_id)
-            if existing is not None:
-                if size is not None:
-                    sizes[point_id] = sizes.get(point_id, Decimal(0)) + size
-                    existing["size"] = float(sizes[point_id])
-                    existing.pop("no_size", None)
+            if size is not None:
+                found.setdefault(point_id, []).append(size)
+            if point_id in points_by_id:
                 continue
             point = {
                 "id": point_id,
                 "label": label,
                 "latitude": float(latitude),
                 "longitude": float(longitude),
-                "size": float(size) if size is not None else 1.0,  # the true value; the paint clamps the radius
+                "size": 1.0,  # the true value goes in below; the paint clamps the radius
                 "group": group,
             }
-            if size is not None:
-                sizes[point_id] = size
-            elif size_field:
-                point["no_size"] = True  # OI-831: drawn at size 1, but Export data and Show as table have no number
             points_by_id[point_id] = point
             points.append(point)
+        for point_id, point in points_by_id.items():
+            total = self._point_total(found[point_id], size_pick) if point_id in found else None
+            if total is not None:
+                point["size"] = float(total)
+            elif size_field:
+                point["no_size"] = True  # OI-831: drawn at size 1, but Export data and Show as table have no number
         return points
+
+    def _point_cell(self, row: dict[str, Any], column: str, pick: str, value_type: str) -> Any:
+        """OI-850: what one row gives to the picked value of its point: a cell, or a large table's (answer, numbers)."""
+        if self._store_rows is None:
+            return _visual_cell(row.get(column), pick, value_type)
+        number = _report_number(row.get(column))
+        return None if number is None else (number, int(row.get(self._STORE_NUMBERS + column) or 1))
+
+    def _point_total(self, found: list[Any], pick: str | None) -> Decimal | None:
+        """The value of one point from what its rows gave; without a pick the numbers add up."""
+        if pick is None:
+            return sum(found, Decimal(0))
+        return _visual_fold(found, pick) if self._store_rows is None else _point_answer(found, pick)
 
     def _store_highlighted_map(self, visual_name: str, build: Callable[[], list[dict[str, object]]]) -> list[dict[str, object]]:
         """OI-562: the highlighted part of a map of a large table: the store's groups under the picks, drawn as in memory."""
@@ -8536,13 +8597,15 @@ class StudioController(QObject):
             small_column = self._small_multiples_column(visual, bound_table_id)
             if small_column:
                 rows = [row for row in rows if cell_key(row.get(small_column)) == small_value]
-        # UX6.1 CG-010: Power BI sums the X, Y and Size numbers by default, one point per distinct Details
+        # UX6.1 CG-010: Power BI sums the X, Y and Size numbers by default (OI-850: else the picked value), one point per distinct Details
         # value and Legend value (one point when neither is set), not one point per source row
         # (from docs, not measured: scatter chart "aggregate" vs "Don't summarize" default).
         groups: dict[tuple[str, str], dict[str, Any]] = {}
         # OI-821: a counted column counts its filled cells. A large table already did (COUNTA), except where its rows
         # are grouped by the Size cell, which the row count tells.
         counted = {field for field in (x_field, y_field, size_field) if self._counts_text(bound_table_id, field)}
+        picks = {field: self._point_pick(visual, field) for field in (x_field, y_field, size_field) if field}  # OI-850
+        types = {field: self._model_column_type(bound_table_id, field) for field, pick in picks.items() if pick}
         for row in rows:
             legend_value = row.get(legend_field) if legend_field else None
             details_value = row.get(details_field) if details_field else None
@@ -8562,6 +8625,11 @@ class StudioController(QObject):
             for name, field in (("x", x_field), ("y", y_field), ("size", size_field)):
                 if not field:
                     continue
+                if picks[field]:
+                    cell = self._point_cell(row, field, picks[field], types[field])
+                    if cell is not None:
+                        bucket[name].append(cell)
+                    continue
                 # The Size column's rows are grouped by its cell, so X or Y of that same column are too.
                 grouped = self._store_rows is not None and field == size_field and self._STORE_ROW_COUNT in row
                 by_cell = self._store_rows is None or grouped
@@ -8573,8 +8641,8 @@ class StudioController(QObject):
         for bucket in groups.values():
             if not bucket["x"] or not bucket["y"]:
                 continue
-            x_number = float(sum(bucket["x"], Decimal(0)))
-            y_number = float(sum(bucket["y"], Decimal(0)))
+            x_number = float(self._point_total(bucket["x"], picks[x_field]))
+            y_number = float(self._point_total(bucket["y"], picks[y_field]))
             label, group = bucket["label"], bucket["group"]
             point: dict[str, object] = {
                 "id": f"{label}|{group}|{x_number}|{y_number}",
@@ -8584,7 +8652,7 @@ class StudioController(QObject):
                 "y": y_number,
             }
             if bucket["size"]:
-                point["size"] = float(sum(bucket["size"], Decimal(0)))
+                point["size"] = float(self._point_total(bucket["size"], picks[size_field]))
             points.append(point)
         return points
 
@@ -14323,8 +14391,10 @@ class StudioController(QObject):
             value = point[key]
             text = str(value) if isinstance(value, str) else _format_report_number(Decimal(repr(value)))
             name = _visual_field_column(fields[well][0])
-            if key in ("x", "y", "size") and self._counts_text(bound, name):
-                name = f"Count of {name}"  # OI-821: the only place a scatter can say so
+            if key in ("x", "y", "size"):
+                pick = "count" if self._counts_text(bound, name) else self._point_pick(visual, name)
+                if pick and pick != "sum":
+                    name = f"{_AGGREGATION_LABELS[pick]} of {name}"  # OI-821, OI-850
             rows.append({"name": name, "value": text})
         return {"ok": True, "rows": rows}
 
@@ -28910,7 +28980,11 @@ class StudioController(QObject):
         if well_name in {"Legend", "Column legend", "Breakdown"} and not well_fields and not visual.get("show_legend_user_set"):
             visual["show_legend"] = False  # UX2.1: back to the default, unless the user chose the toggle
         self._sync_pie_values_legend(visual)
-        if well_name in {
+        if visual.get("type") in _POINT_PICK_WELLS:  # OI-850: one pick serves every well that holds the column
+            if not any(_visual_field_column(item) == field_name
+                       for held in visual.get("fields", {}).values() if isinstance(held, list) for item in held):
+                visual.get("field_aggregations", {}).pop(field_name, None)
+        elif well_name in {
             "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum",
             "Maximum", "Target", "Indicator", "Target goals",
         } or (
@@ -28940,7 +29014,9 @@ class StudioController(QObject):
         kind = visual.get("type") if visual is not None else None
         matrix_values = (kind == "matrix" and well_name == "Values") or (
             kind in _CARD_TYPES | {"table"} and well_name == "Fields")
-        takes_extra = matrix_values or kind in _CHART_PICK_TYPES
+        point_number = kind in _POINT_PICK_WELLS and well_name in _POINT_PICK_WELLS[kind] and (
+            self._point_pick(visual, field_name) is not None)
+        takes_extra = matrix_values or kind in _CHART_PICK_TYPES or point_number
         if key not in _VISUAL_FIELD_AGGREGATIONS and not (takes_extra and key in _MATRIX_EXTRA_AGGREGATIONS):
             self._set_status("Choose Sum, Count, or Average for this field." if not takes_extra
                              else "Choose Sum, Count, Average, Min, Max, or Distinct count for this field.")
@@ -28961,6 +29037,7 @@ class StudioController(QObject):
                 well_name == "Values" and visual is not None
                 and visual.get("type") in {"filledMap", "shapeMap"}
             )
+            or point_number
         )
         if kind == "table" and well_name == "Fields":
             assigned = self._table_has_number(visual, field_name)

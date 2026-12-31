@@ -6551,7 +6551,7 @@ ApplicationWindow {
                                                                     id: visualAggregationButton
                                                                     objectName: "visualFieldAggregation"
                                                                     visible: !mainWindow.studioController.visualFieldIsMeasure(fieldBinding)
-                                                                             && fieldName !== visualWellDelegate.groupField && (tableNumber || ((visualWellDelegate.wellName === "Y-axis"
+                                                                             && fieldName !== visualWellDelegate.groupField && (tableNumber || pointNumber || ((visualWellDelegate.wellName === "Y-axis"
                                                                                 && mainWindow.studioController.selectedChartType !== "scatter")
                                                                             || ((visualWellDelegate.wellName === "Column Y-axis"
                                                                                  || visualWellDelegate.wellName === "Line Y-axis")
@@ -6571,10 +6571,13 @@ ApplicationWindow {
                                                                                 && mainWindow.studioController.selectedChartType === "kpi"))
                                                                     property string aggregationLabel: "Sum"
                                                                     property bool tableNumber: false  // OI-850: a number column of a table
+                                                                    property bool pointNumber: false  // OI-850: a number column of a scatter or bubble map
                                                                     function refreshAggregationLabel() {
                                                                         const controller = mainWindow.studioController
                                                                         tableNumber = visualWellDelegate.wellName === "Fields" && controller.selectedChartType === "table"
                                                                             && controller.visualFieldAggregation("Fields", fieldName) !== ""
+                                                                        pointNumber = ["scatter", "map"].indexOf(String(controller.selectedChartType)) >= 0
+                                                                            && controller.visualFieldAggregation(visualWellDelegate.wellName, fieldName) !== ""
                                                                         const selected = String(controller.selectedVisual)
                                                                         const visuals = controller.activeVisualObjects
                                                                         const visual = visuals.find(function(item) {
@@ -6619,7 +6622,7 @@ ApplicationWindow {
                                                                         visualAggregationMenu.extraChoices = !!visual && ["matrix", "table", "card", "multiRowCard",
                                                                             "column", "bar", "line", "area", "stackedColumn", "stackedBar", "bar100", "column100",
                                                                             "stackedArea", "area100", "lineClusteredColumn", "lineStackedColumn", "pie", "donut",
-                                                                            "treemap", "funnel", "waterfall", "ribbon", "gauge", "kpi", "filledMap", "shapeMap"].indexOf(visual.type) >= 0
+                                                                            "treemap", "funnel", "waterfall", "ribbon", "gauge", "kpi", "filledMap", "shapeMap", "scatter", "map"].indexOf(visual.type) >= 0
                                                                         visualAggregationMenu.targetButton = visualAggregationButton
                                                                         visualAggregationMenu.popup()
                                                                     }
