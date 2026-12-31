@@ -806,7 +806,7 @@ _CHART_PICK_TYPES = frozenset({
     "lineClusteredColumn", "lineStackedColumn", "pie", "donut", "treemap", "funnel", "waterfall", "ribbon", "gauge", "kpi",
     "filledMap", "shapeMap",
 })
-_EXTRA_AGGREGATION_TYPES = frozenset({"matrix", "card", "multiRowCard"}) | _CHART_PICK_TYPES  # OI-829: the cards too
+_EXTRA_AGGREGATION_TYPES = frozenset({"matrix", "table", "card", "multiRowCard"}) | _CHART_PICK_TYPES  # OI-829: the cards too
 _CARD_TYPES = frozenset({"card", "multiRowCard"})
 _AGGREGATION_LABELS = {"sum": "Sum", "count": "Count", "average": "Average", **_MATRIX_EXTRA_AGGREGATIONS}
 _DATE_COLUMN_TYPES = frozenset({"date", "datetime", "time"})
@@ -4708,7 +4708,7 @@ class StudioController(QObject):
                 splits += [split] if split else []
                 continue
             aggregation = self._field_aggregation(visual, field)
-            if vtype == "table" or (aggregation not in _VISUAL_FIELD_AGGREGATIONS and (
+            if (aggregation not in _VISUAL_FIELD_AGGREGATIONS and (
                     vtype not in _EXTRA_AGGREGATION_TYPES or aggregation not in _MATRIX_EXTRA_AGGREGATIONS)):
                 aggregation = "sum"
             numeric = types.get(field, "text") in _NUMERIC_MODEL_COLUMN_TYPES
@@ -6710,8 +6710,10 @@ class StudioController(QObject):
             )
         ) or (
             well_name == "Fields" and (
-                visual.get("type") not in {"card", "multiRowCard"}
-                or field_name not in visual.get("fields", {}).get(well_name, [])
+                not self._table_has_number(visual, field_name) if visual.get("type") == "table" else (
+                    visual.get("type") not in {"card", "multiRowCard"}
+                    or field_name not in visual.get("fields", {}).get(well_name, [])
+                )
             )
         ) or (
             well_name == "Values" and (
@@ -6724,6 +6726,11 @@ class StudioController(QObject):
         if key in _MATRIX_EXTRA_AGGREGATIONS:
             return _MATRIX_EXTRA_AGGREGATIONS[key]
         return _VISUAL_FIELD_AGGREGATIONS.get(key, "Sum")
+
+    def _table_has_number(self, visual: dict[str, Any], column: str) -> bool:
+        """OI-850: a number column in the Fields of a Table (its own or a related table's); only these take a pick."""
+        return any(_visual_field_column(item) == column for item in visual.get("fields", {}).get("Fields", [])) and bool(
+            self._table_numeric_columns(self._value_table_id(visual, column), [column]))
 
     @Property("QVariantList", notify=stateChanged)
     def activeVisualPropertyGroups(self) -> list[dict[str, object]]:  # noqa: N802
@@ -8957,12 +8964,15 @@ class StudioController(QObject):
             and self._filter_path_count(dimension_id, table_id, self._project.get("model", {}).get("relationships", [])) == 1
         )
 
-    def _related_sum_definition(self, table_id: str, column: str) -> dict[str, str]:
+    def _related_sum_definition(self, table_id: str, column: str, pick: str) -> dict[str, str]:
+        function = {"count": "COUNT", "average": "AVERAGE", "min": "MIN", "max": "MAX",
+                    "distinctcount": "DISTINCTCOUNTNOBLANK"}.get(pick, "SUM")
         name = next(
             str(table.get("name", "")) for table in self._project.get("model", {}).get("tables", []) if table.get("id") == table_id
         )
         quoted, bracketed = name.replace("'", "''"), column.replace("]", "]]")
-        return {"name": f"\u2063sum\u2063{table_id}\u2063{column}", "expression": f"SUM('{quoted}'[{bracketed}])"}
+        # the name carries the pick too: two picks of one column never share one kept answer
+        return {"name": f"\u2063{function.lower()}\u2063{table_id}\u2063{column}", "expression": f"{function}('{quoted}'[{bracketed}])"}
 
     def _plan_related_sums(
         self, visual: dict[str, Any], field_bindings: list[Any],
@@ -9000,7 +9010,8 @@ class StudioController(QObject):
         if len(dimensions) != 1:
             return None
         return (
-            {column: self._related_sum_definition(table_id, column) for table_id, column in own + related},
+            {column: self._related_sum_definition(table_id, column, self._field_aggregation(visual, column))
+             for table_id, column in own + related},
             bound_table_id, dimensions[0],
         )
 
@@ -9340,7 +9351,8 @@ class StudioController(QObject):
                     raw_numbers.append(_conditional_format_number(value))
                 elif column in sums:
                     value = measure_values[column]
-                    values.append("" if value is None else self._table_number_text(visual, binding, column, value))
+                    values.append("" if value is None else self._table_value_text(
+                        visual, binding, column, value, self._field_aggregation(visual, column)))
                     raw_numbers.append(_conditional_format_number(value))
                 else:
                     values.append(self._table_column_text(visual, binding, column, grouped_rows[key].get(column)))
@@ -9846,6 +9858,7 @@ class StudioController(QObject):
                 visual_name, rows_by_table.get(bound_table_id, []), measure_context, filter_table_ids,
                 bound_table_id, set(dimension_columns),
             )
+        picks = {column: self._table_pick(visual, column) for column in numeric_columns}
         category_column = dimension_columns[0] if dimension_columns else ""
         highlighted_categories: set[tuple[Any, ...]] = set()
         has_highlight = any(
@@ -9876,23 +9889,24 @@ class StudioController(QObject):
                 key = tuple(cell_key(row.get(column)) for column in text_columns)
                 group = row_groups.get(key)
                 if group is None:
-                    group = row_groups[key] = {"row": row, "sums": {column: [] for column in numeric_columns}}
-                for column in numeric_columns:
-                    number = _report_number(row.get(column))
-                    if number is not None:
-                        group["sums"][column].append(number)
+                    group = row_groups[key] = {"row": row, "cells": {column: [] for column in numeric_columns}}
+                for column, (pick, value_type) in picks.items():
+                    cell = self._table_cell(row.get(column), pick, value_type)
+                    if cell is not None:
+                        group["cells"][column].append(cell)
             rows = []
             for group in list(row_groups.values())[:self._table_row_limit(visual)]:
                 shown: dict[str, Any] = {}
                 for column in bindings:
                     if column in numeric_columns:
-                        numbers = group["sums"][column]
-                        shown[column] = sum(numbers, Decimal(0)) if numbers else None
+                        shown[column] = self._table_fold(group["cells"][column], picks[column][0])
                     else:
                         shown[column] = group["row"].get(column)
                 rows.append({
                     "values": [
-                        self._table_number_text(visual, field_binding, column, "" if shown[column] is None else shown[column])
+                        self._table_value_text(
+                            visual, field_binding, column, "" if shown[column] is None else shown[column],
+                            picks.get(column, ("", ""))[0])
                         for field_binding, column in zip(field_bindings, bindings)
                     ],
                     "category": _report_cell_text(shown.get(category_column, "")),
@@ -9904,17 +9918,17 @@ class StudioController(QObject):
 
         grouped_rows: dict[tuple[tuple[Any, ...], ...], dict[str, Any]] = {}
         group_values: dict[tuple[tuple[Any, ...], ...], tuple[Any, ...]] = {}
-        group_numbers: dict[tuple[Any, ...], dict[str, list[Decimal]]] = {}
+        group_numbers: dict[tuple[Any, ...], dict[str, list[Any]]] = {}
         for row in source_rows:
             raw_values = tuple(row.get(column) for column in dimension_columns)
             key = tuple(cell_key(value) for value in raw_values)
             grouped_rows.setdefault(key, row)
             group_values.setdefault(key, raw_values)
             numbers = group_numbers.setdefault(key, {column: [] for column in numeric_columns})
-            for column in numeric_columns:
-                number = _report_number(row.get(column))
-                if number is not None:
-                    numbers[column].append(number)
+            for column, (pick, value_type) in picks.items():
+                cell = self._table_cell(row.get(column), pick, value_type)
+                if cell is not None:
+                    numbers[column].append(cell)
         group_keys = list(grouped_rows)
         if not dimension_columns:
             group_keys = [()]  # A measure-only Table shows its total context.
@@ -9930,10 +9944,10 @@ class StudioController(QObject):
                 measure_name = measure_names[binding]
                 if measure_name is None:
                     if binding in numeric_columns:
-                        numbers = group_numbers.get(key, {}).get(binding)
-                        raw_value = sum(numbers, Decimal(0)) if numbers else None
-                        row_values.append(self._table_number_text(
-                            visual, binding_of_column[binding], binding, "" if raw_value is None else raw_value))
+                        raw_value = self._table_fold(group_numbers.get(key, {}).get(binding), picks[binding][0])
+                        row_values.append(self._table_value_text(
+                            visual, binding_of_column[binding], binding, "" if raw_value is None else raw_value,
+                            picks[binding][0]))
                         row_raw.append(_conditional_format_number(raw_value))
                         continue
                     raw_value = grouped_rows[key].get(binding)
@@ -10144,7 +10158,8 @@ class StudioController(QObject):
             elif measure_name:
                 cells.append(_format_report_number(value, self._measure_format(measure_name)))
             else:
-                cells.append(self._table_number_text(visual, field_binding, binding, value))
+                cells.append(self._table_value_text(
+                    visual, field_binding, binding, value, self._field_aggregation(visual, binding)))
         return {"cells": cells}
 
     def _table_plain_totals(
@@ -10180,9 +10195,30 @@ class StudioController(QObject):
     def _table_sum_text(
         self, visual: dict[str, Any], field_binding: Any, column: str, rows: list[dict[str, Any]],
     ) -> str:
-        """The Total cell of a number column: its sum over `rows`, blank when every cell is blank."""
-        numbers = [number for number in (_report_number(row.get(column)) for row in rows) if number is not None]
-        return self._table_number_text(visual, field_binding, column, sum(numbers, Decimal(0)) if numbers else "")
+        """The Total cell of a number column: its pick over ALL of `rows`, blank when every cell is blank."""
+        pick, value_type = self._table_pick(visual, column)
+        cells = [cell for row in rows if (cell := self._table_cell(row.get(column), pick, value_type)) is not None]
+        total = self._table_fold(cells, pick)
+        return self._table_value_text(visual, field_binding, column, "" if total is None else total, pick)
+
+    def _table_pick(self, visual: dict[str, Any], column: str) -> tuple[str, str]:
+        """OI-850: (the pick of a number column of a Table, the column's type)."""
+        return self._field_aggregation(visual, column), self._model_column_type(self._value_table_id(visual, column), column)
+
+    def _table_cell(self, value: Any, pick: str, value_type: str) -> Any:
+        """What one row gives to a number column of a Table. A large table's rows hold the picked value already."""
+        return _report_number(value) if self._store_rows is not None else _visual_cell(value, pick, value_type)
+
+    def _table_fold(self, cells: list[Any] | None, pick: str) -> Decimal | None:
+        if not cells:
+            return None
+        return _visual_fold(cells, "sum" if self._store_rows is not None else pick)
+
+    def _table_value_text(self, visual: dict[str, Any], binding: Any, column: str, value: Any, pick: str) -> str:
+        """A Count or Distinct count is a whole number, as a matrix prints it, never in the column's own format."""
+        if pick in {"count", "distinctcount"} and value != "":
+            return _format_report_number(value)
+        return self._table_number_text(visual, binding, column, value)
 
     @Slot(str, result="QVariantMap")
     @_refused_on_nan
@@ -28878,7 +28914,7 @@ class StudioController(QObject):
             "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum",
             "Maximum", "Target", "Indicator", "Target goals",
         } or (
-            well_name == "Fields" and visual.get("type") in {"card", "multiRowCard"}
+            well_name == "Fields" and visual.get("type") in {"table", "card", "multiRowCard"}
         ) or (
             well_name == "Values" and visual.get("type") in {"matrix", "filledMap", "shapeMap"}
         ):
@@ -28902,7 +28938,8 @@ class StudioController(QObject):
             if isinstance(item, dict) and item.get("title") == self._selected_visual
         ), None)
         kind = visual.get("type") if visual is not None else None
-        matrix_values = (kind == "matrix" and well_name == "Values") or (kind in _CARD_TYPES and well_name == "Fields")
+        matrix_values = (kind == "matrix" and well_name == "Values") or (
+            kind in _CARD_TYPES | {"table"} and well_name == "Fields")
         takes_extra = matrix_values or kind in _CHART_PICK_TYPES
         if key not in _VISUAL_FIELD_AGGREGATIONS and not (takes_extra and key in _MATRIX_EXTRA_AGGREGATIONS):
             self._set_status("Choose Sum, Count, or Average for this field." if not takes_extra
@@ -28925,7 +28962,11 @@ class StudioController(QObject):
                 and visual.get("type") in {"filledMap", "shapeMap"}
             )
         )
-        if visual is None or not allowed_well or field_name not in visual.get("fields", {}).get(well_name, []):
+        if kind == "table" and well_name == "Fields":
+            assigned = self._table_has_number(visual, field_name)
+        else:
+            assigned = visual is not None and allowed_well and field_name in visual.get("fields", {}).get(well_name, [])
+        if not assigned:
             self._set_status("Choose an assigned field first.")
             return
         if key in _MATRIX_EXTRA_AGGREGATIONS and self._pick_reads_as_before(visual, field_name, key):

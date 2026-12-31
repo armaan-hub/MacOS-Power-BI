@@ -6551,7 +6551,7 @@ ApplicationWindow {
                                                                     id: visualAggregationButton
                                                                     objectName: "visualFieldAggregation"
                                                                     visible: !mainWindow.studioController.visualFieldIsMeasure(fieldBinding)
-                                                                             && fieldName !== visualWellDelegate.groupField && (((visualWellDelegate.wellName === "Y-axis"
+                                                                             && fieldName !== visualWellDelegate.groupField && (tableNumber || ((visualWellDelegate.wellName === "Y-axis"
                                                                                 && mainWindow.studioController.selectedChartType !== "scatter")
                                                                             || ((visualWellDelegate.wellName === "Column Y-axis"
                                                                                  || visualWellDelegate.wellName === "Line Y-axis")
@@ -6570,8 +6570,11 @@ ApplicationWindow {
                                                                                  || visualWellDelegate.wellName === "Target goals")
                                                                                 && mainWindow.studioController.selectedChartType === "kpi"))
                                                                     property string aggregationLabel: "Sum"
+                                                                    property bool tableNumber: false  // OI-850: a number column of a table
                                                                     function refreshAggregationLabel() {
                                                                         const controller = mainWindow.studioController
+                                                                        tableNumber = visualWellDelegate.wellName === "Fields" && controller.selectedChartType === "table"
+                                                                            && controller.visualFieldAggregation("Fields", fieldName) !== ""
                                                                         const selected = String(controller.selectedVisual)
                                                                         const visuals = controller.activeVisualObjects
                                                                         const visual = visuals.find(function(item) {
@@ -6613,7 +6616,7 @@ ApplicationWindow {
                                                                         visualAggregationMenu.wellName = visualWellDelegate.wellName
                                                                         visualAggregationMenu.fieldName = fieldName
                                                                         visualAggregationMenu.aggregation = aggregation === "distinctcount" ? "Distinct count" : aggregation.charAt(0).toUpperCase() + aggregation.slice(1)
-                                                                        visualAggregationMenu.extraChoices = !!visual && ["matrix", "card", "multiRowCard",
+                                                                        visualAggregationMenu.extraChoices = !!visual && ["matrix", "table", "card", "multiRowCard",
                                                                             "column", "bar", "line", "area", "stackedColumn", "stackedBar", "bar100", "column100",
                                                                             "stackedArea", "area100", "lineClusteredColumn", "lineStackedColumn", "pie", "donut",
                                                                             "treemap", "funnel", "waterfall", "ribbon", "gauge", "kpi", "filledMap", "shapeMap"].indexOf(visual.type) >= 0
