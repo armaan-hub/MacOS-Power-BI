@@ -6610,7 +6610,7 @@ ApplicationWindow {
                                                                         visualAggregationMenu.wellName = visualWellDelegate.wellName
                                                                         visualAggregationMenu.fieldName = fieldName
                                                                         visualAggregationMenu.aggregation = aggregation === "distinctcount" ? "Distinct count" : aggregation.charAt(0).toUpperCase() + aggregation.slice(1)
-                                                                        visualAggregationMenu.isMatrix = !!visual && visual.type === "matrix"
+                                                                        visualAggregationMenu.extraChoices = !!visual && ["matrix", "card", "multiRowCard"].indexOf(visual.type) >= 0
                                                                         visualAggregationMenu.targetButton = visualAggregationButton
                                                                         visualAggregationMenu.popup()
                                                                     }
@@ -6840,7 +6840,7 @@ ApplicationWindow {
                                         property string wellName: ""
                                         property string fieldName: ""
                                         property string aggregation: "Sum"
-                                        property bool isMatrix: false
+                                        property bool extraChoices: false
                                         property var targetButton: null
                                         MenuItem {
                                             text: "Sum"
@@ -6863,7 +6863,7 @@ ApplicationWindow {
                                         MenuItem {
                                             objectName: "visualAggregationMin"
                                             text: "Min"
-                                            visible: visualAggregationMenu.isMatrix
+                                            visible: visualAggregationMenu.extraChoices
                                             height: visible ? implicitHeight : 0
                                             checkable: true
                                             checked: visualAggregationMenu.aggregation === "Min"
@@ -6872,7 +6872,7 @@ ApplicationWindow {
                                         MenuItem {
                                             objectName: "visualAggregationMax"
                                             text: "Max"
-                                            visible: visualAggregationMenu.isMatrix
+                                            visible: visualAggregationMenu.extraChoices
                                             height: visible ? implicitHeight : 0
                                             checkable: true
                                             checked: visualAggregationMenu.aggregation === "Max"
@@ -6881,7 +6881,7 @@ ApplicationWindow {
                                         MenuItem {
                                             objectName: "visualAggregationDistinctcount"
                                             text: "Distinct count"
-                                            visible: visualAggregationMenu.isMatrix
+                                            visible: visualAggregationMenu.extraChoices
                                             height: visible ? implicitHeight : 0
                                             checkable: true
                                             checked: visualAggregationMenu.aggregation === "Distinct count"

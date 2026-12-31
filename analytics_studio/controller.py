@@ -800,6 +800,10 @@ _VISUAL_FIELD_AGGREGATIONS = {
 }
 # UX9.2 B2 (OI-093): the extra aggregations a matrix Values field can take (the app's own labels, NEEDS-PBI-CHECK wording)
 _MATRIX_EXTRA_AGGREGATIONS = {"min": "Min", "max": "Max", "distinctcount": "Distinct count"}
+_EXTRA_AGGREGATION_TYPES = frozenset({"matrix", "card", "multiRowCard"})  # OI-829: the cards keep a matrix's pick
+_CARD_TYPES = frozenset({"card", "multiRowCard"})
+_AGGREGATION_LABELS = {"sum": "Sum", "count": "Count", "average": "Average", **_MATRIX_EXTRA_AGGREGATIONS}
+_DATE_COLUMN_TYPES = frozenset({"date", "datetime", "time"})
 _MODEL_COLUMN_SUMMARIZATIONS = {"auto", "sum", "average", "count"}
 _NUMERIC_MODEL_COLUMN_TYPES = {"whole_number", "decimal_number"}
 # COLFMT1: steps that only choose or drop rows (names in them do not change any column).
@@ -2274,25 +2278,29 @@ def _lost_cells_words(previous_steps: list[dict[str, Any]], steps: list[dict[str
     return "".join(words[:3]) + more + _aed_hint(steps, list(metadata), aed, result, import_steps)
 
 
-def _card_aggregate(values: list[Any], aggregation: str) -> Decimal | int | str | None:
-    """Sum, Count (an int) or Average of one field over the given cells; "Error", or None without a number
+def _card_aggregate(values: list[Any], aggregation: str, value_type: str = "text") -> Decimal | int | str | None:
+    """Sum, Count, Distinct count (ints), Average, Min or Max of one field over the given cells; "Error", or None without a number
     (OI-832: a count of nothing is blank)."""
     if any(is_cell_error(value) for value in values):
         return "Error"
     if aggregation == "count":
         return sum(value is not None and value != "" for value in values) or None
+    if aggregation == "distinctcount":  # as the matrix counts them: blank cells are left out
+        return len({distinct_value_key(value, value_type) for value in values if value is not None and value != ""}) or None
     numbers = [number for value in values if (number := _report_number(value)) is not None]
     if not numbers:
         return None
+    if aggregation in {"min", "max"}:
+        return min(numbers) if aggregation == "min" else max(numbers)
     total = sum(numbers, Decimal(0))
     if aggregation == "average":
         total /= len(numbers)
     return total
 
 
-def _card_aggregate_text(values: list[Any], aggregation: str) -> str:
+def _card_aggregate_text(values: list[Any], aggregation: str, value_type: str = "text") -> str:
     """The text a card shows for one field over the given cells: Sum, Count or Average (the one-value card and the multi-value cards)."""
-    value = _card_aggregate(values, aggregation)
+    value = _card_aggregate(values, aggregation, value_type)
     if value is None:
         return "—"
     return f"{value:,}" if isinstance(value, int) else _format_report_number(value)
@@ -4548,9 +4556,11 @@ class StudioController(QObject):
             if field in group_columns:
                 return None, f"{visual_name} uses one field both to group and as the value, which large tables do not support yet."
             aggregation = self._field_aggregation(visual, field)
-            if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
-                aggregation = "sum"
-            function = {"sum": "SUM", "average": "AVERAGE", "count": "COUNT"}[aggregation]
+            function = {"sum": "SUM", "average": "AVERAGE", "count": "COUNT", "min": "MIN", "max": "MAX",
+                        "distinctcount": "DISTINCTCOUNT"}[aggregation]
+            if function in ("MIN", "MAX") and types.get(field, "text") not in _NUMERIC_MODEL_COLUMN_TYPES:
+                # MIN of a text column compares texts ("10" before "5"): a wrong number
+                return None, f"{visual_name}: {aggregation} of {field} is not available on a large table yet."
             if function == "COUNT" and types.get(field, "text") not in _NUMERIC_MODEL_COLUMN_TYPES:
                 function = "COUNTA"
             values.append((field, f"{function}({route._dax_column(table_name, field)})"))
@@ -4661,7 +4671,7 @@ class StudioController(QObject):
                 continue
             aggregation = self._field_aggregation(visual, field)
             if vtype == "table" or (aggregation not in _VISUAL_FIELD_AGGREGATIONS and (
-                    vtype != "matrix" or aggregation not in _MATRIX_EXTRA_AGGREGATIONS)):
+                    vtype not in _EXTRA_AGGREGATION_TYPES or aggregation not in _MATRIX_EXTRA_AGGREGATIONS)):
                 aggregation = "sum"
             numeric = types.get(field, "text") in _NUMERIC_MODEL_COLUMN_TYPES
             function = {
@@ -5169,20 +5179,17 @@ class StudioController(QObject):
         added up (OI-842: nor read for its Min or Max); the saved choice stays and works again when the column becomes a number."""
         saved = visual.get("field_aggregations", {}).get(column)
         key = str(saved or "sum").casefold()
-        if visual.get("type") != "matrix" and key not in _VISUAL_FIELD_AGGREGATIONS:
+        if visual.get("type") not in _EXTRA_AGGREGATION_TYPES and key not in _VISUAL_FIELD_AGGREGATIONS:
             key = "sum"  # OI-827: Min, Max and Distinct count belong to a matrix; every other visual reads them as Sum
-        if key not in {"sum", "average", "min", "max"} or not column or _visual_measure_name(column) is not None:
+        if not column or _visual_measure_name(column) is not None:
+            return key
+        if (visual.get("type") in _CARD_TYPES and key in _MATRIX_EXTRA_AGGREGATIONS
+                and self._is_date_value(visual, column)):
+            return "sum"  # a date on a card reads as before (OI-833)
+        if key not in {"sum", "average", "min", "max"}:
             return key
         bound = str(visual.get("table_id") or self._active_model_table_id())
-        table_id = next((
-            str(binding.get("table_id", bound)) if isinstance(binding, dict) else bound
-            for well in (
-                "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum", "Maximum", "Target", "Indicator",
-                "Target goals", "Fields", "Values",
-            )
-            for binding in visual.get("fields", {}).get(well, [])
-            if _visual_field_column(binding) == column
-        ), bound)
+        table_id = self._value_table_id(visual, column)
         cells = self._text_cells(table_id, column)
         if cells is None:
             return key
@@ -5195,6 +5202,22 @@ class StudioController(QObject):
         ):
             return "count"  # a large table cannot add up a Text column yet: it counts, as before
         return key
+
+    def _value_table_id(self, visual: dict[str, Any], column: Any) -> str:
+        """The table of a value field of a visual."""
+        bound = str(visual.get("table_id") or self._active_model_table_id())
+        return next((
+            str(binding.get("table_id", bound)) if isinstance(binding, dict) else bound
+            for well in (
+                "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum", "Maximum", "Target", "Indicator",
+                "Target goals", "Fields", "Values",
+            )
+            for binding in visual.get("fields", {}).get(well, [])
+            if _visual_field_column(binding) == column
+        ), bound)
+
+    def _is_date_value(self, visual: dict[str, Any], column: Any) -> bool:
+        return self._model_column_type(self._value_table_id(visual, column), column) in _DATE_COLUMN_TYPES
 
     def _counts_text(self, table_id: str, column: Any) -> bool:
         """OI-799: whether a visual without an aggregation choice (scatter, map Size, Top N) counts this column."""
@@ -5226,11 +5249,9 @@ class StudioController(QObject):
             return data
         measure_name = _visual_measure_name(field_name)
         aggregation = self._field_aggregation(visual, field_name)
-        if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
-            aggregation = "sum"
         data.update(
             label=f"Measure · {measure_name}" if measure_name else field_name,
-            aggregation="Measure" if measure_name else aggregation.capitalize(),
+            aggregation="Measure" if measure_name else _AGGREGATION_LABELS[aggregation],
             value=self._store_card_text(store, field_name, aggregation),
         )
         if self._is_highlighted(visual):  # OI-634: the picked part is asked of the store on its own
@@ -5251,9 +5272,10 @@ class StudioController(QObject):
             value = row.get(store["measures"].get(measure_name.casefold()))
             return _format_report_number(value, self._measure_format(measure_name)) if value is not None else "—"
         value = row.get(field_name)
-        if value is None or (aggregation == "count" and not value):
+        counted = aggregation in {"count", "distinctcount"}
+        if value is None or (counted and not value):
             return "—"  # OI-832: a count of nothing is blank
-        return f"{int(value):,}" if aggregation == "count" else _format_report_number(value)
+        return f"{int(value):,}" if counted else _format_report_number(value)
 
     def _store_visual_series(
         self, visual_name: str, *, include_highlights: bool = False, value_well: str | None = None
@@ -6646,7 +6668,7 @@ class StudioController(QObject):
         ):
             return ""
         key = self._field_aggregation(visual, field_name)
-        if visual.get("type") == "matrix" and key in _MATRIX_EXTRA_AGGREGATIONS:
+        if key in _MATRIX_EXTRA_AGGREGATIONS:
             return _MATRIX_EXTRA_AGGREGATIONS[key]
         return _VISUAL_FIELD_AGGREGATIONS.get(key, "Sum")
 
@@ -10562,11 +10584,10 @@ class StudioController(QObject):
                 "has_highlights": has_highlights,
             }
         aggregation = self._field_aggregation(visual, field_name)
-        if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
-            aggregation = "sum"
+        value_type = self._model_column_type(bound_table_id, field_name)
 
         def aggregate(source_rows: list[dict[str, Any]]) -> str:
-            return _card_aggregate_text([row.get(field_name) for row in source_rows], aggregation)
+            return _card_aggregate_text([row.get(field_name) for row in source_rows], aggregation, value_type)
 
         has_highlights = any(
             selected
@@ -10586,7 +10607,7 @@ class StudioController(QObject):
         return {
             "label": field_name,
             "value": aggregate(rows),
-            "aggregation": aggregation.capitalize(),
+            "aggregation": _AGGREGATION_LABELS[aggregation],
             "highlight_value": highlight_value,
             "has_highlights": has_highlights,
         }
@@ -10623,12 +10644,12 @@ class StudioController(QObject):
             cell = {"label": measure_name, "value": text, "aggregation": "Measure"}
             return {**cell, "number": value, **refused} if self._card_export else cell
         aggregation = self._field_aggregation(visual, field_name)
-        if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
-            aggregation = "sum"
         cells = [row.get(field_name) for row in rows]
-        how = self._value_aggregation(visual, field_name)
-        cell = {"label": field_name, "value": _card_aggregate_text(cells, how), "aggregation": aggregation.capitalize()}
-        return {**cell, "number": _card_aggregate(cells, how)} if self._card_export else cell
+        how = aggregation if self._store_rows is None else "sum"  # the store's rows are already aggregated
+        value_type = self._model_column_type(bound_table_id, field_name)
+        cell = {"label": field_name, "value": _card_aggregate_text(cells, how, value_type),
+                "aggregation": _AGGREGATION_LABELS[aggregation]}
+        return {**cell, "number": _card_aggregate(cells, how, value_type)} if self._card_export else cell
 
     def _card_tiles_data(self, visual: dict[str, Any], visual_name: str) -> dict[str, object]:
         """UX7.6 part B: a card with several fields: one callout tile per field (value large, the field name under it)."""
@@ -28816,7 +28837,8 @@ class StudioController(QObject):
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == self._selected_visual
         ), None)
-        matrix_values = visual is not None and visual.get("type") == "matrix" and well_name == "Values"
+        kind = visual.get("type") if visual is not None else None
+        matrix_values = (kind == "matrix" and well_name == "Values") or (kind in _CARD_TYPES and well_name == "Fields")
         if key not in _VISUAL_FIELD_AGGREGATIONS and not (matrix_values and key in _MATRIX_EXTRA_AGGREGATIONS):
             self._set_status("Choose Sum, Count, or Average for this field." if not matrix_values
                              else "Choose Sum, Count, Average, Min, Max, or Distinct count for this field.")
@@ -28840,6 +28862,9 @@ class StudioController(QObject):
         )
         if visual is None or not allowed_well or field_name not in visual.get("fields", {}).get(well_name, []):
             self._set_status("Choose an assigned field first.")
+            return
+        if kind in _CARD_TYPES and key in _MATRIX_EXTRA_AGGREGATIONS and self._is_date_value(visual, field_name):
+            self._set_status("Choose Sum, Count, or Average for this field.")
             return
         if key in {"sum", "average", "min", "max"}:  # OI-842
             binding = next(b for b in visual["fields"][well_name] if _visual_field_column(b) == field_name)

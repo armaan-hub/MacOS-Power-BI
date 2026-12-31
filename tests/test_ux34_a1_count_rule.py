@@ -68,7 +68,9 @@ def switched(tables, size, column, pick, to):
 def test_matrix_pick_then_card_counts_a_text_column(tables, size, pick):
     controller, title = switched(tables, size, "c", pick, "card")
     card = read(tables, controller, "visualCardData", title)
-    assert (card["value"], card["aggregation"]) == ("4", "Count"), card
+    # OI-829: a card keeps a Distinct count (5, 7, x, 900 = 4); Min and Max of a Text column are still a count
+    label = "Distinct count" if pick == "distinctcount" else "Count"
+    assert (card["value"], card["aggregation"]) == ("4", label), card
     assert visual_of(controller, title)["field_aggregations"]["c"] == pick  # the saved choice is not rewritten
     controller.set_visual_type(title, "matrix")
     read_as = controller._field_aggregation(visual_of(controller, title), "c")
@@ -110,7 +112,9 @@ def test_matrix_pick_then_other_visual_counts(tables, size, to, want):
 def test_matrix_pick_on_a_number_column_stays_as_before(tables, size, pick):
     controller, title = switched(tables, size, "n", pick, "card")
     card = read(tables, controller, "visualCardData", title)
-    assert (card["value"], card["aggregation"]) == ("15", "Sum"), card
+    # OI-829: the card shows the pick. n = 1, 1, 1, 2, 2, 4, 4
+    want = {"min": ("1", "Min"), "max": ("4", "Max"), "distinctcount": ("3", "Distinct count")}[pick]
+    assert (card["value"], card["aggregation"]) == want, card
 
 
 @pytest.mark.parametrize("size", SIZES)
