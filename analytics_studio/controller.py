@@ -4558,6 +4558,10 @@ class StudioController(QObject):
             aggregation = self._field_aggregation(visual, field)
             function = {"sum": "SUM", "average": "AVERAGE", "count": "COUNT", "min": "MIN", "max": "MAX",
                         "distinctcount": "DISTINCTCOUNT"}[aggregation]
+            if (function not in ("SUM", "COUNT") and x_col and types.get(x_col) == "datetime"
+                    and not self._is_related_column(x_col) and (not levels or levels[0]["part"] is not None)):
+                # OI-853: the store groups each time, the chart adds the times of one year or month together
+                return None, f"{visual_name}: {aggregation} of {field} is not available on a large table yet."
             if function in ("MIN", "MAX") and types.get(field, "text") not in _NUMERIC_MODEL_COLUMN_TYPES:
                 # MIN of a text column compares texts ("10" before "5"): a wrong number
                 return None, f"{visual_name}: {aggregation} of {field} is not available on a large table yet."
@@ -32693,6 +32697,7 @@ class StudioController(QObject):
     ) -> list[dict[str, object]]:
         """UX2.2: a pie or donut with a Details well has one slice per (Legend, Details) pair, coloured by the Legend."""
         amounts: dict[tuple[tuple[Any, ...], tuple[Any, ...]], Decimal] = {}
+        counts: dict[tuple[tuple[Any, ...], tuple[Any, ...]], int] = {}
         category_values: dict[tuple[Any, ...], Any] = {}
         detail_values: dict[tuple[Any, ...], Any] = {}
         for row in rows:
@@ -32712,6 +32717,9 @@ class StudioController(QObject):
             detail_values.setdefault(detail_key, detail)
             key = (category_key, detail_key)
             amounts[key] = amounts.get(key, Decimal(0)) + amount
+            counts[key] = counts.get(key, 0) + 1
+        if aggregation == "average":
+            amounts = {key: total / counts[key] for key, total in amounts.items()}
         category_order = self._active_model_column_sort_order(
             table_id, category_column or "", bound_table_id, category_values,
         )
