@@ -6565,7 +6565,10 @@ ApplicationWindow {
                                                                                  || visualWellDelegate.wellName === "Target")
                                                                                 && mainWindow.studioController.selectedChartType === "gauge")
                                                                             || (visualWellDelegate.wellName === "Values"
-                                                                                && ["matrix", "filledMap", "shapeMap"].indexOf(String(mainWindow.studioController.selectedChartType)) >= 0))
+                                                                                && ["matrix", "filledMap", "shapeMap"].indexOf(String(mainWindow.studioController.selectedChartType)) >= 0)
+                                                                            || ((visualWellDelegate.wellName === "Indicator"
+                                                                                 || visualWellDelegate.wellName === "Target goals")
+                                                                                && mainWindow.studioController.selectedChartType === "kpi"))
                                                                     property string aggregationLabel: "Sum"
                                                                     function refreshAggregationLabel() {
                                                                         const controller = mainWindow.studioController
@@ -6610,7 +6613,10 @@ ApplicationWindow {
                                                                         visualAggregationMenu.wellName = visualWellDelegate.wellName
                                                                         visualAggregationMenu.fieldName = fieldName
                                                                         visualAggregationMenu.aggregation = aggregation === "distinctcount" ? "Distinct count" : aggregation.charAt(0).toUpperCase() + aggregation.slice(1)
-                                                                        visualAggregationMenu.extraChoices = !!visual && ["matrix", "card", "multiRowCard"].indexOf(visual.type) >= 0
+                                                                        visualAggregationMenu.extraChoices = !!visual && ["matrix", "card", "multiRowCard",
+                                                                            "column", "bar", "line", "area", "stackedColumn", "stackedBar", "bar100", "column100",
+                                                                            "stackedArea", "area100", "lineClusteredColumn", "lineStackedColumn", "pie", "donut",
+                                                                            "treemap", "funnel", "waterfall", "ribbon", "gauge", "kpi"].indexOf(visual.type) >= 0
                                                                         visualAggregationMenu.targetButton = visualAggregationButton
                                                                         visualAggregationMenu.popup()
                                                                     }

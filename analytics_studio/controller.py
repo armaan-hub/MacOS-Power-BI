@@ -800,7 +800,12 @@ _VISUAL_FIELD_AGGREGATIONS = {
 }
 # UX9.2 B2 (OI-093): the extra aggregations a matrix Values field can take (the app's own labels, NEEDS-PBI-CHECK wording)
 _MATRIX_EXTRA_AGGREGATIONS = {"min": "Min", "max": "Max", "distinctcount": "Distinct count"}
-_EXTRA_AGGREGATION_TYPES = frozenset({"matrix", "card", "multiRowCard"})  # OI-829: the cards keep a matrix's pick
+# OI-850: the charts, the gauge and the KPI keep it too
+_CHART_PICK_TYPES = frozenset({
+    "column", "bar", "line", "area", "stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100",
+    "lineClusteredColumn", "lineStackedColumn", "pie", "donut", "treemap", "funnel", "waterfall", "ribbon", "gauge", "kpi",
+})
+_EXTRA_AGGREGATION_TYPES = frozenset({"matrix", "card", "multiRowCard"}) | _CHART_PICK_TYPES  # OI-829: the cards too
 _CARD_TYPES = frozenset({"card", "multiRowCard"})
 _AGGREGATION_LABELS = {"sum": "Sum", "count": "Count", "average": "Average", **_MATRIX_EXTRA_AGGREGATIONS}
 _DATE_COLUMN_TYPES = frozenset({"date", "datetime", "time"})
@@ -2296,6 +2301,25 @@ def _card_aggregate(values: list[Any], aggregation: str, value_type: str = "text
     if aggregation == "average":
         total /= len(numbers)
     return total
+
+
+def _visual_cell(value: Any, aggregation: str, value_type: str) -> Any:
+    """What one cell gives to the value of its group on a chart; None when it gives nothing."""
+    if aggregation in {"count", "distinctcount"}:
+        if value is None or value == "" or is_cell_error(value):
+            return None
+        return Decimal(1) if aggregation == "count" else distinct_value_key(value, value_type)
+    return _report_number(value)
+
+
+def _visual_fold(cells: list[Any], aggregation: str) -> Decimal:
+    """The value of one group of a chart from what its cells gave (at least one)."""
+    if aggregation == "distinctcount":
+        return Decimal(len(set(cells)))
+    if aggregation in {"min", "max"}:
+        return min(cells) if aggregation == "min" else max(cells)
+    total = sum(cells, Decimal(0))
+    return total / len(cells) if aggregation == "average" else total
 
 
 def _card_aggregate_text(values: list[Any], aggregation: str, value_type: str = "text") -> str:
@@ -5187,8 +5211,7 @@ class StudioController(QObject):
             key = "sum"  # OI-827: Min, Max and Distinct count belong to a matrix; every other visual reads them as Sum
         if not column or _visual_measure_name(column) is not None:
             return key
-        if (visual.get("type") in _CARD_TYPES and key in _MATRIX_EXTRA_AGGREGATIONS
-                and self._card_reads_as_before(visual, column, key)):
+        if key in _MATRIX_EXTRA_AGGREGATIONS and self._pick_reads_as_before(visual, column, key):
             return "sum"
         if key not in {"sum", "average", "min", "max"}:
             return key
@@ -5225,6 +5248,16 @@ class StudioController(QObject):
         column_type = self._model_column_type(self._value_table_id(visual, column), column)
         return column_type in _DATE_COLUMN_TYPES or (column_type == "boolean" and key in {"min", "max"})
 
+    def _pick_reads_as_before(self, visual: dict[str, Any], column: Any, key: str) -> bool:
+        """The picks of Min, Max and Distinct count that a card, chart, gauge or KPI does not show."""
+        kind = visual.get("type")
+        if kind in _CARD_TYPES:
+            return self._card_reads_as_before(visual, column, key)
+        if kind not in _CHART_PICK_TYPES or key == "distinctcount":
+            return False
+        column_type = self._model_column_type(self._value_table_id(visual, column), column)
+        return column_type in _DATE_COLUMN_TYPES or column_type == "boolean"
+
     def _counts_text(self, table_id: str, column: Any) -> bool:
         """OI-799: whether a visual without an aggregation choice (scatter, map Size, Top N) counts this column."""
         if not column or _visual_measure_name(str(column)) is not None:
@@ -5237,7 +5270,7 @@ class StudioController(QObject):
         if self._store_rows is not None:
             return "sum"
         aggregation = self._field_aggregation(visual, column)
-        return aggregation if aggregation in _VISUAL_FIELD_AGGREGATIONS else "sum"
+        return aggregation if aggregation in _AGGREGATION_LABELS else "sum"
 
     def _store_card_data(self, visual: dict[str, Any], visual_name: str) -> dict[str, object]:
         """UX11.2: a one-field card of a large table."""
@@ -7963,11 +7996,9 @@ class StudioController(QObject):
             if aggregation == "count":
                 count = sum(value is not None and _counts_as_value(value) for value in raw_values)
                 return Decimal(count) if count else Decimal(0)
-            numbers = [number for value in raw_values if (number := _report_number(value)) is not None]
-            if not numbers:
-                return None
-            total = sum(numbers, Decimal(0))
-            return total / len(numbers) if aggregation == "average" else total
+            value_type = self._model_column_type(self._value_table_id(visual, column), column)
+            cells = [cell for value in raw_values if (cell := _visual_cell(value, aggregation, value_type)) is not None]
+            return _visual_fold(cells, aggregation) if cells else None
 
         value = aggregate_well("Value")
         if value is None:
@@ -28845,8 +28876,9 @@ class StudioController(QObject):
         ), None)
         kind = visual.get("type") if visual is not None else None
         matrix_values = (kind == "matrix" and well_name == "Values") or (kind in _CARD_TYPES and well_name == "Fields")
-        if key not in _VISUAL_FIELD_AGGREGATIONS and not (matrix_values and key in _MATRIX_EXTRA_AGGREGATIONS):
-            self._set_status("Choose Sum, Count, or Average for this field." if not matrix_values
+        takes_extra = matrix_values or kind in _CHART_PICK_TYPES
+        if key not in _VISUAL_FIELD_AGGREGATIONS and not (takes_extra and key in _MATRIX_EXTRA_AGGREGATIONS):
+            self._set_status("Choose Sum, Count, or Average for this field." if not takes_extra
                              else "Choose Sum, Count, Average, Min, Max, or Distinct count for this field.")
             return
         allowed_well = (
@@ -28869,7 +28901,7 @@ class StudioController(QObject):
         if visual is None or not allowed_well or field_name not in visual.get("fields", {}).get(well_name, []):
             self._set_status("Choose an assigned field first.")
             return
-        if kind in _CARD_TYPES and key in _MATRIX_EXTRA_AGGREGATIONS and self._card_reads_as_before(visual, field_name, key):
+        if key in _MATRIX_EXTRA_AGGREGATIONS and self._pick_reads_as_before(visual, field_name, key):
             self._set_status("Choose Sum, Count, or Average for this field.")
             return
         if key in {"sum", "average", "min", "max"}:  # OI-842
@@ -28879,7 +28911,8 @@ class StudioController(QObject):
                 table_id = str(binding.get("table_id", table_id))
             if (self._text_cells(table_id, field_name) or (False, False))[1]:
                 self._set_status(
-                    "Choose Sum, Count, or Average for this field." if kind in _CARD_TYPES and key in _MATRIX_EXTRA_AGGREGATIONS
+                    "Choose Sum, Count, or Average for this field."
+                    if kind in _CARD_TYPES | _CHART_PICK_TYPES and key in _MATRIX_EXTRA_AGGREGATIONS
                     else f"{field_name} is a text column, so it can only be counted. Change its type to a number to add it up.")
                 return
         aggregations = visual.setdefault("field_aggregations", {})
@@ -32371,42 +32404,21 @@ class StudioController(QObject):
             from collections import defaultdict
             from decimal import Decimal
 
-            grouped: defaultdict[
-                tuple[tuple[Any, ...], tuple[Any, ...]], Decimal
-            ] = defaultdict(Decimal)
-            counts: defaultdict[
-                tuple[tuple[Any, ...], tuple[Any, ...]], int
-            ] = defaultdict(int)
+            cells: defaultdict[tuple[tuple[Any, ...], tuple[Any, ...]], list[Any]] = defaultdict(list)
+            value_type = self._model_column_type(bound_table_id, y_col)
             category_values: dict[tuple[Any, ...], Any] = {}
             segment_values: dict[tuple[Any, ...], Any] = {}
             for row in visual_rows:
-                raw_value = row.get(y_col)
-                if aggregation == "count":
-                    if raw_value is None or raw_value == "" or is_cell_error(raw_value):
-                        continue
-                    amount = Decimal(1)
-                else:
-                    amount = _report_number(raw_value)
-                    if amount is None:
-                        continue
+                amount = _visual_cell(row.get(y_col), aggregation, value_type)
+                if amount is None:
+                    continue
                 category_value = row.get(x_col)
                 legend_value = row.get(legend_col) if legend_col else y_col
                 category_key, segment_key = cell_key(category_value), cell_key(legend_value)
                 category_values.setdefault(category_key, category_value)
                 segment_values.setdefault(segment_key, legend_value)
-                key = (category_key, segment_key)
-                grouped[key] += amount
-                counts[key] += 1
-
-            if aggregation == "average":
-                grouped = defaultdict(
-                    Decimal,
-                    {
-                        key: total / counts[key]
-                        for key, total in grouped.items()
-                        if counts[key]
-                    },
-                )
+                cells[(category_key, segment_key)].append(amount)
+            grouped = defaultdict(Decimal, {key: _visual_fold(found, aggregation) for key, found in cells.items()})
 
             category_order = date_order if date_order is not None else self._active_model_column_sort_order(
                 x_binding[0] if x_binding else "", x_col, bound_table_id,
@@ -32461,40 +32473,23 @@ class StudioController(QObject):
 
         from collections import defaultdict
         from decimal import Decimal
-        aggregated: defaultdict[tuple[Any, ...], Decimal] = defaultdict(Decimal)
-        value_counts: defaultdict[tuple[Any, ...], int] = defaultdict(int)
+        cells: defaultdict[tuple[Any, ...], list[Any]] = defaultdict(list)
+        value_type = self._model_column_type(bound_table_id, y_col) if y_col else "text"
         category_values: dict[tuple[Any, ...], Any] = {}
         for row in visual_rows:
             if y_col:
-                val = row.get(y_col, "")
-                if aggregation == "count":
-                    if val is None or val == "" or is_cell_error(val):
-                        continue
-                    amount = Decimal(1)
-                else:
-                    amount = _report_number(val)
-                    if amount is None:
-                        continue
+                amount = _visual_cell(row.get(y_col, ""), aggregation, value_type)
             else:
                 amount = row.get(self._STORE_ROW_COUNT) if self._store_rows is not None else Decimal(1)
-                if amount is None:
-                    continue
+            if amount is None:
+                continue
 
             category = row.get(x_col) if x_col else "(Blank)"
             key = cell_key(category)
             category_values.setdefault(key, category)
-            aggregated[key] += amount
-            value_counts[key] += 1
+            cells[key].append(amount)
 
-        if aggregation == "average":
-            aggregated = defaultdict(
-                Decimal,
-                {
-                    key: total / value_counts[key]
-                    for key, total in aggregated.items()
-                    if value_counts[key]
-                },
-            )
+        aggregated = {key: _visual_fold(found, aggregation) for key, found in cells.items()}
 
         model_order = date_order if date_order is not None else self._active_model_column_sort_order(
             x_binding[0] if x_binding else "", x_col or "", bound_table_id,
@@ -32596,27 +32591,17 @@ class StudioController(QObject):
         from collections import defaultdict
         from decimal import Decimal
 
-        totals: dict[str, defaultdict[tuple[Any, ...], Decimal]] = {c: defaultdict(Decimal) for c in columns}
-        counts: dict[str, defaultdict[tuple[Any, ...], int]] = {c: defaultdict(int) for c in columns}
-        aggregations: dict[str, str] = {}
-        for column in columns:
-            aggregations[column] = self._value_aggregation(visual, column)
+        cells: dict[str, defaultdict[tuple[Any, ...], list[Any]]] = {c: defaultdict(list) for c in columns}
+        aggregations = {column: self._value_aggregation(visual, column) for column in columns}
+        value_types = {column: self._model_column_type(bound_table_id, column) for column in columns}
         category_values: dict[tuple[Any, ...], Any] = {}
         for row in rows:
             key = cell_key(row.get(category_column))
             category_values.setdefault(key, row.get(category_column))
             for column in columns:
-                raw = row.get(column)
-                if aggregations[column] == "count":
-                    if raw is None or raw == "" or is_cell_error(raw):
-                        continue
-                    amount = Decimal(1)
-                else:
-                    amount = _report_number(raw)
-                    if amount is None:
-                        continue
-                totals[column][key] += amount
-                counts[column][key] += 1
+                amount = _visual_cell(row.get(column), aggregations[column], value_types[column])
+                if amount is not None:
+                    cells[column][key].append(amount)
         category_order = date_order if date_order is not None else self._active_model_column_sort_order(
             category_table_id, category_column, bound_table_id, category_values,
         )
@@ -32631,11 +32616,10 @@ class StudioController(QObject):
         for key in categories:
             segments: list[dict[str, object]] = []
             for column in columns:
-                value = totals[column].get(key, Decimal(0))
-                if aggregations[column] == "average":
-                    value = value / counts[column][key] if counts[column].get(key) else Decimal(0)
+                found = cells[column].get(key)
+                value = _visual_fold(found, aggregations[column]) if found else Decimal(0)
                 segments.append({"label": column, "value": float(value),
-                                 **({"blank": True} if self._mark_blanks and not counts[column].get(key) else {})})  # OI-268
+                                 **({"blank": True} if self._mark_blanks and not found else {})})  # OI-268
             series.append({
                 "label": _chart_category_text(category_values[key]) or BLANK_MEMBER_LABEL,
                 "value": float(sum((Decimal(str(s["value"])) for s in segments), Decimal(0))),
@@ -32654,29 +32638,16 @@ class StudioController(QObject):
         series: list[dict[str, object]] = []
         for column in columns:
             aggregation = self._value_aggregation(visual, column)
-            if self._store_rows is not None and self._field_aggregation(visual, column) == "average" \
+            if self._store_rows is not None and self._field_aggregation(visual, column) not in {"sum", "count"} \
                     and all(row.get(column) is None for row in rows):
                 continue
-            total = Decimal(0)
-            count = 0
-            for row in rows:
-                raw = row.get(column)
-                if aggregation == "count":
-                    if raw is None or raw == "" or is_cell_error(raw):
-                        continue
-                    total += 1
-                else:
-                    amount = _report_number(raw)
-                    if amount is None:
-                        continue
-                    total += amount
-                count += 1
-            if aggregation == "average":
-                if not count:
-                    continue
-                total = total / count
+            value_type = self._model_column_type(str(visual.get("table_id") or self._active_model_table_id()), column)
+            cells = [cell for row in rows if (cell := _visual_cell(row.get(column), aggregation, value_type)) is not None]
+            if not cells and aggregation not in {"sum", "count"}:
+                continue
+            total = _visual_fold(cells, aggregation) if cells else Decimal(0)
             series.append({"label": column, "value": float(total),
-                           **({"blank": True} if self._mark_blanks and not count else {})})  # OI-268
+                           **({"blank": True} if self._mark_blanks and not cells else {})})  # OI-268
         if visual.get("type") in _STACKED_VALUE_TYPES and series:
             return [{
                 "label": "(Blank)",  # UX4.3: Power BI labels the one stack with the blank category (from docs, not measured)
@@ -32696,30 +32667,21 @@ class StudioController(QObject):
         bound_table_id: str,
     ) -> list[dict[str, object]]:
         """UX2.2: a pie or donut with a Details well has one slice per (Legend, Details) pair, coloured by the Legend."""
-        amounts: dict[tuple[tuple[Any, ...], tuple[Any, ...]], Decimal] = {}
-        counts: dict[tuple[tuple[Any, ...], tuple[Any, ...]], int] = {}
+        cells: dict[tuple[tuple[Any, ...], tuple[Any, ...]], list[Any]] = {}
+        value_type = self._model_column_type(bound_table_id, value_column)
         category_values: dict[tuple[Any, ...], Any] = {}
         detail_values: dict[tuple[Any, ...], Any] = {}
         for row in rows:
-            raw = row.get(value_column)
-            if aggregation == "count":
-                if raw is None or raw == "" or is_cell_error(raw):
-                    continue
-                amount = Decimal(1)
-            else:
-                amount = _report_number(raw)
-                if amount is None:
-                    continue
+            amount = _visual_cell(row.get(value_column), aggregation, value_type)
+            if amount is None:
+                continue
             category = row.get(category_column) if category_column else ""
             detail = row.get(detail_column)
             category_key, detail_key = cell_key(category), cell_key(detail)
             category_values.setdefault(category_key, category)
             detail_values.setdefault(detail_key, detail)
-            key = (category_key, detail_key)
-            amounts[key] = amounts.get(key, Decimal(0)) + amount
-            counts[key] = counts.get(key, 0) + 1
-        if aggregation == "average":
-            amounts = {key: total / counts[key] for key, total in amounts.items()}
+            cells.setdefault((category_key, detail_key), []).append(amount)
+        amounts = {key: _visual_fold(found, aggregation) for key, found in cells.items()}
         category_order = self._active_model_column_sort_order(
             table_id, category_column or "", bound_table_id, category_values,
         )

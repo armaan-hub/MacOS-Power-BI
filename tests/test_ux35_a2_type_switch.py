@@ -521,7 +521,7 @@ def test_after_a_slicer_a_card_shows_the_pick(fresh, size, pick, holder):
 @pytest.mark.parametrize("pick", PICKED)
 @pytest.mark.parametrize("through", [(), ("card",)], ids=["direct", "after-a-card"])
 def test_other_types_read_as_before_and_the_status_line_says_nothing_new(fresh, size, pick, through):
-    """OI-829 is about cards only: a chart, a gauge and a table still show the Sum, and the field button says Sum."""
+    """OI-850: a chart and a gauge show the pick too and the field button names it; a table still shows the Sum."""
     app, c = fresh(size)
     add(c, "matrix")
     c.set_field_aggregation("Values", "n", PICKED[pick][0])
@@ -529,13 +529,14 @@ def test_other_types_read_as_before_and_the_status_line_says_nothing_new(fresh, 
     c._set_status("-")
     switch(c, "column")
     assert c.statusMessage == "-"
-    assert c.visualFieldAggregation("Y-axis", "n") == "Sum"
+    label, one, per_q = PICKED[pick]  # n: a has 3 and 4, d has 8; all of n is 3, 4, 8
+    assert c.visualFieldAggregation("Y-axis", "n") == label
     bars = {p["label"]: p["value"] for p in star.pump(app, c, lambda x: x.visualSeries("v"))}
-    assert (bars["a"], bars["d"]) == (7, 8)
+    assert (bars["a"], bars["d"]) == (int(per_q["a"]), int(per_q["d"]))
     c._set_status("-")
     switch(c, "gauge")
     assert c.statusMessage == "-"
-    assert star.pump(app, c, lambda x: x.visualGaugeData("v", False))["value"] == 15
+    assert star.pump(app, c, lambda x: x.visualGaugeData("v", False))["value"] == int(one)
     c._set_status("-")
     switch(c, "table")
     assert c.statusMessage == "-"
