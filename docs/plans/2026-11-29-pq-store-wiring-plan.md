@@ -2282,3 +2282,6 @@ Gate PASSED on dc35d8d, installer UX37 built, one audit fix round (dc35d8d). NOT
 
 ## 13.422 UX38.A1 charts, gauge, KPI and filled map show the pick; two wrong averages fixed (2026-12-31, iteration 719)
 OI-852, OI-853 FIXED (237ba99, d4962a8); OI-850 cut to table, scatter, bubble map; OI-854 to OI-857 opened. Task check: fast + sample, review PASS in round 2. No full gate, no build.
+
+## 13.423 UX38.A2 a table shows the pick (2026-12-31, iteration 720)
+MERGED 2cd74c5: OI-850 cut to scatter and bubble map; OI-858, OI-859 opened. Task check: fast + sample, review PASS; one fix round (13 older test pins). No full gate, no build.
