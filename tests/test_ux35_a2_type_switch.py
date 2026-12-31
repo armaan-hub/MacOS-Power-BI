@@ -541,3 +541,69 @@ def test_other_types_read_as_before_and_the_status_line_says_nothing_new(fresh, 
     assert c.statusMessage == "-"
     rows = {r["values"][0]: r["values"][1] for r in star.pump(app, c, lambda x: x.visualTableData("v"))["rows"]}
     assert (rows["a"], rows["d"]) == ("7", "8")
+
+
+# A True/False column, and a Text column with words: Min and Max on a card read as before.
+REFUSED = "Choose Sum, Count, or Average for this field."
+
+
+def flagged(size):
+    app, small, large = pair("q,f,t\na,TRUE,x\na,FALSE,k\nb,,\nb,,\nd,TRUE,y\n")
+    c = small if size == "small" else large
+    assert c._store_tables_loaded() == (size == "large")
+    assert c._project["model"]["tables"][0]["column_types"]["f"] == "boolean"
+    return app, c
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("field", ["f", "t"])
+@pytest.mark.parametrize("pick", ["Min", "Max"])
+@pytest.mark.parametrize("make", [one_value, multi])
+def test_min_and_max_picked_on_a_card_are_refused_for_true_false_and_words(size, field, pick, make):
+    app, c = flagged(size)
+    make(c, field)
+    before = copy.deepcopy(c._project["report"])
+    c.set_field_aggregation("Fields", field, pick)
+    assert c.statusMessage == REFUSED
+    assert c._project["report"] == before
+    want = ("3", "Count") if make is one_value else {"a": ("2", "Count"), "b": ("\u2014", "Count"), "d": ("1", "Count")}
+    assert shown(app, c) == want
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("pick", ["Sum", "Average"])
+def test_sum_of_words_picked_on_a_card_keeps_the_text_column_sentence(size, pick):
+    app, c = flagged(size)
+    one_value(c, "t")
+    c.set_field_aggregation("Fields", "t", pick)
+    assert c.statusMessage.startswith("t is a text column, so it can only be counted."), c.statusMessage
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("pick", ["Min", "Max"])
+@pytest.mark.parametrize("kind", ["card", "multiRowCard"])
+def test_a_matrix_min_or_max_of_a_true_false_column_reads_as_sum_on_a_card(size, pick, kind):
+    app, c = flagged(size)
+    star.add(c, "matrix", "v", [("Rows", "sales", "q"), ("Values", "sales", "f")])
+    c.selectVisual("v")
+    c.set_field_aggregation("Values", "f", pick)
+    switch(c, kind)
+    assert c.visualFieldAggregation("Fields", "f") == "Sum"
+    data = card(app, c)
+    if size == "small":
+        want = ("\u2014", "Sum") if kind == "card" else {key: ("\u2014", "Sum") for key in ("a", "b", "d")}
+        assert shown(app, c) == want, data
+    else:
+        want = ("SUM does not work on a boolean column." if kind == "card"
+                else "sum of f is not available on a large table yet.")
+        assert data["kind"] == "message" and data["message"].endswith(want), data
+    switch(c, "matrix")
+    assert visual(c)["field_aggregations"] == {"f": pick.lower()}  # the matrix keeps its pick
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_distinct_count_of_a_true_false_column_stays_on_a_card(size):
+    app, c = flagged(size)
+    one_value(c, "f")
+    c.set_field_aggregation("Fields", "f", "Distinct count")
+    assert shown(app, c) == ("2", "Distinct count"), c.statusMessage

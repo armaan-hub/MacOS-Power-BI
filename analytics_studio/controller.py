@@ -5184,8 +5184,8 @@ class StudioController(QObject):
         if not column or _visual_measure_name(column) is not None:
             return key
         if (visual.get("type") in _CARD_TYPES and key in _MATRIX_EXTRA_AGGREGATIONS
-                and self._is_date_value(visual, column)):
-            return "sum"  # a date on a card reads as before (OI-833)
+                and self._card_reads_as_before(visual, column, key)):
+            return "sum"
         if key not in {"sum", "average", "min", "max"}:
             return key
         bound = str(visual.get("table_id") or self._active_model_table_id())
@@ -5216,8 +5216,10 @@ class StudioController(QObject):
             if _visual_field_column(binding) == column
         ), bound)
 
-    def _is_date_value(self, visual: dict[str, Any], column: Any) -> bool:
-        return self._model_column_type(self._value_table_id(visual, column), column) in _DATE_COLUMN_TYPES
+    def _card_reads_as_before(self, visual: dict[str, Any], column: Any, key: str) -> bool:
+        """A date (OI-833), and the Min or Max of a True/False column, read on a card as before."""
+        column_type = self._model_column_type(self._value_table_id(visual, column), column)
+        return column_type in _DATE_COLUMN_TYPES or (column_type == "boolean" and key in {"min", "max"})
 
     def _counts_text(self, table_id: str, column: Any) -> bool:
         """OI-799: whether a visual without an aggregation choice (scatter, map Size, Top N) counts this column."""
@@ -28863,7 +28865,7 @@ class StudioController(QObject):
         if visual is None or not allowed_well or field_name not in visual.get("fields", {}).get(well_name, []):
             self._set_status("Choose an assigned field first.")
             return
-        if kind in _CARD_TYPES and key in _MATRIX_EXTRA_AGGREGATIONS and self._is_date_value(visual, field_name):
+        if kind in _CARD_TYPES and key in _MATRIX_EXTRA_AGGREGATIONS and self._card_reads_as_before(visual, field_name, key):
             self._set_status("Choose Sum, Count, or Average for this field.")
             return
         if key in {"sum", "average", "min", "max"}:  # OI-842
@@ -28873,7 +28875,8 @@ class StudioController(QObject):
                 table_id = str(binding.get("table_id", table_id))
             if (self._text_cells(table_id, field_name) or (False, False))[1]:
                 self._set_status(
-                    f"{field_name} is a text column, so it can only be counted. Change its type to a number to add it up.")
+                    "Choose Sum, Count, or Average for this field." if kind in _CARD_TYPES and key in _MATRIX_EXTRA_AGGREGATIONS
+                    else f"{field_name} is a text column, so it can only be counted. Change its type to a number to add it up.")
                 return
         aggregations = visual.setdefault("field_aggregations", {})
         if aggregations.get(field_name, "sum") == key == self._field_aggregation(visual, field_name):
