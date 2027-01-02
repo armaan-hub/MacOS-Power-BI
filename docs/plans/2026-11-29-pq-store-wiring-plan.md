@@ -2285,3 +2285,6 @@ OI-852, OI-853 FIXED (237ba99, d4962a8); OI-850 cut to table, scatter, bubble ma
 
 ## 13.423 UX38.A2 a table shows the pick (2026-12-31, iteration 720)
 MERGED 2cd74c5: OI-850 cut to scatter and bubble map; OI-858, OI-859 opened. Task check: fast + sample, review PASS; one fix round (13 older test pins). No full gate, no build.
+
+## 13.424 UX38.A3 scatter and bubble map show the pick (2027-01-02, iteration 721)
+MERGED b0cb3a2: OI-850 FIXED; OI-860, OI-861, OI-862 opened. Task check: fast + sample, review PASS; one fix round (1 old test pin). No full gate, no build.
