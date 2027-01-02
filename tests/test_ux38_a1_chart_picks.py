@@ -490,11 +490,15 @@ def test_distinct_count_of_dates_and_words(data, size):
         assert flat(data.series(c)) == {key: len(found) for key, found in groups.items()}, (column, said(c))
 
 
-@pytest.mark.parametrize("kind", ["scatter"])
-def test_other_visuals_take_no_new_pick(data, kind):
-    c = data.make("small", kind, [("X-axis", "n"), ("Y-axis", "e")])
+def test_a_scatter_takes_the_new_pick(data):
+    c = data.make("small", "scatter", [("X-axis", "n"), ("Y-axis", "e")])
     c.set_field_aggregation("X-axis", "n", "Max")
-    assert not data.visual(c).get("field_aggregations", {}).get("n") == "max"
+    assert data.visual(c)["field_aggregations"] == {"n": "max"}
+    points = data.read(c, lambda x: x.visualScatterData("v", False))
+    # no Details, no Legend: the 8 rows are one point
+    # n: 3, 4, -9, 4, blank, 6, 8, 8 -> Max 8
+    # e: 1.5, 2.25, 2.25, blank, blank, 6, -4, -4 -> Sum (the default) 4
+    assert [(p["x"], p["y"]) for p in points] == [(8.0, 4.0)]
 
 
 def test_a_table_takes_the_new_pick(data):
